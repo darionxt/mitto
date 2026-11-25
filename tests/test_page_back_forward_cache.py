@@ -1405,6 +1405,29 @@ def test_a_page_that_heard_of_an_upgrade_and_kept_its_connection_is_not_kept(
         assert page.evaluate("window.marker ?? null") is None
 
 
+def test_a_page_that_heard_of_an_upgrade_and_then_ended_a_transaction_is_kept(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, first) as page, _open_page(session, third) as other:
+        page.evaluate(_open_database(1, "db.onversionchange = () => log.push('versionchange')"))
+        other.evaluate("log.length = 0; 0")
+        other.evaluate(f"{_open_database(2, "log.push('upgraded')")}; 0")
+        _poll(page, "log.includes('versionchange')")
+        # A transaction that ends lets go of what kept the page out, as in Chrome, whose upgrade then waits.
+        assert page.evaluate(_transaction("s", "readwrite"), timeout=TIMEOUT_SECONDS) == "complete"
+        page.evaluate("window.marker = 1; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        _wait(page, 300)
+        assert other.evaluate("log") == ["blocked"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        assert page.evaluate("window.marker") == 1
+
+
 def test_a_page_left_with_a_transaction_that_another_page_waits_for_is_not_kept(
     session: mitto.Session, server: RecordingServer
 ) -> None:

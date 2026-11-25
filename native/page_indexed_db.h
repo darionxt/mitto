@@ -85,7 +85,8 @@ class PageIndexedDb {
   void RunFactoryCall(PageIndexedDbCall call,
                       uint64_t reservation,
                       IndexedDbBucket& bucket);
-  // Whether the numbers of an open's connection are still `reservation`'s.
+  // Whether the numbers of an open's connection are still `reservation`'s,
+  // until the connection goes.
   bool Reserved(uint64_t connection, uint64_t reservation) const;
   // Frees an open's numbers, if they are still `reservation`'s.
   void FreeReservation(uint64_t connection,
@@ -129,8 +130,8 @@ class PageIndexedDb {
   std::map<uint64_t, std::unique_ptr<IndexedDbConnection>> connections_;
   // The context that opened each connection.
   std::map<uint64_t, uint64_t> connection_contexts_;
-  // What each open that has yet to give its connection reserved its numbers
-  // as, and the last of those.
+  // What the open of each connection reserved its numbers as, and the last of
+  // those.
   std::map<uint64_t, uint64_t> reservations_;
   uint64_t last_reservation_ = 0;
   // The connection of each transaction that has not finished.

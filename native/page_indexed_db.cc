@@ -204,8 +204,12 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
 class PageIndexedDb::DatabaseCallbacks final
     : public IndexedDbDatabaseCallbacks {
  public:
-  DatabaseCallbacks(base::WeakPtr<PageIndexedDb> host, uint64_t connection)
-      : host_(std::move(host)), connection_(connection) {}
+  DatabaseCallbacks(base::WeakPtr<PageIndexedDb> host,
+                    uint64_t connection,
+                    uint64_t reservation)
+      : host_(std::move(host)),
+        connection_(connection),
+        reservation_(reservation) {}
 
   void ForcedClose() override {
     PageIndexedDbCallback callback;
@@ -224,7 +228,7 @@ class PageIndexedDb::DatabaseCallbacks final
   void Abort(uint64_t transaction_id,
              IndexedDbException code,
              const std::u16string& message) override {
-    if (host_) {
+    if (Owned()) {
       host_->TransactionFinished(transaction_id);
     }
     PageIndexedDbCallback callback;
@@ -236,7 +240,7 @@ class PageIndexedDb::DatabaseCallbacks final
   }
 
   void Complete(uint64_t transaction_id) override {
-    if (host_) {
+    if (Owned()) {
       host_->TransactionFinished(transaction_id);
     }
     PageIndexedDbCallback callback;
@@ -246,7 +250,7 @@ class PageIndexedDb::DatabaseCallbacks final
   }
 
   bool DisallowInactiveClient() override {
-    if (!host_) {
+    if (!Owned()) {
       return false;
     }
     const auto found = host_->connection_contexts_.find(connection_);
@@ -261,8 +265,14 @@ class PageIndexedDb::DatabaseCallbacks final
   }
 
  private:
+  // Whether the Page still has the connection: its numbers are its open's,
+  // which a context that goes frees.
+  bool Owned() const {
+    return host_ && host_->Reserved(connection_, reservation_);
+  }
+
   void Send(PageIndexedDbCallback callback) {
-    if (host_) {
+    if (Owned()) {
       callback.connection = connection_;
       host_->SendCallback(std::move(callback));
     }
@@ -270,6 +280,7 @@ class PageIndexedDb::DatabaseCallbacks final
 
   const base::WeakPtr<PageIndexedDb> host_;
   const uint64_t connection_;
+  const uint64_t reservation_;
 };
 
 PageIndexedDb::PageIndexedDb(IndexedDbContext& context,
@@ -442,7 +453,8 @@ void PageIndexedDb::RunFactoryCall(PageIndexedDbCall call,
                                context->second),
           std::make_unique<FactoryClient>(self, call.call, call.connection,
                                           call.transaction, reservation),
-          std::make_unique<DatabaseCallbacks>(self, call.connection));
+          std::make_unique<DatabaseCallbacks>(self, call.connection,
+                                              reservation));
       return;
     }
     case IndexedDbCallOp::kDeleteDatabase:
@@ -678,7 +690,6 @@ bool PageIndexedDb::AdoptConnection(
     return false;
   }
   found->second = std::move(connection);
-  reservations_.erase(id);
   return true;
 }
 
