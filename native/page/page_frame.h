@@ -161,6 +161,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // its place, thaws, and shows again, as Chrome's browser restores a page
   // from its BackForwardCacheImpl. `loader` goes.
   void RestoreDocument(DocumentLoader& loader);
+  // The Session asks for the stored document `document` to go, as another of
+  // its documents waits for what that one holds, or as the traversal that
+  // waits to restore it gets a response instead. One that is back, or has
+  // gone, is not stored.
+  void OnEvictDocument(uint64_t document);
   // The microtasks of the documents that the back/forward cache keeps wait from
   // now, at a task's end, until they come back.
   void PauseStoredMicrotasks();

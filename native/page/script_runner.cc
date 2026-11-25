@@ -368,6 +368,11 @@ void ScriptRunner::OnRestore(uint64_t number) {
                          base::Unretained(requests_.get()), number));
 }
 
+void ScriptRunner::OnEvictDocument(uint64_t document) {
+  RunTask(base::BindOnce(&PageFrame::OnEvictDocument,
+                         base::Unretained(frame_.get()), document));
+}
+
 void ScriptRunner::RunTask(base::OnceClosure task) {
   // Start() failed, and the Page is about to end.
   if (!started_) {

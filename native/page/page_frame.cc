@@ -1779,11 +1779,9 @@ bool PageFrame::CanStoreDocument(const Document& document,
                                   ->dom_content_loaded_event_end.is_null()) {
     return false;
   }
-  // Known Gaps: the cache keeps no frames and freezes no workers yet, and
-  // evicts no document for a database that another waits for.
+  // Known Gaps: the cache keeps no frames and freezes no workers yet.
   return children_.empty() &&
-         !(worker_starter_ && worker_starter_->HasStarted()) &&
-         !storage_->UsedIndexedDb();
+         !(worker_starter_ && worker_starter_->HasStarted());
 }
 
 uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
@@ -1974,6 +1972,16 @@ void PageFrame::Drop(v8::Isolate* isolate,
   if (stored->microtasks) {
     stored->microtasks->PerformCheckpoint(isolate);
   }
+}
+
+void PageFrame::OnEvictDocument(uint64_t document) {
+  // One that a traversal waited to restore goes now, which the Session will
+  // not restore.
+  if (document == restore_document_) {
+    EndRestore();
+    return;
+  }
+  EvictDocument(document);
 }
 
 void PageFrame::EvictBrowsingInstance(uint64_t browsing_instance) {

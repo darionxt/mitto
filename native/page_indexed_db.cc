@@ -235,6 +235,15 @@ class PageIndexedDb::DatabaseCallbacks final
     Send(std::move(callback));
   }
 
+  bool DisallowInactiveClient() override {
+    if (!host_) {
+      return false;
+    }
+    const auto found = host_->connection_contexts_.find(connection_);
+    return found != host_->connection_contexts_.end() &&
+           host_->disallow_inactive_.Run(found->second);
+  }
+
   void BadMessage(const std::string& why) override {
     if (host_) {
       host_->RefuseCall(why);
@@ -255,8 +264,12 @@ class PageIndexedDb::DatabaseCallbacks final
 
 PageIndexedDb::PageIndexedDb(IndexedDbContext& context,
                              Send send,
-                             Refuse refuse)
-    : context_(context), send_(std::move(send)), refuse_(std::move(refuse)) {}
+                             Refuse refuse,
+                             DisallowInactive disallow_inactive)
+    : context_(context),
+      send_(std::move(send)),
+      refuse_(std::move(refuse)),
+      disallow_inactive_(std::move(disallow_inactive)) {}
 
 PageIndexedDb::~PageIndexedDb() {
   // Nothing more reaches the Page, nor this.
@@ -293,23 +306,24 @@ void PageIndexedDb::OnCall(PageIndexedDbCall call,
     case IndexedDbCallOp::kSetIndexKeys:
     case IndexedDbCallOp::kSetIndexKeysDone:
     case IndexedDbCallOp::kCommit:
-      OnTransactionCall(std::move(call));
+      OnTransactionCall(std::move(call), context);
       return;
     case IndexedDbCallOp::kCursorAdvance:
     case IndexedDbCallOp::kCursorContinue:
     case IndexedDbCallOp::kCursorPrefetch:
     case IndexedDbCallOp::kCursorPrefetchReset:
     case IndexedDbCallOp::kCloseCursor:
-      OnCursorCall(std::move(call));
+      OnCursorCall(std::move(call), context);
       return;
     default:
       break;
   }
   const auto found = connections_.find(call.connection);
-  if (found == connections_.end() || !found->second) {
+  if (found == connections_.end() || !found->second ||
+      !OpenedBy(call.connection, context)) {
     RefuseCall(base::StrCat({"an IndexedDB call of connection ",
                              base::NumberToString(call.connection),
-                             ", which the Page does not have"}));
+                             ", which the document or worker does not have"}));
     return;
   }
   OnDatabaseCall(std::move(call), *found->second);
@@ -380,12 +394,14 @@ void PageIndexedDb::RunFactoryCall(PageIndexedDbCall call,
     case IndexedDbCallOp::kOpen: {
       // The context that asked has gone while the databases loaded, and its
       // connection's numbers with it.
-      if (!connection_contexts_.contains(call.connection)) {
+      const auto context = connection_contexts_.find(call.connection);
+      if (context == connection_contexts_.end()) {
         return;
       }
       const base::WeakPtr<PageIndexedDb> self = weak_factory_.GetWeakPtr();
       bucket.Open(std::move(call.name), call.version, call.transaction,
-                  reinterpret_cast<uintptr_t>(this),
+                  IndexedDbClientToken(reinterpret_cast<uintptr_t>(this),
+                                       context->second),
                   std::make_unique<FactoryClient>(
                       self, call.call, call.connection, call.transaction),
                   std::make_unique<DatabaseCallbacks>(self, call.connection));
@@ -447,7 +463,8 @@ void PageIndexedDb::OnDatabaseCall(PageIndexedDbCall call,
           std::move(call.key_range), call.direction, call.key_only,
           call.task_type,
           base::BindOnce(&PageIndexedDb::AdoptCursor,
-                         weak_factory_.GetWeakPtr(), call.cursor),
+                         weak_factory_.GetWeakPtr(), call.cursor,
+                         connection_contexts_.at(call.connection)),
           ReplyTo(call.call));
       return;
     case IndexedDbCallOp::kCount:
@@ -486,8 +503,7 @@ void PageIndexedDb::OnDatabaseCall(PageIndexedDbCall call,
       connection.Abort(call.transaction);
       return;
     case IndexedDbCallOp::kDidBecomeInactive:
-      // A Page is never kept inactive, as a frame in the back/forward cache
-      // is.
+      // The library knows what the Page's back/forward cache keeps.
       return;
     case IndexedDbCallOp::kCloseConnection: {
       std::unique_ptr<IndexedDbConnection> closed =
@@ -507,8 +523,10 @@ void PageIndexedDb::OnDatabaseCall(PageIndexedDbCall call,
   }
 }
 
-void PageIndexedDb::OnTransactionCall(PageIndexedDbCall call) {
-  IndexedDbTransaction* const transaction = FindTransaction(call.transaction);
+void PageIndexedDb::OnTransactionCall(PageIndexedDbCall call,
+                                      uint64_t context) {
+  IndexedDbTransaction* const transaction =
+      FindTransaction(call.transaction, context);
   // A transaction that finished has gone with its interface, which drops
   // what comes after.
   if (!transaction) {
@@ -544,17 +562,17 @@ void PageIndexedDb::OnTransactionCall(PageIndexedDbCall call) {
   }
 }
 
-void PageIndexedDb::OnCursorCall(PageIndexedDbCall call) {
+void PageIndexedDb::OnCursorCall(PageIndexedDbCall call, uint64_t context) {
   const auto found = cursors_.find(call.cursor);
-  if (found == cursors_.end()) {
+  if (found == cursors_.end() || found->second.context != context) {
     if (call.op != IndexedDbCallOp::kCloseCursor) {
-      RefuseCall(base::StrCat({"a call of IndexedDB cursor ",
-                               base::NumberToString(call.cursor),
-                               ", which the Page does not have"}));
+      RefuseCall(base::StrCat(
+          {"a call of IndexedDB cursor ", base::NumberToString(call.cursor),
+           ", which the document or worker does not have"}));
     }
     return;
   }
-  IndexedDbCursor& cursor = *found->second;
+  IndexedDbCursor& cursor = *found->second.cursor;
   bool valid = true;
   switch (call.op) {
     case IndexedDbCallOp::kCursorAdvance:
@@ -583,13 +601,19 @@ void PageIndexedDb::OnCursorCall(PageIndexedDbCall call) {
   }
 }
 
+bool PageIndexedDb::OpenedBy(uint64_t connection, uint64_t context) const {
+  const auto found = connection_contexts_.find(connection);
+  return found != connection_contexts_.end() && found->second == context;
+}
+
 bool PageIndexedDb::ConnectionInUse(uint64_t connection) const {
   return connections_.contains(connection);
 }
 
-IndexedDbTransaction* PageIndexedDb::FindTransaction(uint64_t transaction) {
+IndexedDbTransaction* PageIndexedDb::FindTransaction(uint64_t transaction,
+                                                     uint64_t context) {
   const auto found = transactions_.find(transaction);
-  if (found == transactions_.end()) {
+  if (found == transactions_.end() || !OpenedBy(found->second, context)) {
     return nullptr;
   }
   const auto connection = connections_.find(found->second);
@@ -635,18 +659,39 @@ void PageIndexedDb::ForgetContexts(const std::set<uint64_t>& contexts) {
     });
     it = connection_contexts_.erase(it);
   }
+  std::erase_if(cursors_, [&contexts](const auto& entry) {
+    return contexts.contains(entry.second.context);
+  });
   // Closing aborts what each connection still runs.
   closing.clear();
 }
 
+void PageIndexedDb::DidBecomeInactive(uint64_t context) {
+  for (const auto& [id, connection_context] : connection_contexts_) {
+    if (connection_context != context) {
+      continue;
+    }
+    const auto found = connections_.find(id);
+    if (found == connections_.end() || !found->second) {
+      continue;
+    }
+    if (found->second->KeepsClientActive()) {
+      disallow_inactive_.Run(context);
+    } else {
+      found->second->DidBecomeInactive();
+    }
+  }
+}
+
 void PageIndexedDb::AdoptCursor(uint64_t id,
+                                uint64_t context,
                                 std::unique_ptr<IndexedDbCursor> cursor) {
   if (cursors_.contains(id)) {
     RefuseCall(base::StrCat({"IndexedDB cursor ", base::NumberToString(id),
                              ", which the Page uses already"}));
     return;
   }
-  cursors_.emplace(id, std::move(cursor));
+  cursors_.emplace(id, Cursor{context, std::move(cursor)});
 }
 
 void PageIndexedDb::TransactionFinished(uint64_t transaction) {

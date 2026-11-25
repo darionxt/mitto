@@ -203,7 +203,7 @@ bool IsKnown(uint32_t type) {
          (type >= static_cast<uint32_t>(PageMessage::kStorageBuckets) &&
           type <= static_cast<uint32_t>(PageMessage::kStorageBucketsAnswer)) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
-          type <= static_cast<uint32_t>(PageMessage::kDocumentEvicted)) ||
+          type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
          type == static_cast<uint32_t>(PageMessage::kIsolation);
 }
 
@@ -2241,6 +2241,10 @@ std::string EncodeDocumentEvicted(uint64_t document) {
   return EncodeFrame(PageMessage::kDocumentEvicted, EncodeUint64(document));
 }
 
+std::string EncodeEvictDocument(uint64_t document) {
+  return EncodeFrame(PageMessage::kEvictDocument, EncodeUint64(document));
+}
+
 bool NamesDocument(PageMessage type) {
   switch (type) {
     case PageMessage::kSameDocumentNavigation:
@@ -2816,6 +2820,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kRequestBodyCredit:
     case PageMessage::kIsolation:
     case PageMessage::kRestore:
+    case PageMessage::kEvictDocument:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -2992,6 +2997,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(WrongSize("restore", payload.size()));
       }
       frame.restore = DecodeUint64(payload);
+      return frame;
+    case PageMessage::kEvictDocument:
+      if (payload.size() != 8) {
+        return base::unexpected(WrongSize("eviction", payload.size()));
+      }
+      frame.evicted_document = DecodeUint64(payload);
+      if (frame.evicted_document == kNoDocument) {
+        return base::unexpected("an eviction of document 0");
+      }
       return frame;
     case PageMessage::kStorageEntries: {
       base::expected<PageStorageEntries, std::string> entries =

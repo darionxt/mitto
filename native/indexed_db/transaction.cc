@@ -96,6 +96,7 @@ IndexedDbTransaction::IndexedDbTransaction(uint64_t id,
       backing_store_(std::make_unique<IndexedDbBackingStore::Transaction>(
           connection.database().bucket().backing_store(),
           connection.database().id())) {
+  locks_holder_.client_token = connection.client_token();
   if (mode_ == IndexedDbTransactionMode::kVersionChange) {
     metadata_before_ = connection.database().metadata();
   }
@@ -133,7 +134,23 @@ void IndexedDbTransaction::Start() {
   }
   CHECK_EQ(state_, kCreated);
   state_ = kStarted;
+  // The transaction of a client in the back/forward cache would never end.
+  DontAllowInactiveClientToBlockOthers();
   database().bucket().QueueRunTasks();
+}
+
+bool IndexedDbTransaction::IsBlockingOtherClients() {
+  return state_ == kStarted && !database().OnlyHasOneClient() &&
+         database().lock_manager().IsBlockingAnyRequest(
+             lock_ids(), connection_->client_token());
+}
+
+void IndexedDbTransaction::DontAllowInactiveClientToBlockOthers() {
+  if (IsBlockingOtherClients()) {
+    connection_->DisallowInactiveClient(
+        IndexedDbConnection::DisallowInactiveReason::kTransaction,
+        base::DoNothing());
+  }
 }
 
 void IndexedDbTransaction::Abort(IndexedDbException code,
@@ -295,8 +312,7 @@ bool IndexedDbTransaction::RunTasks() {
 
 void IndexedDbTransaction::OnInactivityTimeout() {
   // Only one that holds what another client waits for times out.
-  if (state_ != kStarted || database().OnlyHasOneClient() ||
-      !database().lock_manager().IsBlockingAnyRequest(lock_ids())) {
+  if (!IsBlockingOtherClients()) {
     return;
   }
   Abort(IndexedDbException::kTimeoutError,

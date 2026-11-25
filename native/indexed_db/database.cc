@@ -12,7 +12,6 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
-#include "base/task/thread_pool.h"
 #include "mitto/indexed_db/engine.h"
 
 namespace mitto {
@@ -221,7 +220,7 @@ class IndexedDbDatabase::OpenRequest : public IndexedDbDatabase::Request {
   OpenRequest(IndexedDbDatabase& database,
               std::unique_ptr<IndexedDbFactoryClient> client,
               std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-              uintptr_t client_token,
+              const IndexedDbClientToken& client_token,
               int64_t version,
               uint64_t transaction_id)
       : Request(database, std::move(client)),
@@ -389,7 +388,7 @@ class IndexedDbDatabase::OpenRequest : public IndexedDbDatabase::Request {
   }
 
   std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks_;
-  const uintptr_t client_token_;
+  const IndexedDbClientToken client_token_;
   int64_t version_;
   const uint64_t transaction_id_;
   // The connection of an upgrade until the client has it.
@@ -493,7 +492,7 @@ IndexedDbLockManager& IndexedDbDatabase::lock_manager() {
 void IndexedDbDatabase::ScheduleOpenConnection(
     std::unique_ptr<IndexedDbFactoryClient> client,
     std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-    uintptr_t client_token,
+    const IndexedDbClientToken& client_token,
     int64_t version,
     uint64_t transaction_id) {
   requests_.push(std::make_unique<OpenRequest>(
@@ -638,7 +637,7 @@ bool IndexedDbDatabase::CanBeDestroyed() const {
 
 std::unique_ptr<IndexedDbConnection> IndexedDbDatabase::CreateConnection(
     std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-    uintptr_t client_token) {
+    const IndexedDbClientToken& client_token) {
   auto connection = std::make_unique<IndexedDbConnection>(
       *this, std::move(callbacks), client_token);
   connections_.push_back(connection.get());
@@ -667,10 +666,36 @@ void IndexedDbDatabase::RegisterAndScheduleTransaction(
     IndexedDbTransaction& transaction) {
   // An upgrade's locks are its request's.
   CHECK_NE(transaction.mode(), IndexedDbTransactionMode::kVersionChange);
+  std::vector<IndexedDbLockManager::LockRequest> requests =
+      BuildLockRequests(transaction.mode(), transaction.scope());
+  RequireBlockingClientsToBeActive(transaction, requests);
   lock_manager().AcquireLocks(
-      BuildLockRequests(transaction.mode(), transaction.scope()),
-      transaction.locks_holder(),
+      std::move(requests), transaction.locks_holder(),
       base::BindOnce(&IndexedDbTransaction::Start, transaction.AsWeakPtr()));
+}
+
+// RequireBlockingTransactionClientsToBeActive().
+void IndexedDbDatabase::RequireBlockingClientsToBeActive(
+    IndexedDbTransaction& transaction,
+    const std::vector<IndexedDbLockManager::LockRequest>& requests) {
+  if (OnlyHasOneClient()) {
+    return;
+  }
+  const std::vector<IndexedDbLockId> blocked =
+      lock_manager().GetUnacquirableLocks(requests);
+  if (blocked.empty()) {
+    return;
+  }
+  for (IndexedDbConnection* connection : connections_) {
+    if (connection->client_token() == transaction.connection().client_token()) {
+      continue;
+    }
+    if (connection->IsHoldingLocks(blocked)) {
+      connection->DisallowInactiveClient(
+          IndexedDbConnection::DisallowInactiveReason::kTransaction,
+          base::DoNothing());
+    }
+  }
 }
 
 std::vector<IndexedDbLockManager::LockRequest>
@@ -702,9 +727,9 @@ bool IndexedDbDatabase::OnlyHasOneClient() const {
   if (connections_.empty()) {
     return true;
   }
-  const uintptr_t token = connections_.front()->client_token();
+  const IndexedDbClientToken& token = connections_.front()->client_token();
   return std::ranges::all_of(connections_,
-                             [token](const IndexedDbConnection* connection) {
+                             [&token](const IndexedDbConnection* connection) {
                                return connection->client_token() == token;
                              });
 }
@@ -1124,21 +1149,15 @@ bool IndexedDbDatabase::IsObjectStoreAndMaybeIndexInMetadata(
 
 void IndexedDbDatabase::SendVersionChangeToAllConnections(int64_t old_version,
                                                           int64_t new_version) {
-  // Chrome asks the browser's UI thread first whether each client is active,
-  // and tells the connection from the answer's task, so that what the
-  // database sends meanwhile, such as the completion of a transaction that
-  // keeps a closing connection open, reaches the client first. A Page is
-  // never kept inactive, as a frame in the back/forward cache is: the answer
-  // is always yes.
+  // A client in the back/forward cache hears nothing, and goes, which closes
+  // its connection.
   for (IndexedDbConnection* connection : connections_) {
-    // A round trip through another thread, as Chrome's is through its UI
-    // thread, during which the library reads what the Page sent meanwhile.
-    base::ThreadPool::PostTaskAndReply(
-        FROM_HERE, base::DoNothing(),
+    connection->DisallowInactiveClient(
+        IndexedDbConnection::DisallowInactiveReason::kVersionChange,
         base::BindOnce(
             [](base::WeakPtr<IndexedDbConnection> connection,
-               int64_t old_version, int64_t new_version) {
-              if (connection && connection->IsConnected()) {
+               int64_t old_version, int64_t new_version, bool was_active) {
+              if (was_active && connection && connection->IsConnected()) {
                 connection->callbacks()->VersionChange(old_version,
                                                        new_version);
               }

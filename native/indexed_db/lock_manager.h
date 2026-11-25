@@ -9,7 +9,10 @@
 #ifndef MITTO_INDEXED_DB_LOCK_MANAGER_H_
 #define MITTO_INDEXED_DB_LOCK_MANAGER_H_
 
+#include <stdint.h>
+
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +27,10 @@ class IndexedDbLockManager;
 
 // The ID of a lock: a partition, and a key within it.
 using IndexedDbLockId = std::pair<int, std::string>;
+
+// The client that a connection is for, as Chrome's client token: the Page, and
+// the context of it that opened the connection.
+using IndexedDbClientToken = std::pair<uintptr_t, uint64_t>;
 
 // One lock that a holder holds, which goes when this does.
 class IndexedDbLock {
@@ -53,6 +60,9 @@ class IndexedDbLockHolder {
   void CancelLockRequest() { weak_factory_.InvalidateWeakPtrs(); }
 
   std::vector<IndexedDbLock> locks;
+  // The client of a transaction's, Chrome's LockRequestData, and none for an
+  // open or delete request's.
+  std::optional<IndexedDbClientToken> client_token;
 
  private:
   friend class IndexedDbLockManager;
@@ -84,8 +94,10 @@ class IndexedDbLockManager {
   // The IDs of `requests` that could not be had now.
   std::vector<IndexedDbLockId> GetUnacquirableLocks(
       const std::vector<LockRequest>& requests) const;
-  // Whether a request waits for any of `held`.
-  bool IsBlockingAnyRequest(const std::vector<IndexedDbLockId>& held) const;
+  // Whether a request of another client than `client_token` waits for any of
+  // `held`.
+  bool IsBlockingAnyRequest(const std::vector<IndexedDbLockId>& held,
+                            const IndexedDbClientToken& client_token) const;
 
  private:
   friend class IndexedDbLock;

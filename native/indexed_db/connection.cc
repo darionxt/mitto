@@ -2,7 +2,11 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/location.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/thread_pool.h"
 #include "mitto/indexed_db/engine.h"
 
 namespace mitto {
@@ -10,7 +14,7 @@ namespace mitto {
 IndexedDbConnection::IndexedDbConnection(
     IndexedDbDatabase& database,
     std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-    uintptr_t client_token)
+    const IndexedDbClientToken& client_token)
     : database_(database.AsWeakPtr()),
       callbacks_(std::move(callbacks)),
       client_token_(client_token) {}
@@ -362,8 +366,52 @@ void IndexedDbConnection::Abort(uint64_t transaction_id) {
                      u"Transaction aborted by user.");
 }
 
+void IndexedDbConnection::DisallowInactiveClient(
+    DisallowInactiveReason reason,
+    base::OnceCallback<void(bool was_active)> done) {
+  // Chrome asks the browser's UI thread, and goes on from the answer's task,
+  // so that what the database sends meanwhile, such as the completion of a
+  // transaction that keeps a closing connection open, reaches the client
+  // first. A round trip through another thread, as Chrome's is, during which
+  // the library reads what the Page sent meanwhile.
+  base::ThreadPool::PostTaskAndReply(
+      FROM_HERE, base::DoNothing(),
+      base::BindOnce(
+          [](base::WeakPtr<IndexedDbConnection> connection,
+             DisallowInactiveReason reason,
+             base::OnceCallback<void(bool)> done) {
+            const bool active =
+                connection && connection->IsConnected() &&
+                connection->callbacks()->DisallowInactiveClient();
+            if (active && reason == DisallowInactiveReason::kVersionChange) {
+              connection->keeps_client_active_ = true;
+            }
+            std::move(done).Run(active);
+          },
+          AsWeakPtr(), reason, std::move(done)));
+}
+
+void IndexedDbConnection::DidBecomeInactive() {
+  if (!IsConnected()) {
+    return;
+  }
+  for (const auto& [id, transaction] : transactions_) {
+    transaction->DontAllowInactiveClientToBlockOthers();
+  }
+}
+
 void IndexedDbConnection::RemoveTransaction(uint64_t id) {
-  transactions_.erase(id);
+  if (transactions_.erase(id) == 0) {
+    return;
+  }
+  // Chrome lets go of the handles that keep a client active, the version
+  // change's among them, once a transaction goes and none left blocks others.
+  for (const auto& [left, transaction] : transactions_) {
+    if (transaction->IsBlockingOtherClients()) {
+      return;
+    }
+  }
+  keeps_client_active_ = false;
 }
 
 void IndexedDbConnection::AbortAllTransactions(IndexedDbException code,

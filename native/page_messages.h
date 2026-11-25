@@ -33,7 +33,7 @@ namespace mitto {
 // Both ends speak exactly this version and refuse any other, because the Page
 // program ships beside the library, built from the same tree. Increase it with
 // any change to the messages below.
-inline constexpr uint32_t kPageProtocolVersion = 36;
+inline constexpr uint32_t kPageProtocolVersion = 37;
 
 // A frame is the size of its payload and its type, each a 32-bit little-endian
 // number, and then the payload.
@@ -288,6 +288,10 @@ enum class PageMessage : uint32_t {
   // To the Session: the ID of a document that the back/forward cache kept
   // and that goes, a 64-bit number.
   kDocumentEvicted = 285,
+  // To the Page: the ID of a document that the back/forward cache keeps, a
+  // 64-bit number, which goes from it, as another document of the Session
+  // waits for what it holds.
+  kEvictDocument = 286,
   // To the Page: whether the document that a navigation's response makes is
   // cross-origin isolated, as PageIsolation says, just before the response
   // starts, as Chrome's browser gives the renderer the document's agent
@@ -1310,6 +1314,8 @@ struct FrameFromSession {
   PageIsolation isolation;
   // kRestore: the number of the traversal request.
   uint64_t restore = 0;
+  // kEvictDocument: the document.
+  uint64_t evicted_document = kNoDocument;
   // kStorageEntries.
   PageStorageEntries storage_entries;
   // kStorageKeyChanged, kStorageKeyChangeFailed, kStorageKeyDeleted and
@@ -1407,6 +1413,7 @@ std::string EncodeDocumentStored(uint64_t document);
 std::string EncodeRestore(uint64_t number);
 std::string EncodeDocumentRestored(uint64_t document);
 std::string EncodeDocumentEvicted(uint64_t document);
+std::string EncodeEvictDocument(uint64_t document);
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
                                        PageLocalNavigationKind kind);

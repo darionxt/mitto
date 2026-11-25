@@ -157,7 +157,8 @@ _KNOWN_GAP = 18
 _DOCUMENT_COMMITTED = 70
 _SAME_DOCUMENT_NAVIGATION = 71
 _DOCUMENT_STORED = 282
-_PROTOCOL_VERSION = 36
+_EVICT_DOCUMENT = 286
+_PROTOCOL_VERSION = 37
 _MAX_PAYLOAD_SIZE = 16 * 1024 * 1024
 _PAGE_REFUSED = 1
 # What a Machine drawn from the table and an en-US Persona start a Page with.
@@ -689,6 +690,7 @@ def test_a_page_refuses_another_version_of_the_messages(session: _Session) -> No
         pytest.param(_HELLO, struct.pack("<I", _PROTOCOL_VERSION), "a second hello", id="second-hello"),
         pytest.param(_START, b"[]", "a start that is not a JSON object", id="start-not-object"),
         pytest.param(_EVALUATE, b"\x01", "a script of 1 bytes", id="short-script"),
+        pytest.param(_EVICT_DOCUMENT, struct.pack("<Q", 0), "an eviction of document 0", id="eviction-of-none"),
     ],
 )
 def test_a_page_refuses_a_message_it_does_not_know_and_says_why(
