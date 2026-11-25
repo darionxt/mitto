@@ -97,6 +97,11 @@ IndexedDbTransaction::IndexedDbTransaction(uint64_t id,
           connection.database().bucket().backing_store(),
           connection.database().id())) {
   locks_holder_.client_token = connection.client_token();
+  // Chrome's lock_ids_: what it asks for, which it may not hold yet.
+  for (const IndexedDbLockManager::LockRequest& request :
+       connection.database().BuildLockRequests(mode_, scope_)) {
+    lock_ids_.push_back(request.id);
+  }
   if (mode_ == IndexedDbTransactionMode::kVersionChange) {
     metadata_before_ = connection.database().metadata();
   }
@@ -335,12 +340,8 @@ void IndexedDbTransaction::CloseOpenCursors() {
   }
 }
 
-std::vector<IndexedDbLockId> IndexedDbTransaction::lock_ids() const {
-  std::vector<IndexedDbLockId> ids;
-  for (const IndexedDbLock& lock : locks_holder_.locks) {
-    ids.push_back(lock.id());
-  }
-  return ids;
+const std::vector<IndexedDbLockId>& IndexedDbTransaction::lock_ids() const {
+  return lock_ids_;
 }
 
 void IndexedDbTransaction::CreateObjectStore(int64_t object_store_id,

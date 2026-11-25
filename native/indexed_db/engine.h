@@ -232,8 +232,8 @@ class IndexedDbTransaction {
   void IncrementNumErrorsSent() { ++num_errors_sent_; }
   void RegisterOpenCursor(IndexedDbCursor* cursor);
   void UnregisterOpenCursor(IndexedDbCursor* cursor);
-  // The IDs of the locks it holds.
-  std::vector<IndexedDbLockId> lock_ids() const;
+  // The IDs of the locks it asks for, which it holds once it has started.
+  const std::vector<IndexedDbLockId>& lock_ids() const;
 
  private:
   bool HasPendingTasks() const;
@@ -268,6 +268,7 @@ class IndexedDbTransaction {
   base::queue<Operation> task_queue_;
   base::queue<Operation> preemptive_task_queue_;
   IndexedDbLockHolder locks_holder_;
+  std::vector<IndexedDbLockId> lock_ids_;
   std::unique_ptr<IndexedDbBackingStore::Transaction> backing_store_;
   // The metadata before an upgrade, which an abort brings back.
   std::optional<IndexedDbDatabaseMetadata> metadata_before_;
@@ -382,7 +383,9 @@ class IndexedDbConnection {
   void DidBecomeInactive();
   // Whether the client has been told of a version change, which keeps it out
   // of the back/forward cache: kIndexedDBEvent.
-  bool KeepsClientActive() const { return keeps_client_active_; }
+  bool KeepsClientActive() const {
+    return keeps_client_active_ && IsConnected();
+  }
 
   void RemoveTransaction(uint64_t id);
   void AbortAllTransactions(IndexedDbException code,
