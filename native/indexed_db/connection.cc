@@ -401,7 +401,7 @@ void IndexedDbConnection::DidBecomeInactive() {
 }
 
 void IndexedDbConnection::RemoveTransaction(uint64_t id) {
-  if (transactions_.erase(id) == 0) {
+  if (transactions_.erase(id) == 0 || !keeps_client_active_) {
     return;
   }
   // Chrome lets go of the handles that keep a client active, the version

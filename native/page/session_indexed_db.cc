@@ -120,8 +120,9 @@ void SessionIndexedDb::Ask(PageIndexedDbCall call, Answer answer) {
   if (host_ == 0) {
     return;
   }
-  // An IDBDatabase is what a document holds of it.
-  used_ |= call.op == IndexedDbCallOp::kOpen;
+  // The requests of an open and of a deletion are what a document holds of it.
+  used_ |= call.op == IndexedDbCallOp::kOpen ||
+           call.op == IndexedDbCallOp::kDeleteDatabase;
   if (call.op == IndexedDbCallOp::kOpen) {
     // The upgrade's transaction, if the open needs one.
     transaction_connections_.insert_or_assign(call.transaction,
@@ -210,6 +211,7 @@ void SessionIndexedDb::StopListening(uint64_t connection) {
 void SessionIndexedDb::Freeze(ExecutionContext& window) {
   frozen_ = &window;
 }
+
 
 void SessionIndexedDb::Resume() {
   frozen_.Clear();

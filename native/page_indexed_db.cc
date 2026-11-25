@@ -113,6 +113,13 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
     callback.metadata = metadata;
     const bool fits = Fits(callback);
     if (connection) {
+      // One whose numbers have gone with its context closes.
+      if (!host_->Reserved(connection_, reservation_)) {
+        gave_connection_ = true;
+        base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
+            FROM_HERE, std::move(connection));
+        return;
+      }
       // Opened without an upgrade: its transaction's number was never used.
       gave_connection_ = true;
       host_->transactions_.erase(transaction_);
