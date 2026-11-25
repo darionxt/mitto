@@ -45,18 +45,19 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
   FactoryClient(base::WeakPtr<PageIndexedDb> host,
                 uint64_t call,
                 uint64_t connection,
-                uint64_t transaction)
+                uint64_t transaction,
+                uint64_t reservation)
       : host_(std::move(host)),
         call_(call),
         connection_(connection),
-        transaction_(transaction) {}
+        transaction_(transaction),
+        reservation_(reservation) {}
 
   ~FactoryClient() override {
-    // An open that never gave its connection frees the numbers.
+    // An open that never gave its connection frees the numbers, unless they
+    // have gone with its context since.
     if (host_ && connection_ != 0 && !gave_connection_) {
-      host_->connections_.erase(connection_);
-      host_->connection_contexts_.erase(connection_);
-      host_->transactions_.erase(transaction_);
+      host_->FreeReservation(connection_, transaction_, reservation_);
     }
   }
 
@@ -95,7 +96,8 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
       DropConnection(std::move(connection));
       return;
     }
-    if (!host_->AdoptConnection(connection_, std::move(connection))) {
+    if (!host_->AdoptConnection(connection_, reservation_,
+                                std::move(connection))) {
       return;
     }
     Send(std::move(callback));
@@ -119,7 +121,8 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
         DropConnection(std::move(connection));
         return;
       }
-      if (!host_->AdoptConnection(connection_, std::move(connection))) {
+      if (!host_->AdoptConnection(connection_, reservation_,
+                                  std::move(connection))) {
         return;
       }
     } else if (!fits) {
@@ -173,9 +176,7 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
   // closes in a task of its own, as a renderer's dropped remote does, rather
   // than inside the open that gave it.
   void DropConnection(std::unique_ptr<IndexedDbConnection> connection) {
-    host_->connections_.erase(connection_);
-    host_->connection_contexts_.erase(connection_);
-    host_->transactions_.erase(transaction_);
+    host_->FreeReservation(connection_, transaction_, reservation_);
     base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
         FROM_HERE, std::move(connection));
   }
@@ -186,6 +187,8 @@ class PageIndexedDb::FactoryClient final : public IndexedDbFactoryClient {
   // transaction. 0 for a delete.
   const uint64_t connection_;
   const uint64_t transaction_;
+  // What the open's numbers were reserved as, 0 for a delete.
+  const uint64_t reservation_;
   bool gave_connection_ = false;
   bool failed_ = false;
 };
@@ -356,18 +359,44 @@ void PageIndexedDb::OnFactoryCall(PageIndexedDbCall call,
     connection_contexts_.emplace(call.connection, context);
     transactions_.emplace(call.transaction, call.connection);
   }
+  // Numbers that a context that goes frees may come again, as a Page may give
+  // them, so what loads its bucket meanwhile holds what it reserved.
+  const uint64_t reservation =
+      call.op == IndexedDbCallOp::kOpen ? ++last_reservation_ : 0;
+  if (reservation != 0) {
+    reservations_.emplace(call.connection, reservation);
+  }
   if (!bucket_live) {
-    FailFactoryCall(std::move(call));
+    FailFactoryCall(std::move(call), reservation);
     return;
   }
   // The databases of a bucket load from the Session's file before its first
   // call, as Chrome's browser opens a bucket's store.
   context_->WithBucket(
-      *bucket_key, base::BindOnce(&PageIndexedDb::RunFactoryCall,
-                                  weak_factory_.GetWeakPtr(), std::move(call)));
+      *bucket_key,
+      base::BindOnce(&PageIndexedDb::RunFactoryCall, weak_factory_.GetWeakPtr(),
+                     std::move(call), reservation));
 }
 
-void PageIndexedDb::FailFactoryCall(PageIndexedDbCall call) {
+bool PageIndexedDb::Reserved(uint64_t connection, uint64_t reservation) const {
+  const auto found = reservations_.find(connection);
+  return found != reservations_.end() && found->second == reservation;
+}
+
+void PageIndexedDb::FreeReservation(uint64_t connection,
+                                    uint64_t transaction,
+                                    uint64_t reservation) {
+  if (!Reserved(connection, reservation)) {
+    return;
+  }
+  reservations_.erase(connection);
+  connections_.erase(connection);
+  connection_contexts_.erase(connection);
+  transactions_.erase(transaction);
+}
+
+void PageIndexedDb::FailFactoryCall(PageIndexedDbCall call,
+                                    uint64_t reservation) {
   static constexpr char16_t kMessage[] = u"Internal error.";
   if (call.op == IndexedDbCallOp::kGetDatabaseInfo) {
     PageIndexedDbCallback answer;
@@ -378,14 +407,15 @@ void PageIndexedDb::FailFactoryCall(PageIndexedDbCall call) {
     return;
   }
   // The client frees an open's numbers as it goes.
-  FactoryClient client(
-      weak_factory_.GetWeakPtr(), call.call,
-      call.op == IndexedDbCallOp::kOpen ? call.connection : 0,
-      call.op == IndexedDbCallOp::kOpen ? call.transaction : 0);
+  FactoryClient client(weak_factory_.GetWeakPtr(), call.call,
+                       call.op == IndexedDbCallOp::kOpen ? call.connection : 0,
+                       call.op == IndexedDbCallOp::kOpen ? call.transaction : 0,
+                       reservation);
   client.Error(IndexedDbException::kUnknownError, kMessage);
 }
 
 void PageIndexedDb::RunFactoryCall(PageIndexedDbCall call,
+                                   uint64_t reservation,
                                    IndexedDbBucket& bucket) {
   switch (call.op) {
     case IndexedDbCallOp::kGetDatabaseInfo:
@@ -394,17 +424,18 @@ void PageIndexedDb::RunFactoryCall(PageIndexedDbCall call,
     case IndexedDbCallOp::kOpen: {
       // The context that asked has gone while the databases loaded, and its
       // connection's numbers with it.
-      const auto context = connection_contexts_.find(call.connection);
-      if (context == connection_contexts_.end()) {
+      if (!Reserved(call.connection, reservation)) {
         return;
       }
+      const auto context = connection_contexts_.find(call.connection);
       const base::WeakPtr<PageIndexedDb> self = weak_factory_.GetWeakPtr();
-      bucket.Open(std::move(call.name), call.version, call.transaction,
-                  IndexedDbClientToken(reinterpret_cast<uintptr_t>(this),
-                                       context->second),
-                  std::make_unique<FactoryClient>(
-                      self, call.call, call.connection, call.transaction),
-                  std::make_unique<DatabaseCallbacks>(self, call.connection));
+      bucket.Open(
+          std::move(call.name), call.version, call.transaction,
+          IndexedDbClientToken(reinterpret_cast<uintptr_t>(this),
+                               context->second),
+          std::make_unique<FactoryClient>(self, call.call, call.connection,
+                                          call.transaction, reservation),
+          std::make_unique<DatabaseCallbacks>(self, call.connection));
       return;
     }
     case IndexedDbCallOp::kDeleteDatabase:
@@ -412,7 +443,8 @@ void PageIndexedDb::RunFactoryCall(PageIndexedDbCall call,
           std::move(call.name),
           std::make_unique<FactoryClient>(weak_factory_.GetWeakPtr(), call.call,
                                           /*connection=*/0,
-                                          /*transaction=*/0));
+                                          /*transaction=*/0,
+                                          /*reservation=*/0));
       return;
     default:
       NOTREACHED();
@@ -510,6 +542,7 @@ void PageIndexedDb::OnDatabaseCall(PageIndexedDbCall call,
           std::move(connections_.at(call.connection));
       connections_.erase(call.connection);
       connection_contexts_.erase(call.connection);
+      reservations_.erase(call.connection);
       std::erase_if(transactions_, [&call](const auto& entry) {
         return entry.second == call.connection;
       });
@@ -625,9 +658,10 @@ IndexedDbTransaction* PageIndexedDb::FindTransaction(uint64_t transaction,
 
 bool PageIndexedDb::AdoptConnection(
     uint64_t id,
+    uint64_t reservation,
     std::unique_ptr<IndexedDbConnection> connection) {
   const auto found = connections_.find(id);
-  if (found == connections_.end()) {
+  if (found == connections_.end() || !Reserved(id, reservation)) {
     // The context that opened it has gone, as a frame's does when its element
     // leaves the document: it closes, in a task of its own rather than inside
     // the open that gave it, whose upgrade transaction may be running its
@@ -637,6 +671,7 @@ bool PageIndexedDb::AdoptConnection(
     return false;
   }
   found->second = std::move(connection);
+  reservations_.erase(id);
   return true;
 }
 
@@ -654,6 +689,7 @@ void PageIndexedDb::ForgetContexts(const std::set<uint64_t>& contexts) {
       closing.push_back(std::move(found->second));
       connections_.erase(found);
     }
+    reservations_.erase(connection);
     std::erase_if(transactions_, [connection](const auto& entry) {
       return entry.second == connection;
     });

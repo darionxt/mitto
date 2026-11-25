@@ -81,8 +81,16 @@ class PageIndexedDb {
                      bool bucket_live);
   // A factory's call of a bucket that has been deleted, which Chrome's
   // MissingBucketErrorEndpoint answers.
-  void FailFactoryCall(PageIndexedDbCall call);
-  void RunFactoryCall(PageIndexedDbCall call, IndexedDbBucket& bucket);
+  void FailFactoryCall(PageIndexedDbCall call, uint64_t reservation);
+  void RunFactoryCall(PageIndexedDbCall call,
+                      uint64_t reservation,
+                      IndexedDbBucket& bucket);
+  // Whether the numbers of an open's connection are still `reservation`'s.
+  bool Reserved(uint64_t connection, uint64_t reservation) const;
+  // Frees an open's numbers, if they are still `reservation`'s.
+  void FreeReservation(uint64_t connection,
+                       uint64_t transaction,
+                       uint64_t reservation);
   void OnDatabaseCall(PageIndexedDbCall call, IndexedDbConnection& connection);
   void OnTransactionCall(PageIndexedDbCall call, uint64_t context);
   void OnCursorCall(PageIndexedDbCall call, uint64_t context);
@@ -98,6 +106,7 @@ class PageIndexedDb {
   // has gone, and returns whether it took it. One that it does not take
   // closes from a later task.
   bool AdoptConnection(uint64_t id,
+                       uint64_t reservation,
                        std::unique_ptr<IndexedDbConnection> connection);
   void AdoptCursor(uint64_t id,
                    uint64_t context,
@@ -120,6 +129,10 @@ class PageIndexedDb {
   std::map<uint64_t, std::unique_ptr<IndexedDbConnection>> connections_;
   // The context that opened each connection.
   std::map<uint64_t, uint64_t> connection_contexts_;
+  // What each open that has yet to give its connection reserved its numbers
+  // as, and the last of those.
+  std::map<uint64_t, uint64_t> reservations_;
+  uint64_t last_reservation_ = 0;
   // The connection of each transaction that has not finished.
   std::map<uint64_t, uint64_t> transactions_;
   // The cursors that the Page has, and the context that opened each.

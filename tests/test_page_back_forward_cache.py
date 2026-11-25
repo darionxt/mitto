@@ -1327,6 +1327,42 @@ def test_a_kept_page_goes_once_the_next_page_waits_for_its_database(
             assert page.evaluate(_transaction("s", "readwrite"), timeout=TIMEOUT_SECONDS) == "complete"
 
 
+def test_what_a_freeze_listener_asks_of_its_database_is_answered_once_its_page_comes_back(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+
+    with _open_page(session, first) as page:
+        page.evaluate(_open_database())
+        page.evaluate(
+            "document.addEventListener('freeze', () => { const t = db.transaction('s');"
+            " const get = t.objectStore('s').get('k');"
+            " get.onerror = event => { log.push('get:' + get.error.name); event.preventDefault(); };"
+            " t.onabort = () => log.push('abort'); t.abort();"
+            " const open = indexedDB.open('n', 1);"
+            " open.onupgradeneeded = () => { open.result.createObjectStore('s'); log.push('upgrade'); };"
+            " open.onsuccess = () => log.push('opened'); }); window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        # The kept page's upgrade waits for it, and so does an open behind it, as in Chrome.
+        assert (
+            page.evaluate(
+                "new Promise(resolve => { const open = indexedDB.open('n', 1);"
+                " open.onsuccess = () => resolve('opened'); setTimeout(() => resolve('waits'), 1500); })",
+                timeout=TIMEOUT_SECONDS,
+            )
+            == "waits"
+        )
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _poll(page, "log.includes('opened')")
+        assert page.evaluate("[window.marker, log]") == [
+            1,
+            [*_KEPT_AND_BACK, "get:AbortError", "abort", "upgrade", "opened"],
+        ]
+
+
 def test_a_kept_page_goes_once_another_page_of_the_session_upgrades_its_database(
     session: mitto.Session, server: RecordingServer
 ) -> None:
