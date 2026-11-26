@@ -1160,3 +1160,215 @@ def test_a_kept_page_whose_pagehide_listener_traversed_can_traverse_once_it_come
         # The promises of the one before it never settle.
         _wait(page, 100)
         assert page.evaluate("log") == [False]
+
+
+def _poll(page: Page, condition: str) -> None:
+    """Let the page's tasks run until `condition` holds."""
+    page.evaluate(
+        f"new Promise(resolve => {{ const look = () => {condition} ? resolve(0) : setTimeout(look, 10); look(); }})",
+        timeout=TIMEOUT_SECONDS,
+    )
+
+
+_HOLDS = "navigator.locks.request('x', () => new Promise(() => {}))"
+_SHARES = "navigator.locks.request('x', {mode: 'shared'}, () => new Promise(() => {}))"
+
+
+@pytest.mark.parametrize(
+    ("held", "ask", "answer", "kept_log"),
+    [
+        pytest.param(_HOLDS, "navigator.locks.request('x', lock => lock.name)", "x", None, id="request"),
+        pytest.param(
+            _HOLDS,
+            "navigator.locks.request('x', {ifAvailable: true}, lock => lock?.name)",
+            "x",
+            None,
+            id="if-available",
+        ),
+        # query() shows the lock still.
+        pytest.param(_HOLDS, "navigator.locks.query().then(state => state.held[0].name)", "x", None, id="query"),
+        pytest.param(_SHARES, "navigator.locks.request('x', lock => lock.mode)", "exclusive", None, id="shared"),
+        pytest.param(_HOLDS, "navigator.locks.request('y', lock => lock.name)", "y", [], id="another-name"),
+        pytest.param(
+            _SHARES,
+            "navigator.locks.request('x', {mode: 'shared'}, lock => lock.mode)",
+            "shared",
+            [],
+            id="shared-twice",
+        ),
+        # A request that steals the lock breaks it, which the kept page hears of.
+        pytest.param(
+            f"{_HOLDS}.catch(error => log.push(error.name))",
+            "navigator.locks.request('x', {steal: true}, lock => lock.name)",
+            "x",
+            ["AbortError"],
+            id="steal",
+        ),
+    ],
+)
+def test_a_kept_page_goes_once_the_next_page_asks_for_its_lock(
+    session: mitto.Session, server: RecordingServer, held: str, ask: str, answer: str, kept_log: list[str] | None
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+
+    with _open_page(session, first) as page:
+        page.evaluate(f"{held}; window.marker = 1; navigator.locks.query().then(() => 0)")
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        assert page.evaluate(ask, timeout=TIMEOUT_SECONDS) == answer
+        page.evaluate("history.back()")
+        restored = kept_log is not None
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=restored)
+        assert page.evaluate("window.marker ?? null") == (1 if restored else None)
+        if restored:
+            assert kept_log is not None
+            _poll(page, f"log.length >= {len(_KEPT_AND_BACK) + len(kept_log)}")
+            assert page.evaluate("log") == [*_KEPT_AND_BACK, *kept_log]
+
+
+@pytest.mark.parametrize(
+    ("event", "other_site", "restored"),
+    [
+        # What a page asks before Chrome's browser has it in the cache waits for its own lock as ever.
+        pytest.param("pagehide", False, True, id="pagehide"),
+        pytest.param("visibilitychange", False, True, id="visibilitychange"),
+        # The browser has a page that another site's takes the place of in the cache first, and any page that freezes.
+        pytest.param("pagehide", True, False, id="pagehide-for-another-site"),
+        pytest.param("freeze", False, False, id="freeze"),
+    ],
+)
+def test_a_page_that_asks_for_its_own_lock_as_it_leaves(
+    session: mitto.Session, server: RecordingServer, event: str, *, other_site: bool, restored: bool
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    if other_site:
+        second = second.replace("127.0.0.1", "localhost")
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "navigator.locks.request('x', () => new Promise(resolve => { window.letGo = resolve; }));"
+            f" {'window' if event == 'pagehide' else 'document'}.addEventListener('{event}', () => {{"
+            " navigator.locks.request('x', () => log.push('second')); }, {once: true});"
+            " window.marker = 1; navigator.locks.query().then(() => 0)"
+        )
+        page.evaluate(f"location.href = {second!r}; 0")
+        assert _next_document(page).url == second
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=restored)
+        assert page.evaluate("window.marker ?? null") == (1 if restored else None)
+        if restored:
+            page.evaluate("letGo(); 0")
+            _poll(page, "log.includes('second')")
+
+
+def test_a_message_of_a_port_that_closes_as_its_page_freezes_is_lost(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "const open = new MessageChannel(), closed = new MessageChannel();"
+            " open.port1.onmessage = closed.port1.onmessage = event => log.push(event.data);"
+            " document.addEventListener('freeze', () => { closed.port2.postMessage('closed'); closed.port2.close();"
+            " open.port2.postMessage('open'); }); window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        _wait(page, 100)
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _wait(page, 100)
+        # The port reads both while its page is kept, the message, whose event waits, and the end of its pipe, which
+        # drops what waits, as Blink's does.
+        assert page.evaluate("[window.marker, log]") == [1, [*_KEPT_AND_BACK, "open"]]
+
+
+def test_a_kept_page_waits_for_its_own_lock(session: mitto.Session, server: RecordingServer) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "navigator.locks.request('x', () => new Promise(resolve => { window.letGo = resolve; }));"
+            " navigator.locks.request('x', () => log.push('second')); window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        page.evaluate("letGo(); 0")
+        _poll(page, "log.includes('second')")
+        assert page.evaluate("[window.marker, log]") == [1, [*_KEPT_AND_BACK, "second"]]
+
+
+def test_what_waited_comes_in_the_order_it_was_posted_and_before_the_first_frame(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>")
+    second = server.page(
+        "/b",
+        """<title>B</title><script>
+window.log = [];
+const one = new MessageChannel(), two = new MessageChannel();
+one.port1.onmessage = event => log.push('one ' + event.data);
+two.port1.onmessage = event => log.push('two ' + event.data);
+onmessage = event => log.push('message ' + event.data);
+function post(when) {
+  postMessage(when, '*');
+  one.port2.postMessage(when);
+  two.port2.postMessage(when);
+  setTimeout(() => log.push('timer ' + when), 0);
+  scheduler.postTask(() => log.push('task ' + when));
+  requestAnimationFrame(() => log.push('frame ' + when));
+}
+addEventListener('pagehide', () => { log.length = 0; post('hide'); });
+document.addEventListener('freeze', () => post('freeze'));
+document.addEventListener('resume', () => post('resume'));
+addEventListener('pageshow', event => { if (event.persisted) { post('show'); } });
+addEventListener('pagereveal', () => log.push('pagereveal'));
+</script>""",
+    )
+
+    with _open_page(session, first) as page:
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        _poll(page, "log.includes('pagereveal')")
+        # A restore takes the page's place, so that it hides and freezes in one step.
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _wait(page, 100)
+        page.evaluate("history.forward()")
+        assert _next_document(page) == PageNavigation(url=second, status=200, restored=True)
+        _poll(page, "log.filter(entry => entry.startsWith('frame')).length === 4 && log.includes('two show')")
+        log = page.evaluate("log")
+        waited = [
+            "message hide",
+            "timer hide",
+            "task hide",
+            "message freeze",
+            "timer freeze",
+            "task freeze",
+            # A port reads on while its page is kept, and a message that it read waits from then.
+            "one hide",
+            "two hide",
+            "one freeze",
+            "two freeze",
+        ]
+        assert log[: len(waited)] == waited
+        frames = ["pagereveal", "frame hide", "frame freeze", "frame resume", "frame show"]
+        assert [entry for entry in log if entry in frames] == frames
+        # Where the frame comes among what the resume and pageshow listeners posted differs from run to run in Chrome.
+        assert [entry for entry in log[len(waited) :] if entry not in frames] == [
+            "message resume",
+            "one resume",
+            "two resume",
+            "timer resume",
+            "task resume",
+            "message show",
+            "timer show",
+            "task show",
+            "one show",
+            "two show",
+        ]

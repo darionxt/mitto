@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/memory/ref_counted.h"
 #include "base/memory/ref_counted_delete_on_sequence.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/synchronization/lock.h"
@@ -32,6 +33,12 @@
 #include "base/thread_annotations.h"
 
 namespace mitto {
+
+// A stay of a client in the back/forward cache, as the lock service has it:
+// whether a request for one of its locks has evicted it, or a traversal has
+// taken it back first. The service changes it under its lock.
+enum class LockStayState { kInactive, kEvicted, kActive };
+using LockStay = base::RefCountedData<LockStayState>;
 
 class LockService {
  public:
@@ -98,7 +105,36 @@ class LockService {
                   base::OnceCallback<void(std::vector<Info> pending,
                                           std::vector<Info> held)> answer);
 
+  // The back/forward cache keeps the client of `client_id`, frozen, for its
+  // stay `stay`: a request for a lock that it holds takes the lock from it,
+  // and runs `evict` once, which lets it go from the cache, on any thread, as
+  // Chrome's Observer::OnLockContention() does. So does a query() of the lock
+  // group, which shows the lock still. It is so for what reaches the service
+  // after it, as what the client asked before does, its own requests too.
+  void SetInactive(std::string client_id,
+                   scoped_refptr<LockStay> stay,
+                   base::RepeatingClosure evict);
+  // The stay ends without a traversal: the client goes, or is not kept.
+  void SetActive(std::string client_id, scoped_refptr<LockStay> stay);
+  // A traversal takes the client back, at once, unless a request has evicted
+  // it already: returns whether it did.
+  bool Reactivate(const std::string& client_id, LockStay& stay);
+
  private:
+  struct InactiveClient {
+    InactiveClient(scoped_refptr<LockStay> stay, base::RepeatingClosure evict);
+    InactiveClient(InactiveClient&&);
+    InactiveClient& operator=(InactiveClient&&);
+    ~InactiveClient();
+
+    scoped_refptr<LockStay> stay;
+    base::RepeatingClosure evict;
+  };
+  using InactiveClients = std::map<std::string, InactiveClient>;
+
+  // Evicts `client`, unless a request has already. Under the lock.
+  static void Evict(const InactiveClient& client);
+
   // A request, and once it is granted, its lock.
   struct Lock {
     Lock(scoped_refptr<Client> client,
@@ -122,13 +158,20 @@ class LockService {
   // Each runs in a task of its own, as a message reaches the browser.
   void DoRequestLock(std::string origin, Lock lock, WaitMode wait);
   void DoReleaseLock(std::string origin, int64_t lock_id);
+  void DoSetInactive(std::string client_id,
+                     scoped_refptr<LockStay> stay,
+                     base::RepeatingClosure evict);
+  void DoSetActive(const std::string& client_id,
+                   const scoped_refptr<LockStay>& stay);
   std::pair<std::vector<Info>, std::vector<Info>> Snapshot(
       const std::string& origin) const;
+  void EvictInactiveHolders(const std::vector<Info>& held);
 
   mutable base::Lock lock_;
   std::map<std::string, std::unique_ptr<LockGroupState>> lock_groups_
       GUARDED_BY(lock_);
   int64_t next_lock_id_ GUARDED_BY(lock_) = 0;
+  InactiveClients inactive_clients_ GUARDED_BY(lock_);
 };
 
 }  // namespace mitto

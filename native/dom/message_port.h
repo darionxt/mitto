@@ -189,6 +189,7 @@ class MessagePort final : public EventTarget {
       uint64_t generation,
       bool counted);
   void ReadAvailableMessage();
+  void Accept(TransferableMessage message);
   void DispatchMessageEvent(TransferableMessage message);
   // OnConnectionError(): the other end has closed and nothing waits.
   void OnConnectionError();
@@ -208,6 +209,9 @@ class MessagePort final : public EventTarget {
   // Each time the port gives up its end, the tasks it posted for the old one
   // do nothing.
   uint64_t generation_ = 0;
+  // How many messages that came while the back/forward cache kept the window
+  // wait for their dispatch, which those that come after them wait behind.
+  size_t dispatches_waiting_ = 0;
   cppgc::Persistent<MessagePort> keep_alive_;
 };
 

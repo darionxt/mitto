@@ -67,6 +67,7 @@ class History;
 class IDBFactory;
 class IdleTaskController;
 class Location;
+class LockManager;
 class MediaQueryList;
 class Modulator;
 class Navigation;
@@ -127,6 +128,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::Navigator* Navigator();
   // Whether the browser holds a WebAuthn request of the window's document.
   bool HasPublicKeyRequest() const;
+  // The window's Web Locks, if a script has reached them.
+  mitto::LockManager* GetLockManagerIfExists() const;
   mitto::Navigator* ClientInformation() { return Navigator(); }
   mitto::Screen* Screen();
   int32_t InnerWidth() const { return Start().viewport_width; }

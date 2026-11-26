@@ -40,22 +40,21 @@ void WindowTasks::PostDelayedTask(TaskType type,
       delay);
 }
 
-void WindowTasks::Resume() {
-  frozen_ = false;
-  for (auto& [type, task] : std::exchange(held_, {})) {
-    PostTask(type, std::move(task));
-  }
+void WindowTasks::Freeze(ExecutionContext& window) {
+  frozen_ = &window;
 }
 
-void WindowTasks::ResumeDelayed() {
-  for (auto& [type, task] : std::exchange(held_delayed_, {})) {
-    PostTask(type, std::move(task));
-  }
+void WindowTasks::Resume() {
+  frozen_.Clear();
 }
 
 void WindowTasks::Run(TaskType type, bool delayed, base::OnceClosure task) {
-  if (frozen_) {
-    (delayed ? held_delayed_ : held_).emplace_back(type, std::move(task));
+  if (ExecutionContext* const frozen = frozen_.Get()) {
+    frozen->HoldTaskOf(
+        EventLoop::Get()->TaskRunner(type),
+        base::BindOnce(&WindowTasks::Run, weak_factory_.GetWeakPtr(), type,
+                       delayed, std::move(task)),
+        delayed);
     return;
   }
   const v8::HandleScope handle_scope(isolate_);

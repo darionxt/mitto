@@ -32,6 +32,7 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/idle_task_controller.h"
 #include "mitto/dom/indexed_db_host.h"
+#include "mitto/dom/lock_manager.h"
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/page_interfaces.h"
@@ -55,6 +56,7 @@
 #include "mitto/page/session_indexed_db.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page/session_storage_buckets.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -87,6 +89,15 @@ constexpr base::TimeDelta kLoadingGracePeriod = base::Seconds(60);
 // with no document and no failure.
 constexpr int kNetOk = 0;
 constexpr int kNetErrorAborted = -3;
+
+// IsNavigationSameSite(): whether a page of `url` is of the site of `origin`,
+// its scheme and its registrable domain, or its host where it has none.
+bool IsSameSite(const url::Origin& origin, const GURL& url) {
+  return url.SchemeIs(origin.scheme()) &&
+         net::registry_controlled_domains::SameDomainOrHost(
+             url, origin,
+             net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+}
 
 // A parser's client that gives it no body, for a document that has none, as
 // an about:blank that a frame commits synchronously has.
@@ -200,6 +211,9 @@ struct PageFrame::StoredDocument {
   // task that stored it has ended, as kBackForwardCachePauseMicrotasks pauses
   // those of a frozen page's agent.
   cppgc::Persistent<v8::MicrotaskQueue> microtasks;
+  // Its stay as the lock service has it, which a request for one of its locks
+  // may end, from any thread.
+  scoped_refptr<LockStay> lock_stay;
   base::OneShotTimer time_to_live;
   // How long its requests may go on before it goes.
   base::OneShotTimer loading_grace_period;
@@ -1218,8 +1232,16 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
   // The entry that a stored document was stored at restores it, if the
   // Session agrees, and another entry of its document evicts it, as Chrome
   // evicts a page whose browsing instance a traversal goes to.
-  if (const StoredDocument* const stored =
-          FindStoredDocument(target.item_sequence_number)) {
+  StoredDocument* stored = FindStoredDocument(target.item_sequence_number);
+  // It comes back, or goes as the traversal ends otherwise, unless a request
+  // for one of its locks has just taken it, from whichever thread.
+  if (stored) {
+    if (LockManager* const locks = stored->window->GetLockManagerIfExists();
+        locks && !locks->Reactivate(*stored->lock_stay)) {
+      stored = nullptr;
+    }
+  }
+  if (stored) {
     traversal.stored_document = stored->document;
     restore_document_ = stored->document;
   } else {
@@ -1392,8 +1414,14 @@ Document* PageFrame::CommitNavigation(
   // loading. What its listeners do to its URL and entries is its entry's,
   // until the browser has it in the cache, where it freezes.
   const bool store =
-      may_store && LeaveForBackForwardCache(
-                       old_document, next_browsing_instance, Leaving::kStays);
+      may_store &&
+      LeaveForBackForwardCache(
+          old_document, next_browsing_instance, Leaving::kStays,
+          // The next document commits in the old one's process, as Chrome
+          // has it for a page of its site and of its isolation.
+          /*hides_active=*/IsSameSite(old_document.GetOrigin(), url) &&
+              window_->CrossOriginIsolatedCapability() ==
+                  cross_origin_isolated);
   // What the old document's unload listeners do to its URL and entries goes
   // nowhere, as Chrome's browser ignores a document that it is replacing, and
   // nothing after them runs a script.
@@ -1546,7 +1574,8 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
         CanStoreDocument(old_document, stored->browsing_instance);
     const bool store = may_store && LeaveForBackForwardCache(
                                         old_document, stored->browsing_instance,
-                                        Leaving::kCached);
+                                        Leaving::kCached,
+                                        /*hides_active=*/false);
     const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
     const FrameNavigationDisabler navigation_disabler(*this);
     if (!may_store) {
@@ -1614,7 +1643,6 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   post(/*delayed=*/false);
   timers_->Resume();
   idle_tasks_->Resume();
-  animation_frames_->Resume();
   window_tasks_->Resume();
   for (const uint64_t request : runner_->requests().HeldRequestsOf(window)) {
     EventLoop::Get()
@@ -1645,31 +1673,44 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   // What was delayed, and came due while the page was frozen, comes after what
   // the listeners posted.
   post(/*delayed=*/true);
-  if (timers_) {
-    timers_->ResumeDelayed();
-  }
   if (idle_tasks_) {
     idle_tasks_->ResumeDelayed();
-  }
-  if (window_tasks_) {
-    window_tasks_->ResumeDelayed();
   }
   // Document::EnqueuePageRevealEvent(): pagereveal in the page's first frame
   // again, before its callbacks, as WebViewImpl enqueues it once the page
   // shows.
   window.EnqueueAnimationFrameEvent(window, *PageRevealEvent::CreateTrusted());
+  // The compositor begins the page's frames only once the page shows, so that
+  // the first comes after the tasks that waited.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&PageFrame::ResumeAnimationFrames,
+                     weak_factory_.GetWeakPtr(), window.DocumentId()));
   ReleaseRecords(window.DocumentId());
+}
+
+void PageFrame::ResumeAnimationFrames(uint64_t document) {
+  // None if the page has been left since.
+  if (window_ && window_->DocumentId() == document && animation_frames_) {
+    animation_frames_->Resume();
+  }
 }
 
 bool PageFrame::LeaveForBackForwardCache(Document& document,
                                          uint64_t next_browsing_instance,
-                                         Leaving leaving) {
+                                         Leaving leaving,
+                                         bool hides_active) {
   left_page_evicted_ = false;
+  leaving_lock_stay_ = base::MakeRefCounted<LockStay>(LockStayState::kInactive);
+  if (!hides_active) {
+    SetLocksInactive(*window_, leaving_lock_stay_);
+  }
   {
     const base::AutoReset<Leaving> hiding(&leaving_, leaving);
     document.HideForBackForwardCache();
   }
   if (window_) {
+    SetLocksInactive(*window_, leaving_lock_stay_);
     const base::AutoReset<Leaving> freezing(&leaving_, Leaving::kCached);
     document.DispatchFreezeEvent();
   }
@@ -1679,10 +1720,40 @@ bool PageFrame::LeaveForBackForwardCache(Document& document,
       CanStoreDocument(document, next_browsing_instance)) {
     return true;
   }
+  if (window_) {
+    SetLocksActive(*window_, std::move(leaving_lock_stay_));
+  }
   if (current_) {
     current_->StopLoading();
   }
   return false;
+}
+
+void PageFrame::SetLocksInactive(Window& window, scoped_refptr<LockStay> stay) {
+  LockManager* const locks = window.GetLockManagerIfExists();
+  if (!locks) {
+    return;
+  }
+  // kWebLocksContention, from whichever thread, from a task of the main
+  // thread's, as what asks for the lock is on the stack.
+  locks->SetInactive(
+      std::move(stay),
+      base::BindRepeating(
+          [](scoped_refptr<base::SequencedTaskRunner> main_thread,
+             base::WeakPtr<PageFrame> frame, uint64_t document) {
+            main_thread->PostTask(
+                FROM_HERE,
+                base::BindOnce(&PageFrame::EvictDocument, frame, document));
+          },
+          base::SequencedTaskRunner::GetCurrentDefault(),
+          weak_factory_.GetWeakPtr(), window.DocumentId()));
+}
+
+// static
+void PageFrame::SetLocksActive(Window& window, scoped_refptr<LockStay> stay) {
+  if (LockManager* const locks = window.GetLockManagerIfExists()) {
+    locks->SetActive(std::move(stay));
+  }
 }
 
 bool PageFrame::IgnoresLeavingDocument() {
@@ -1799,6 +1870,12 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
         },
         weak_factory_.GetWeakPtr(), document));
   }
+  // Its freeze listeners may have reached its Web Locks first.
+  stored->lock_stay =
+      leaving_lock_stay_
+          ? std::move(leaving_lock_stay_)
+          : base::MakeRefCounted<LockStay>(LockStayState::kInactive);
+  SetLocksInactive(window, stored->lock_stay);
   Freeze(*stored);
   // The Session keeps its context, before it hears of the next document.
   runner_->sender()->SendDocumentStored(document);
@@ -1827,10 +1904,10 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
 }
 
 void PageFrame::Freeze(StoredDocument& stored) {
-  stored.timers->Freeze();
+  stored.timers->Freeze(*stored.window);
   stored.idle_tasks->Freeze();
   stored.animation_frames->Freeze();
-  stored.window_tasks->Freeze();
+  stored.window_tasks->Freeze(*stored.window);
 }
 
 PageFrame::StoredDocument* PageFrame::FindStoredDocument(
@@ -1892,6 +1969,7 @@ void PageFrame::EvictDocument(uint64_t document) {
     // queues goes with it.
     const v8::Context::Scope context_scope(context);
     window.SetBackForwardCacheEviction(base::RepeatingClosure());
+    SetLocksActive(window, stored->lock_stay);
     window.SetIsInBackForwardCache(false);
     window.TakeHeldTasks();
     // A keepalive request outlives the page, as it would outlive an unload,

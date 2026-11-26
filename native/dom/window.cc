@@ -481,6 +481,10 @@ bool Window::HasPublicKeyRequest() const {
   return navigator_ && navigator_->HasPublicKeyRequest();
 }
 
+mitto::LockManager* Window::GetLockManagerIfExists() const {
+  return navigator_ ? navigator_->GetLocksIfExists() : nullptr;
+}
+
 mitto::Performance* Window::Performance() {
   if (!performance_) {
     performance_ = Performance::Create(TimeOrigin(), &GetDocumentLoadTiming(),

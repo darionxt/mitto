@@ -78,15 +78,33 @@ class LockService::LockGroupState {
     Grant(*it);
   }
 
-  void AddRequest(Lock lock, WaitMode wait) {
+  void AddRequest(Lock lock,
+                  WaitMode wait,
+                  const InactiveClients& inactive_clients) {
     CHECK(wait != WaitMode::kPreempt);
     Queue& request_queue = resource_names_to_requests_[lock.name];
-    // No holder is in the back/forward cache, whose contention would evict
-    // it.
-    const bool can_grant =
-        request_queue.empty() || (request_queue.back().granted &&
-                                  request_queue.back().mode == Mode::kShared &&
-                                  lock.mode == Mode::kShared);
+    const auto is_grantable = [&request_queue, &lock] {
+      return request_queue.empty() ||
+             (request_queue.back().granted &&
+              request_queue.back().mode == Mode::kShared &&
+              lock.mode == Mode::kShared);
+    };
+    bool can_grant = is_grantable();
+    if (!can_grant) {
+      // The holders in the back/forward cache go from it, and their locks go
+      // at once.
+      auto holder = request_queue.begin();
+      while (holder != request_queue.end() && holder->granted) {
+        const auto inactive = inactive_clients.find(holder->client_id);
+        if (inactive == inactive_clients.end()) {
+          ++holder;
+          continue;
+        }
+        Evict(inactive->second);
+        holder = BreakLock(request_queue, holder);
+      }
+      can_grant = is_grantable();
+    }
     if (!can_grant && wait == WaitMode::kNoWait) {
       lock.client->PostToClient(
           base::BindOnce(&Client::Failed, lock.client, lock.lock_id));
@@ -200,10 +218,85 @@ void LockService::QueryState(
          base::OnceCallback<void(std::vector<Info>, std::vector<Info>)>
              answer) {
         auto [pending, held] = service->Snapshot(origin);
+        service->EvictInactiveHolders(held);
         Post(base::BindOnce(std::move(answer), std::move(pending),
                             std::move(held)));
       },
       base::Unretained(this), std::move(origin), std::move(answer)));
+}
+
+LockService::InactiveClient::InactiveClient(scoped_refptr<LockStay> stay,
+                                            base::RepeatingClosure evict)
+    : stay(std::move(stay)), evict(std::move(evict)) {}
+LockService::InactiveClient::InactiveClient(InactiveClient&&) = default;
+LockService::InactiveClient& LockService::InactiveClient::operator=(
+    InactiveClient&&) = default;
+LockService::InactiveClient::~InactiveClient() = default;
+
+// static
+void LockService::Evict(const InactiveClient& client) {
+  if (client.stay->data != LockStayState::kInactive) {
+    return;
+  }
+  client.stay->data = LockStayState::kEvicted;
+  client.evict.Run();
+}
+
+void LockService::SetInactive(std::string client_id,
+                              scoped_refptr<LockStay> stay,
+                              base::RepeatingClosure evict) {
+  Post(base::BindOnce(&LockService::DoSetInactive, base::Unretained(this),
+                      std::move(client_id), std::move(stay), std::move(evict)));
+}
+
+void LockService::SetActive(std::string client_id,
+                            scoped_refptr<LockStay> stay) {
+  Post(base::BindOnce(&LockService::DoSetActive, base::Unretained(this),
+                      std::move(client_id), std::move(stay)));
+}
+
+bool LockService::Reactivate(const std::string& client_id, LockStay& stay) {
+  const base::AutoLock locked(lock_);
+  if (stay.data == LockStayState::kEvicted) {
+    return false;
+  }
+  stay.data = LockStayState::kActive;
+  if (const auto found = inactive_clients_.find(client_id);
+      found != inactive_clients_.end() && found->second.stay == &stay) {
+    inactive_clients_.erase(found);
+  }
+  return true;
+}
+
+void LockService::DoSetInactive(std::string client_id,
+                                scoped_refptr<LockStay> stay,
+                                base::RepeatingClosure evict) {
+  const base::AutoLock locked(lock_);
+  // None once a traversal has taken the client back.
+  if (stay->data == LockStayState::kActive) {
+    return;
+  }
+  inactive_clients_.insert_or_assign(
+      std::move(client_id), InactiveClient(std::move(stay), std::move(evict)));
+}
+
+void LockService::DoSetActive(const std::string& client_id,
+                              const scoped_refptr<LockStay>& stay) {
+  const base::AutoLock locked(lock_);
+  if (const auto found = inactive_clients_.find(client_id);
+      found != inactive_clients_.end() && found->second.stay == stay) {
+    inactive_clients_.erase(found);
+  }
+}
+
+void LockService::EvictInactiveHolders(const std::vector<Info>& held) {
+  const base::AutoLock locked(lock_);
+  for (const Info& info : held) {
+    if (const auto inactive = inactive_clients_.find(info.client_id);
+        inactive != inactive_clients_.end()) {
+      Evict(inactive->second);
+    }
+  }
 }
 
 void LockService::ReleaseLockNow(const std::string& origin, int64_t lock_id) {
@@ -223,7 +316,7 @@ void LockService::DoRequestLock(std::string origin, Lock lock, WaitMode wait) {
   if (wait == WaitMode::kPreempt) {
     state->PreemptLock(std::move(lock));
   } else {
-    state->AddRequest(std::move(lock), wait);
+    state->AddRequest(std::move(lock), wait, inactive_clients_);
   }
   if (state->IsEmpty()) {
     lock_groups_.erase(origin);
