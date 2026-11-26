@@ -453,8 +453,8 @@ class PageHost final : public PageChannel::Delegate {
   Context* FindContext(uint64_t id);
   // Context `id`, or null after refusing a message of `type` that names a
   // context that is not the Page's. A message of a document that the
-  // back/forward cache keeps goes unheard, but for what it asks of the
-  // Session's storage.
+  // back/forward cache keeps goes unheard, but for its storage's messages,
+  // which go on only with what it began.
   const Context* ContextOf(uint64_t id, uint32_t type);
   // The URL that what a context asks for is judged by: its own, or its
   // origin's for a frame's initial about:blank or a worker of a blob: URL.

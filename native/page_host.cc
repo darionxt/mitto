@@ -2611,6 +2611,23 @@ void PageHost::OnBroadcast(const PageBroadcast& broadcast,
 void PageHost::OnCacheStorage(PageCacheStorageCall call,
                               uint64_t context_id,
                               const GURL& document_url) {
+  // A document that the back/forward cache keeps only goes on with what it
+  // began before: the parts of a put's body, and its stored bodies' and
+  // caches' credit and release. What else it asks goes unheard, as its frozen
+  // scripts ask nothing, so that the Page of another origin by now reaches no
+  // more of its storage.
+  if (stored_documents_.contains(context_id)) {
+    switch (call.op) {
+      case CacheStorageCallOp::kBodyPart:
+      case CacheStorageCallOp::kReadBody:
+      case CacheStorageCallOp::kBodyCredit:
+      case CacheStorageCallOp::kReleaseBody:
+      case CacheStorageCallOp::kReleaseCache:
+        break;
+      default:
+        return;
+    }
+  }
   if (!cache_storage_) {
     cache_storage_ = std::make_unique<PageCacheStorage>(
         network_->cache_storage(), network_->storage_quota(),
@@ -2687,6 +2704,11 @@ std::optional<PageStorageBuckets::Target> PageHost::LocateBucket(
 void PageHost::OnStorageBuckets(PageStorageBucketCall call,
                                 uint64_t context_id,
                                 const GURL& document_url) {
+  // The same for its buckets, whose release only goes on.
+  if (stored_documents_.contains(context_id) &&
+      call.op != StorageBucketCallOp::kRelease) {
+    return;
+  }
   if (!storage_buckets_) {
     storage_buckets_ = std::make_unique<PageStorageBuckets>(
         network_->storage_quota(),
