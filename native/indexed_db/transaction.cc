@@ -102,6 +102,7 @@ IndexedDbTransaction::IndexedDbTransaction(uint64_t id,
        connection.database().BuildLockRequests(mode_, scope_)) {
     lock_ids_.push_back(request.id);
   }
+  std::ranges::sort(lock_ids_);
   if (mode_ == IndexedDbTransactionMode::kVersionChange) {
     metadata_before_ = connection.database().metadata();
   }
@@ -309,8 +310,8 @@ bool IndexedDbTransaction::RunTasks() {
     }
     timeout_timer_.Start(
         FROM_HERE, kInactivityTimeout,
-        base::BindOnce(&IndexedDbTransaction::OnInactivityTimeout,
-                       weak_factory_.GetWeakPtr()));
+        base::BindRepeating(&IndexedDbTransaction::OnInactivityTimeout,
+                            weak_factory_.GetWeakPtr()));
   }
   return true;
 }

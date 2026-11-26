@@ -206,6 +206,7 @@ void SessionIndexedDb::ListenToConnection(uint64_t connection,
 void SessionIndexedDb::StopListening(uint64_t connection) {
   sender_->ForgetIndexedDbConnection(connection);
   listeners_.erase(connection);
+  version_changes_.erase(connection);
 }
 
 void SessionIndexedDb::Freeze(ExecutionContext& window) {
@@ -220,6 +221,7 @@ void SessionIndexedDb::Resume() {
 void SessionIndexedDb::DocumentGone() {
   frozen_.Clear();
   held_ = 0;
+  version_changes_.clear();
   if (host_ != 0) {
     sender_->RemoveIndexedDbHost(host_);
     host_ = 0;
@@ -302,9 +304,18 @@ void SessionIndexedDb::HandleCallback(PageIndexedDbCallback callback) {
       }
       const auto found = listeners_.find(callback.connection);
       // A connection that the document closed hears nothing more.
-      if (found != listeners_.end()) {
-        found->second.Run(std::move(callback));
+      if (found == listeners_.end()) {
+        return;
       }
+      // kIndexedDBEvent: an open connection that heard of a version change,
+      // until it closes or one of its transactions ends, as Chrome lets go of
+      // the handle then.
+      if (callback.op == IndexedDbCallbackOp::kVersionChange) {
+        version_changes_.insert(callback.connection);
+      } else {
+        version_changes_.erase(callback.connection);
+      }
+      found->second.Run(std::move(callback));
       return;
     }
     default:

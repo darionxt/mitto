@@ -681,8 +681,9 @@ void IndexedDbDatabase::RequireBlockingClientsToBeActive(
   if (OnlyHasOneClient()) {
     return;
   }
-  const std::vector<IndexedDbLockId> blocked =
+  std::vector<IndexedDbLockId> blocked =
       lock_manager().GetUnacquirableLocks(requests);
+  std::ranges::sort(blocked);
   if (blocked.empty()) {
     return;
   }

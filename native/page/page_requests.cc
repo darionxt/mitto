@@ -579,6 +579,12 @@ PageRequests::Open* PageRequests::Find(uint64_t number,
   return &found->second;
 }
 
+void PageRequests::ForbidRestore(uint64_t number) {
+  if (const auto found = open_.find(number); found != open_.end()) {
+    found->second.may_restore = false;
+  }
+}
+
 void PageRequests::OnRestore(uint64_t number) {
   Open* const open = Find(number, "a restore");
   if (!open) {

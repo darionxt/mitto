@@ -273,7 +273,8 @@ class IndexedDbTransaction {
   // The metadata before an upgrade, which an abort brings back.
   std::optional<IndexedDbDatabaseMetadata> metadata_before_;
   std::set<raw_ptr<IndexedDbCursor>> open_cursors_;
-  base::OneShotTimer timeout_timer_;
+  // Chrome's InactivityTimer, which goes on while the transaction waits.
+  base::RepeatingTimer timeout_timer_;
   base::WeakPtrFactory<IndexedDbTransaction> weak_factory_{this};
 };
 
@@ -394,6 +395,7 @@ class IndexedDbConnection {
   std::unique_ptr<IndexedDbDatabaseCallbacks> AbortTransactionsAndClose(
       const std::string& message);
   void CloseAndReportForceClose(const std::string& message);
+  // `lock_ids` is sorted.
   bool IsHoldingLocks(const std::vector<IndexedDbLockId>& lock_ids) const;
   // Refuses the Page: what it sent is not what a renderer sends.
   void ReportBadMessage(const std::string& why);

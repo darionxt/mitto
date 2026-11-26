@@ -1689,8 +1689,10 @@ bool PageFrame::LeaveForBackForwardCache(Document& document,
     document.DispatchFreezeEvent();
   }
   // A feature that is not sticky counts only now, as the browser asks once the
-  // page has frozen: kWebAuthentication.
+  // page has frozen: kWebAuthentication and kIndexedDBEvent. The library
+  // evicts a page whose version change it has sent meanwhile.
   if (window_ && !left_page_evicted_ && !window_->HasPublicKeyRequest() &&
+      !storage_->KeepsDocumentActive() &&
       CanStoreDocument(document, next_browsing_instance)) {
     return true;
   }
@@ -1978,6 +1980,9 @@ void PageFrame::OnEvictDocument(uint64_t document) {
   // One that a traversal waited to restore goes now, which the Session will
   // not restore.
   if (document == restore_document_) {
+    if (provisional_) {
+      runner_->requests().ForbidRestore(provisional_->number());
+    }
     EndRestore();
     return;
   }

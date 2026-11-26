@@ -443,9 +443,17 @@ void IndexedDbConnection::CloseAndReportForceClose(const std::string& message) {
 
 bool IndexedDbConnection::IsHoldingLocks(
     const std::vector<IndexedDbLockId>& lock_ids) const {
+  // Both sorted, as Chrome's flat_sets are.
   for (const auto& [id, transaction] : transactions_) {
-    for (const IndexedDbLockId& held : transaction->lock_ids()) {
-      if (std::ranges::find(lock_ids, held) != lock_ids.end()) {
+    const std::vector<IndexedDbLockId>& held = transaction->lock_ids();
+    auto left = lock_ids.begin();
+    auto right = held.begin();
+    while (left != lock_ids.end() && right != held.end()) {
+      if (*left < *right) {
+        ++left;
+      } else if (*right < *left) {
+        ++right;
+      } else {
         return true;
       }
     }

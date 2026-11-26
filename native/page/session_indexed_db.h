@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include <map>
+#include <set>
 #include <string>
 
 #include "base/functional/callback.h"
@@ -61,6 +62,9 @@ class SessionIndexedDb final : public IndexedDbHost {
   // Whether a document, this one or one before it, has asked anything here, so
   // that objects of it may still call this.
   bool Used() const;
+  // Whether a connection of the document heard of a version change and is
+  // open, which keeps the document out of the back/forward cache.
+  bool HeardVersionChange() const { return !version_changes_.empty(); }
 
   // From a task of its own: what the Session sent the document or worker
   // that `host` stands for, which goes unheard once another has its place.
@@ -102,6 +106,8 @@ class SessionIndexedDb final : public IndexedDbHost {
   uint64_t first_number_ = 0;
   std::map<uint64_t, Answer> calls_;
   std::map<uint64_t, Answer> listeners_;
+  // The connections that HeardVersionChange() counts.
+  std::set<uint64_t> version_changes_;
   // The connection of each open that waits for its end, whose route the
   // Session's callbacks take from when the open goes.
   std::map<uint64_t, uint64_t> opens_;

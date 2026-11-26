@@ -64,6 +64,10 @@ void PageStorageHosts::DocumentGone() {
   storage_buckets_.DocumentGone();
 }
 
+bool PageStorageHosts::KeepsDocumentActive() const {
+  return indexed_db_.HeardVersionChange();
+}
+
 bool PageStorageHosts::Used() const {
   return cache_storage_.Used() || indexed_db_.Used() || storage_buckets_.Used();
 }

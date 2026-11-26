@@ -48,6 +48,9 @@ class PageStorageHosts {
   // Whether a document, this one or one before it, has asked anything here, so
   // that objects of it may still call these.
   bool Used() const;
+  // Whether the document has heard of an IndexedDB version change that keeps
+  // it out of the back/forward cache.
+  bool KeepsDocumentActive() const;
 
  private:
   SessionCacheStorage cache_storage_;

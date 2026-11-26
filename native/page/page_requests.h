@@ -183,6 +183,9 @@ class PageRequests {
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnIsolation(const PageIsolation& isolation);
   void OnRestore(uint64_t number);
+  // The traversal request `number` may no longer be restored: the document
+  // that it named has gone, and only its response comes.
+  void ForbidRestore(uint64_t number);
 
  private:
   // What the entry of a request of the Page's is made of: ResourceFetcher's
