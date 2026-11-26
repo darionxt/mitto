@@ -90,7 +90,7 @@ class LockService::LockGroupState {
               lock.mode == Mode::kShared);
     };
     bool can_grant = is_grantable();
-    if (!can_grant) {
+    if (!can_grant && !inactive_clients.empty()) {
       // The holders in the back/forward cache go from it, and their locks go
       // at once.
       auto holder = request_queue.begin();
