@@ -48,7 +48,15 @@ class SessionIndexedDb final : public IndexedDbHost {
   void ListenToConnection(uint64_t connection, Answer listener) override;
   void StopListening(uint64_t connection) override;
   void DocumentCommitted(uint64_t document) override;
-  bool UsedByDocument() const override;
+
+  // The document has gone: what it asked and opened goes unheard, and nothing
+  // that its objects still ask reaches the Session.
+  void DocumentGone();
+  // Whether a document, this one or one before it, has asked anything here, so
+  // that objects of it may still call this.
+  bool Used() const;
+  // Whether the document that committed last has.
+  bool UsedByDocument() const { return used_by_document_; }
 
   // From a task of its own: what the Session sent the document or worker
   // that `host` stands for, which goes unheard once another has its place.
@@ -67,8 +75,10 @@ class SessionIndexedDb final : public IndexedDbHost {
   // The document or worker, which every call names, and the sender's number
   // of its host.
   uint64_t document_ = kNoDocument;
-  // Whether the document has asked anything here.
+  // Whether a document has asked anything here.
   bool used_ = false;
+  bool used_by_document_ = false;
+  // 0 while no document is there.
   uint64_t host_ = 0;
   // A number the Page took when the document committed: what names the
   // connections, transactions and cursors of the documents before, whose

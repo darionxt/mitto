@@ -46,6 +46,14 @@ void SessionSender::SendFromContext(uint64_t context, std::string frame) {
   send_.Run(std::move(frame));
 }
 
+void SessionSender::SendOfStorage(uint64_t context, std::string frame) {
+  const base::AutoLock lock(lock_);
+  if (forgotten_.contains(context)) {
+    return;
+  }
+  send_.Run(std::move(frame));
+}
+
 uint64_t SessionSender::SendRequest(
     uint64_t context,
     base::FunctionRef<std::string(uint64_t number)> encode,

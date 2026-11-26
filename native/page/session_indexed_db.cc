@@ -110,14 +110,20 @@ bool SessionIndexedDb::NamesWhatWent(const PageIndexedDbCall& call) const {
 
 void SessionIndexedDb::Send(const PageIndexedDbCall& call) {
   // What a collected object of a document before lets go has gone with it.
-  if (NamesWhatWent(call)) {
+  if (host_ == 0 || NamesWhatWent(call)) {
     return;
   }
   used_ = true;
+  used_by_document_ = true;
   sender_->SendFromContext(document_, EncodeIndexedDb(document_, call));
 }
 
 void SessionIndexedDb::Ask(PageIndexedDbCall call, Answer answer) {
+  if (host_ == 0) {
+    return;
+  }
+  used_ = true;
+  used_by_document_ = true;
   if (call.op == IndexedDbCallOp::kOpen) {
     // The upgrade's transaction, if the open needs one.
     transaction_connections_.insert_or_assign(call.transaction,
@@ -133,7 +139,6 @@ void SessionIndexedDb::Ask(PageIndexedDbCall call, Answer answer) {
   if (NamesWhatWent(call)) {
     return;
   }
-  used_ = true;
   // What the Session tells the connection that an open makes may come before
   // the context has run the open's success, such as the versionchange of an
   // upgrade that waits behind it, and goes to the context after that success,
@@ -177,6 +182,9 @@ void SessionIndexedDb::Tell(PageIndexedDbCall call) {
 
 void SessionIndexedDb::ListenToConnection(uint64_t connection,
                                           Answer listener) {
+  if (host_ == 0) {
+    return;
+  }
   sender_->AddIndexedDbConnection(host_, connection);
   listeners_.insert_or_assign(connection, std::move(listener));
 }
@@ -186,16 +194,25 @@ void SessionIndexedDb::StopListening(uint64_t connection) {
   listeners_.erase(connection);
 }
 
-bool SessionIndexedDb::UsedByDocument() const {
+void SessionIndexedDb::DocumentGone() {
+  if (host_ != 0) {
+    sender_->RemoveIndexedDbHost(host_);
+    host_ = 0;
+  }
+  calls_.clear();
+  listeners_.clear();
+  opens_.clear();
+  transaction_connections_.clear();
+}
+
+bool SessionIndexedDb::Used() const {
   return used_;
 }
 
 void SessionIndexedDb::DocumentCommitted(uint64_t document) {
-  used_ = false;
   // What the document before asked and opened goes unheard.
-  if (host_ != 0) {
-    sender_->RemoveIndexedDbHost(host_);
-  }
+  DocumentGone();
+  used_by_document_ = false;
   host_ = sender_->AddIndexedDbHost(
       document, base::BindRepeating(
                     [](scoped_refptr<base::SingleThreadTaskRunner> runner,
@@ -209,10 +226,6 @@ void SessionIndexedDb::DocumentCommitted(uint64_t document) {
                     runner_, weak_factory_.GetWeakPtr()));
   first_number_ = sender_->NextIndexedDbNumber();
   document_ = document;
-  calls_.clear();
-  listeners_.clear();
-  opens_.clear();
-  transaction_connections_.clear();
 }
 
 void SessionIndexedDb::OnCallback(uint64_t host,

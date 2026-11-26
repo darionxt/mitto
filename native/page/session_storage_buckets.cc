@@ -28,7 +28,11 @@ void SessionStorageBuckets::SetSender(
 }
 
 void SessionStorageBuckets::Ask(PageStorageBucketCall call, Answer answer) {
-  used_ = true;
+  if (host_ == 0) {
+    return;
+  }
+  // A StorageBucket is what a document holds of it.
+  used_ |= call.op == StorageBucketCallOp::kOpen;
   const uint64_t question =
       sender_->SendStorageBucketQuestion(host_, [this, &call](uint64_t number) {
         call.question = number;
@@ -45,10 +49,29 @@ void SessionStorageBuckets::Release(uint64_t bucket) {
   PageStorageBucketCall call;
   call.op = StorageBucketCallOp::kRelease;
   call.bucket = bucket;
-  sender_->SendFromContext(document_, EncodeStorageBuckets(document_, call));
+  sender_->SendOfStorage(document_, EncodeStorageBuckets(document_, call));
 }
 
-bool SessionStorageBuckets::UsedByDocument() const {
+void SessionStorageBuckets::Freeze(ExecutionContext& window) {
+  frozen_ = &window;
+}
+
+void SessionStorageBuckets::Resume() {
+  frozen_.Clear();
+}
+
+void SessionStorageBuckets::DocumentGone() {
+  frozen_.Clear();
+  held_ = 0;
+  if (host_ != 0) {
+    sender_->RemoveStorageBucketHost(host_);
+    host_ = 0;
+  }
+  questions_.clear();
+  buckets_.clear();
+}
+
+bool SessionStorageBuckets::Used() const {
   return used_;
 }
 
@@ -57,11 +80,8 @@ bool SessionStorageBuckets::HasBucket(uint64_t bucket) const {
 }
 
 void SessionStorageBuckets::DocumentCommitted(uint64_t document) {
-  used_ = false;
   // What the document before asked goes unheard.
-  if (host_ != 0) {
-    sender_->RemoveStorageBucketHost(host_);
-  }
+  DocumentGone();
   host_ = sender_->AddStorageBucketHost(
       document, base::BindRepeating(
                     [](scoped_refptr<base::SingleThreadTaskRunner> runner,
@@ -74,8 +94,6 @@ void SessionStorageBuckets::DocumentCommitted(uint64_t document) {
                     },
                     runner_, weak_factory_.GetWeakPtr()));
   document_ = document;
-  questions_.clear();
-  buckets_.clear();
 }
 
 void SessionStorageBuckets::OnAnswer(uint64_t host,
@@ -84,6 +102,39 @@ void SessionStorageBuckets::OnAnswer(uint64_t host,
     // An answer to a document before, which has gone.
     return;
   }
+  if ((frozen_ || held_ > 0)) {
+    ++held_;
+    base::OnceClosure held =
+        base::BindOnce(&SessionStorageBuckets::OnHeldAnswer,
+                       weak_factory_.GetWeakPtr(), host, std::move(answer));
+    if (frozen_) {
+      frozen_->HoldTaskOf(runner_, std::move(held), /*delayed=*/false);
+    } else {
+      runner_->PostTask(FROM_HERE, std::move(held));
+    }
+    return;
+  }
+  HandleAnswer(std::move(answer));
+}
+
+void SessionStorageBuckets::OnHeldAnswer(uint64_t host,
+                                         PageStorageBucketAnswer answer) {
+  if (host != host_) {
+    return;
+  }
+  if (frozen_) {
+    frozen_->HoldTaskOf(
+        runner_,
+        base::BindOnce(&SessionStorageBuckets::OnHeldAnswer,
+                       weak_factory_.GetWeakPtr(), host, std::move(answer)),
+        /*delayed=*/false);
+    return;
+  }
+  --held_;
+  HandleAnswer(std::move(answer));
+}
+
+void SessionStorageBuckets::HandleAnswer(PageStorageBucketAnswer answer) {
   const auto found = questions_.find(answer.question);
   if (found == questions_.end()) {
     refuse_.Run(base::StrCat({"an answer to Storage Buckets question ",

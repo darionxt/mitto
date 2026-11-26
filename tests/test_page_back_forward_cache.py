@@ -1170,6 +1170,91 @@ def _poll(page: Page, condition: str) -> None:
     )
 
 
+def test_a_kept_page_hears_of_cookie_changes_once_it_comes_back(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "cookieStore.addEventListener('change', event =>"
+            " log.push('change:' + event.changed.map(cookie => cookie.name + '=' + cookie.value)));"
+            " window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        page.evaluate("document.cookie = 'k=1'; document.cookie = 'k=2'; document.cookie = 'j=3'; 0")
+        _wait(page, 300)
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _poll(page, "log.length >= 10")
+        assert page.evaluate("[window.marker, log]") == [
+            1,
+            [*_KEPT_AND_BACK, "change:k=1", "change:k=2", "change:j=3"],
+        ]
+
+
+def test_a_kept_page_s_listener_that_goes_as_it_comes_back_hears_no_cookie_change_that_waited(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "const first = event => log.push('first'); cookieStore.addEventListener('change', first);"
+            " addEventListener('pageshow', () => { cookieStore.removeEventListener('change', first);"
+            " cookieStore.addEventListener('change', event => log.push('second:' + event.changed[0].name)); },"
+            " {once: true}); window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        page.evaluate("document.cookie = 'k=1'; 0")
+        _wait(page, 300)
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _wait(page, 100)
+        # The new listener is another subscription, which hears what comes from then.
+        page.evaluate("document.cookie = 'j=1'; 0")
+        _poll(page, "log.length > 7")
+        assert page.evaluate("[window.marker, log]") == [1, [*_KEPT_AND_BACK, "second:j"]]
+
+
+def test_a_page_that_used_its_storage_is_kept_and_uses_it_again(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "caches.open('c').then(c => { window.cache = c; return c.put('/x', new Response('x')); })"
+            ".then(() => navigator.storageBuckets.open('b')).then(b => { window.bucket = b; return 0; })"
+        )
+        page.evaluate(
+            "document.addEventListener('freeze', () => {"
+            " navigator.storage.estimate().then(() => log.push('estimated'));"
+            " caches.open('d').then(() => log.push('opened'));"
+            " cache.put('/y', new Response('y')).then(() => log.push('put')); });"
+            " window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        # The put goes on while the page is kept, body and all, and only its promise waits.
+        page.evaluate(
+            "(async () => { while ((await (await caches.open('c')).keys()).length < 2) {"
+            " await new Promise(r => setTimeout(r, 10)); } return 0; })()",
+            timeout=TIMEOUT_SECONDS,
+        )
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _poll(page, "log.length >= 10")
+        marker, log = page.evaluate("[window.marker, log]")
+        assert marker == 1
+        assert log[: len(_KEPT_AND_BACK)] == _KEPT_AND_BACK
+        assert sorted(log[len(_KEPT_AND_BACK) :]) == ["estimated", "opened", "put"]
+        assert page.evaluate("cache.match('/y').then(response => response.text())") == "y"
+        assert page.evaluate("bucket.estimate().then(estimate => typeof estimate.usage)") == "number"
+
+
 _HOLDS = "navigator.locks.request('x', () => new Promise(() => {}))"
 _SHARES = "navigator.locks.request('x', {mode: 'shared'}, () => new Promise(() => {}))"
 

@@ -70,16 +70,25 @@ void SessionCacheStorage::SetSender(
 }
 
 void SessionCacheStorage::Send(const PageCacheStorageCall& call) {
+  if (host_ == 0) {
+    return;
+  }
   used_ = true;
-  sender_->SendFromContext(document_, EncodeCacheStorage(document_, call));
+  sender_->SendOfStorage(document_, EncodeCacheStorage(document_, call));
 }
 
 void SessionCacheStorage::Ask(PageCacheStorageCall call, Answer answer) {
-  // The answer of estimate() is all that a document has of it.
-  used_ |= call.op != CacheStorageCallOp::kEstimate;
+  if (host_ == 0) {
+    return;
+  }
+  // A Cache or a stored body is what a document holds of it.
+  used_ |= call.op == CacheStorageCallOp::kOpen ||
+           call.op == CacheStorageCallOp::kMatch;
   if (!CacheStorageCallFits(call)) {
-    runner_->PostTask(FROM_HERE,
-                      base::BindOnce(std::move(answer), TooLargeAnswer(call)));
+    runner_->PostTask(
+        FROM_HERE, base::BindOnce(&SessionCacheStorage::AnswerTooLarge,
+                                  weak_factory_.GetWeakPtr(), std::move(answer),
+                                  TooLargeAnswer(call)));
     return;
   }
   const uint64_t question =
@@ -88,6 +97,19 @@ void SessionCacheStorage::Ask(PageCacheStorageCall call, Answer answer) {
         return EncodeCacheStorage(document_, call);
       });
   questions_.emplace(question, std::move(answer));
+}
+
+void SessionCacheStorage::AnswerTooLarge(Answer answer,
+                                         PageCacheStorageAnswer too_large) {
+  if (frozen_) {
+    frozen_->HoldTaskOf(runner_,
+                        base::BindOnce(&SessionCacheStorage::AnswerTooLarge,
+                                       weak_factory_.GetWeakPtr(),
+                                       std::move(answer), std::move(too_large)),
+                        /*delayed=*/false);
+    return;
+  }
+  std::move(answer).Run(std::move(too_large));
 }
 
 uint64_t SessionCacheStorage::AddPutBody(std::string bytes) {
@@ -160,16 +182,34 @@ void SessionCacheStorage::ReleaseCache(uint64_t cache) {
   Send(call);
 }
 
-bool SessionCacheStorage::UsedByDocument() const {
-  return used_ || !questions_.empty();
+void SessionCacheStorage::Freeze(ExecutionContext& window) {
+  frozen_ = &window;
+}
+
+void SessionCacheStorage::Resume() {
+  frozen_.Clear();
+}
+
+void SessionCacheStorage::DocumentGone() {
+  frozen_.Clear();
+  held_ = 0;
+  if (host_ != 0) {
+    sender_->RemoveCacheStorageHost(host_);
+    host_ = 0;
+  }
+  questions_.clear();
+  put_bodies_.clear();
+  stored_bodies_.clear();
+  caches_.clear();
+}
+
+bool SessionCacheStorage::Used() const {
+  return used_;
 }
 
 void SessionCacheStorage::DocumentCommitted(uint64_t document) {
-  used_ = false;
   // What the document before asked, held or opened goes unheard.
-  if (host_ != 0) {
-    sender_->RemoveCacheStorageHost(host_);
-  }
+  DocumentGone();
   host_ = sender_->AddCacheStorageHost(
       document, base::BindRepeating(
                     [](scoped_refptr<base::SingleThreadTaskRunner> runner,
@@ -182,10 +222,6 @@ void SessionCacheStorage::DocumentCommitted(uint64_t document) {
                     },
                     runner_, weak_factory_.GetWeakPtr()));
   document_ = document;
-  questions_.clear();
-  put_bodies_.clear();
-  stored_bodies_.clear();
-  caches_.clear();
 }
 
 void SessionCacheStorage::OnAnswer(uint64_t host,
@@ -194,6 +230,40 @@ void SessionCacheStorage::OnAnswer(uint64_t host,
     // An answer to a document before, which has gone.
     return;
   }
+  if (answer.op != CacheStorageAnswerOp::kBodyWanted &&
+      (frozen_ || held_ > 0)) {
+    ++held_;
+    base::OnceClosure held =
+        base::BindOnce(&SessionCacheStorage::OnHeldAnswer,
+                       weak_factory_.GetWeakPtr(), host, std::move(answer));
+    if (frozen_) {
+      frozen_->HoldTaskOf(runner_, std::move(held), /*delayed=*/false);
+    } else {
+      runner_->PostTask(FROM_HERE, std::move(held));
+    }
+    return;
+  }
+  HandleAnswer(std::move(answer));
+}
+
+void SessionCacheStorage::OnHeldAnswer(uint64_t host,
+                                       PageCacheStorageAnswer answer) {
+  if (host != host_) {
+    return;
+  }
+  if (frozen_) {
+    frozen_->HoldTaskOf(
+        runner_,
+        base::BindOnce(&SessionCacheStorage::OnHeldAnswer,
+                       weak_factory_.GetWeakPtr(), host, std::move(answer)),
+        /*delayed=*/false);
+    return;
+  }
+  --held_;
+  HandleAnswer(std::move(answer));
+}
+
+void SessionCacheStorage::HandleAnswer(PageCacheStorageAnswer answer) {
   switch (answer.op) {
     case CacheStorageAnswerOp::kBodyWanted: {
       const auto found = put_bodies_.find(answer.body);

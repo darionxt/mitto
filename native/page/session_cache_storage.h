@@ -15,8 +15,8 @@
 #include <stdint.h>
 
 #include <map>
-#include <set>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "base/functional/callback.h"
@@ -24,8 +24,10 @@
 #include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
 #include "mitto/dom/cache_storage_host.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -56,12 +58,30 @@ class SessionCacheStorage final : public CacheStorageHost {
   void ReleaseCache(uint64_t cache) override;
   bool HasCache(uint64_t cache) const override;
   void DocumentCommitted(uint64_t document) override;
-  bool UsedByDocument() const override;
+
+  // The back/forward cache keeps the document, whose window is `window`: what
+  // the Session sends it waits among the window's held tasks until Resume(),
+  // but for what it wants of a put's body, which no script hears of.
+  void Freeze(ExecutionContext& window);
+  void Resume();
+  // The document has gone from the cache: what it asked, held or opened goes
+  // unheard, and nothing that its objects still ask reaches the Session.
+  void DocumentGone();
+  // Whether a document, this one or one before it, has asked anything here, so
+  // that objects of it may still call this.
+  bool Used() const;
 
   // From a task of its own: what the Session answered the document or worker
   // that `host` stands for, which goes unheard once another has its place.
   void OnAnswer(uint64_t host, PageCacheStorageAnswer answer);
 
+ private:
+  // An answer that waited while the document was kept, or behind those that
+  // did.
+  void OnHeldAnswer(uint64_t host, PageCacheStorageAnswer answer);
+  void HandleAnswer(PageCacheStorageAnswer answer);
+
+ public:
  private:
   struct StoredBody {
     StoredBody();
@@ -76,6 +96,8 @@ class SessionCacheStorage final : public CacheStorageHost {
   };
 
   void Send(const PageCacheStorageCall& call);
+  // Answers a question that could not be asked.
+  void AnswerTooLarge(Answer answer, PageCacheStorageAnswer too_large);
 
   scoped_refptr<SessionSender> sender_;
   scoped_refptr<base::SingleThreadTaskRunner> runner_;
@@ -83,8 +105,14 @@ class SessionCacheStorage final : public CacheStorageHost {
   // The document or worker, which every call names, and the sender's number
   // of its host.
   uint64_t document_ = kNoDocument;
-  // Whether the document has asked anything here.
+  // Whether a document has asked anything here.
   bool used_ = false;
+  // The window that the back/forward cache keeps frozen, or null.
+  cppgc::WeakPersistent<ExecutionContext> frozen_;
+  // How many answers wait, while the document is kept or since, which those
+  // that come after them wait behind.
+  size_t held_ = 0;
+  // 0 while no document is there.
   uint64_t host_ = 0;
   std::map<uint64_t, Answer> questions_;
   std::map<uint64_t, std::string> put_bodies_;

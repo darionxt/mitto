@@ -35,13 +35,10 @@ class PageCacheStorage {
   using Send = base::RepeatingCallback<void(std::string frame)>;
   using Refuse = base::RepeatingCallback<void(std::string why)>;
 
-  // The numbers of the Page's caches and stored bodies start at
-  // `first_number`, past those of the hosts of its documents before.
   PageCacheStorage(CacheStorageContext& context,
                    StorageQuota& quota,
                    Send send,
-                   Refuse refuse,
-                   uint64_t first_number = 1);
+                   Refuse refuse);
   PageCacheStorage(const PageCacheStorage&) = delete;
   PageCacheStorage& operator=(const PageCacheStorage&) = delete;
   ~PageCacheStorage();
@@ -55,9 +52,6 @@ class PageCacheStorage {
               uint64_t context,
               const std::optional<std::string>& storage_key,
               bool bucket_live = true);
-
-  // The first number that no cache or stored body has had.
-  uint64_t NextNumber() const;
 
   // The Page's contexts `contexts` have gone: their puts that wait for a body
   // fail, as they do when the host goes, so that none holds its cache, and
@@ -73,7 +67,8 @@ class PageCacheStorage {
   // Checks that the question's number goes up, and that the document may
   // reach the Cache API.
   bool Admit(uint64_t question, const std::optional<std::string>& storage_key);
-  CacheStorageCache* FindCache(uint64_t cache);
+  // The cache that `context` opened, or null after refusing.
+  CacheStorageCache* FindCache(uint64_t cache, uint64_t context);
   // Whether a cache's call names a cache of a bucket that has been deleted.
   bool CacheBucketGone(const PageCacheStorageCall& call) const;
   // Answers a call of a bucket that has been deleted, or of one of its caches.
@@ -88,9 +83,9 @@ class PageCacheStorage {
   void OnCacheBatch(PageCacheStorageCall call,
                     uint64_t context,
                     CacheStorageCache& cache);
-  void OnBodyPart(PageCacheStorageCall call);
-  void OnReadBody(uint64_t body);
-  void OnBodyCredit(uint64_t body, uint32_t credit);
+  void OnBodyPart(PageCacheStorageCall call, uint64_t context);
+  void OnReadBody(uint64_t body, uint64_t context);
+  void OnBodyCredit(uint64_t body, uint64_t context, uint32_t credit);
 
   // Answers a question with the responses that matched, each body that has
   // bytes kept for the Page to read.
@@ -118,8 +113,9 @@ class PageCacheStorage {
   std::map<uint64_t, std::string> cache_buckets_;
   // The context that opened each, which lets it go when it goes.
   std::map<uint64_t, uint64_t> cache_contexts_;
-  // The contexts that have gone.
-  std::set<uint64_t> gone_contexts_;
+  // The contexts that have called, until they go: what answers one that has
+  // gone holds nothing and goes nowhere.
+  std::set<uint64_t> live_contexts_;
   uint64_t next_cache_ = 1;
   // The bodies of puts that wait for the Page, by the Page's numbers.
   std::map<uint64_t, PutBody*> put_bodies_;

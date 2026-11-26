@@ -29,12 +29,9 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/page/script_runner.h"
-#include "mitto/page/session_cache_storage.h"
 #include "mitto/page/session_cookie_jar.h"
-#include "mitto/page/session_indexed_db.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page/session_storage_backend.h"
-#include "mitto/page/session_storage_buckets.h"
 #include "mitto/page_channel.h"
 #include "mitto/page_messages.h"
 #include "v8/include/v8-callbacks.h"
@@ -85,24 +82,14 @@ class SessionLink final : public PageChannel::Delegate
   SessionLink(scoped_refptr<base::SingleThreadTaskRunner> main_thread,
               scoped_refptr<base::SingleThreadTaskRunner> inspector,
               scoped_refptr<base::SingleThreadTaskRunner> networking,
-              scoped_refptr<base::SingleThreadTaskRunner> misc_platform_api,
-              scoped_refptr<base::SingleThreadTaskRunner> database_access,
               StartV8Callback start_v8,
               SessionCookieJar& cookie_jar,
-              SessionCacheStorage& cache_storage,
-              SessionIndexedDb& indexed_db,
-              SessionStorageBuckets& storage_buckets,
               SessionStorageBackend& storage_backend)
       : main_thread_(std::move(main_thread)),
         inspector_(std::move(inspector)),
         networking_(std::move(networking)),
-        misc_platform_api_(std::move(misc_platform_api)),
-        database_access_(std::move(database_access)),
         start_v8_(std::move(start_v8)),
         cookie_jar_(cookie_jar),
-        cache_storage_(cache_storage),
-        indexed_db_(indexed_db),
-        storage_buckets_(storage_buckets),
         storage_backend_(storage_backend) {}
 
   SessionLink(const SessionLink&) = delete;
@@ -460,16 +447,10 @@ class SessionLink final : public PageChannel::Delegate
           }
         },
         sender_));
-    cache_storage_->SetSender(sender_, misc_platform_api_, refuse);
-    indexed_db_->SetSender(sender_, database_access_, refuse);
-    storage_buckets_->SetSender(sender_, misc_platform_api_, refuse);
     // What the document's localStorage and sessionStorage ask of the Session.
     storage_backend_->SetSend(send);
     StorageBackend::Set(&*storage_backend_);
     runner_ = std::make_unique<ScriptRunner>(*isolate);
-    runner_->SetCacheStorageHost(*cache_storage_);
-    runner_->SetIndexedDbHost(*indexed_db_);
-    runner_->SetStorageBucketHost(*storage_buckets_);
     if (std::optional<std::string> why =
             runner_->Start(start, sender_, std::move(refuse), *cookie_jar_)) {
       io_thread->PostTask(FROM_HERE,
@@ -565,17 +546,12 @@ class SessionLink final : public PageChannel::Delegate
   const scoped_refptr<base::SingleThreadTaskRunner> main_thread_;
   const scoped_refptr<base::SingleThreadTaskRunner> inspector_;
   const scoped_refptr<base::SingleThreadTaskRunner> networking_;
-  const scoped_refptr<base::SingleThreadTaskRunner> misc_platform_api_;
-  const scoped_refptr<base::SingleThreadTaskRunner> database_access_;
   // These are the main thread's. The runner lives from the start until the
   // process ends.
   StartV8Callback start_v8_;
   std::unique_ptr<ScriptRunner> runner_;
   // These live until the process ends. The I/O thread hands them answers.
   const raw_ref<SessionCookieJar> cookie_jar_;
-  const raw_ref<SessionCacheStorage> cache_storage_;
-  const raw_ref<SessionIndexedDb> indexed_db_;
-  const raw_ref<SessionStorageBuckets> storage_buckets_;
   const raw_ref<SessionStorageBackend> storage_backend_;
   std::unique_ptr<PageChannel> channel_;
   // Made on the I/O thread before the start, which the main thread reads
@@ -622,9 +598,6 @@ std::optional<SessionArgument> ParseSessionArgument(std::string_view argument) {
 
 void ServeSession(SessionArgument session, StartV8Callback start_v8) {
   SessionCookieJar cookie_jar;
-  SessionCacheStorage cache_storage;
-  SessionIndexedDb indexed_db;
-  SessionStorageBuckets storage_buckets;
   SessionStorageBackend storage_backend;
 
   // Reads the channel while a script runs, so that the Page process ends when
@@ -642,11 +615,8 @@ void ServeSession(SessionArgument session, StartV8Callback start_v8) {
       std::make_unique<SessionLink>(
           base::SingleThreadTaskRunner::GetCurrentDefault(),
           event_loop->TaskRunner(TaskType::kInternalInspector),
-          event_loop->TaskRunner(TaskType::kNetworking),
-          event_loop->TaskRunner(TaskType::kMiscPlatformAPI),
-          event_loop->TaskRunner(TaskType::kDatabaseAccess),
-          std::move(start_v8), cookie_jar, cache_storage, indexed_db,
-          storage_buckets, storage_backend)
+          event_loop->TaskRunner(TaskType::kNetworking), std::move(start_v8),
+          cookie_jar, storage_backend)
           .release();
   io_thread.task_runner()->PostTask(
       FROM_HERE, base::BindOnce(&SessionLink::Start, base::Unretained(link),

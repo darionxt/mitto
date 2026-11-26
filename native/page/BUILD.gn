@@ -83,6 +83,8 @@ executable("mitto_page") {
     "page_requests.h",
     "page_scheduler.cc",
     "page_scheduler.h",
+    "page_storage_hosts.cc",
+    "page_storage_hosts.h",
     "resource_timing.cc",
     "resource_timing.h",
     "script_runner.cc",

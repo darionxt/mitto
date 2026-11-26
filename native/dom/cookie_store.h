@@ -13,6 +13,9 @@
 #ifndef MITTO_DOM_COOKIE_STORE_H_
 #define MITTO_DOM_COOKIE_STORE_H_
 
+#include <stdint.h>
+
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,8 +25,10 @@
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
+#include "v8/include/v8-persistent-handle.h"
 #include "v8/include/v8-promise.h"
 
 namespace mitto {
@@ -75,9 +80,6 @@ class CookieStore final : public EventTarget {
   // the new document's.
   void DocumentWillChange();
   void DocumentChanged();
-  // Whether a script listens to its changes, which the back/forward cache
-  // cannot keep yet: its document unloads (a Known Gap).
-  bool IsObserving() const { return observing_; }
 
  protected:
   void ListenersChanged(std::u16string_view type) override;
@@ -101,10 +103,32 @@ class CookieStore final : public EventTarget {
       bindings::ExceptionState& exception_state) const;
   void StartObserving();
   void StopObserving();
+  // Has `store` hear of a change of its subscription `subscription`, in its
+  // window's context, or once the back/forward cache no longer keeps the
+  // window frozen.
+  static void DeliverChange(
+      const cppgc::WeakPersistent<CookieStore>& store,
+      uint64_t subscription,
+      v8::Isolate* isolate,
+      const std::shared_ptr<v8::Global<v8::Context>>& context,
+      const PageCookieStoreChange& change);
+  // A change that waited while the window was frozen, or behind those that
+  // did.
+  static void DeliverHeldChange(
+      const cppgc::WeakPersistent<CookieStore>& store,
+      uint64_t subscription,
+      v8::Isolate* isolate,
+      const std::shared_ptr<v8::Global<v8::Context>>& context,
+      const PageCookieStoreChange& change);
   void OnCookieChange(const PageCookieStoreChange& change);
 
   const cppgc::WeakMember<Window> window_;
   bool observing_ = false;
+  // Counts the times it has started to observe.
+  uint64_t subscription_ = 0;
+  // How many changes of the subscription wait, while the window is frozen or
+  // since, which those that come after them wait behind.
+  size_t held_changes_ = 0;
   // Whether the store stops observing when the context goes.
   bool stops_with_context_ = false;
 };

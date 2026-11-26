@@ -68,6 +68,12 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   // `context`. Any thread.
   void SendFromContext(uint64_t context, std::string frame);
 
+  // Sends `frame`, what `context` asks of the Session's storage, unless the
+  // Session has forgotten `context`: also while the back/forward cache keeps
+  // it, as Chrome's browser hears what the pipes of a page there carry. Any
+  // thread.
+  void SendOfStorage(uint64_t context, std::string frame);
+
   // Takes the number of the next request, of `context`, sends the frame that
   // `encode` makes of it, and returns it. Without a route, its response goes
   // to the main thread; with one, as for a worker's request, to `route` until
@@ -113,7 +119,8 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   // The back/forward cache keeps the top-level document `document`, which
   // the Session hears of and keeps apart, though the next top-level document
   // takes its place. Nothing that it sends reaches the Session while it is
-  // stored, and a request of its goes nowhere. The main thread.
+  // stored, but for what it asks of the Session's storage, and a request of
+  // its goes nowhere. The main thread.
   void SendDocumentStored(uint64_t document);
   // The stored document `document` is the top-level one again, in place of
   // every context that the Session knows, which it forgets.
