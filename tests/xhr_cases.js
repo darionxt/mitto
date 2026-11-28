@@ -652,15 +652,24 @@
     await end;
     out.refused = log;
     const taken = new XMLHttpRequest();
-    await preload('/count/slow-aborted', 'anonymous', false);
+    await preload('/count/held-aborted', 'anonymous', false);
     // The preload's request has to reach the server before the abort lets it go, which cancels it from a task, in
     // Chrome too: a loaded machine may otherwise cancel it before it is sent, and the next request is then the first.
-    // The server answers 0.2 s after it counts, so the preload still loads when it is taken.
-    while (await (await fetch('/counted/slow-aborted')).text() !== '1') await wait(5);
-    taken.open('GET', '/count/slow-aborted');
+    // The server holds its answer until the abort, so the preload still loads when it is taken.
+    let counted = '0';
+    for (const deadline = Date.now() + 10000; counted === '0' && Date.now() < deadline;) {
+      counted = await (await fetch('/counted/held-aborted')).text();
+      if (counted === '0') await wait(5);
+    }
+    if (counted !== '1') {
+      out.aborted = `the preload's request was counted ${counted} times`;
+      return out;
+    }
+    taken.open('GET', '/count/held-aborted');
     taken.send();
     taken.abort();
-    out.aborted = await ask('/count/slow-aborted');
+    await fetch('/release/held-aborted');
+    out.aborted = await ask('/count/held-aborted');
     return out;
   });
 

@@ -159,6 +159,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 count = self._server().counts[name]
                 if name.startswith("slow"):
                     time.sleep(0.2)
+                elif name.startswith("held"):
+                    # Once /release/NAME has come.
+                    self._server().released[name].wait(_TIMEOUT_SECONDS)
                 lines = [("Access-Control-Allow-Origin", "*"), ("X-Count", str(count)), ("Cache-Control", "no-store")]
                 self._answer(str(count).encode(), *lines)
             case "never":
