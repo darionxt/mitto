@@ -259,7 +259,7 @@ void Step::Evaluate(EvaluationContext& evaluation_context,
         new_nodes->Append(node);
       }
     }
-    nodes.ReplaceWith(*new_nodes);
+    nodes.Swap(*new_nodes);
   }
 }
 

@@ -14,6 +14,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto::xpath {
@@ -29,15 +30,18 @@ class NodeSet final : public cppgc::GarbageCollected<NodeSet> {
 
   void Trace(cppgc::Visitor* visitor) const;
 
-  size_t size() const { return nodes_.size(); }
-  bool IsEmpty() const { return nodes_.empty(); }
-  Node* operator[](size_t index) const { return nodes_[index]; }
+  size_t size() const { return nodes_->items.size(); }
+  bool IsEmpty() const { return nodes_->items.empty(); }
+  Node* operator[](size_t index) const { return nodes_->items[index]; }
 
   // Takes the nodes and the two facts of `other`, which is left as it was.
   void ReplaceWith(const NodeSet& other);
+  // Exchanges the nodes and the two facts with `other`, at once, as Blink's
+  // Swap() does for a set that a step has just made.
+  void Swap(NodeSet& other);
 
   // The set does not check that its nodes are unique.
-  void Append(Node* node) { nodes_.push_back(node); }
+  void Append(Node* node) { nodes_->items.push_back(node); }
   void Append(const NodeSet& other);
 
   // The first node in document order, or null for an empty set.
@@ -47,7 +51,7 @@ class NodeSet final : public cppgc::GarbageCollected<NodeSet> {
 
   // The caller says whether the nodes are in document order.
   void MarkSorted(bool is_sorted) { is_sorted_ = is_sorted; }
-  bool IsSorted() const { return is_sorted_ || nodes_.size() < 2; }
+  bool IsSorted() const { return is_sorted_ || size() < 2; }
   // Puts the nodes in document order, an element's attributes after it and
   // before its children.
   void Sort() const;
@@ -58,15 +62,26 @@ class NodeSet final : public cppgc::GarbageCollected<NodeSet> {
     subtrees_are_disjoint_ = disjoint;
   }
   bool SubtreesAreDisjoint() const {
-    return subtrees_are_disjoint_ || nodes_.size() < 2;
+    return subtrees_are_disjoint_ || size() < 2;
   }
 
  private:
+  // The nodes, apart from the set so that a swap is one of two pointers.
+  class Nodes final : public cppgc::GarbageCollected<Nodes> {
+   public:
+    Nodes();
+    Nodes(const Nodes&) = delete;
+    Nodes& operator=(const Nodes&) = delete;
+    ~Nodes();
+    void Trace(cppgc::Visitor* visitor) const;
+    HeapVector<Node> items;
+  };
+
   void TraversalSort() const;
 
   mutable bool is_sorted_ = true;
   bool subtrees_are_disjoint_ = false;
-  mutable HeapVector<Node> nodes_;
+  cppgc::Member<Nodes> nodes_;
 };
 
 }  // namespace mitto::xpath

@@ -45,7 +45,7 @@ Value Filter::Evaluate(EvaluationContext& evaluation_context) const {
         new_nodes->Append(node);
       }
     }
-    nodes.ReplaceWith(*new_nodes);
+    nodes.Swap(*new_nodes);
   }
   return value;
 }
@@ -115,7 +115,7 @@ void LocationPath::Evaluate(EvaluationContext& context, NodeSet& nodes) const {
         }
       }
     }
-    nodes.ReplaceWith(*new_nodes);
+    nodes.Swap(*new_nodes);
   }
   nodes.MarkSorted(result_is_sorted);
 }

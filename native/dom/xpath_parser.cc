@@ -18,6 +18,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/xpath_expression_node.h"
 #include "mitto/dom/xpath_path.h"
 #include "mitto/dom/xpath_predicate.h"
@@ -552,6 +553,20 @@ Parser::Token Parser::NextToken() {
   return token;
 }
 
+bool Parser::IncumbentMayAccess(v8::Local<v8::Context> target) const {
+  v8::Local<v8::Context> incumbent = isolate_->GetIncumbentContext();
+  if (incumbent.IsEmpty()) {
+    incumbent = isolate_->GetCurrentContext();
+  }
+  if (incumbent == target) {
+    return true;
+  }
+  // BindingSecurity::ShouldAllowAccessToV8Context() between two windows.
+  const Window* const accessing = Window::From(isolate_, incumbent);
+  const Window* const accessed = Window::From(isolate_, target);
+  return accessing && accessed && Window::CanAccess(*accessing, *accessed);
+}
+
 bool Parser::ExpandQName(const std::u16string& q_name,
                          std::u16string& local_name,
                          std::optional<std::u16string>& namespace_uri) {
@@ -589,6 +604,13 @@ std::optional<std::u16string> Parser::LookupNamespaceURI(
   // of an object, gets Blink's SecurityError from C++, which no one hears.
   v8::Local<v8::Context> context;
   if (!resolver_->GetCreationContext(isolate_).ToLocal(&context)) {
+    return std::nullopt;
+  }
+  // Blink's CallbackInterfaceBase gives a resolver that is not callable a
+  // realm only if the incumbent realm may access it, as a window of another
+  // origin may not, and otherwise throws its SecurityError from C++, which no
+  // one hears. Entering its realm first would read its member as its own.
+  if (!resolver_->IsCallable() && !IncumbentMayAccess(context)) {
     return std::nullopt;
   }
   const v8::Context::Scope context_scope(context);
@@ -720,9 +742,15 @@ bool Parser::Parse() {
       values.push_back(std::move(stack[i].value));
     }
     SemanticValue result;
-    // Bison's default action, $$ = $1.
+    // Bison's default action, $$ = $1. A token's text goes to no symbol that
+    // a rule makes, so it stays behind, as copying it on through each rule
+    // would take time with the product of its length and their number.
     if (length) {
-      result = values[0];
+      result.value = values[0].value;
+      result.node = values[0].node;
+      result.node_test = values[0].node_test;
+      result.predicates = values[0].predicates;
+      result.arguments = values[0].arguments;
     }
     if (!Reduce(rule, values, result)) {
       return false;

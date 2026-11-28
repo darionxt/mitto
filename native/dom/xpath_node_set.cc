@@ -154,10 +154,18 @@ NodeSet* NodeSet::Create(const NodeSet& other) {
   return node_set;
 }
 
-NodeSet::NodeSet() = default;
+NodeSet::NodeSet() : nodes_(bindings::MakeGarbageCollected<Nodes>()) {}
 
 void NodeSet::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(nodes_);
+}
+
+NodeSet::Nodes::Nodes() = default;
+
+NodeSet::Nodes::~Nodes() = default;
+
+void NodeSet::Nodes::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(items);
 }
 
 void NodeSet::ReplaceWith(const NodeSet& other) {
@@ -166,15 +174,21 @@ void NodeSet::ReplaceWith(const NodeSet& other) {
   }
   is_sorted_ = other.is_sorted_;
   subtrees_are_disjoint_ = other.subtrees_are_disjoint_;
-  nodes_.clear();
+  nodes_->items.clear();
   Append(other);
+}
+
+void NodeSet::Swap(NodeSet& other) {
+  std::swap(is_sorted_, other.is_sorted_);
+  std::swap(subtrees_are_disjoint_, other.subtrees_are_disjoint_);
+  nodes_.Swap(other.nodes_);
 }
 
 void NodeSet::Append(const NodeSet& other) {
   // Read first, in case `other` is this set.
-  const std::vector<Node*> nodes = other.nodes_.ToVector();
+  const std::vector<Node*> nodes = other.nodes_->items.ToVector();
   for (Node* const node : nodes) {
-    nodes_.push_back(node);
+    nodes_->items.push_back(node);
   }
 }
 
@@ -182,7 +196,7 @@ void NodeSet::Sort() const {
   if (is_sorted_) {
     return;
   }
-  const size_t node_count = nodes_.size();
+  const size_t node_count = nodes_->items.size();
   if (node_count < 2) {
     is_sorted_ = true;
     return;
@@ -196,7 +210,7 @@ void NodeSet::Sort() const {
   std::vector<Ancestors> parent_matrix(node_count);
   for (size_t i = 0; i < node_count; ++i) {
     Ancestors& parents = parent_matrix[i];
-    Node* node = nodes_[i];
+    Node* node = nodes_->items[i];
     parents.push_back(node);
     if (node->GetNodeType() == Node::kAttributeNode) {
       contains_attribute_nodes = true;
@@ -252,20 +266,20 @@ void NodeSet::Sort() const {
 
   // The same nodes in a new order, so nothing is allocated.
   for (size_t i = 0; i < node_count; ++i) {
-    nodes_.set(i, parent_matrix[i][0]);
+    nodes_->items.set(i, parent_matrix[i][0]);
   }
   // Blink leaves its flag as it was, so the next Sort() sorts again.
 }
 
 void NodeSet::TraversalSort() const {
-  const size_t node_count = nodes_.size();
+  const size_t node_count = nodes_->items.size();
   CHECK_GT(node_count, 1u);
   absl::flat_hash_set<Node*> nodes;
   // The attributes of the set, by their elements, which come right after
   // their element in the order of its attributes.
   absl::flat_hash_map<Element*, std::vector<Attr*>> attributes;
   for (size_t i = 0; i < node_count; ++i) {
-    Node* const node = nodes_[i];
+    Node* const node = nodes_->items[i];
     nodes.insert(node);
     if (node->GetNodeType() == Node::kAttributeNode) {
       Attr* const attr = static_cast<Attr*>(node);
@@ -275,7 +289,7 @@ void NodeSet::TraversalSort() const {
 
   std::vector<Node*> sorted_nodes;
   sorted_nodes.reserve(node_count);
-  Node* const root = FindRootNode(nodes_[0]);
+  Node* const root = FindRootNode(nodes_->items[0]);
   for (Node* node = root; node; node = node->NextInTree(root)) {
     if (nodes.contains(node)) {
       sorted_nodes.push_back(node);
@@ -301,15 +315,15 @@ void NodeSet::TraversalSort() const {
 
   if (sorted_nodes.size() == node_count) {
     for (size_t i = 0; i < node_count; ++i) {
-      nodes_.set(i, sorted_nodes[i]);
+      nodes_->items.set(i, sorted_nodes[i]);
     }
     return;
   }
   // A node outside the first node's tree is not found, and Blink's sort
   // drops it.
-  nodes_.clear();
+  nodes_->items.clear();
   for (Node* const node : sorted_nodes) {
-    nodes_.push_back(node);
+    nodes_->items.push_back(node);
   }
 }
 
@@ -318,14 +332,14 @@ Node* NodeSet::FirstNode() const {
     return nullptr;
   }
   Sort();
-  return nodes_[0];
+  return nodes_->items[0];
 }
 
 Node* NodeSet::AnyNode() const {
   if (IsEmpty()) {
     return nullptr;
   }
-  return nodes_[0];
+  return nodes_->items[0];
 }
 
 }  // namespace mitto::xpath

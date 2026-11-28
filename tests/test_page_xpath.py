@@ -150,15 +150,22 @@ def page_program(native_library: Any) -> None:
         pytest.skip("no Page program beside the library")
 
 
+# A frame's document, whose window has a lookupNamespaceURI() of its own.
+_CHILD = (
+    b"<!doctype html><title>c</title><script>window.lookupNamespaceURI = (p) => p === 'a' ? 'urn:a' : null;</script>"
+)
+
+
 @pytest.fixture
 def page_url() -> Iterator[str]:
-    """The URL of an empty page on 127.0.0.1."""
+    """The URL of an empty page on 127.0.0.1, whose server answers /child with _CHILD, with the port of a second such server,
+    of another origin, as its query."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self) -> None:
-            body = b"<!doctype html><title>t</title><body>"
+            body = _CHILD if self.path.startswith("/child") else b"<!doctype html><title>t</title><body>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(body)))
@@ -168,11 +175,13 @@ def page_url() -> Iterator[str]:
         def log_message(self, format: str, *args: Any) -> None:
             pass
 
-    server = QuietServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_port}/"
-    server.shutdown()
-    server.server_close()
+    servers = [QuietServer(("127.0.0.1", 0), Handler) for _ in range(2)]
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{servers[0].server_port}/?{servers[1].server_port}"
+    for server in servers:
+        server.shutdown()
+        server.server_close()
 
 
 @pytest.mark.usefixtures("page_program")
@@ -185,3 +194,43 @@ def test_a_resolver_of_another_window_reports_what_it_throws_there(page_url: str
         ["a getter", _UNRESOLVABLE, ["Uncaught Error: frame getter"], []],
         ["an object's member", _UNRESOLVABLE, ["Uncaught Error: frame member"], []],
     ]
+
+
+# A frame's window as a resolver, which is no function: Chrome 157 calls its lookupNamespaceURI() for a window of the
+# page's origin, and reads nothing of a window of another origin, which resolves no prefix and reports nothing, as Chrome
+# for Testing 157.0.8103.79 gave it for this script.
+_FRAME_WINDOWS = """
+(async () => {
+  const xml = new DOMParser().parseFromString('<r xmlns:a="urn:a"><a:item/></r>', "application/xml");
+  const reported = [];
+  addEventListener("error", (event) => { reported.push(event.message); event.preventDefault(); });
+  const add = async (src) => {
+    const frame = document.createElement("iframe");
+    frame.src = src;
+    document.body.append(frame);
+    await new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+    return frame;
+  };
+  const run = (resolver) => {
+    reported.length = 0;
+    let result;
+    try {
+      result = xml.evaluate("//a:item", xml, resolver, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null).snapshotLength;
+    } catch (error) {
+      result = `${error.name}: ${error.message}`;
+    }
+    return [result, [...reported]];
+  };
+  const same = await add("/child");
+  const other = await add(`http://127.0.0.1:${location.search.slice(1)}/child`);
+  return [run(same.contentWindow), run(other.contentWindow)];
+})()
+"""
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_window_of_another_origin_resolves_no_prefix(page_url: str) -> None:
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_FRAME_WINDOWS, timeout=_TIMEOUT_SECONDS)
+
+    assert record == [[1, []], [_UNRESOLVABLE, []]]

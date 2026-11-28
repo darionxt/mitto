@@ -21,6 +21,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
 
@@ -104,6 +105,8 @@ class Parser {
   bool ExpandQName(const std::u16string& q_name,
                    std::u16string& local_name,
                    std::optional<std::u16string>& namespace_uri);
+  // Whether the incumbent realm may access `target`, a resolver's realm.
+  bool IncumbentMayAccess(v8::Local<v8::Context> target) const;
   // The namespace that `prefix` names by the resolver, or nothing for null
   // or a failed call.
   std::optional<std::u16string> LookupNamespaceURI(
