@@ -153,8 +153,10 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     controller_->TookBody(bytes.size());
   }
   void OnResponseEnded(int net_error) override {
+    const bool passed = CheckUnencodedDigests(unencoded_digests_, body_);
     loader_->NotifyFetchFinished(net_error, status_, response_url_, headers_,
-                                 opaque_, std::move(body_), unencoded_digests_);
+                                 opaque_, std::move(body_), passed,
+                                 WithoutUserInfo(loader_->url_));
   }
 
  private:
@@ -369,17 +371,17 @@ void ModuleScriptLoader::NotifyFinished(Resource& resource) {
   const FetchResponseHead& head = resource.Response();
   NotifyFetchFinished(resource.NetError(), head.status, GURL(head.url),
                       head.headers, head.opaque, resource.Body(),
-                      head.unencoded_digests);
+                      resource.PassedUnencodedDigests(), resource.Url());
 }
 
-void ModuleScriptLoader::NotifyFetchFinished(
-    int net_error,
-    int status,
-    const GURL& response_url,
-    const std::string& headers,
-    bool opaque,
-    std::string body,
-    const std::vector<IntegrityMetadata>& unencoded_digests) {
+void ModuleScriptLoader::NotifyFetchFinished(int net_error,
+                                             int status,
+                                             const GURL& response_url,
+                                             const std::string& headers,
+                                             bool opaque,
+                                             std::string body,
+                                             bool passed_unencoded_digests,
+                                             const GURL& requested_url) {
   // Abort the steps if the browsing context is discarded.
   ExecutionContext* const context = modulator_->GetExecutionContext();
   if (!modulator_->HasValidContext() || !context) {
@@ -393,9 +395,10 @@ void ModuleScriptLoader::NotifyFetchFinished(
   // response's Unencoded-Digest line asserts first, which force a check.
   std::vector<std::string> messages;
   bool integrity_failed = false;
-  if (net_error == 0 && !CheckUnencodedDigests(unencoded_digests, body)) {
+  if (net_error == 0 && !passed_unencoded_digests) {
     integrity_failed = true;
-    messages.push_back(UnencodedDigestMismatchMessage(ElidedUrl(url_)));
+    messages.push_back(
+        UnencodedDigestMismatchMessage(ElidedUrl(requested_url)));
   } else if (net_error == 0 && !options_.integrity_metadata.empty()) {
     integrity_failed = !CheckSubresourceIntegrity(options_.integrity_metadata,
                                                   body, ElidedUrl(response_url),

@@ -88,15 +88,17 @@ class ModuleScriptLoader final
                          const ExecutionContext& context,
                          const Fetcher& fetcher) const;
   // DocumentModuleScriptFetcher::NotifyFinished(), then the loader's, with
-  // the digests that the response's Unencoded-Digest line asserts.
-  void NotifyFetchFinished(
-      int net_error,
-      int status,
-      const GURL& response_url,
-      const std::string& headers,
-      bool opaque,
-      std::string body,
-      const std::vector<IntegrityMetadata>& unencoded_digests = {});
+  // whether the body matched the digests that the response's Unencoded-Digest
+  // line asserts, and the URL that was asked for, without a user or a
+  // password, which the console names if it did not.
+  void NotifyFetchFinished(int net_error,
+                           int status,
+                           const GURL& response_url,
+                           const std::string& headers,
+                           bool opaque,
+                           std::string body,
+                           bool passed_unencoded_digests = true,
+                           const GURL& requested_url = GURL());
   void Finish(ModuleScript* module_script);
 
   cppgc::Member<Modulator> modulator_;
