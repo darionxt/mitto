@@ -440,8 +440,11 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
   const bool no_store =
       cache_control && CacheControlContainsNoStore(*cache_control);
   BytesConsumer* body_consumer = consumer;
-  // An integrity check reads the body as it comes.
-  if (integrity_.empty() && !no_store) {
+  // An integrity check, for integrity metadata or for the digests that the
+  // response's Unencoded-Digest line asserts, reads the body as it comes, so
+  // nothing buffers it beside the check.
+  const bool verifies = !integrity_.empty() || !head.unencoded_digests.empty();
+  if (!verifies && !no_store) {
     body_consumer = BufferingBytesConsumer::CreateWithDelay(consumer);
   }
   // ThreadableLoader::ResponseReceived(): a script's fetch() whose response
@@ -460,7 +463,7 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
   // reads it: for integrity metadata, or for digests that the response's
   // Unencoded-Digest line asserts.
   const auto deliver = [&](Response::ResponseType type, Headers* headers) {
-    if (!integrity_.empty() || !head.unencoded_digests.empty()) {
+    if (verifies) {
       IntegrityVerifier::Pending pending;
       pending.type = type;
       pending.head = head;

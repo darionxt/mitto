@@ -74,8 +74,8 @@ def digest_lines(spec: str, body: bytes, sent: bytes) -> list[str]:
 
 class DigestServer(QuietServer):
     """A server of a blank page at / and of /r, whose query names a response: `d` the Unencoded-Digest lines (see
-    digest_lines()), `b` the body, `type` its kind, `enc=gzip` a gzipped body, `acao=1` CORS for any origin and `status`
-    its status."""
+    digest_lines()), `b` the body, `type` its kind, `enc=gzip` a gzipped body, `acao=1` CORS for any origin, `status` its
+    status and `cache=1` no Cache-Control: no-store. /go redirects to /r with its own query."""
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
@@ -87,6 +87,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _respond(self) -> None:
         url = urllib.parse.urlsplit(self.path)
+        if url.path == "/go":
+            self._send(302, [("Location", f"/r?{url.query}")], b"")
+            return
         if url.path != "/r":
             self._send(200, [("Content-Type", "text/html")], _PAGE)
             return
@@ -94,7 +97,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         kind = query.get("type", "text")
         body = _PNG if kind == "png" else query.get("b", "hello").encode()
         sent = gzip.compress(body, mtime=0) if query.get("enc") == "gzip" else body
-        lines = [("Content-Type", _TYPES[kind]), ("Cache-Control", "no-store")]
+        lines = [("Content-Type", _TYPES[kind])]
+        if not query.get("cache"):
+            lines.append(("Cache-Control", "no-store"))
         if query.get("enc") == "gzip":
             lines.append(("Content-Encoding", "gzip"))
         if query.get("acao"):

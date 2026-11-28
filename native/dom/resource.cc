@@ -130,14 +130,20 @@ void Resource::Finish(int net_error) {
       !IgnoresHttpStatusErrors(type_)) {
     net_error = kHttpResponseCodeFailure;
   }
+  // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch
+  // preload leaves empty, as PreloadHelper streams it.
+  if (!net_error) {
+    passed_unencoded_digests_ = CheckUnencodedDigests(
+        response_.unencoded_digests,
+        type_ == ResourceType::kRaw ? std::string_view() : body_);
+  }
   if (net_error) {
     status_ = ResourceStatus::kLoadError;
     net_error_ = net_error;
     // Nothing reads what came of a load that failed.
     body_.clear();
     body_.shrink_to_fit();
-  } else if (type_ == ResourceType::kImage &&
-             !CheckUnencodedDigests(response_.unencoded_digests, body_)) {
+  } else if (type_ == ResourceType::kImage && !passed_unencoded_digests_) {
     // ImageResource::IntegrityFailure(), as CSSResourceIntegrityEnforcement
     // has it: an image whose body does not match the digests that its
     // response's Unencoded-Digest line asserts fails as a load error, of

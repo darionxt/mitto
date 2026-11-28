@@ -98,18 +98,25 @@ FetchResponseHead ToFetchResponseHead(const PageResponseStarted& response) {
   head.opaque = response.opaque;
   head.headers = response.headers;
   head.padding = response.padding;
+  head.unencoded_digests = UnencodedDigestsOf(response);
+  return head;
+}
+
+}  // namespace
+
+std::vector<IntegrityMetadata> UnencodedDigestsOf(
+    const PageResponseStarted& response) {
+  std::vector<IntegrityMetadata> digests;
   for (const PageUnencodedDigest& digest : response.unencoded_digests) {
-    head.unencoded_digests.push_back(
+    digests.push_back(
         {.algorithm = digest.algorithm == PageDigestAlgorithm::kSha512
                           ? IntegrityAlgorithm::kSha512
                           : IntegrityAlgorithm::kSha256,
          .value =
              std::vector<uint8_t>(digest.digest.begin(), digest.digest.end())});
   }
-  return head;
+  return digests;
 }
-
-}  // namespace
 
 PageReferrerPolicy ToPageReferrerPolicy(FetchReferrerPolicy policy) {
   switch (policy) {

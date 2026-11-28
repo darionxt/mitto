@@ -78,6 +78,25 @@
   await run('script integrity right digest wrong', () => element('script', {
     src: url(`d=wrong256&type=js&b=${encodeURIComponent("ran.push('integrity')")}`),
     integrity: 'sha256-gvLislNtq0nwr+M/CPIpO9QF826WlEX8a+pvlMWcFAA='}));
+  for (const digest of ['right256', 'wrong256']) {
+    await run(`fetch cacheable ${digest}`, () => fetched(`d=${digest}&cache=1`));
+    await run(`preload image ${digest}`, () => element('link', {rel: 'preload', as: 'image',
+      href: url(`d=${digest}&type=png&n=2`)}));
+    await run(`preload fetch ${digest}`, () => element('link', {rel: 'preload', as: 'fetch', crossOrigin: 'anonymous',
+      href: url(`d=${digest}&n=3`)}));
+    await run(`image document ${digest}`, () => new Promise((resolve) => {
+      const frame = document.createElement('iframe');
+      frame.src = url(`d=${digest}&type=png&n=4`);
+      frame.onload = () => {
+        const image = frame.contentDocument && frame.contentDocument.images[0];
+        image.decode().then(() => 'decoded', (error) => error.name).then((decoded) =>
+          resolve(`${image.naturalWidth} ${image.complete} ${decoded}`));
+      };
+      document.body.append(frame);
+    }));
+  }
+  // A redirect to a body that its digest contradicts: the console names the URL that the script asked for.
+  await run('script redirected wrong', () => element('script', {src: `http://${location.host}/go?d=wrong256&type=js&b=0`}));
   out.ran = window.ran;
 
   // A frame's navigation and a worker's script, which Blink does not check.

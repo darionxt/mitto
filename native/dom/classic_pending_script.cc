@@ -331,9 +331,10 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
   // response's Unencoded-Digest line asserts first, which force a check.
   std::vector<std::string> messages;
   bool integrity_failed = false;
-  if (!CheckUnencodedDigests(resource.Response().unencoded_digests, body)) {
+  if (!resource.PassedUnencodedDigests()) {
     integrity_failed = true;
-    messages.push_back(UnencodedDigestMismatchMessage(ElidedUrl(response_url)));
+    messages.push_back(
+        UnencodedDigestMismatchMessage(ElidedUrl(resource.Url())));
   } else if (!integrity_.empty()) {
     integrity_failed = !CheckSubresourceIntegrity(
         integrity_, body, ElidedUrl(response_url), !opaque, headers, messages);

@@ -395,7 +395,7 @@ void ModuleScriptLoader::NotifyFetchFinished(
   bool integrity_failed = false;
   if (net_error == 0 && !CheckUnencodedDigests(unencoded_digests, body)) {
     integrity_failed = true;
-    messages.push_back(UnencodedDigestMismatchMessage(ElidedUrl(response_url)));
+    messages.push_back(UnencodedDigestMismatchMessage(ElidedUrl(url_)));
   } else if (net_error == 0 && !options_.integrity_metadata.empty()) {
     integrity_failed = !CheckSubresourceIntegrity(options_.integrity_metadata,
                                                   body, ElidedUrl(response_url),

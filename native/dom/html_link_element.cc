@@ -470,12 +470,15 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
   if (!resource.ErrorOccurred()) {
     std::vector<std::string> messages;
     bool passed = true;
-    if (!CheckUnencodedDigests(resource.Response().unencoded_digests,
-                               resource.Body())) {
+    if (!resource.PassedUnencodedDigests()) {
       passed = false;
       messages.push_back(
           UnencodedDigestMismatchMessage(ElidedUrl(resource.Url())));
-    } else if (HasAttribute(u"integrity") && !resource.Integrity().empty()) {
+    } else if ((HasAttribute(u"integrity") ||
+                !resource.Response().unencoded_digests.empty()) &&
+               !resource.Integrity().empty()) {
+      // LinkStyle honours the resource's result whenever its digests force
+      // a check, with the metadata that the request captured.
       passed = CheckSubresourceIntegrity(
           resource.Integrity(), resource.Body(), resource.Url().spec(),
           !resource.Response().opaque, resource.Response().headers, messages);
@@ -881,8 +884,7 @@ void HTMLLinkElement::NotifyFinished(Resource& resource) {
   bool loaded = !resource.ErrorOccurred();
   if (loaded) {
     std::vector<std::string> messages;
-    if (!CheckUnencodedDigests(resource.Response().unencoded_digests,
-                               resource.Body())) {
+    if (!resource.PassedUnencodedDigests()) {
       loaded = false;
     } else if (!resource.Integrity().empty()) {
       loaded = CheckSubresourceIntegrity(
