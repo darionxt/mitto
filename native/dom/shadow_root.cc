@@ -59,6 +59,17 @@ void ShadowRoot::SetInnerHTML(const std::u16string& html,
   }
 }
 
+void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+                               bindings::ExceptionState& exception_state) {
+  const NodeVector nodes =
+      Host()->ParseFragmentWithShadowRoots(html, *Host(), exception_state);
+  const ChildListMutationScope mutation(*this);
+  RemoveChildren();
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    ParserAppendChild(node.Get());
+  }
+}
+
 std::u16string ShadowRoot::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {

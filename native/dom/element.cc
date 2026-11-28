@@ -34,6 +34,7 @@
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/window.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -1153,6 +1154,45 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
   return &shadow_root;
 }
 
+bool Element::AttachDeclarativeShadowRoot(
+    std::u16string_view mode_string,
+    bool delegates_focus,
+    SlotAssignmentMode slotting,
+    bool serializable,
+    bool clonable,
+    const std::optional<std::u16string>& reference_target,
+    bool waiting_for_scoped_registry) {
+  // ErrorMessageForAttachShadow() for a declarative one, whose error goes to
+  // the console.
+  const char* error = nullptr;
+  const bool open = base::EqualsCaseInsensitiveASCII(mode_string, u"open");
+  if (!CanAttachShadowRoot()) {
+    error = "This element does not support attachShadow";
+  } else if (!open &&
+             !base::EqualsCaseInsensitiveASCII(mode_string, u"closed")) {
+    error =
+        "Invalid declarative shadowrootmode attribute value. Valid values "
+        "are \"open\" and \"closed\".";
+  } else if (shadow_root_) {
+    error = "A second declarative shadow root cannot be created on a host.";
+  }
+  if (error) {
+    if (Window* const window = GetDocument().DefaultView()) {
+      window->AddConsoleMessage(ConsoleLevel::kError, error);
+    }
+    return false;
+  }
+  // The window's registry, unless the template waits for a scoped one.
+  CustomElementRegistry* const registry =
+      waiting_for_scoped_registry ? nullptr
+                                  : GetDocument().CustomElementRegistry();
+  ShadowRoot& shadow_root = AttachShadowRootInternal(
+      open ? ShadowRootMode::kOpen : ShadowRootMode::kClosed, delegates_focus,
+      slotting, registry, serializable, clonable, reference_target);
+  shadow_root.SetIsDeclarativeShadowRoot(true);
+  return true;
+}
+
 ShadowRoot* Element::OpenShadowRoot() const {
   return shadow_root_ && shadow_root_->IsOpen() ? shadow_root_.Get() : nullptr;
 }
@@ -1238,12 +1278,33 @@ NodeVector Element::ParseFragment(const std::u16string& html,
   return ParseHtmlFragment(context, html);
 }
 
+NodeVector Element::ParseFragmentWithShadowRoots(
+    const std::u16string& html,
+    Element& context,
+    bindings::ExceptionState& exception_state) {
+  // As HTML in any document, with ForceHtml, and its declarative shadow
+  // roots attached.
+  HtmlParserOptions options = FragmentParserOptions(context);
+  options.include_shadow_roots = true;
+  return ParseHtmlFragment(context, html, options);
+}
+
 void Element::SetInnerHTML(const std::u16string& html,
                            bindings::ExceptionState& exception_state) {
   const NodeVector nodes = ParseFragment(html, *this, exception_state);
   if (exception_state.HadException()) {
     return;
   }
+  ReplaceChildrenWithNodes(nodes);
+}
+
+void Element::SetHTMLUnsafe(const std::u16string& html,
+                            bindings::ExceptionState& exception_state) {
+  ReplaceChildrenWithNodes(
+      ParseFragmentWithShadowRoots(html, *this, exception_state));
+}
+
+void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
   // A template's markup goes into its contents.
   Node& container =
       HasHTMLTagName(u"template")

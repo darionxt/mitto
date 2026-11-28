@@ -175,7 +175,9 @@ class ImplementedInterface:
             except a reflected attribute that the writer handles itself. "get x" names the getter of attribute x alone.
             An indexed or named property operation that is a Known Gap is not installed at all. One that the class has
             needs more of it: length() for an indexed getter, NamedPropertyEnumerator() and NamedPropertyQuery() for a
-            named one, as Blink's classes have.
+            named one, as Blink's classes have. "x/N" names the overload of operation x that takes N arguments alone:
+            the class has it, and a call with more arguments goes to the Known Gap's callback, as if x were missing, for
+            the overloads that take more, which must be all the others.
         made_by_known_gaps: whether a Known Gap may make an object of the class with nothing given, which its static
             CreateForKnownGap(const WrapperTypeInfo&) makes. Then "constructor" names the constructor in `missing` or
             `implemented` as any member, and a constructor that is a Known Gap makes the class's object that way.
@@ -197,6 +199,18 @@ class ImplementedInterface:
         if member in self.implemented:
             return True
         return accessor == "get" and f"get {member}" in self.implemented
+
+    def overload_counts(self, member: str) -> frozenset[int]:
+        """The argument counts that "x/N" entries name for operation `member`: the overloads that the class has, while
+        its others stay Known Gaps. Empty when none names it."""
+        if self.implemented is None:
+            return frozenset()
+        counts: set[int] = set()
+        for entry in self.implemented:
+            name, slash, count = entry.rpartition("/")
+            if slash and name == member and count.isdigit():
+                counts.add(int(count))
+        return frozenset(counts)
 
 
 def _check_written(where: str, extended: ExtendedAttributes) -> None:
@@ -1121,12 +1135,16 @@ class _InterfaceWriter:
         collection = self._collection_with_behaviour()
         if collection is not None and group in collection.operation_groups:
             return self._collection_member(collection, name, group)
-        if not self.implemented.has_behaviour(group.name):
+        counts = self.implemented.overload_counts(group.name)
+        if not counts and not self.implemented.has_behaviour(group.name):
             if self.returns_promise(group):
                 return self._missing_promise(name, group.name, has_receiver=not group.is_static)
             return self._missing(name, has_receiver=not group.is_static)
         body: list[str] = []
         overloads = self._reachable_overloads(group)
+        if counts:
+            overloads, forward = self._named_overloads(group, overloads, counts, where)
+            body += forward
         if not overloads:
             raise UnhandledError(f"{where}: no overload of {group.name}() can be called")
         # What goes after the check of how many arguments the call has, for overloads.
@@ -1147,6 +1165,30 @@ class _InterfaceWriter:
             return self._add_callback(name, body)
         body += self._dispatch(overloads, group.name, where, self._call, deferred_receiver)
         return self._add_callback(name, body)
+
+    def _named_overloads(
+        self, group: OperationGroup, overloads: list[Operation], counts: frozenset[int], where: str
+    ) -> tuple[list[Operation], list[str]]:
+        """For an operation whose "x/N" entries name some of its overloads: those overloads, and the statements that
+        send a call with more arguments to the Known Gap's callback, which resolves the other overloads, all of which
+        take more, as Web IDL's overload resolution would for that many."""
+        named = [overload for overload in overloads if len(overload.arguments) in counts]
+        others = [overload for overload in group.overloads if len(overload.arguments) not in counts]
+        most = max(counts)
+        if (
+            len(named) != len(counts)
+            or not others
+            or any(
+                argument.is_optional or argument.is_variadic for overload in named for argument in overload.arguments
+            )
+            or any(len(overload.arguments) <= most for overload in others)
+        ):
+            raise UnhandledError(
+                f"{where}: the overloads that {group.name}/N names must take fewer arguments than the rest"
+            )
+        callback = "KnownGapPromiseOperation" if self.returns_promise(group) else "KnownGapOperation"
+        forward = [f"if (info.Length() > {most}) {{", f"  {callback}(info);", "  return;", "}"]
+        return named, forward
 
     def _dispatch(
         self,
@@ -1668,7 +1710,9 @@ class _InterfaceWriter:
         if isinstance(member, Attribute):
             behaviour = self._has_attribute_behaviour(member, "get")
         elif isinstance(member, OperationGroup):
-            behaviour = self.implemented.has_behaviour(member.name)
+            behaviour = self.implemented.has_behaviour(member.name) or bool(
+                self.implemented.overload_counts(member.name)
+            )
         else:
             behaviour = True
         if member is not None and not isinstance(member, ExposedConstruct) and behaviour:
@@ -1779,6 +1823,13 @@ class _InterfaceWriter:
             install = "InstallOperationOnObject" if on_objects else "InstallOperation"
             first = "isolate, context" if on_objects else "isolate"
             data = f", {self._known_gap_data(property_)}" if callback.startswith("&KnownGap") else ""
+            if counts := self.implemented.overload_counts(member.name):
+                # The Known Gap's callback, which a call with more arguments goes to, reads the member's table entry,
+                # and the listing says which overloads the class has.
+                data = f", {self._known_gap_data(property_)}"
+                key = (self.interface.name, property_.target, property_.name)
+                taken = ", ".join(str(count) for count in sorted(counts))
+                self.context.marks[key] += f", but with {taken} argument{'s' if counts != frozenset({1}) else ''}"
             return [
                 f"{install}({first}, {target}, {signature}, {_quote(property_.name)}, kInterfaceName, {callback}, "
                 f"{property_.length}, {self._attributes(property_)}, v8::SideEffectType::kHasSideEffect, "
@@ -2758,10 +2809,19 @@ def _check_named_members(name: str, interface: Interface, implemented: Implement
     for missing in implemented.missing:
         if missing not in members:
             raise UnhandledError(f"{name} has no member {missing}")
+    operations = {group.name: group for group in interface.operation_groups}
     for member in implemented.implemented or ():
+        operation, slash, count = member.rpartition("/")
         if member.startswith("get "):
             if member.removeprefix("get ") not in attributes:
                 raise UnhandledError(f"{name} has no attribute {member.removeprefix('get ')}")
+        elif slash:
+            # "x/N": an overload of operation x that takes N arguments.
+            group = operations.get(operation)
+            if group is None or not count.isdigit():
+                raise UnhandledError(f"{name} has no operation {operation} for {member}")
+            if all(len(overload.arguments) != int(count) for overload in group.overloads):
+                raise UnhandledError(f"{name}.{operation} has no overload that takes {count} arguments")
         elif member not in members:
             raise UnhandledError(f"{name} has no member {member}")
 

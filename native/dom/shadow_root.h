@@ -53,6 +53,10 @@ class ShadowRoot final : public DocumentFragment {
   std::u16string InnerHTML() const;
   void SetInnerHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
+  // setHTMLUnsafe() without options: the markup replaces the children, as a
+  // fragment of the host that attaches declarative shadow roots.
+  void SetHTMLUnsafe(const std::u16string& html,
+                     bindings::ExceptionState& exception_state);
   // The markup of its children, with the shadow roots inside them that the
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,

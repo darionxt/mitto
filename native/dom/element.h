@@ -164,6 +164,12 @@ class Element : public Node {
                            bindings::ExceptionState& exception_state);
   // The shadow root that a page may read: an open one.
   ShadowRoot* OpenShadowRoot() const;
+  // The HTML Standard's setHTMLUnsafe() without options, which #380's
+  // Sanitizer leaves alone: the markup replaces the children, as a fragment of
+  // this element that attaches declarative shadow roots, as Blink's
+  // SetHTMLUnsafeWithoutTrustedTypes() parses it.
+  void SetHTMLUnsafe(const std::u16string& html,
+                     bindings::ExceptionState& exception_state);
   void SetOuterHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
   Element* Closest(const std::u16string& selectors,
@@ -312,6 +318,26 @@ class Element : public Node {
   NodeVector ParseFragment(const std::u16string& html,
                            Element& context,
                            bindings::ExceptionState& exception_state);
+  // Blink's AttachDeclarativeShadowRoot(): attaches the shadow root that the
+  // parser's template with a shadowrootmode of `mode` declares, and returns
+  // whether it did. One that cannot attach, such as a second, logs Blink's
+  // error in the console and attaches nothing, and the parser keeps the
+  // template as an ordinary one.
+  bool AttachDeclarativeShadowRoot(
+      std::u16string_view mode,
+      bool delegates_focus,
+      SlotAssignmentMode slotting,
+      bool serializable,
+      bool clonable,
+      const std::optional<std::u16string>& reference_target,
+      bool waiting_for_scoped_registry);
+  // Parses `html` as a fragment for `context`, attaching its declarative
+  // shadow roots, and returns its nodes, with no parent: what setHTMLUnsafe()
+  // parses.
+  NodeVector ParseFragmentWithShadowRoots(
+      const std::u16string& html,
+      Element& context,
+      bindings::ExceptionState& exception_state);
   // Gives `copy`, a copy of this element, a copy of its shadow root and of
   // the shadow root's tree if the shadow root is clonable, as Blink's
   // Element::Clone() does.
@@ -479,6 +505,10 @@ class Element : public Node {
   Node* InsertAdjacent(const std::u16string& where,
                        Node* node,
                        bindings::ExceptionState& exception_state);
+
+  // Replaces the children, or a template's contents, with `nodes`, which have
+  // no parent, in one record, as Blink's ReplaceChildrenWithFragment().
+  void ReplaceChildrenWithNodes(const NodeVector& nodes);
 
   // HTMLElement::OnNonceAttrChanged(), for an element of any namespace that
   // has the mixin.
