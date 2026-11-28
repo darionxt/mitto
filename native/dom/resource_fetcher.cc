@@ -326,23 +326,25 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   const auto speculative = [](const Resource* resource) {
     return resource->IsUnusedPreload() && !resource->IsLinkPreload();
   };
-  if (std::ranges::none_of(resources_.ToVector(), speculative)) {
-    return;
-  }
   // Blink's memory cache keeps one resource of a URL, which took the place of
   // those before it, so a preload that goes as the newest of its URL leaves
   // none of them in it. The others go too, but for a link preload, which
-  // Blink keeps apart for the one request that takes it. The keys are views
-  // of the resources' URLs, which no garbage collection takes while this
-  // runs.
-  std::set<std::string_view> seen;
+  // Blink keeps apart for the one request that takes it. `gone` ends with the
+  // URLs whose newest resource is such a preload, as views of their URLs,
+  // which no garbage collection takes while this runs.
   std::set<std::string_view> gone;
-  for (size_t i = resources_.size(); i > 0; --i) {
-    const Resource* const resource = resources_[i - 1];
-    const std::string_view key = CacheKeyOf(resource->Url());
-    if (seen.insert(key).second && speculative(resource)) {
-      gone.insert(key);
+  bool any = false;
+  for (size_t i = 0; i < resources_.size(); ++i) {
+    const Resource* const resource = resources_[i];
+    if (speculative(resource)) {
+      any = true;
+      gone.insert(CacheKeyOf(resource->Url()));
+    } else if (!gone.empty()) {
+      gone.erase(CacheKeyOf(resource->Url()));
     }
+  }
+  if (!any) {
+    return;
   }
   resources_.EraseIf([&gone, &speculative](Resource* resource) {
     if (speculative(resource)) {

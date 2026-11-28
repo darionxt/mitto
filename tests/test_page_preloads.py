@@ -272,8 +272,8 @@ def test_the_scanners_unused_preloads_go_once_parsing_ends(session: mitto.Sessio
 def _shadowed_link_preload_page(server: RecordingServer) -> tuple[str, threading.Event]:
     """Route a page whose script makes a link preload of a script and then a sheet of the same URL, and writes a script
     and an image of that URL, which the scanner of what is written asks for before the written script writes a
-    textarea that makes the image text. A task after DOMContentLoaded inserts two scripts of the URL while a held image
-    holds the load event back. Return its URL and what holds the image."""
+    textarea that makes the image text. A task after DOMContentLoaded inserts two scripts of the URL, which run in
+    order, while a held image holds the load event back. Return its URL and what holds the image."""
     no_store = [("Cache-Control", "no-store")]
     hold_image = threading.Event()
     server.image("/late.png", png(2, 2))
@@ -288,7 +288,7 @@ def _shadowed_link_preload_page(server: RecordingServer) -> tuple[str, threading
         "const add = (tag, properties) => document.head.append(Object.assign(document.createElement(tag), properties));"
         "add('link', {rel: 'preload', as: 'script', href: 'shared.js'});"
         "add('link', {rel: 'stylesheet', href: 'shared.js'});"
-        "const insert = () => add('script', {src: 'shared.js', onload() { seen.push('load'); }});"
+        "const insert = () => add('script', {src: 'shared.js', async: false, onload() { seen.push('load'); }});"
         "addEventListener('DOMContentLoaded', () => setTimeout(() => { insert(); insert(); }, 0));"
         "document.write('<script src=writes.js><\\/script><img src=shared.js>');"
         "</script>",
@@ -304,7 +304,9 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
     refetched: list[bool] = []
 
     def answer() -> None:
-        # The image goes once the second script has asked, or the time is up.
+        # Once the scanner of what is written has asked, the image goes when the second script has asked, or the time
+        # is up.
+        _asked(server, "/shared.js", 3, TIMEOUT_SECONDS)
         refetched.append(_asked(server, "/shared.js", 4, _REFETCH_SECONDS))
         hold_image.set()
 
@@ -323,9 +325,14 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
 
     # As Chrome 157 did, three times the same: the link preload, the sheet and the scanner's image each took the place
     # of the one before in the memory cache, and the image goes once parsing ends. The first script takes the link
-    # preload, as MatchPreload() hands it over, which was one of the first three answers, and the second, which finds
-    # nothing in the memory cache, asks again, before the load event.
+    # preload, as MatchPreload() hands it over, and the second, which finds nothing in the memory cache, asks again,
+    # before the load event.
     assert refetched == [True]
-    assert seen[0] in {"answer 1", "answer 2", "answer 3"}
-    assert seen[1:] == ["load", "answer 4", "load"]
-    assert without_favicon(server.paths()).count("/shared.js") == 4
+    destinations = [
+        next(value for name, value in headers if name.lower() == "sec-fetch-dest")
+        for headers in server.headers_of("/shared.js")
+    ]
+    assert sorted(destinations) == ["image", "script", "script", "style"]
+    assert destinations[-1] == "script"
+    preload = destinations.index("script") + 1
+    assert seen == [f"answer {preload}", "load", "answer 4", "load"]
