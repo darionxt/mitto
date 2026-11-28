@@ -2012,6 +2012,115 @@
     ]
    ]
   ],
+  "shadow trees": [
+   [
+    "/",
+    [
+     7,
+     [
+      "#document-fragment"
+     ]
+    ]
+   ],
+   [
+    "/*",
+    [
+     7,
+     [
+      "P#x"
+     ]
+    ]
+   ],
+   [
+    "//*",
+    [
+     7,
+     [
+      "P#x",
+      "SPAN#s",
+      "SLOT"
+     ]
+    ]
+   ],
+   [
+    "ancestor::node()",
+    [
+     7,
+     [
+      "#document-fragment",
+      "P#x"
+     ]
+    ]
+   ],
+   [
+    "following::*",
+    [
+     7,
+     [
+      "SLOT"
+     ]
+    ]
+   ],
+   [
+    "the root",
+    {
+     "threw": "NotSupportedError: Failed to execute 'evaluate' on 'Document': The node provided is '#document-fragment', which is not a valid context node type."
+    }
+   ],
+   [
+    ".//span from the host",
+    [
+     7,
+     [
+      "SPAN#s"
+     ]
+    ]
+   ],
+   [
+    "* from the host",
+    [
+     7,
+     [
+      "SPAN#s"
+     ]
+    ]
+   ],
+   [
+    "string(/)",
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "/ in a detached tree",
+    [
+     7,
+     [
+      "#document-fragment"
+     ]
+    ]
+   ],
+   [
+    "//* in a detached tree",
+    [
+     7,
+     [
+      "I#q"
+     ]
+    ]
+   ],
+   [
+    "/ | .. from an attribute",
+    [
+     7,
+     [
+      "SPAN#s",
+      "@id=s of SPAN#s"
+     ]
+    ]
+   ]
+  ],
   "predicates": [
    [
     "//*[1]",

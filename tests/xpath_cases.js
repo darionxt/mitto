@@ -209,6 +209,36 @@
   record["abbreviations"] = table(tree, b_element, [".", "..", "../..", "@*", "../@x", "./c", "*", "//c/..",
     ".//.", "..//*", "/", "//*", "/descendant::*[2]", "//*[2]", "descendant::node()[2]"]);
 
+  // A shadow tree, whose root is "/" for its nodes, as Blink's
+  // HighestAncestorOrSelf() gives it, and no context node itself.
+  record["shadow trees"] = (() => {
+    const holder = document.createElement("div");
+    holder.id = "holder";
+    holder.innerHTML = "<span id=s>light</span>";
+    document.body.append(holder);
+    const root = holder.attachShadow({ mode: "open" });
+    root.innerHTML = "<p id=x><span id=s>shadow</span><slot></slot></p>";
+    const span = root.getElementById("s");
+    const detached = document.createElement("div").attachShadow({ mode: "closed" });
+    detached.innerHTML = "<i id=q>d</i>";
+    const results = [
+      ["/", evaluate(document, "/", span)],
+      ["/*", evaluate(document, "/*", span)],
+      ["//*", evaluate(document, "//*", span)],
+      ["ancestor::node()", evaluate(document, "ancestor::node()", span)],
+      ["following::*", evaluate(document, "following::*", span)],
+      ["the root", evaluate(document, ".", root)],
+      [".//span from the host", evaluate(document, ".//span", holder)],
+      ["* from the host", evaluate(document, "*", holder)],
+      ["string(/)", evaluate(document, "/", span, XPathResult.STRING_TYPE)],
+      ["/ in a detached tree", evaluate(document, "/", detached.firstChild)],
+      ["//* in a detached tree", evaluate(document, "//*", detached.firstChild)],
+      ["/ | .. from an attribute", evaluate(document, "/ | ..", span.getAttributeNode("id"))],
+    ];
+    holder.remove();
+    return results;
+  })();
+
   // Predicates, by position, by value and in sequence.
   record.predicates = table(tree, tree, [
     "//*[1]", "//*[2]", "(//*)[2]", "//*[0]", "//*[1.5]", "//*[-1]", "//*[@x]", "//*[@x][@y]", "//*[@x=1]",
