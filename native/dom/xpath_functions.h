@@ -38,6 +38,12 @@
 
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/xpath_expression_node.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+
+namespace mitto {
+class Element;
+class Node;
+}  // namespace mitto
 
 namespace mitto::xpath {
 
@@ -56,6 +62,27 @@ class Function : public Expression {
 
  private:
   std::u16string name_;
+};
+
+// The first element of each ID in a tree scope, which id() finds from one walk
+// of the scope in an evaluation, as Blink's TreeScope keeps an index of its
+// IDs. No script runs while an expression is evaluated, so the trees do not
+// change, and each element is in a tree that the evaluation holds. Lives on
+// the stack of one evaluation.
+class IdIndex {
+ public:
+  IdIndex();
+  IdIndex(const IdIndex&) = delete;
+  IdIndex& operator=(const IdIndex&) = delete;
+  ~IdIndex();
+
+  // The first element in tree order under `scope` whose ID is `id`, or null.
+  Element* Find(Node& scope, const std::u16string& id);
+
+ private:
+  absl::flat_hash_map<const Node*,
+                      absl::flat_hash_map<std::u16string, Element*>>
+      scopes_;
 };
 
 // The function of `name` with `arguments`, null for none, or null if there is

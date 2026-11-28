@@ -172,25 +172,14 @@ Value FunId::Evaluate(EvaluationContext& context) const {
   if (!scope) {
     scope = &context.node->GetDocument();
   }
-  // The elements hold the nodes here too, so the collector keeps them.
-  absl::flat_hash_map<std::u16string, Element*> found;
-  for (Node* node = scope->FirstChild(); node && found.size() < ids.size();
-       node = node->NextInTree(scope)) {
-    if (!node->IsElementNode()) {
-      continue;
-    }
-    auto* const element = static_cast<Element*>(node);
-    const std::u16string* const id = element->FindAttribute(u"id");
-    if (id && wanted.contains(*id)) {
-      found.try_emplace(*id, element);
-    }
-  }
+  IdIndex own_index;
+  IdIndex& index = context.id_index ? *context.id_index : own_index;
   NodeSet* const result = NodeSet::Create();
   absl::flat_hash_set<Node*> result_set;
   for (const std::u16string& id : ids) {
-    const auto element = found.find(id);
-    if (element != found.end() && result_set.insert(element->second).second) {
-      result->Append(element->second);
+    Element* const element = index.Find(*scope, id);
+    if (element && result_set.insert(element).second) {
+      result->Append(element);
     }
   }
   result->MarkSorted(false);
@@ -525,7 +514,7 @@ class FunLang final : public Function {
 Value FunLang::Evaluate(EvaluationContext& context) const {
   const std::u16string lang = Arg(0)->Evaluate(context).ToString();
   // The nearest xml:lang, of the XML namespace, which an HTML document's
-  // parser makes of no attribute.
+  // parser makes only on SVG and MathML elements.
   const QualifiedName xml_lang{.local_name = u"lang",
                                .namespace_uri = html_names::kXmlNamespace};
   const std::u16string* language = nullptr;
@@ -641,6 +630,29 @@ constexpr FunctionRec kFunctions[] = {
 };
 
 }  // namespace
+
+IdIndex::IdIndex() = default;
+
+IdIndex::~IdIndex() = default;
+
+Element* IdIndex::Find(Node& scope, const std::u16string& id) {
+  auto [entry, inserted] = scopes_.try_emplace(&scope);
+  if (inserted) {
+    for (Node* node = scope.FirstChild(); node;
+         node = node->NextInTree(&scope)) {
+      if (!node->IsElementNode()) {
+        continue;
+      }
+      auto* const element = static_cast<Element*>(node);
+      if (const std::u16string* const value = element->FindAttribute(u"id");
+          value && !value->empty()) {
+        entry->second.try_emplace(*value, element);
+      }
+    }
+  }
+  const auto found = entry->second.find(id);
+  return found == entry->second.end() ? nullptr : found->second;
+}
 
 Function::Function() = default;
 
