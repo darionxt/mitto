@@ -89,6 +89,7 @@
 #include "mitto/dom/xml_document.h"
 #include "mitto/dom/xml_document_parser_scope.h"
 #include "mitto/dom/xsl_style_sheet.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/dom/xslt_extensions.h"
 #include "mitto/dom/xslt_unicode_sort.h"
 #include "mitto/encoding/text_encoding_registry.h"
@@ -111,38 +112,92 @@ constexpr char kDeprecationWarning[] =
     "https://chromestatus.com/feature/4709671889534976.";
 
 // The sheet of the transform in progress, whose children libxslt asks for as
-// it compiles it. libxslt's loader takes no context of its own, so Blink
-// keeps it in a global too.
+// it compiles it, and the source's document, whose window loads what
+// document() asks for. libxslt's loader takes no context of its own, so Blink
+// keeps them in globals too.
 XSLStyleSheet* g_current_sheet = nullptr;
+Document* g_source_document = nullptr;
 
-// What libxslt loads: for xsl:import and xsl:include, the child sheet that the
-// sheet's parse loaded; for document(), nothing yet, as for a document of no
-// frame.
-xmlDocPtr DocLoaderFunc(const xmlChar* uri,
-                        xmlDictPtr,
-                        int,
-                        void* context,
-                        xsltLoadType type) {
-  if (!g_current_sheet || type != XSLT_LOAD_STYLESHEET) {
+// What document() loads: a raw resource of the source document's window, in
+// mode same-origin, parsed in pieces with the transform's options, with its
+// errors in the console of the sheet's owner's frame, and kept only if it is
+// well formed.
+xmlDocPtr LoadDocument(const xmlChar* uri,
+                       int options,
+                       xsltTransformContextPtr context) {
+  // libxslt has resolved `uri` against the sheet already, so the source's base,
+  // which a source of no URL lacks, matters only for one it could not.
+  xmlChar* const base = xmlNodeGetBase(context->document->doc, context->node);
+  const GURL url =
+      ResolveAgainst(GURL(base ? reinterpret_cast<const char*>(base) : ""),
+                     reinterpret_cast<const char*>(uri));
+  xmlFree(base);
+  if (!g_source_document) {
     return nullptr;
   }
-  return g_current_sheet->LocateStylesheetSubResource(
-      static_cast<xsltStylesheetPtr>(context)->doc, uri);
+  const std::optional<std::string> data =
+      FetchRawSynchronously(*g_source_document, url);
+  if (!g_current_sheet || !data) {
+    return nullptr;
+  }
+  const XmlDocumentParserScope scope(
+      XSLTProcessor::GenericErrorFunc, XSLTProcessor::ParseErrorFunc,
+      XSLTProcessor::ConsoleOf(g_current_sheet->OwnerDocument()));
+  // The encoding is the content's: neither Gecko nor WinIE takes the one
+  // that the response's headers name, as Blink notes.
+  xmlParserCtxtPtr const parser = xmlCreatePushParserCtxt(
+      nullptr, nullptr, nullptr, 0, reinterpret_cast<const char*>(uri));
+  xmlDocPtr doc = nullptr;
+  if (parser && !xmlCtxtUseOptions(parser, options)) {
+    xmlParseChunk(parser, data->data(), base::checked_cast<int>(data->size()),
+                  /*terminate=*/1);
+    if (parser->wellFormed) {
+      doc = parser->myDoc;
+    } else if (parser->myDoc) {
+      xmlFreeDoc(parser->myDoc);
+    }
+  }
+  xmlFreeParserCtxt(parser);
+  return doc;
 }
 
-// Sets the loader and the sheet it reads for one transform, and puts them back
+// What libxslt loads: for xsl:import and xsl:include, the child sheet that the
+// sheet's parse loaded; for document(), what LoadDocument() gives.
+xmlDocPtr DocLoaderFunc(const xmlChar* uri,
+                        xmlDictPtr,
+                        int options,
+                        void* context,
+                        xsltLoadType type) {
+  if (!g_current_sheet) {
+    return nullptr;
+  }
+  switch (type) {
+    case XSLT_LOAD_DOCUMENT:
+      return LoadDocument(uri, options,
+                          static_cast<xsltTransformContextPtr>(context));
+    case XSLT_LOAD_STYLESHEET:
+      return g_current_sheet->LocateStylesheetSubResource(
+          static_cast<xsltStylesheetPtr>(context)->doc, uri);
+    default:
+      return nullptr;
+  }
+}
+
+// Sets the loader and what it reads for one transform, and puts them back
 // after it.
 class LoaderScope {
  public:
-  explicit LoaderScope(XSLStyleSheet* sheet) {
+  LoaderScope(XSLStyleSheet* sheet, Document& source_document) {
     xsltSetLoaderFunc(DocLoaderFunc);
     g_current_sheet = sheet;
+    g_source_document = &source_document;
   }
   LoaderScope(const LoaderScope&) = delete;
   LoaderScope& operator=(const LoaderScope&) = delete;
   ~LoaderScope() {
     xsltSetLoaderFunc(nullptr);
     g_current_sheet = nullptr;
+    g_source_document = nullptr;
   }
 };
 
@@ -555,7 +610,7 @@ bool XSLTProcessor::TransformToString(Node& source,
     // Whatever the node is, its markup is the sheet.
     stylesheet_->ParseString(SerializeNode(*root));
   }
-  const LoaderScope loader(stylesheet_.Get());
+  const LoaderScope loader(stylesheet_.Get(), owner_document);
   xsltStylesheetPtr const sheet = stylesheet_ && stylesheet_->GetDocument()
                                       ? stylesheet_->CompileStyleSheet()
                                       : nullptr;

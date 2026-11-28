@@ -971,12 +971,15 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
     return base::unexpected(
         "a deferred request that is not a keepalive fetch of a known body");
   }
-  // A synchronous XMLHttpRequest, and a style sheet that XSLT imports or
-  // includes, which Blink fetches synchronously.
+  // A synchronous XMLHttpRequest, and what XSLT loads, which Blink fetches
+  // synchronously: a style sheet that it imports or includes, and what
+  // document() asks for, a fetch in mode same-origin.
   if (request.synchronous && request.kind != PageRequestKind::kXhr &&
-      request.kind != PageRequestKind::kXslt) {
+      request.kind != PageRequestKind::kXslt &&
+      (request.kind != PageRequestKind::kFetch ||
+       request.mode != PageRequestMode::kSameOrigin)) {
     return base::unexpected(
-        "a synchronous request that is not an XHR or a style sheet of XSLT");
+        "a synchronous request that is not an XHR or what XSLT loads");
   }
   if (request.force_preflight && request.kind != PageRequestKind::kXhr) {
     return base::unexpected("a forced preflight of a request not an XHR");

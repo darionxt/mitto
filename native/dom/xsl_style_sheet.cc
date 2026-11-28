@@ -180,7 +180,7 @@ void XSLStyleSheet::LoadChildSheets() {
 
 void XSLStyleSheet::LoadChildSheet(const std::string& href) {
   // Against the parent's URL.
-  const GURL url = BaseUrl().Resolve(href);
+  const GURL url = ResolveAgainst(BaseUrl(), href);
   // A sheet whose URL a sheet above it has is a cycle, which loads nothing.
   for (const XSLStyleSheet* parent = ParentStyleSheet(); parent;
        parent = parent->ParentStyleSheet()) {
