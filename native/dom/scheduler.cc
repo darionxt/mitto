@@ -201,10 +201,9 @@ void DOMTask::Invoke() {
     finished_ = true;
     return;
   }
-  // A callback of a realm, or given by one, whose context has gone runs
-  // nothing, and its promise never settles, as Chrome's does not.
-  if ((callback_relevant_ && !callback_relevant_->HasContext()) ||
-      (callback_incumbent_ && !callback_incumbent_->HasContext())) {
+  // A callback of a realm whose context has gone runs nothing, and its
+  // promise never settles, as DOMTask::Invoke() returns for it.
+  if (callback_relevant_ && !callback_relevant_->HasContext()) {
     finished_ = true;
     callback_.Reset();
     return;
@@ -217,9 +216,18 @@ void DOMTask::Invoke() {
   {
     const v8::TryCatch try_catch(isolate);
     v8::Local<v8::Value> result;
-    if (callback_.Get(isolate)
-            ->Call(*context, v8::Undefined(isolate), 0, nullptr)
-            .ToLocal(&result)) {
+    // One that a realm whose context has gone gave throws, as InvokeInternal()
+    // calls it, an Error of its own realm, which the promise rejects with.
+    const v8::Local<v8::Function> callback = callback_.Get(isolate);
+    if (callback_incumbent_ && !callback_incumbent_->HasContext()) {
+      v8::Local<v8::Context> relevant;
+      if (!callback->GetCreationContext(isolate).ToLocal(&relevant)) {
+        relevant = *context;
+      }
+      ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
+      std::ignore = resolver->Reject(*context, try_catch.Exception());
+    } else if (callback->Call(*context, v8::Undefined(isolate), 0, nullptr)
+                   .ToLocal(&result)) {
       pending = result->IsPromise() &&
                 result.As<v8::Promise>()->State() == v8::Promise::kPending;
       std::ignore = resolver->Resolve(*context, result);

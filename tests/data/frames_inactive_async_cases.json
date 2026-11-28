@@ -39,11 +39,32 @@
       "before": 1,
       "pending": 0
     },
+    "observerOfRemovedFrame": {
+      "records": 0,
+      "taken": 1
+    },
+    "ownCallbacksGivenByRemovedFrame": {
+      "idle": 0,
+      "microtask": 0,
+      "raf": 0,
+      "timeout": 0
+    },
     "postTask": {
       "counter": {
         "task": 0
       },
       "pending": true
+    },
+    "postTaskGivenByRemovedFrame": {
+      "counter": {
+        "task": 0
+      },
+      "rejected": [
+        "Error",
+        "The provided callback is no longer runnable.",
+        true,
+        false
+      ]
     },
     "promiseThen": {
       "counter": {

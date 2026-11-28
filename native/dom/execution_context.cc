@@ -351,23 +351,40 @@ size_t ExecutionContext::TimerCount() const {
   return (timers_ ? timers_->size() : 0) + signal_timers_.size();
 }
 
+namespace {
+
+// A queued microtask's callback, and the realms that it came from.
+struct QueuedMicrotask {
+  QueuedMicrotask(v8::Isolate* isolate, v8::Local<v8::Function> callback)
+      : callback(isolate, callback), realms(isolate, callback) {}
+
+  v8::Global<v8::Function> callback;
+  CallbackRealms realms;
+};
+
+}  // namespace
+
 void ExecutionContext::QueueMicrotask(v8::Local<v8::Function> callback) {
   // Blink queues a microtask of its own, which calls the callback and reports
   // what it throws with where it was thrown, where V8's own microtask of a
   // function would report where an error was made.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   isolate->EnqueueMicrotask(&RunQueuedMicrotask,
-                            new v8::Global<v8::Function>(isolate, callback));
+                            new QueuedMicrotask(isolate, callback));
 }
 
 // static
 void ExecutionContext::RunQueuedMicrotask(void* data) {
   // V8VoidFunction::InvokeAndReportException(), with undefined for `this`.
-  const std::unique_ptr<v8::Global<v8::Function>> held(
-      static_cast<v8::Global<v8::Function>*>(data));
+  const std::unique_ptr<QueuedMicrotask> held(
+      static_cast<QueuedMicrotask*>(data));
+  // Not one of a realm, or given by one, whose context has gone.
+  if (!held->realms.IsRunnable()) {
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
-  const v8::Local<v8::Function> callback = held->Get(isolate);
+  const v8::Local<v8::Function> callback = held->callback.Get(isolate);
   v8::Local<v8::Context> context;
   if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
     return;

@@ -112,6 +112,7 @@ MutationObserver* MutationObserver::Create(v8::Local<v8::Function> callback) {
 MutationObserver::MutationObserver(v8::Local<v8::Function> callback)
     : callback_(v8::Isolate::GetCurrent(), callback),
       incumbent_(ExecutionContext::Incumbent(v8::Isolate::GetCurrent())),
+      context_(&ExecutionContext::Current()),
       priority_(g_observer_priority++) {}
 
 MutationObserver::~MutationObserver() = default;
@@ -124,6 +125,7 @@ void MutationObserver::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(callback_);
   visitor->Trace(incumbent_);
+  visitor->Trace(context_);
   records_.Trace(visitor);
   taken_records_.Trace(visitor);
   registrations_.Trace(visitor);
@@ -262,6 +264,11 @@ void MutationObserver::SetHasTransientRegistration() {
 }
 
 void MutationObserver::Deliver() {
+  // MutationObserver::Deliver(): an observer whose own execution context has
+  // gone delivers nothing, and keeps its records for takeRecords().
+  if (!context_->HasContext()) {
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   // The callback's realm, whose window must still run its scripts, as

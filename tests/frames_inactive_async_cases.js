@@ -60,6 +60,49 @@
     return counter;
   });
 
+  await caseOf('ownCallbacksGivenByRemovedFrame', async () => {
+    const element = frame();
+    const counter = {timeout: 0, raf: 0, idle: 0, microtask: 0};
+    const callbacks = {
+      timeout: () => counter.timeout++,
+      raf: () => counter.raf++,
+      idle: () => counter.idle++,
+      microtask: () => counter.microtask++,
+    };
+    const give = element.contentWindow.Function('w', 'c', `
+        w.setTimeout(c.timeout, 50);
+        w.requestAnimationFrame(c.raf);
+        w.requestIdleCallback(c.idle);
+        w.queueMicrotask(c.microtask);`);
+    give(window, callbacks);
+    element.remove();
+    await wait(300);
+    return counter;
+  });
+
+  await caseOf('postTaskGivenByRemovedFrame', async () => {
+    const element = frame();
+    const counter = {task: 0};
+    const post = element.contentWindow.Function('s', 'callback', 'return s.postTask(callback);');
+    const promise = post(scheduler, () => { counter.task++; return 1; });
+    element.remove();
+    return {...await settled(promise), counter};
+  });
+
+  await caseOf('observerOfRemovedFrame', async () => {
+    const element = frame();
+    const w = element.contentWindow;
+    const counter = {records: 0};
+    const make = w.Function('counter', 'return new MutationObserver(() => { counter.records++; });');
+    const observer = make(counter);
+    const target = document.createElement('div');
+    observer.observe(target, {attributes: true});
+    element.remove();
+    target.setAttribute('a', '1');
+    await wait(0);
+    return {records: counter.records, taken: observer.takeRecords().length};
+  });
+
   await caseOf('postTask', async () => {
     const element = frame();
     const FrameError = element.contentWindow.Error;
