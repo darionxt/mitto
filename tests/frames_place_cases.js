@@ -148,8 +148,28 @@
       sameId: n.currentEntry && n.currentEntry.id === id,
       activation: n.activation && n.activation.navigationType,
       from: from && [from.url, from.key === key, from.id === id,
-                     from === n.currentEntry, from.index],
+                     from === n.currentEntry, from.index, from.getState(),
+                     from.sameDocument],
       entries: n.entries().length,
+    };
+    element.remove();
+  }
+
+  {
+    // A frame that reloads its about:blank that commits at once.
+    const element = frame();
+    document.body.appendChild(element);
+    const w = element.contentWindow;
+    const load = loaded(element);
+    w.location.reload();
+    const loadResult = await load;
+    const n = element.contentWindow.navigation;
+    const from = n.activation && n.activation.from;
+    record.aboutBlankReload = {
+      load: loadResult,
+      entry: n.currentEntry && [n.currentEntry.url, n.currentEntry.index],
+      activation: n.activation && n.activation.navigationType,
+      from: from && [from.url, from.index],
     };
     element.remove();
   }

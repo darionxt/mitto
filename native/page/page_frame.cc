@@ -501,6 +501,12 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   const url::Origin& origin = navigation.origin;
   Document& old_document = window_->GetDocument();
   committed.replaces = window_->DocumentId();
+  // The entry that a reload's activation comes from, as it was before the old
+  // document's pagehide listeners ran.
+  const HistoryItem* const item_before_unload = window_->CurrentHistoryItem();
+  const std::optional<HistoryItem> from_item =
+      item_before_unload ? std::optional<HistoryItem>(*item_before_unload)
+                         : std::nullopt;
   // Blink keeps the window of a frame's initial about:blank for a document of
   // its origin, as DocumentLoader::CommitNavigation() reuses it, and makes a
   // new one for any other, or for one of another isolation, as Chrome's
@@ -557,6 +563,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   const std::optional<HistoryItem> old_history_item =
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
   const url::Origin old_origin = old_document.GetOrigin();
+  const bool old_document_was_initial_or_synchronous =
+      old_document.IsInitialOrSynchronousAboutBlank();
   origin_sandboxed_ = navigation.origin_sandboxed;
   response_sandboxed_ = navigation.response_sandboxed;
   Document* document = nullptr;
@@ -632,24 +640,32 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   // A child frame's document has an entry of its own, which none of the
   // session history's is until frames have entries there. A reload within
-  // the document's origin keeps the entry's ID and Navigation API state, with
-  // a new key, and its activation comes from the old entry, as Chrome 157
-  // gives a srcdoc's reload. The Navigation API's entries are made again for
-  // a window that its initial about:blank left to it, as a response's
-  // document has them.
+  // the document's origin, of a frame that has loaded more than its initial
+  // about:blank, keeps the entry's ID, its Navigation API state as the
+  // pagehide listeners left it, and at the same URL its document sequence,
+  // with a new key, and its activation comes from the old entry as it was
+  // before them, as Chrome 157 gives a srcdoc's reload. The Navigation API's
+  // entries are made again for a window that its initial about:blank left to
+  // it, as a response's document has them.
   HistoryItem item = HistoryItem::Create(url);
   Navigation::EntryArrays arrays;
   if (navigation.reload) {
     arrays.type = FrameLoadType::kReload;
-    if (old_history_item && old_origin.IsSameOriginWith(origin)) {
+    if (old_history_item && from_item &&
+        !old_document_was_initial_or_synchronous &&
+        old_origin.IsSameOriginWith(origin)) {
       item.navigation_api_id = old_history_item->navigation_api_id;
       item.navigation_api_state = old_history_item->navigation_api_state;
+      if (old_history_item->url == url) {
+        item.document_sequence_number =
+            old_history_item->document_sequence_number;
+      }
       Navigation::ApiEntry previous;
-      previous.key = old_history_item->navigation_api_key;
-      previous.id = old_history_item->navigation_api_id;
-      previous.url = base::UTF8ToUTF16(old_history_item->url.spec());
-      previous.document_sequence = old_history_item->document_sequence_number;
-      previous.state = old_history_item->navigation_api_state;
+      previous.key = from_item->navigation_api_key;
+      previous.id = from_item->navigation_api_id;
+      previous.url = base::UTF8ToUTF16(from_item->url.spec());
+      previous.document_sequence = from_item->document_sequence_number;
+      previous.state = from_item->navigation_api_state;
       arrays.previous = std::move(previous);
     }
   }

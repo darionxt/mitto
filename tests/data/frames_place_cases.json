@@ -19,6 +19,15 @@
       "load": "load",
       "url": "about:blank"
     },
+    "aboutBlankReload": {
+      "activation": "reload",
+      "entry": [
+        "about:blank",
+        0
+      ],
+      "from": null,
+      "load": "load"
+    },
     "frame": {
       "ancestorOrigins": [
         "ORIGIN"
@@ -134,7 +143,9 @@
         true,
         true,
         false,
-        -1
+        -1,
+        "kept",
+        true
       ],
       "load": "load",
       "newNavigation": true,
