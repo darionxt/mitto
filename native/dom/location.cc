@@ -7,6 +7,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_location.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_string_list.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/resolved_url.h"
@@ -41,6 +42,27 @@ const bindings::WrapperTypeInfo* Location::GetWrapperTypeInfo() const {
 void Location::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(window_);
+  visitor->Trace(ancestor_origins_);
+}
+
+// The origin of each of its frame's ancestors, from the parent up, made once,
+// and an empty list once the window has no frame.
+DOMStringList* Location::AncestorOrigins() {
+  if (!window_ || !window_->GetFrame()) {
+    if (!ancestor_origins_ || ancestor_origins_->Length() > 0) {
+      ancestor_origins_ = bindings::MakeGarbageCollected<DOMStringList>();
+    }
+    return ancestor_origins_.Get();
+  }
+  if (!ancestor_origins_) {
+    ancestor_origins_ = bindings::MakeGarbageCollected<DOMStringList>();
+    for (Frame* frame = window_->GetFrame()->Parent(); frame;
+         frame = frame->Parent()) {
+      ancestor_origins_->Append(base::UTF8ToUTF16(
+          frame->DomWindow()->GetSecurityOrigin().Serialize()));
+    }
+  }
+  return ancestor_origins_.Get();
 }
 
 // The URL of the window's document, as Blink's Location reads it from its

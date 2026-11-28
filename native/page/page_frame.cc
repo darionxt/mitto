@@ -69,6 +69,12 @@
 namespace mitto {
 namespace {
 
+// The size of a replaced element that says none, an iframe's content box, and
+// so a frame's viewport, as LayoutReplaced gives it.
+// Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
+constexpr int kFrameViewportWidth = 300;
+constexpr int kFrameViewportHeight = 150;
+
 // RenderFrameImpl's window for a navigation the same as the one that waits,
 // which it drops: kNavigationDuplicateDetectionTimeWindow.
 constexpr base::TimeDelta kDuplicateWindow = base::Milliseconds(3000);
@@ -750,6 +756,7 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   // DocumentLoader::CommitNavigation() with the initial document's origin, in
   // the same window, which Blink keeps for a document of its origin.
   Document* const document = Document::CreateHTML();
+  document->SetSynchronousAboutBlank();
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
   const url::Origin origin = old_document.GetOrigin();
   document->SetOrigin(origin);
@@ -2675,7 +2682,16 @@ void PageFrame::AttachWindow(const PageConnection& connection,
         parent_ ? HistoryItem::Create(GURL(url::kAboutBlankURL))
                 : history().CurrentRoot().item());
   }
-  window.SetStart(runner_->start(), connection);
+  // A frame's viewport is its element's content box, which Blink lays out.
+  // A Page lays nothing out (M9), so it is an iframe's size by default,
+  // whatever the element's width, height and style say, and the rest is the
+  // Machine's, as its window's is.
+  PageStart start = runner_->start();
+  if (parent_) {
+    start.viewport_width = kFrameViewportWidth;
+    start.viewport_height = kFrameViewportHeight;
+  }
+  window.SetStart(start, connection);
   window.SetDocumentId(document);
   window.SetDocumentLoadTiming(chrome_object_data_->load_timing.Get());
   window.SetConsoleSink(base::BindRepeating(

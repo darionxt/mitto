@@ -398,7 +398,7 @@ mitto::VisualViewport* Window::VisualViewport() {
 
 mitto::Viewport* Window::Viewport() {
   if (!viewport_) {
-    viewport_ = Viewport::Create(Start());
+    viewport_ = Viewport::Create(Start(), this);
   }
   return viewport_.Get();
 }

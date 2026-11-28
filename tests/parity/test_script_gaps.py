@@ -316,10 +316,13 @@ def test_a_check_compares_the_normal_form_and_the_values_of_the_machine() -> Non
 
 
 def test_a_case_that_a_page_cannot_run_yet_is_skipped() -> None:
-    # A Page has dedicated workers, and no frames yet.
+    # A Page has frames of the page's site and dedicated workers, and no frame of another site in a process of its own
+    # yet.
     machine = Machine.draw(seed=7)
     empty: Form = {"format": 1, "objects": [], "values": {}, "reports": []}
-    baselines = [ScriptBaseline("157", case, empty) for case in ("page", "same_origin_frame", "worker")]
+    baselines = [
+        ScriptBaseline("157", case, empty) for case in ("page", "same_origin_frame", "cross_site_frame", "worker")
+    ]
     recorded: list[str] = []
 
     def recorder(baseline: ScriptBaseline) -> ScriptRecording:
@@ -328,8 +331,8 @@ def test_a_case_that_a_page_cannot_run_yet_is_skipped() -> None:
 
     find_script_gaps(baselines, recorder)
 
-    assert recorded == ["page", "worker"]
-    assert [baseline.in_a_page for baseline in baselines] == [True, False, True]
+    assert recorded == ["page", "same_origin_frame", "worker"]
+    assert [baseline.in_a_page for baseline in baselines] == [True, True, False, True]
 
 
 def test_a_frames_own_viewport_is_behaviour_and_the_rest_of_the_machine_is_the_machines() -> None:
