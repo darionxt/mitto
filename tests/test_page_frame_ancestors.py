@@ -78,6 +78,15 @@ _CASES: dict[str, tuple[str, str, str]] = {
     "csp-invalid": ("f", "B", "csp=" + _Q("frame-ancestors 'unsafe-inline' http://127.0.0.1:*")),
     "csp-other-directive": ("f", "A", "csp=" + _Q("script-src 'none'; frame-ancestors 'none'")),
     "csp-sandboxed-parent": ("f", "A", "sandbox=1&inner=" + _Q("csp=" + _Q("frame-ancestors 'self'"))),
+    "csp-top-sandboxed": ("f", "A", "csp=" + _Q("frame-ancestors 'self'")),
+    "xfo-top-sandboxed": ("f", "A", "xfo=SAMEORIGIN"),
+    "csp-none-mixed": ("f", "A", "csp=" + _Q("frame-ancestors 'none' 'self'")),
+    "xfo-empty-deny": ("f", "A", "xfo=&xfo2=DENY"),
+}
+# The lines of the page's own response, whose Content-Security-Policy sandboxes its origin in Chrome.
+_PAGE_LINES = {
+    "csp-top-sandboxed": [("Content-Security-Policy", "sandbox allow-scripts")],
+    "xfo-top-sandboxed": [("Content-Security-Policy", "sandbox allow-scripts")],
 }
 _LINES = (
     ("xfo", "X-Frame-Options"),
@@ -143,6 +152,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/sbmid":
             body = _mid(query, a)
         else:
+            lines = _PAGE_LINES.get(path[1:], [])
             fid, host, frame_query = _CASES[path[1:]]
             body = _HEAD + (
                 f"<iframe id={fid} src='http://{a if host == 'A' else self.server.b}/child?{frame_query}'"

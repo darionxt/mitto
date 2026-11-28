@@ -72,6 +72,24 @@ struct Policy {
   std::optional<SourceList> frame_ancestors;
 };
 
+// The errors that the parser finds, of which the library keeps as many as the
+// Page could take.
+class Errors {
+ public:
+  explicit Errors(size_t cap) : cap_(cap) {}
+
+  void Add(std::string error) {
+    if (list_.size() < cap_) {
+      list_.push_back(std::move(error));
+    }
+  }
+  std::vector<std::string> Take() { return std::move(list_); }
+
+ private:
+  const size_t cap_;
+  std::vector<std::string> list_;
+};
+
 // content_security_policy.cc's SplitAndTrim().
 std::vector<std::string_view> SplitAndTrim(std::string_view input,
                                            std::string_view delimiter) {
@@ -173,7 +191,7 @@ bool ParsePath(std::string_view path, CspSource& source) {
 // ParseSource() of a frame-ancestors source expression.
 bool ParseSource(std::string_view expression,
                  CspSource& source,
-                 std::vector<std::string>& errors) {
+                 Errors& errors) {
   size_t position = expression.find_first_of(":/");
   if (position != std::string_view::npos && expression[position] == ':') {
     // scheme:
@@ -219,7 +237,7 @@ bool ParseSource(std::string_view expression,
   position = expression.find_first_of("#?");
   const bool parsed = ParsePath(expression.substr(0, position), source);
   if (parsed && position != std::string_view::npos) {
-    errors.push_back(base::StrCat(
+    errors.Add(base::StrCat(
         {"The source list for Content Security Policy directive "
          "'frame-ancestors' contains a source with an invalid path: '",
          expression, "'. ",
@@ -233,17 +251,18 @@ bool ParseSource(std::string_view expression,
 
 // ParseSourceList() for frame-ancestors, which holds no keyword but 'self',
 // 'none' and *.
-SourceList ParseSourceList(std::string_view value,
-                           std::vector<std::string>& errors) {
+SourceList ParseSourceList(std::string_view value, Errors& errors) {
   SourceList list;
   value = base::TrimString(value, kCspWhitespace, base::TRIM_ALL);
   if (base::EqualsCaseInsensitiveASCII(value, "'none'")) {
     return list;
   }
-  for (const std::string_view expression :
-       base::SplitStringPiece(value, kCspWhitespace, base::KEEP_WHITESPACE,
-                              base::SPLIT_WANT_NONEMPTY)) {
+  const std::vector<std::string_view> tokens = base::SplitStringPiece(
+      value, kCspWhitespace, base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+  bool contains_none = false;
+  for (const std::string_view expression : tokens) {
     if (base::EqualsCaseInsensitiveASCII(expression, "'none'")) {
+      contains_none = true;
       continue;
     }
     if (base::EqualsCaseInsensitiveASCII(expression, "'self'")) {
@@ -255,7 +274,7 @@ SourceList ParseSourceList(std::string_view value,
       continue;
     }
     if (IsDirectiveName(expression)) {
-      errors.push_back(base::StrCat(
+      errors.Add(base::StrCat(
           {"The Content-Security-Policy directive 'frame-ancestors' contains '",
            expression,
            "' as a source expression. Did you want to add it as a directive "
@@ -266,19 +285,27 @@ SourceList ParseSourceList(std::string_view value,
       list.sources.push_back(std::move(source));
       continue;
     }
-    errors.push_back(base::StrCat(
+    errors.Add(base::StrCat(
         {"The Content-Security-Policy directive 'frame-ancestors' does not "
          "support the source expression '",
          expression, "'"}));
+  }
+  if (contains_none && std::ranges::any_of(tokens, [](std::string_view token) {
+        return !base::EqualsCaseInsensitiveASCII(token, "'report-sample'") &&
+               !base::EqualsCaseInsensitiveASCII(token, "'none'");
+      })) {
+    errors.Add(
+        "The Content-Security-Policy directive 'frame-ancestors' contains the "
+        "keyword 'none' alongside with other source expressions. The keyword "
+        "'none' must be the only source expression in the directive value, "
+        "otherwise it is ignored.");
   }
   return list;
 }
 
 // AddContentSecurityPolicyFromHeader() of one policy, for its first
 // frame-ancestors directive.
-Policy ParsePolicy(std::string_view header,
-                   bool report_only,
-                   std::vector<std::string>& errors) {
+Policy ParsePolicy(std::string_view header, bool report_only, Errors& errors) {
   Policy policy;
   policy.report_only = report_only;
   bool seen = false;
@@ -290,7 +317,7 @@ Policy ParsePolicy(std::string_view header,
     }
     // Its raw directive is the first, whatever its value.
     if (seen) {
-      errors.push_back(
+      errors.Add(
           base::StrCat({"Ignoring duplicate Content-Security-Policy "
                         "directive '",
                         name, "'."}));
@@ -303,7 +330,7 @@ Policy ParsePolicy(std::string_view header,
                                base::TRIM_ALL);
     seen = true;
     if (!std::ranges::all_of(value, IsDirectiveValueCharacter)) {
-      errors.push_back(base::StrCat(
+      errors.Add(base::StrCat(
           {"The value for the Content-Security-Policy directive '", name,
            "' contains one or more invalid characters. In a source "
            "expression, non-whitespace characters outside ASCII 0x21-0x7E "
@@ -321,8 +348,7 @@ Policy ParsePolicy(std::string_view header,
 
 // AddContentSecurityPolicyFromHeaders(): the enforced policies, then the
 // report-only ones, each line split at its commas.
-std::vector<Policy> ParsePolicies(std::string_view lines,
-                                  std::vector<std::string>& errors) {
+std::vector<Policy> ParsePolicies(std::string_view lines, Errors& errors) {
   std::vector<Policy> policies;
   for (const bool report_only : {false, true}) {
     const std::string_view name = report_only
@@ -548,6 +574,7 @@ enum class XFrameOptions {
 XFrameOptions ParseXFrameOptions(std::string_view lines,
                                  std::string& normalized) {
   XFrameOptions result = XFrameOptions::kNone;
+  bool seen = false;
   for (const std::string_view line : base::SplitStringPieceUsingSubstr(
            lines, "\r\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
     const size_t colon = line.find(':');
@@ -560,8 +587,11 @@ XFrameOptions ParseXFrameOptions(std::string_view lines,
     // tabs around it.
     const std::string_view value =
         base::TrimString(line.substr(colon + 1), " \t", base::TRIM_ALL);
-    normalized = normalized.empty() ? std::string(value)
-                                    : base::StrCat({normalized, ", ", value});
+    if (seen) {
+      normalized += ", ";
+    }
+    normalized.append(value);
+    seen = true;
     // HttpResponseHeaders keeps each of a line's comma-separated values.
     net::HttpUtil::ValuesIterator values(value, ',',
                                          /*ignore_empty_values=*/false);
@@ -598,9 +628,11 @@ FrameAncestorsCheck CheckFrameAncestors(
     std::string_view lines,
     const GURL& url,
     bool redirected,
-    const std::vector<url::Origin>& ancestors) {
+    const std::vector<url::Origin>& ancestors,
+    size_t max_document_errors,
+    base::FunctionRef<void(std::string)> violation) {
   FrameAncestorsCheck check;
-  std::vector<std::string> parsing_errors;
+  Errors parsing_errors(max_document_errors);
   const std::vector<Policy> policies = ParsePolicies(lines, parsing_errors);
   // ComputeSelfOrigin(): the response's scheme, host and port.
   CspSource self;
@@ -619,7 +651,7 @@ FrameAncestorsCheck CheckFrameAncestors(
                           redirected)) {
         continue;
       }
-      check.console_errors.push_back(ViolationMessage(policy, self));
+      violation(ViolationMessage(policy, self));
       blocked = blocked || !policy.report_only;
     }
     if (blocked) {
@@ -646,18 +678,18 @@ FrameAncestorsCheck CheckFrameAncestors(
                                return !ancestor.IsSameOriginWith(current);
                              }));
     if (xfo == XFrameOptions::kConflict) {
-      check.console_errors.push_back(base::StrCat(
+      check.document_errors.push_back(base::StrCat(
           {"Refused to display '", origin,
            "' in a frame because it set multiple 'X-Frame-Options' headers "
            "with conflicting values ('",
            normalized, "'). Falling back to 'deny'."}));
     } else if (xfo == XFrameOptions::kInvalid) {
-      check.console_errors.push_back(base::StrCat(
+      check.document_errors.push_back(base::StrCat(
           {"Invalid 'X-Frame-Options' header encountered when loading '",
            origin, "': '", normalized,
            "' is not a recognized directive. The header will be ignored."}));
     } else if (blocks) {
-      check.console_errors.push_back(base::StrCat(
+      check.document_errors.push_back(base::StrCat(
           {"Refused to display '", origin,
            "' in a frame because it set 'X-Frame-Options' to '",
            xfo == XFrameOptions::kDeny ? "deny" : "sameorigin", "'."}));
@@ -669,7 +701,8 @@ FrameAncestorsCheck CheckFrameAncestors(
   }
   // The document that commits takes the policies, and its console what their
   // parser found wrong.
-  std::ranges::move(parsing_errors, std::back_inserter(check.console_errors));
+  std::ranges::move(parsing_errors.Take(),
+                    std::back_inserter(check.document_errors));
   return check;
 }
 

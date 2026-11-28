@@ -5,10 +5,13 @@
 #ifndef MITTO_FRAME_ANCESTORS_H_
 #define MITTO_FRAME_ANCESTORS_H_
 
+#include <stddef.h>
+
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/functional/function_ref.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -25,23 +28,27 @@ struct FrameAncestorsCheck {
   ~FrameAncestorsCheck();
 
   bool blocked = false;
-  // Errors, in the order Chrome writes them: the violations of
-  // frame-ancestors, which go to the console of the ancestor that fails it,
-  // then X-Frame-Options' error, and, for a document that commits, what the
-  // parser of its frame-ancestors directives found wrong, which go to the
-  // frame's.
-  std::vector<std::string> console_errors;
+  // The errors that NavigationRequest defers to the console of the document
+  // that commits, the error page of one that is blocked: X-Frame-Options',
+  // and, for a document of the response, what the parser of its
+  // frame-ancestors found wrong.
+  std::vector<std::string> document_errors;
 };
 
 // `lines` are the response's header lines, `url` its URL after any
 // redirects, which `redirected` says it followed, and `ancestors` the origins
 // that the frame's ancestors' documents last committed, from its parent up.
+// Each violation of frame-ancestors goes to `violation` as it is found, for
+// the console of the ancestor that fails it, and at most
+// `max_document_errors` document errors are kept.
 // Upstream: content/browser/renderer_host/ancestor_throttle.cc
 FrameAncestorsCheck CheckFrameAncestors(
     std::string_view lines,
     const GURL& url,
     bool redirected,
-    const std::vector<url::Origin>& ancestors);
+    const std::vector<url::Origin>& ancestors,
+    size_t max_document_errors,
+    base::FunctionRef<void(std::string)> violation);
 
 }  // namespace mitto
 

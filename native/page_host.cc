@@ -2438,9 +2438,20 @@ std::vector<url::Origin> PageHost::AncestorOrigins(uint64_t parent) const {
   std::vector<url::Origin> origins;
   for (uint64_t ancestor = parent; ancestor != kNoDocument;
        ancestor = contexts_.at(ancestor).parent) {
-    origins.push_back(contexts_.at(ancestor).origin);
+    const Context& context = contexts_.at(ancestor);
+    origins.push_back(context.response_sandboxed_origin
+                          ? context.origin.DeriveNewOpaqueOrigin()
+                          : context.origin);
   }
   return origins;
+}
+
+void PageHost::PushConsoleError(std::string message) {
+  PageEvent event;
+  event.type = MITTO_PAGE_EVENT_CONSOLE;
+  event.level = static_cast<int32_t>(ConsoleLevel::kError);
+  event.message = std::move(message);
+  PushReport(std::move(event));
 }
 
 void PageHost::BlockFrameNavigation(Request& request) {
@@ -2490,7 +2501,8 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
         .fetch = request.navigation_fetch(),
         .referrer = event.referrer,
         .no_store = CacheControlContainsNoStore(
-            HeaderField(event.headers, "cache-control"))};
+            HeaderField(event.headers, "cache-control")),
+        .sandboxes_origin = SandboxesOrigin(event.headers)};
   }
   // Where a frame's document, or a worker, that the Page makes of it comes
   // from. A frame's document has its response's embedder policy, as Chrome's
@@ -2516,20 +2528,19 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
     // origins that the frame's ancestors last committed. Chrome writes to the
     // consoles of the ancestor that fails and of the document that commits,
     // which are the page's here.
-    FrameAncestorsCheck ancestors_check =
-        CheckFrameAncestors(event.headers, GURL(event.url), event.redirected,
-                            AncestorOrigins(frame->second.parent));
-    for (std::string& message : ancestors_check.console_errors) {
-      PageEvent console;
-      console.type = MITTO_PAGE_EVENT_CONSOLE;
-      console.level = static_cast<int32_t>(ConsoleLevel::kError);
-      console.message = std::move(message);
-      PushReport(std::move(console));
-    }
+    FrameAncestorsCheck ancestors_check = CheckFrameAncestors(
+        event.headers, GURL(event.url), event.redirected,
+        AncestorOrigins(frame->second.parent), kMaxWaitingReports,
+        [this](std::string message) { PushConsoleError(std::move(message)); });
     if (ancestors_check.blocked) {
+      if (!ancestors_check.document_errors.empty()) {
+        error_page_console_[frame->second.target] =
+            std::move(ancestors_check.document_errors);
+      }
       BlockFrameNavigation(request);
       return false;
     }
+    frame->second.console_errors = std::move(ancestors_check.document_errors);
     frame->second.url = GURL(event.url);
     frame->second.coep = coep;
     // A frame's document takes its own response's document isolation policy,
@@ -2551,6 +2562,7 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
     // document out of the agent cluster of its URL's origin that the policy
     // isolates.
     const bool response_sandboxes_origin = SandboxesOrigin(event.headers);
+    frame->second.sandboxes_origin = response_sandboxes_origin;
     isolation = IsolationOf(
         request.number(),
         frame->second.cross_origin_isolated && !response_sandboxes_origin, coep,
@@ -3625,6 +3637,17 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   std::optional<NavigationRecord> record;
   // The frame's document that the new one replaces, if any.
   uint64_t replaced = kNoDocument;
+  // What NavigationRequest defers to the console of the document that it
+  // commits: an error page's of a navigation that the frame's ancestors
+  // blocked, whichever commits in place of that frame's document.
+  std::vector<std::string> deferred_console;
+  if (const auto blocked = error_page_console_.find(committed.replaces);
+      blocked != error_page_console_.end()) {
+    if (committed.source == PageDocumentSource::kErrorPage) {
+      deferred_console = std::move(blocked->second);
+    }
+    error_page_console_.erase(blocked);
+  }
   switch (committed.source) {
     case PageDocumentSource::kInitialEmpty:
       if (top_level) {
@@ -3680,6 +3703,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.policy_headers = std::move(found->second.policy_headers);
         navigated_status = found->second.status;
         navigated_no_store = found->second.no_store;
+        context.response_sandboxed_origin = found->second.sandboxes_origin;
         coop_ignored = found->second.coop_ignored;
         dip_ignored = found->second.dip_ignored;
         navigation_responses_.erase(found);
@@ -3704,6 +3728,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.cross_origin_isolated = found->second.cross_origin_isolated;
         context.credentialless = found->second.credentialless;
         context.policy_headers = std::move(found->second.policy_headers);
+        context.response_sandboxed_origin = found->second.sandboxes_origin;
+        deferred_console = std::move(found->second.console_errors);
         replaced = found->second.target;
         frame_navigation_responses_.erase(found);
       }
@@ -3855,6 +3881,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       ForgetContexts(ContextsUnder(replaced));
     }
     AddContext(committed.document, std::move(context));
+    for (std::string& message : deferred_console) {
+      PushConsoleError(std::move(message));
+    }
     return;
   }
   const GURL url = context.url;
@@ -3907,6 +3936,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     event.message = std::string(kDipIgnoredOnUntrustworthyOrigin);
     PushReport(std::move(event));
   }
+  for (std::string& message : deferred_console) {
+    PushConsoleError(std::move(message));
+  }
 }
 
 void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
@@ -3921,6 +3953,7 @@ void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
   }
   LetKeepaliveRequestsGo(&going);
   contexts_.clear();
+  error_page_console_.clear();
   frame_navigation_responses_.clear();
   about_blank_navigations_.clear();
   worker_scripts_.clear();
@@ -4311,8 +4344,10 @@ void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
     contexts_.erase(id);
     // Its CookieStore listened over a pipe that went with it.
     cookie_store_listeners_.erase(id);
-    // Its frame's about:blank that waits commits in the place of no document.
+    // Its frame's about:blank that waits commits in the place of no document,
+    // and so does an error page.
     about_blank_navigations_.erase(id);
+    error_page_console_.erase(id);
   }
   // Its Cache API's puts that wait for a body fail, and its caches and stored
   // bodies are let go, as its pipes go with it in Chrome, so that none holds

@@ -416,6 +416,11 @@ class PageHost final : public PageChannel::Delegate {
     // as the Page last said with message 250, which the frame's next
     // navigation takes, as Chrome's FrameTreeNode keeps it for the frame.
     bool frame_credentialless = false;
+    // Whether the Content-Security-Policy of a document's response sandboxes
+    // its origin, which Chrome's browser commits opaque, though the Page does
+    // not yet: the frame-ancestors and X-Frame-Options of a frame under it
+    // hold it so.
+    bool response_sandboxed_origin = false;
     // What the headers of a document's response say of its permissions policy,
     // which PermissionsPolicyHeaders::Allows() answers.
     PermissionsPolicyHeaders policy_headers;
@@ -572,8 +577,11 @@ class PageHost final : public PageChannel::Delegate {
   // Ends a frame's navigation that its parent's embedder policy blocks, or
   // its own frame-ancestors or X-Frame-Options.
   void BlockFrameNavigation(Request& request);
-  // The origins that the documents from `parent` up last committed.
+  // The origins that the documents from `parent` up last committed, an opaque
+  // one where a response's Content-Security-Policy sandboxed it.
   std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
+  // An error on the Page's console.
+  void PushConsoleError(std::string message);
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,
@@ -834,8 +842,16 @@ class PageHost final : public PageChannel::Delegate {
     // Whether the document is credentialless, as the navigation started.
     bool credentialless = false;
     PermissionsPolicyHeaders policy_headers;
+    // Whether its Content-Security-Policy sandboxes its document's origin, and
+    // the errors that its document's console takes as it commits.
+    bool sandboxes_origin = false;
+    std::vector<std::string> console_errors;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
+  // The errors that the console of the error page that commits in place of a
+  // frame's document takes, by that document, for a navigation that its
+  // frame-ancestors or X-Frame-Options blocked.
+  std::map<uint64_t, std::vector<std::string>> error_page_console_;
   // The navigations of frames to about:blank that have started and not
   // committed yet, by the frame's document that the about:blank takes the
   // place of: the document that started it, and what of it the about:blank
@@ -880,6 +896,8 @@ class PageHost final : public PageChannel::Delegate {
     std::string referrer;
     // Whether its Cache-Control says no-store.
     bool no_store = false;
+    // Whether its Content-Security-Policy sandboxes its document's origin.
+    bool sandboxes_origin = false;
     PermissionsPolicyHeaders policy_headers;
   };
   std::map<uint64_t, NavigationResponse> navigation_responses_;

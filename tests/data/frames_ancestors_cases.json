@@ -392,6 +392,64 @@
    "console": [
     "Framing 'http://A/' violates the following Content Security Policy directive: \"frame-ancestors 'self'\". The request has been blocked.\n"
    ]
+  },
+  "csp-top-sandboxed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "csp=frame-ancestors 'self'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following Content Security Policy directive: \"frame-ancestors 'self'\". The request has been blocked.\n"
+   ]
+  },
+  "xfo-top-sandboxed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=SAMEORIGIN"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set 'X-Frame-Options' to 'sameorigin'."
+   ]
+  },
+  "csp-none-mixed": {
+   "said": [
+    "frame load f /child?csp=frame-ancestors%20%27none%27%20%27self%27",
+    "parent load",
+    "at end f /child?csp=frame-ancestors%20%27none%27%20%27self%27"
+   ],
+   "ran": [
+    "child ran ?csp=frame-ancestors%20%27none%27%20%27self%27"
+   ],
+   "asked": [
+    "csp=frame-ancestors 'none' 'self'"
+   ],
+   "console": [
+    "The Content-Security-Policy directive 'frame-ancestors' contains the keyword 'none' alongside with other source expressions. The keyword 'none' must be the only source expression in the directive value, otherwise it is ignored."
+   ]
+  },
+  "xfo-empty-deny": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=&xfo2=DENY"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set multiple 'X-Frame-Options' headers with conflicting values (', DENY'). Falling back to 'deny'."
+   ]
   }
  }
 }
