@@ -421,7 +421,9 @@ class PageHost final : public PageChannel::Delegate {
     // navigation takes, as Chrome's FrameTreeNode keeps it for the frame.
     bool frame_credentialless = false;
     // Whether the Content-Security-Policy of a document's response sandboxes
-    // its origin, which Chrome's browser commits opaque, though the Page does
+    // its origin, or for an about:blank or a data: URL's document that of its
+    // initiator or of a document above that, as the policy container that it
+    // takes says, which Chrome's browser commits opaque, though the Page does
     // not yet, with each document under it: the frame-ancestors and
     // X-Frame-Options of a frame under it hold them so.
     bool response_sandboxed_origin = false;
@@ -584,6 +586,9 @@ class PageHost final : public PageChannel::Delegate {
   // The origins that the documents from `parent` up last committed, an opaque
   // one where a response's Content-Security-Policy sandboxed it.
   std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
+  // Whether the response of `document`, or of a document above it, sandboxed
+  // its origin, which its sandbox flags carry to each document under it.
+  bool InheritsResponseSandbox(uint64_t document) const;
   // An error on the Page's console.
   void PushConsoleError(std::string message);
   // Pushes what was deferred to the console of a document as it commits, and
@@ -873,6 +878,9 @@ class PageHost final : public PageChannel::Delegate {
     GURL cookie_url;
     // Whether its document is credentialless, as it started.
     bool credentialless = false;
+    // Whether the response of the initiator, or of a document above it,
+    // sandboxed its origin, as the policy container that it takes says.
+    bool response_sandboxed_origin = false;
   };
   std::map<uint64_t, AboutBlankNavigation> about_blank_navigations_;
   // The responses of the scripts of workers that the Page has and has not

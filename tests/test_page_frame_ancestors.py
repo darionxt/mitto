@@ -82,6 +82,16 @@ _CASES: dict[str, tuple[str, str, str]] = {
     "xfo-top-sandboxed": ("f", "A", "xfo=SAMEORIGIN"),
     "csp-none-mixed": ("f", "A", "csp=" + _Q("frame-ancestors 'none' 'self'")),
     "xfo-empty-deny": ("f", "A", "xfo=&xfo2=DENY"),
+    # A frame of B whose response sandboxes it, which goes to a data: URL whose document frames a frame of A that frames
+    # the child: the data: URL's document takes the frame's sandbox, so both are opaque ancestors.
+    "csp-sandboxed-to-data": (
+        "f",
+        "B",
+        "todata=1&csp="
+        + _Q("sandbox allow-scripts")
+        + "&inner="
+        + _Q("mid=1&inner=" + _Q("cspro=" + _Q("frame-ancestors 'self'"))),
+    ),
     # A frame of B whose response sandboxes it, under which a frame of A frames the child: both are opaque ancestors.
     "csp-inherited-sandbox": (
         "f",
@@ -154,7 +164,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             lines = [(name, q[key][0]) for key, name in _LINES if key in q]
             if "many" in q:
                 lines.append(("Content-Security-Policy", "frame-ancestors *" + " 'unsafe-inline'" * _MANY))
-            if "mid" in q:
+            if "todata" in q:
+                data_url = "data:text/html," + urllib.parse.quote(_mid(query, a))
+                body = f"<!doctype html><script>location.href = {json.dumps(data_url)};</script>"
+            elif "mid" in q:
                 body = _mid(query, a)
             elif "sandbox" in q:
                 body = (
@@ -240,11 +253,12 @@ def test_what_the_parser_of_a_frame_s_policy_finds_past_the_limit_counts_as_drop
         while not page.evaluate("window.finished === true", timeout=_TIMEOUT_SECONDS):
             assert time.monotonic() < deadline
             time.sleep(0.05)
+        kept = [(message.level, message.text) for message in page.console_messages]
         page.evaluate("console.log('after')", timeout=_TIMEOUT_SECONDS)
         messages = list(page.console_messages)
     unsupported = "The Content-Security-Policy directive 'frame-ancestors' does not support the source expression ''unsafe-inline''"
     dropped = _MANY - 1000
-    assert all(message.text == unsupported for message in messages[:-2])
+    assert kept == [("error", unsupported)] * 1000
     assert [(message.level, message.text) for message in messages[-2:]] == [
         (
             "warning",

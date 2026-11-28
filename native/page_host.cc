@@ -2460,6 +2460,16 @@ std::vector<url::Origin> PageHost::AncestorOrigins(uint64_t parent) const {
   return origins;
 }
 
+bool PageHost::InheritsResponseSandbox(uint64_t document) const {
+  for (uint64_t id = document; id != kNoDocument;
+       id = contexts_.at(id).parent) {
+    if (contexts_.at(id).response_sandboxed_origin) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void PageHost::PushConsoleError(std::string message) {
   PageEvent event;
   event.type = MITTO_PAGE_EVENT_CONSOLE;
@@ -3812,6 +3822,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.coep = started->second.coep;
         context.dip = started->second.dip;
         context.cookie_url = started->second.cookie_url;
+        context.response_sandboxed_origin =
+            started->second.response_sandboxed_origin;
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutBlankURL);
       } else if (committed.source == PageDocumentSource::kSrcdoc) {
@@ -3849,6 +3861,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.origin = url::Origin::Resolve(url, started->second.origin);
         context.coep = started->second.coep;
         context.dip = started->second.dip;
+        context.response_sandboxed_origin =
+            started->second.response_sandboxed_origin;
         about_blank_navigations_.erase(started);
         context.url = url;
       }
@@ -4068,10 +4082,14 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
     Refuse("an about:blank whose initiator is not one of the Page's documents");
     return;
   }
+  // It takes the place of an error page that waits to commit, with what was
+  // deferred to its console.
+  error_page_console_.erase(document);
   AboutBlankNavigation& started = about_blank_navigations_[document];
   started.kind = kind;
   started.initiator = initiator_id;
   started.origin = initiator->second.origin;
+  started.response_sandboxed_origin = InheritsResponseSandbox(initiator_id);
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
   started.cookie_url = CookieUrlOf(initiator->second);
