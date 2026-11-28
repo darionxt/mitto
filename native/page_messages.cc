@@ -740,6 +740,54 @@ base::expected<PageStart, std::string> ReadStartPayload(
   return start;
 }
 
+// A response's digests: how many, then each one's algorithm and bytes.
+std::string EncodeUnencodedDigests(
+    const std::vector<PageUnencodedDigest>& digests) {
+  CHECK_LE(digests.size(), 2u);
+  std::string encoded(1, static_cast<char>(digests.size()));
+  for (const PageUnencodedDigest& digest : digests) {
+    encoded += static_cast<char>(digest.algorithm);
+    encoded += digest.digest;
+  }
+  return encoded;
+}
+
+// Takes what EncodeUnencodedDigests() wrote: at most one digest of each
+// algorithm, each of its algorithm's size.
+bool TakeUnencodedDigests(std::string_view& bytes,
+                          std::vector<PageUnencodedDigest>& digests) {
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2) {
+    return false;
+  }
+  const size_t count = static_cast<uint8_t>(bytes[0]);
+  bytes.remove_prefix(1);
+  for (size_t i = 0; i < count; ++i) {
+    if (bytes.empty()) {
+      return false;
+    }
+    const uint8_t algorithm = static_cast<uint8_t>(bytes[0]);
+    size_t size = 0;
+    if (algorithm == static_cast<uint8_t>(PageDigestAlgorithm::kSha256)) {
+      size = 32;
+    } else if (algorithm ==
+               static_cast<uint8_t>(PageDigestAlgorithm::kSha512)) {
+      size = 64;
+    } else {
+      return false;
+    }
+    if (bytes.size() < 1 + size ||
+        std::ranges::any_of(digests, [algorithm](const auto& digest) {
+          return static_cast<uint8_t>(digest.algorithm) == algorithm;
+        })) {
+      return false;
+    }
+    digests.push_back({static_cast<PageDigestAlgorithm>(algorithm),
+                       std::string(bytes.substr(1, size))});
+    bytes.remove_prefix(1 + size);
+  }
+  return true;
+}
+
 // Takes the next part of `bytes`, after its size as a 32-bit number, into
 // `part`. Returns false if `bytes` does not hold as much.
 bool TakeSized(std::string_view& bytes, std::string_view& part) {
@@ -1676,7 +1724,8 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
       !TakeSized(bytes, url) || !TakeSized(bytes, status_text) ||
       !TakeSized(bytes, connection_info) ||
       !TakeSized(bytes, alpn_negotiated_protocol) ||
-      !TakeSized(bytes, referrer)) {
+      !TakeSized(bytes, referrer) ||
+      !TakeUnencodedDigests(bytes, response.unencoded_digests)) {
     return base::unexpected("a response that does not hold what it says");
   }
   if (!IsText(url) || !IsText(referrer)) {
@@ -2209,6 +2258,7 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
            response.alpn_negotiated_protocol,
            EncodeUint32(static_cast<uint32_t>(response.referrer.size())),
            response.referrer,
+           EncodeUnencodedDigests(response.unencoded_digests),
            response.headers}));
 }
 

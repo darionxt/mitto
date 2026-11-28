@@ -30,7 +30,10 @@ class SelectorChecker {
  public:
   // `scope` is what :scope and & match: the element, or for a document the
   // document element. It is the node that querySelector() was called on, or
-  // the element of matches() and closest().
+  // the element of matches() and closest(). If it is in a shadow tree, or is
+  // its root, selectors match in the context of that shadow tree, as Blink's
+  // SelectorQuery gives the checker its tree scope: the host is the top of
+  // the tree, and only :host and :host-context() match it.
   explicit SelectorChecker(const Node* scope);
 
   // Whether `element` matches a selector of `list`.
@@ -68,6 +71,25 @@ class SelectorChecker {
   bool CheckPseudoHas(const CssSimpleSelector& selector,
                       const Element& anchor) const;
   bool CheckPseudoScope(const Element& element) const;
+  // Blink's FeaturelessMatch: how a selector matches the host in the context
+  // of its shadow tree, where it is featureless.
+  enum class HostMatch { kMatches, kFails, kUnknown };
+  HostMatch MatchHostCompound(const CssCompoundSelector& compound,
+                              const Context& context) const;
+  HostMatch MatchHostInList(const CssSelectorList& list,
+                            const Context& context) const;
+  HostMatch MatchHostSimple(const CssSimpleSelector& simple,
+                            const Context& context) const;
+  // Blink's CheckPseudoHost() and :host-context().
+  bool CheckPseudoHost(const CssSimpleSelector& selector,
+                       const Element& element) const;
+  bool CheckPseudoHostContext(const CssSimpleSelector& selector,
+                              const Element& element) const;
+  // Blink's ParentElement() and PreviousSiblingElement() for the
+  // combinators: they go from a shadow tree's top to its host, and stop at
+  // the host, in the context of a shadow tree.
+  const Element* ParentForMatching(const Element& element) const;
+  const Element* PreviousSiblingForMatching(const Element& element) const;
   // The position of `element` among its element siblings, from the first or
   // the last, counting only those that `filter` matches, if it is given, or
   // those of its type.
@@ -78,6 +100,8 @@ class SelectorChecker {
                     const Context& context) const;
 
   const raw_ptr<const Node> scope_;
+  // The host of the shadow tree whose context selectors match in, or null.
+  const raw_ptr<const Element> shadow_host_;
 };
 
 }  // namespace mitto

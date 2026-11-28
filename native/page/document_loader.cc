@@ -23,6 +23,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
 #include "mitto/page/favicon_loader.h"
+#include "mitto/page/page_fetcher.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/resource_timing.h"
 
@@ -233,6 +234,9 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   }
   // Document::OpenForNavigation(), with the document loading.
   parser_ = &document_->OpenForNavigation(*this, parser_kind);
+  if (parser_kind == DocumentParser::Kind::kImage) {
+    parser_->SetImageUnencodedDigests(UnencodedDigestsOf(response));
+  }
   // DocumentLoader::DidCommitNavigation(): the first language of the
   // response's Content-Language, without HTML spaces. A header's value is
   // Latin-1.

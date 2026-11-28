@@ -85,9 +85,13 @@ class Frame {
   RemoteWindow* RemoteWindowFor(const RendererProcess& viewer);
   // The top-level frame of this one's tree.
   Frame& Top();
-  // FrameTree::ScopedChild(): the first child whose name is `name`, or null.
-  // No child has an empty name.
+  // FrameTree::ScopedChild(): the first child whose name is `name`, or null,
+  // of the children whose element is in no shadow tree, which a window's
+  // length, indices and names leave out. No child has an empty name.
   Frame* ScopedChild(std::u16string_view name) const;
+  // ScopedChildCount() and ScopedChild(index): those children, counted.
+  size_t ScopedChildCount() const;
+  Frame* ScopedChild(size_t index) const;
   // Whether this frame is `other` or one of its descendants.
   bool IsDescendantOf(const Frame& other) const;
   // What the frame withholds from a document that it navigates to now: its

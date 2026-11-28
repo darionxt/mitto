@@ -37,6 +37,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/markup_position.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -103,6 +104,11 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // it is decoded, which starts a text or an image document's tree, and is an
   // image document's image, as ImageDocumentParser::AppendBytes() feeds it.
   void AppendBytes(const std::string& bytes);
+  // ImageDocumentParser hands the navigation's response to its image, whose
+  // body is held to the digests that its Unencoded-Digest line asserts.
+  void SetImageUnencodedDigests(std::vector<IntegrityMetadata> digests) {
+    image_unencoded_digests_ = std::move(digests);
+  }
   // In FeedParser(): adds what was decoded, and ends the input.
   void AppendData(std::u16string_view text);
   void FinishData();
@@ -232,8 +238,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // pre.
   bool started_ = false;
   cppgc::Member<Element> json_pre_;
-  // An image document's image, the response's body.
+  // An image document's image, the response's body, and the digests that
+  // the response asserts of it.
   cppgc::Member<Resource> image_resource_;
+  std::vector<IntegrityMetadata> image_unencoded_digests_;
   // The loader that feeds the parser of a response, which outlives it while
   // it is attached; null for a script-created parser.
   raw_ptr<Client> client_;

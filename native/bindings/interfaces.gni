@@ -518,6 +518,8 @@ mitto_bindings_interfaces = [
       "ariaErrorMessageElements",
       "ariaFlowToElements",
       "ariaLabelledByElements",
+      "attachShadow",
+      "shadowRoot",
     ]
   },
   {
@@ -2930,6 +2932,26 @@ mitto_bindings_interfaces = [
     # The bindings run its event handler attribute.
     missing = [
       "onchange",
+    ]
+  },
+  {
+    # What needs style, the selection or the CSSOM waits for M9, and its slot
+    # assignment for slots.
+    name = "ShadowRoot"
+    file = "shadow_root"
+    implemented = [
+      "mode",
+      "host",
+      "innerHTML",
+      "delegatesFocus",
+      "slotAssignment",
+      "getHTML",
+      "serializable",
+      "clonable",
+      "referenceTarget",
+      "activeElement",
+      "get fullscreenElement",
+      "customElementRegistry",
     ]
   },
   {

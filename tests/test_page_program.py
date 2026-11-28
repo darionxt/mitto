@@ -889,6 +889,8 @@ def _respond(
         + _sized(b"http/1.1")
         + _sized(b"unknown")
         + _sized(referrer.encode())
+        # No digests that an Unencoded-Digest line asserts.
+        + b"\x00"
         + lines,
     )
 
@@ -1735,6 +1737,21 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
     assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
 
 
+def _started_with_digests(digests: bytes) -> bytes:
+    """The start of a response of request 1 whose digests of an Unencoded-Digest line are `digests`, as the Session
+    writes them, and which has no header lines after them."""
+    return (
+        struct.pack("<QiBBBBqId", 1, 200, 0, 0, 0, 0, 0, 0, 0.0)
+        + _timing()
+        + _sized(_DOCUMENT_URL.encode())
+        + _sized(b"OK")
+        + _sized(b"http/1.1")
+        + _sized(b"unknown")
+        + _sized(b"")
+        + digests
+    )
+
+
 @pytest.mark.parametrize(
     ("message_type", "payload", "why"),
     [
@@ -1877,6 +1894,30 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
         ),
         pytest.param(
             _ISOLATION, struct.pack("<QB", 5, 1), "a cross-origin isolation of 9 bytes", id="isolation-too-short"
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x03"),
+            "a response that does not hold what it says",
+            id="three-digests",
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x01\x03" + bytes(32)),
+            "a response that does not hold what it says",
+            id="digest-of-unknown-algorithm",
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x01\x02" + bytes(32)),
+            "a response that does not hold what it says",
+            id="sha-512-digest-of-32-bytes",
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x02\x01" + bytes(32) + b"\x01" + bytes(32)),
+            "a response that does not hold what it says",
+            id="two-sha-256-digests",
         ),
         pytest.param(_RESPONSE_ENDED, _ended(0, 1), "the end of a response with the net error 1", id="positive-error"),
         pytest.param(
