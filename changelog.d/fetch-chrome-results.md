@@ -1,0 +1,1 @@
+- A Page, whose API stays private, runs microtasks once a `NodeFilter` returns if nothing that runs them encloses its call, as Chrome does, so a filter that a `then` getter calls while a body stream's read resolves its promise sees them run, as Chrome's own expectations of `response-body-read-task-handling.html` record it ([runtime.md](docs/runtime.md#ranges-and-traversal)).
