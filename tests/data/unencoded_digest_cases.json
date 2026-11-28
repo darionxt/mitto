@@ -57,7 +57,7 @@
   "iframe wrong": "load framed",
   "image document right256": "1 true decoded",
   "image document wrong256": "0 true EncodingError",
-  "img cors wrong": "error http://OWN/r?d=wrong256&type=png&acao=1&n=7 error 2",
+  "img cors wrong": "error http://OTHER/r?d=wrong256&type=png&acao=1&n=7 error 2",
   "img naturalWidth right256": 1,
   "img naturalWidth wrong256": 0,
   "img right256": "load",

@@ -106,9 +106,10 @@
     const second = element('script', {src});
     return `${await first} ${await second}`;
   });
-  // A cross-origin image of mode cors whose body its digest contradicts, then another of the same URL.
+  // A cross-origin image of mode cors, which passes the CORS check, whose body its digest contradicts, then another of the
+  // same URL. Its source is scheme-relative, so its currentSrc tells the resolved URL from the source.
   await run('img cors wrong', async () => {
-    const src = `/r?d=wrong256&type=png&acao=1&n=7`;
+    const src = `//${OTHER}/r?d=wrong256&type=png&acao=1&n=7`;
     const first = document.createElement('img');
     first.crossOrigin = 'anonymous';
     first.src = src;
@@ -119,7 +120,7 @@
     });
     const second = await element('img', {crossOrigin: 'anonymous', src});
     const hits = await (await fetch('/hits?n=7')).text();
-    return `${outcome} ${first.currentSrc.replace(location.host, 'OWN')} ${second} ${hits}`;
+    return `${outcome} ${first.currentSrc.replace(OTHER, 'OTHER')} ${second} ${hits}`;
   });
   // A script of a status that is not ok, which its digest contradicts too.
   await run('script 300 wrong', () => element('script', {src: url('d=wrong256&type=js&b=0&status=300')}));
