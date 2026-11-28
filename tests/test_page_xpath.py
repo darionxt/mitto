@@ -47,8 +47,10 @@ def record() -> dict[str, Any]:
     path = os.environ.get(_PROGRAM_ENV_VAR)
     if not path:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    # Through standard input, since the cases are longer than a command line may be on Windows.
     result = subprocess.run(
-        [path, f"--html={_PAGE}", _CASES.read_text(encoding="utf-8")],
+        [path, f"--html={_PAGE}", "-"],
+        input=_CASES.read_text(encoding="utf-8"),
         capture_output=True,
         encoding="utf-8",
         timeout=_TIMEOUT_SECONDS,
