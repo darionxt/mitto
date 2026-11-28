@@ -43,8 +43,10 @@ ERR_UNKNOWN_URL_SCHEME = -302
 TIMEOUT_SECONDS = 30.0
 
 WORKER = mitto.RequestKind.WORKER
-# A worker's script never goes to another origin, which its own tests below cover, so the rest leave it out.
-ALL_KINDS = [kind for kind in mitto.RequestKind if kind is not WORKER]
+XSLT = mitto.RequestKind.XSLT
+# A worker's script and an XSLT style sheet never go to another origin, which their own tests below cover, so the rest
+# leave them out.
+ALL_KINDS = [kind for kind in mitto.RequestKind if kind not in {WORKER, XSLT}]
 EVERY_KIND = list(mitto.RequestKind)
 SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
@@ -542,6 +544,27 @@ def test_a_workers_script_does_not_follow_a_redirect_to_another_origin(servers: 
 
     assert caught.value.net_error == ERR_FAILED
     assert [received.path.partition("?")[0] for received in servers.received] == ["/worker.js"]
+
+
+@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
+def test_an_xslt_style_sheet_to_another_origin_fails_and_sends_nothing(servers: Servers, host: str) -> None:
+    with new_session() as session, pytest.raises(RequestError) as caught:
+        session.get(servers.https(host, "/sheet.xsl"), kind="xslt", initiator=servers.https(HOST, "/page"))
+
+    assert caught.value.net_error == ERR_FAILED
+    assert servers.received == []
+
+
+def test_an_xslt_style_sheet_does_not_follow_a_redirect_to_another_origin(servers: Servers) -> None:
+    with new_session() as session, pytest.raises(RequestError) as caught:
+        session.get(
+            redirect(servers.https(HOST, "/sheet.xsl"), servers.https(SAME_SITE, "/sheet.xsl")),
+            kind="xslt",
+            initiator=servers.https(HOST, "/page"),
+        )
+
+    assert caught.value.net_error == ERR_FAILED
+    assert [received.path.partition("?")[0] for received in servers.received] == ["/sheet.xsl"]
 
 
 def test_a_workers_script_follows_a_redirect_within_its_origin(servers: Servers) -> None:
