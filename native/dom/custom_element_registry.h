@@ -13,17 +13,25 @@ namespace mitto {
 
 class CustomElementRegistry final : public bindings::ScriptWrappable {
  public:
+  // A window's registry, as Blink's global custom element registry.
   static CustomElementRegistry* Create();
-  // The one a Known Gap gives, whose wrapper is of `info`.
+  // The one a Known Gap gives, whose wrapper is of `info`, which new
+  // CustomElementRegistry() makes: a scoped registry, of no window.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);
 
-  CustomElementRegistry();
+  explicit CustomElementRegistry(bool is_global);
   ~CustomElementRegistry() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
+  // Whether it is a window's, as Blink's IsGlobalRegistry().
+  bool IsGlobalRegistry() const { return is_global_; }
+
   // The members of the interface.
+
+ private:
+  const bool is_global_;
 };
 
 }  // namespace mitto

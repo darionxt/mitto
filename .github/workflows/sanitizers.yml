@@ -19,8 +19,10 @@ on:
       - native/**
       - tests/data/document_encodings.json
       - tests/data/page_cases.json
+      - tests/data/shadow_dom_cases.json
       - tests/page_cases.js
       - tests/page_protocol.py
+      - tests/shadow_dom_cases.js
       - tests/test_core_test_program.py
       - tests/test_page_abort.py
       - tests/test_page_bindings.py
@@ -33,6 +35,7 @@ on:
       - tests/test_page_probe.py
       - tests/test_page_program.py
       - tests/test_page_reachable_objects.py
+      - tests/test_page_shadow_dom.py
       - tests/test_page_text_encoding.py
       - tools/capture/probe.js
       - tools/capture/probe.py
@@ -122,7 +125,7 @@ jobs:
             files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test
           - config: fuzz
             tests: fuzz
-            files: client_hints_fuzzer cookies_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
+            files: client_hints_fuzzer cookies_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
     env:
       UV_LOCKED: "1"
       CONFIG: ${{ matrix.config }}
@@ -203,7 +206,7 @@ jobs:
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_program.py tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_common_members.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_known_gaps.py tests/test_page_media.py tests/test_page_performance.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_text_encoding.py -rs
+        run: uv run pytest tests/test_page_program.py tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_common_members.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_known_gaps.py tests/test_page_media.py tests/test_page_performance.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_shadow_dom.py tests/test_page_text_encoding.py -rs
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
@@ -215,11 +218,11 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
-      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, HTML, media queries, selectors and what a Page sends
+      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, HTML, media queries, selectors and what a Page sends
         if: env.TESTS == 'fuzz'
         run: |
           mkdir "$RUNNER_TEMP/crashes"
-          for target in session_settings request_options cookies socks5_auth client_hints html_tokenizer media_query css_selector page_messages; do
+          for target in session_settings request_options cookies socks5_auth client_hints sri_message_signatures html_tokenizer media_query css_selector page_messages; do
             mkdir "$RUNNER_TEMP/corpus-$target"
             "$RUNNER_TEMP/native-core/${target}_fuzzer" \
               -max_total_time="$FUZZ_SECONDS" \

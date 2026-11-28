@@ -103,8 +103,14 @@ class FetchRules {
                                      std::string_view accept_ch_frame);
 
   // To call on `request` when it has the headers of a response, also of a
-  // redirect, before anything else happens to it. Returns what to go on with if
-  // the request has to start over: CriticalClientHintsThrottle.
+  // redirect, before anything else happens to it, even what blocks it: the
+  // client hints that Clear-Site-Data clears, which Chrome's network delegate
+  // clears in OnHeadersReceived().
+  void OnHeadersReceived(const net::URLRequest& request);
+
+  // To call on `request` after OnHeadersReceived() and the checks that may
+  // block the response. Returns what to go on with if the request has to start
+  // over: CriticalClientHintsThrottle.
   std::optional<Restart> OnResponseHeaders(const net::URLRequest& request);
 
   bool request_restarts_exceeded() const {
@@ -125,6 +131,12 @@ class FetchRules {
   // ConfigureRequest() or WillFollowRedirect().
   bool NeedsPreflight(std::string_view method,
                       const net::HttpRequestHeaders& headers) const;
+
+  // The lines that CorsURLLoader looks at, which come before URLLoader adds
+  // its Accept-Signature line: all of `headers` but that one, unless the
+  // request had a line of that name before, which the CORS checks count.
+  net::HttpRequestHeaders HeadersForCors(
+      const net::HttpRequestHeaders& headers) const;
 
   const FetchParams& params() const { return params_; }
 
@@ -232,6 +244,10 @@ class FetchRules {
   // `tainted_` in CorsURLLoader.
   bool tainted_ = false;
   bool fetch_cors_flag_ = false;
+  // Whether the request had an Accept-Signature line of the caller's or a
+  // script's before MaybeSetAcceptSignatureHeader() wrote over it, which the
+  // CORS checks count.
+  bool own_accept_signature_ = false;
 
   // Every hint that a navigation can send, in its order, with the value of its
   // line, which it adds again on each hop if the next URL should have it.

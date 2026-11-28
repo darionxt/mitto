@@ -57,7 +57,8 @@ class ScriptBaseline:
 
     @property
     def in_a_page(self) -> bool:
-        """Whether a Page can run its Recording Case: a Page has no frames yet, so a check skips those."""
+        """Whether a Page can run its Recording Case: a frame of another site waits for a process of its own, so a check
+        skips it."""
         return _RUNS[self.case].in_a_page
 
 
@@ -182,8 +183,8 @@ def find_script_gaps(baselines: Iterable[ScriptBaseline], recorder: ScriptRecord
     Baselines.
 
     The Page's Normal Form is compared with the Baseline's, and each value at a place that both hide as <machine> is held
-    to what Chrome gives for the Page's Machine. A Baseline whose Recording Case a Page cannot run yet, in a frame, is
-    skipped.
+    to what Chrome gives for the Page's Machine. A Baseline whose Recording Case a Page cannot run yet, in a frame of
+    another site, is skipped.
 
     Raises:
         BaselineError: No Persona presents the Chrome Release of a Baseline.

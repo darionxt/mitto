@@ -704,6 +704,11 @@ enum class PageRedirectMode : uint8_t {
 // referrer, each after its size as a 32-bit number, and then a byte that is 1
 // if a body follows, which is the rest, and 2 if it does and the Page wants to
 // hear how it goes.
+// The size of an Ed25519 public key, and how many of them a request carries
+// at most.
+inline constexpr size_t kEd25519PublicKeySize = 32;
+inline constexpr size_t kMaxExpectedPublicKeys = 255;
+
 struct PageRequest {
   PageRequest();
   PageRequest(PageRequest&&);
@@ -758,6 +763,13 @@ struct PageRequest {
   // In UTF-8: a URL of the document's origin that Referer starts from, as
   // fetch()'s referrer asks, or empty for the document's own URL.
   std::string referrer;
+  // The Ed25519 public keys that its integrity metadata names, as Blink's
+  // ResourceRequestHead::SetExpectedPublicKeys() takes them, in their order
+  // and without repeats: each of kEd25519PublicKeySize bytes, and one empty
+  // entry for any keys of another size, which no signature names but which
+  // ask for one all the same. At most kMaxExpectedPublicKeys, and only for the
+  // kinds whose fetches carry integrity metadata.
+  std::vector<std::string> expected_public_keys;
   // Whether the Page wants to hear how the body goes, with kUploadProgress, as
   // only an asynchronous XHR may.
   bool reports_upload = false;
@@ -991,6 +1003,18 @@ struct PageWorkerStarted {
   std::string url;
 };
 
+// network.mojom.UnencodedDigest: a digest that a response's Unencoded-Digest
+// line asserts of its body, once decoded.
+enum class PageDigestAlgorithm : uint8_t { kSha256 = 1, kSha512 = 2 };
+struct PageUnencodedDigest {
+  PageDigestAlgorithm algorithm = PageDigestAlgorithm::kSha256;
+  // 32 bytes of SHA-256, or 64 of SHA-512.
+  std::string digest;
+
+  friend bool operator==(const PageUnencodedDigest&,
+                         const PageUnencodedDigest&) = default;
+};
+
 // The response of a request, after any redirects, which the Session follows
 // as a request of its own does.
 struct PageResponseStarted {
@@ -1064,6 +1088,9 @@ struct PageResponseStarted {
   // an opaque response's padding, which the Cache API counts beside its size
   // (response_padding.h), 0 for any other.
   int64_t padding = 0;
+  // The digests that its Unencoded-Digest line asserts, as the network
+  // service parses them: at most one of each algorithm.
+  std::vector<PageUnencodedDigest> unencoded_digests;
 };
 
 // Bytes of a response's body.

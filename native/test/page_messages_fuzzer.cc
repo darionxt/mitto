@@ -120,11 +120,29 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
               frame->request.referrer));
           CHECK(mitto::IsHttpToken(frame->request.method));
           CHECK(!mitto::IsForbiddenMethod(frame->request.method));
-          CHECK_EQ(frame->request.url.size() + frame->request.method.size() +
-                       frame->request.headers.size() +
-                       frame->request.referrer.size() +
-                       frame->request.body.value_or("").size() + 50,
-                   payload.size());
+          // Only a kind whose fetch has integrity metadata carries expected
+          // public keys: each of 32 bytes, none twice, and at most one empty
+          // entry for keys of another size.
+          CHECK(frame->request.expected_public_keys.empty() ||
+                frame->request.kind == mitto::PageRequestKind::kScript ||
+                frame->request.kind == mitto::PageRequestKind::kFetch ||
+                frame->request.kind == mitto::PageRequestKind::kStyle ||
+                frame->request.kind == mitto::PageRequestKind::kFont ||
+                frame->request.kind == mitto::PageRequestKind::kModule ||
+                frame->request.kind == mitto::PageRequestKind::kModuleJson);
+          CHECK_LE(frame->request.expected_public_keys.size(),
+                   mitto::kMaxExpectedPublicKeys);
+          CHECK_LE(std::ranges::count_if(
+                       frame->request.expected_public_keys,
+                       [](const std::string& key) { return key.empty(); }),
+                   1);
+          for (const std::string& key : frame->request.expected_public_keys) {
+            CHECK(key.empty() || key.size() == mitto::kEd25519PublicKeySize);
+          }
+          // Read back, it is the same frame.
+          CHECK_EQ(mitto::EncodeRequest(frame->document, frame->request)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
           break;
         case mitto::PageMessage::kUploadProgressTaken:
           CHECK_EQ(payload.size(), 8u);

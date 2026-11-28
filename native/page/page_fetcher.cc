@@ -98,10 +98,25 @@ FetchResponseHead ToFetchResponseHead(const PageResponseStarted& response) {
   head.opaque = response.opaque;
   head.headers = response.headers;
   head.padding = response.padding;
+  head.unencoded_digests = UnencodedDigestsOf(response);
   return head;
 }
 
 }  // namespace
+
+std::vector<IntegrityMetadata> UnencodedDigestsOf(
+    const PageResponseStarted& response) {
+  std::vector<IntegrityMetadata> digests;
+  for (const PageUnencodedDigest& digest : response.unencoded_digests) {
+    digests.push_back(
+        {.algorithm = digest.algorithm == PageDigestAlgorithm::kSha512
+                          ? IntegrityAlgorithm::kSha512
+                          : IntegrityAlgorithm::kSha256,
+         .value =
+             std::vector<uint8_t>(digest.digest.begin(), digest.digest.end())});
+  }
+  return digests;
+}
 
 PageReferrerPolicy ToPageReferrerPolicy(FetchReferrerPolicy policy) {
   switch (policy) {
@@ -347,24 +362,56 @@ void PageFetcher::Abort() {
   }
 }
 
+namespace {
+
+// The public keys that a request carries to the Session: those of 32 bytes,
+// the first kMaxExpectedPublicKeys of them, and one empty entry for any of
+// another size, which no signature names but which ask for one all the same,
+// as the network service gets them. A fetch with more keys than that is a
+// Known Gap.
+std::vector<std::string> ToExpectedPublicKeys(const FetchRequestData& data) {
+  std::vector<std::string> keys;
+  bool other_size = false;
+  for (const std::vector<uint8_t>& key : data.expected_public_keys) {
+    if (key.size() != kEd25519PublicKeySize) {
+      other_size = true;
+    } else if (keys.size() < kMaxExpectedPublicKeys) {
+      keys.emplace_back(key.begin(), key.end());
+    }
+  }
+  if (other_size && keys.size() < kMaxExpectedPublicKeys) {
+    keys.emplace_back();
+  }
+  return keys;
+}
+
+}  // namespace
+
 // static
 std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   // A request has to fit in one frame, so a body that leaves it no room, of
   // nearly 16 MiB, fails as a request that cannot be sent does: a Known Gap.
-  // Beside its URL, method, header lines, referrer and body, the frame holds
-  // 50 bytes: the document's ID, the number, nine bytes of kind, flags,
-  // modes, policy, priority and the cache and redirect modes, the target,
-  // four sizes and the byte that says whether a body follows.
+  // Beside its URL, method, header lines, referrer, public keys and body, the
+  // frame holds 51 bytes: the document's ID, the number, nine bytes of kind,
+  // flags, modes, policy, priority and the cache and redirect modes, the
+  // target, four sizes, the count of keys and the byte that says whether a
+  // body follows.
+  std::vector<std::string> keys = ToExpectedPublicKeys(data);
+  size_t keys_size = 0;
+  for (const std::string& key : keys) {
+    keys_size += 1 + key.size();
+  }
   const size_t body_size = data.body ? data.body->size() : 0;
   const bool has_referrer =
       data.referrer != kClientReferrer && data.referrer != kNoReferrer;
-  const size_t size = 50 + data.url.size() + data.method.size() +
-                      data.headers.size() +
-                      (has_referrer ? data.referrer.size() : 0) + body_size;
+  const size_t size =
+      51 + data.url.size() + data.method.size() + data.headers.size() +
+      (has_referrer ? data.referrer.size() : 0) + keys_size + body_size;
   if (size > kMaxPayloadSize) {
     return std::nullopt;
   }
   PageRequest page_request;
+  page_request.expected_public_keys = std::move(keys);
   page_request.kind = KindOf(data);
   page_request.url = std::move(data.url);
   page_request.method = std::move(data.method);

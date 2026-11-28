@@ -1,5 +1,6 @@
 #include "mitto/dom/markup_serializer.h"
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <string>
@@ -8,8 +9,12 @@
 #include <vector>
 
 #include "base/strings/string_number_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
@@ -18,6 +23,7 @@
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/processing_instruction.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -235,11 +241,21 @@ class NamespaceContext {
   std::optional<std::u16string> context_namespace_;
 };
 
-// Blink's MarkupAccumulator with its MarkupFormatter, which resolves no URLs
-// and writes no shadow roots, as there are none yet.
+// Whether the Page's feature set has `feature`, as Blink's
+// RuntimeEnabledFeatures asks.
+bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return features && features->IsEnabled(feature);
+}
+
+// Blink's MarkupAccumulator with its MarkupFormatter, which resolves no URLs.
 class MarkupAccumulator {
  public:
-  explicit MarkupAccumulator(SerializationType type) : type_(type) {}
+  explicit MarkupAccumulator(SerializationType type,
+                             const ShadowRootInclusion& inclusion = {})
+      : type_(type), inclusion_(inclusion) {}
 
   // MarkupAccumulator::SerializeNodes().
   std::u16string SerializeNodes(const Node& target, bool children_only) {
@@ -292,6 +308,18 @@ class MarkupAccumulator {
     const bool has_end_tag =
         !(SerializeAsHtml() && ElementCannotHaveEndTag(element));
     if (has_end_tag) {
+      // The shadow tree first, inside the template of a declarative shadow
+      // root, which takes the element's namespaces.
+      if (const ShadowRoot* const shadow_root = ShadowTreeToWrite(element)) {
+        Element* const wrapper = TemplateFor(*shadow_root);
+        const std::optional<std::u16string> wrapper_prefix =
+            AppendElement(*wrapper);
+        for (const Node* child = shadow_root->FirstChild(); child;
+             child = child->NextSibling()) {
+          SerializeNodesWithNamespaces(*child, /*children_only=*/false);
+        }
+        AppendEndMarkup(*wrapper, wrapper_prefix);
+      }
       const Node& parent = ChildrenHolder(element);
       for (const Node* child = parent.FirstChild(); child;
            child = child->NextSibling()) {
@@ -302,6 +330,65 @@ class MarkupAccumulator {
       }
     }
     PopNamespaces();
+  }
+
+  // MarkupAccumulator::GetShadowTree(): the element's shadow root, if the
+  // markup holds it, as the options of getHTML() say.
+  const ShadowRoot* ShadowTreeToWrite(const Element& element) const {
+    const ShadowRoot* const shadow_root = element.GetShadowRoot();
+    if (!shadow_root) {
+      return nullptr;
+    }
+    if (inclusion_.shadow_roots.contains(shadow_root)) {
+      return shadow_root;
+    }
+    return inclusion_.any_serializable && shadow_root->Serializable()
+               ? shadow_root
+               : nullptr;
+  }
+
+  // The template of a declarative shadow root that GetShadowTree() makes
+  // for `shadow_root`, with its attributes in Blink's order.
+  static Element* TemplateFor(const ShadowRoot& shadow_root) {
+    Element* const element = shadow_root.GetDocument().CreateElement(
+        html_names::kXhtmlNamespace, std::nullopt, u"template");
+    element->SetAttributeWithoutValidation(
+        u"shadowrootmode", shadow_root.IsOpen() ? u"open" : u"closed");
+    if (shadow_root.DelegatesFocus()) {
+      element->SetAttributeWithoutValidation(u"shadowrootdelegatesfocus", u"");
+    }
+    if (shadow_root.Serializable()) {
+      element->SetAttributeWithoutValidation(u"shadowrootserializable", u"");
+    }
+    if (IsFeatureEnabled(bindings::RuntimeFeature::kShadowRootSlotAssignment) &&
+        shadow_root.GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
+      element->SetAttributeWithoutValidation(u"shadowrootslotassignment",
+                                             u"manual");
+    }
+    if (shadow_root.Clonable()) {
+      element->SetAttributeWithoutValidation(u"shadowrootclonable", u"");
+    }
+    if (IsFeatureEnabled(
+            bindings::RuntimeFeature::kShadowRootReferenceTarget) &&
+        shadow_root.ReferenceTarget()) {
+      element->SetAttributeWithoutValidation(u"shadowrootreferencetarget",
+                                             *shadow_root.ReferenceTarget());
+    }
+    // Unless both registries are null or both are windows', the HTML
+    // Standard's step 4.2.7.
+    const CustomElementRegistry* const document_registry =
+        shadow_root.GetDocument().CustomElementRegistry();
+    const CustomElementRegistry* const shadow_registry =
+        shadow_root.CustomElementRegistry();
+    const bool both_null = !document_registry && !shadow_registry;
+    const bool both_global =
+        document_registry && document_registry->IsGlobalRegistry() &&
+        shadow_registry && shadow_registry->IsGlobalRegistry();
+    if (!both_null && !both_global) {
+      element->SetAttributeWithoutValidation(u"shadowrootcustomelementregistry",
+                                             u"");
+    }
+    return element;
   }
 
   // MarkupAccumulator::AppendStartMarkup() and MarkupFormatter's, for every
@@ -692,6 +779,7 @@ class MarkupAccumulator {
   }
 
   const SerializationType type_;
+  const ShadowRootInclusion inclusion_;
   std::u16string markup_;
   std::vector<NamespaceContext> namespace_stack_;
   int prefix_index_ = 1;
@@ -704,9 +792,19 @@ SerializationType SerializationTypeFor(const Node& node) {
 
 }  // namespace
 
-std::u16string SerializeChildren(const Node& node) {
-  return MarkupAccumulator(SerializationTypeFor(node))
+std::u16string SerializeChildren(const Node& node,
+                                 const ShadowRootInclusion& inclusion) {
+  return MarkupAccumulator(SerializationTypeFor(node), inclusion)
       .SerializeNodes(node, /*children_only=*/true);
+}
+
+ShadowRootInclusion ShadowRootInclusionFor(
+    const bindings::GetHTMLOptions& options) {
+  ShadowRootInclusion inclusion;
+  inclusion.any_serializable = options.serializable_shadow_roots;
+  inclusion.shadow_roots = base::flat_set<const ShadowRoot*>(
+      options.shadow_roots.begin(), options.shadow_roots.end());
+  return inclusion;
 }
 
 std::u16string SerializeNode(const Node& node) {

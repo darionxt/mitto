@@ -51,9 +51,9 @@ void HTMLMetaElement::AttributeChanged(const QualifiedName& name,
 }
 
 void HTMLMetaElement::ProcessContent() {
-  // In the document's tree, which no shadow tree is yet, of a document that
-  // a window shows.
-  if (!IsConnected()) {
+  // In the document's tree, not a shadow tree's, of a document that a window
+  // shows.
+  if (!IsInDocumentTree()) {
     return;
   }
   const std::u16string* const name = FindAttribute(u"name");
@@ -71,8 +71,8 @@ void HTMLMetaElement::ProcessContent() {
 }
 
 void HTMLMetaElement::ProcessHttpEquiv() {
-  // In the document's tree, which no shadow tree is yet.
-  if (!IsConnected()) {
+  // In the document's tree, not a shadow tree's.
+  if (!IsInDocumentTree()) {
     return;
   }
   const std::u16string* const content = FindAttribute(u"content");

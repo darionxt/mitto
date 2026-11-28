@@ -319,6 +319,15 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
     AdvanceReadyState(State::kErrorOccurred);
     return;
   }
+  // ClassicPendingScript::NotifyFinished() sends the resource's integrity
+  // report before it decides: a body that does not match the digests that its
+  // response's Unencoded-Digest line asserts, which a status that is not ok
+  // leaves to check.
+  if (!resource.ErrorOccurred() && !resource.PassedUnencodedDigests()) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kError,
+        UnencodedDigestMismatchMessage(ElidedUrl(resource.Url())));
+  }
   // The HTML Standard's fetch a classic script: a response with an ok status
   // and all of its body.
   if (resource.ErrorOccurred() || status < 200 || status > 299) {
@@ -326,12 +335,19 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
     return;
   }
   // Subresource Integrity, then what the Fetch Standard blocks for its MIME
-  // type, are network errors too, and the console says why.
+  // type, are network errors too, and the console says why. Digests that the
+  // response's Unencoded-Digest line asserts force a check, which honours the
+  // metadata that the resource was fetched with, even for a script of none
+  // that shares it (Resource::ForceIntegrityChecks()).
   std::vector<std::string> messages;
-  const bool integrity_failed =
-      !integrity_.empty() &&
-      !CheckSubresourceIntegrity(integrity_, body, ElidedUrl(response_url),
-                                 !opaque, headers, messages);
+  bool integrity_failed = !resource.PassedUnencodedDigests();
+  const IntegrityMetadataSet& metadata =
+      integrity_.empty() ? resource.Integrity() : integrity_;
+  if (!integrity_failed && !metadata.empty() &&
+      (!integrity_.empty() || !resource.Response().unencoded_digests.empty())) {
+    integrity_failed = !CheckSubresourceIntegrity(
+        metadata, body, ElidedUrl(response_url), !opaque, headers, messages);
+  }
   for (std::string& message : messages) {
     window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
   }

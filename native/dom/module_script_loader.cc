@@ -146,14 +146,20 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     response_url_ = GURL(head.url);
     headers_ = head.headers;
     opaque_ = head.opaque;
+    unencoded_digests_ = head.unencoded_digests;
   }
   void OnResponseBody(std::string bytes) override {
     body_ += bytes;
     controller_->TookBody(bytes.size());
   }
   void OnResponseEnded(int net_error) override {
+    // A fetch that failed, or whose status fails a script resource, is not
+    // checked.
+    const bool passed = net_error != 0 || status_ >= 400 ||
+                        CheckUnencodedDigests(unencoded_digests_, body_);
     loader_->NotifyFetchFinished(net_error, status_, response_url_, headers_,
-                                 opaque_, std::move(body_));
+                                 opaque_, std::move(body_), passed,
+                                 WithoutUserInfo(loader_->url_));
   }
 
  private:
@@ -163,6 +169,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
   GURL response_url_;
   std::string headers_;
   bool opaque_ = false;
+  std::vector<IntegrityMetadata> unencoded_digests_;
   std::string body_;
 };
 
@@ -261,6 +268,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   data.is_module = true;
   data.mode = FetchMode::kCors;
   data.credentials = options_.credentials_mode;
+  data.expected_public_keys = ExpectedPublicKeysOf(options_.integrity_metadata);
   // A request whose policy is the empty string goes with that of its fetch
   // client settings: for a module worker's top-level graph, which only has
   // the destination worker, its creator's, as Blink fetches it through the
@@ -366,7 +374,8 @@ void ModuleScriptLoader::NotifyFinished(Resource& resource) {
   }
   const FetchResponseHead& head = resource.Response();
   NotifyFetchFinished(resource.NetError(), head.status, GURL(head.url),
-                      head.headers, head.opaque, resource.Body());
+                      head.headers, head.opaque, resource.Body(),
+                      resource.PassedUnencodedDigests(), resource.Url());
 }
 
 void ModuleScriptLoader::NotifyFetchFinished(int net_error,
@@ -374,7 +383,9 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
                                              const GURL& response_url,
                                              const std::string& headers,
                                              bool opaque,
-                                             std::string body) {
+                                             std::string body,
+                                             bool passed_unencoded_digests,
+                                             const GURL& requested_url) {
   // Abort the steps if the browsing context is discarded.
   ExecutionContext* const context = modulator_->GetExecutionContext();
   if (!modulator_->HasValidContext() || !context) {
@@ -384,9 +395,15 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
   // Step 13.1, WasModuleLoadSuccessful(): the integrity check's errors
   // first, then a body that failed or did not pass integrity, and a status
   // that is not ok.
+  // Resource::CheckResourceIntegrity() checks the digests that the
+  // response's Unencoded-Digest line asserts first, which force a check.
   std::vector<std::string> messages;
   bool integrity_failed = false;
-  if (net_error == 0 && !options_.integrity_metadata.empty()) {
+  if (net_error == 0 && !passed_unencoded_digests) {
+    integrity_failed = true;
+    messages.push_back(
+        UnencodedDigestMismatchMessage(ElidedUrl(requested_url)));
+  } else if (net_error == 0 && !options_.integrity_metadata.empty()) {
     integrity_failed = !CheckSubresourceIntegrity(options_.integrity_metadata,
                                                   body, ElidedUrl(response_url),
                                                   !opaque, headers, messages);

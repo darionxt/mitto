@@ -762,6 +762,17 @@ class Document : public Node {
   // was made, as Blink's initial empty document's does.
   bool IsInitialEmptyDocument() const { return initial_empty_; }
   void SetInitialEmptyDocument();
+  // Whether its frame had loaded nothing but its initial about:blank, or the
+  // about:blank that the first navigation commits at once, when it was made:
+  // the opposite of Blink's FrameLoader::HasLoadedNonInitialEmptyDocument(),
+  // which document.open() leaves as it was, though it ends the document's
+  // being the initial empty one.
+  bool IsInitialOrSynchronousAboutBlank() const {
+    return initial_or_synchronous_about_blank_;
+  }
+  void SetSynchronousAboutBlank() {
+    initial_or_synchronous_about_blank_ = true;
+  }
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels
@@ -979,6 +990,7 @@ class Document : public Node {
   Readiness readiness_ = Readiness::kComplete;
   std::u16string referrer_;
   bool initial_empty_ = false;
+  bool initial_or_synchronous_about_blank_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
   base::TimeTicks unload_event_start_;

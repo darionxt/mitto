@@ -1,0 +1,108 @@
+// The root of a shadow tree, which an element hosts: a DocumentFragment whose
+// host is the element, with no parent, as the DOM Standard and Blink's
+// ShadowRoot have it. Its nodes are in a tree of their own, which the host's
+// tree does not hold: a node of it is connected when its host is, but a
+// document's walks, IDs and named items never reach it.
+//
+// Upstream: third_party/blink/renderer/core/dom/shadow_root.h
+// Upstream: third_party/blink/renderer/core/dom/shadow_root.cc
+// Upstream: third_party/blink/renderer/core/dom/tree_scope.cc
+
+#ifndef MITTO_DOM_SHADOW_ROOT_H_
+#define MITTO_DOM_SHADOW_ROOT_H_
+
+#include <optional>
+#include <string>
+
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/document_fragment.h"
+
+namespace mitto {
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
+
+class CustomElementRegistry;
+class Element;
+
+enum class ShadowRootMode { kOpen, kClosed };
+enum class SlotAssignmentMode { kNamed, kManual };
+
+class ShadowRoot final : public DocumentFragment {
+ public:
+  ShadowRoot(Element& host, ShadowRootMode mode, SlotAssignmentMode slotting);
+  ~ShadowRoot() override;
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // The members of the interface.
+  std::u16string Mode() const;
+  // DocumentFragment's Host() is the host.
+  bool DelegatesFocus() const { return delegates_focus_; }
+  std::u16string SlotAssignment() const;
+  bool Serializable() const { return serializable_; }
+  bool Clonable() const { return clonable_; }
+  const std::optional<std::u16string>& ReferenceTarget() const {
+    return reference_target_;
+  }
+  void SetReferenceTarget(const std::optional<std::u16string>& target) {
+    reference_target_ = target;
+  }
+  std::u16string InnerHTML() const;
+  void SetInnerHTML(const std::u16string& html,
+                    bindings::ExceptionState& exception_state);
+  // The markup of its children, with the shadow roots inside them that the
+  // options name, as Blink's ContainerNode::getHTML() writes it.
+  std::u16string GetHTML(const bindings::GetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) const;
+  // DocumentOrShadowRoot's: no element of the Page has focus, is in full
+  // screen or has the pointer locked, as in a page that no person uses.
+  Element* ActiveElement() const { return nullptr; }
+  Element* FullscreenElement() const { return nullptr; }
+  // The registry of its custom elements: the window's, a scoped one, or null
+  // while it waits for a scoped one, as Blink's customElementRegistry().
+  mitto::CustomElementRegistry* CustomElementRegistry() const {
+    return registry_.Get();
+  }
+  void SetCustomElementRegistry(mitto::CustomElementRegistry* registry) {
+    registry_ = registry;
+  }
+
+  // What the DOM uses.
+  ShadowRootMode GetMode() const { return mode_; }
+  bool IsOpen() const { return mode_ == ShadowRootMode::kOpen; }
+  SlotAssignmentMode GetSlotAssignmentMode() const { return slotting_; }
+  void SetDelegatesFocus(bool delegates_focus) {
+    delegates_focus_ = delegates_focus;
+  }
+  void SetSerializable(bool serializable) { serializable_ = serializable; }
+  void SetClonable(bool clonable) { clonable_ = clonable; }
+  // Whether the parser attached it, which lets one attachShadow() of the
+  // same mode take it over, emptied, as Blink's IsDeclarativeShadowRoot().
+  bool IsDeclarativeShadowRoot() const { return is_declarative_; }
+  void SetIsDeclarativeShadowRoot(bool is_declarative) {
+    is_declarative_ = is_declarative;
+  }
+
+  // Node's.
+  bool IsShadowRoot() const override;
+
+ protected:
+  Node* CloneWithoutChildren(Document& document) const override;
+
+ private:
+  const ShadowRootMode mode_;
+  const SlotAssignmentMode slotting_;
+  bool delegates_focus_ = false;
+  bool serializable_ = false;
+  bool clonable_ = false;
+  bool is_declarative_ = false;
+  std::optional<std::u16string> reference_target_;
+  cppgc::Member<mitto::CustomElementRegistry> registry_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_SHADOW_ROOT_H_
