@@ -4,8 +4,8 @@
   "precommit back": false,
   "precommit push": false,
   "read": true,
-  "read function filter": false,
-  "read object filter": true,
+  "read function filter": "false true",
+  "read object filter": "true true",
   "script": false
  }
 }

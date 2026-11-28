@@ -66,8 +66,15 @@ v8::Local<v8::Value> Invoke(v8::Isolate* isolate,
     returned = function->Call(context, v8::Undefined(isolate), argc, argv)
                    .ToLocal(&result);
   }
+  // Web IDL converts what it returned to a promise there, before another
+  // handler runs, so what a later one's microtasks do to it comes too late.
+  v8::Local<v8::Promise::Resolver> resolver;
   if (returned) {
-    return result;
+    if (!v8::Promise::Resolver::New(context).ToLocal(&resolver) ||
+        resolver->Resolve(context, result).IsNothing()) {
+      return v8::Undefined(isolate);
+    }
+    return resolver->GetPromise();
   }
   v8::Local<v8::Promise::Resolver> rejected;
   if (!try_catch.HasCaught() || !try_catch.CanContinue() ||

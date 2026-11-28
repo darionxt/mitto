@@ -71,13 +71,14 @@ std::optional<uint16_t> NodeIteratorBase::AcceptNode(
                .ToLocal(&accept_node)) {
         return std::nullopt;
       }
-    }
-    if (!accept_node->IsFunction()) {
-      bindings::ThrowTypeError(isolate,
-                               "Failed to execute 'acceptNode' on "
-                               "'NodeFilter': The provided callback is not "
-                               "callable.");
-      return std::nullopt;
+      // Thrown in the scope, which then runs nothing.
+      if (!accept_node->IsFunction()) {
+        bindings::ThrowTypeError(isolate,
+                                 "Failed to execute 'acceptNode' on "
+                                 "'NodeFilter': The provided callback is not "
+                                 "callable.");
+        return std::nullopt;
+      }
     }
     function = accept_node.As<v8::Function>();
     receiver = filter;

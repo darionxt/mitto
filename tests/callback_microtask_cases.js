@@ -36,7 +36,8 @@
       let seen = null;
       const check = () => { seen = ran; return NodeFilter.FILTER_ACCEPT; };
       document.createNodeIterator(document, -1, filter === 'object' ? {acceptNode: check} : check).nextNode();
-      resolve(seen);
+      // What the filter saw, and what had run once its call returned.
+      resolve(`${seen} ${ran}`);
       return undefined;
     });
     response.body.getReader().read();
