@@ -6,7 +6,8 @@
 // libxml2 reader builds from markup with namespaces, attributes, text, CDATA,
 // comments and processing instructions, or an HTML document of HTML, SVG and
 // MathML elements and one of no namespace. The next two bits pick the context
-// node: the document, an element, an attribute or a text node. The high five
+// node: the document, its root element, the first attribute of the first
+// element that has one, or the first text node. The high five
 // bits pick the result type, which is read as its type allows. The rest is the
 // expression, in UTF-8. No resolver is given, so a prefix fails to resolve.
 
@@ -134,9 +135,16 @@ Node* ContextNode(Document& document, int kind) {
     case 1:
       return element;
     case 2:
-      return element->HasAttributes()
-                 ? element->EnsureAttr(element->attributes().front().name)
-                 : static_cast<Node*>(element);
+      // The first attribute of the first element that has one.
+      for (Node* node = element; node; node = node->NextInTree(nullptr)) {
+        if (node->IsElementNode() &&
+            static_cast<Element*>(node)->HasAttributes()) {
+          auto* const with_attributes = static_cast<Element*>(node);
+          return with_attributes->EnsureAttr(
+              with_attributes->attributes().front().name);
+        }
+      }
+      return element;
     default: {
       for (Node* node = element; node; node = node->NextInTree(nullptr)) {
         if (node->IsTextNode()) {
@@ -239,6 +247,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const uint16_t type = how >> 3;
 
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // The handles that an input's errors make go with it.
+  const v8::HandleScope handle_scope(isolate);
   const v8::TryCatch try_catch(isolate);
   mitto::bindings::ExceptionState exception_state(isolate);
   const cppgc::Persistent<mitto::XPathExpression> parsed(

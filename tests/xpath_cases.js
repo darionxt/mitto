@@ -570,6 +570,31 @@
     "//*[contains(@class, 'a')]", "//span[position() > 1]", "//span[last()]", "(//span | //p)[last()]",
     "//td[number(.) = 2]", "//*[local-name() = 'circle']", "//*[name() = 'DIV']",
   ]);
+  record["id in shadow trees"] = (() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = "<span id=s>light</span><b id=lightonly>l</b>";
+    document.body.append(holder);
+    const root = holder.attachShadow({ mode: "open" });
+    root.innerHTML = "<p id=x><span id=s>shadow</span><span id=s>second</span></p>";
+    const span = root.getElementById("s");
+    const detached = document.createElement("div").attachShadow({ mode: "closed" });
+    detached.innerHTML = "<i id=q>d</i><i id=q>e</i>";
+    const results = [
+      ["id('s') in the shadow tree", evaluate(document, "id('s')", span)],
+      ["id('s x lightonly') in the shadow tree", evaluate(document, "id('s x lightonly')", span)],
+      ["string(id('s')) in the shadow tree", evaluate(document, "string(id('s'))", span, XPathResult.STRING_TYPE)],
+      ["id('s') from the document", evaluate(document, "id('s')", document)],
+      ["id('x') from the document", evaluate(document, "id('x')", document)],
+      ["id('q') in a detached shadow tree", evaluate(document, "id('q')", detached.firstChild)],
+      ["id('s') from an attribute in the shadow tree", evaluate(document, "id('s')", span.getAttributeNode("id"))],
+      ["string(id('s')) from an attribute in the shadow tree",
+        evaluate(document, "string(id('s'))", span.getAttributeNode("id"), XPathResult.STRING_TYPE)],
+      ["string(id('s')) from the document", evaluate(document, "string(id('s'))", document, XPathResult.STRING_TYPE)],
+    ];
+    holder.remove();
+    return results;
+  })();
+
   record["id from a detached tree"] = (() => {
     const holder = html.createElement("div");
     holder.innerHTML = "<p id=d1>detached</p>";

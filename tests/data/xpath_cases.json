@@ -6968,6 +6968,82 @@
     ]
    ]
   ],
+  "id in shadow trees": [
+   [
+    "id('s') in the shadow tree",
+    [
+     7,
+     [
+      "SPAN#s"
+     ]
+    ]
+   ],
+   [
+    "id('s x lightonly') in the shadow tree",
+    [
+     7,
+     [
+      "P#x",
+      "SPAN#s"
+     ]
+    ]
+   ],
+   [
+    "string(id('s')) in the shadow tree",
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "id('s') from the document",
+    [
+     7,
+     [
+      "SPAN#s"
+     ]
+    ]
+   ],
+   [
+    "id('x') from the document",
+    [
+     7,
+     []
+    ]
+   ],
+   [
+    "id('q') in a detached shadow tree",
+    [
+     7,
+     [
+      "I#q"
+     ]
+    ]
+   ],
+   [
+    "id('s') from an attribute in the shadow tree",
+    [
+     7,
+     [
+      "SPAN#s"
+     ]
+    ]
+   ],
+   [
+    "string(id('s')) from an attribute in the shadow tree",
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "string(id('s')) from the document",
+    [
+     2,
+     "light"
+    ]
+   ]
+  ],
   "id from a detached tree": [
    [
     4,

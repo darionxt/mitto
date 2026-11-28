@@ -1,1 +1,2 @@
-count(//node()) div 2
+
+count(//node()) div 2

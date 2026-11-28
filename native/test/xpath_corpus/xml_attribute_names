@@ -1,0 +1,1 @@
+concat(local-name(), namespace-uri(), name(..))

@@ -1,1 +1,1 @@
-"translate(normalize-space(.), "abc", "AB")
+translate(normalize-space(.), 'abc', 'AB')

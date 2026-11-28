@@ -31,8 +31,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -43,9 +43,12 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/xpath_node_set.h"
 #include "mitto/dom/xpath_util.h"
 #include "mitto/dom/xpath_value.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto::xpath {
 
@@ -131,12 +134,9 @@ Value FunId::Evaluate(EvaluationContext& context) const {
     id_list = a.ToString();
   }
 
-  // Blink looks the IDs up in the context node's tree scope, which is its
-  // document until a Page has shadow trees.
-  Document& document = context.node->GetDocument();
-  NodeSet* const result = NodeSet::Create();
-  // The result holds each node here too, so the collector keeps them.
-  std::unordered_set<Node*> result_set;
+  // The IDs in order, each once.
+  std::vector<std::u16string> ids;
+  absl::flat_hash_set<std::u16string> wanted;
   size_t start_pos = 0;
   const size_t length = id_list.size();
   while (true) {
@@ -150,13 +150,48 @@ Value FunId::Evaluate(EvaluationContext& context) const {
     while (end_pos < length && !IsWhitespace(id_list[end_pos])) {
       ++end_pos;
     }
-    // Of several elements with one ID, the first, as getElementById() gives.
-    Node* const node =
-        document.GetElementById(id_list.substr(start_pos, end_pos - start_pos));
-    if (node && result_set.insert(node).second) {
-      result->Append(node);
+    std::u16string id = id_list.substr(start_pos, end_pos - start_pos);
+    if (wanted.insert(id).second) {
+      ids.push_back(std::move(id));
     }
     start_pos = end_pos;
+  }
+
+  // Blink looks them up in the context node's tree scope, an attribute's
+  // element's: its shadow root in a shadow tree, and otherwise its document,
+  // whose elements outside the document's tree it does not find. Of several
+  // elements with one ID, the first in tree order, as getElementById() gives
+  // it, from one walk.
+  Node* in_scope = context.node;
+  if (in_scope->GetNodeType() == Node::kAttributeNode) {
+    if (Element* const owner = static_cast<Attr*>(in_scope)->OwnerElement()) {
+      in_scope = owner;
+    }
+  }
+  Node* scope = in_scope->ContainingShadowRoot();
+  if (!scope) {
+    scope = &context.node->GetDocument();
+  }
+  // The elements hold the nodes here too, so the collector keeps them.
+  absl::flat_hash_map<std::u16string, Element*> found;
+  for (Node* node = scope->FirstChild(); node && found.size() < ids.size();
+       node = node->NextInTree(scope)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto* const element = static_cast<Element*>(node);
+    const std::u16string* const id = element->FindAttribute(u"id");
+    if (id && wanted.contains(*id)) {
+      found.try_emplace(*id, element);
+    }
+  }
+  NodeSet* const result = NodeSet::Create();
+  absl::flat_hash_set<Node*> result_set;
+  for (const std::u16string& id : ids) {
+    const auto element = found.find(id);
+    if (element != found.end() && result_set.insert(element->second).second) {
+      result->Append(element->second);
+    }
   }
   result->MarkSorted(false);
   return Value(result, Value::AdoptTag());
