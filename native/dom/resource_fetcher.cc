@@ -305,6 +305,12 @@ void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
   });
 }
 
+void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
+  resources_.EraseIf([](Resource* resource) {
+    return resource->IsUnusedPreload() && !resource->IsLinkPreload();
+  });
+}
+
 Resource* ResourceFetcher::UnusedPreload(const GURL& url,
                                          ResourceType type) const {
   const GURL key = WithoutFragment(url);
@@ -381,8 +387,8 @@ bool ResourceFetcher::CanUse(const Resource& existing,
   }
   // MatchPreload() hands over an unused link preload whatever came of it, so
   // a request takes one that failed as it takes one that loaded. The
-  // scanner's own preloads are gone once parsing ends, as
-  // ClearPreloads(kClearSpeculativeMarkupPreloads) has it.
+  // scanner's own preloads are gone once parsing ends
+  // (ClearSpeculativeMarkupPreloads()).
   if (existing.ErrorOccurred() &&
       !(existing.IsUnusedPreload() && existing.IsLinkPreload())) {
     return false;

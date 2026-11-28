@@ -16,7 +16,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._page import Page
-from tests.page_server import TIMEOUT_SECONDS, RecordingServer, Route, png
+from tests.page_server import TIMEOUT_SECONDS, RecordingServer, Route, png, without_favicon
 
 pytestmark = pytest.mark.usefixtures("both_apis")
 
@@ -24,6 +24,8 @@ _JS = "text/javascript"
 _CSS = "text/css"
 # Long enough for a request that the Page would make to reach the server, on a busy runner too.
 _SETTLE_SECONDS = 0.5
+# How long a test waits for a request that the Page makes again, which fails on its assertion once it is up.
+_REFETCH_SECONDS = 5.0
 
 
 @pytest.fixture
@@ -180,3 +182,79 @@ def test_a_lazy_image_is_never_the_scanners(session: mitto.Session, server: Reco
 
     assert "/lazy.png" not in asked
     assert server.paths().count("/lazy.png") == 1
+
+
+def _scanner_leftovers_page(server: RecordingServer) -> tuple[str, threading.Event, threading.Event]:
+    """Route a page whose first script writes a textarea, which makes the scripts after it text, so that only the
+    scanner asks for them. A DOMContentLoaded listener inserts the first, a task after it the second, whose answer is a
+    404, while a held image holds the load event back, and a task after the load event the third. Return its URL and
+    what holds the first script and the image."""
+    no_store = [("Cache-Control", "no-store")]
+    hold_script = threading.Event()
+    hold_image = threading.Event()
+    server.route("/held.js", b"document.write('<textarea>');", _JS)
+    server.routes["/held.js"].hold = hold_script
+    server.image("/late.png", png(2, 2))
+    server.routes["/late.png"].hold = hold_image
+    server.route("/in-listener.js", b"", _JS, no_store)
+    server.routes["/failed.js"] = Route(b"", 404, [("Content-Type", _JS), *no_store])
+    server.route("/after-load.js", b"", _JS, no_store)
+    url = server.page(
+        "/",
+        "<script>window.seen = [];"
+        "const insert = (src) => {"
+        " const script = Object.assign(document.createElement('script'), {src});"
+        " script.onload = () => seen.push(`${src} load`); script.onerror = () => seen.push(`${src} error`);"
+        " document.head.append(script); };"
+        "addEventListener('DOMContentLoaded', () => {"
+        " insert('in-listener.js'); setTimeout(() => insert('failed.js'), 0); });"
+        "addEventListener('load', () => { seen.push('load'); setTimeout(() => insert('after-load.js'), 0); });"
+        "</script><img src=late.png><script src=held.js></script>"
+        "<script src=in-listener.js></script><script src=failed.js></script><script src=after-load.js></script>",
+    )
+    return url, hold_script, hold_image
+
+
+def _answer_scanner_leftovers(
+    server: RecordingServer, hold_script: threading.Event, hold_image: threading.Event
+) -> None:
+    """Let the first script go once the scanner has asked for the rest, and the image once the 404 has been asked for
+    again, or the time is up."""
+    _asked(server, "/after-load.js", 1, TIMEOUT_SECONDS)
+    time.sleep(_SETTLE_SECONDS)
+    hold_script.set()
+    _asked(server, "/failed.js", 2, _REFETCH_SECONDS)
+    hold_image.set()
+
+
+def _asked(server: RecordingServer, path: str, times: int, seconds: float) -> bool:
+    """Return whether `path` has been asked for `times` times, waiting up to `seconds` for it."""
+    with server.requested:
+        return server.requested.wait_for(lambda: server.paths().count(path) >= times, seconds)
+
+
+def test_the_scanners_unused_preloads_go_once_parsing_ends(session: mitto.Session, server: RecordingServer) -> None:
+    url, hold_script, hold_image = _scanner_leftovers_page(server)
+    answerer = threading.Thread(target=_answer_scanner_leftovers, args=(server, hold_script, hold_image))
+    answerer.start()
+    try:
+        with _open_page(session, url) as page:
+            assert _asked(server, "/after-load.js", 2, _REFETCH_SECONDS)
+            seen = page.evaluate(
+                "new Promise((resolve) => (function poll() {"
+                " seen.length < 4 ? setTimeout(poll, 20) : resolve(seen); })())",
+                timeout=TIMEOUT_SECONDS,
+            )
+    finally:
+        hold_script.set()
+        hold_image.set()
+        answerer.join()
+
+    # As Chrome 157 did, three times the same. A listener of DOMContentLoaded takes the scanner's preload, and
+    # ClearPreloads(kClearSpeculativeMarkupPreloads) lets each that nothing took go once parsing ends, so that a request
+    # after it fetches again, of a preload that failed too, before the load event.
+    assert seen == ["in-listener.js load", "failed.js error", "load", "after-load.js load"]
+    paths = without_favicon(server.paths())
+    counts = {path: paths.count(path) for path in ("/held.js", "/in-listener.js", "/failed.js", "/after-load.js")}
+    assert counts == {"/held.js": 1, "/in-listener.js": 1, "/failed.js": 2, "/after-load.js": 2}
+    assert paths[-2:] == ["/failed.js", "/after-load.js"]
