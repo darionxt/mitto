@@ -431,7 +431,6 @@ The defaults keep a page's script running where Chrome's runs, and with it the r
 | `CookieStoreManager`: `getSubscriptions()`, `subscribe()`, `unsubscribe()` | 11.1% | Its default until a milestone has it | Service workers' behaviour, which the roadmap leaves out |
 | `RTCIceCandidate`: `candidate`; `RTCSessionDescription`: `sdp`; `RTCPeerConnection`: `addTransceiver()` | 3.6% | Its default until a milestone has it | WebRTC, which the roadmap leaves out |
 | `HTMLVideoElement`: 4 members; `HTMLMediaElement`: `srcObject` | 5.2% | Its default until a milestone has it | Media playback, which the roadmap leaves out |
-| `Document`: `evaluate()`; `XPathEvaluator`: `new XPathEvaluator()`, `createExpression()` | 4.5% | Its default until a milestone has it | XPath, which no milestone has yet |
 | `URLPattern`: `new URLPattern()` | 2.9% | Its default until a milestone has it | URL patterns, which no milestone has yet |
 | `Document`: `requestStorageAccess()` | 2.6% | Its default until a milestone has it | It resolves with `undefined`, as Chrome's does for a top-level document on a secure page. Elsewhere Chrome rejects with a `NotAllowedError`, a gap until its second overload, which gives a `StorageAccessHandle`, has a class |
 | `PerformanceEventTiming`: `interactionId` | 31.1% | Nothing | Its entries come from input |
@@ -869,7 +868,6 @@ Known Gaps of these interfaces that need no layout, each with its route:
 
 - `HTMLElement`'s `autocorrect`, which reads the form owner's attribute, comes with forms ([#281](https://github.com/darionxt/mitto/issues/281)).
 - `Element`'s `setHTMLUnsafe()` and `setHTML()`, and the HTML-setting methods of `Element` and `CharacterData`, `afterHTML()`, `beforeHTML()`, `prependHTML()`, `appendHTML()`, `replaceWithHTML()`, their `…Unsafe` forms and their `stream…` forms, with the Sanitizer API that the safe forms need, wait on the owner's decision.
-- `Document`'s `evaluate()` and `createExpression()`, XPath, which no ticket has, wait on the owner's decision.
 - `Document`'s `captureEvents()`, `releaseEvents()` and `clear()` do nothing in Chrome, which their default gives.
 
 ### Selectors
@@ -894,6 +892,12 @@ Known Gaps of selectors:
 ### Ranges and traversal
 
 `Range` and `StaticRange` follow Blink's, with its checks and messages. A `Range` is live: inserting and removing children, changing a text's data, `splitText()` and `normalize()` move its boundary points as the DOM Standard says, and `normalize()` merges and removes text as Blink's does, in post-order. `deleteContents()`, `extractContents()`, `cloneContents()`, `insertNode()` and `surroundContents()` take Blink's steps, and `createContextualFragment()` parses as `innerHTML` does for the start's element, or the body, and drops `html`, `head` and `body` but their children, in an HTML document. Its geometry, `getClientRects()` and `getBoundingClientRect()`, needs layout and stays a Known Gap until M9, and so does `expand()`, which needs it too. `TreeWalker` and `NodeIterator` walk as Blink's do, call a filter that is a function or has `acceptNode()` with Blink's errors, refuse a filter that calls them again, and a `NodeIterator` moves its reference node when the node that holds it goes, as Blink's does.
+
+### XPath
+
+`document.evaluate()`, `createExpression()` and `createNSResolver()`, `XPathEvaluator`, `XPathExpression` and `XPathResult` run XPath 1.0 as Blink does, ported from its `core/xml/xpath_*` ([`native/dom/xpath_parser.h`](../native/dom/xpath_parser.h) and the files beside it). The lexer is Blink's, which tells an operator name, such as `div` or `*`, from a name test by the token before it and lets whitespace into a qualified name, and the parser runs the LALR(1) tables that Bison made of Blink's grammar, so what parses, how deep, and where a prefix is resolved are Chrome's: a name's prefix is resolved once its step's predicates have parsed, and an error ends the parse with Blink's `SyntaxError`, or its `NamespaceError` for a prefix that resolves to nothing, each with Blink's message. A resolver is a function, or an object whose `lookupNamespaceURI()` is called, as Web IDL calls a callback interface; what its script throws goes to the window's `error` event and the console, as Blink's verbose `TryCatch` reports it, and the prefix then resolves to nothing, as it does for a resolver that gives null or one whose member cannot be called.
+
+Every axis but the namespace axis, which has no nodes in Blink, every node test, predicates, the operators and the conversions between values follow Blink, with its optimizations, which decide the order of an unordered result: a name without a prefix matches an HTML element of an HTML document in any case and an attribute of one in any case, and no element of another namespace or of none there, as the HTML Standard says, and an XML or XHTML document's names match as they are. A number becomes a string with at most six significant digits, as Blink's `String::Number()` writes it, so `1000000` is `1.00000e+6`, and a string becomes a number only with digits, a point and a minus sign around whitespace. An `XPathResult` keeps its value, a node-set that its iterator reads in the order it was found, or sorted for an ordered type, and a change to a child list, an attribute or the data of a node of its document since it was made invalidates its iterator, as Blink counts a document's tree version. The functions of XPath's library are a Known Gap: a call to any of them throws the `SyntaxError` of an unknown function until [#382](https://github.com/darionxt/mitto/issues/382) brings them.
 
 ### localStorage and sessionStorage
 
@@ -1043,6 +1047,8 @@ An XML document, of a navigation's XML, XHTML or SVG response, of `DOMParser`'s 
 ### What the tests compare
 
 The cases of [the bindings' tests](#what-the-tests-compare-with-chrome) hold 37 of what the DOM's interfaces do, each on elements and documents that the case makes, never on the page's own document, which is another in Chrome's page: trees that the parser builds from markup in an element, through `innerHTML`, the markup it writes back, selectors that match and selectors that are not valid, attributes, each change to a tree and the errors of those that cannot be, and the window. Chrome 157.0.8103.39 gave the same for each.
+
+`tests/test_page_xpath.py` runs [`tests/xpath_cases.js`](../tests/xpath_cases.js) in the Page program on the same page and compares each part with what Chrome for Testing 157.0.8103.79 gave: expressions over HTML, XML and XHTML documents, every axis and node test, predicates, operators and conversions, each result type and what invalidates an iterator, resolvers and what they report, the interfaces, and the errors and their messages.
 
 `tests/test_page_queries.py` runs [`tests/query_cases.js`](../tests/query_cases.js) in the Page program on the page that Chrome 157.0.8103.51 ran it on, and compares each part with Chrome's record: which of 219 selectors parse and the error of each that does not, what 96 selectors match in a fixture of forms, links, directions, languages and SVG, the collections and `document.all`'s names, and what `Range`, `StaticRange`, `TreeWalker` and `NodeIterator` do and throw.
 

@@ -1156,6 +1156,7 @@ Node::InsertionNotificationRequest Node::InsertedInto(Node& insertion_point) {
 void Node::LinkChild(Node& child, Node* next) {
   CHECK(!child.ParentNode());
   IncrementDomTreeVersion();
+  GetDocument().IncDOMTreeVersion();
   if (!IsDocumentNode()) {
     child.SetTreeDocument(GetDocument());
   } else {
@@ -1190,6 +1191,7 @@ void Node::LinkChild(Node& child, Node* next) {
 void Node::UnlinkChild(Node& child) {
   CHECK_EQ(child.ParentNode(), this);
   IncrementDomTreeVersion();
+  GetDocument().IncDOMTreeVersion();
   if (AttachedTraversals* const traversals =
           GetDocument().ExistingTraversals()) {
     traversals->NodeWillBeRemoved(child);
