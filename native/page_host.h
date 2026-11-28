@@ -569,8 +569,11 @@ class PageHost final : public PageChannel::Delegate {
   static bool BlocksFrameNavigation(const Request& request,
                                     const RequestEvent& event,
                                     const CrossOriginEmbedderPolicy& coep);
-  // Ends a frame's navigation that its parent's embedder policy blocks.
+  // Ends a frame's navigation that its parent's embedder policy blocks, or
+  // its own frame-ancestors or X-Frame-Options.
   void BlockFrameNavigation(Request& request);
+  // The origins that the documents from `parent` up last committed.
+  std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,

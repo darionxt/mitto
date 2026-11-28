@@ -24,6 +24,7 @@
 #include "base/time/time.h"
 #include "base/values.h"
 #include "mitto/cross_origin_resource_policy.h"
+#include "mitto/frame_ancestors.h"
 #include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
 #include "mitto/mitto.h"
@@ -2433,6 +2434,15 @@ bool PageHost::BlocksFrameNavigation(const Request& request,
           !CompatibleWithCrossOriginIsolated(coep.value));
 }
 
+std::vector<url::Origin> PageHost::AncestorOrigins(uint64_t parent) const {
+  std::vector<url::Origin> origins;
+  for (uint64_t ancestor = parent; ancestor != kNoDocument;
+       ancestor = contexts_.at(ancestor).parent) {
+    origins.push_back(contexts_.at(ancestor).origin);
+  }
+  return origins;
+}
+
 void PageHost::BlockFrameNavigation(Request& request) {
   // OnRequestFailedInternal() with ERR_BLOCKED_BY_RESPONSE: the request goes,
   // and the frame commits Chrome's error page, which the Page makes once it
@@ -2498,6 +2508,25 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
     const CrossOriginEmbedderPolicy coep =
         FrameEmbedderPolicyOf(frame->second.parent, event);
     if (BlocksFrameNavigation(request, event, coep)) {
+      BlockFrameNavigation(request);
+      return false;
+    }
+    // AncestorThrottle::WillProcessResponse(), after the embedder policy:
+    // the response's frame-ancestors, then its X-Frame-Options, against the
+    // origins that the frame's ancestors last committed. Chrome writes to the
+    // consoles of the ancestor that fails and of the document that commits,
+    // which are the page's here.
+    FrameAncestorsCheck ancestors_check =
+        CheckFrameAncestors(event.headers, GURL(event.url), event.redirected,
+                            AncestorOrigins(frame->second.parent));
+    for (std::string& message : ancestors_check.console_errors) {
+      PageEvent console;
+      console.type = MITTO_PAGE_EVENT_CONSOLE;
+      console.level = static_cast<int32_t>(ConsoleLevel::kError);
+      console.message = std::move(message);
+      PushReport(std::move(console));
+    }
+    if (ancestors_check.blocked) {
       BlockFrameNavigation(request);
       return false;
     }

@@ -1,0 +1,397 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "record": {
+  "xfo-deny": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=DENY"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set 'X-Frame-Options' to 'deny'."
+   ]
+  },
+  "xfo-deny-lower": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=deny"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set 'X-Frame-Options' to 'deny'."
+   ]
+  },
+  "xfo-same-same": {
+   "said": [
+    "frame load f /child?xfo=SAMEORIGIN",
+    "parent load",
+    "at end f /child?xfo=SAMEORIGIN"
+   ],
+   "ran": [
+    "child ran ?xfo=SAMEORIGIN"
+   ],
+   "asked": [
+    "xfo=SAMEORIGIN"
+   ],
+   "console": []
+  },
+  "xfo-same-cross": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=SAMEORIGIN"
+   ],
+   "console": [
+    "Refused to display 'http://B/' in a frame because it set 'X-Frame-Options' to 'sameorigin'."
+   ]
+  },
+  "xfo-same-nested": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "inner load"
+   ],
+   "asked": [
+    "mid=1&inner=xfo=SAMEORIGIN",
+    "xfo=SAMEORIGIN"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set 'X-Frame-Options' to 'sameorigin'."
+   ]
+  },
+  "xfo-conflict": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=DENY,SAMEORIGIN"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set multiple 'X-Frame-Options' headers with conflicting values ('DENY,SAMEORIGIN'). Falling back to 'deny'."
+   ]
+  },
+  "xfo-conflict2": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=DENY&xfo2=SAMEORIGIN"
+   ],
+   "console": [
+    "Refused to display 'http://A/' in a frame because it set multiple 'X-Frame-Options' headers with conflicting values ('DENY, SAMEORIGIN'). Falling back to 'deny'."
+   ]
+  },
+  "xfo-same-twice": {
+   "said": [
+    "frame load f /child?xfo=SAMEORIGIN&xfo2=sameorigin",
+    "parent load",
+    "at end f /child?xfo=SAMEORIGIN&xfo2=sameorigin"
+   ],
+   "ran": [
+    "child ran ?xfo=SAMEORIGIN&xfo2=sameorigin"
+   ],
+   "asked": [
+    "xfo=SAMEORIGIN&xfo2=sameorigin"
+   ],
+   "console": []
+  },
+  "xfo-invalid": {
+   "said": [
+    "frame load f /child?xfo=ALLOW-FROM%20http%3A//x",
+    "parent load",
+    "at end f /child?xfo=ALLOW-FROM%20http%3A//x"
+   ],
+   "ran": [
+    "child ran ?xfo=ALLOW-FROM%20http%3A//x"
+   ],
+   "asked": [
+    "xfo=ALLOW-FROM http://x"
+   ],
+   "console": [
+    "Invalid 'X-Frame-Options' header encountered when loading 'http://A/': 'ALLOW-FROM http://x' is not a recognized directive. The header will be ignored."
+   ]
+  },
+  "xfo-allowall": {
+   "said": [
+    "frame load f /child?xfo=ALLOWALL",
+    "parent load",
+    "at end f /child?xfo=ALLOWALL"
+   ],
+   "ran": [
+    "child ran ?xfo=ALLOWALL"
+   ],
+   "asked": [
+    "xfo=ALLOWALL"
+   ],
+   "console": []
+  },
+  "xfo-csp-wins": {
+   "said": [
+    "frame load f /child?xfo=DENY&csp=frame-ancestors%20%2A",
+    "parent load",
+    "at end f /child?xfo=DENY&csp=frame-ancestors%20%2A"
+   ],
+   "ran": [
+    "child ran ?xfo=DENY&csp=frame-ancestors%20%2A"
+   ],
+   "asked": [
+    "xfo=DENY&csp=frame-ancestors *"
+   ],
+   "console": []
+  },
+  "xfo-ro-csp": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=DENY&cspro=frame-ancestors 'none'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following report-only Content Security Policy directive: \"frame-ancestors 'none'\". The violation has been logged, but no further action has been taken.\n",
+    "Refused to display 'http://A/' in a frame because it set 'X-Frame-Options' to 'deny'."
+   ]
+  },
+  "xfo-redirect": {
+   "said": [
+    "frame load f /child?after=redirect",
+    "parent load",
+    "at end f /child?after=redirect"
+   ],
+   "ran": [
+    "child ran ?after=redirect"
+   ],
+   "asked": [
+    "redirectxfo=DENY",
+    "after=redirect"
+   ],
+   "console": []
+  },
+  "xfo-204": {
+   "said": [
+    "parent load",
+    "at end f about:blank"
+   ],
+   "ran": [],
+   "asked": [
+    "xfo=DENY&status=204"
+   ],
+   "console": []
+  },
+  "csp-none": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "csp=frame-ancestors 'none'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following Content Security Policy directive: \"frame-ancestors 'none'\". The request has been blocked.\n"
+   ]
+  },
+  "csp-self-same": {
+   "said": [
+    "frame load f /child?csp=frame-ancestors%20%27self%27",
+    "parent load",
+    "at end f /child?csp=frame-ancestors%20%27self%27"
+   ],
+   "ran": [
+    "child ran ?csp=frame-ancestors%20%27self%27"
+   ],
+   "asked": [
+    "csp=frame-ancestors 'self'"
+   ],
+   "console": []
+  },
+  "csp-self-cross": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "csp=frame-ancestors 'self'"
+   ],
+   "console": [
+    "Framing 'http://B/' violates the following Content Security Policy directive: \"frame-ancestors 'self'\". The request has been blocked.\n"
+   ]
+  },
+  "csp-host": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran ?csp=frame-ancestors%20http%3A//127.0.0.1%3A%2A"
+   ],
+   "asked": [
+    "csp=frame-ancestors http://127.0.0.1:*"
+   ],
+   "console": []
+  },
+  "csp-host-wrong": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "csp=frame-ancestors http://127.0.0.2:*"
+   ],
+   "console": [
+    "Framing 'http://B/' violates the following Content Security Policy directive: \"frame-ancestors http://127.0.0.2:*\". The request has been blocked.\n"
+   ]
+  },
+  "csp-scheme": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran ?csp=frame-ancestors%20http%3A"
+   ],
+   "asked": [
+    "csp=frame-ancestors http:"
+   ],
+   "console": []
+  },
+  "csp-star": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran ?csp=frame-ancestors%20%2A"
+   ],
+   "asked": [
+    "csp=frame-ancestors *"
+   ],
+   "console": []
+  },
+  "csp-nested": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "inner load"
+   ],
+   "asked": [
+    "mid=1&inner=csp=frame-ancestors%20%27self%27",
+    "csp=frame-ancestors 'self'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following Content Security Policy directive: \"frame-ancestors 'self'\". The request has been blocked.\n"
+   ]
+  },
+  "csp-ro": {
+   "said": [
+    "frame load f /child?cspro=frame-ancestors%20%27none%27",
+    "parent load",
+    "at end f /child?cspro=frame-ancestors%20%27none%27"
+   ],
+   "ran": [
+    "child ran ?cspro=frame-ancestors%20%27none%27"
+   ],
+   "asked": [
+    "cspro=frame-ancestors 'none'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following report-only Content Security Policy directive: \"frame-ancestors 'none'\". The violation has been logged, but no further action has been taken.\n"
+   ]
+  },
+  "csp-two": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "csp=frame-ancestors *&csp2=frame-ancestors 'self'"
+   ],
+   "console": [
+    "Framing 'http://B/' violates the following Content Security Policy directive: \"frame-ancestors 'self'\". The request has been blocked.\n"
+   ]
+  },
+  "csp-invalid": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran ?csp=frame-ancestors%20%27unsafe-inline%27%20http%3A//127.0.0.1%3A%2A"
+   ],
+   "asked": [
+    "csp=frame-ancestors 'unsafe-inline' http://127.0.0.1:*"
+   ],
+   "console": [
+    "The Content-Security-Policy directive 'frame-ancestors' does not support the source expression ''unsafe-inline''"
+   ]
+  },
+  "csp-other-directive": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    "csp=script-src 'none'; frame-ancestors 'none'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following Content Security Policy directive: \"frame-ancestors 'none'\". The request has been blocked.\n"
+   ]
+  },
+  "csp-sandboxed-parent": {
+   "said": [
+    "frame load f /child?sandbox=1&inner=csp%3Dframe-ancestors%2520%2527self%2527",
+    "parent load",
+    "at end f /child?sandbox=1&inner=csp%3Dframe-ancestors%2520%2527self%2527"
+   ],
+   "ran": [
+    "via sb inner load"
+   ],
+   "asked": [
+    "sandbox=1&inner=csp=frame-ancestors%20%27self%27",
+    "csp=frame-ancestors 'self'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following Content Security Policy directive: \"frame-ancestors 'self'\". The request has been blocked.\n"
+   ]
+  }
+ }
+}

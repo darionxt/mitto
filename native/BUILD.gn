@@ -179,6 +179,8 @@ shared_library("mitto_core") {
     "feature_list.h",
     "fetch_rules.cc",
     "fetch_rules.h",
+    "frame_ancestors.cc",
+    "frame_ancestors.h",
     "http_header_map.cc",
     "http_header_map.h",
     "ignore_errors_cert_verifier.cc",
