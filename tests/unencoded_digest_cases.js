@@ -1,0 +1,96 @@
+// What a page's requests do with a response's Unencoded-Digest line, which tests/test_page_unencoded_digest.py compares
+// with what Chrome 157 did. The server's /r answers with the body and the lines that its query names (see the test).
+(async () => {
+  const OTHER = new URL(location.href).searchParams.get('other');
+  const out = {};
+  const url = (query, host = location.host) => `http://${host}/r?${query}`;
+  const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+  const run = async (name, act) => {
+    try {
+      out[name] = await Promise.race([act(), wait(5000).then(() => 'none')]);
+    } catch (error) {
+      out[name] = `${error.name}: ${error.message}`;
+    }
+  };
+  const fetched = (query, init, host) => fetch(url(query, host), init).then(async (response) =>
+    `${response.type} ${response.status} ${response.type === 'opaque' ? '' : await response.text()}`);
+  const element = (tag, properties) => new Promise((resolve) => {
+    const made = Object.assign(document.createElement(tag), properties);
+    made.onload = () => resolve('load');
+    made.onerror = () => resolve('error');
+    document.body.append(made);
+  });
+
+  // fetch(), of the same origin, by what the line asserts.
+  for (const digest of ['none', 'right256', 'right512', 'both', 'wrong256', 'wrong512', 'rightwrong', 'unknown',
+    'malformed', 'short', 'string', 'innerlist', 'params', 'upper', 'split', 'splitwrong']) {
+    await run(`fetch ${digest}`, () => fetched(`d=${digest}`));
+  }
+  await run('fetch empty right', () => fetched('d=right256&b='));
+  await run('fetch empty wrong', () => fetched('d=wrong256&b='));
+  await run('fetch gzip decoded', () => fetched('d=right256&enc=gzip'));
+  await run('fetch gzip encoded', () => fetched('d=encoded&enc=gzip'));
+  await run('fetch 404 wrong', () => fetched('d=wrong256&status=404'));
+  await run('fetch head wrong', () => fetched('d=wrong256', {method: 'HEAD'}));
+  // The integrity of the body "hello", which its digest contradicts.
+  await run('fetch integrity right digest wrong', () =>
+    fetched('d=wrong256&b=hello', {integrity: 'sha256-LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ='}));
+  await run('fetch cors wrong', () => fetched('d=wrong256&acao=1', {}, OTHER));
+  await run('fetch cors right', () => fetched('d=right256&acao=1', {}, OTHER));
+  await run('fetch no-cors wrong', () => fetched('d=wrong256', {mode: 'no-cors'}, OTHER));
+  await run('fetch no-cors right', () => fetched('d=right256', {mode: 'no-cors'}, OTHER));
+  await run('fetch read stream wrong', async () => {
+    const response = await fetch(url('d=wrong256'));
+    return `${response.status} ${await response.text()}`;
+  });
+
+  // XMLHttpRequest, which Blink does not check.
+  await run('xhr wrong', () => new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url('d=wrong256'));
+    xhr.onload = () => resolve(`load ${xhr.status} ${xhr.responseText}`);
+    xhr.onerror = () => resolve('error');
+    xhr.send();
+  }));
+
+  // A document's resources.
+  window.ran = [];
+  for (const digest of ['right256', 'wrong256']) {
+    await run(`script ${digest}`, () => element('script', {src: url(`d=${digest}&type=js&b=ran.push('${digest}')`)}));
+    await run(`module ${digest}`, () => element('script', {type: 'module',
+      src: url(`d=${digest}&type=js&b=ran.push('module ${digest}')`)}));
+    await run(`stylesheet ${digest}`, () => element('link', {rel: 'stylesheet', href: url(`d=${digest}&type=css&b=a{}`)}));
+    await run(`preload ${digest}`, () => element('link', {rel: 'preload', as: 'script',
+      href: url(`d=${digest}&type=js&b=0`)}));
+    await run(`img ${digest}`, () => element('img', {src: url(`d=${digest}&type=png`)}));
+    await run(`img naturalWidth ${digest}`, async () => {
+      const img = document.createElement('img');
+      img.src = url(`d=${digest}&type=png&n=1`);
+      await new Promise((resolve) => { img.onload = img.onerror = resolve; document.body.append(img); });
+      return img.naturalWidth;
+    });
+  }
+  await run('script cors wrong', () => element('script', {crossOrigin: 'anonymous',
+    src: url(`d=wrong256&type=js&acao=1&b=ran.push('cors')`, OTHER)}));
+  await run('script no-cors wrong', () => element('script', {src: url(`d=wrong256&type=js&b=ran.push('no-cors')`,
+    OTHER)}));
+  // The integrity of the body "ran.push('integrity')", which its digest contradicts.
+  await run('script integrity right digest wrong', () => element('script', {
+    src: url(`d=wrong256&type=js&b=${encodeURIComponent("ran.push('integrity')")}`),
+    integrity: 'sha256-gvLislNtq0nwr+M/CPIpO9QF826WlEX8a+pvlMWcFAA='}));
+  out.ran = window.ran;
+
+  // A frame's navigation and a worker's script, which Blink does not check.
+  await run('iframe wrong', () => new Promise((resolve) => {
+    const frame = document.createElement('iframe');
+    frame.src = url('d=wrong256&type=html&b=<p>framed</p>');
+    frame.onload = () => resolve(`load ${frame.contentDocument && frame.contentDocument.body.textContent}`);
+    document.body.append(frame);
+  }));
+  await run('worker wrong', () => new Promise((resolve) => {
+    const worker = new Worker(url(`d=wrong256&type=js&b=postMessage('worked')`));
+    worker.onmessage = (event) => resolve(event.data);
+    worker.onerror = () => resolve('error');
+  }));
+  return out;
+})()

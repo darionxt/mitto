@@ -876,15 +876,14 @@ void HTMLLinkElement::NotifyFinished(Resource& resource) {
     return;
   }
   // A preload whose body does not match the digests that its response's
-  // Unencoded-Digest line asserts, or its integrity metadata, fails too.
+  // Unencoded-Digest line asserts, of which LinkLoader tells the console
+  // nothing, or its integrity metadata, fails too.
   bool loaded = !resource.ErrorOccurred();
   if (loaded) {
     std::vector<std::string> messages;
     if (!CheckUnencodedDigests(resource.Response().unencoded_digests,
                                resource.Body())) {
       loaded = false;
-      messages.push_back(
-          UnencodedDigestMismatchMessage(ElidedUrl(resource.Url())));
     } else if (!resource.Integrity().empty()) {
       loaded = CheckSubresourceIntegrity(
           resource.Integrity(), resource.Body(), resource.Url().spec(),
