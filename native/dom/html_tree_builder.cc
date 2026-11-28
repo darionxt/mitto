@@ -1420,12 +1420,14 @@ class HtmlTreeBuilder {
   }
 
   // Blink's RemoveChildIfValidForRemoval(): a node that cannot go in
-  // `parent`, because it holds `parent` or `parent` is a document that has
-  // its element, is taken out and goes nowhere.
+  // `parent`, because it holds `parent`, through a template's contents or a
+  // shadow root's host too, as Blink's ContainsIncludingHostElements(), or
+  // `parent` is a document that has its element, is taken out and goes
+  // nowhere.
   static bool RemoveIfCannotInsert(Node& parent, Node& child) {
     if ((parent.IsDocumentNode() &&
          static_cast<Document&>(parent).DocumentElement()) ||
-        child.IsInclusiveAncestorOf(parent)) {
+        child.IsHostIncludingInclusiveAncestorOf(parent)) {
       DetachFromParent(child);
       return true;
     }

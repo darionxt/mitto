@@ -172,8 +172,9 @@ void Window::Trace(cppgc::Visitor* visitor) const {
 uint32_t Window::RequestIdleCallback(
     v8::Local<v8::Function> callback,
     const bindings::IdleRequestOptions& options) {
-  return idle_tasks_ ? idle_tasks_->RequestIdleCallback(callback, options.timeout)
-                     : 0;
+  return idle_tasks_
+             ? idle_tasks_->RequestIdleCallback(callback, options.timeout)
+             : 0;
 }
 
 void Window::CancelIdleCallback(uint32_t handle) {
@@ -251,7 +252,7 @@ v8::Local<v8::Value> Window::Event() const {
 }
 
 uint32_t Window::Length() const {
-  return frame_ ? static_cast<uint32_t>(frame_->ChildCount()) : 0;
+  return frame_ ? static_cast<uint32_t>(frame_->ScopedChildCount()) : 0;
 }
 
 // DOMWindow::top(): the window of the frame's top-level frame. A window without
@@ -275,10 +276,8 @@ Window* Window::Parent() {
 }
 
 Window* Window::AnonymousIndexedGetter(uint32_t index) {
-  if (!frame_ || index >= frame_->ChildCount()) {
-    return nullptr;
-  }
-  return frame_->ChildAt(index)->DomWindow();
+  Frame* const child = frame_ ? frame_->ScopedChild(size_t{index}) : nullptr;
+  return child ? child->DomWindow() : nullptr;
 }
 
 Element* Window::FrameElement() const {
@@ -439,8 +438,7 @@ mitto::CookieStore* Window::CookieStore() {
   return cookie_store_.Get();
 }
 
-mitto::CacheStorage* Window::Caches(
-    bindings::ExceptionState& exception_state) {
+mitto::CacheStorage* Window::Caches(bindings::ExceptionState& exception_state) {
   // GlobalCacheStorage::CanCreateCacheStorage(): a document whose origin is
   // opaque, as one that the Session did not load over HTTP or HTTPS has, may
   // not.

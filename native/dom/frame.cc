@@ -93,15 +93,50 @@ Frame& Frame::Top() {
   return *frame;
 }
 
+namespace {
+
+// Blink's FrameClient::InShadowTree(): whether the frame's element is in a
+// shadow tree.
+bool InShadowTree(const Frame& frame) {
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  return owner && owner->IsInShadowTree();
+}
+
+}  // namespace
+
 Frame* Frame::ScopedChild(std::u16string_view name) const {
   if (name.empty()) {
     return nullptr;
   }
   for (size_t index = 0; index < ChildCount(); ++index) {
     Frame* const child = ChildAt(index);
-    if (child->Name() == name) {
+    if (!InShadowTree(*child) && child->Name() == name) {
       return child;
     }
+  }
+  return nullptr;
+}
+
+size_t Frame::ScopedChildCount() const {
+  size_t count = 0;
+  for (size_t index = 0; index < ChildCount(); ++index) {
+    if (!InShadowTree(*ChildAt(index))) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+Frame* Frame::ScopedChild(size_t index) const {
+  for (size_t child_index = 0; child_index < ChildCount(); ++child_index) {
+    Frame* const child = ChildAt(child_index);
+    if (InShadowTree(*child)) {
+      continue;
+    }
+    if (index == 0) {
+      return child;
+    }
+    --index;
   }
   return nullptr;
 }

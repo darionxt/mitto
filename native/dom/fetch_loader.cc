@@ -208,22 +208,33 @@ class IntegrityVerifier final
     const v8::Local<v8::Context> context = context_.Get(isolate_);
     const v8::Context::Scope context_scope(context);
     std::vector<std::string> messages;
-    const IntegrityMetadataSet metadata =
-        ParseIntegrityAttribute(pending_.integrity, &messages);
-    const std::string response_url = ElidedUrl(GURL(pending_.head.url));
-    // SubresourceIntegrity::CheckSubresourceIntegrity() of a response type,
-    // which it reads before whatever the metadata says.
-    bool passed = false;
-    if (pending_.type == Response::ResponseType::kBasic ||
-        pending_.type == Response::ResponseType::kCors) {
-      passed = CheckSubresourceIntegrity(metadata, buffer_, response_url,
-                                         /*cors_same_origin=*/true,
-                                         pending_.head.headers, messages);
-    } else {
-      messages.push_back(base::StrCat(
-          {"Subresource Integrity: The resource '", response_url,
-           "' has an integrity attribute, but the response is not eligible "
-           "for integrity validation."}));
+    // The digests that the response's Unencoded-Digest line asserts, first,
+    // of a response of any type.
+    if (!CheckUnencodedDigests(pending_.head.unencoded_digests, buffer_)) {
+      Fail(
+          "The resource's `unencoded-digest` header asserted a digest which "
+          "does not match the resource's body.");
+      return;
+    }
+    bool passed = true;
+    if (!pending_.integrity.empty()) {
+      const IntegrityMetadataSet metadata =
+          ParseIntegrityAttribute(pending_.integrity, &messages);
+      const std::string response_url = ElidedUrl(GURL(pending_.head.url));
+      // SubresourceIntegrity::CheckSubresourceIntegrity() of a response type,
+      // which it reads before whatever the metadata says.
+      passed = false;
+      if (pending_.type == Response::ResponseType::kBasic ||
+          pending_.type == Response::ResponseType::kCors) {
+        passed = CheckSubresourceIntegrity(metadata, buffer_, response_url,
+                                           /*cors_same_origin=*/true,
+                                           pending_.head.headers, messages);
+      } else {
+        messages.push_back(base::StrCat(
+            {"Subresource Integrity: The resource '", response_url,
+             "' has an integrity attribute, but the response is not eligible "
+             "for integrity validation."}));
+      }
     }
     if (ExecutionContext* const execution_context =
             ExecutionContext::From(isolate_, context)) {
@@ -429,8 +440,11 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
   const bool no_store =
       cache_control && CacheControlContainsNoStore(*cache_control);
   BytesConsumer* body_consumer = consumer;
-  // An integrity check reads the body as it comes.
-  if (integrity_.empty() && !no_store) {
+  // An integrity check, for integrity metadata or for the digests that the
+  // response's Unencoded-Digest line asserts, reads the body as it comes, so
+  // nothing buffers it beside the check.
+  const bool verifies = !integrity_.empty() || !head.unencoded_digests.empty();
+  if (!verifies && !no_store) {
     body_consumer = BufferingBytesConsumer::CreateWithDelay(consumer);
   }
   // ThreadableLoader::ResponseReceived(): a script's fetch() whose response
@@ -446,9 +460,10 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
   }
   // The Response of `type`, with `headers`, resolves the promise now, or once
   // an integrity check has the whole body, as Blink's IntegrityVerifier
-  // reads it.
+  // reads it: for integrity metadata, or for digests that the response's
+  // Unencoded-Digest line asserts.
   const auto deliver = [&](Response::ResponseType type, Headers* headers) {
-    if (!integrity_.empty()) {
+    if (verifies) {
       IntegrityVerifier::Pending pending;
       pending.type = type;
       pending.head = head;

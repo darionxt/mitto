@@ -13,8 +13,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/time/time.h"
+#include "mitto/dom/subresource_integrity.h"
 
 class GURL;
 
@@ -258,6 +260,9 @@ struct FetchResponseHead {
   // How long the body is, if that is known of it without a Content-Length, as
   // of a data: URL's.
   std::optional<uint64_t> expected_length;
+  // The digests that its Unencoded-Digest line asserts of the decoded body,
+  // SHA-256 or SHA-512, as the network service parses them.
+  std::vector<IntegrityMetadata> unencoded_digests;
 };
 
 // What a request can be told while it runs.
