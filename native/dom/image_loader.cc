@@ -583,10 +583,11 @@ void ImageLoader::NotifyFinished(Resource& resource) {
     CancelPendingLoadEvent();
     // A CORS check that fails is an access check, and so is what blocks a
     // request: the same URL does not load again until src changes. What
-    // blocks a redirect is one too.
+    // blocks a redirect is one too. A body that its digest contradicts
+    // passed any such check, and its URL loads again.
     if (resource.NetError() == kBlockedByClient && !resource.IsBlocked()) {
       redirect_blocked_ = true;
-    } else if (resource.LoadFailed() &&
+    } else if (resource.LoadFailed() && resource.PassedUnencodedDigests() &&
                (resource.Mode() == FetchMode::kCors || resource.IsBlocked())) {
       failed_load_url_ = base::UTF8ToUTF16(resource.Url().spec());
     }
