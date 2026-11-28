@@ -156,6 +156,12 @@ Value FunId::Evaluate(EvaluationContext& context) const {
     }
     start_pos = end_pos;
   }
+  NodeSet* const result = NodeSet::Create();
+  result->MarkSorted(false);
+  // With no ID, no scope to find, nor a tree root to keep.
+  if (ids.empty()) {
+    return Value(result, Value::AdoptTag());
+  }
 
   // Blink looks them up in the context node's tree scope, an attribute's
   // element's: its shadow root in a shadow tree, and otherwise its document,
@@ -174,7 +180,6 @@ Value FunId::Evaluate(EvaluationContext& context) const {
   if (!scope->IsShadowRoot()) {
     scope = &context.node->GetDocument();
   }
-  NodeSet* const result = NodeSet::Create();
   absl::flat_hash_set<Node*> result_set;
   for (const std::u16string& id : ids) {
     Element* const element = index.Find(*scope, id);
@@ -182,7 +187,6 @@ Value FunId::Evaluate(EvaluationContext& context) const {
       result->Append(element);
     }
   }
-  result->MarkSorted(false);
   return Value(result, Value::AdoptTag());
 }
 
