@@ -72,6 +72,20 @@
       '</script>';
     document.body.append(frame);
   }));
+  // The scanner's own request for a link preload takes its request for a script before it, and makes nothing a link
+  // preload's: the script that the parser waits for inserts a script of no metadata, which takes the resource and
+  // runs, before the parser reaches the script and the link.
+  await run('scanned link', () => new Promise((resolve) => {
+    window.got = resolve;
+    const scanned = script('scanned-link', "parent.ran.push('scanned link')");
+    const insert = `document.head.append(Object.assign(document.createElement('script'), {src: ` +
+      `${JSON.stringify(scanned)}, onload() { parent.got('load'); }, onerror() { parent.got('error'); }}));`;
+    const frame = document.createElement('iframe');
+    frame.srcdoc = `<script src="${script('blocking-link', insert)}"></script>` +
+      `<script src="${scanned}" integrity="${BAD}"></script>` +
+      `<link rel=preload as=script href="${scanned}" integrity="${BAD}">`;
+    document.body.append(frame);
+  }));
   // An @import of a sheet that a link preloaded with metadata that fails, and the import inside it.
   await run('import of a failed preload', async () => {
     const href = `/r?type=css&b=${encodeURIComponent('@import url("/r?type=css&b=p{}&n=nested-import");')}&n=imported`;
@@ -87,6 +101,14 @@
     const preload = await made('link', {rel: 'preload', as: 'style', href});
     const sheet = await made('link', {rel: 'stylesheet', href});
     return `${preload} ${sheet} ${await (await fetch('/hits?n=failed-preload')).text()}`;
+  });
+  // A cacheable sheet whose metadata fails, an @import that takes it, and then a sheet of no metadata.
+  await run('sheet after a failed import', async () => {
+    const href = '/r?type=css&b=a{}&cache=1&n=after-import';
+    const first = await made('link', {rel: 'stylesheet', href, integrity: BAD});
+    const imported = await made('style', {textContent: `@import url("${href}");`});
+    const last = await made('link', {rel: 'stylesheet', href});
+    return `${first} ${imported} ${last} ${await (await fetch('/hits?n=after-import')).text()}`;
   });
   out.ran = window.ran;
   return out;

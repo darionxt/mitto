@@ -259,12 +259,13 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
   StyleSheetContents* const parent = parent_.Get();
   Document* const document = parent ? parent->GetDocument() : nullptr;
   // A resource with integrity metadata, such as a link preload of a style
-  // gives it, that did not pass fails the import as a load error, and sends
-  // its integrity report, as CSSResourceIntegrityEnforcement has it, each
-  // import that takes it again.
+  // gives it, that did not pass fails the import as a load error, for each
+  // element that takes it from then on, and sends its integrity report, as
+  // CSSResourceIntegrityEnforcement has it.
   const bool integrity_failed =
       !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
   if (integrity_failed) {
+    resource.SetFailedByImport();
     Window* const window = document ? document->DefaultView() : nullptr;
     if (window && window->HasContext() && &window->GetDocument() == document) {
       for (const std::string& message : resource.IntegrityReport()) {
