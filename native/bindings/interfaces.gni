@@ -763,6 +763,10 @@ mitto_bindings_interfaces = [
     file = "xml_serializer"
   },
   {
+    name = "XSLTProcessor"
+    file = "xslt_processor"
+  },
+  {
     name = "HTMLElement"
     file = "html_element"
     implemented = [

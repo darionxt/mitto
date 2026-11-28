@@ -82,14 +82,16 @@ jobs:
           while read -r file; do
             case "$file" in
               # The tree builder and the tokenizer that it runs, the XML parsers, with the bridge to the Rust xml crate
-              # and the code that builds their trees, both fuzz targets with their dictionaries and seeds, and the
-              # export, which pins V8, libxml2 and the Rust xml crate. Not native/dom/BUILD.gn, which nearly every
-              # change to the Runtime touches.
+              # and the code that builds their trees, the code that drives libxslt, the fuzz targets with their
+              # dictionaries and seeds, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
+              # native/dom/BUILD.gn, which nearly every change to the Runtime touches.
               native/dom/html_tree_builder.* | native/html/* | \
                 native/dom/libxml_tree_builder.* | native/dom/xml_tree_builder.* | native/dom/xml_dom_builder.* | \
                 native/dom/xml_errors.* | native/xml/* | \
                 native/test/html_tree_builder_fuzzer.* | native/test/html_tree_builder_corpus/* | \
                 native/test/xml_parser_fuzzer.* | native/test/xml_parser_corpus/* | \
+                native/dom/xsl_style_sheet.* | native/dom/xslt_* | native/dom/xml_document_parser_scope.* | \
+                native/test/xslt_fuzzer.* | native/test/xslt_corpus/* | \
                 tools/workspace/*)
                 echo "$file changes what runtime-fuzz fuzzes."
                 runtime_fuzz=true
@@ -229,11 +231,11 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           # A pull request only checks that new code does not fail quickly. main and the nightly run look harder.
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
-      - name: Fuzz the tree builder and the XML parsers
+      - name: Fuzz the tree builder, the XML parsers and XSLT
         if: env.TESTS == 'runtime-fuzz'
         run: |
           mkdir "$RUNNER_TEMP/crashes"
-          for target in html_tree_builder xml_parser; do
+          for target in html_tree_builder xml_parser xslt; do
             mkdir "$RUNNER_TEMP/corpus-$target"
             "$RUNNER_TEMP/native-core/${target}_fuzzer" \
               -max_total_time="$FUZZ_SECONDS" \
@@ -290,5 +292,5 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-fuzz
       TESTS: runtime-fuzz
-      FILES: html_tree_builder_fuzzer xml_parser_fuzzer libsanitizer_shared_hooks.so
+      FILES: html_tree_builder_fuzzer xml_parser_fuzzer xslt_fuzzer libsanitizer_shared_hooks.so
     steps: *steps
