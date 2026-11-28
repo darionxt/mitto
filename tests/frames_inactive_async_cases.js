@@ -1,9 +1,10 @@
 // Callbacks of a removed frame, or that a removed frame's script gave, which
 // this page's timers, animation frames, idle callbacks, microtasks, tasks,
 // mutation observers, locks and iterables call later: which run, and what a
-// call that is refused gives. It runs in a top-level page at an HTTP origin
-// and gives a promise of what each case saw, which tests/test_page_frames.py
-// compares with what Chrome 157 gave for it.
+// call that is refused gives, and what a removed frame's streams give. It runs
+// in a top-level page at an HTTP origin and gives a promise of what each case
+// saw, which tests/test_page_frames.py compares with what Chrome 157 gave for
+// it.
 (async () => {
   const record = {};
   const frame = () => {
@@ -201,6 +202,30 @@
     element.remove();
     const result = await settled(Promise.resolve().then(callback));
     return {...result, counter};
+  });
+
+  // A removed frame's stream reader and writer, as Blink's streams check their
+  // realm's context: what read(), the writer's write() and the stream's own
+  // close() give.
+  await caseOf('streamsOfRemovedFrame', async () => {
+    const element = frame();
+    const FrameTypeError = element.contentWindow.TypeError;
+    const reader = new element.contentWindow.ReadableStream().getReader();
+    const writer = new element.contentWindow.WritableStream().getWriter();
+    const stream = new element.contentWindow.WritableStream();
+    element.remove();
+    const call = (f) => {
+      try {
+        return settled(f(), FrameTypeError);
+      } catch (e) {
+        return {threw: errorOf(e, FrameTypeError)};
+      }
+    };
+    return {
+      read: await call(() => reader.read()),
+      write: await call(() => writer.write('x')),
+      streamClose: await call(() => stream.close()),
+    };
   });
 
   return record;

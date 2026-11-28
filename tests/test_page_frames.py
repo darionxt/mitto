@@ -8,8 +8,9 @@ Testing on macOS (157.0.8103.79), with the page's origin as ORIGIN. tests/frames
 tests/frames_navigation_cases.js do the same for srcdoc and later about:blank documents, and for frames that navigate
 through the Session, tests/frames_place_cases.js for a frame's viewport, its ancestors' origins and its Navigation
 API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active, and
-tests/frames_inactive_async_cases.js for the later callbacks of a removed frame. The other tests check what a frame reports, what the Session hears of a frame's document, and what
-frames do as they go or move, where the expected values are what the same Chrome gave for the same scripts.
+tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame. The other tests check
+what a frame reports, what the Session hears of a frame's document, and what frames do as they go or move, where the
+expected values are what the same Chrome gave for the same scripts.
 """
 
 import dataclasses

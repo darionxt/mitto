@@ -72,6 +72,32 @@
       },
       "resolved": 1
     },
+    "streamsOfRemovedFrame": {
+      "read": {
+        "rejected": [
+          "TypeError",
+          "Failed to execute 'read' on 'ReadableStreamDefaultReader': Context is detached",
+          false,
+          true
+        ]
+      },
+      "streamClose": {
+        "rejected": [
+          "TypeError",
+          "Failed to execute 'close' on 'WritableStream': invalid realm",
+          false,
+          true
+        ]
+      },
+      "write": {
+        "rejected": [
+          "TypeError",
+          "Failed to execute 'write' on 'WritableStreamDefaultWriter': invalid realm",
+          false,
+          true
+        ]
+      }
+    },
     "timersGivenByRemovedFrame": {
       "idle": 0,
       "microtask": 0,
