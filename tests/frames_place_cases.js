@@ -156,6 +156,28 @@
   }
 
   {
+    // A srcdoc whose pagehide listener changes its fragment as it reloads.
+    const element = frame({srcdoc: '<p>fragment</p>'});
+    const first = loaded(element);
+    document.body.appendChild(element);
+    await first;
+    const w = element.contentWindow;
+    w.addEventListener('pagehide', () => w.history.replaceState(null, '', '#leaving'));
+    const second = loaded(element);
+    w.location.reload();
+    const loadResult = await second;
+    const n = element.contentWindow.navigation;
+    const from = n.activation && n.activation.from;
+    record.srcdocReloadFragment = {
+      load: loadResult,
+      url: element.contentDocument.URL,
+      entry: n.currentEntry && n.currentEntry.url,
+      from: from && [from.url, from.sameDocument],
+    };
+    element.remove();
+  }
+
+  {
     // A frame that reloads its about:blank that commits at once.
     const element = frame();
     document.body.appendChild(element);

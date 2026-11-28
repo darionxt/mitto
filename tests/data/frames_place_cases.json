@@ -153,6 +153,15 @@
       "sameKey": false,
       "state": "pagehide"
     },
+    "srcdocReloadFragment": {
+      "entry": "about:srcdoc",
+      "from": [
+        "about:srcdoc",
+        true
+      ],
+      "load": "load",
+      "url": "about:srcdoc"
+    },
     "top": {
       "ancestorOrigins": [],
       "segmentIsTheViewport": true,

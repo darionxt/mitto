@@ -642,11 +642,13 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   // session history's is until frames have entries there. A reload within
   // the document's origin, of a frame that has loaded more than its initial
   // about:blank, keeps the entry's ID, its Navigation API state as the
-  // pagehide listeners left it, and at the same URL its document sequence,
-  // with a new key, and its activation comes from the old entry as it was
-  // before them, as Chrome 157 gives a srcdoc's reload. The Navigation API's
-  // entries are made again for a window that its initial about:blank left to
-  // it, as a response's document has them.
+  // pagehide listeners left it, and at the same URL but for the fragment its
+  // document sequence, as SetHistoryItemStateForCommit() has it, with a new
+  // key, which the opaque origin of a URL such as about:srcdoc keeps from it,
+  // and its activation comes from the old entry as it was before them, as
+  // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
+  // again for a window that its initial about:blank left to it, as a
+  // response's document has them.
   HistoryItem item = HistoryItem::Create(url);
   Navigation::EntryArrays arrays;
   if (navigation.reload) {
@@ -656,7 +658,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
         old_origin.IsSameOriginWith(origin)) {
       item.navigation_api_id = old_history_item->navigation_api_id;
       item.navigation_api_state = old_history_item->navigation_api_state;
-      if (old_history_item->url == url) {
+      if (old_history_item->url.GetWithoutRef() == url.GetWithoutRef()) {
         item.document_sequence_number =
             old_history_item->document_sequence_number;
       }
