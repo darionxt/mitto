@@ -3,7 +3,9 @@ tree's place in the document, its markup, cloning, and selectors in its context.
 
 tests/shadow_dom_cases.js attaches shadow roots, moves nodes in and out of their trees and reads what each case gives or
 throws. The record of what Chrome 157 gave for the same script is tests/data/shadow_dom_cases.json, taken from headless
-Chrome for Testing over HTTP, as tests/data/element_cases.json was. These run where MITTO_PAGE_PROGRAM names the Page
+Chrome for Testing over HTTP, as tests/data/element_cases.json was, and so is that of
+tests/declarative_shadow_dom_cases.js, which reads the declarative shadow roots that the parser attached. These run where
+MITTO_PAGE_PROGRAM names the Page
 program, as tests/test_page_elements.py does, but for one through a Session, which runs a frame in a shadow tree.
 """
 
