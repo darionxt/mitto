@@ -603,7 +603,7 @@ def test_get_takes_the_arguments_of_a_sessions_get(server: AnyMethodServer) -> N
 
 
 @pytest.mark.usefixtures("native_library")
-def test_get_sends_what_a_default_session_sends(server: AnyMethodServer) -> None:
+def test_get_sends_what_a_new_session_sends(server: AnyMethodServer) -> None:
     mitto.get(server.url)
     with mitto.Session() as session:
         session.get(server.url)
@@ -785,6 +785,14 @@ def test_a_session_goes_on_after_an_argument_of_the_wrong_type(server: AnyMethod
         session.get(server.url, params={"page": "2"})
 
     assert [request.path for request in server.received] == ["/?page=2"]
+
+
+@pytest.mark.usefixtures("native_library")
+def test_get_takes_no_option_that_would_leave_the_body_unread(server: AnyMethodServer) -> None:
+    with pytest.raises(TypeError, match="'stream'"):
+        mitto.get(server.url, stream=True)  # pyright: ignore[reportCallIssue]
+
+    assert server.received == []
 
 
 @pytest.mark.usefixtures("native_library")
