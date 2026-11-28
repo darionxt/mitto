@@ -631,6 +631,8 @@ source_set("dom") {
     "selector_query.h",
     "serialized_script_value.cc",
     "serialized_script_value.h",
+    "shadow_root.cc",
+    "shadow_root.h",
     "static_range.cc",
     "static_range.h",
     "storage.cc",

@@ -8,15 +8,20 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_template_element.h"
@@ -27,6 +32,7 @@
 #include "mitto/dom/named_node_map.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "url/gurl.h"
 
@@ -70,13 +76,14 @@ QualifiedName AttributeOfNoNamespace(std::u16string_view name) {
 }
 
 // Blink's getElementByIdIncludingDisconnected(): the first element of `id` in
-// the tree of `element`, connected or not.
+// the tree of `element`, a document's, a shadow tree's or neither, connected
+// or not.
 Element* ElementByIdIncludingDisconnected(const Element& element,
                                           std::u16string_view id) {
   if (id.empty()) {
     return nullptr;
   }
-  if (element.IsConnected()) {
+  if (element.IsInDocumentTree()) {
     return element.GetDocument().GetElementById(std::u16string(id));
   }
   Node& root = element.TreeRoot();
@@ -92,10 +99,21 @@ Element* ElementByIdIncludingDisconnected(const Element& element,
   return nullptr;
 }
 
-// ElementIsDescendantOfShadowIncludingAncestor(), which with no shadow trees
-// is whether both are in one tree.
+// Blink's ElementIsDescendantOfShadowIncludingAncestor(): whether
+// `candidate` is in the tree of `element` or of one of the hosts that hold
+// it, so that an element of a shadow tree may name one of its host's tree but
+// not the other way around.
 bool InTreeOf(const Element& element, const Element& candidate) {
-  return &candidate.TreeRoot() == &element.TreeRoot();
+  const Node* const candidate_root = &candidate.TreeRoot();
+  const Node* element_root = &element.TreeRoot();
+  while (candidate_root != element_root) {
+    if (!element_root->IsShadowRoot()) {
+      return false;
+    }
+    element_root =
+        &static_cast<const ShadowRoot*>(element_root)->Host()->TreeRoot();
+  }
+  return true;
 }
 
 // Whether an attribute's value changed, null being none, as Blink compares
@@ -144,6 +162,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(class_list_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
+  visitor->Trace(shadow_root_);
 }
 
 bool Element::IsHTMLElement() const {
@@ -207,9 +226,9 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
     EnqueueAttributeMutation(*this, name, std::nullopt);
   }
   // It counts a new name before the change, and DidAddAttribute() a new ID
-  // after it.
-  const bool connected = IsConnected();
-  if (connected && IsNameAttribute(name)) {
+  // after it, for an element of a document tree, not of a shadow tree.
+  const bool in_document_tree = IsInDocumentTree();
+  if (in_document_tree && IsNameAttribute(name)) {
     UpdateName(nullptr, &value);
   }
   IncrementDomTreeVersion();
@@ -222,7 +241,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
   AttributeChanged(added.name, nullptr, &added.value);
-  if (IsConnected() && IsIdAttribute(added.name)) {
+  if (IsInDocumentTree() && IsIdAttribute(added.name)) {
     UpdateId(nullptr, &added.value);
   }
 }
@@ -238,15 +257,15 @@ void Element::SetAttributeValueInternal(size_t index,
   }
   // A name counts before the change, and DidModifyAttribute() an ID after it,
   // before the hook.
-  const bool connected = IsConnected();
-  if (connected && IsNameAttribute(attributes_[index].name)) {
+  const bool in_document_tree = IsInDocumentTree();
+  if (in_document_tree && IsNameAttribute(attributes_[index].name)) {
     const std::u16string old_name = attributes_[index].value;
     UpdateName(&old_name, &value);
   }
   IncrementDomTreeVersion();
   const std::u16string old_value =
       std::exchange(attributes_[index].value, value);
-  if (connected && IsIdAttribute(attributes_[index].name)) {
+  if (in_document_tree && IsIdAttribute(attributes_[index].name)) {
     UpdateId(&old_value, &attributes_[index].value);
   }
   // The hook reads a copy, as when one is added.
@@ -263,8 +282,8 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   }
   // A name goes before the change, and DidRemoveAttribute() takes an ID away
   // after it, before the hook.
-  const bool connected = IsConnected();
-  if (connected && IsNameAttribute(attributes_[index].name)) {
+  const bool in_document_tree = IsInDocumentTree();
+  if (in_document_tree && IsNameAttribute(attributes_[index].name)) {
     const std::u16string old_name = attributes_[index].value;
     UpdateName(&old_name, nullptr);
   }
@@ -276,7 +295,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   }
   const Attribute removed = std::move(attributes_[index]);
   attributes_.erase(attributes_.begin() + index);
-  if (connected && IsIdAttribute(removed.name)) {
+  if (in_document_tree && IsIdAttribute(removed.name)) {
     UpdateId(&removed.value, nullptr);
   }
   UpdateNonce(removed.name, nullptr);
@@ -467,8 +486,9 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   Node::InsertedInto(insertion_point);
   // Blink's Element::InsertedInto(): an element that goes into a document's
   // tree adds its ID and then its name, copied, as what the document does
-  // with them may change the attributes.
-  if (!insertion_point.IsConnected()) {
+  // with them may change the attributes. One of a shadow tree adds neither
+  // to the document.
+  if (IsNotifyingShadowTree() || !insertion_point.IsInDocumentTree()) {
     return InsertionNotificationRequest::kInsertionDone;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -485,8 +505,9 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
   // Element::RemovedFrom(): one that leaves a document's tree takes them
-  // away from the document it is still in.
-  if (!insertion_point.IsConnected()) {
+  // away from the document it is still in. One of a shadow tree that its
+  // host took out with it was in no document tree.
+  if (IsNotifyingShadowTree() || !insertion_point.IsInDocumentTree()) {
     return;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -1078,7 +1099,133 @@ std::u16string Element::OuterHTML() const {
 std::u16string Element::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {
-  return SerializeChildren(*this);
+  return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
+                                  bindings::ExceptionState& exception_state) {
+  // Blink's Element::attachShadow(). The registry is the one given, which a
+  // page may give as null to wait for a scoped one, or else the document's;
+  // a window's must be this document's, which a frame's window's is not.
+  CustomElementRegistry* const registry =
+      init.custom_element_registry ? *init.custom_element_registry
+                                   : GetDocument().CustomElementRegistry();
+  if (registry && registry->IsGlobalRegistry() &&
+      registry != GetDocument().CustomElementRegistry()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The registry provided is a global registry from another document");
+    return nullptr;
+  }
+  // ErrorMessageForAttachShadow(), not for a declarative one.
+  if (!CanAttachShadowRoot()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError", "This element does not support attachShadow");
+    return nullptr;
+  }
+  const ShadowRootMode mode =
+      init.mode == u"open" ? ShadowRootMode::kOpen : ShadowRootMode::kClosed;
+  if (shadow_root_) {
+    if (!shadow_root_->IsDeclarativeShadowRoot()) {
+      exception_state.ThrowDOMException(
+          "NotSupportedError",
+          "Shadow root cannot be created on a host which already hosts a "
+          "shadow tree.");
+      return nullptr;
+    }
+    if (shadow_root_->GetMode() != mode) {
+      exception_state.ThrowDOMException(
+          "NotSupportedError",
+          "The requested mode does not match the existing declarative shadow "
+          "root's mode");
+      return nullptr;
+    }
+  }
+  ShadowRoot& shadow_root = AttachShadowRootInternal(
+      mode, init.delegates_focus.value_or(false),
+      init.slot_assignment == u"manual" ? SlotAssignmentMode::kManual
+                                        : SlotAssignmentMode::kNamed,
+      registry, init.serializable.value_or(false),
+      init.clonable.value_or(false),
+      init.reference_target.value_or(std::nullopt));
+  // A second attachShadow() fails, as for a root that it attached.
+  shadow_root.SetIsDeclarativeShadowRoot(false);
+  return &shadow_root;
+}
+
+ShadowRoot* Element::OpenShadowRoot() const {
+  return shadow_root_ && shadow_root_->IsOpen() ? shadow_root_.Get() : nullptr;
+}
+
+bool Element::CanAttachShadowRoot() const {
+  static constexpr std::u16string_view kValidShadowHostNames[] = {
+      u"article", u"aside", u"blockquote", u"body", u"div",     u"footer",
+      u"h1",      u"h2",    u"h3",         u"h4",   u"h5",      u"h6",
+      u"header",  u"nav",   u"main",       u"p",    u"section", u"span",
+  };
+  // ShadowRootNamespaceCheck, which refuses an element of another namespace,
+  // is off for stable, so an SVG element named div takes one too.
+  if (!IsHTMLElement()) {
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+    if (features && features->IsEnabled(
+                        bindings::RuntimeFeature::kShadowRootNamespaceCheck)) {
+      return false;
+    }
+  }
+  // A custom element is of the HTML namespace, as Blink's IsCustomElement()
+  // says.
+  return (IsHTMLElement() && IsValidCustomElementName(LocalName())) ||
+         std::ranges::find(kValidShadowHostNames, LocalName()) !=
+             std::end(kValidShadowHostNames);
+}
+
+ShadowRoot& Element::AttachShadowRootInternal(
+    ShadowRootMode mode,
+    bool delegates_focus,
+    SlotAssignmentMode slotting,
+    CustomElementRegistry* registry,
+    bool serializable,
+    bool clonable,
+    const std::optional<std::u16string>& reference_target) {
+  // A declarative shadow root that a page's attachShadow() takes over loses
+  // its children, and keeps its options.
+  if (shadow_root_) {
+    shadow_root_->RemoveChildren();
+    return *shadow_root_;
+  }
+  // CreateAndAttachShadowRoot(), and then the options.
+  shadow_root_ =
+      bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
+  shadow_root_->SetDelegatesFocus(delegates_focus);
+  shadow_root_->SetIsDeclarativeShadowRoot(false);
+  shadow_root_->SetCustomElementRegistry(registry);
+  shadow_root_->SetSerializable(serializable);
+  shadow_root_->SetClonable(clonable);
+  shadow_root_->SetReferenceTarget(reference_target);
+  return *shadow_root_;
+}
+
+void Element::CloneShadowRootInto(Element& copy) const {
+  if (!shadow_root_ || !shadow_root_->Clonable()) {
+    return;
+  }
+  // A window's registry becomes the copy's document's.
+  CustomElementRegistry* registry = shadow_root_->CustomElementRegistry();
+  if (registry && registry->IsGlobalRegistry()) {
+    registry = copy.GetDocument().CustomElementRegistry();
+  }
+  ShadowRoot& copy_root = copy.AttachShadowRootInternal(
+      shadow_root_->GetMode(), shadow_root_->DelegatesFocus(),
+      shadow_root_->GetSlotAssignmentMode(), registry,
+      shadow_root_->Serializable(),
+      /*clonable=*/true, shadow_root_->ReferenceTarget());
+  copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
+  for (Node* child = shadow_root_->FirstChild(); child;
+       child = child->NextSibling()) {
+    copy_root.ParserAppendChild(child->Clone(copy.GetDocument(), true));
+  }
 }
 
 NodeVector Element::ParseFragment(const std::u16string& html,

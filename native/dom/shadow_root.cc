@@ -1,0 +1,77 @@
+#include "mitto/dom/shadow_root.h"
+
+#include "base/notreached.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_shadow_root.h"
+#include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/custom_element_registry.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/markup_serializer.h"
+
+namespace mitto {
+
+ShadowRoot::ShadowRoot(Element& host,
+                       ShadowRootMode mode,
+                       SlotAssignmentMode slotting)
+    : DocumentFragment(host.GetDocument()), mode_(mode), slotting_(slotting) {
+  SetHost(&host);
+}
+
+ShadowRoot::~ShadowRoot() = default;
+
+const bindings::WrapperTypeInfo* ShadowRoot::GetWrapperTypeInfo() const {
+  return &bindings::V8ShadowRoot::kWrapperTypeInfo;
+}
+
+void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
+  DocumentFragment::Trace(visitor);
+  visitor->Trace(registry_);
+}
+
+std::u16string ShadowRoot::Mode() const {
+  return IsOpen() ? u"open" : u"closed";
+}
+
+std::u16string ShadowRoot::SlotAssignment() const {
+  return slotting_ == SlotAssignmentMode::kManual ? u"manual" : u"named";
+}
+
+std::u16string ShadowRoot::InnerHTML() const {
+  return SerializeChildren(*this);
+}
+
+void ShadowRoot::SetInnerHTML(const std::u16string& html,
+                              bindings::ExceptionState& exception_state) {
+  // Blink's SetInnerHTMLInternal(): the markup parses as a fragment of the
+  // host, with no declarative shadow roots, and takes the children's place
+  // in one record.
+  const NodeVector nodes =
+      Host()->ParseFragment(html, *Host(), exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  const ChildListMutationScope mutation(*this);
+  RemoveChildren();
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    ParserAppendChild(node.Get());
+  }
+}
+
+std::u16string ShadowRoot::GetHTML(
+    const bindings::GetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) const {
+  return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+bool ShadowRoot::IsShadowRoot() const {
+  return true;
+}
+
+Node* ShadowRoot::CloneWithoutChildren(Document& document) const {
+  // cloneNode() refuses a shadow root, and a host's copy attaches its own.
+  NOTREACHED();
+}
+
+}  // namespace mitto
