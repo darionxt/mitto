@@ -367,6 +367,9 @@ mitto_bindings_interfaces = [
       "createRange",
       "createNodeIterator",
       "createTreeWalker",
+      "createExpression",
+      "createNSResolver",
+      "evaluate",
       "currentScript",
       "implementation",
       "get domain",
@@ -763,6 +766,18 @@ mitto_bindings_interfaces = [
   {
     name = "XMLSerializer"
     file = "xml_serializer"
+  },
+  {
+    name = "XPathEvaluator"
+    file = "xpath_evaluator"
+  },
+  {
+    name = "XPathExpression"
+    file = "xpath_expression"
+  },
+  {
+    name = "XPathResult"
+    file = "xpath_result"
   },
   {
     name = "HTMLElement"

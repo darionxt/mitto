@@ -72,6 +72,8 @@ class SVGSVGElement;
 class Text;
 class TreeWalker;
 class Window;
+class XPathExpression;
+class XPathResult;
 class WindowTasks;
 
 class Document : public Node {
@@ -394,6 +396,17 @@ class Document : public Node {
   TreeWalker* CreateTreeWalker(Node* root,
                                uint32_t what_to_show,
                                v8::Local<v8::Object> filter);
+  // XPath's members, in xpath_evaluator.cc.
+  XPathExpression* CreateExpression(const std::u16string& expression,
+                                    v8::Local<v8::Object> resolver,
+                                    bindings::ExceptionState& exception_state);
+  Node* CreateNSResolver(Node* node_resolver);
+  XPathResult* Evaluate(const std::u16string& expression,
+                        Node* context_node,
+                        v8::Local<v8::Object> resolver,
+                        uint16_t type,
+                        v8::Local<v8::Object> in_result,
+                        bindings::ExceptionState& exception_state);
 
   // Node's.
   uint16_t GetNodeType() const override;
@@ -401,6 +414,11 @@ class Document : public Node {
 
   // What the DOM and the parser use.
   bool IsHTMLDocument() const { return is_html_; }
+  // A number that changes with each change to a child list, an attribute or
+  // a character data node of the document's nodes, as Blink's per document,
+  // which an XPathResult's iterator compares.
+  uint64_t DomTreeVersion() const { return dom_tree_version_; }
+  void IncDOMTreeVersion() { ++dom_tree_version_; }
   // Whether an XML declaration said standalone, as Blink's StandaloneStatus.
   enum class StandaloneStatus {
     kStandaloneUnspecified,
@@ -954,6 +972,7 @@ class Document : public Node {
                              HTMLCollection::Type type);
 
   const bool is_html_;
+  uint64_t dom_tree_version_ = 0;
   // The origin it took from the document that made it, if any.
   std::optional<url::Origin> origin_;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
