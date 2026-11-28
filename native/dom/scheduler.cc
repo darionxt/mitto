@@ -131,13 +131,19 @@ class DOMTask final : public cppgc::GarbageCollected<DOMTask> {
         callback_(isolate, callback),
         resolver_(isolate, resolver),
         context_(context),
-        delayed_(delayed) {}
+        delayed_(delayed) {
+    const CallbackRealms realms(isolate, callback);
+    callback_relevant_ = realms.relevant();
+    callback_incumbent_ = ExecutionContext::Incumbent(isolate);
+  }
 
   void Trace(cppgc::Visitor* visitor) const {
     pending_.Trace(visitor);
     visitor->Trace(callback_);
     visitor->Trace(resolver_);
     visitor->Trace(context_);
+    visitor->Trace(callback_relevant_);
+    visitor->Trace(callback_incumbent_);
   }
 
   // The posted task, which no longer waits once it runs.
@@ -167,6 +173,10 @@ class DOMTask final : public cppgc::GarbageCollected<DOMTask> {
   v8::TracedReference<v8::Function> callback_;
   v8::TracedReference<v8::Promise::Resolver> resolver_;
   const cppgc::Member<SchedulerTaskContext> context_;
+  // The realms that the callback came from, which it runs only while both
+  // have their contexts.
+  cppgc::Member<ExecutionContext> callback_relevant_;
+  cppgc::Member<ExecutionContext> callback_incumbent_;
   const bool delayed_;
   bool started_ = false;
   bool cancelled_ = false;
@@ -189,6 +199,14 @@ void DOMTask::Invoke() {
       ResolverContext(isolate, resolver);
   if (!context) {
     finished_ = true;
+    return;
+  }
+  // A callback of a realm, or given by one, whose context has gone runs
+  // nothing, and its promise never settles, as Chrome's does not.
+  if ((callback_relevant_ && !callback_relevant_->HasContext()) ||
+      (callback_incumbent_ && !callback_incumbent_->HasContext())) {
+    finished_ = true;
+    callback_.Reset();
     return;
   }
   const v8::Context::Scope context_scope(*context);

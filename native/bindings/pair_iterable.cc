@@ -3,6 +3,7 @@
 #include "mitto/bindings/async_iterable.h"
 #include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/wrapper_type_info.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
@@ -73,6 +74,9 @@ bool PairIterationSource::ForEach(v8::Isolate* isolate,
                                   v8::Local<v8::Value> this_arg,
                                   v8::Local<v8::Value> object) {
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  // The incumbent realm of the call that gave the callback, which, as its
+  // own, must still have its context each time it runs.
+  const v8::Local<v8::Context> incumbent = isolate->GetIncumbentContext();
   while (true) {
     // Each pair and what the callback gives back go once it has been called.
     const v8::HandleScope handle_scope(isolate);
@@ -82,7 +86,8 @@ bool PairIterationSource::ForEach(v8::Isolate* isolate,
       return true;
     }
     v8::Local<v8::Value> arguments[] = {value, key, object};
-    if (callback->Call(context, this_arg, 3, arguments).IsEmpty()) {
+    if (!CheckCallbackRunnable(isolate, callback, incumbent) ||
+        callback->Call(context, this_arg, 3, arguments).IsEmpty()) {
       return false;
     }
   }

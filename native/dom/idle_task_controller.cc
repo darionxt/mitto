@@ -12,6 +12,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/idle_deadline.h"
 #include "mitto/dom/scheduler_task_context.h"
 #include "mitto/dom/window.h"
@@ -44,6 +45,9 @@ struct IdleTaskController::IdleTask {
   const raw_ref<IdleTaskController> controller;
   const uint32_t id;
   v8::Global<v8::Function> callback;
+  // The realms it came from, which it runs only while both have their
+  // contexts.
+  CallbackRealms realms;
   // Its timeout's task holds a weak pointer, so that the task is cancelled,
   // and counts for no idle period's end, once the callback has run or gone.
   base::WeakPtrFactory<IdleTask> timeout_factory{this};
@@ -73,6 +77,7 @@ uint32_t IdleTaskController::RequestIdleCallback(
   const uint32_t id = NextId();
   auto task = std::make_unique<IdleTask>(*this, id);
   task->callback.Reset(isolate_, callback);
+  task->realms = CallbackRealms(isolate_, callback);
   // ScriptedIdleTaskController::PostSchedulerIdleAndTimeoutTasks(): the
   // timeout first, as a task of the idle task source, which Blink runs at the
   // normal priority.
@@ -183,8 +188,13 @@ void IdleTaskController::RunIdleTask(uint32_t id,
         isolate_, bindings::MakeGarbageCollected<IdleDeadline>(
                       deadline, did_timeout,
                       Window::Current().CrossOriginIsolatedCapability()));
-    std::ignore =
-        callback->Call(context, v8::Undefined(isolate_), 1, &argument);
+    // InvokeAndReportException(): one of a realm, or given by one, whose
+    // context has gone runs nothing, and throws an Error that no script
+    // threw, which reaches no listener.
+    if (found->second->realms.IsRunnable()) {
+      std::ignore =
+          callback->Call(context, v8::Undefined(isolate_), 1, &argument);
+    }
     // As InvokeAndReportException() reports it, in the callback's realm.
     if (try_catch.HasCaught() && try_catch.CanContinue()) {
       bindings::ReportExceptionInCallbackRealm(isolate_, callback, try_catch);

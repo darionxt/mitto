@@ -47,6 +47,9 @@ struct AnimationFrameController::FrameCallback {
   bool is_cancelled = false;
   bool use_legacy_time_base = false;
   v8::Global<v8::Function> callback;
+  // The realms it came from, which it runs only while both have their
+  // contexts.
+  CallbackRealms realms;
   // CaptureCurrentTaskState(): FrameRequestCallback supports task
   // attribution, so a yield() in the callback inherits what the task that
   // asked for it had.
@@ -86,6 +89,7 @@ int32_t AnimationFrameController::RequestAnimationFrame(
   frame_callback->id = last_id_;
   frame_callback->use_legacy_time_base = legacy;
   frame_callback->callback.Reset(isolate_, callback);
+  frame_callback->realms = CallbackRealms(isolate_, callback);
   frame_callback->task_state = SchedulerTaskContext::Current(isolate_);
   callbacks_.push_back(std::move(frame_callback));
   ScheduleAnimationIfNeeded();
@@ -252,7 +256,10 @@ void AnimationFrameController::ExecuteFrameCallbacks(
   // A callback may cancel a later one, so each is read from the list in turn.
   for (size_t i = 0; i < callbacks_to_invoke_.size(); ++i) {
     FrameCallback& frame_callback = *callbacks_to_invoke_[i];
-    if (frame_callback.is_cancelled) {
+    // InvokeAndReportException(): one of a realm, or given by one, whose
+    // context has gone runs nothing, and throws an Error that no script
+    // threw, which reaches no listener.
+    if (frame_callback.is_cancelled || !frame_callback.realms.IsRunnable()) {
       continue;
     }
     const v8::MicrotasksScope microtasks_scope(

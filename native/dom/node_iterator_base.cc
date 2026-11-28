@@ -18,10 +18,7 @@ NodeIteratorBase::NodeIteratorBase(v8::Isolate* isolate,
     : root_(root), what_to_show_(what_to_show) {
   if (!filter.IsEmpty()) {
     filter_.Reset(isolate, filter);
-    if (isolate->InContext()) {
-      incumbent_ =
-          ExecutionContext::From(isolate, isolate->GetIncumbentContext());
-    }
+    incumbent_ = ExecutionContext::Incumbent(isolate);
     v8::Local<v8::Context> creation_context;
     if (filter->GetCreationContext(isolate).ToLocal(&creation_context)) {
       relevant_ = ExecutionContext::From(isolate, creation_context);

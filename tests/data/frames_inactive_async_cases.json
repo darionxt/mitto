@@ -1,0 +1,68 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "forEach": {
+      "counter": {
+        "headers": 0,
+        "params": 0
+      },
+      "headers": [
+        "Error",
+        "Failed to execute 'forEach' on 'Headers': The provided callback is no longer runnable.",
+        false,
+        true
+      ],
+      "params": [
+        "Error",
+        "Failed to execute 'forEach' on 'URLSearchParams': The provided callback is no longer runnable.",
+        false,
+        true
+      ]
+    },
+    "lock": {
+      "counter": {
+        "granted": 0
+      },
+      "free": {
+        "resolved": true
+      },
+      "rejected": [
+        "Error",
+        "The provided callback is no longer runnable.",
+        false,
+        true
+      ]
+    },
+    "mutationObserver": {
+      "after": 1,
+      "before": 1,
+      "pending": 0
+    },
+    "postTask": {
+      "counter": {
+        "task": 0
+      },
+      "pending": true
+    },
+    "promiseThen": {
+      "counter": {
+        "then": 1
+      },
+      "resolved": 1
+    },
+    "timersGivenByRemovedFrame": {
+      "idle": 0,
+      "microtask": 0,
+      "raf": 0,
+      "timeout": 0
+    },
+    "timersOfThisPage": {
+      "idle": 0,
+      "interval": 0,
+      "microtask": 0,
+      "raf": 0,
+      "timeout": 0
+    }
+  }
+}

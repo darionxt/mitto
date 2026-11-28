@@ -124,6 +124,42 @@ bool ExecutionContext::IsCallbackRunnable(v8::Isolate* isolate,
 }
 
 // static
+bool ExecutionContext::IsCallbackRunnableInContexts(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> relevant,
+    v8::Local<v8::Context> incumbent) {
+  return IsCallbackRunnable(
+      isolate, relevant,
+      incumbent.IsEmpty() ? nullptr : From(isolate, incumbent));
+}
+
+// static
+ExecutionContext* ExecutionContext::Incumbent(v8::Isolate* isolate) {
+  return isolate->InContext() ? From(isolate, isolate->GetIncumbentContext())
+                              : nullptr;
+}
+
+CallbackRealms::CallbackRealms() = default;
+
+CallbackRealms::CallbackRealms(v8::Isolate* isolate,
+                               v8::Local<v8::Object> callback)
+    : incumbent_(ExecutionContext::Incumbent(isolate)) {
+  v8::Local<v8::Context> creation_context;
+  if (callback->GetCreationContext(isolate).ToLocal(&creation_context)) {
+    relevant_ = ExecutionContext::From(isolate, creation_context);
+  }
+}
+
+CallbackRealms::CallbackRealms(const CallbackRealms&) = default;
+CallbackRealms& CallbackRealms::operator=(const CallbackRealms&) = default;
+CallbackRealms::~CallbackRealms() = default;
+
+bool CallbackRealms::IsRunnable() const {
+  return (!relevant_ || relevant_->HasContext()) &&
+         (!incumbent_ || incumbent_->HasContext());
+}
+
+// static
 void ExecutionContext::ThrowCallbackNotRunnable(
     v8::Isolate* isolate,
     v8::Local<v8::Context> relevant) {

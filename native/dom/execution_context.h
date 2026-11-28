@@ -34,6 +34,7 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
@@ -85,6 +86,15 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // generated callbacks throw it: an Error of its relevant realm.
   static void ThrowCallbackNotRunnable(v8::Isolate* isolate,
                                        v8::Local<v8::Context> relevant);
+  // IsCallbackRunnable() of the incumbent realm's context, as the bindings
+  // ask it (bindings::SetCallbackRunnableCheck()).
+  static bool IsCallbackRunnableInContexts(v8::Isolate* isolate,
+                                           v8::Local<v8::Context> relevant,
+                                           v8::Local<v8::Context> incumbent);
+  // The execution context of the incumbent realm, which a callback that a page
+  // gives keeps, as Blink's CallbackFunctionBase takes it as it is made, or
+  // null outside a context.
+  static ExecutionContext* Incumbent(v8::Isolate* isolate);
   // Binds this to `context`, its global object's, so that From() finds it
   // there even once a frame's next window has taken the global proxy over,
   // as each of Blink's ScriptStates knows its own ExecutionContext.
@@ -421,6 +431,30 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   std::map<uint64_t, base::OnceClosure> context_destroyed_callbacks_;
   uint64_t next_signal_timer_ = 0;
   uint64_t next_context_destroyed_callback_ = 0;
+};
+
+// What a callback that a page gave keeps of the realms it came from, for a
+// holder that the collector does not trace, as Blink's CallbackFunctionBase
+// keeps its ScriptStates: the execution contexts of its relevant realm, the
+// creation context of its object, and of the incumbent realm of the call that
+// gave it.
+class CallbackRealms {
+ public:
+  CallbackRealms();
+  // Those of `callback`, which the current call gives.
+  CallbackRealms(v8::Isolate* isolate, v8::Local<v8::Object> callback);
+  CallbackRealms(const CallbackRealms&);
+  CallbackRealms& operator=(const CallbackRealms&);
+  ~CallbackRealms();
+
+  // IsCallbackFunctionRunnable(): neither has been destroyed since, of those
+  // that it knows.
+  bool IsRunnable() const;
+  ExecutionContext* relevant() const { return relevant_.Get(); }
+
+ private:
+  cppgc::Persistent<ExecutionContext> relevant_;
+  cppgc::Persistent<ExecutionContext> incumbent_;
 };
 
 }  // namespace mitto
