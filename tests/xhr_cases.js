@@ -653,6 +653,10 @@
     out.refused = log;
     const taken = new XMLHttpRequest();
     await preload('/count/slow-aborted', 'anonymous', false);
+    // The preload's request has to reach the server before the abort lets it go, which cancels it from a task, in
+    // Chrome too: a loaded machine may otherwise cancel it before it is sent, and the next request is then the first.
+    // The server answers 0.2 s after it counts, so the preload still loads when it is taken.
+    while (await (await fetch('/counted/slow-aborted')).text() !== '1') await wait(5);
     taken.open('GET', '/count/slow-aborted');
     taken.send();
     taken.abort();

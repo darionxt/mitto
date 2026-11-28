@@ -151,6 +151,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.2)
                 self.wfile.write(b"a" * 20)
+            case "counted":
+                # How many requests "count" has answered for `name`, without counting this one.
+                self._answer(str(self._server().counts[name]).encode(), ("Cache-Control", "no-store"))
             case "count":
                 self._server().counts[name] += 1
                 count = self._server().counts[name]
