@@ -314,6 +314,10 @@ void MessagePort::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(initially_entangled_port_);
 }
 
+std::optional<ExecutionContext*> MessagePort::OwnerContext() {
+  return context_.Get();
+}
+
 // static
 std::optional<SerializedScriptValue> MessagePort::SerializeMessageByMove(
     v8::Isolate* isolate,
