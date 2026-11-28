@@ -25,8 +25,10 @@ _AS_CHROME = json.loads((_TESTS / "data" / "sri_report_cases.json").read_text(en
 
 
 def is_integrity_error(text: str) -> bool:
-    """Whether a console message is one of integrity's."""
-    return "ntegrity" in text or "digest" in text
+    """Whether a console message is one of integrity's, but for those of the sheets that take an import's resource while
+    a frame loads, whose number goes by an order of their elements that varies in Chrome: the first sheet says nothing if
+    the import has already failed the resource."""
+    return ("ntegrity" in text or "digest" in text) and "after-import-loading" not in text
 
 
 @pytest.fixture

@@ -110,6 +110,26 @@
     const last = await made('link', {rel: 'stylesheet', href});
     return `${first} ${imported} ${last} ${await (await fetch('/hits?n=after-import')).text()}`;
   });
+  // The same in a frame's markup, while it loads, when each takes the first's resource.
+  await run('sheet after a failed import while loading', () => new Promise((resolve) => {
+    const seen = [];
+    window.sheetDone = async (outcome) => {
+      seen.push(outcome);
+      // Chrome's order of the first two varies.
+      if (seen.length === 3) {
+        resolve(`${seen.sort().join(' ')} ${await (await fetch('/hits?n=after-import-loading')).text()}`);
+      }
+    };
+    const href = '/r?type=css&b=a{}&cache=1&n=after-import-loading';
+    const frame = document.createElement('iframe');
+    frame.srcdoc = `<link rel=stylesheet href="${href}" integrity="${BAD}" onload="parent.sheetDone('first load')"` +
+      ` onerror="parent.sheetDone('first error')">` +
+      `<style onload="parent.sheetDone('import load')" onerror="parent.sheetDone('import error')">` +
+      `@import url("${href}");</style>` +
+      `<link rel=stylesheet href="${href}" onload="parent.sheetDone('last load')"` +
+      ` onerror="parent.sheetDone('last error')">`;
+    document.body.append(frame);
+  }));
   out.ran = window.ran;
   return out;
 })()

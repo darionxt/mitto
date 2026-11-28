@@ -34,6 +34,7 @@
   "script redirected": "error",
   "script shares a failing script": "error load",
   "sheet after a failed import": "error load load 3",
+  "sheet after a failed import while loading": "first error import error last error 1",
   "sheet of a failed preload": "error error 1",
   "sheet redirected": "error"
  }
