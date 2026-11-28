@@ -89,7 +89,9 @@ xsltStylesheetPtr XSLStyleSheet::CompileStyleSheet() {
   if (result) {
     stylesheet_doc_taken_ = true;
   } else {
+    // The tree is of no more use, and goes now rather than with the sheet.
     compilation_failed_ = true;
+    xmlFreeDoc(stylesheet_doc_.ExtractAsDangling());
   }
   return result;
 }

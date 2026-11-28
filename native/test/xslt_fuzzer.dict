@@ -2,7 +2,8 @@
 # node-set(), the extension elements that Blink unregisters, and the
 # separator between the sheet and the source.
 "\x00"
-"<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
+"<xsl:stylesheet version=\"1.0\""
+" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
 "</xsl:stylesheet>"
 "<xsl:template match=\"/\">"
 "</xsl:template>"

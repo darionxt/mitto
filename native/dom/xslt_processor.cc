@@ -181,6 +181,22 @@ DocumentFragment* CreateFragmentForTransformToFragment(
   return fragment;
 }
 
+// The window of `document`'s execution context, as Blink's
+// GetExecutionContext() gives it: for a window's document, the window while
+// the document is its window's, and none once another document has taken its
+// place or its frame has gone, as Blink's Document::Shutdown() leaves it with
+// none; and for a document of no window, the window that made it.
+Window* ExecutionContextWindowOf(const Document& document) {
+  Window* const window = document.DefaultView();
+  if (!window) {
+    return document.ContextWindow();
+  }
+  return window->HasContext() && window->HasDocument() &&
+                 &window->GetDocument() == &document
+             ? window
+             : nullptr;
+}
+
 }  // namespace
 
 bool ApplyXslt(xsltStylesheetPtr sheet,
@@ -439,7 +455,7 @@ Document* XSLTProcessor::CreateDocumentFromSource(
     const std::u16string& mime_type,
     Node& source_node) {
   Document& owner_document = source_node.GetDocument();
-  Window* const context_window = owner_document.ContextWindow();
+  Window* const context_window = ExecutionContextWindowOf(owner_document);
   if (!context_window) {
     return nullptr;
   }

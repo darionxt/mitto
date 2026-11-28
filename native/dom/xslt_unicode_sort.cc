@@ -275,6 +275,10 @@ void XsltUnicodeSortFunction(xsltTransformContextPtr context,
               if (res[j + incr]) {
                 tst = 1;
               }
+            } else if (!res[j + incr]) {
+              // A key that failed to evaluate, which Blink's copy would read,
+              // as libxslt's own sort does not.
+              tst = -1;
             } else {
               if (numb) {
                 tst = CompareNumbers(res[j], res[j + incr]);

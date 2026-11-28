@@ -469,9 +469,15 @@ def test_a_transform_that_cannot_run_gives_null(session: mitto.Session, page_url
             }
             p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:message>go</xsl:message></o></xsl:template>'));
             out.push(ser(p.transformToDocument(parse('<r/>'))));
+            // A sort whose second key fails for one node of two that the first cannot tell apart.
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:for-each select="r/w"><xsl:sort select="\'x\'"/>'
+                + '<xsl:sort select="system-property(@k)"/><xsl:value-of select="."/></xsl:for-each></o>'
+                + '</xsl:template>'));
+            out.push(p.transformToDocument(parse('<r><w k="xsl:vendor">1</w><w k="nope:x">2</w></r>')),
+                     p.transformToDocument(parse('<r><w k="nope:x">2</w><w k="xsl:vendor">1</w></r>')));
             return out;
             """,
-        ) == [None, None, None, None, None, None, None, "<o/>"]
+        ) == [None, None, None, None, None, None, None, "<o/>", None, None]
         assert _messages(page) == [("warning", _DEPRECATION)]
 
 
@@ -585,3 +591,57 @@ def test_a_source_of_an_html_document_is_its_markup_as_html(session: mitto.Sessi
                     ser(p.transformToDocument(here)), ser(p.transformToFragment(here, document))];
             """,
         ) == ["<o>html</o>", "<o>html</o>", "<o>p</o>", '<o xmlns="http://www.w3.org/1999/xhtml">p</o>']
+
+
+def test_a_source_of_a_document_that_has_left_its_window_makes_no_document(
+    session: mitto.Session, page_url: str
+) -> None:
+    # A frame's document whose frame has gone, or whose window another document has, has no execution context, as Blink's
+    # Document::Shutdown() leaves it, so transformToDocument() gives null for its nodes; transformToFragment() asks for
+    # no context, and a sheet's node there still parses.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="name(/*)"/></o></xsl:template>'));
+            const f = document.createElement('iframe');
+            document.body.appendChild(f);
+            const d = f.contentDocument;
+            d.body.innerHTML = '<p>x</p>';
+            const el = d.body.firstChild;
+            const before = ser(p.transformToDocument(el));
+            const s = d.importNode(sheet('<xsl:template match="/"><o/></xsl:template>').documentElement, true);
+            d.body.appendChild(s);
+            f.remove();
+            const after = [ser(p.transformToDocument(el)), ser(p.transformToDocument(d)),
+                           ser(p.transformToFragment(el, document)), ser(p.transformToFragment(parse('<r/>'), d))];
+            const q = new XSLTProcessor();
+            q.importStylesheet(s);
+            return [before, after, ser(q.transformToDocument(parse('<r/>')))];
+            """,
+        ) == [
+            "<o>p</o>",
+            [
+                None,
+                None,
+                '<o xmlns="http://www.w3.org/1999/xhtml">p</o>',
+                '<o xmlns="http://www.w3.org/1999/xhtml">r</o>',
+            ],
+            "<o/>",
+        ]
+        assert page.evaluate(
+            f"""(async () => {{ {_PRELUDE}
+                const f = document.createElement('iframe');
+                document.body.appendChild(f);
+                const d = f.contentDocument;
+                const el = d.documentElement;
+                f.src = 'a.xml';
+                await new Promise(r => f.onload = r);
+                const p = new XSLTProcessor();
+                p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="name(/*)"/></o>'
+                    + '</xsl:template>'));
+                return [f.contentDocument === d, ser(p.transformToDocument(el)),
+                        ser(p.transformToDocument(f.contentDocument))];
+                }})()"""
+        ) == [False, None, "<o>r</o>"]
