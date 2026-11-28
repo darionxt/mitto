@@ -39,7 +39,6 @@
 #include "base/strings/string_util.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
-#include "base/system/sys_info.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -75,6 +74,7 @@
 #include "mitto/request_options.h"
 #include "mitto/session_settings.h"
 #include "mitto/socks5_auth_socket_factory.h"
+#include "mitto/sri_message_signatures.h"
 #include "mitto/ssl_config_service_mojo.h"
 #include "mitto/storage/storage_context.h"
 #include "mitto/storage_quota.h"
@@ -635,6 +635,23 @@ class RequestJob final : public net::URLRequest::Delegate,
     // A response from a cache comes with no connection.
     connect_timer_.Stop();
     read_timer_.Stop();
+    // NetworkServiceNetworkDelegate::OnHeadersReceived() comes first.
+    if (fetch_rules_) {
+      fetch_rules_->OnHeadersReceived(*request_);
+    }
+    // URLLoader::OnResponseStarted(): every final response is held to its
+    // message signatures, and to the keys that a page's integrity metadata
+    // expects, before the CORS check and anything the browser decides, and
+    // one that they block closes its connection.
+    if (IsBlockedBySriMessageSignature(
+            request_->url(), request_->method(),
+            request_->extra_request_headers(), request_->response_headers(),
+            fetch_rules_ ? fetch_rules_->params().expected_public_keys
+                         : std::vector<std::vector<uint8_t>>())) {
+      request_->AbortAndCloseConnection();
+      Finish(net::ERR_BLOCKED_BY_RESPONSE);
+      return;
+    }
     if (fetch_rules_) {
       if (std::optional<FetchRules::Restart> restart =
               fetch_rules_->OnResponseHeaders(*request_);
@@ -786,7 +803,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     PreflightRequest preflight;
     preflight.url = url;
     preflight.method = method;
-    preflight.headers = headers;
+    preflight.headers = fetch_rules_->HeadersForCors(headers);
     preflight.referrer = referrer;
     preflight.referrer_policy = referrer_policy;
     preflight.initiator = *request_->initiator();
@@ -919,6 +936,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   // the job, so nothing may touch it afterwards.
   void ContinueAfterRedirect(const net::RedirectInfo& redirect_info) {
     if (fetch_rules_) {
+      fetch_rules_->OnHeadersReceived(*request_);
       if (std::optional<FetchRules::Restart> restart =
               fetch_rules_->OnResponseHeaders(*request_);
           restart && !options_.stream_body) {
@@ -1372,13 +1390,13 @@ std::unique_ptr<MittoSession> CreateSessionOnNetworkThread(
     base::TimeTicks doh_probes_start_time) {
   auto session = std::make_unique<MittoSession>();
   session->http_cache_directory_lock = std::move(http_cache_directory_lock);
-  // In the Session's storage directory, or in memory, with Incognito's quota,
-  // without one.
+  // In the Session's storage directory, or in memory without one, with a
+  // profile's quota either way, from the disk that holds the directory or the
+  // user's home folder, as a normal window has it.
   session->storage = std::make_unique<StorageContext>(
       settings.storage_directory, std::move(storage_directory_lock));
   session->quota_manager = std::make_unique<StorageQuota>(
       settings.storage_directory,
-      base::SysInfo::AmountOfTotalPhysicalMemory().InBytes(),
       base::ThreadPool::CreateSequencedTaskRunner({base::MayBlock()}),
       session->storage->blocking_task_runner());
   session->cache_storage_context = std::make_unique<CacheStorageContext>(

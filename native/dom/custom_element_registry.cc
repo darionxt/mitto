@@ -6,17 +6,20 @@ namespace mitto {
 
 // static
 CustomElementRegistry* CustomElementRegistry::Create() {
-  return bindings::MakeGarbageCollected<CustomElementRegistry>();
+  return bindings::MakeGarbageCollected<CustomElementRegistry>(
+      /*is_global=*/true);
 }
 
 // static
 bindings::ScriptWrappable* CustomElementRegistry::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   return bindings::MakeForKnownGap<CustomElementRegistry>(
-      info, bindings::V8CustomElementRegistry::kWrapperTypeInfo);
+      info, bindings::V8CustomElementRegistry::kWrapperTypeInfo,
+      /*is_global=*/false);
 }
 
-CustomElementRegistry::CustomElementRegistry() = default;
+CustomElementRegistry::CustomElementRegistry(bool is_global)
+    : is_global_(is_global) {}
 CustomElementRegistry::~CustomElementRegistry() = default;
 
 const bindings::WrapperTypeInfo* CustomElementRegistry::GetWrapperTypeInfo()

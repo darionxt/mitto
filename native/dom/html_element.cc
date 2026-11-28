@@ -327,9 +327,10 @@ void HTMLElement::SetDraggable(bool value) {
 }
 
 bool HTMLElement::Spellcheck() const {
-  // Blink's IsSpellCheckingEnabled(), with Chrome's setting on by default.
+  // Blink's IsSpellCheckingEnabled(), with Chrome's setting on by default,
+  // through the hosts of shadow roots.
   for (const Element* element = this; element;
-       element = element->ParentElement()) {
+       element = element->ParentOrShadowHostElement()) {
     const std::u16string* value = element->FindAttribute(u"spellcheck");
     if (value &&
         (value->empty() || base::EqualsCaseInsensitiveASCII(*value, u"true"))) {
@@ -352,8 +353,9 @@ void HTMLElement::SetSpellcheck(bool value) {
 }
 
 std::u16string HTMLElement::WritingSuggestions() const {
+  // Through the hosts of shadow roots, as Blink's.
   for (const Element* element = this; element;
-       element = element->ParentElement()) {
+       element = element->ParentOrShadowHostElement()) {
     const std::u16string* const value =
         element->FindAttribute(u"writingsuggestions");
     if (!value) {
@@ -525,10 +527,10 @@ class ScopedPopoverHiding {
   const bool was_hiding_;
 };
 
-// NearestOpenPopover(): `node` or its nearest ancestor that is an open
-// popover of the auto or hint type.
+// NearestOpenPopover(): `node` or its nearest ancestor in the flat tree that
+// is an open popover of the auto or hint type.
 const HTMLElement* NearestOpenPopover(const Node* node) {
-  for (; node; node = node->ParentNode()) {
+  for (; node; node = node->FlatTreeParent()) {
     if (!node->IsElementNode() ||
         !static_cast<const Element*>(node)->IsHTMLElement()) {
       continue;
@@ -585,7 +587,7 @@ HTMLElement* FindTopmostPopoverAncestor(
       topmost = candidate;
     }
   };
-  check_ancestor(new_popover_or_top_layer_element.ParentElement());
+  check_ancestor(new_popover_or_top_layer_element.FlatTreeParentElement());
   check_ancestor(new_popovers_invoker);
   return const_cast<HTMLElement*>(topmost);
 }

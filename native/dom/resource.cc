@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
 
 namespace mitto {
@@ -130,10 +131,41 @@ void Resource::Finish(int net_error) {
       !IgnoresHttpStatusErrors(type_)) {
     net_error = kHttpResponseCodeFailure;
   }
+  // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch
+  // preload leaves empty, as PreloadHelper streams it, and a prefetch, which
+  // Chrome's PrefetchURLLoader drains in the browser.
+  if (!net_error) {
+    passed_unencoded_digests_ = CheckUnencodedDigests(
+        response_.unencoded_digests,
+        type_ == ResourceType::kRaw || type_ == ResourceType::kLinkPrefetch
+            ? std::string_view()
+            : std::string_view(body_));
+    // Then the metadata that the request captured, which a preload takes
+    // only for a script, a sheet or a font, over the whole body.
+    if (!passed_unencoded_digests_) {
+      passed_integrity_checks_ = false;
+      integrity_report_.push_back(
+          UnencodedDigestMismatchMessage(ElidedUrl(url_)));
+    } else if (!integrity_.empty()) {
+      passed_integrity_checks_ = CheckSubresourceIntegrity(
+          integrity_, body_, ElidedUrl(url_), !response_.opaque,
+          response_.headers, integrity_report_);
+    }
+  } else {
+    passed_integrity_checks_ = false;
+  }
   if (net_error) {
     status_ = ResourceStatus::kLoadError;
     net_error_ = net_error;
     // Nothing reads what came of a load that failed.
+    body_.clear();
+    body_.shrink_to_fit();
+  } else if (type_ == ResourceType::kImage && !passed_unencoded_digests_) {
+    // ImageResource::IntegrityFailure(), as CSSResourceIntegrityEnforcement
+    // has it: an image whose body does not match the digests that its
+    // response's Unencoded-Digest line asserts fails as a load error, of
+    // which the console hears nothing.
+    status_ = ResourceStatus::kLoadError;
     body_.clear();
     body_.shrink_to_fit();
   } else if (type_ == ResourceType::kImage) {

@@ -130,7 +130,10 @@ void AttachedTraversals::DidMoveTreeToNewDocument(Node& root,
     if (range) {
       ranges.push_back(range);
     }
-    if (iterator && root.IsInclusiveAncestorOf(*iterator->Root())) {
+    // Those of the shadow trees that move with it too, as Blink moves the
+    // iterators of each node that TreeScopeAdopter moves.
+    if (iterator &&
+        root.IsShadowIncludingInclusiveAncestorOf(*iterator->Root())) {
       iterators.push_back(iterator);
     }
   });

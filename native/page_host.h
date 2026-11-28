@@ -263,6 +263,10 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   // how many were dropped. Returns how many events it pushed.
   int PushReport(PageEvent event);
 
+  // Counts `count` console messages that were dropped before they came here,
+  // which the warning before the next one that has room takes.
+  void CountDroppedReports(uint64_t count);
+
   // Pushes the MITTO_PAGE_EVENT_ENDED event, and remembers why, for the calls
   // that come later.
   void PushEnded(int32_t error, std::string message);
@@ -417,6 +421,13 @@ class PageHost final : public PageChannel::Delegate {
     // as the Page last said with message 250, which the frame's next
     // navigation takes, as Chrome's FrameTreeNode keeps it for the frame.
     bool frame_credentialless = false;
+    // Whether the Content-Security-Policy of a document's response sandboxes
+    // its origin, or for an about:blank or a data: URL's document that of its
+    // initiator or of a document above that, as the policy container that it
+    // takes says, which Chrome's browser commits opaque, though the Page does
+    // not yet, with each document under it: the frame-ancestors and
+    // X-Frame-Options of a frame under it hold them so.
+    bool response_sandboxed_origin = false;
     // What the headers of a document's response say of its permissions policy,
     // which PermissionsPolicyHeaders::Allows() answers.
     PermissionsPolicyHeaders policy_headers;
@@ -570,8 +581,20 @@ class PageHost final : public PageChannel::Delegate {
   static bool BlocksFrameNavigation(const Request& request,
                                     const RequestEvent& event,
                                     const CrossOriginEmbedderPolicy& coep);
-  // Ends a frame's navigation that its parent's embedder policy blocks.
+  // Ends a frame's navigation that its parent's embedder policy blocks, or
+  // its own frame-ancestors or X-Frame-Options.
   void BlockFrameNavigation(Request& request);
+  // The origins that the documents from `parent` up last committed, an opaque
+  // one where a response's Content-Security-Policy sandboxed it.
+  std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
+  // Whether the response of `document`, or of a document above it, sandboxed
+  // its origin, which its sandbox flags carry to each document under it.
+  bool InheritsResponseSandbox(uint64_t document) const;
+  // An error on the Page's console.
+  void PushConsoleError(std::string message);
+  // Pushes what was deferred to the console of a document as it commits, and
+  // counts those of them that were dropped before.
+  void PushDeferredConsole(std::vector<std::string> messages, size_t dropped);
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,
@@ -841,8 +864,17 @@ class PageHost final : public PageChannel::Delegate {
     // Whether the document is credentialless, as the navigation started.
     bool credentialless = false;
     PermissionsPolicyHeaders policy_headers;
+    // Whether its Content-Security-Policy sandboxes its document's origin, and
+    // the errors that its document's console takes as it commits.
+    bool sandboxes_origin = false;
+    std::vector<std::string> console_errors;
+    size_t dropped_console_errors = 0;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
+  // The errors that the console of the error page that commits in place of a
+  // frame's document takes, by that document, for a navigation that its
+  // frame-ancestors or X-Frame-Options blocked.
+  std::map<uint64_t, std::vector<std::string>> error_page_console_;
   // The navigations of frames to about:blank that have started and not
   // committed yet, by the frame's document that the about:blank takes the
   // place of: the document that started it, and what of it the about:blank
@@ -856,6 +888,9 @@ class PageHost final : public PageChannel::Delegate {
     GURL cookie_url;
     // Whether its document is credentialless, as it started.
     bool credentialless = false;
+    // Whether the response of the initiator, or of a document above it,
+    // sandboxed its origin, as the policy container that it takes says.
+    bool response_sandboxed_origin = false;
   };
   std::map<uint64_t, AboutBlankNavigation> about_blank_navigations_;
   // The responses of the scripts of workers that the Page has and has not
@@ -888,6 +923,8 @@ class PageHost final : public PageChannel::Delegate {
     std::string referrer;
     // Whether its Cache-Control says no-store.
     bool no_store = false;
+    // Whether its Content-Security-Policy sandboxes its document's origin.
+    bool sandboxes_origin = false;
     PermissionsPolicyHeaders policy_headers;
   };
   std::map<uint64_t, NavigationResponse> navigation_responses_;

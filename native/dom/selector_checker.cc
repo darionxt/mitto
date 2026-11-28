@@ -13,6 +13,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_root.h"
 
 namespace mitto {
 
@@ -291,7 +292,24 @@ bool MatchesDir(const Element& element, const CssSimpleSelector& selector) {
 
 }  // namespace
 
-SelectorChecker::SelectorChecker(const Node* scope) : scope_(scope) {}
+SelectorChecker::SelectorChecker(const Node* scope)
+    : scope_(scope), shadow_host_(scope ? scope->OwnerShadowHost() : nullptr) {}
+
+const Element* SelectorChecker::ParentForMatching(
+    const Element& element) const {
+  if (!shadow_host_) {
+    return element.ParentElement();
+  }
+  if (&element == shadow_host_) {
+    return nullptr;
+  }
+  return element.ParentOrShadowHostElement();
+}
+
+const Element* SelectorChecker::PreviousSiblingForMatching(
+    const Element& element) const {
+  return &element == shadow_host_ ? nullptr : element.PreviousElementSibling();
+}
 
 bool SelectorChecker::MatchesList(const CssSelectorList& list,
                                   const Element& element) const {
@@ -330,8 +348,8 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
   switch (context.complex->compounds[context.index].relation) {
     case CssRelation::kDescendant:
     case CssRelation::kRelativeDescendant:
-      for (next.element = context.element->ParentElement(); next.element;
-           next.element = next.element->ParentElement()) {
+      for (next.element = ParentForMatching(*context.element); next.element;
+           next.element = ParentForMatching(*next.element)) {
         const MatchStatus status = MatchSelector(next);
         if (status == MatchStatus::kMatches ||
             status == MatchStatus::kFailsCompletely) {
@@ -341,7 +359,7 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
       return MatchStatus::kFailsCompletely;
     case CssRelation::kChild:
     case CssRelation::kRelativeChild: {
-      next.element = context.element->ParentElement();
+      next.element = ParentForMatching(*context.element);
       if (!next.element) {
         return MatchStatus::kFailsCompletely;
       }
@@ -354,16 +372,16 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
     }
     case CssRelation::kDirectAdjacent:
     case CssRelation::kRelativeDirectAdjacent:
-      next.element = context.element->PreviousElementSibling();
+      next.element = PreviousSiblingForMatching(*context.element);
       if (!next.element) {
         return MatchStatus::kFailsAllSiblings;
       }
       return MatchSelector(next);
     case CssRelation::kIndirectAdjacent:
     case CssRelation::kRelativeIndirectAdjacent:
-      for (next.element = context.element->PreviousElementSibling();
+      for (next.element = PreviousSiblingForMatching(*context.element);
            next.element;
-           next.element = next.element->PreviousElementSibling()) {
+           next.element = PreviousSiblingForMatching(*next.element)) {
         const MatchStatus status = MatchSelector(next);
         if (status != MatchStatus::kFailsLocally) {
           return status;
@@ -378,10 +396,94 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
 
 bool SelectorChecker::MatchesCompound(const CssCompoundSelector& compound,
                                       const Context& context) const {
+  // The host is featureless in the context of its shadow tree: a compound
+  // matches it only as Blink's MatchesShadowHostInComplexSelector() says.
+  if (shadow_host_ && context.element == shadow_host_) {
+    return MatchHostCompound(compound, context) == HostMatch::kMatches;
+  }
   return std::all_of(compound.simples.begin(), compound.simples.end(),
                      [this, &context](const CssSimpleSelector& simple) {
                        return CheckOne(simple, context);
                      });
+}
+
+SelectorChecker::HostMatch SelectorChecker::MatchHostCompound(
+    const CssCompoundSelector& compound,
+    const Context& context) const {
+  // Every simple selector must match, and one that the host cannot be asked
+  // about makes the compound false, even negated.
+  HostMatch match = HostMatch::kMatches;
+  for (const CssSimpleSelector& simple : compound.simples) {
+    switch (MatchHostSimple(simple, context)) {
+      case HostMatch::kMatches:
+        break;
+      case HostMatch::kFails:
+        match = HostMatch::kFails;
+        break;
+      case HostMatch::kUnknown:
+        return HostMatch::kUnknown;
+    }
+  }
+  return match;
+}
+
+SelectorChecker::HostMatch SelectorChecker::MatchHostInList(
+    const CssSelectorList& list,
+    const Context& context) const {
+  // Blink's MatchesShadowHostInList(): a complex selector with a combinator
+  // left of the host is unknown.
+  HostMatch match = HostMatch::kUnknown;
+  for (const CssComplexSelector& complex : list.complexes) {
+    if (complex.compounds.size() != 1) {
+      continue;
+    }
+    switch (MatchHostCompound(complex.compounds.front(), context)) {
+      case HostMatch::kMatches:
+        return HostMatch::kMatches;
+      case HostMatch::kFails:
+        match = HostMatch::kFails;
+        break;
+      case HostMatch::kUnknown:
+        break;
+    }
+  }
+  return match;
+}
+
+SelectorChecker::HostMatch SelectorChecker::MatchHostSimple(
+    const CssSimpleSelector& simple,
+    const Context& context) const {
+  // Blink's MatchShadowHost().
+  if (simple.match != Match::kPseudoClass) {
+    return HostMatch::kUnknown;
+  }
+  switch (simple.pseudo_type) {
+    case Pseudo::kIs:
+    case Pseudo::kWhere:
+    case Pseudo::kAny:
+      return MatchHostInList(*simple.selector_list, context);
+    case Pseudo::kNot:
+      switch (MatchHostInList(*simple.selector_list, context)) {
+        case HostMatch::kMatches:
+          return HostMatch::kFails;
+        case HostMatch::kFails:
+          return HostMatch::kMatches;
+        case HostMatch::kUnknown:
+          return HostMatch::kUnknown;
+      }
+      NOTREACHED();
+    case Pseudo::kHost:
+    case Pseudo::kHostContext:
+    case Pseudo::kScope:
+    case Pseudo::kParent:
+    case Pseudo::kHas:
+    // The anchor of a :has() argument, which the host is for :host:has().
+    case Pseudo::kRelativeAnchor:
+      return CheckOne(simple, context) ? HostMatch::kMatches
+                                       : HostMatch::kFails;
+    default:
+      return HostMatch::kUnknown;
+  }
 }
 
 bool SelectorChecker::CheckOne(const CssSimpleSelector& selector,
@@ -436,6 +538,41 @@ bool SelectorChecker::MatchesAnyInList(const CssSelectorList& list,
   return false;
 }
 
+bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
+                                      const Element& element) const {
+  // It matches the host of the shadow tree whose context this is, if the host
+  // matches the argument in its own tree scope's context: that of the shadow
+  // root that holds it, or of its document, even while it is detached.
+  if (!shadow_host_ || &element != shadow_host_) {
+    return false;
+  }
+  if (!selector.selector_list) {
+    return true;
+  }
+  const ShadowRoot* const containing_root = element.ContainingShadowRoot();
+  const Node* const scope =
+      containing_root ? static_cast<const Node*>(containing_root)
+                      : static_cast<const Node*>(&element.GetDocument());
+  return SelectorChecker(scope).MatchesList(*selector.selector_list, element);
+}
+
+bool SelectorChecker::CheckPseudoHostContext(const CssSimpleSelector& selector,
+                                             const Element& element) const {
+  // The host, if it or one of its ancestors in the flat tree matches the
+  // argument outside any shadow tree's context.
+  if (!shadow_host_ || &element != shadow_host_ || !selector.selector_list) {
+    return false;
+  }
+  const SelectorChecker checker(nullptr);
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (checker.MatchesList(*selector.selector_list, *ancestor)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool SelectorChecker::CheckPseudoScope(const Element& element) const {
   if (!scope_) {
     return false;
@@ -463,8 +600,9 @@ bool SelectorChecker::CheckPseudoHas(const CssSimpleSelector& selector,
       return MatchSelector({&complex, complex.compounds.size() - 1, &candidate,
                             &anchor}) == MatchStatus::kMatches;
     };
-    const auto any_in_subtree = [&](const Element& root, bool with_root) {
-      if (with_root && matches(root)) {
+    const auto any_in_subtree = [&](const Node& root, bool with_root) {
+      if (with_root && root.IsElementNode() &&
+          matches(static_cast<const Element&>(root))) {
         return true;
       }
       for (const Node* node = root.FirstChild(); node;
@@ -476,10 +614,19 @@ bool SelectorChecker::CheckPseudoHas(const CssSimpleSelector& selector,
       }
       return false;
     };
+    // At the host in the context of its shadow tree, it looks below in the
+    // shadow tree and at no sibling, as Blink's kShadowRootSubtree.
+    const bool in_shadow_tree = &anchor == shadow_host_;
     if (below) {
-      if (any_in_subtree(anchor, /*with_root=*/false)) {
+      const Node& root = in_shadow_tree
+                             ? static_cast<const Node&>(*anchor.GetShadowRoot())
+                             : static_cast<const Node&>(anchor);
+      if (any_in_subtree(root, /*with_root=*/false)) {
         return true;
       }
+      continue;
+    }
+    if (in_shadow_tree) {
       continue;
     }
     // Past a sibling relation, a later relation may reach below a sibling.
@@ -635,9 +782,9 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kDir:
       return MatchesDir(element, selector);
     case Pseudo::kHost:
+      return CheckPseudoHost(selector, element);
     case Pseudo::kHostContext:
-      // A Page's tree has no shadow host.
-      return false;
+      return CheckPseudoHostContext(selector, element);
     case Pseudo::kTarget:
       // The element that the fragment of its document's URL indicates.
       return &element == element.GetDocument().CssTarget();

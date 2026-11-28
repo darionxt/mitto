@@ -124,6 +124,8 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
 
 void CharacterData::ModifyData(
     base::FunctionRef<void(std::u16string& data)> change) {
+  // Blink's SetDataAndUpdate() and DidModifyData() count each change.
+  GetDocument().IncDOMTreeVersion();
   // Blink's CharacterData::DidModifyData(): a record for the observers that
   // the change concerns, which no script can change meanwhile. The old data is
   // kept only for them, since copying it for each append would make the

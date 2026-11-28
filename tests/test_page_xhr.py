@@ -151,11 +151,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.2)
                 self.wfile.write(b"a" * 20)
+            case "counted":
+                # How many requests "count" has answered for `name`, without counting this one.
+                self._answer(str(self._server().counts[name]).encode(), ("Cache-Control", "no-store"))
             case "count":
                 self._server().counts[name] += 1
                 count = self._server().counts[name]
                 if name.startswith("slow"):
                     time.sleep(0.2)
+                elif name.startswith("held"):
+                    # Once /release/NAME has come.
+                    self._server().released[name].wait(_TIMEOUT_SECONDS)
                 lines = [("Access-Control-Allow-Origin", "*"), ("X-Count", str(count)), ("Cache-Control", "no-store")]
                 self._answer(str(count).encode(), *lines)
             case "never":

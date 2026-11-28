@@ -225,10 +225,21 @@ Send a request of that method, as `request()` does. Each takes the same argument
 get(url: str, **options: Unpack[RequestOptions]) -> Response
 ```
 
-Send a `GET` on a default Session, which presents the Engine Release's Persona, claims a Machine drawn for it and stays open until the process exits, so its cookies and connections carry over from one call to the next. It takes the arguments of `Session.get()`, with a navigation as the default kind. It raises what `Session.request()` does, and a `NativeLibraryError` if the native library cannot be used. No other method has a shortcut, and nothing else about this Session can be set.
+Send a `GET` on a Session of its own, which presents the Engine Release's Persona, claims a Machine drawn for it and keeps no responses, and close that Session before returning or raising. So `get()` keeps nothing between calls: each starts with no cookies, opens its own connections and claims a new Machine, and many calls look to a server like many new browsers. The whole response has arrived when it returns, as with `Session.get()`, so it stays whole once the Session has closed. It takes the arguments of `Session.get()`, with a navigation as the default kind. It raises what `Session.request()` does, and a `NativeLibraryError` if the native library cannot be used. No other method has a shortcut, and nothing else about this Session can be set.
 
 ```python
 assert mitto.get("https://example.test/").status == 200
+
+mitto.get("https://example.test/set-cookie?visited=yes")
+assert "Cookie" not in mitto.get("https://example.test/echo").json()["headers"]
+```
+
+A caller who wants cookies, connections or one Machine across requests makes a Session, which keeps them until it closes:
+
+```python
+with mitto.Session() as session:
+    session.get("https://example.test/set-cookie?visited=yes")
+    assert session.get("https://example.test/echo").json()["headers"]["Cookie"] == "visited=yes"
 ```
 
 ## Machine

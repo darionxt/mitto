@@ -719,6 +719,19 @@ def test_a_nullable_callback_object_whose_default_is_null_is_empty() -> None:
     assert types.default_value(error_callback, "null", "a") == "v8::Local<v8::Object>()"
 
 
+def test_a_nullable_object_argument_is_empty_for_null_and_undefined_and_refuses_a_primitive() -> None:
+    # XPathEvaluator's evaluate(), whose inResult is an optional object? = null.
+    types = TypeMapper(frozenset(), frozenset())
+    in_result = IdlType(TypeKind.OBJECT, "object", nullable=True)
+
+    assert types.argument_type(in_result, "a") == "v8::Local<v8::Object>"
+    assert types.default_value(in_result, "null", "a") == "v8::Local<v8::Object>()"
+    converted = "\n".join(types.from_v8(in_result, "info[4]", "in_result", Site(fail="return;", argument_index=4), "a"))
+    assert "if (info[4]->IsObject()) {" in converted
+    assert "} else if (!info[4]->IsNullOrUndefined()) {" in converted
+    assert 'ExceptionMessages::ArgumentNotOfType(4, "object")' in converted
+
+
 def test_a_nullable_reflected_attribute_reads_its_keywords() -> None:
     def attribute(*keys: tuple[str, tuple[str, ...]]) -> Attribute:
         idl_type = IdlType(TypeKind.STRING, "DOMString", nullable=True)

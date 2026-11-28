@@ -229,7 +229,7 @@ mitto_bindings_interfaces = [
     ]
   },
   {
-    # location.ancestorOrigins, a Known Gap, gives an empty one.
+    # A Known Gap that gives one gives an empty one.
     name = "DOMStringList"
     file = "dom_string_list"
     made_by_known_gaps = true
@@ -367,6 +367,9 @@ mitto_bindings_interfaces = [
       "createRange",
       "createNodeIterator",
       "createTreeWalker",
+      "createExpression",
+      "createNSResolver",
+      "evaluate",
       "currentScript",
       "implementation",
       "get domain",
@@ -515,6 +518,8 @@ mitto_bindings_interfaces = [
       "ariaErrorMessageElements",
       "ariaFlowToElements",
       "ariaLabelledByElements",
+      "attachShadow",
+      "shadowRoot",
     ]
   },
   {
@@ -761,6 +766,18 @@ mitto_bindings_interfaces = [
   {
     name = "XMLSerializer"
     file = "xml_serializer"
+  },
+  {
+    name = "XPathEvaluator"
+    file = "xpath_evaluator"
+  },
+  {
+    name = "XPathExpression"
+    file = "xpath_expression"
+  },
+  {
+    name = "XPathResult"
+    file = "xpath_result"
   },
   {
     name = "XSLTProcessor"
@@ -1416,10 +1433,6 @@ mitto_bindings_interfaces = [
     name = "Location"
     file = "location"
     made_by_known_gaps = true
-
-    # ancestorOrigins gives the empty list of a top-level page, as a Known Gap
-    # does.
-    missing = [ "ancestorOrigins" ]
   },
   {
     name = "Lock"
@@ -2919,6 +2932,26 @@ mitto_bindings_interfaces = [
     # The bindings run its event handler attribute.
     missing = [
       "onchange",
+    ]
+  },
+  {
+    # What needs style, the selection or the CSSOM waits for M9, and its slot
+    # assignment for slots.
+    name = "ShadowRoot"
+    file = "shadow_root"
+    implemented = [
+      "mode",
+      "host",
+      "innerHTML",
+      "delegatesFocus",
+      "slotAssignment",
+      "getHTML",
+      "serializable",
+      "clonable",
+      "referenceTarget",
+      "activeElement",
+      "get fullscreenElement",
+      "customElementRegistry",
     ]
   },
   {

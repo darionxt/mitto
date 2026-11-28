@@ -36,7 +36,11 @@ namespace mitto {
 class Attr;
 class DOMStringMap;
 class Element;
+class CustomElementRegistry;
 class NamedNodeMap;
+class ShadowRoot;
+enum class ShadowRootMode;
+enum class SlotAssignmentMode;
 
 // An element that a page set for an attribute that reflects elements, as an
 // entry of Blink's ExplicitlySetAttrElementsMap. Blink holds them weakly; a
@@ -148,10 +152,18 @@ class Element : public Node {
   void SetInnerHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
   std::u16string OuterHTML() const;
-  // The markup of its children, as innerHTML gives it. The options name
-  // shadow roots to serialize, which the Runtime has none of yet.
+  // The markup of its children, as innerHTML gives it, with the shadow roots
+  // of it and of the elements inside it that the options name, each as a
+  // declarative shadow root's template, as Blink's getHTML() writes them.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
                          bindings::ExceptionState& exception_state) const;
+  // Blink's attachShadow(): a shadow root of the mode and options that `init`
+  // gives, with Blink's checks and messages, or the declarative shadow root
+  // that the parser attached, emptied, for the same mode.
+  ShadowRoot* AttachShadow(const bindings::ShadowRootInit& init,
+                           bindings::ExceptionState& exception_state);
+  // The shadow root that a page may read: an open one.
+  ShadowRoot* OpenShadowRoot() const;
   void SetOuterHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
   Element* Closest(const std::u16string& selectors,
@@ -278,6 +290,33 @@ class Element : public Node {
   // The same for a value that is null, such as an empty SVG list's, which
   // removes the attribute.
   void RemoveSynchronizedLazyAttribute(const QualifiedName& name);
+  // Its shadow root, open or closed, or null.
+  ShadowRoot* GetShadowRoot() const { return shadow_root_.Get(); }
+  // Whether attachShadow() may attach a shadow root to it: an element of a
+  // valid custom element name or of one of the HTML Standard's names, of the
+  // HTML namespace only while the Page has ShadowRootNamespaceCheck, as
+  // Blink's CanAttachShadowRoot().
+  bool CanAttachShadowRoot() const;
+  // Blink's AttachShadowRootInternal(): attaches a new shadow root, or
+  // empties the declarative one that it has and returns it.
+  ShadowRoot& AttachShadowRootInternal(
+      ShadowRootMode mode,
+      bool delegates_focus,
+      SlotAssignmentMode slotting,
+      CustomElementRegistry* registry,
+      bool serializable,
+      bool clonable,
+      const std::optional<std::u16string>& reference_target);
+  // Parses `html` as a fragment for `context` and returns its nodes, with no
+  // parent. Throws for a document that is not HTML.
+  NodeVector ParseFragment(const std::u16string& html,
+                           Element& context,
+                           bindings::ExceptionState& exception_state);
+  // Gives `copy`, a copy of this element, a copy of its shadow root and of
+  // the shadow root's tree if the shadow root is clonable, as Blink's
+  // Element::Clone() does.
+  void CloneShadowRootInto(Element& copy) const;
+
   // Called once the attribute `name` has changed from `old_value` to
   // `new_value`, null for none, through the DOM and the parser alike, as
   // Blink's Element::AttributeChanged() is.
@@ -440,11 +479,6 @@ class Element : public Node {
   Node* InsertAdjacent(const std::u16string& where,
                        Node* node,
                        bindings::ExceptionState& exception_state);
-  // Parses `html` as a fragment for `context` and returns its nodes, with no
-  // parent. Throws for a document that is not HTML.
-  NodeVector ParseFragment(const std::u16string& html,
-                           Element& context,
-                           bindings::ExceptionState& exception_state);
 
   // HTMLElement::OnNonceAttrChanged(), for an element of any namespace that
   // has the mixin.
@@ -470,6 +504,7 @@ class Element : public Node {
   cppgc::Member<DOMTokenList> class_list_;
   cppgc::Member<DOMTokenList> part_;
   cppgc::Member<DOMStringMap> dataset_;
+  cppgc::Member<ShadowRoot> shadow_root_;
 };
 
 }  // namespace mitto

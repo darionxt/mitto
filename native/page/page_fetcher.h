@@ -28,6 +28,11 @@ namespace mitto {
 // document's to the Session.
 PageReferrerPolicy ToPageReferrerPolicy(FetchReferrerPolicy policy);
 
+// The digests that a response's Unencoded-Digest line asserts, as the DOM
+// keeps them.
+std::vector<IntegrityMetadata> UnencodedDigestsOf(
+    const PageResponseStarted& response);
+
 class PageFetcher final : public Fetcher {
  public:
   // The fetcher of a document, or of a worker.

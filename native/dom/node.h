@@ -44,6 +44,7 @@ class Node;
 class NodeList;
 class NodeListsNodeData;
 class NodeMutationObserverData;
+class ShadowRoot;
 
 // Nodes that C++ holds between allocations. A vector's buffer is not on the
 // C++ heap, where the collector would see its members, so each is persistent.
@@ -80,6 +81,8 @@ class Node : public EventTarget {
   // The members of the interface.
   virtual uint16_t GetNodeType() const = 0;
   virtual std::u16string NodeName() const = 0;
+  // Whether its shadow-including root is a document, so that a node of a
+  // shadow tree is connected when its host is.
   bool IsConnected() const;
   Document* OwnerDocument() const;
   Node* ParentNode() const { return parent_.Get(); }
@@ -190,9 +193,43 @@ class Node : public EventTarget {
     return IsDocumentNode() || IsElementNode() || IsDocumentFragmentNode();
   }
 
-  // The topmost ancestor, or this node.
+  // The topmost ancestor, or this node: the root of its tree, which is a
+  // shadow root for a node of a shadow tree.
   Node& TreeRoot() const;
+  // The root of its tree, and then of its host's, and so on, as the DOM
+  // standard's shadow-including root.
+  Node& ShadowIncludingRoot() const;
+  // Whether it is a shadow root, which a DocumentFragment may be.
+  virtual bool IsShadowRoot() const;
+  // The shadow root whose tree holds it, or null, as Blink's
+  // ContainingShadowRoot().
+  ShadowRoot* ContainingShadowRoot() const;
+  bool IsInShadowTree() const { return ContainingShadowRoot(); }
+  // Whether its tree is a document's, as Blink's IsInDocumentTree(): a node
+  // of a shadow tree is connected but not in a document tree.
+  bool IsInDocumentTree() const { return TreeRoot().IsDocumentNode(); }
+  // The parent, or a shadow root's host, as Blink's ParentOrShadowHostNode().
+  Node* ParentOrShadowHostNode() const;
+  // The parent element, or the host of the shadow root that is the parent,
+  // as Blink's ParentOrShadowHostElement().
+  Element* ParentOrShadowHostElement() const;
+  // The host of the shadow root whose tree holds it, or null.
+  Element* OwnerShadowHost() const;
+  // Blink's FlatTreeTraversal::Parent() and ParentElement() before slots: a
+  // shadow root's child goes up to the host, and a host's own child, which no
+  // slot takes yet, is in no flat tree.
+  Node* FlatTreeParent() const;
+  Element* FlatTreeParentElement() const;
+  // Whether the insertion or removing steps that run now are those of the
+  // nodes of a shadow tree that moves with its host, which are in no document
+  // tree, so that a node need not walk up to learn it.
+  static bool IsNotifyingShadowTree();
+  // Appends this node, each node inside it, and each node of the shadow
+  // trees that they host, in shadow-including tree order.
+  void CollectShadowIncludingInclusiveDescendants(NodeVector& nodes);
   bool IsInclusiveAncestorOf(const Node& node) const;
+  // The same, through the hosts of shadow roots.
+  bool IsShadowIncludingInclusiveAncestorOf(const Node& node) const;
   // The same, going from a template's contents to the template: the DOM
   // standard's host-including inclusive ancestor, which insertion checks.
   bool IsHostIncludingInclusiveAncestorOf(const Node& node) const;
@@ -365,9 +402,20 @@ class Node : public EventTarget {
   void LinkChild(Node& child, Node* next);
   void UnlinkChild(Node& child);
   // Blink's ContainerNode::NotifyNodeInserted(): InsertedInto() for `child`
-  // and each node inside it, which collects into `post_connection` those that
-  // ask for their post-connection steps.
+  // and each node inside it, and inside the shadow trees that they host,
+  // which collects into `post_connection` those that ask for their
+  // post-connection steps.
   void NotifyNodeInserted(Node& child, NodeVector& post_connection);
+  // The same with Blink's ContainerNode::NotifyNodeRemoved(): RemovedFrom()
+  // for `child`, which has left this node's children, and each node inside it
+  // and the shadow trees that they host, its leaves too if `tell_leaves`.
+  // `in_shadow_tree` says whether `child` is a shadow root that moves with
+  // its host (IsNotifyingShadowTree()).
+  void NotifyNodeRemoved(Node& child, bool tell_leaves, bool in_shadow_tree);
+  void NotifyNodeInsertedInternal(Node& root,
+                                  bool tell_leaves,
+                                  bool in_shadow_tree,
+                                  NodeVector& post_connection);
   // Blink's ContainerNode::DidInsertNodeVector(): the children changed steps
   // of each of `children`, then the post-connection steps.
   void DidInsertNodes(const NodeVector& children,

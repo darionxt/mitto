@@ -146,14 +146,24 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     response_url_ = GURL(head.url);
     headers_ = head.headers;
     opaque_ = head.opaque;
+    unencoded_digests_ = head.unencoded_digests;
   }
   void OnResponseBody(std::string bytes) override {
     body_ += bytes;
     controller_->TookBody(bytes.size());
   }
   void OnResponseEnded(int net_error) override {
+    // A fetch that failed, or whose status fails a script resource, is not
+    // checked.
+    IntegrityResult integrity;
+    if (net_error == 0 && status_ < 400) {
+      integrity = loader_->CheckIntegrity(unencoded_digests_, body_,
+                                          WithoutUserInfo(loader_->url_),
+                                          opaque_, headers_);
+    }
     loader_->NotifyFetchFinished(net_error, status_, response_url_, headers_,
-                                 opaque_, std::move(body_));
+                                 opaque_, std::move(body_),
+                                 std::move(integrity));
   }
 
  private:
@@ -163,6 +173,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
   GURL response_url_;
   std::string headers_;
   bool opaque_ = false;
+  std::vector<IntegrityMetadata> unencoded_digests_;
   std::string body_;
 };
 
@@ -199,9 +210,11 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   // took, as WorkerModuleScriptFetcher hands it over.
   if (request.main_script) {
     const ModuleWorkerMainScript& main_script = *request.main_script;
-    NotifyFetchFinished(/*net_error=*/0, main_script.status, main_script.url,
-                        main_script.headers, /*opaque=*/false,
-                        main_script.body);
+    NotifyFetchFinished(
+        /*net_error=*/0, main_script.status, main_script.url,
+        main_script.headers, /*opaque=*/false, main_script.body,
+        CheckIntegrity(/*digests=*/{}, main_script.body, main_script.url,
+                       /*opaque=*/false, main_script.headers));
     return;
   }
   ExecutionContext* const context = modulator_->GetExecutionContext();
@@ -218,10 +231,14 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
       Finish(nullptr);
       return;
     }
-    NotifyFetchFinished(
-        /*net_error=*/0, /*status=*/200, request.url,
-        base::StrCat({"Content-Type: ", response->content_type, "\n"}),
-        /*opaque=*/false, std::move(response->body));
+    const std::string headers =
+        base::StrCat({"Content-Type: ", response->content_type, "\n"});
+    IntegrityResult integrity =
+        CheckIntegrity(/*digests=*/{}, response->body, request.url,
+                       /*opaque=*/false, headers);
+    NotifyFetchFinished(/*net_error=*/0, /*status=*/200, request.url, headers,
+                        /*opaque=*/false, std::move(response->body),
+                        std::move(integrity));
     return;
   }
   // A worker's blob: URL is answered from the blob it names, of the origin of
@@ -261,6 +278,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   data.is_module = true;
   data.mode = FetchMode::kCors;
   data.credentials = options_.credentials_mode;
+  data.expected_public_keys = ExpectedPublicKeysOf(options_.integrity_metadata);
   // A request whose policy is the empty string goes with that of its fetch
   // client settings: for a module worker's top-level graph, which only has
   // the destination worker, its creator's, as Blink fetches it through the
@@ -365,8 +383,38 @@ void ModuleScriptLoader::NotifyFinished(Resource& resource) {
     return;
   }
   const FetchResponseHead& head = resource.Response();
+  IntegrityResult integrity;
+  integrity.passed = resource.PassedIntegrityChecks();
+  integrity.report = resource.IntegrityReport();
   NotifyFetchFinished(resource.NetError(), head.status, GURL(head.url),
-                      head.headers, head.opaque, resource.Body());
+                      head.headers, head.opaque, resource.Body(),
+                      std::move(integrity));
+}
+
+ModuleScriptLoader::IntegrityResult::IntegrityResult() = default;
+ModuleScriptLoader::IntegrityResult::IntegrityResult(IntegrityResult&&) =
+    default;
+ModuleScriptLoader::IntegrityResult&
+ModuleScriptLoader::IntegrityResult::operator=(IntegrityResult&&) = default;
+ModuleScriptLoader::IntegrityResult::~IntegrityResult() = default;
+
+ModuleScriptLoader::IntegrityResult ModuleScriptLoader::CheckIntegrity(
+    const std::vector<IntegrityMetadata>& digests,
+    const std::string& body,
+    const GURL& requested_url,
+    bool opaque,
+    const std::string& headers) const {
+  IntegrityResult result;
+  if (!CheckUnencodedDigests(digests, body)) {
+    result.passed = false;
+    result.report.push_back(
+        UnencodedDigestMismatchMessage(ElidedUrl(requested_url)));
+  } else if (!options_.integrity_metadata.empty()) {
+    result.passed = CheckSubresourceIntegrity(options_.integrity_metadata, body,
+                                              ElidedUrl(requested_url), !opaque,
+                                              headers, result.report);
+  }
+  return result;
 }
 
 void ModuleScriptLoader::NotifyFetchFinished(int net_error,
@@ -374,27 +422,21 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
                                              const GURL& response_url,
                                              const std::string& headers,
                                              bool opaque,
-                                             std::string body) {
+                                             std::string body,
+                                             IntegrityResult integrity) {
   // Abort the steps if the browsing context is discarded.
   ExecutionContext* const context = modulator_->GetExecutionContext();
   if (!modulator_->HasValidContext() || !context) {
     Finish(nullptr);
     return;
   }
-  // Step 13.1, WasModuleLoadSuccessful(): the integrity check's errors
-  // first, then a body that failed or did not pass integrity, and a status
-  // that is not ok.
-  std::vector<std::string> messages;
-  bool integrity_failed = false;
-  if (net_error == 0 && !options_.integrity_metadata.empty()) {
-    integrity_failed = !CheckSubresourceIntegrity(options_.integrity_metadata,
-                                                  body, ElidedUrl(response_url),
-                                                  !opaque, headers, messages);
+  // Step 13.1, WasModuleLoadSuccessful(): the integrity report's errors
+  // first, then a body that failed or did not pass integrity, whatever the
+  // module's own metadata, and a status that is not ok.
+  for (const std::string& message : integrity.report) {
+    context->AddConsoleMessage(ConsoleLevel::kError, message);
   }
-  for (std::string& message : messages) {
-    context->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
-  }
-  if (net_error != 0 || integrity_failed || status < 200 || status > 299) {
+  if (net_error != 0 || !integrity.passed || status < 200 || status > 299) {
     Finish(nullptr);
     return;
   }

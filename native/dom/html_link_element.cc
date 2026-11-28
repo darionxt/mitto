@@ -463,20 +463,20 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
     return;
   }
   Document& document = GetDocument();
-  // A sheet whose body does not match its integrity metadata fails, with
-  // Chrome's console errors.
-  if (!resource.ErrorOccurred() && HasAttribute(u"integrity") &&
-      !resource.Integrity().empty()) {
-    std::vector<std::string> messages;
-    const bool passed = CheckSubresourceIntegrity(
-        resource.Integrity(), resource.Body(), resource.Url().spec(),
-        !resource.Response().opaque, resource.Response().headers, messages);
+  // LinkStyle::NotifyFinished(): a sheet whose link has integrity metadata,
+  // which the resource has too, or whose resource forces a check, as a link
+  // preload's and one with digests do, sends the resource's integrity report
+  // and fails if it did not pass.
+  const std::u16string* integrity = FindAttribute(u"integrity");
+  if ((!resource.ErrorOccurred() && integrity && !integrity->empty() &&
+       !resource.Integrity().empty()) ||
+      resource.ForceIntegrityChecks()) {
     if (Window* const window = ActiveWindowOf(document)) {
-      for (std::string& message : messages) {
-        window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
+      for (const std::string& message : resource.IntegrityReport()) {
+        window->AddConsoleMessage(ConsoleLevel::kError, message);
       }
     }
-    if (!passed) {
+    if (!resource.PassedIntegrityChecks()) {
       loading_ = false;
       RemovePendingSheet();
       ScheduleEvent(/*loaded=*/false);
@@ -866,19 +866,12 @@ void HTMLLinkElement::NotifyFinished(Resource& resource) {
   if (&resource != pending_resource_.Get()) {
     return;
   }
-  // A preload whose body does not match its integrity metadata fails too.
-  bool loaded = !resource.ErrorOccurred();
-  if (loaded && !resource.Integrity().empty()) {
-    std::vector<std::string> messages;
-    loaded = CheckSubresourceIntegrity(
-        resource.Integrity(), resource.Body(), resource.Url().spec(),
-        !resource.Response().opaque, resource.Response().headers, messages);
-    if (Window* const window = ActiveWindowOf(GetDocument())) {
-      for (std::string& message : messages) {
-        window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
-      }
-    }
-  }
+  // LinkLoader::NotifyFinished(): a preload whose resource forces a check, as
+  // a link preload's does, fails if it did not pass, and tells the console
+  // nothing, which hears of it from the element that takes the resource.
+  const bool loaded =
+      !resource.ErrorOccurred() &&
+      (!resource.ForceIntegrityChecks() || resource.PassedIntegrityChecks());
   pending_resource_ = nullptr;
   resource.RemoveClient(this);
   if (!adding_client_) {

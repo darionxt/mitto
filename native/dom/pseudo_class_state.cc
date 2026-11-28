@@ -24,6 +24,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_root.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 #include "url/gurl.h"
@@ -1492,15 +1493,23 @@ bool IsRightToLeft(const Element& element) {
   if (element.HasHTMLTagName(u"input") && InputType(element) == u"tel") {
     return false;
   }
-  const Element* const parent = element.ParentElement();
-  return parent && IsRightToLeft(*parent);
+  // Blink's ParentDirectionality(): the parent's, or a shadow root's host's.
+  const Node* const parent = element.ParentNode();
+  if (parent && parent->IsShadowRoot()) {
+    return IsRightToLeft(*static_cast<const ShadowRoot*>(parent)->Host());
+  }
+  return parent && parent->IsElementNode() &&
+         IsRightToLeft(static_cast<const Element&>(*parent));
 }
 
 std::u16string InheritedLanguage(const Element& element) {
   const QualifiedName xml_lang{
       .local_name = u"lang",
       .namespace_uri = std::u16string(html_names::kXmlNamespace)};
-  for (const Node* node = &element; node; node = node->ParentNode()) {
+  // Up through the hosts of shadow roots too, as Blink's
+  // ComputeInheritedLanguage() goes to each ParentOrShadowHostNode().
+  for (const Node* node = &element; node;
+       node = node->ParentOrShadowHostNode()) {
     if (node->IsDocumentNode()) {
       return DocumentContentLanguage(static_cast<const Document&>(*node))
           .value_or(u"");
