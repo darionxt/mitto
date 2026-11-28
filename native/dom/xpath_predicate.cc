@@ -1,13 +1,13 @@
 #include "mitto/dom/xpath_predicate.h"
 
 #include <cmath>
-#include <unordered_set>
 #include <utility>
 
 #include "base/notreached.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/xpath_node_set.h"
 #include "mitto/dom/xpath_util.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto::xpath {
 
@@ -204,7 +204,7 @@ Value Union::Evaluate(EvaluationContext& context) const {
   const NodeSet& rhs_nodes = rhs.ToNodeSet(&cloned_context);
 
   // Both sets hold every node here, so the collector keeps them.
-  std::unordered_set<Node*> nodes;
+  absl::flat_hash_set<Node*> nodes;
   for (size_t i = 0; i < result_set.size(); ++i) {
     nodes.insert(result_set[i]);
   }

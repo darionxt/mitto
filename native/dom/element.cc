@@ -213,7 +213,6 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
     UpdateName(nullptr, &value);
   }
   IncrementDomTreeVersion();
-  GetDocument().IncDOMTreeVersion();
   attributes_.push_back({name, value});
   // The hook reads a copy of the attribute as it is stored, as Blink's
   // AttributeModificationParams hold the caller's values, since what a hook
@@ -223,6 +222,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
   AttributeChanged(added.name, nullptr, &added.value);
+  GetDocument().IncDOMTreeVersion();
   if (IsConnected() && IsIdAttribute(added.name)) {
     UpdateId(nullptr, &added.value);
   }
@@ -245,7 +245,6 @@ void Element::SetAttributeValueInternal(size_t index,
     UpdateName(&old_name, &value);
   }
   IncrementDomTreeVersion();
-  GetDocument().IncDOMTreeVersion();
   const std::u16string old_value =
       std::exchange(attributes_[index].value, value);
   if (connected && IsIdAttribute(attributes_[index].name)) {
@@ -256,6 +255,7 @@ void Element::SetAttributeValueInternal(size_t index,
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
   AttributeChanged(changed.name, &old_value, &changed.value);
+  GetDocument().IncDOMTreeVersion();
 }
 
 void Element::RemoveAttributeInternal(size_t index, bool record) {
@@ -271,7 +271,6 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
     UpdateName(&old_name, nullptr);
   }
   IncrementDomTreeVersion();
-  GetDocument().IncDOMTreeVersion();
   // Blink's RemoveAttributeInternal(): the attribute's node keeps the value.
   if (Attr* const attr = AttrIfExists(attributes_[index].name)) {
     attr->DetachFromElementWithValue(attributes_[index].value);
@@ -285,6 +284,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
   AttributeChanged(removed.name, &removed.value, nullptr);
+  GetDocument().IncDOMTreeVersion();
 }
 
 ExplicitlySetAttrElement::ExplicitlySetAttrElement(std::u16string_view name,
@@ -1291,6 +1291,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
     copy->nonce_ = *nonce;
   }
   copy->DidCloneAttributes();
+  if (!attributes_.empty()) {
+    document.IncDOMTreeVersion();
+  }
   return copy;
 }
 

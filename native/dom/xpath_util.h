@@ -31,6 +31,11 @@ bool IsValidContextNode(const Node* node);
 // XPath's whitespace: space, tab, carriage return and line feed.
 bool IsXMLSpace(char16_t c);
 
+// WTF's IsSpaceOrNewline(), which a string's conversion to a number and a
+// processing instruction test's target trim: ASCII whitespace, and beyond
+// ASCII a character whose bidirectional class is whitespace, such as U+2003.
+bool IsSpaceOrNewline(char16_t c);
+
 }  // namespace xpath
 }  // namespace mitto
 

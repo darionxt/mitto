@@ -164,6 +164,7 @@
     "/", "/root", "/Root", "//item", "//Item", "//ITEM", "//*", "//deep", "//inner", "//@id", "//@*", "//@n",
     "//item/node()", "//item/text()", "//text()", "//comment()", "//processing-instruction()",
     "//processing-instruction('pi')", "//processing-instruction(' pi ')", "//processing-instruction('root-pi')",
+    "//processing-instruction('\u2003pi\u3000')", "//processing-instruction('\u00a0pi')",
     "/processing-instruction()", "/node()", "/comment()", "//item/@*", "//*[@id='i3']/@*", "//item[@n=1]",
     "//item[@n='1']", "//num[. > 5]", "//num[. < 5]", "//num[. = 2.5]", "//num[. != 10]",
   ]);
@@ -234,7 +235,8 @@
   record["as numbers"] = as_type([
     "'12'", "' 12 '", "'\t12\n'", "'1 2'", "'-'", "''", "'.5'", "'5.'", "'1.2.3'", "'1e3'", "'+1'", "'--1'",
     "'-1'", "' 12'", "'0x10'", "'Infinity'", "true", "false", "//a", "//e", "//@x", "//nothing",
-    "'-0'", "'00012.50'", "'1.'", "'.'", "'1 '", "' -1.5 '",
+    "'-0'", "'00012.50'", "'1.'", "'.'", "'1 '", "' -1.5 '", "'\u200312\u2003'", "'\u300012'",
+    "'\u2028 12 \u2029'", "'\u008512'", "'\ufeff12'", "'1\u20032'",
   ], XPathResult.NUMBER_TYPE);
   record["as strings"] = as_type([
     "1", "-1", "0.1 + 0.2", "1 div 3", "2 div 3", "100000", "999999", "1000000", "1234567", "123456789",
@@ -285,6 +287,11 @@
       "normalize with nothing to do": () => doc.normalize(),
       "an attribute node's value": () => { doc.getElementById("a").getAttributeNode("id").value = "a2"; },
       "a reading of the tree": () => doc.getElementsByTagName("*").length,
+      "a shallow clone with attributes": () => doc.getElementById("a").cloneNode(false),
+      "a shallow clone without attributes": () => doc.createElement("q").cloneNode(false),
+      "a deep clone": () => doc.getElementById("a").cloneNode(true),
+      "a split text with a parent": () => doc.getElementById("a").firstChild.splitText(0),
+      "a parentless deleteData()": () => doc.createTextNode("ab").deleteData(0, 1),
     };
     return Object.entries(changes).map(([name, change]) => {
       const fresh = new DOMParser().parseFromString(`<r><a id="a">t</a><b id="b"/></r>`, "application/xml");
@@ -296,6 +303,24 @@
       return [name, first, iterator.invalidIteratorState, outcome(() => describe(iterator.iterateNext())),
         snapshot.snapshotLength, snapshot.invalidIteratorState];
     });
+  })();
+
+  // An iterator that an attribute's change hook makes, such as a popover's
+  // beforetoggle listener, which Blink's version counts after.
+  record["attribute hooks"] = (() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = "<div id=pop popover=auto>p</div>";
+    document.body.append(holder);
+    const pop = holder.firstChild;
+    pop.showPopover();
+    let iterator = null;
+    pop.addEventListener("beforetoggle", () => {
+      iterator = document.evaluate("//*", document, null, XPathResult.ORDERED_NODE_ITERATOR_TYPE, null);
+    });
+    pop.setAttribute("popover", "manual");
+    const state = iterator ? iterator.invalidIteratorState : "no event";
+    holder.remove();
+    return [state, pop.matches(":popover-open")];
   })();
 
   // Errors and their messages.

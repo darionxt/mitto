@@ -15,8 +15,7 @@ namespace mitto::xpath {
 
 namespace {
 
-// WTF's IsSpaceOrNewline(), which SimplifyWhiteSpace() collapses, and its
-// IsAsciiSpace(), which StringToDouble() skips first: the same characters.
+// WTF's IsAsciiSpace(), which StringToDouble() skips first.
 bool IsAsciiSpace(char16_t c) {
   return c == ' ' || (c >= 0x9 && c <= 0xD);
 }
@@ -28,7 +27,7 @@ std::u16string SimplifyWhiteSpace(const std::u16string& text) {
   result.reserve(text.size());
   bool pending_space = false;
   for (const char16_t c : text) {
-    if (IsAsciiSpace(c)) {
+    if (IsSpaceOrNewline(c)) {
       pending_space = !result.empty();
       continue;
     }

@@ -1,6 +1,7 @@
 #include "mitto/dom/xpath_util.h"
 
 #include "mitto/dom/node.h"
+#include "third_party/icu/source/common/unicode/uchar.h"
 
 namespace mitto::xpath {
 
@@ -44,6 +45,13 @@ bool IsValidContextNode(const Node* node) {
 
 bool IsXMLSpace(char16_t c) {
   return c <= 0x20 && (c == 0x20 || c == 0x09 || c == 0x0D || c == 0x0A);
+}
+
+bool IsSpaceOrNewline(char16_t c) {
+  if (c <= 0x7F) {
+    return c == ' ' || (c >= 0x9 && c <= 0xD);
+  }
+  return u_charDirection(c) == U_WHITE_SPACE_NEUTRAL;
 }
 
 }  // namespace mitto::xpath

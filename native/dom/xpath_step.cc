@@ -8,6 +8,7 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/xpath_node_set.h"
@@ -18,7 +19,6 @@ namespace mitto::xpath {
 
 namespace {
 
-constexpr char16_t kXmlnsNamespace[] = u"http://www.w3.org/2000/xmlns/";
 constexpr char16_t kStar[] = u"*";
 
 bool IsAttributeNode(const Node* node) {
@@ -73,7 +73,7 @@ bool NodeMatchesBasicTest(Node* node,
       if (axis == Step::kAttributeAxis) {
         auto* const attr = static_cast<Attr*>(node);
         // Namespace declarations are no attributes in XPath.
-        if (attr->NamespaceURI() == kXmlnsNamespace) {
+        if (attr->NamespaceURI() == html_names::kXmlnsNamespace) {
           return false;
         }
         if (name == kStar) {
@@ -174,18 +174,27 @@ void Step::Trace(cppgc::Visitor* visitor) const {
 void Step::Optimize() {
   // A predicate that reads neither the size nor, unless it is the first, the
   // position runs while the axis is walked, so that "foo[@bar]" builds no
-  // set of every "foo".
-  const std::vector<Predicate*> predicates = predicates_.ToVector();
-  predicates_.clear();
-  for (Predicate* const predicate : predicates) {
-    if ((!predicate->IsContextPositionSensitive() ||
-         GetNodeTest().MergedPredicates().empty()) &&
-        !predicate->IsContextSizeSensitive() && predicates_.empty()) {
-      GetNodeTest().MergedPredicates().push_back(predicate);
-    } else {
-      predicates_.push_back(predicate);
+  // set of every "foo". Blink moves them while no other predicate has stayed,
+  // so a first run of them moves.
+  HeapVector<Predicate>& merged = GetNodeTest().MergedPredicates();
+  bool merged_empty = merged.empty();
+  size_t moving = 0;
+  for (; moving < predicates_.size(); ++moving) {
+    const Predicate* const predicate = predicates_[moving];
+    if ((predicate->IsContextPositionSensitive() && !merged_empty) ||
+        predicate->IsContextSizeSensitive()) {
+      break;
     }
+    merged_empty = false;
   }
+  // The step's list holds each until it is in the test's, as allocating may
+  // run the collector.
+  for (size_t i = 0; i < moving; ++i) {
+    merged.push_back(predicates_[i]);
+  }
+  size_t index = 0;
+  predicates_.EraseIf(
+      [&index, moving](Predicate*) { return index++ < moving; });
 }
 
 bool OptimizeStepPair(Step* first, Step* second) {
@@ -397,7 +406,7 @@ void Step::NodesInAxis(EvaluationContext& evaluation_context,
                                ? context_element->GetAttributeNodeNS(
                                      test.NamespaceURI(), test.Data())
                                : context_element->GetAttributeNode(test.Data());
-        if (attr && attr->NamespaceURI() != kXmlnsNamespace &&
+        if (attr && attr->NamespaceURI() != html_names::kXmlnsNamespace &&
             NodeMatches(evaluation_context, attr, kAttributeAxis, test)) {
           nodes.Append(attr);
         }

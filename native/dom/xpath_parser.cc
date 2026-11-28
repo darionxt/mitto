@@ -255,15 +255,12 @@ bool IsAsciiDigit(char16_t c) {
 
 // WTF's String::StripWhiteSpace().
 std::u16string StripWhiteSpace(const std::u16string& text) {
-  const auto is_space = [](char16_t c) {
-    return c == ' ' || (c >= 0x9 && c <= 0xD);
-  };
   size_t start = 0;
   size_t end = text.size();
-  while (start < end && is_space(text[start])) {
+  while (start < end && IsSpaceOrNewline(text[start])) {
     ++start;
   }
-  while (end > start && is_space(text[end - 1])) {
+  while (end > start && IsSpaceOrNewline(text[end - 1])) {
     --end;
   }
   return text.substr(start, end - start);
@@ -578,21 +575,23 @@ bool Parser::ExpandQName(const std::u16string& q_name,
 
 std::optional<std::u16string> Parser::LookupNamespaceURI(
     const std::u16string& prefix) {
-  // Blink calls the resolver in a verbose TryCatch, which reports what the
-  // page's script throws to the window's error event and the console. What
-  // the bindings throw from C++, that the resolver's member is not callable
-  // or that its result does not convert to a string, V8 reports to no one.
-  const v8::TryCatch try_catch(isolate_);
-  const auto report = [this, &try_catch] {
-    if (try_catch.HasCaught() && try_catch.CanContinue()) {
-      bindings::ReportException(isolate_, try_catch.Exception(),
-                                try_catch.Message());
-    }
-  };
+  // Blink calls the resolver in a verbose TryCatch, so V8 reports what the
+  // page's script throws, a getter of lookupNamespaceURI or the function, to
+  // the message listener, which fires the error event of the resolver's realm
+  // and tells the console. What V8 throws without running script, such as a
+  // get from a revoked proxy, it reports to no one.
+  v8::TryCatch try_catch(isolate_);
+  try_catch.SetVerbose(true);
   // Web IDL's "call a user object's operation": the resolver itself if it
   // can be called, with no `this`, and otherwise its lookupNamespaceURI,
-  // with the resolver for `this`, as Blink's V8XPathNSResolver calls it.
-  const v8::Local<v8::Context> context = isolate_->GetCurrentContext();
+  // with the resolver for `this`, as Blink's V8XPathNSResolver calls it, in
+  // the resolver's realm. A resolver of no realm, such as a revoked proxy
+  // of an object, gets Blink's SecurityError from C++, which no one hears.
+  v8::Local<v8::Context> context;
+  if (!resolver_->GetCreationContext(isolate_).ToLocal(&context)) {
+    return std::nullopt;
+  }
+  const v8::Context::Scope context_scope(context);
   v8::Local<v8::Function> function;
   v8::Local<v8::Value> receiver = v8::Undefined(isolate_);
   if (resolver_->IsCallable()) {
@@ -603,9 +602,9 @@ std::optional<std::u16string> Parser::LookupNamespaceURI(
              ->Get(context, v8::String::NewFromUtf8Literal(
                                 isolate_, "lookupNamespaceURI"))
              .ToLocal(&lookup)) {
-      report();
       return std::nullopt;
     }
+    // Blink's TypeError for this comes from C++, so no one hears of it.
     if (!lookup->IsFunction()) {
       return std::nullopt;
     }
@@ -615,10 +614,12 @@ std::optional<std::u16string> Parser::LookupNamespaceURI(
   v8::Local<v8::Value> arguments[] = {bindings::ToV8String(isolate_, prefix)};
   v8::Local<v8::Value> result;
   if (!function->Call(context, receiver, 1, arguments).ToLocal(&result)) {
-    report();
     return std::nullopt;
   }
-  // A null or undefined result names no namespace either.
+  // The result's conversion, whose errors Blink's bindings catch and throw
+  // again from C++, so that no one hears of them either. A null or undefined
+  // result names no namespace.
+  const v8::TryCatch conversion(isolate_);
   std::optional<std::u16string> uri;
   if (!bindings::FromV8NullableString(isolate_, result, &uri)) {
     return std::nullopt;

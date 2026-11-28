@@ -983,6 +983,22 @@
     ]
    ],
    [
+    "//processing-instruction(' pi　')",
+    [
+     7,
+     [
+      "pi:pi"
+     ]
+    ]
+   ],
+   [
+    "//processing-instruction(' pi')",
+    [
+     7,
+     []
+    ]
+   ],
+   [
     "/processing-instruction()",
     [
      7,
@@ -2898,6 +2914,48 @@
      1,
      -1.5
     ]
+   ],
+   [
+    "' 12 '",
+    [
+     1,
+     12
+    ]
+   ],
+   [
+    "'　12'",
+    [
+     1,
+     12
+    ]
+   ],
+   [
+    "'  12  '",
+    [
+     1,
+     "NaN"
+    ]
+   ],
+   [
+    "'12'",
+    [
+     1,
+     "NaN"
+    ]
+   ],
+   [
+    "'﻿12'",
+    [
+     1,
+     "NaN"
+    ]
+   ],
+   [
+    "'1 2'",
+    [
+     1,
+     "NaN"
+    ]
    ]
   ],
   "as strings": [
@@ -3939,7 +3997,59 @@
     "a#a",
     3,
     false
+   ],
+   [
+    "a shallow clone with attributes",
+    "r",
+    true,
+    {
+     "threw": "InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned."
+    },
+    3,
+    false
+   ],
+   [
+    "a shallow clone without attributes",
+    "r",
+    false,
+    "a#a",
+    3,
+    false
+   ],
+   [
+    "a deep clone",
+    "r",
+    true,
+    {
+     "threw": "InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned."
+    },
+    3,
+    false
+   ],
+   [
+    "a split text with a parent",
+    "r",
+    true,
+    {
+     "threw": "InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned."
+    },
+    3,
+    false
+   ],
+   [
+    "a parentless deleteData()",
+    "r",
+    true,
+    {
+     "threw": "InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned."
+    },
+    3,
+    false
    ]
+  ],
+  "attribute hooks": [
+   true,
+   false
   ],
   "errors": [
    [

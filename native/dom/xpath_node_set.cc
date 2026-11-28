@@ -1,10 +1,7 @@
 #include "mitto/dom/xpath_node_set.h"
 
-#include <stdint.h>
-
+#include <algorithm>
 #include <limits>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -13,6 +10,8 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto::xpath {
 
@@ -104,7 +103,7 @@ void SortBlock(size_t from,
 
   // The children of the common ancestor divide the chains into groups, in
   // the children's order, and each group sorts on its own.
-  std::unordered_set<Node*> parent_nodes;
+  absl::flat_hash_set<Node*> parent_nodes;
   for (size_t i = from; i < to; ++i) {
     parent_nodes.insert(
         ParentWithDepth(common_ancestor_depth + 1, parent_matrix[i]));
@@ -130,10 +129,13 @@ void SortBlock(size_t from,
   }
 }
 
-// The root of the tree that holds `node`, as Blink's FindRootNode() has it.
+// The root of the tree that holds `node`, as Blink's FindRootNode() has it:
+// an attribute's element's, or the attribute itself once it has none.
 Node* FindRootNode(Node* node) {
   if (node->GetNodeType() == Node::kAttributeNode) {
-    node = static_cast<Attr*>(node)->OwnerElement();
+    if (Element* const owner = static_cast<Attr*>(node)->OwnerElement()) {
+      node = owner;
+    }
   }
   return &node->TreeRoot();
 }
@@ -197,15 +199,56 @@ void NodeSet::Sort() const {
     Node* node = nodes_[i];
     parents.push_back(node);
     if (node->GetNodeType() == Node::kAttributeNode) {
-      node = static_cast<Attr*>(node)->OwnerElement();
-      parents.push_back(node);
       contains_attribute_nodes = true;
+      // An attribute that has left its element since the set was made is the
+      // root of a tree of its own, where Blink's sort reads a null element.
+      node = static_cast<Attr*>(node)->OwnerElement();
+      if (!node) {
+        continue;
+      }
+      parents.push_back(node);
     }
     for (node = node->ParentNode(); node; node = node->ParentNode()) {
       parents.push_back(node);
     }
   }
-  SortBlock(0, node_count, parent_matrix, contains_attribute_nodes);
+
+  // The nodes of each tree sort among themselves, the trees in the order of
+  // their first nodes, where Blink's sort reads past the end of a chain, since
+  // nodes of two trees share no ancestor. Within one evaluation that happens
+  // only when id() finds an element of the document from a node of another
+  // tree, or when nodes have moved since.
+  absl::flat_hash_map<Node*, size_t> tree_of_root;
+  std::vector<size_t> tree(node_count);
+  for (size_t i = 0; i < node_count; ++i) {
+    tree[i] =
+        tree_of_root.try_emplace(parent_matrix[i].back(), tree_of_root.size())
+            .first->second;
+  }
+  if (tree_of_root.size() > 1) {
+    std::vector<size_t> order(node_count);
+    for (size_t i = 0; i < node_count; ++i) {
+      order[i] = i;
+    }
+    std::ranges::stable_sort(
+        order, [&tree](size_t a, size_t b) { return tree[a] < tree[b]; });
+    std::vector<Ancestors> grouped(node_count);
+    for (size_t i = 0; i < node_count; ++i) {
+      grouped[i] = std::move(parent_matrix[order[i]]);
+    }
+    parent_matrix = std::move(grouped);
+    std::ranges::stable_sort(tree);
+  }
+  for (size_t start = 0; start < node_count;) {
+    size_t end = start + 1;
+    while (end < node_count && tree[end] == tree[start]) {
+      ++end;
+    }
+    if (end - start > 1) {
+      SortBlock(start, end, parent_matrix, contains_attribute_nodes);
+    }
+    start = end;
+  }
 
   // The same nodes in a new order, so nothing is allocated.
   for (size_t i = 0; i < node_count; ++i) {
@@ -217,10 +260,10 @@ void NodeSet::Sort() const {
 void NodeSet::TraversalSort() const {
   const size_t node_count = nodes_.size();
   CHECK_GT(node_count, 1u);
-  std::unordered_set<Node*> nodes;
+  absl::flat_hash_set<Node*> nodes;
   // The attributes of the set, by their elements, which come right after
   // their element in the order of its attributes.
-  std::unordered_map<Element*, std::vector<Attr*>> attributes;
+  absl::flat_hash_map<Element*, std::vector<Attr*>> attributes;
   for (size_t i = 0; i < node_count; ++i) {
     Node* const node = nodes_[i];
     nodes.insert(node);

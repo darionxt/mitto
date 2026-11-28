@@ -1,12 +1,12 @@
 #include "mitto/dom/xpath_path.h"
 
-#include <unordered_set>
 #include <vector>
 
 #include "mitto/dom/node.h"
 #include "mitto/dom/xpath_node_set.h"
 #include "mitto/dom/xpath_predicate.h"
 #include "mitto/dom/xpath_step.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto::xpath {
 
@@ -84,7 +84,7 @@ void LocationPath::Evaluate(EvaluationContext& context, NodeSet& nodes) const {
     Step* const step = steps_[i];
     NodeSet* const new_nodes = NodeSet::Create();
     // Every node is in a set here as well, so the collector keeps them.
-    std::unordered_set<Node*> new_nodes_set;
+    absl::flat_hash_set<Node*> new_nodes_set;
 
     const Step::Axis axis = step->GetAxis();
     const bool need_to_check_for_duplicate_nodes =
