@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
 
 namespace mitto {
@@ -139,6 +140,19 @@ void Resource::Finish(int net_error) {
         type_ == ResourceType::kRaw || type_ == ResourceType::kLinkPrefetch
             ? std::string_view()
             : std::string_view(body_));
+    // Then the metadata that the request captured, which a preload takes
+    // only for a script, a sheet or a font, over the whole body.
+    if (!passed_unencoded_digests_) {
+      passed_integrity_checks_ = false;
+      integrity_report_.push_back(
+          UnencodedDigestMismatchMessage(ElidedUrl(url_)));
+    } else if (!integrity_.empty()) {
+      passed_integrity_checks_ = CheckSubresourceIntegrity(
+          integrity_, body_, ElidedUrl(url_), !response_.opaque,
+          response_.headers, integrity_report_);
+    }
+  } else {
+    passed_integrity_checks_ = false;
   }
   if (net_error) {
     status_ = ResourceStatus::kLoadError;
