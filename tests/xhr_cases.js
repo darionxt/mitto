@@ -655,21 +655,28 @@
     await preload('/count/held-aborted', 'anonymous', false);
     // The preload's request has to reach the server before the abort lets it go, which cancels it from a task, in
     // Chrome too: a loaded machine may otherwise cancel it before it is sent, and the next request is then the first.
-    // The server holds its answer until the abort, so the preload still loads when it is taken.
-    let counted = '0';
-    for (const deadline = Date.now() + 10000; counted === '0' && Date.now() < deadline;) {
-      counted = await (await fetch('/counted/held-aborted')).text();
-      if (counted === '0') await wait(5);
+    // The server holds its answer until the abort, so the preload still loads when it is taken, and the next request
+    // starts in the same task as the abort.
+    try {
+      let counted = '0';
+      for (const deadline = Date.now() + 10000; counted === '0' && Date.now() < deadline;) {
+        const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+        counted = await fetch('/counted/held-aborted', {signal}).then((response) => response.text()).catch(() => 'none');
+        if (counted === '0') await wait(5);
+      }
+      if (counted !== '1') {
+        out.aborted = `the server counted ${counted} requests of the preload`;
+        return out;
+      }
+      taken.open('GET', '/count/held-aborted');
+      taken.send();
+      taken.abort();
+      const asked = ask('/count/held-aborted');
+      await fetch('/release/held-aborted');
+      out.aborted = await asked;
+    } finally {
+      await fetch('/release/held-aborted');
     }
-    if (counted !== '1') {
-      out.aborted = `the preload's request was counted ${counted} times`;
-      return out;
-    }
-    taken.open('GET', '/count/held-aborted');
-    taken.send();
-    taken.abort();
-    await fetch('/release/held-aborted');
-    out.aborted = await ask('/count/held-aborted');
     return out;
   });
 
