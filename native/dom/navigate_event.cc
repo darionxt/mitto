@@ -12,6 +12,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_navigate_event.h"
@@ -66,15 +67,17 @@ v8::Local<v8::Value> Invoke(v8::Isolate* isolate,
     returned = function->Call(context, v8::Undefined(isolate), argc, argv)
                    .ToLocal(&result);
   }
-  // Web IDL converts what it returned to a promise there, before another
-  // handler runs, so what a later one's microtasks do to it comes too late.
-  v8::Local<v8::Promise::Resolver> resolver;
+  // Web IDL converts what it returned to a promise there, with Promise
+  // Resolve, which keeps a promise as it is and reads a thenable's `then`
+  // before another handler runs, so what a later one's microtasks do to it
+  // comes too late.
   if (returned) {
-    if (!v8::Promise::Resolver::New(context).ToLocal(&resolver) ||
-        resolver->Resolve(context, result).IsNothing()) {
+    const v8::Local<v8::Promise> promise =
+        bindings::PromiseResolve(isolate, result);
+    if (promise.IsEmpty()) {
       return v8::Undefined(isolate);
     }
-    return resolver->GetPromise();
+    return promise;
   }
   v8::Local<v8::Promise::Resolver> rejected;
   if (!try_catch.HasCaught() || !try_catch.CanContinue() ||
@@ -105,18 +108,19 @@ class AllPromises {
     const v8::Local<v8::External> data =
         v8::External::New(isolate, waiter, v8::kExternalPointerTypeTagDefault);
     for (const v8::Local<v8::Value> value : all) {
-      v8::Local<v8::Promise::Resolver> resolver;
+      // A promise that a handler gave is reacted to as it is, as Blink's
+      // ScriptPromise::FromV8Value() keeps one, and anything else first
+      // becomes one.
+      const v8::Local<v8::Promise> promise =
+          bindings::PromiseResolve(isolate, value);
       v8::Local<v8::Function> fulfilled;
       v8::Local<v8::Function> rejected;
-      if (!v8::Promise::Resolver::New(context).ToLocal(&resolver) ||
-          resolver->Resolve(context, value).IsNothing() ||
+      if (promise.IsEmpty() ||
           !v8::Function::New(context, &AllPromises::OnFulfilled, data)
                .ToLocal(&fulfilled) ||
           !v8::Function::New(context, &AllPromises::OnRejected, data)
                .ToLocal(&rejected) ||
-          resolver->GetPromise()
-              ->Then(context, fulfilled, rejected)
-              .IsEmpty()) {
+          promise->Then(context, fulfilled, rejected).IsEmpty()) {
         // Only a context that has gone fails these, and nothing settles then.
         waiter->Settled();
       }

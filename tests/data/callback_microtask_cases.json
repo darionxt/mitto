@@ -4,6 +4,7 @@
   "precommit back": false,
   "precommit push": false,
   "read": true,
+  "read filter not callable": "TypeError false",
   "read function filter": "false true",
   "read object filter": "true true",
   "script": false

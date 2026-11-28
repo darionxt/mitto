@@ -43,6 +43,22 @@
     response.body.getReader().read();
   }));
   out['read object filter'] = await seenInGetter('object');
+  // A filter object whose acceptNode cannot be called throws in its lookup's scope, which then runs nothing.
+  out['read filter not callable'] = await fetch('/r?b=hello').then((response) => new Promise((resolve) => {
+    Object.prototype.__defineGetter__('then', () => {
+      delete Object.prototype.then;
+      let ran = false;
+      Promise.resolve().then(() => { ran = true; });
+      try {
+        document.createNodeIterator(document, -1, {acceptNode: 5}).nextNode();
+        resolve('no error');
+      } catch (error) {
+        resolve(`${error.name} ${ran}`);
+      }
+      return undefined;
+    });
+    response.body.getReader().read();
+  }));
   out['read function filter'] = await seenInGetter('function');
   // A precommit handler, whose call runs them once it returns and holds back those that a filter inside it would run.
   const precommit = (start) => new Promise((resolve) => {
