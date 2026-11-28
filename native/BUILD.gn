@@ -245,6 +245,8 @@ shared_library("mitto_core") {
     "sec_header_helpers.h",
     "session_settings.cc",
     "session_settings.h",
+    "unencoded_digests.cc",
+    "unencoded_digests.h",
     "upload_progress_tracker.cc",
     "upload_progress_tracker.h",
     "socks5_auth_exchange.cc",

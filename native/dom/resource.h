@@ -94,6 +94,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool LoadFailed() const { return status_ == ResourceStatus::kLoadError; }
   // The net error it failed with, 0 for none.
   int NetError() const { return net_error_; }
+  // Whether its body, once it has all come, matched every digest that its
+  // response's Unencoded-Digest line asserts, as
+  // Resource::CheckResourceIntegrity() checks them first; true without any.
+  bool PassedUnencodedDigests() const { return passed_unencoded_digests_; }
 
   // The response, once it has started: its head, its MIME type essence in
   // lower case, and its body, which an image does not keep.
@@ -166,6 +170,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   const FetchCredentialsMode credentials_;
   ResourceStatus status_ = ResourceStatus::kPending;
   int net_error_ = 0;
+  bool passed_unencoded_digests_ = true;
   FetchResponseHead response_;
   std::string mime_type_;
   std::string body_;

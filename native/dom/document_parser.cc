@@ -188,6 +188,7 @@ void DocumentParser::AppendBytes(const std::string& bytes) {
     // The response's type and URL; an image takes no notice of its status.
     FetchResponseHead head;
     head.url = base::UTF16ToUTF8(document_->UrlForBinding());
+    head.unencoded_digests = std::move(image_unencoded_digests_);
     image_resource_->ResponseReceived(
         std::move(head), base::UTF16ToUTF8(document_->ContentType()));
   }
