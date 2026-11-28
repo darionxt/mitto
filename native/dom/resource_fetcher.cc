@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -306,8 +307,24 @@ void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
 }
 
 void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
-  resources_.EraseIf([](Resource* resource) {
-    return resource->IsUnusedPreload() && !resource->IsLinkPreload();
+  // Blink's memory cache keeps one resource of a URL, which took the place of
+  // those before it, so a preload that goes as the newest of its URL leaves
+  // none of them to take, but a link preload, which Blink keeps apart.
+  std::set<GURL> seen;
+  std::set<GURL> gone;
+  for (size_t i = resources_.size(); i > 0; --i) {
+    const Resource& resource = *resources_[i - 1];
+    const GURL key = WithoutFragment(resource.Url());
+    if (seen.insert(key).second && resource.IsUnusedPreload() &&
+        !resource.IsLinkPreload()) {
+      gone.insert(key);
+    }
+  }
+  resources_.EraseIf([&gone](Resource* resource) {
+    if (resource->IsUnusedPreload()) {
+      return !resource->IsLinkPreload();
+    }
+    return gone.contains(WithoutFragment(resource->Url()));
   });
 }
 

@@ -27,6 +27,11 @@
     true,
     "fulfilled",
     "foobar"
+   ],
+   "textStream": [
+    true,
+    "fulfilled",
+    "foobar"
    ]
   },
   "removed frame blob": {
@@ -53,6 +58,9 @@
     true,
     "pending",
     null
+   ],
+   "textStream": [
+    true
    ]
   },
   "removed frame methods": {
@@ -79,6 +87,11 @@
     "foobar"
    ],
    "text": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "textStream": [
     true,
     "fulfilled",
     "foobar"

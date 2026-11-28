@@ -21,12 +21,20 @@
       const [state, value] = await settle(promise);
       result[name] = [promise instanceof Realm.Promise, state, state === 'fulfilled' ? text(value) : value ?? null];
     }
-    const stream = methods.stream.call(blob);
-    if (readsStream) {
-      const [state, value] = await settle(stream.getReader().read());
-      result.stream = [stream instanceof Realm.ReadableStream, state, state === 'fulfilled' ? text(value.value) : null];
-    } else {
-      result.stream = [stream instanceof Realm.ReadableStream];
+    for (const [name, decode] of [['stream', (chunk) => text(chunk)], ['textStream', (chunk) => chunk]]) {
+      let stream;
+      try {
+        stream = methods[name].call(blob);
+      } catch (error) {
+        result[name] = `${error.name}`;
+        continue;
+      }
+      if (readsStream) {
+        const [state, value] = await settle(stream.getReader().read());
+        result[name] = [stream instanceof Realm.ReadableStream, state, state === 'fulfilled' ? decode(value.value) : null];
+      } else {
+        result[name] = [stream instanceof Realm.ReadableStream];
+      }
     }
     const sliced = methods.slice.call(blob, 1, 3);
     result.slice = [sliced instanceof Realm.Blob, await settle(sliced.text())];
@@ -46,8 +54,8 @@
     out['frame blob'] = await reads(new element.contentWindow.Blob(['foobar']), Blob.prototype, element.contentWindow);
     element.remove();
   }
-  // This window's methods on a blob of a frame that is gone, whose stream is not read: Blink's reader refuses a read in
-  // a realm that is gone, which is the streams' own rule.
+  // This window's methods on a blob of a frame that is gone, whose streams are not read: Blink's reader refuses a read
+  // in a realm that is gone, which is the streams' own rule.
   {
     const element = frame();
     const realm = element.contentWindow;

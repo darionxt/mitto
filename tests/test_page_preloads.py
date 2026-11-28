@@ -185,10 +185,11 @@ def test_a_lazy_image_is_never_the_scanners(session: mitto.Session, server: Reco
 
 
 def _scanner_leftovers_page(server: RecordingServer) -> tuple[str, threading.Event, threading.Event]:
-    """Route a page whose first script writes a textarea, which makes the scripts after it text, so that only the
-    scanner asks for them. A DOMContentLoaded listener inserts the first, a task after it the second, whose answer is a
-    404, while a held image holds the load event back, and a task after the load event the third. Return its URL and
-    what holds the first script and the image."""
+    """Route a page whose script that the parser waits for writes a textarea, which makes the elements after it text,
+    so that only the scanner asks for them. A DOMContentLoaded listener inserts the first script, a task after it the
+    second, whose answer is a 404, and the script that the parser ran before, whose URL the scanner then asked for as
+    an image, while a held image holds the load event back, and a task after the load event the third. Return its URL
+    and what holds the script that writes and the image."""
     no_store = [("Cache-Control", "no-store")]
     hold_script = threading.Event()
     hold_image = threading.Event()
@@ -199,6 +200,7 @@ def _scanner_leftovers_page(server: RecordingServer) -> tuple[str, threading.Eve
     server.route("/in-listener.js", b"", _JS, no_store)
     server.routes["/failed.js"] = Route(b"", 404, [("Content-Type", _JS), *no_store])
     server.route("/after-load.js", b"", _JS, no_store)
+    server.route("/ran.js", b"", _JS, no_store)
     url = server.page(
         "/",
         "<script>window.seen = [];"
@@ -207,10 +209,11 @@ def _scanner_leftovers_page(server: RecordingServer) -> tuple[str, threading.Eve
         " script.onload = () => seen.push(`${src} load`); script.onerror = () => seen.push(`${src} error`);"
         " document.head.append(script); };"
         "addEventListener('DOMContentLoaded', () => {"
-        " insert('in-listener.js'); setTimeout(() => insert('failed.js'), 0); });"
+        " insert('in-listener.js'); setTimeout(() => { insert('failed.js'); insert('ran.js'); }, 0); });"
         "addEventListener('load', () => { seen.push('load'); setTimeout(() => insert('after-load.js'), 0); });"
-        "</script><img src=late.png><script src=held.js></script>"
-        "<script src=in-listener.js></script><script src=failed.js></script><script src=after-load.js></script>",
+        "</script><img src=late.png><script src=ran.js></script><script src=held.js></script>"
+        "<script src=in-listener.js></script><script src=failed.js></script><img src=ran.js>"
+        "<script src=after-load.js></script>",
     )
     return url, hold_script, hold_image
 
@@ -218,12 +221,13 @@ def _scanner_leftovers_page(server: RecordingServer) -> tuple[str, threading.Eve
 def _answer_scanner_leftovers(
     server: RecordingServer, hold_script: threading.Event, hold_image: threading.Event
 ) -> None:
-    """Let the first script go once the scanner has asked for the rest, and the image once the 404 has been asked for
-    again, or the time is up."""
+    """Let the script that writes go once the scanner has asked for the rest, and the image once the 404 and the
+    script that ran have been asked for again, or the time is up."""
     _asked(server, "/after-load.js", 1, TIMEOUT_SECONDS)
     time.sleep(_SETTLE_SECONDS)
     hold_script.set()
     _asked(server, "/failed.js", 2, _REFETCH_SECONDS)
+    _asked(server, "/ran.js", 3, _REFETCH_SECONDS)
     hold_image.set()
 
 
@@ -242,7 +246,7 @@ def test_the_scanners_unused_preloads_go_once_parsing_ends(session: mitto.Sessio
             assert _asked(server, "/after-load.js", 2, _REFETCH_SECONDS)
             seen = page.evaluate(
                 "new Promise((resolve) => (function poll() {"
-                " seen.length < 4 ? setTimeout(poll, 20) : resolve(seen); })())",
+                " seen.length < 5 ? setTimeout(poll, 20) : resolve(seen); })())",
                 timeout=TIMEOUT_SECONDS,
             )
     finally:
@@ -252,9 +256,14 @@ def test_the_scanners_unused_preloads_go_once_parsing_ends(session: mitto.Sessio
 
     # As Chrome 157 did, three times the same. A listener of DOMContentLoaded takes the scanner's preload, and
     # ClearPreloads(kClearSpeculativeMarkupPreloads) lets each that nothing took go once parsing ends, so that a request
-    # after it fetches again, of a preload that failed too, before the load event.
-    assert seen == ["in-listener.js load", "failed.js error", "load", "after-load.js load"]
+    # after it fetches again, of a preload that failed too, before the load event. The scanner's image of the URL of the
+    # script that ran took the script's place in the memory cache, so neither is left to take.
+    assert seen[0] == "in-listener.js load"
+    assert sorted(seen[1:3]) == ["failed.js error", "ran.js load"]
+    assert seen[3:] == ["load", "after-load.js load"]
     paths = without_favicon(server.paths())
-    counts = {path: paths.count(path) for path in ("/held.js", "/in-listener.js", "/failed.js", "/after-load.js")}
-    assert counts == {"/held.js": 1, "/in-listener.js": 1, "/failed.js": 2, "/after-load.js": 2}
-    assert paths[-2:] == ["/failed.js", "/after-load.js"]
+    counts = {
+        path: paths.count(path) for path in ("/held.js", "/in-listener.js", "/failed.js", "/ran.js", "/after-load.js")
+    }
+    assert counts == {"/held.js": 1, "/in-listener.js": 1, "/failed.js": 2, "/ran.js": 3, "/after-load.js": 2}
+    assert paths[-1] == "/after-load.js"
