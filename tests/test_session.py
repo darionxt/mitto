@@ -33,6 +33,7 @@ from typing import Any, cast
 import pytest
 
 import mitto
+from mitto import _api
 from mitto._native import (
     BodyAvailable,
     Finished,
@@ -309,14 +310,64 @@ def test_two_sessions_do_not_share_connections(http_server: RecordingServer) -> 
     assert first.client_address != second.client_address
 
 
-def test_get_reuses_the_connection_of_the_default_session(http_server: RecordingServer) -> None:
+@pytest.fixture
+def sessions_of_get(monkeypatch: pytest.MonkeyPatch) -> list[mitto.Session]:
+    """Return a list that holds each Session that mitto.get() opens from now on, in order."""
+    opened: list[mitto.Session] = []
+
+    class RecordedSession(mitto.Session):
+        def __init__(self, **arguments: Any) -> None:
+            super().__init__(**arguments)
+            opened.append(self)
+
+    monkeypatch.setattr(_api, "Session", RecordedSession)
+    return opened
+
+
+def test_two_calls_of_get_share_no_cookie_connection_or_machine(
+    http_server: RecordingServer, sessions_of_get: list[mitto.Session]
+) -> None:
     url = f"http://{http_server.base_url}"
 
     mitto.get(url)
     mitto.get(url)
 
     first, second = http_server.received
-    assert first.client_address == second.client_address
+    # Each response sets a cookie, which a Session would send with its next request.
+    assert "Cookie" not in dict(second.headers)
+    assert first.client_address != second.client_address
+    first_session, second_session = sessions_of_get
+    assert first_session.machine != second_session.machine
+
+
+def test_get_closes_its_session_before_it_returns(
+    http_server: RecordingServer, sessions_of_get: list[mitto.Session]
+) -> None:
+    url = f"http://{http_server.base_url}"
+
+    response = mitto.get(url)
+
+    assert response.status == 200
+    assert http_server.connection_closed.wait(timeout=10)
+    (session,) = sessions_of_get
+    with pytest.raises(mitto.RequestError):
+        session.get(url)
+    assert len(http_server.received) == 1
+
+
+def test_get_closes_its_session_when_it_raises(
+    http_server: RecordingServer, sessions_of_get: list[mitto.Session]
+) -> None:
+    url = f"http://{http_server.base_url}"
+
+    # The native core refuses the URL once the Session is open.
+    with pytest.raises(mitto.RequestError):
+        mitto.get("not a url")
+
+    (session,) = sessions_of_get
+    with pytest.raises(mitto.RequestError):
+        session.get(url)
+    assert http_server.received == []
 
 
 def test_get_does_not_share_a_connection_with_another_session(http_server: RecordingServer) -> None:

@@ -1801,7 +1801,7 @@ os._exit(0)
 
 
 @pytest.mark.usefixtures("native_library")
-def test_the_default_session_keeps_cookies_between_calls(servers: Servers) -> None:
+def test_get_keeps_no_cookies_between_calls(servers: Servers) -> None:
     mitto.get(setting(servers.http(host="127.0.0.1"), "a=1"))
 
-    assert mitto.get(servers.http(host="127.0.0.1")).content == b"a=1"
+    assert mitto.get(servers.http(host="127.0.0.1")).content == b""
