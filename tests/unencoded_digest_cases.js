@@ -95,6 +95,34 @@
       document.body.append(frame);
     }));
   }
+  for (const digest of ['right256', 'wrong256']) {
+    await run(`prefetch ${digest}`, () => element('link', {rel: 'prefetch', href: url(`d=${digest}&n=5`)}));
+  }
+  // Two scripts of one request, inserted in one task: the first with integrity that its body does not match, the second
+  // with none, while the response's digest matches and so forces a check.
+  await run('scripts share a forced check', async () => {
+    const src = url(`d=right256&type=js&b=${encodeURIComponent("ran.push('shared')")}&n=6`);
+    const first = element('script', {src, integrity: 'sha256-2SmKENGwc1g33EvYXaxkGw887yekfl1TpU8vP1svz/o='});
+    const second = element('script', {src});
+    return `${await first} ${await second}`;
+  });
+  // A cross-origin image of mode cors whose body its digest contradicts, then another of the same URL.
+  await run('img cors wrong', async () => {
+    const src = `/r?d=wrong256&type=png&acao=1&n=7`;
+    const first = document.createElement('img');
+    first.crossOrigin = 'anonymous';
+    first.src = src;
+    const outcome = await new Promise((resolve) => {
+      first.onload = () => resolve('load');
+      first.onerror = () => resolve('error');
+      document.body.append(first);
+    });
+    const second = await element('img', {crossOrigin: 'anonymous', src});
+    const hits = await (await fetch('/hits?n=7')).text();
+    return `${outcome} ${first.currentSrc.replace(location.host, 'OWN')} ${second} ${hits}`;
+  });
+  // A script of a status that is not ok, which its digest contradicts too.
+  await run('script 300 wrong', () => element('script', {src: url('d=wrong256&type=js&b=0&status=300')}));
   // A redirect to a body that its digest contradicts: the console names the URL that the script asked for.
   await run('script redirected wrong', () => element('script', {src: `http://${location.host}/go?d=wrong256&type=js&b=0`}));
   out.ran = window.ran;

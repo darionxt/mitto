@@ -131,11 +131,14 @@ void Resource::Finish(int net_error) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch
-  // preload leaves empty, as PreloadHelper streams it.
+  // preload leaves empty, as PreloadHelper streams it, and a prefetch, which
+  // Chrome's PrefetchURLLoader drains in the browser.
   if (!net_error) {
     passed_unencoded_digests_ = CheckUnencodedDigests(
         response_.unencoded_digests,
-        type_ == ResourceType::kRaw ? std::string_view() : body_);
+        type_ == ResourceType::kRaw || type_ == ResourceType::kLinkPrefetch
+            ? std::string_view()
+            : std::string_view(body_));
   }
   if (net_error) {
     status_ = ResourceStatus::kLoadError;

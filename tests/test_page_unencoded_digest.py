@@ -80,6 +80,8 @@ class DigestServer(QuietServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.host = f"127.0.0.1:{self.server_port}"
+        # How often /r answered each value of `n`, which /hits?n= tells.
+        self.hits: dict[str, int] = {}
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -87,13 +89,20 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _respond(self) -> None:
         url = urllib.parse.urlsplit(self.path)
+        server = self.server
+        assert isinstance(server, DigestServer)
+        query = {name: values[0] for name, values in urllib.parse.parse_qs(url.query, keep_blank_values=True).items()}
+        if url.path == "/hits":
+            self._send(200, [("Content-Type", "text/plain")], str(server.hits.get(query.get("n", ""), 0)).encode())
+            return
+        if url.path == "/r" and "n" in query:
+            server.hits[query["n"]] = server.hits.get(query["n"], 0) + 1
         if url.path == "/go":
             self._send(302, [("Location", f"/r?{url.query}")], b"")
             return
         if url.path != "/r":
             self._send(200, [("Content-Type", "text/html")], _PAGE)
             return
-        query = {name: values[0] for name, values in urllib.parse.parse_qs(url.query, keep_blank_values=True).items()}
         kind = query.get("type", "text")
         body = _PNG if kind == "png" else query.get("b", "hello").encode()
         sent = gzip.compress(body, mtime=0) if query.get("enc") == "gzip" else body

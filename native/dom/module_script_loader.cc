@@ -153,9 +153,10 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     controller_->TookBody(bytes.size());
   }
   void OnResponseEnded(int net_error) override {
-    // A fetch that failed is not checked.
-    const bool passed =
-        net_error != 0 || CheckUnencodedDigests(unencoded_digests_, body_);
+    // A fetch that failed, or whose status fails a script resource, is not
+    // checked.
+    const bool passed = net_error != 0 || status_ >= 400 ||
+                        CheckUnencodedDigests(unencoded_digests_, body_);
     loader_->NotifyFetchFinished(net_error, status_, response_url_, headers_,
                                  opaque_, std::move(body_), passed,
                                  WithoutUserInfo(loader_->url_));
