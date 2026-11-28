@@ -107,17 +107,18 @@
     const load = loaded(element);
     document.body.appendChild(element);
     const w = element.contentWindow;
-    const before = w.navigation.currentEntry;
-    const beforeEntries = w.navigation.entries().length;
+    const n = w.navigation;
+    const before = n.currentEntry;
+    const beforeEntries = n.entries().length;
     const loadResult = await load;
-    const entry = element.contentWindow.navigation.currentEntry;
+    const entry = n.currentEntry;
     record.srcdocReadEarly = {
       load: loadResult,
-      sameWindow: element.contentWindow === w,
+      sameNavigation: element.contentWindow.navigation === n,
       before: before && before.url,
       beforeEntries,
       after: entry && entry.url,
-      afterEntries: element.contentWindow.navigation.entries().length,
+      afterEntries: n.entries().length,
     };
     element.remove();
   }
@@ -129,19 +130,25 @@
     document.body.appendChild(element);
     await first;
     const w = element.contentWindow;
-    w.navigation.updateCurrentEntry({state: 'kept'});
-    const {key, id} = w.navigation.currentEntry;
+    const old = w.navigation;
+    old.updateCurrentEntry({state: 'kept'});
+    // A pagehide listener's state comes after the reload took the entry's.
+    w.addEventListener('pagehide', () => old.updateCurrentEntry({state: 'pagehide'}));
+    const {key, id} = old.currentEntry;
     const second = loaded(element);
     w.location.reload();
     const loadResult = await second;
     const n = element.contentWindow.navigation;
+    const from = n.activation && n.activation.from;
     record.srcdocReload = {
       load: loadResult,
-      newWindow: element.contentWindow !== w,
+      newNavigation: n !== old,
       state: n.currentEntry && n.currentEntry.getState(),
       sameKey: n.currentEntry && n.currentEntry.key === key,
       sameId: n.currentEntry && n.currentEntry.id === id,
       activation: n.activation && n.activation.navigationType,
+      from: from && [from.url, from.key === key, from.id === id,
+                     from === n.currentEntry, from.index],
       entries: n.entries().length,
     };
     element.remove();

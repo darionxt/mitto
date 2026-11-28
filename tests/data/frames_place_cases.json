@@ -124,16 +124,23 @@
       "before": null,
       "beforeEntries": 0,
       "load": "load",
-      "sameWindow": true
+      "sameNavigation": true
     },
     "srcdocReload": {
       "activation": "reload",
       "entries": 1,
+      "from": [
+        "about:srcdoc",
+        true,
+        true,
+        false,
+        -1
+      ],
       "load": "load",
-      "newWindow": false,
+      "newNavigation": true,
       "sameId": true,
       "sameKey": false,
-      "state": "kept"
+      "state": "pagehide"
     },
     "top": {
       "ancestorOrigins": [],
