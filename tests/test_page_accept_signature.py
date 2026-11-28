@@ -7,6 +7,7 @@ console errors of integrity.
 """
 
 import base64
+import dataclasses
 import hashlib
 import http.server
 import json
@@ -22,6 +23,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 import mitto
 from mitto import _native
+from mitto._response import to_response
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
@@ -348,15 +350,19 @@ def test_a_session_holds_a_response_to_its_signatures(server: SignatureServer, s
 
 @pytest.mark.usefixtures("native_library")
 def test_a_callers_own_accept_signature_counts_for_a_preflight(server: SignatureServer) -> None:
-    # As a script's does: CorsURLLoader looks at the request's lines before URLLoader would write its own.
+    # As a script's does: CorsURLLoader looks at the request's lines before URLLoader would write its own, whether or
+    # not the native Session is told that the line is the caller's.
+    url = f"http://localhost:{server.server_port}/r?s=none&acao=1&n=caller"
     with mitto.Session() as session:
-        response = session.get(
-            f"http://localhost:{server.server_port}/r?s=none&acao=1&n=caller",
-            kind="fetch",
-            initiator=f"http://{server.host}/",
-            headers={"Accept-Signature": "mine"},
+        state = session._state  # pyright: ignore[reportPrivateUsage]
+        built = state.build(
+            "GET",
+            url,
+            {"kind": "fetch", "initiator": f"http://{server.host}/", "headers": {"Accept-Signature": "mine"}},
         )
-        assert response.text == "hello"
+        built["fetch"] = dataclasses.replace(built["fetch"], fixed_headers=())
+        native = session._native  # pyright: ignore[reportPrivateUsage]
+        assert to_response(native.request(**built)).text == "hello"
 
     seen = [
         (request["method"], {name.lower(): value for name, value in request["lines"]})
@@ -364,7 +370,4 @@ def test_a_callers_own_accept_signature_counts_for_a_preflight(server: Signature
     ]
     assert [
         (method, lines.get("access-control-request-headers"), lines.get("accept-signature")) for method, lines in seen
-    ] == [
-        ("OPTIONS", "accept-signature", None),
-        ("GET", None, "mine"),
-    ]
+    ] == [("OPTIONS", "accept-signature", None), ("GET", None, "mine")]
