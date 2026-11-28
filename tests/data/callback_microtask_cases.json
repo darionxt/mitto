@@ -1,7 +1,11 @@
 {
  "outcomes": {
   "listener": false,
+  "precommit back": false,
+  "precommit push": false,
   "read": true,
+  "read function filter": false,
+  "read object filter": true,
   "script": false
  }
 }

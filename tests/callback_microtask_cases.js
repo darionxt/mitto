@@ -11,10 +11,11 @@
     return ran;
   };
   out.script = filterRunsMicrotasks();
+  // A listener that a native task calls, not the script.
   out.listener = await new Promise((resolve) => {
-    const target = new EventTarget();
-    target.addEventListener('x', () => resolve(filterRunsMicrotasks()));
-    target.dispatchEvent(new Event('x'));
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => resolve(filterRunsMicrotasks());
+    channel.port2.postMessage(0);
   });
   // A body stream's read that resolves its promise from a networking task, where V8 calls a `then` getter.
   out.read = await fetch('/r?b=hello').then((response) => new Promise((resolve) => {
@@ -25,5 +26,37 @@
     });
     response.body.getReader().read();
   }));
+  // What a filter sees in that getter: a filter object's acceptNode is looked up in a scope of its own, which runs
+  // them before the call; a function filter has no lookup.
+  const seenInGetter = (filter) => fetch('/r?b=hello').then((response) => new Promise((resolve) => {
+    Object.prototype.__defineGetter__('then', () => {
+      delete Object.prototype.then;
+      let ran = false;
+      Promise.resolve().then(() => { ran = true; });
+      let seen = null;
+      const check = () => { seen = ran; return NodeFilter.FILTER_ACCEPT; };
+      document.createNodeIterator(document, -1, filter === 'object' ? {acceptNode: check} : check).nextNode();
+      resolve(seen);
+      return undefined;
+    });
+    response.body.getReader().read();
+  }));
+  out['read object filter'] = await seenInGetter('object');
+  out['read function filter'] = await seenInGetter('function');
+  // A precommit handler, whose call runs them once it returns and holds back those that a filter inside it would run.
+  const precommit = (start) => new Promise((resolve) => {
+    navigation.addEventListener('navigate', (event) => {
+      try {
+        event.intercept({precommitHandler() { resolve(filterRunsMicrotasks()); }});
+      } catch (error) {
+        resolve(`${error.name}: ${error.message}`);
+      }
+    }, {once: true});
+    start();
+  });
+  history.pushState(null, '', '#a');
+  out['precommit back'] = await precommit(() => history.back());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  out['precommit push'] = await precommit(() => navigation.navigate('#b'));
   return out;
 })()

@@ -30,6 +30,7 @@
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-promise.h"
 
@@ -55,8 +56,17 @@ v8::Local<v8::Value> Invoke(v8::Isolate* isolate,
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
   const v8::TryCatch try_catch(isolate);
   v8::Local<v8::Value> result;
-  if (function->Call(context, v8::Undefined(isolate), argc, argv)
-          .ToLocal(&result)) {
+  // V8ScriptRunner::CallFunction(), which runs microtasks once the handler
+  // returns if nothing that runs them encloses it, and holds back those that
+  // a call inside it would run.
+  bool returned = false;
+  {
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    returned = function->Call(context, v8::Undefined(isolate), argc, argv)
+                   .ToLocal(&result);
+  }
+  if (returned) {
     return result;
   }
   v8::Local<v8::Promise::Resolver> rejected;

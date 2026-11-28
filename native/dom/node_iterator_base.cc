@@ -60,11 +60,17 @@ std::optional<uint16_t> NodeIteratorBase::AcceptNode(
     function = filter.As<v8::Function>();
   } else {
     v8::Local<v8::Value> accept_node;
-    if (!filter
-             ->Get(context,
-                   v8::String::NewFromUtf8Literal(isolate, "acceptNode"))
-             .ToLocal(&accept_node)) {
-      return std::nullopt;
+    {
+      // CallbackInvokeHelper::PrepareForCall(): the lookup has a scope of its
+      // own, which runs microtasks before the call if nothing encloses it.
+      const v8::MicrotasksScope microtasks_scope(
+          context, v8::MicrotasksScope::kRunMicrotasks);
+      if (!filter
+               ->Get(context,
+                     v8::String::NewFromUtf8Literal(isolate, "acceptNode"))
+               .ToLocal(&accept_node)) {
+        return std::nullopt;
+      }
     }
     if (!accept_node->IsFunction()) {
       bindings::ThrowTypeError(isolate,
