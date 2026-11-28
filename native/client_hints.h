@@ -64,6 +64,9 @@ struct ParsedClientHintsHeaders {
 ParsedClientHintsHeaders ParseClientHintsHeaders(
     const net::HttpResponseHeaders& headers);
 
+// ParsedClientHintsHeaders::clears_client_hints alone.
+bool ClearsClientHints(const net::HttpResponseHeaders& headers);
+
 // What the origins of a Session have asked for: client_hints::ClientHints,
 // which keeps it in a content setting that Chrome saves. A Session keeps it for
 // as long as it lasts. Used only on the network thread.

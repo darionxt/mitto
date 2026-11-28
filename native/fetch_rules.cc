@@ -573,8 +573,7 @@ void FetchRules::OnHeadersReceived(const net::URLRequest& request) {
   // SiteDataClearer: the store is only read in first-party contexts, so a
   // third-party context cannot clear it, nor a credentialless document, whose
   // storage key's nonce makes it third-party (ClearSiteDataHandler).
-  if (ParseClientHintsHeaders(*response_headers).clears_client_hints &&
-      !params_.nonce &&
+  if (ClearsClientHints(*response_headers) && !params_.nonce &&
       (params_.mode == RequestMode::kNavigate ||
        net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
     client_hints_store_->ClearClientHints(origin);
