@@ -379,7 +379,12 @@ bool ResourceFetcher::CanUse(const Resource& existing,
       return true;
     }
   }
-  if (existing.ErrorOccurred()) {
+  // MatchPreload() hands over an unused link preload whatever came of it, so
+  // a request takes one that failed as it takes one that loaded. The
+  // scanner's own preloads are gone once parsing ends, as
+  // ClearPreloads(kClearSpeculativeMarkupPreloads) has it.
+  if (existing.ErrorOccurred() &&
+      !(existing.IsUnusedPreload() && existing.IsLinkPreload())) {
     return false;
   }
   // Images are reused without cache validation, even with no-store, as
@@ -441,6 +446,13 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
       if (existing->IsLinkPreload()) {
         MakePreloadedResourceBlockIfNeeded(*existing, params);
       }
+    } else if (existing->IsUnusedPreload() && params.is_link_preload &&
+               params.speculative_preload_type ==
+                   SpeculativePreloadType::kNotSpeculative) {
+      // MatchPreload(): a link preload that takes a speculative one makes it a
+      // link preload's, whose integrity result each element honours, but not
+      // the scanner's own request for a link, which it returns first.
+      existing->SetIsLinkPreload(true);
     }
     return existing;
   }

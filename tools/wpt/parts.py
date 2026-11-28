@@ -167,6 +167,8 @@ PARTS = (
     Part("#289", "Dedicated workers", ("workers/",)),
     # streams/ and compression/ are no directories of #260's: the owner added them for streams.
     Part("#379", "Streams", ("streams/", "compression/", "encoding/streams/")),
+    # domxpath/ is no directory of #260's either: it joined with XPath.
+    Part("#382", "XPath", ("domxpath/",)),
 )
 """The parts of M8 that web-platform-tests cover. A test belongs to at most one."""
 

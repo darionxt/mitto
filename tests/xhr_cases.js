@@ -652,11 +652,40 @@
     await end;
     out.refused = log;
     const taken = new XMLHttpRequest();
-    await preload('/count/slow-aborted', 'anonymous', false);
-    taken.open('GET', '/count/slow-aborted');
-    taken.send();
-    taken.abort();
-    out.aborted = await ask('/count/slow-aborted');
+    await preload('/count/held-aborted', 'anonymous', false);
+    // The preload's request has to reach the server before the abort lets it go, which cancels it from a task, in
+    // Chrome too: a loaded machine may otherwise cancel it before it is sent, and the next request is then the first.
+    // The server holds its answer until the abort, so the preload still loads when it is taken, and the next request
+    // starts in the same task as the abort.
+    // Once, briefly: whether it went.
+    let released = null;
+    const release = () => {
+      released ??= fetch('/release/held-aborted', {signal: AbortSignal.timeout(5000)}).then(() => true, () => false);
+      return released;
+    };
+    try {
+      let counted = '0';
+      for (const deadline = Date.now() + 10000; counted === '0' && Date.now() < deadline;) {
+        const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+        counted = await fetch('/counted/held-aborted', {signal}).then((response) => response.text()).catch(() => 'none');
+        if (counted === '0') await wait(5);
+      }
+      if (counted !== '1') {
+        out.aborted = `the server counted ${counted} requests of the preload`;
+        return out;
+      }
+      taken.open('GET', '/count/held-aborted');
+      taken.send();
+      taken.abort();
+      const asked = ask('/count/held-aborted');
+      if (!await release()) {
+        out.aborted = 'the release of the held answer failed';
+        return out;
+      }
+      out.aborted = await asked;
+    } finally {
+      await release();
+    }
     return out;
   });
 
