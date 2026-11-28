@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -322,42 +323,32 @@ void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
 }
 
 void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
-  const auto speculative = [](const Resource& resource) {
-    return resource.IsUnusedPreload() && !resource.IsLinkPreload();
+  const auto speculative = [](const Resource* resource) {
+    return resource->IsUnusedPreload() && !resource->IsLinkPreload();
   };
+  if (std::ranges::none_of(resources_.ToVector(), speculative)) {
+    return;
+  }
   // Blink's memory cache keeps one resource of a URL, which took the place of
   // those before it, so a preload that goes as the newest of its URL leaves
   // none of them in it. The others go too, but for a link preload, which
-  // Blink keeps apart for the one request that takes it.
-  std::vector<std::string_view> gone;
-  bool any = false;
-  for (size_t i = 0; i < resources_.size(); ++i) {
-    const Resource& resource = *resources_[i];
-    if (!speculative(resource)) {
-      continue;
-    }
-    any = true;
-    const std::string_view key = CacheKeyOf(resource.Url());
-    if (std::ranges::contains(gone, key)) {
-      continue;
-    }
-    // The newest of its URL, which is at `i` at the latest.
-    size_t newest = resources_.size();
-    while (CacheKeyOf(resources_[--newest]->Url()) != key) {
-    }
-    if (newest == i) {
-      gone.push_back(key);
+  // Blink keeps apart for the one request that takes it. The keys are views
+  // of the resources' URLs, which no garbage collection takes while this
+  // runs.
+  std::set<std::string_view> seen;
+  std::set<std::string_view> gone;
+  for (size_t i = resources_.size(); i > 0; --i) {
+    const Resource* const resource = resources_[i - 1];
+    const std::string_view key = CacheKeyOf(resource->Url());
+    if (seen.insert(key).second && speculative(resource)) {
+      gone.insert(key);
     }
   }
-  if (!any) {
-    return;
-  }
-  // No garbage collection runs while the views of `gone` are in use.
   resources_.EraseIf([&gone, &speculative](Resource* resource) {
-    if (speculative(*resource)) {
+    if (speculative(resource)) {
       return true;
     }
-    if (!std::ranges::contains(gone, CacheKeyOf(resource->Url()))) {
+    if (!gone.contains(CacheKeyOf(resource->Url()))) {
       return false;
     }
     if (resource->IsUnusedPreload()) {

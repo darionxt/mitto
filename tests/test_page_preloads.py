@@ -280,6 +280,8 @@ def _shadowed_link_preload_page(server: RecordingServer) -> tuple[str, threading
     server.routes["/late.png"].hold = hold_image
     server.route("/writes.js", b"document.write('<textarea>');", _JS)
     server.route("/shared.js", b"", _JS, no_store)
+    # Each answer says which it is when it runs as a script.
+    server.routes["/shared.js"].bodies = [f"seen.push('answer {number}');".encode() for number in range(1, 5)]
     url = server.page(
         "/",
         "<img src=late.png><script>window.seen = [];"
@@ -299,9 +301,11 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
 ) -> None:
     url, hold_image = _shadowed_link_preload_page(server)
 
+    refetched: list[bool] = []
+
     def answer() -> None:
         # The image goes once the second script has asked, or the time is up.
-        _asked(server, "/shared.js", 4, _REFETCH_SECONDS)
+        refetched.append(_asked(server, "/shared.js", 4, _REFETCH_SECONDS))
         hold_image.set()
 
     answerer = threading.Thread(target=answer)
@@ -310,7 +314,7 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
         with _open_page(session, url) as page:
             seen = page.evaluate(
                 "new Promise((resolve) => (function poll() {"
-                " seen.length < 2 ? setTimeout(poll, 20) : resolve(seen); })())",
+                " seen.length < 4 ? setTimeout(poll, 20) : resolve(seen); })())",
                 timeout=TIMEOUT_SECONDS,
             )
     finally:
@@ -319,6 +323,9 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
 
     # As Chrome 157 did, three times the same: the link preload, the sheet and the scanner's image each took the place
     # of the one before in the memory cache, and the image goes once parsing ends. The first script takes the link
-    # preload, as MatchPreload() hands it over, and the second, which finds nothing in the memory cache, asks again.
-    assert seen == ["load", "load"]
+    # preload, as MatchPreload() hands it over, which was one of the first three answers, and the second, which finds
+    # nothing in the memory cache, asks again, before the load event.
+    assert refetched == [True]
+    assert seen[0] in {"answer 1", "answer 2", "answer 3"}
+    assert seen[1:] == ["load", "answer 4", "load"]
     assert without_favicon(server.paths()).count("/shared.js") == 4
