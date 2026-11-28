@@ -13,8 +13,8 @@
 
 #include <string>
 #include <string_view>
-#include <vector>
 
+#include "base/containers/flat_set.h"
 #include "mitto/bindings/dictionaries.h"
 
 namespace mitto {
@@ -27,7 +27,7 @@ class ShadowRoot;
 // `any_serializable`.
 struct ShadowRootInclusion {
   bool any_serializable = false;
-  std::vector<const ShadowRoot*> shadow_roots;
+  base::flat_set<const ShadowRoot*> shadow_roots;
 };
 
 // The markup of `node`'s children, as HTML in an HTML document and as XML in

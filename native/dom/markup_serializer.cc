@@ -9,6 +9,9 @@
 #include <vector>
 
 #include "base/strings/string_number_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/custom_element_registry.h"
@@ -238,6 +241,15 @@ class NamespaceContext {
   std::optional<std::u16string> context_namespace_;
 };
 
+// Whether the Page's feature set has `feature`, as Blink's
+// RuntimeEnabledFeatures asks.
+bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return features && features->IsEnabled(feature);
+}
+
 // Blink's MarkupAccumulator with its MarkupFormatter, which resolves no URLs.
 class MarkupAccumulator {
  public:
@@ -327,8 +339,7 @@ class MarkupAccumulator {
     if (!shadow_root) {
       return nullptr;
     }
-    if (std::ranges::find(inclusion_.shadow_roots, shadow_root) !=
-        inclusion_.shadow_roots.end()) {
+    if (inclusion_.shadow_roots.contains(shadow_root)) {
       return shadow_root;
     }
     return inclusion_.any_serializable && shadow_root->Serializable()
@@ -349,14 +360,17 @@ class MarkupAccumulator {
     if (shadow_root.Serializable()) {
       element->SetAttributeWithoutValidation(u"shadowrootserializable", u"");
     }
-    if (shadow_root.GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
+    if (IsFeatureEnabled(bindings::RuntimeFeature::kShadowRootSlotAssignment) &&
+        shadow_root.GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
       element->SetAttributeWithoutValidation(u"shadowrootslotassignment",
                                              u"manual");
     }
     if (shadow_root.Clonable()) {
       element->SetAttributeWithoutValidation(u"shadowrootclonable", u"");
     }
-    if (shadow_root.ReferenceTarget()) {
+    if (IsFeatureEnabled(
+            bindings::RuntimeFeature::kShadowRootReferenceTarget) &&
+        shadow_root.ReferenceTarget()) {
       element->SetAttributeWithoutValidation(u"shadowrootreferencetarget",
                                              *shadow_root.ReferenceTarget());
     }
@@ -788,9 +802,8 @@ ShadowRootInclusion ShadowRootInclusionFor(
     const bindings::GetHTMLOptions& options) {
   ShadowRootInclusion inclusion;
   inclusion.any_serializable = options.serializable_shadow_roots;
-  for (const ShadowRoot* shadow_root : options.shadow_roots) {
-    inclusion.shadow_roots.push_back(shadow_root);
-  }
+  inclusion.shadow_roots = base::flat_set<const ShadowRoot*>(
+      options.shadow_roots.begin(), options.shadow_roots.end());
   return inclusion;
 }
 

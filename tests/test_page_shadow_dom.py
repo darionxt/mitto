@@ -65,3 +65,26 @@ def test_a_case_gives_what_chrome_gave(page_cases: dict[str, str], name: str) ->
 
 def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) -> None:
     assert sorted(page_cases) == sorted(_CHROME_CASES)
+
+
+def test_a_manual_root_writes_no_slot_assignment_without_its_feature(program: Path) -> None:
+    # As Chrome for Testing 157.0.8103.79 gave the same script with --disable-blink-features=ShadowRootSlotAssignment:
+    # the root keeps its mode, but getHTML() writes no shadowrootslotassignment.
+    script = (
+        'const e = document.createElement("div");'
+        'const r = e.attachShadow({mode: "open", serializable: true, slotAssignment: "manual"});'
+        "JSON.stringify([e.getHTML({serializableShadowRoots: true}), r.slotAssignment])"
+    )
+    result = subprocess.run(
+        [program, "--disable-blink-features=ShadowRootSlotAssignment", f"--html={_PAGE}", script],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert json.loads(result.stdout) == [
+        '<template shadowrootmode="open" shadowrootserializable=""></template>',
+        "manual",
+    ]

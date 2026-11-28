@@ -303,12 +303,7 @@ const Element* SelectorChecker::ParentForMatching(
   if (&element == shadow_host_) {
     return nullptr;
   }
-  // Blink's ParentOrShadowHostElement().
-  const Node* const parent = element.ParentNode();
-  if (parent && parent->IsShadowRoot()) {
-    return static_cast<const ShadowRoot*>(parent)->Host();
-  }
-  return element.ParentElement();
+  return element.ParentOrShadowHostElement();
 }
 
 const Element* SelectorChecker::PreviousSiblingForMatching(
@@ -546,28 +541,32 @@ bool SelectorChecker::MatchesAnyInList(const CssSelectorList& list,
 bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
                                       const Element& element) const {
   // It matches the host of the shadow tree whose context this is, if the host
-  // matches the argument in its own tree's context.
+  // matches the argument in its own tree scope's context: that of the shadow
+  // root that holds it, or of its document, even while it is detached.
   if (!shadow_host_ || &element != shadow_host_) {
     return false;
   }
-  return !selector.selector_list ||
-         SelectorChecker(&element.TreeRoot())
-             .MatchesList(*selector.selector_list, element);
+  if (!selector.selector_list) {
+    return true;
+  }
+  const Node* const scope =
+      element.IsInShadowTree()
+          ? static_cast<const Node*>(element.ContainingShadowRoot())
+          : static_cast<const Node*>(&element.GetDocument());
+  return SelectorChecker(scope).MatchesList(*selector.selector_list, element);
 }
 
 bool SelectorChecker::CheckPseudoHostContext(const CssSimpleSelector& selector,
                                              const Element& element) const {
-  // The host, if it or one of the hosts and elements above it matches the
+  // The host, if it or one of its ancestors in the flat tree matches the
   // argument outside any shadow tree's context.
   if (!shadow_host_ || &element != shadow_host_ || !selector.selector_list) {
     return false;
   }
   const SelectorChecker checker(nullptr);
-  for (const Node* node = &element; node;
-       node = node->ParentOrShadowHostNode()) {
-    if (node->IsElementNode() &&
-        checker.MatchesList(*selector.selector_list,
-                            static_cast<const Element&>(*node))) {
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (checker.MatchesList(*selector.selector_list, *ancestor)) {
       return true;
     }
   }

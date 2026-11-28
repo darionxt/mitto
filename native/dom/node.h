@@ -210,8 +210,16 @@ class Node : public EventTarget {
   bool IsInDocumentTree() const { return TreeRoot().IsDocumentNode(); }
   // The parent, or a shadow root's host, as Blink's ParentOrShadowHostNode().
   Node* ParentOrShadowHostNode() const;
+  // The parent element, or the host of the shadow root that is the parent,
+  // as Blink's ParentOrShadowHostElement().
+  Element* ParentOrShadowHostElement() const;
   // The host of the shadow root whose tree holds it, or null.
   Element* OwnerShadowHost() const;
+  // Blink's FlatTreeTraversal::Parent() and ParentElement() before slots: a
+  // shadow root's child goes up to the host, and a host's own child, which no
+  // slot takes yet, is in no flat tree.
+  Node* FlatTreeParent() const;
+  Element* FlatTreeParentElement() const;
   // Whether the insertion or removing steps that run now are those of the
   // nodes of a shadow tree that moves with its host, which are in no document
   // tree, so that a node need not walk up to learn it.
@@ -401,9 +409,12 @@ class Node : public EventTarget {
   // The same with Blink's ContainerNode::NotifyNodeRemoved(): RemovedFrom()
   // for `child`, which has left this node's children, and each node inside it
   // and the shadow trees that they host, its leaves too if `tell_leaves`.
-  void NotifyNodeRemoved(Node& child, bool tell_leaves);
+  // `in_shadow_tree` says whether `child` is a shadow root that moves with
+  // its host (IsNotifyingShadowTree()).
+  void NotifyNodeRemoved(Node& child, bool tell_leaves, bool in_shadow_tree);
   void NotifyNodeInsertedInternal(Node& root,
                                   bool tell_leaves,
+                                  bool in_shadow_tree,
                                   NodeVector& post_connection);
   // Blink's ContainerNode::DidInsertNodeVector(): the children changed steps
   // of each of `children`, then the post-connection steps.

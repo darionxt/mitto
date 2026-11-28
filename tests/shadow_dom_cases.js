@@ -350,6 +350,51 @@
     r.append(p);
     return [":is(:host) > p", ":where(:host, .x) > p", ":not(:host) > p", ":is(section) > p", ":not(.x) > p", ":is(:host#h) > p", ":host:not(:host(.x)) > p", ":is(:host > p)", ":host:is(:scope) > p", ":host:has(p) > p"].map((s) => s + "=" + tryIt(() => r.querySelector(s) === p)).join(" | ");
   });
+  run("host scope and context", () => {
+    const detached = document.createElement("div");
+    const r = detached.attachShadow({mode: "open"});
+    const p = document.createElement("p");
+    r.append(p);
+    const outer = document.createElement("div");
+    document.body.append(outer);
+    outer.attachShadow({mode: "open"});
+    const inner = document.createElement("span");
+    outer.append(inner);
+    const innerRoot = inner.attachShadow({mode: "open"});
+    const q = document.createElement("p");
+    innerRoot.append(q);
+    const slotted = document.createElement("span");
+    document.body.append(slotted);
+    const slottedRoot = slotted.attachShadow({mode: "open"});
+    const t = document.createElement("p");
+    slottedRoot.append(t);
+    return [r.querySelector(":host(:scope) > p"), r.querySelector(":host(div) > p") === p, innerRoot.querySelector(":host-context(body) p"), innerRoot.querySelector(":host-context(span) p") === q, slottedRoot.querySelector(":host-context(body) p") === t].map(String).join(" | ");
+  });
+  run("inherited through host", () => {
+    const [e, r] = host();
+    e.spellcheck = false;
+    e.setAttribute("writingsuggestions", "false");
+    const p = document.createElement("p");
+    r.append(p);
+    return [p.spellcheck, p.writingSuggestions, p.translate, e.spellcheck].map(String).join(" | ");
+  });
+  run("popover across boundary", () => {
+    const [e, r] = host();
+    e.popover = "auto";
+    e.showPopover();
+    const inner = document.createElement("div");
+    inner.popover = "auto";
+    r.append(inner);
+    inner.showPopover();
+    const out = [e.matches(":popover-open"), inner.matches(":popover-open")];
+    const other = document.createElement("div");
+    other.popover = "auto";
+    document.body.append(other);
+    other.showPopover();
+    out.push(e.matches(":popover-open"), inner.matches(":popover-open"), other.matches(":popover-open"));
+    other.hidePopover();
+    return out.join();
+  });
   run("dir through host", () => {
     const [e, r] = host();
     e.dir = "rtl";

@@ -19,8 +19,10 @@ on:
       - native/**
       - tests/data/document_encodings.json
       - tests/data/page_cases.json
+      - tests/data/shadow_dom_cases.json
       - tests/page_cases.js
       - tests/page_protocol.py
+      - tests/shadow_dom_cases.js
       - tests/test_core_test_program.py
       - tests/test_page_abort.py
       - tests/test_page_bindings.py
@@ -33,6 +35,7 @@ on:
       - tests/test_page_probe.py
       - tests/test_page_program.py
       - tests/test_page_reachable_objects.py
+      - tests/test_page_shadow_dom.py
       - tests/test_page_text_encoding.py
       - tools/capture/probe.js
       - tools/capture/probe.py

@@ -6,6 +6,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -46,18 +47,31 @@ constexpr char kNotFoundError[] = "NotFoundError";
 constexpr char kUnsupportedMethod[] =
     "This node type does not support this method.";
 
-// How deep the insertion or removing steps of the moment are in shadow trees
-// that move with their hosts. The DOM runs on one thread of each isolate.
-thread_local int g_shadow_tree_notification_depth = 0;
+// The walk of the insertion or removing steps that runs now, innermost
+// first: each says whether its nodes are of a shadow tree that moves with its
+// host, so that a script that runs during one, such as a frame's pagehide,
+// whose own steps walk a tree of their own, never takes the flag of another.
+// The DOM runs on one thread of each isolate.
+struct NotificationWalk {
+  // On the stack, as each walk is.
+  RAW_PTR_EXCLUSION const NotificationWalk* outer;
+  bool in_shadow_tree;
+};
+thread_local const NotificationWalk* g_notification_walk = nullptr;
 
-// While it lives, the steps that run are those of a shadow tree's nodes.
-class ShadowTreeNotificationScope {
+// While it lives, its walk is the one that runs.
+class NotificationWalkScope {
  public:
-  ShadowTreeNotificationScope() { ++g_shadow_tree_notification_depth; }
-  ShadowTreeNotificationScope(const ShadowTreeNotificationScope&) = delete;
-  ShadowTreeNotificationScope& operator=(const ShadowTreeNotificationScope&) =
-      delete;
-  ~ShadowTreeNotificationScope() { --g_shadow_tree_notification_depth; }
+  explicit NotificationWalkScope(bool in_shadow_tree)
+      : walk_{g_notification_walk, in_shadow_tree} {
+    g_notification_walk = &walk_;
+  }
+  NotificationWalkScope(const NotificationWalkScope&) = delete;
+  NotificationWalkScope& operator=(const NotificationWalkScope&) = delete;
+  ~NotificationWalkScope() { g_notification_walk = walk_.outer; }
+
+ private:
+  const NotificationWalk walk_;
 };
 
 bool IsNodeInNodes(const Node* node,
@@ -1100,7 +1114,7 @@ bool Node::IsShadowRoot() const {
 
 // static
 bool Node::IsNotifyingShadowTree() {
-  return g_shadow_tree_notification_depth > 0;
+  return g_notification_walk && g_notification_walk->in_shadow_tree;
 }
 
 Node& Node::ShadowIncludingRoot() const {
@@ -1133,6 +1147,34 @@ Node* Node::ParentOrShadowHostNode() const {
     return static_cast<const ShadowRoot*>(this)->Host();
   }
   return ParentNode();
+}
+
+Element* Node::ParentOrShadowHostElement() const {
+  if (parent_ && parent_->IsShadowRoot()) {
+    return static_cast<const ShadowRoot*>(parent_.Get())->Host();
+  }
+  return ParentElement();
+}
+
+Node* Node::FlatTreeParent() const {
+  Node* const parent = ParentNode();
+  if (!parent) {
+    return nullptr;
+  }
+  if (parent->IsShadowRoot()) {
+    return static_cast<ShadowRoot*>(parent)->Host();
+  }
+  if (parent->IsElementNode() &&
+      static_cast<Element*>(parent)->GetShadowRoot()) {
+    return nullptr;
+  }
+  return parent;
+}
+
+Element* Node::FlatTreeParentElement() const {
+  Node* const parent = FlatTreeParent();
+  return parent && parent->IsElementNode() ? static_cast<Element*>(parent)
+                                           : nullptr;
 }
 
 Element* Node::OwnerShadowHost() const {
@@ -1300,12 +1342,15 @@ void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {
   // As Blink, a leaf that goes into a tree that is neither connected nor a
   // shadow tree is not told.
   const bool tell_leaves = IsConnected() || IsInShadowTree();
-  NotifyNodeInsertedInternal(child, tell_leaves, post_connection);
+  NotifyNodeInsertedInternal(child, tell_leaves, /*in_shadow_tree=*/false,
+                             post_connection);
 }
 
 void Node::NotifyNodeInsertedInternal(Node& root,
                                       bool tell_leaves,
+                                      bool in_shadow_tree,
                                       NodeVector& post_connection) {
+  const NotificationWalkScope walk(in_shadow_tree);
   for (Node* node = &root; node; node = node->NextInTree(&root)) {
     if (!tell_leaves && !node->IsContainerNode()) {
       continue;
@@ -1321,16 +1366,19 @@ void Node::NotifyNodeInsertedInternal(Node& root,
     if (node->IsElementNode()) {
       if (ShadowRoot* const shadow_root =
               static_cast<Element*>(node)->GetShadowRoot()) {
-        const ShadowTreeNotificationScope in_shadow_tree;
-        NotifyNodeInsertedInternal(*shadow_root, tell_leaves, post_connection);
+        NotifyNodeInsertedInternal(*shadow_root, tell_leaves,
+                                   /*in_shadow_tree=*/true, post_connection);
       }
     }
   }
 }
 
-void Node::NotifyNodeRemoved(Node& root, bool tell_leaves) {
+void Node::NotifyNodeRemoved(Node& root,
+                             bool tell_leaves,
+                             bool in_shadow_tree) {
   // A leaf is told only if it was connected or in a shadow tree, as Blink
   // skips one that is in no tree scope: every node of a shadow tree is.
+  const NotificationWalkScope walk(in_shadow_tree);
   for (Node* node = &root; node; node = node->NextInTree(&root)) {
     if (!tell_leaves && !node->IsContainerNode()) {
       continue;
@@ -1339,8 +1387,8 @@ void Node::NotifyNodeRemoved(Node& root, bool tell_leaves) {
     if (node->IsElementNode()) {
       if (ShadowRoot* const shadow_root =
               static_cast<Element*>(node)->GetShadowRoot()) {
-        const ShadowTreeNotificationScope in_shadow_tree;
-        NotifyNodeRemoved(*shadow_root, /*tell_leaves=*/true);
+        NotifyNodeRemoved(*shadow_root, /*tell_leaves=*/true,
+                          /*in_shadow_tree=*/true);
       }
     }
   }
@@ -1385,7 +1433,8 @@ void Node::ParserRemoveChild(Node& child) {
   ChildListMutationScope(*this).WillRemoveChild(child);
   NotifyMutationObserversNodeWillDetach(child);
   UnlinkChild(child);
-  NotifyNodeRemoved(child, IsConnected() || IsInShadowTree());
+  NotifyNodeRemoved(child, IsConnected() || IsInShadowTree(),
+                    /*in_shadow_tree=*/false);
   ChildrenChanged(child.IsElementNode()
                       ? ChildrenChangeType::kElementRemoved
                       : ChildrenChangeType::kNonElementRemoved,
