@@ -344,3 +344,27 @@ def test_a_session_holds_a_response_to_its_signatures(server: SignatureServer, s
             session.get(url)
 
     assert caught.value.name == "ERR_BLOCKED_BY_RESPONSE"
+
+
+@pytest.mark.usefixtures("native_library")
+def test_a_callers_own_accept_signature_counts_for_a_preflight(server: SignatureServer) -> None:
+    # As a script's does: CorsURLLoader looks at the request's lines before URLLoader would write its own.
+    with mitto.Session() as session:
+        response = session.get(
+            f"http://localhost:{server.server_port}/r?s=none&acao=1&n=caller",
+            kind="fetch",
+            initiator=f"http://{server.host}/",
+            headers={"Accept-Signature": "mine"},
+        )
+        assert response.text == "hello"
+
+    seen = [
+        (request["method"], {name.lower(): value for name, value in request["lines"]})
+        for request in server.seen["caller"]
+    ]
+    assert [
+        (method, lines.get("access-control-request-headers"), lines.get("accept-signature")) for method, lines in seen
+    ] == [
+        ("OPTIONS", "accept-signature", None),
+        ("GET", None, "mine"),
+    ]

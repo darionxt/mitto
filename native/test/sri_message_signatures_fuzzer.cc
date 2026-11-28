@@ -59,9 +59,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   net::HttpRequestHeaders request_headers;
   request_headers.SetHeader("Accept", "*/*");
   request_headers.SetHeader("Sec-Fetch-Mode", "cors");
+  // The key that signed the seeds, so that a signature that verifies reaches
+  // the check of the digests after it.
   std::vector<std::vector<uint8_t>> keys;
   if (expects_key) {
-    keys.emplace_back(32, 0x2a);
+    keys.push_back({0x8a, 0x88, 0xe3, 0xdd, 0x74, 0x09, 0xf1, 0x95,
+                    0xfd, 0x52, 0xdb, 0x2d, 0x3c, 0xba, 0x5d, 0x72,
+                    0xca, 0x67, 0x09, 0xbf, 0x1d, 0x94, 0x12, 0x1b,
+                    0xf3, 0x74, 0x88, 0x01, 0xb4, 0x0f, 0x6f, 0x5c});
   }
   std::ignore = mitto::IsBlockedBySriMessageSignature(
       GURL("https://example.test:8443/a/b?q=1&r=2"), "GET", request_headers,

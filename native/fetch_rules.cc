@@ -307,7 +307,10 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   SetFetchMetadataHeaders(request, params_,
                           /*pending_redirect=*/std::nullopt);
   // ConfigureUrlRequest(): then the Accept-Signature line, after the others,
-  // which a redirect leaves where it is.
+  // which a redirect leaves where it is, or in the place of one that the
+  // request had.
+  own_accept_signature_ =
+      request.extra_request_headers().HasHeader(kAcceptSignatureHeader);
   MaybeSetAcceptSignatureHeader(request, params_.expected_public_keys);
 }
 
@@ -754,7 +757,7 @@ bool FetchRules::NeedsPreflight(std::string_view method,
 net::HttpRequestHeaders FetchRules::HeadersForCors(
     const net::HttpRequestHeaders& headers) const {
   net::HttpRequestHeaders before_url_loader = headers;
-  if (!params_.fixed_headers.contains(std::string(kAcceptSignatureHeader))) {
+  if (!own_accept_signature_) {
     before_url_loader.RemoveHeader(kAcceptSignatureHeader);
   }
   return before_url_loader;
