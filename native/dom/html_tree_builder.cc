@@ -1305,6 +1305,11 @@ class HtmlTreeBuilder {
       }
       return nullptr;
     }
+    // At the top of a fragment, whose root Blink's stack holds as the
+    // fragment itself, there is no host to try.
+    if (IsFragment() && &CurrentNode() == root_) {
+      return nullptr;
+    }
     const auto has = [&template_element](std::u16string_view name) {
       return template_element.FindAttribute(name) != nullptr;
     };
@@ -3507,10 +3512,18 @@ NodeVector ParseHtmlFragment(Element& context,
                              std::u16string_view markup,
                              const HtmlParserOptions& options,
                              FragmentScripts scripts) {
+  // Blink's ParseHTMLFragmentInternal(): a template's fragment is made in its
+  // contents' document, and the document that the fragment is made in keeps
+  // whether this parse took declarative shadow roots, for the parser that its
+  // next document.open() starts.
+  Document& document =
+      context.HasHTMLTagName(u"template")
+          ? static_cast<HTMLTemplateElement&>(context).Content()->GetDocument()
+          : context.GetDocument();
+  document.SetAllowDeclarativeShadowRoots(options.include_shadow_roots);
   HtmlTokenizer tokenizer(TokenizerOptions());
   const cppgc::Persistent<HtmlTreeBuilderReferences> references =
-      bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(
-          context.GetDocument());
+      bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(document);
   HtmlTreeBuilder tree_builder(*references, context, tokenizer, options);
   if (scripts == FragmentScripts::kRunnable) {
     tree_builder.SetScriptsRunnable();

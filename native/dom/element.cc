@@ -1146,8 +1146,8 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       mode, init.delegates_focus.value_or(false),
       init.slot_assignment == u"manual" ? SlotAssignmentMode::kManual
                                         : SlotAssignmentMode::kNamed,
-      registry, init.serializable.value_or(false),
-      init.clonable.value_or(false),
+      ShadowRoot::Resolve(registry, RegistryAssignment::kWait), registry,
+      init.serializable.value_or(false), init.clonable.value_or(false),
       init.reference_target.value_or(std::nullopt));
   // A second attachShadow() fails, as for a root that it attached.
   shadow_root.SetIsDeclarativeShadowRoot(false);
@@ -1182,13 +1182,19 @@ bool Element::AttachDeclarativeShadowRoot(
     }
     return false;
   }
-  // The window's registry, unless the template waits for a scoped one.
+  // The window's registry, or for a document of no window, that of whatever
+  // window's document it will be in, unless the template waits for a scoped
+  // one.
   CustomElementRegistry* const registry =
       waiting_for_scoped_registry ? nullptr
                                   : GetDocument().CustomElementRegistry();
+  const RegistryAssignment assignment =
+      waiting_for_scoped_registry
+          ? RegistryAssignment::kWait
+          : ShadowRoot::Resolve(registry, RegistryAssignment::kInherit);
   ShadowRoot& shadow_root = AttachShadowRootInternal(
       open ? ShadowRootMode::kOpen : ShadowRootMode::kClosed, delegates_focus,
-      slotting, registry, serializable, clonable, reference_target);
+      slotting, assignment, registry, serializable, clonable, reference_target);
   shadow_root.SetIsDeclarativeShadowRoot(true);
   return true;
 }
@@ -1225,6 +1231,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
     ShadowRootMode mode,
     bool delegates_focus,
     SlotAssignmentMode slotting,
+    RegistryAssignment registry_assignment,
     CustomElementRegistry* registry,
     bool serializable,
     bool clonable,
@@ -1240,7 +1247,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
       bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
   shadow_root_->SetDelegatesFocus(delegates_focus);
   shadow_root_->SetIsDeclarativeShadowRoot(false);
-  shadow_root_->SetCustomElementRegistry(registry);
+  shadow_root_->SetCustomElementRegistry(registry_assignment, registry);
   shadow_root_->SetSerializable(serializable);
   shadow_root_->SetClonable(clonable);
   shadow_root_->SetReferenceTarget(reference_target);
@@ -1251,14 +1258,19 @@ void Element::CloneShadowRootInto(Element& copy) const {
   if (!shadow_root_ || !shadow_root_->Clonable()) {
     return;
   }
-  // A window's registry becomes the copy's document's.
+  // A window's registry becomes the copy's document's, and a root that waits
+  // for a scoped one still waits.
   CustomElementRegistry* registry = shadow_root_->CustomElementRegistry();
   if (registry && registry->IsGlobalRegistry()) {
     registry = copy.GetDocument().CustomElementRegistry();
   }
+  const RegistryAssignment assignment =
+      shadow_root_->IsWaitingForScopedRegistry()
+          ? RegistryAssignment::kWait
+          : ShadowRoot::Resolve(registry, RegistryAssignment::kInherit);
   ShadowRoot& copy_root = copy.AttachShadowRootInternal(
       shadow_root_->GetMode(), shadow_root_->DelegatesFocus(),
-      shadow_root_->GetSlotAssignmentMode(), registry,
+      shadow_root_->GetSlotAssignmentMode(), assignment, registry,
       shadow_root_->Serializable(),
       /*clonable=*/true, shadow_root_->ReferenceTarget());
   copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
@@ -1271,8 +1283,14 @@ void Element::CloneShadowRootInto(Element& copy) const {
 NodeVector Element::ParseFragment(const std::u16string& html,
                                   Element& context,
                                   bindings::ExceptionState& exception_state) {
-  // A document that is not HTML parses markup as XML, on libxml2.
+  // A document that is not HTML parses markup as XML, on libxml2, and takes
+  // no declarative shadow roots afterwards, as Blink's
+  // ParseHTMLFragmentInternal() sets it for any fragment.
   if (!GetDocument().IsHTMLDocument()) {
+    (context.HasHTMLTagName(u"template")
+         ? static_cast<HTMLTemplateElement&>(context).Content()->GetDocument()
+         : context.GetDocument())
+        .SetAllowDeclarativeShadowRoots(false);
     return ParseXmlFragment(context, html, exception_state);
   }
   return ParseHtmlFragment(context, html);

@@ -30,6 +30,10 @@
   "setHTMLUnsafe records": "string:childList21",
   "parseHTMLUnsafe": "string:HTMLDocument | about:blank | about:blank | CSS1Compat | text/html | null | null | open,false,named,true,false,null,null | <div><template shadowrootmode=\"open\" shadowrootserializable=\"\">x</template></div><script>window.parsedScript = 1</script> | undefined",
   "parseHTMLUnsafe empty": "string:<html><head></head><body></body></html>",
-  "parseHTMLUnsafe arguments": "string:threw TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': 1 argument required, but only 0 present. | string:null | string:5"
+  "parseHTMLUnsafe arguments": "string:threw TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': 1 argument required, but only 0 present. | string:null | string:5",
+  "createHTMLDocument write": "string:null | <div><template shadowrootmode=\"open\">x</template></div>",
+  "fragment parse sets the document": "string:[object ShadowRoot] | null",
+  "parsed roots moved to the page": "string:null | null | true | null | null",
+  "template setHTMLUnsafe registry": "string:null | false | true"
  }
 }

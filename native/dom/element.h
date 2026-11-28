@@ -39,6 +39,7 @@ class Element;
 class CustomElementRegistry;
 class NamedNodeMap;
 class ShadowRoot;
+enum class RegistryAssignment;
 enum class ShadowRootMode;
 enum class SlotAssignmentMode;
 
@@ -309,6 +310,7 @@ class Element : public Node {
       ShadowRootMode mode,
       bool delegates_focus,
       SlotAssignmentMode slotting,
+      RegistryAssignment registry_assignment,
       CustomElementRegistry* registry,
       bool serializable,
       bool clonable,

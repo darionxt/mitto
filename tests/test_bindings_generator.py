@@ -2455,3 +2455,24 @@ def test_the_writer_refuses_an_x_slash_n_entry_it_cannot_follow(
 
     with pytest.raises(UnhandledError, match=message):
         _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=(entry,)))
+
+
+def test_the_writer_refuses_x_slash_n_when_another_overload_takes_as_few_arguments() -> None:
+    # x(DOMString) beside x(DOMString, optional boolean): a call with one argument may choose either, so a count alone
+    # cannot send it to the right one.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    one = Operation("x", (Argument("a", string, False, False, None),), UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+    optional = Operation(
+        "x",
+        (Argument("a", string, False, False, None), Argument("b", BOOLEAN, True, False, None)),
+        UNDEFINED,
+        False,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    interface = _interface(
+        operation_groups=(OperationGroup("x", (one, optional), False, 1, ExtendedAttributes(), ALWAYS),)
+    )
+
+    with pytest.raises(UnhandledError, match=r"must take fewer arguments than the rest$"):
+        _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("x/1",)))

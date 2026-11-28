@@ -141,5 +141,51 @@
     return doc.documentElement.outerHTML;
   });
   run("parseHTMLUnsafe arguments", () => [tryIt(() => Document.parseHTMLUnsafe()), tryIt(() => Document.parseHTMLUnsafe(null).body.textContent), tryIt(() => Document.parseHTMLUnsafe(5).body.textContent)].join(" | "));
+
+  // Which documents' parsers take them, and the registries of their roots.
+  run("createHTMLDocument write", () => {
+    const doc = document.implementation.createHTMLDocument("");
+    doc.write("<div><template shadowrootmode=open>x</template></div>");
+    return [String(doc.body.firstChild.shadowRoot), doc.body.innerHTML].join(" | ");
+  });
+  run("fragment parse sets the document", () => {
+    const out = [];
+    const parsed = new DOMParser().parseFromString("<body></body>", "text/html");
+    parsed.body.setHTMLUnsafe("<p>x</p>");
+    parsed.open();
+    parsed.write("<div><template shadowrootmode=open>a</template></div>");
+    parsed.close();
+    out.push(String(parsed.body.firstChild.shadowRoot));
+    const other = document.implementation.createHTMLDocument("");
+    other.body.setHTMLUnsafe("<p>x</p>");
+    other.body.innerHTML = "<p>y</p>";
+    other.open();
+    other.write("<div><template shadowrootmode=open>b</template></div>");
+    other.close();
+    out.push(String(other.body.firstChild.shadowRoot));
+    return out.join(" | ");
+  });
+  run("parsed roots moved to the page", () => {
+    const doc = Document.parseHTMLUnsafe("<div id=a><template shadowrootmode=open>a</template></div><div id=b><template shadowrootmode=open shadowrootcustomelementregistry>b</template></div>");
+    const a = doc.getElementById("a");
+    const b = doc.getElementById("b");
+    const before = [String(a.shadowRoot.customElementRegistry), String(b.shadowRoot.customElementRegistry)];
+    document.body.append(a, b);
+    const after = [a.shadowRoot.customElementRegistry === customElements, String(b.shadowRoot.customElementRegistry)];
+    const copy = a.cloneNode(true);
+    a.remove();
+    b.remove();
+    return [...before, ...after, String(copy.shadowRoot)].join(" | ");
+  });
+  run("template setHTMLUnsafe registry", () => {
+    const t = document.createElement("template");
+    t.setHTMLUnsafe("<div><template shadowrootmode=open>x</template></div>");
+    const root = t.content.firstChild.shadowRoot;
+    const out = [String(root.customElementRegistry), t.content.ownerDocument === document];
+    document.body.append(t.content);
+    out.push(String(root.customElementRegistry === customElements));
+    document.body.lastChild.remove();
+    return out.join(" | ");
+  });
   return JSON.stringify(cases, null, 1);
 })()

@@ -1,5 +1,6 @@
 #include "mitto/dom/shadow_root.h"
 
+#include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -74,6 +75,26 @@ std::u16string ShadowRoot::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {
   return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+mitto::CustomElementRegistry* ShadowRoot::CustomElementRegistry() const {
+  switch (assignment_) {
+    case RegistryAssignment::kExplicit:
+      return registry_.Get();
+    case RegistryAssignment::kInherit:
+      return GetDocument().CustomElementRegistry();
+    case RegistryAssignment::kWait:
+      return nullptr;
+  }
+  NOTREACHED();
+}
+
+void ShadowRoot::SetCustomElementRegistry(
+    RegistryAssignment assignment,
+    mitto::CustomElementRegistry* registry) {
+  CHECK_EQ(assignment == RegistryAssignment::kExplicit, registry != nullptr);
+  assignment_ = assignment;
+  registry_ = registry;
 }
 
 bool ShadowRoot::IsShadowRoot() const {

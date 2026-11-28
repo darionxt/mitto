@@ -1181,7 +1181,12 @@ class _InterfaceWriter:
             or any(
                 argument.is_optional or argument.is_variadic for overload in named for argument in overload.arguments
             )
-            or any(len(overload.arguments) <= most for overload in others)
+            # Each of the others needs more arguments than the named ones take, counting only what it requires.
+            or any(
+                sum(1 for argument in overload.arguments if not argument.is_optional and not argument.is_variadic)
+                <= most
+                for overload in others
+            )
         ):
             raise UnhandledError(
                 f"{where}: the overloads that {group.name}/N names must take fewer arguments than the rest"
