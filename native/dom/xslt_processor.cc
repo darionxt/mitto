@@ -315,8 +315,9 @@ bool ApplyXslt(xsltStylesheetPtr sheet,
   if (success) {
     mime_type = ResultMimeType(result_doc, sheet);
     if (result_doc->encoding) {
+      // Read as Latin-1, as Blink's String takes the bytes of the name.
       encoding = base::UTF8ToUTF16(
-          reinterpret_cast<const char*>(result_doc->encoding));
+          Latin1ToUtf8(reinterpret_cast<const char*>(result_doc->encoding)));
     }
   }
   xmlFreeDoc(result_doc);

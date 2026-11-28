@@ -310,10 +310,21 @@ def test_the_result_takes_the_encoding_that_xsl_output_names(session: mitto.Sess
               const d = p.transformToDocument(parse('<r/>'));
               return [d.characterSet, ser(d)];
             };
-            return [make('ISO-8859-1'), make('bogus'), make('utf-16'), make('')];
+            return [make('ISO-8859-1'), make('bogus'), make('utf-16'), make(''), make('é')];
             """,
-        ) == [["windows-1252", "<o>é</o>"], ["UTF-8", "<o>é</o>"], ["UTF-16LE", "<o>é</o>"], ["UTF-8", "<o>é</o>"]]
-        assert _messages(page) == [("warning", _DEPRECATION), ("warning", "Document encoding not valid: bogus")]
+        ) == [
+            ["windows-1252", "<o>é</o>"],
+            ["UTF-8", "<o>é</o>"],
+            ["UTF-16LE", "<o>é</o>"],
+            ["UTF-8", "<o>é</o>"],
+            ["UTF-8", "<o>é</o>"],
+        ]
+        # Blink reads the name's bytes as Latin-1.
+        assert _messages(page) == [
+            ("warning", _DEPRECATION),
+            ("warning", "Document encoding not valid: bogus"),
+            ("warning", "Document encoding not valid: Ã©"),
+        ]
 
 
 def test_transform_to_fragment_parses_the_result_by_its_method(session: mitto.Session, page_url: str) -> None:
