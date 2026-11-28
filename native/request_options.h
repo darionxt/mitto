@@ -123,6 +123,11 @@ struct FetchParams {
   // "isolate-and-credentialless", either of which sends and keeps no
   // credentials on a request of mode no-cors to another origin.
   bool credentialless_client = false;
+  // The Ed25519 public keys that a page's integrity metadata names, as
+  // network::ResourceRequest::expected_public_keys has them: each of 32 bytes
+  // gets an entry of the Accept-Signature line, and any key at all asks for a
+  // response that one of them signed (sri_message_signatures.h).
+  std::vector<std::vector<uint8_t>> expected_public_keys;
 
   // The names of the headers that are the caller's, in lower case.
   std::set<std::string> fixed_headers;

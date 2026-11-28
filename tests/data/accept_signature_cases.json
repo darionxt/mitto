@@ -1,0 +1,170 @@
+{
+ "console": [
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?s=k1&n=2' with computed SHA-256 integrity 'LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?s=k1' with computed SHA-256 integrity 'LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ='. The resource has been blocked.",
+  "Fetch API cannot load data:text/plain,hello. SRI's integrity checks failed.",
+  "Fetch API cannot load http://127.0.0.1:PORT/r?s=k1&d=wrong. The resource's `unencoded-digest` header asserted a digest which does not match the resource's body.",
+  "Fetch API cannot load http://127.0.0.1:PORT/r?s=k1&d=wrong. The resource's `unencoded-digest` header asserted a digest which does not match the resource's body.",
+  "Fetch API cannot load http://127.0.0.1:PORT/r?s=k1&n=2. SRI's integrity checks failed.",
+  "Fetch API cannot load http://127.0.0.1:PORT/r?s=k1. SRI's integrity checks failed.",
+  "Fetch API cannot load http://localhost:PORT/r?s=k1. SRI's integrity checks failed.",
+  "Subresource Integrity: The resource 'http://localhost:PORT/r?s=k1&type=js&b=ran.push(%27no-cors%27)' has an integrity attribute, but the resource requires the request to be CORS enabled to check the integrity, and it is not. The resource has been blocked because the integrity cannot be enforced.",
+  "Subresource Integrity: The resource 'http://localhost:PORT/r?s=k1' has an integrity attribute, but the response is not eligible for integrity validation.",
+  "Subresource Integrity: The resource at `data:text/plain,hello` was not signed, but integrity checks are required. The resource has been blocked."
+ ],
+ "outcomes": {
+  "fetch 404 bad": "TypeError: Failed to fetch",
+  "fetch alg": "basic 200 hello",
+  "fetch bad": "TypeError: Failed to fetch",
+  "fetch component accept": "basic 200 hello",
+  "fetch component authority": "basic 200 hello",
+  "fetch component bs": "basic 200 hello",
+  "fetch component ctype": "basic 200 hello",
+  "fetch component method": "basic 200 hello",
+  "fetch component missingheader": "TypeError: Failed to fetch",
+  "fetch component nonce": "basic 200 hello",
+  "fetch component path": "basic 200 hello",
+  "fetch component query": "basic 200 hello",
+  "fetch component queryparam": "basic 200 hello",
+  "fetch component reqheader": "basic 200 hello",
+  "fetch component scheme": "basic 200 hello",
+  "fetch component status": "basic 200 hello",
+  "fetch component target": "basic 200 hello",
+  "fetch component unknown": "basic 200 hello",
+  "fetch created": "basic 200 hello",
+  "fetch digest none signed": "TypeError: Failed to fetch",
+  "fetch digest wrong signed": "TypeError: Failed to fetch",
+  "fetch expired": "TypeError: Failed to fetch",
+  "fetch head bad": "TypeError: Failed to fetch",
+  "fetch inputonly": "basic 200 hello",
+  "fetch k1": "basic 200 hello",
+  "fetch k2": "basic 200 hello",
+  "fetch keys bad": "TypeError: Failed to fetch",
+  "fetch keys cors": "cors 200 hello",
+  "fetch keys cors unsigned": "TypeError: Failed to fetch",
+  "fetch keys data": "TypeError: Failed to fetch",
+  "fetch keys digest none": "TypeError: Failed to fetch",
+  "fetch keys digest unknown": "TypeError: Failed to fetch",
+  "fetch keys digest wrong": "TypeError: Failed to fetch",
+  "fetch keys expired": "TypeError: Failed to fetch",
+  "fetch keys hash right": "basic 200 hello",
+  "fetch keys hash wrong": "TypeError: Failed to fetch",
+  "fetch keys k1": "basic 200 hello",
+  "fetch keys k2": "TypeError: Failed to fetch",
+  "fetch keys k2 of two": "basic 200 hello",
+  "fetch keys no-cors": "TypeError: Failed to fetch",
+  "fetch keys none": "TypeError: Failed to fetch",
+  "fetch keys othertag": "TypeError: Failed to fetch",
+  "fetch keys short and k1": "basic 200 hello",
+  "fetch keys short key": "TypeError: Failed to fetch",
+  "fetch keys sritag": "basic 200 hello",
+  "fetch keys two": "basic 200 hello",
+  "fetch nodigestcomponent": "basic 200 hello",
+  "fetch nokeyid": "basic 200 hello",
+  "fetch none": "basic 200 hello",
+  "fetch notag": "basic 200 hello",
+  "fetch notinnerlist": "basic 200 hello",
+  "fetch othertag": "basic 200 hello",
+  "fetch parameterized": "basic 200 hello",
+  "fetch preflight bad": "TypeError: Failed to fetch",
+  "fetch preflight k1": "cors 200 hello",
+  "fetch shortkey": "basic 200 hello",
+  "fetch sritag": "basic 200 hello",
+  "fetch two": "basic 200 hello",
+  "fetch twobad": "TypeError: Failed to fetch",
+  "iframe bad": "load no document",
+  "iframe k1": "load framed",
+  "img bad": "error",
+  "img k1": "load",
+  "img k2": "load",
+  "img none": "load",
+  "lines fetch": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines fetch cors": [
+   "GET origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines fetch header": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines fetch keys": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\", sig1=(\"unencoded-digest\";sf);keyid=\"gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q=\";tag=\"ed25519-integrity\""
+  ],
+  "lines fetch none": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
+  ],
+  "lines fetch short key": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
+  ],
+  "lines module": [
+   "GET origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines own line": [
+   "GET accept-signature,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | mine"
+  ],
+  "lines own line cors": [
+   "OPTIONS origin,sec-fetch-mode,sec-fetch-site,sec-fetch-dest,referer,accept-encoding,accept-language | - | asks accept-signature",
+   "GET accept-signature,origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | mine"
+  ],
+  "lines own line keys": [
+   "GET accept-signature,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines own line keys cors": [
+   "OPTIONS origin,sec-fetch-mode,sec-fetch-site,sec-fetch-dest,referer,accept-encoding,accept-language | - | asks accept-signature",
+   "GET accept-signature,origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines preload": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines redirect": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\"",
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines script": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines script cross-site": [
+   "GET origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines style": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines xhr": [
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
+  ],
+  "module keys bad": "error",
+  "module keys k1": "load",
+  "module keys k2": "error",
+  "module keys none": "error",
+  "preload keys bad": "error",
+  "preload keys k1": "load",
+  "preload keys k2": "error",
+  "preload keys none": "error",
+  "ran": [
+   "k1",
+   "plain k1",
+   "module k1",
+   "plain k2",
+   "plain none",
+   "cors"
+  ],
+  "script bad": "error",
+  "script k1": "load",
+  "script k2": "load",
+  "script keys bad": "error",
+  "script keys cors": "load",
+  "script keys k1": "load",
+  "script keys k2": "error",
+  "script keys no-cors": "error",
+  "script keys none": "error",
+  "script none": "load",
+  "style keys bad": "error",
+  "style keys k1": "load",
+  "style keys k2": "error",
+  "style keys none": "error",
+  "worker bad": "error",
+  "worker k1": "worked",
+  "xhr bad": "error",
+  "xhr k1": "load 200 hello"
+ }
+}

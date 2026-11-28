@@ -264,7 +264,8 @@ class TypeMapper:
         if kind is TypeKind.INTERFACE and idl_type.name in self._implemented:
             self.used_interfaces.add(idl_type.name)
             return f"mitto::{idl_type.name}*"
-        if kind is TypeKind.CALLBACK_INTERFACE or (kind is TypeKind.OBJECT and not idl_type.nullable):
+        if kind is TypeKind.CALLBACK_INTERFACE or kind is TypeKind.OBJECT:
+            # Empty for null, when the type is nullable.
             return "v8::Local<v8::Object>"
         if kind is TypeKind.PROMISE and not idl_type.nullable:
             # The promise itself, or one resolved with the value, as Blink's NativeValueTraits<IDLPromise<T>> give.
@@ -835,6 +836,18 @@ class TypeMapper:
                 f"  {site.fail}",
                 "}",
             ]
+        if kind is TypeKind.OBJECT and idl_type.nullable:
+            # NativeValueTraits<IDLNullable<IDLObject>>: empty for null or undefined, an object, or a TypeError, as
+            # XPathEvaluator's evaluate() takes its inResult.
+            return [
+                f"v8::Local<v8::Object> {target};",
+                f"if ({value}->IsObject()) {{",
+                f"  {target} = {value}.As<v8::Object>();",
+                f"}} else if (!{value}->IsNullOrUndefined()) {{",
+                f"  exception_state.ThrowTypeError({site.not_of_type('object')});",
+                f"  {site.fail}",
+                "}",
+            ]
         if kind is TypeKind.OBJECT:
             # NativeValueTraits<IDLObject>: an object, or a TypeError.
             return [
@@ -954,8 +967,8 @@ class TypeMapper:
         if kind is TypeKind.CALLBACK_FUNCTION and idl_type.nullable and literal == "null":
             # Empty for null, as a nullable callback that a page gave as null converts.
             return "v8::Local<v8::Function>()"
-        if kind is TypeKind.CALLBACK_INTERFACE and idl_type.nullable and literal == "null":
-            # The same for a callback interface's object.
+        if kind in (TypeKind.CALLBACK_INTERFACE, TypeKind.OBJECT) and idl_type.nullable and literal == "null":
+            # The same for a callback interface's object, or an object.
             return "v8::Local<v8::Object>()"
         raise UnhandledError(
             f"{where}: the C++ writer does not handle the default value {literal} of {idl_type.syntax}"

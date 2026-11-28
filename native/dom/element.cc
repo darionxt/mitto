@@ -241,6 +241,9 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
   AttributeChanged(added.name, nullptr, &added.value);
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
   if (IsInDocumentTree() && IsIdAttribute(added.name)) {
     UpdateId(nullptr, &added.value);
   }
@@ -273,6 +276,9 @@ void Element::SetAttributeValueInternal(size_t index,
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
   AttributeChanged(changed.name, &old_value, &changed.value);
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
 }
 
 void Element::RemoveAttributeInternal(size_t index, bool record) {
@@ -301,6 +307,9 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
   AttributeChanged(removed.name, &removed.value, nullptr);
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
 }
 
 ExplicitlySetAttrElement::ExplicitlySetAttrElement(std::u16string_view name,
@@ -1435,6 +1444,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
     copy->nonce_ = *nonce;
   }
   copy->DidCloneAttributes();
+  if (!attributes_.empty()) {
+    document.IncDOMTreeVersion();
+  }
   return copy;
 }
 

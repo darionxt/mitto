@@ -29,6 +29,7 @@
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/quota_exceeded_error.h"
 #include "mitto/dom/request.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "net/base/url_util.h"
@@ -527,6 +528,10 @@ FetchLaterResult* FetchLater(Window& window,
                                        /*render_blocking=*/false);
   data.keepalive = true;
   data.deferred = true;
+  // FetchManager::Loader::PerformHTTPFetch(), which a deferred fetch goes
+  // through too: SetFetchIntegrity().
+  data.expected_public_keys = ExpectedPublicKeysOf(
+      ParseIntegrityAttribute(request->integrity(), /*messages=*/nullptr));
   data.cache_mode = request->cache_mode();
   data.redirect_mode = request->redirect_mode();
   const scoped_refptr<DeferredFetches>& records = window.GetDeferredFetches();
