@@ -58,14 +58,18 @@
     href: '/r?n=preload-fetch', integrity: 'sha256-LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ='}));
   await run('preload fetch wrong', () => made('link', {rel: 'preload', as: 'fetch', crossOrigin: 'anonymous',
     href: '/r?n=preload-fetch-wrong', integrity: BAD}));
-  // A link preload that takes the preload scanner's: in a frame whose parser waits for a script, the scanner preloads
-  // the link's script first.
+  // A link preload that takes the preload scanner's request for a script: in a frame whose parser waits for a
+  // script, the scanner preloads the next script, which has metadata that fails, and the script that the parser waits
+  // for then inserts a link preload of it with the same metadata.
   await run('scanned preload', () => new Promise((resolve) => {
     window.got = resolve;
+    const scanned = script('scanned', "parent.ran.push('scanned')");
+    const insert = `document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', ` +
+      `href: ${JSON.stringify(scanned)}, integrity: '${BAD}', onload() { parent.got('load'); }, ` +
+      `onerror() { parent.got('error'); }}));`;
     const frame = document.createElement('iframe');
-    frame.srcdoc = `<script src="/r?type=js&b=0&n=blocking"></script>` +
-      `<link rel=preload as=script href="${script('scanned', '0')}" integrity="${BAD}"` +
-      ` onload="parent.got('load')" onerror="parent.got('error')">`;
+    frame.srcdoc = `<script src="${script('blocking', insert)}"></script><script src="${scanned}" integrity="${BAD}">` +
+      '</script>';
     document.body.append(frame);
   }));
   // An @import of a sheet that a link preloaded with metadata that fails, and the import inside it.

@@ -260,9 +260,11 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
   Document* const document = parent ? parent->GetDocument() : nullptr;
   // A resource with integrity metadata, such as a link preload of a style
   // gives it, that did not pass fails the import as a load error, and sends
-  // its integrity report, as CSSResourceIntegrityEnforcement has it.
-  if (!resource.Integrity().empty() && !resource.PassedIntegrityChecks()) {
-    resource.FailIntegrity();
+  // its integrity report, as CSSResourceIntegrityEnforcement has it, each
+  // import that takes it again.
+  const bool integrity_failed =
+      !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
+  if (integrity_failed) {
     Window* const window = document ? document->DefaultView() : nullptr;
     if (window && window->HasContext() && &window->GetDocument() == document) {
       for (const std::string& message : resource.IntegrityReport()) {
@@ -270,7 +272,7 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
       }
     }
   }
-  if (document && !resource.ErrorOccurred()) {
+  if (document && !resource.ErrorOccurred() && !integrity_failed) {
     // The imported sheet's imports resolve against its response's URL and go
     // with it as referrer, under the policy that its response names. A sheet
     // of the wrong type is empty.
@@ -289,7 +291,7 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
   loading_ = false;
   if (parent) {
     // StyleSheetContents::NotifyLoadedSheet().
-    if (resource.ErrorOccurred()) {
+    if (resource.ErrorOccurred() || integrity_failed) {
       parent->SetLoadErrorOccurred();
     }
     parent->CheckLoaded();
