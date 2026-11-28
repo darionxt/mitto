@@ -1307,8 +1307,33 @@ NodeVector Element::ParseFragmentWithShadowRoots(
   return ParseHtmlFragment(context, html, options);
 }
 
+namespace {
+
+// Blink's HasNonInBodyInsertionMode(): whether the element's children are
+// parsed in another insertion mode than "in body", so that empty markup still
+// goes through the parser.
+bool HasNonInBodyInsertionMode(const Element& element) {
+  static constexpr std::u16string_view kNames[] = {
+      u"caption",  u"col",    u"colgroup", u"frameset", u"head",
+      u"html",     u"select", u"table",    u"tbody",    u"td",
+      u"template", u"tfoot",  u"th",       u"thead",    u"tr",
+  };
+  return element.IsHTMLElement() &&
+         std::ranges::find(kNames, element.LocalName()) != std::end(kNames);
+}
+
+}  // namespace
+
 void Element::SetInnerHTML(const std::u16string& html,
                            bindings::ExceptionState& exception_state) {
+  // Blink's SetInnerHTMLInternal(): empty markup clears the children as
+  // textContent does, with no fragment parse, which would set the document's
+  // declarative flag.
+  if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    return;
+  }
   const NodeVector nodes = ParseFragment(html, *this, exception_state);
   if (exception_state.HadException()) {
     return;
@@ -1318,6 +1343,12 @@ void Element::SetInnerHTML(const std::u16string& html,
 
 void Element::SetHTMLUnsafe(const std::u16string& html,
                             bindings::ExceptionState& exception_state) {
+  // The same shortcut for empty markup as innerHTML's.
+  if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    return;
+  }
   ReplaceChildrenWithNodes(
       ParseFragmentWithShadowRoots(html, *this, exception_state));
 }

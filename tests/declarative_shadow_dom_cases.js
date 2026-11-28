@@ -165,6 +165,25 @@
     out.push(String(other.body.firstChild.shadowRoot));
     return out.join(" | ");
   });
+  run("empty markup sets no flag", () => {
+    const fresh = document.implementation.createHTMLDocument("");
+    fresh.body.setHTMLUnsafe("");
+    fresh.open();
+    fresh.write("<div><template shadowrootmode=open>a</template></div>");
+    fresh.close();
+    const parsed = Document.parseHTMLUnsafe("<body><p>x</p></body>");
+    parsed.body.innerHTML = "";
+    parsed.open();
+    parsed.write("<div><template shadowrootmode=open>b</template></div>");
+    parsed.close();
+    const table = document.implementation.createHTMLDocument("");
+    table.body.innerHTML = "<table></table>";
+    table.body.firstChild.setHTMLUnsafe("");
+    table.open();
+    table.write("<div><template shadowrootmode=open>c</template></div>");
+    table.close();
+    return [String(fresh.body.firstChild.shadowRoot), String(parsed.body.firstChild.shadowRoot), String(table.body.firstChild.shadowRoot)].join(" | ");
+  });
   run("parsed roots moved to the page", () => {
     const doc = Document.parseHTMLUnsafe("<div id=a><template shadowrootmode=open>a</template></div><div id=b><template shadowrootmode=open shadowrootcustomelementregistry>b</template></div>");
     const a = doc.getElementById("a");

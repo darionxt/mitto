@@ -33,6 +33,7 @@
   "parseHTMLUnsafe arguments": "string:threw TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': 1 argument required, but only 0 present. | string:null | string:5",
   "createHTMLDocument write": "string:null | <div><template shadowrootmode=\"open\">x</template></div>",
   "fragment parse sets the document": "string:[object ShadowRoot] | null",
+  "empty markup sets no flag": "string:null | [object ShadowRoot] | [object ShadowRoot]",
   "parsed roots moved to the page": "string:null | null | true | null | null",
   "template setHTMLUnsafe registry": "string:null | false | true"
  }
