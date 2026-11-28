@@ -46,6 +46,20 @@ constexpr char kNotFoundError[] = "NotFoundError";
 constexpr char kUnsupportedMethod[] =
     "This node type does not support this method.";
 
+// How deep the insertion or removing steps of the moment are in shadow trees
+// that move with their hosts. The DOM runs on one thread of each isolate.
+thread_local int g_shadow_tree_notification_depth = 0;
+
+// While it lives, the steps that run are those of a shadow tree's nodes.
+class ShadowTreeNotificationScope {
+ public:
+  ShadowTreeNotificationScope() { ++g_shadow_tree_notification_depth; }
+  ShadowTreeNotificationScope(const ShadowTreeNotificationScope&) = delete;
+  ShadowTreeNotificationScope& operator=(const ShadowTreeNotificationScope&) =
+      delete;
+  ~ShadowTreeNotificationScope() { --g_shadow_tree_notification_depth; }
+};
+
 bool IsNodeInNodes(const Node* node,
                    const std::vector<bindings::NodeOrDOMString>& nodes) {
   for (const bindings::NodeOrDOMString& item : nodes) {
@@ -1084,6 +1098,11 @@ bool Node::IsShadowRoot() const {
   return false;
 }
 
+// static
+bool Node::IsNotifyingShadowTree() {
+  return g_shadow_tree_notification_depth > 0;
+}
+
 Node& Node::ShadowIncludingRoot() const {
   Node* root = &TreeRoot();
   while (root->IsShadowRoot()) {
@@ -1132,6 +1151,16 @@ bool Node::IsHostIncludingInclusiveAncestorOf(const Node& node) const {
       ancestor = static_cast<const DocumentFragment*>(ancestor)->Host();
     } else {
       ancestor = nullptr;
+    }
+  }
+  return false;
+}
+
+bool Node::IsShadowIncludingInclusiveAncestorOf(const Node& node) const {
+  for (const Node* ancestor = &node; ancestor;
+       ancestor = ancestor->ParentOrShadowHostNode()) {
+    if (ancestor == this) {
+      return true;
     }
   }
   return false;
@@ -1292,6 +1321,7 @@ void Node::NotifyNodeInsertedInternal(Node& root,
     if (node->IsElementNode()) {
       if (ShadowRoot* const shadow_root =
               static_cast<Element*>(node)->GetShadowRoot()) {
+        const ShadowTreeNotificationScope in_shadow_tree;
         NotifyNodeInsertedInternal(*shadow_root, tell_leaves, post_connection);
       }
     }
@@ -1309,6 +1339,7 @@ void Node::NotifyNodeRemoved(Node& root, bool tell_leaves) {
     if (node->IsElementNode()) {
       if (ShadowRoot* const shadow_root =
               static_cast<Element*>(node)->GetShadowRoot()) {
+        const ShadowTreeNotificationScope in_shadow_tree;
         NotifyNodeRemoved(*shadow_root, /*tell_leaves=*/true);
       }
     }

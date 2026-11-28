@@ -1765,7 +1765,13 @@ DocumentScriptRunner& Document::GetScriptRunner() {
 }
 
 bindings::ScriptWrappable* Document::CurrentScriptForBinding() const {
-  return current_script_stack_.empty() ? nullptr : current_script_stack_.back();
+  if (current_script_stack_.empty()) {
+    return nullptr;
+  }
+  // A script of a shadow tree is none, as Blink's
+  // AsV8HTMLOrSVGScriptElement() gives it as it is read.
+  Element* const script = current_script_stack_.back();
+  return script && !script->IsInShadowTree() ? script : nullptr;
 }
 
 void Document::PushCurrentScript(Element* element) {

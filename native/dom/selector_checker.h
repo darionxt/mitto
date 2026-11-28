@@ -12,8 +12,7 @@
 // pseudo-element matches no element.
 //
 // Upstream: third_party/blink/renderer/core/css/selector_checker.cc
-// Upstream:
-// third_party/blink/renderer/core/css/check_pseudo_has_argument_context.cc
+// Upstream: third_party/blink/renderer/core/css/check_pseudo_has_argument_context.cc
 // Upstream: third_party/blink/renderer/core/dom/nth_index_cache.cc
 
 #ifndef MITTO_DOM_SELECTOR_CHECKER_H_
@@ -72,6 +71,15 @@ class SelectorChecker {
   bool CheckPseudoHas(const CssSimpleSelector& selector,
                       const Element& anchor) const;
   bool CheckPseudoScope(const Element& element) const;
+  // Blink's FeaturelessMatch: how a selector matches the host in the context
+  // of its shadow tree, where it is featureless.
+  enum class HostMatch { kMatches, kFails, kUnknown };
+  HostMatch MatchHostCompound(const CssCompoundSelector& compound,
+                              const Context& context) const;
+  HostMatch MatchHostInList(const CssSelectorList& list,
+                            const Context& context) const;
+  HostMatch MatchHostSimple(const CssSimpleSelector& simple,
+                            const Context& context) const;
   // Blink's CheckPseudoHost() and :host-context().
   bool CheckPseudoHost(const CssSimpleSelector& selector,
                        const Element& element) const;

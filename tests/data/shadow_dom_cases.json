@@ -53,7 +53,7 @@
   "shadowRoot getter": "string:true | null | null",
   "root prototype": "string:true,true",
   "connected": "string:false,false,true,true,false",
-  "root node": "threw NotSupportedError: Failed to execute 'attachShadow' on 'Element': This element does not support attachShadow",
+  "root node": "string:true,true,true,true,true,true,true",
   "contains and position": "string:false | true | false | 33 | 33 | true | null | null",
   "ids": "string:null | true | true | true | false | true | 0 | null | true | true | false",
   "named items": "string:false,false,false,0",
@@ -87,8 +87,12 @@
   "observers": "string:0 | root+P",
   "host selectors": "string:true | null | true | null | true | null | true | true | false | null | null | 2 | null | null",
   "host selector errors": "string:threw SyntaxError: Failed to execute 'querySelector' on 'DocumentFragment': ':host(a b)' is not a valid selector. | threw SyntaxError: Failed to execute 'querySelector' on 'Document': ':host(.a, .b)' is not a valid selector. | threw SyntaxError: Failed to execute 'querySelector' on 'Document': ':host-context()' is not a valid selector.",
+  "host in logical pseudo-classes": "string::is(:host) > p=boolean:true | :where(:host, .x) > p=boolean:true | :not(:host) > p=boolean:false | :is(section) > p=boolean:false | :not(.x) > p=boolean:false | :is(:host#h) > p=boolean:false | :host:not(:host(.x)) > p=boolean:true | :is(:host > p)=boolean:true | :host:is(:scope) > p=boolean:false | :host:has(p) > p=boolean:true",
+  "dir through host": "string:true,true,true",
   "lang through host": "string:true,false",
   "script in root": "number:1",
+  "currentScript in root": "string:outer,null,outer,null,null",
+  "adopt host iterator": "string:root | B",
   "element reflection": "string:true | null"
  }
 }

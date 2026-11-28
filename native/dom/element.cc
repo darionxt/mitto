@@ -488,7 +488,7 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // tree adds its ID and then its name, copied, as what the document does
   // with them may change the attributes. One of a shadow tree adds neither
   // to the document.
-  if (!IsInDocumentTree()) {
+  if (IsNotifyingShadowTree() || !insertion_point.IsInDocumentTree()) {
     return InsertionNotificationRequest::kInsertionDone;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -507,7 +507,7 @@ void Element::RemovedFrom(Node& insertion_point) {
   // Element::RemovedFrom(): one that leaves a document's tree takes them
   // away from the document it is still in. One of a shadow tree that its
   // host took out with it was in no document tree.
-  if (!insertion_point.IsInDocumentTree() || IsInShadowTree()) {
+  if (IsNotifyingShadowTree() || !insertion_point.IsInDocumentTree()) {
     return;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {

@@ -2,8 +2,7 @@
 // which document.customElementRegistry gives too: the object alone, with no
 // custom elements. Its methods are Known Gaps.
 //
-// Upstream:
-// third_party/blink/renderer/core/html/custom/custom_element_registry.cc
+// Upstream: third_party/blink/renderer/core/html/custom/custom_element_registry.cc
 
 #ifndef MITTO_DOM_CUSTOM_ELEMENT_REGISTRY_H_
 #define MITTO_DOM_CUSTOM_ELEMENT_REGISTRY_H_

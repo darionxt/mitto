@@ -129,7 +129,7 @@
     const [e, r] = host();
     const inner = document.createElement("b");
     r.append(inner);
-    const [, r2] = (() => { const h = document.createElement("i"); inner.append(h); return [h, h.attachShadow({mode: "closed"})]; })();
+    const [, r2] = (() => { const h = document.createElement("span"); inner.append(h); return [h, h.attachShadow({mode: "closed"})]; })();
     const deep = document.createElement("u");
     r2.append(deep);
     return [inner.getRootNode() === r, inner.getRootNode({composed: true}) === document, deep.getRootNode() === r2, deep.getRootNode({composed: true}) === document, r.getRootNode() === r, r.getRootNode({composed: true}) === document, e.getRootNode() === document].join();
@@ -343,6 +343,22 @@
     const [, r] = host();
     return [tryIt(() => r.querySelector(":host(a b)")), tryIt(() => document.querySelector(":host(.a, .b)")), tryIt(() => document.querySelector(":host-context()"))].join(" | ");
   });
+  run("host in logical pseudo-classes", () => {
+    const [e, r] = host("section");
+    e.id = "h";
+    const p = document.createElement("p");
+    r.append(p);
+    return [":is(:host) > p", ":where(:host, .x) > p", ":not(:host) > p", ":is(section) > p", ":not(.x) > p", ":is(:host#h) > p", ":host:not(:host(.x)) > p", ":is(:host > p)", ":host:is(:scope) > p", ":host:has(p) > p"].map((s) => s + "=" + tryIt(() => r.querySelector(s) === p)).join(" | ");
+  });
+  run("dir through host", () => {
+    const [e, r] = host();
+    e.dir = "rtl";
+    const p = document.createElement("p");
+    r.append(p);
+    const b = document.createElement("b");
+    p.append(b);
+    return [p.matches(":dir(rtl)"), b.matches(":dir(rtl)"), e.matches(":dir(rtl)")].join();
+  });
   run("lang through host", () => {
     const [e, r] = host();
     e.lang = "de-CH";
@@ -363,6 +379,41 @@
     s2.textContent = "window.ranInRoot += 10";
     disconnected.append(s2);
     return window.ranInRoot;
+  });
+
+  run("currentScript in root", () => {
+    const [, r] = host();
+    window.seenScripts = [];
+    const outer = document.createElement("script");
+    outer.id = "outer";
+    outer.textContent = `
+      window.seenScripts.push(String(document.currentScript && document.currentScript.id));
+      const inner = document.createElement("script");
+      inner.textContent = "window.seenScripts.push(String(document.currentScript))";
+      window.shadowForScripts.append(inner);
+      window.seenScripts.push(String(document.currentScript && document.currentScript.id));`;
+    window.shadowForScripts = r;
+    document.body.append(outer);
+    const closedHost = document.createElement("div");
+    document.body.append(closedHost);
+    const closed = closedHost.attachShadow({mode: "closed"});
+    const s = document.createElement("script");
+    s.textContent = "window.seenScripts.push(String(document.currentScript))";
+    closed.append(s);
+    return window.seenScripts.join(",") + "," + String(document.currentScript);
+  });
+  run("adopt host iterator", () => {
+    const [e, r] = host();
+    const a = document.createElement("a");
+    const b = document.createElement("b");
+    r.append(a, b);
+    const iterator = document.createNodeIterator(r);
+    iterator.nextNode();
+    iterator.nextNode();
+    const doc = document.implementation.createHTMLDocument("");
+    doc.adoptNode(e);
+    a.remove();
+    return [iterator.referenceNode === r ? "root" : iterator.referenceNode.nodeName, String(iterator.nextNode() && iterator.referenceNode.nodeName)].join(" | ");
   });
 
   // Element reflection across the boundary.

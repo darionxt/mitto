@@ -212,10 +212,16 @@ class Node : public EventTarget {
   Node* ParentOrShadowHostNode() const;
   // The host of the shadow root whose tree holds it, or null.
   Element* OwnerShadowHost() const;
+  // Whether the insertion or removing steps that run now are those of the
+  // nodes of a shadow tree that moves with its host, which are in no document
+  // tree, so that a node need not walk up to learn it.
+  static bool IsNotifyingShadowTree();
   // Appends this node, each node inside it, and each node of the shadow
   // trees that they host, in shadow-including tree order.
   void CollectShadowIncludingInclusiveDescendants(NodeVector& nodes);
   bool IsInclusiveAncestorOf(const Node& node) const;
+  // The same, through the hosts of shadow roots.
+  bool IsShadowIncludingInclusiveAncestorOf(const Node& node) const;
   // The same, going from a template's contents to the template: the DOM
   // standard's host-including inclusive ancestor, which insertion checks.
   bool IsHostIncludingInclusiveAncestorOf(const Node& node) const;

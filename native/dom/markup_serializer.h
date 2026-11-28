@@ -4,12 +4,9 @@
 // document and XMLSerializer reads everywhere, with what Blink escapes and
 // how it picks namespace prefixes.
 //
-// Upstream:
-// third_party/blink/renderer/core/editing/serializers/markup_accumulator.cc
-// Upstream:
-// third_party/blink/renderer/core/editing/serializers/markup_formatter.cc
-// Upstream:
-// third_party/blink/renderer/core/editing/serializers/serialization.cc
+// Upstream: third_party/blink/renderer/core/editing/serializers/markup_accumulator.cc
+// Upstream: third_party/blink/renderer/core/editing/serializers/markup_formatter.cc
+// Upstream: third_party/blink/renderer/core/editing/serializers/serialization.cc
 
 #ifndef MITTO_DOM_MARKUP_SERIALIZER_H_
 #define MITTO_DOM_MARKUP_SERIALIZER_H_

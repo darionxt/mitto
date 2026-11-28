@@ -402,22 +402,93 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
 bool SelectorChecker::MatchesCompound(const CssCompoundSelector& compound,
                                       const Context& context) const {
   // The host is featureless in the context of its shadow tree: a compound
-  // matches it only if it is made of :host and :host-context(), as Blink's
-  // MatchesShadowHostInComplexSelector() has it for these.
+  // matches it only as Blink's MatchesShadowHostInComplexSelector() says.
   if (shadow_host_ && context.element == shadow_host_) {
-    return !compound.simples.empty() &&
-           std::all_of(compound.simples.begin(), compound.simples.end(),
-                       [this, &context](const CssSimpleSelector& simple) {
-                         return simple.match == Match::kPseudoClass &&
-                                (simple.pseudo_type == Pseudo::kHost ||
-                                 simple.pseudo_type == Pseudo::kHostContext) &&
-                                CheckOne(simple, context);
-                       });
+    return MatchHostCompound(compound, context) == HostMatch::kMatches;
   }
   return std::all_of(compound.simples.begin(), compound.simples.end(),
                      [this, &context](const CssSimpleSelector& simple) {
                        return CheckOne(simple, context);
                      });
+}
+
+SelectorChecker::HostMatch SelectorChecker::MatchHostCompound(
+    const CssCompoundSelector& compound,
+    const Context& context) const {
+  // Every simple selector must match, and one that the host cannot be asked
+  // about makes the compound false, even negated.
+  HostMatch match = HostMatch::kMatches;
+  for (const CssSimpleSelector& simple : compound.simples) {
+    switch (MatchHostSimple(simple, context)) {
+      case HostMatch::kMatches:
+        break;
+      case HostMatch::kFails:
+        match = HostMatch::kFails;
+        break;
+      case HostMatch::kUnknown:
+        return HostMatch::kUnknown;
+    }
+  }
+  return match;
+}
+
+SelectorChecker::HostMatch SelectorChecker::MatchHostInList(
+    const CssSelectorList& list,
+    const Context& context) const {
+  // Blink's MatchesShadowHostInList(): a complex selector with a combinator
+  // left of the host is unknown.
+  HostMatch match = HostMatch::kUnknown;
+  for (const CssComplexSelector& complex : list.complexes) {
+    if (complex.compounds.size() != 1) {
+      continue;
+    }
+    switch (MatchHostCompound(complex.compounds.front(), context)) {
+      case HostMatch::kMatches:
+        return HostMatch::kMatches;
+      case HostMatch::kFails:
+        match = HostMatch::kFails;
+        break;
+      case HostMatch::kUnknown:
+        break;
+    }
+  }
+  return match;
+}
+
+SelectorChecker::HostMatch SelectorChecker::MatchHostSimple(
+    const CssSimpleSelector& simple,
+    const Context& context) const {
+  // Blink's MatchShadowHost().
+  if (simple.match != Match::kPseudoClass) {
+    return HostMatch::kUnknown;
+  }
+  switch (simple.pseudo_type) {
+    case Pseudo::kIs:
+    case Pseudo::kWhere:
+    case Pseudo::kAny:
+      return MatchHostInList(*simple.selector_list, context);
+    case Pseudo::kNot:
+      switch (MatchHostInList(*simple.selector_list, context)) {
+        case HostMatch::kMatches:
+          return HostMatch::kFails;
+        case HostMatch::kFails:
+          return HostMatch::kMatches;
+        case HostMatch::kUnknown:
+          return HostMatch::kUnknown;
+      }
+      NOTREACHED();
+    case Pseudo::kHost:
+    case Pseudo::kHostContext:
+    case Pseudo::kScope:
+    case Pseudo::kParent:
+    case Pseudo::kHas:
+    // The anchor of a :has() argument, which the host is for :host:has().
+    case Pseudo::kRelativeAnchor:
+      return CheckOne(simple, context) ? HostMatch::kMatches
+                                       : HostMatch::kFails;
+    default:
+      return HostMatch::kUnknown;
+  }
 }
 
 bool SelectorChecker::CheckOne(const CssSimpleSelector& selector,
@@ -530,8 +601,9 @@ bool SelectorChecker::CheckPseudoHas(const CssSimpleSelector& selector,
       return MatchSelector({&complex, complex.compounds.size() - 1, &candidate,
                             &anchor}) == MatchStatus::kMatches;
     };
-    const auto any_in_subtree = [&](const Element& root, bool with_root) {
-      if (with_root && matches(root)) {
+    const auto any_in_subtree = [&](const Node& root, bool with_root) {
+      if (with_root && root.IsElementNode() &&
+          matches(static_cast<const Element&>(root))) {
         return true;
       }
       for (const Node* node = root.FirstChild(); node;
@@ -543,10 +615,19 @@ bool SelectorChecker::CheckPseudoHas(const CssSimpleSelector& selector,
       }
       return false;
     };
+    // At the host in the context of its shadow tree, it looks below in the
+    // shadow tree and at no sibling, as Blink's kShadowRootSubtree.
+    const bool in_shadow_tree = &anchor == shadow_host_;
     if (below) {
-      if (any_in_subtree(anchor, /*with_root=*/false)) {
+      const Node& root = in_shadow_tree
+                             ? static_cast<const Node&>(*anchor.GetShadowRoot())
+                             : static_cast<const Node&>(anchor);
+      if (any_in_subtree(root, /*with_root=*/false)) {
         return true;
       }
+      continue;
+    }
+    if (in_shadow_tree) {
       continue;
     }
     // Past a sibling relation, a later relation may reach below a sibling.
