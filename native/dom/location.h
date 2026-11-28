@@ -2,8 +2,7 @@
 // location gives too: the parts of the URL of the window's document, read as
 // Blink's Location reads them, and the navigations that its setters,
 // assign(), replace() and reload() start, as Blink's start them
-// (frame_loader.h). ancestorOrigins is a Known Gap, whose default is the empty
-// list that a top-level page's is.
+// (frame_loader.h), and the origins of its frame's ancestors.
 //
 // Upstream: third_party/blink/renderer/core/frame/location.cc
 // Upstream: third_party/blink/renderer/core/url/url_utils_read_only.cc
@@ -26,6 +25,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class DOMStringList;
 class Window;
 
 class Location final : public bindings::ScriptWrappable {
@@ -73,6 +73,7 @@ class Location final : public bindings::ScriptWrappable {
   void Replace(const std::u16string& url,
                bindings::ExceptionState& exception_state);
   void Reload();
+  DOMStringList* AncestorOrigins();
   std::u16string ToString() const;
 
  private:
@@ -85,6 +86,9 @@ class Location final : public bindings::ScriptWrappable {
                    FrameLoadType type = FrameLoadType::kStandard);
 
   cppgc::Member<Window> window_;
+  // What ancestorOrigins gave first, which it keeps for the document, as
+  // AncestorOriginsStoredOnDocument has it.
+  cppgc::Member<DOMStringList> ancestor_origins_;
 };
 
 }  // namespace mitto

@@ -1,6 +1,5 @@
-"""The public API: a Session, and get() as a shortcut on a default one."""
+"""The public API: a Session, and get() as a shortcut that opens one for a single request."""
 
-import functools
 import os
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
@@ -263,17 +262,12 @@ class Session:
         return page
 
 
-@functools.cache
-def default_session() -> Session:
-    """Return the Session that get() uses, which stays open until the process exits.
-
-    Threads that race here may each create one. The ones that lose stay open unused, which does no harm.
-    """
-    return Session()
-
-
 def get(url: str, **options: Unpack[RequestOptions]) -> Response:
-    """Send a GET request on a default Session, which presents the Engine Release's Persona and claims a drawn Machine.
+    """Send a GET request on a Session of its own, and close that Session before returning or raising.
+
+    The Session presents the Engine Release's Persona, claims a Machine drawn for it and keeps no responses, so each call
+    starts with no cookies or connections and leaves none for the next, as a new browser would. The whole response has
+    arrived when this returns, as for Session.get(), so it stays whole once the Session has closed.
 
     Takes the arguments of Session.get(). A navigation is the default, as it is there.
 
@@ -286,4 +280,6 @@ def get(url: str, **options: Unpack[RequestOptions]) -> Response:
     # An invalid URL is reported before anything else, whether or not there is a native library.
     require_type("url", url, str, "text")
     encode_url(url)
-    return default_session().get(url, **options)
+    # The cache is named, so that the call keeps no responses whatever a Session keeps by default.
+    with Session(cache=None) as session:
+        return session.get(url, **options)

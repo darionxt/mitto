@@ -1,0 +1,171 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "aboutBlank": {
+      "atOnce": null,
+      "entries": 0,
+      "initial": null
+    },
+    "aboutBlankLater": {
+      "ancestorOrigins": [
+        "ORIGIN"
+      ],
+      "entries": 1,
+      "entry": [
+        "about:blank",
+        0
+      ],
+      "load": "load",
+      "url": "about:blank"
+    },
+    "aboutBlankReload": {
+      "activation": "reload",
+      "entry": [
+        "about:blank",
+        0
+      ],
+      "from": null,
+      "load": "load"
+    },
+    "frame": {
+      "ancestorOrigins": [
+        "ORIGIN"
+      ],
+      "contains": true,
+      "item": "ORIGIN",
+      "load": "load",
+      "sameList": true,
+      "viewport": {
+        "devicePixelRatioIsTop": true,
+        "height150": true,
+        "innerHeight": 150,
+        "innerWidth": 300,
+        "landscape": true,
+        "outerIsTop": true,
+        "screenIsTop": true,
+        "segments": null,
+        "visualViewport": [
+          300,
+          150
+        ],
+        "width300": true
+      }
+    },
+    "gone": {
+      "ancestorOrigins": [],
+      "sameEmptyList": true,
+      "sameList": false,
+      "segments": null
+    },
+    "initial": {
+      "devicePixelRatioIsTop": true,
+      "height150": true,
+      "innerHeight": 150,
+      "innerWidth": 300,
+      "landscape": true,
+      "outerIsTop": true,
+      "screenIsTop": true,
+      "segments": null,
+      "visualViewport": [
+        300,
+        150
+      ],
+      "width300": true
+    },
+    "nested": {
+      "ancestorOrigins": [
+        "ORIGIN",
+        "ORIGIN"
+      ],
+      "viewport": {
+        "devicePixelRatioIsTop": true,
+        "height150": true,
+        "innerHeight": 150,
+        "innerWidth": 300,
+        "landscape": true,
+        "outerIsTop": true,
+        "screenIsTop": true,
+        "segments": null,
+        "visualViewport": [
+          300,
+          150
+        ],
+        "width300": true
+      }
+    },
+    "srcdoc": {
+      "activation": [
+        "replace",
+        true,
+        null
+      ],
+      "ancestorOrigins": [
+        "ORIGIN"
+      ],
+      "canGoBack": false,
+      "entries": 1,
+      "entry": [
+        "about:srcdoc",
+        0,
+        true
+      ],
+      "load": "load",
+      "viewport": {
+        "devicePixelRatioIsTop": true,
+        "height150": true,
+        "innerHeight": 150,
+        "innerWidth": 300,
+        "landscape": true,
+        "outerIsTop": true,
+        "screenIsTop": true,
+        "segments": null,
+        "visualViewport": [
+          300,
+          150
+        ],
+        "width300": true
+      }
+    },
+    "srcdocReadEarly": {
+      "after": "about:srcdoc",
+      "afterEntries": 1,
+      "before": null,
+      "beforeEntries": 0,
+      "load": "load",
+      "sameNavigation": true
+    },
+    "srcdocReload": {
+      "activation": "reload",
+      "entries": 1,
+      "from": [
+        "about:srcdoc",
+        true,
+        true,
+        false,
+        -1,
+        "kept",
+        true
+      ],
+      "load": "load",
+      "newNavigation": true,
+      "sameId": true,
+      "sameKey": false,
+      "state": "pagehide"
+    },
+    "srcdocReloadFragment": {
+      "entry": "about:srcdoc",
+      "from": [
+        "about:srcdoc",
+        true
+      ],
+      "load": "load",
+      "url": "about:srcdoc"
+    },
+    "top": {
+      "ancestorOrigins": [],
+      "segmentIsTheViewport": true,
+      "segments": 1
+    }
+  }
+}

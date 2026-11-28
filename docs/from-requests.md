@@ -17,7 +17,7 @@ response = session.get(url)
 | `requests` | mitto | What to know |
 | --- | --- | --- |
 | `requests.Session()` | `mitto.Session()` | What it keeps is set by [its arguments](api.md#session-1), when it is created. Close it, or use a `with` statement |
-| `requests.get(url)` | `mitto.get(url)` | On one default Session that stays open, so its cookies carry over. No other method has a shortcut |
+| `requests.get(url)` | `mitto.get(url)` | On a Session of its own, which it closes before returning, so nothing carries over to the next call. No other method has a shortcut |
 | `session.get(url)` | `session.get(url)` | So do `post`, `put`, `patch`, `delete`, `head` and `options`, and `request("GET", url)` |
 | `session.get(url, params={"q": "a b"})` | `session.get(url, params={"q": "a b"})` | Encoded as `URLSearchParams` does. Values [have to be text](#what-is-spelled-differently) |
 | `session.get(url, headers={"X-Trace": "1"})` | `session.get(url, headers={"X-Trace": "1"})` | [It changes the Persona's lines](#the-headers-come-from-the-persona) |

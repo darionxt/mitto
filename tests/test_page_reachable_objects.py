@@ -51,9 +51,9 @@ def program() -> Path:
     return Path(path)
 
 
-def _evaluate(program: Path, script: str, html: str | None = None) -> Any:
-    """What JSON.stringify() writes of what the script gives in the Page program, read back."""
-    options = [] if html is None else [f"--html={html}"]
+def _evaluate(program: Path, script: str, html: str | None = None, options: tuple[str, ...] = ()) -> Any:
+    """What JSON.stringify() writes of what the script gives in the Page program, with `options`, read back."""
+    options = (*options, *([] if html is None else [f"--html={html}"]))
     result = subprocess.run(
         [program, *options, "-"],
         input=f"JSON.stringify({script})",
@@ -177,6 +177,19 @@ def test_the_viewport_gives_a_new_array_of_one_new_segment_on_each_read(program:
         viewport.segments[0].x, viewport.segments[0].y]"""
 
     assert _evaluate(program, script) == [1, True, False, False, "[object DOMRect]", 0, 0]
+
+
+@pytest.mark.parametrize(
+    ("options", "same"), [((), True), (("--disable-blink-features=AncestorOriginsStoredOnDocument",), False)]
+)
+def test_location_keeps_its_ancestor_origins_while_the_feature_stores_them(
+    program: Path, options: tuple[str, ...], same: bool
+) -> None:
+    # A window of the Page program has no frame, so its list is empty, and Blink makes it again on each read without
+    # AncestorOriginsStoredOnDocument.
+    script = "[location.ancestorOrigins.length, location.ancestorOrigins === location.ancestorOrigins]"
+
+    assert _evaluate(program, script, options=options) == [0, same]
 
 
 def test_a_document_of_an_opaque_origin_has_no_navigation_entries(program: Path) -> None:

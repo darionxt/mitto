@@ -571,6 +571,7 @@ bool Document::PageDismissalEventBeingDispatched() const {
 
 void Document::SetInitialEmptyDocument() {
   initial_empty_ = true;
+  initial_or_synchronous_about_blank_ = true;
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
 }
 
