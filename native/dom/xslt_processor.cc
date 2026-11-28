@@ -8,6 +8,7 @@
 #include <libxslt/transform.h>
 #include <libxslt/variables.h>
 #include <libxslt/xsltutils.h>
+#include <stdint.h>
 
 #include <string_view>
 #include <utility>
@@ -90,7 +91,9 @@ size_t WholeUtf8Length(base::span<const char> bytes) {
 }
 
 // Takes the next bytes of the result, which libxslt writes as UTF-8, as
-// Blink's WriteToStringBuilder() does.
+// Blink's WriteToStringBuilder() does. Bytes that are not UTF-8, which a
+// parameter with a lone surrogate puts there, fail the write, and with it the
+// transform, where Blink's CHECK ends Chrome's renderer.
 int WriteToString(void* context, const char* buffer, int len) {
   if (!len) {
     return 0;
@@ -100,9 +103,56 @@ int WriteToString(void* context, const char* buffer, int len) {
       base::span(base::unchecked, buffer, base::checked_cast<size_t>(len)));
   const std::string_view text =
       base::as_string_view(bytes.first(WholeUtf8Length(bytes)));
-  CHECK(base::IsStringUTF8AllowingNoncharacters(text));
+  if (!base::IsStringUTF8AllowingNoncharacters(text)) {
+    return -1;
+  }
   static_cast<std::u16string*>(context)->append(base::UTF8ToUTF16(text));
   return base::checked_cast<int>(text.size());
+}
+
+// A string in UTF-8 as Blink's StringUtf8Adaptor writes it, leniently: a lone
+// surrogate goes as the three bytes of its code point, where
+// base::UTF16ToUTF8() would write U+FFFD, so the transform tells the two apart,
+// as Chrome's does.
+std::string ToLenientUtf8(std::u16string_view string) {
+  std::string utf8;
+  utf8.reserve(string.size());
+  for (size_t i = 0; i < string.size(); ++i) {
+    uint32_t code_point = string[i];
+    if (code_point >= 0xD800 && code_point <= 0xDBFF && i + 1 < string.size() &&
+        string[i + 1] >= 0xDC00 && string[i + 1] <= 0xDFFF) {
+      code_point =
+          0x10000 + ((code_point - 0xD800) << 10) + (string[i + 1] - 0xDC00);
+      ++i;
+    }
+    if (code_point < 0x80) {
+      utf8.push_back(static_cast<char>(code_point));
+    } else if (code_point < 0x800) {
+      utf8.push_back(static_cast<char>(0xC0 | (code_point >> 6)));
+      utf8.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+    } else if (code_point < 0x10000) {
+      utf8.push_back(static_cast<char>(0xE0 | (code_point >> 12)));
+      utf8.push_back(static_cast<char>(0x80 | ((code_point >> 6) & 0x3F)));
+      utf8.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+    } else {
+      utf8.push_back(static_cast<char>(0xF0 | (code_point >> 18)));
+      utf8.push_back(static_cast<char>(0x80 | ((code_point >> 12) & 0x3F)));
+      utf8.push_back(static_cast<char>(0x80 | ((code_point >> 6) & 0x3F)));
+      utf8.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+    }
+  }
+  return utf8;
+}
+
+// A libxml2 message as Blink's console takes it, which reads the bytes as
+// Latin-1, in UTF-8.
+std::string Latin1ToUtf8(std::string_view latin1) {
+  std::u16string utf16;
+  utf16.reserve(latin1.size());
+  for (const char byte : latin1) {
+    utf16.push_back(static_cast<unsigned char>(byte));
+  }
+  return base::UTF16ToUTF8(utf16);
 }
 
 bool SaveResultToString(xmlDocPtr result_doc,
@@ -117,8 +167,9 @@ bool SaveResultToString(xmlDocPtr result_doc,
   output->writecallback = WriteToString;
 
   const int written = xsltSaveResultTo(output, result_doc, sheet);
-  xmlOutputBufferClose(output);
-  if (written < 0) {
+  // Negative where a write failed, as WriteToString() fails one.
+  const int closed = xmlOutputBufferClose(output);
+  if (written < 0 || closed < 0) {
     return false;
   }
 
@@ -242,8 +293,8 @@ bool ApplyXslt(xsltStylesheetPtr sheet,
   // Each name and value in UTF-8, then null.
   std::vector<std::string> strings;
   for (const auto& [name, value] : parameters) {
-    strings.push_back(base::UTF16ToUTF8(name));
-    strings.push_back(base::UTF16ToUTF8(value));
+    strings.push_back(ToLenientUtf8(name));
+    strings.push_back(ToLenientUtf8(value));
   }
   std::vector<const char*> params;
   if (!strings.empty()) {
@@ -337,7 +388,7 @@ void XSLTProcessor::ParseErrorFunc(void* user_data, const xmlError* error) {
       level = ConsoleLevel::kError;
       break;
   }
-  window->AddConsoleMessage(level, std::string(error->message));
+  window->AddConsoleMessage(level, Latin1ToUtf8(error->message));
 }
 
 // static
@@ -486,7 +537,7 @@ Document* XSLTProcessor::CreateDocumentFromSource(
     document->SetEncoding(canonical_encoding,
                           /*detected_heuristically=*/false,
                           /*saw_decoding_error=*/false);
-  } else if (Window* const window = document_->DefaultView()) {
+  } else if (Window* const window = ConsoleOf(document_.Get())) {
     window->AddConsoleMessage(
         ConsoleLevel::kWarning,
         "Document encoding not valid: " + base::UTF16ToUTF8(*encoding));

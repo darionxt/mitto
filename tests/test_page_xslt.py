@@ -409,6 +409,33 @@ def test_parameters_are_strings_keyed_by_their_local_name_alone(session: mitto.S
         ]
 
 
+def test_a_parameter_with_a_lone_surrogate_reaches_the_transform_as_blink_writes_it(
+    session: mitto.Session, page_url: str
+) -> None:
+    # Blink writes a parameter in UTF-8 leniently, a lone surrogate as the three bytes of its code point, so it is not
+    # U+FFFD in the transform and counts as one character, and a name with one names no parameter. Chrome's renderer
+    # crashes on a result whose text that leaves not UTF-8, where a Page gives null.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:param name="p"/><xsl:param name="q" select="\'unset\'"/>'
+                + '<xsl:template match="/"><o><xsl:value-of select="$p = \'\ufffd\'"/>,'
+                + '<xsl:value-of select="string-length($p)"/>,<xsl:value-of select="$q"/></o></xsl:template>'));
+            p.setParameter(null, 'p', '\ud800');
+            p.setParameter(null, 'q\ud800', 'v');
+            const a = ser(p.transformToDocument(parse('<r/>')));
+            p.setParameter(null, 'p', 'x\udc00y');
+            const b = ser(p.transformToDocument(parse('<r/>')));
+            const kept = p.getParameter(null, 'p') === 'x\udc00y';
+            p.importStylesheet(sheet('<xsl:param name="p"/><xsl:template match="/"><o><xsl:value-of select="$p"/></o>'
+                + '</xsl:template>'));
+            return [a, b, kept, p.transformToDocument(parse('<r/>'))];
+            """,
+        ) == ["<o>false,1,unset</o>", "<o>false,3,unset</o>", True, None]
+
+
 def test_a_style_sheet_that_does_not_parse_puts_its_errors_in_the_console_of_its_owners_frame(
     session: mitto.Session, page_url: str
 ) -> None:
@@ -434,15 +461,21 @@ def test_a_style_sheet_that_does_not_parse_puts_its_errors_in_the_console_of_its
             const c = p.transformToDocument(parse('<r/>'));
             p.importStylesheet(document.createTextNode('x'));
             const d = p.transformToDocument(parse('<r/>'));
-            return [a, b, c, d];
+            const u = document.createElement('div');
+            u.appendChild(document.createElementNS('urn:x', 'pé:b'));
+            document.body.appendChild(u);
+            p.importStylesheet(u);
+            return [a, b, c, d, p.transformToDocument(parse('<r/>'))];
             """,
-        ) == [None, None, None, None]
+        ) == [None, None, None, None, None]
         assert _messages(page) == [
             ("warning", _DEPRECATION),
             ("error", "Namespace prefix xsl on stylesheet is not defined\n"),
             ("error", "Opening and ending tag mismatch: br line 1 and p\n"),
             ("error", "Opening and ending tag mismatch: p line 1 and div\n"),
             ("error", "Start tag expected, '<' not found\n"),
+            # Blink's console reads libxml2's message as Latin-1.
+            ("error", "Namespace prefix pÃ© on b is not defined\n"),
         ]
 
 
@@ -558,8 +591,9 @@ def test_a_style_sheet_or_source_of_a_document_of_no_frame_loads_nothing(
     session: mitto.Session, page_url: str, server: _Server
 ) -> None:
     # Blink fetches nothing for a document of no frame: document() of a URL with a DOMParser document as the source gives
-    # an empty node-set, while document('') is the sheet, and an xsl:import of a sheet that is an element of a DOMParser
-    # document does not load, so the sheet does not compile.
+    # an empty node-set, and an xsl:import of a sheet that is an element of a DOMParser document does not load, so the
+    # sheet does not compile. document('') is the sheet's document, which libxslt finds among the documents it holds by
+    # its URL: the source document where the source is a document at the same URL, as two of DOMParser's are.
     with _open_page(session, page_url) as page:
         assert _run(
             page,
@@ -567,12 +601,14 @@ def test_a_style_sheet_or_source_of_a_document_of_no_frame_loads_nothing(
             const p = new XSLTProcessor();
             p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="count(document(\'a.xml\')/*)"/>|'
                 + '<xsl:value-of select="name(document(\'\')/*)"/></o></xsl:template>'));
-            const d = ser(p.transformToDocument(parse('<r/>')));
+            const src = parse('<r/>');
+            const d = [ser(p.transformToDocument(src)), ser(p.transformToDocument(src.documentElement)),
+                       ser(p.transformToDocument(document.implementation.createDocument(null, 'r')))];
             p.importStylesheet(sheet('<xsl:import href="i.xsl"/><xsl:template match="r"><own/></xsl:template>')
                 .documentElement);
             return [d, p.transformToDocument(parse('<r/>'))];
             """,
-        ) == ["<o>0|r</o>", None]
+        ) == [["<o>0|r</o>", "<o>0|xsl:stylesheet</o>", "<o>0|xsl:stylesheet</o>"], None]
         assert (server.hits["/a.xml"], server.hits["/i.xsl"]) == (0, 0)
 
 
