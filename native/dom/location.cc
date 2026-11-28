@@ -5,6 +5,8 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_location.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_string_list.h"
@@ -16,6 +18,7 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -45,16 +48,22 @@ void Location::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(ancestor_origins_);
 }
 
-// The origin of each of its frame's ancestors, from the parent up, made once,
-// and an empty list once the window has no frame.
+// The origin of each of its frame's ancestors, from the parent up, and an
+// empty list once the window has no frame, made once with
+// AncestorOriginsStoredOnDocument and on each read without it.
 DOMStringList* Location::AncestorOrigins() {
+  const bool stored =
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->features()
+          .IsEnabled(
+              bindings::RuntimeFeature::kAncestorOriginsStoredOnDocument);
   if (!window_ || !window_->GetFrame()) {
-    if (!ancestor_origins_ || ancestor_origins_->Length() > 0) {
+    if (!ancestor_origins_ || ancestor_origins_->Length() > 0 || !stored) {
       ancestor_origins_ = bindings::MakeGarbageCollected<DOMStringList>();
     }
     return ancestor_origins_.Get();
   }
-  if (!ancestor_origins_) {
+  if (!ancestor_origins_ || !stored) {
     ancestor_origins_ = bindings::MakeGarbageCollected<DOMStringList>();
     for (Frame* frame = window_->GetFrame()->Parent(); frame;
          frame = frame->Parent()) {

@@ -101,6 +101,53 @@
   }
 
   {
+    // Entries read on the initial about:blank, before the srcdoc commits in
+    // the same window, and again after it.
+    const element = frame({srcdoc: '<p>early</p>'});
+    const load = loaded(element);
+    document.body.appendChild(element);
+    const w = element.contentWindow;
+    const before = w.navigation.currentEntry;
+    const beforeEntries = w.navigation.entries().length;
+    const loadResult = await load;
+    const entry = element.contentWindow.navigation.currentEntry;
+    record.srcdocReadEarly = {
+      load: loadResult,
+      sameWindow: element.contentWindow === w,
+      before: before && before.url,
+      beforeEntries,
+      after: entry && entry.url,
+      afterEntries: element.contentWindow.navigation.entries().length,
+    };
+    element.remove();
+  }
+
+  {
+    // A srcdoc that reloads keeps its entry's key, ID and state.
+    const element = frame({srcdoc: '<p>reloads</p>'});
+    const first = loaded(element);
+    document.body.appendChild(element);
+    await first;
+    const w = element.contentWindow;
+    w.navigation.updateCurrentEntry({state: 'kept'});
+    const {key, id} = w.navigation.currentEntry;
+    const second = loaded(element);
+    w.location.reload();
+    const loadResult = await second;
+    const n = element.contentWindow.navigation;
+    record.srcdocReload = {
+      load: loadResult,
+      newWindow: element.contentWindow !== w,
+      state: n.currentEntry && n.currentEntry.getState(),
+      sameKey: n.currentEntry && n.currentEntry.key === key,
+      sameId: n.currentEntry && n.currentEntry.id === id,
+      activation: n.activation && n.activation.navigationType,
+      entries: n.entries().length,
+    };
+    element.remove();
+  }
+
+  {
     // The initial about:blank, and the one that its first navigation commits
     // at once.
     const element = frame();

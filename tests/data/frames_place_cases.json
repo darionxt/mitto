@@ -118,6 +118,23 @@
         "width300": true
       }
     },
+    "srcdocReadEarly": {
+      "after": "about:srcdoc",
+      "afterEntries": 1,
+      "before": null,
+      "beforeEntries": 0,
+      "load": "load",
+      "sameWindow": true
+    },
+    "srcdocReload": {
+      "activation": "reload",
+      "entries": 1,
+      "load": "load",
+      "newWindow": false,
+      "sameId": true,
+      "sameKey": false,
+      "state": "kept"
+    },
     "top": {
       "ancestorOrigins": [],
       "segmentIsTheViewport": true,
