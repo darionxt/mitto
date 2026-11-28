@@ -657,6 +657,13 @@
     // Chrome too: a loaded machine may otherwise cancel it before it is sent, and the next request is then the first.
     // The server holds its answer until the abort, so the preload still loads when it is taken, and the next request
     // starts in the same task as the abort.
+    // Once, briefly, and never failing what came before.
+    let released = false;
+    const release = () => {
+      if (released) return Promise.resolve();
+      released = true;
+      return fetch('/release/held-aborted', {signal: AbortSignal.timeout(5000)}).catch(() => {});
+    };
     try {
       let counted = '0';
       for (const deadline = Date.now() + 10000; counted === '0' && Date.now() < deadline;) {
@@ -672,10 +679,10 @@
       taken.send();
       taken.abort();
       const asked = ask('/count/held-aborted');
-      await fetch('/release/held-aborted');
+      await release();
       out.aborted = await asked;
     } finally {
-      await fetch('/release/held-aborted');
+      await release();
     }
     return out;
   });
