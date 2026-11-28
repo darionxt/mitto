@@ -4,15 +4,23 @@ tree's place in the document, its markup, cloning, and selectors in its context.
 tests/shadow_dom_cases.js attaches shadow roots, moves nodes in and out of their trees and reads what each case gives or
 throws. The record of what Chrome 157 gave for the same script is tests/data/shadow_dom_cases.json, taken from headless
 Chrome for Testing over HTTP, as tests/data/element_cases.json was. These run where MITTO_PAGE_PROGRAM names the Page
-program, as tests/test_page_elements.py does.
+program, as tests/test_page_elements.py does, but for one through a Session, which runs a frame in a shadow tree.
 """
 
+import http.server
 import json
 import os
 import subprocess
+import threading
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -88,3 +96,70 @@ def test_a_manual_root_writes_no_slot_assignment_without_its_feature(program: Pa
         '<template shadowrootmode="open" shadowrootserializable=""></template>',
         "manual",
     ]
+
+
+# Removes a host whose shadow tree holds a frame, whose pagehide listener adds an img to the document while the removal
+# walks the shadow tree: the img still takes its name and ID in the document and the window, as it did in Chrome for
+# Testing 157.0.8103.79 for the same script.
+_REENTRANT_REMOVAL = """(async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = host.attachShadow({mode: "open"});
+  const frame = document.createElement("iframe");
+  frame.srcdoc = "<p>frame</p>";
+  const loaded = new Promise((resolve) => { frame.onload = resolve; });
+  root.append(frame);
+  await loaded;
+  const events = [];
+  frame.contentWindow.addEventListener("pagehide", () => {
+    events.push("pagehide");
+    const img = document.createElement("img");
+    img.name = "addedduringremoval";
+    img.id = "addedbyid";
+    document.body.append(img);
+  });
+  host.remove();
+  const img = document.querySelector("img");
+  return JSON.stringify([events, window.addedduringremoval === img, document.addedduringremoval === img,
+                         window.addedbyid === img]);
+})()"""
+
+
+@pytest.fixture
+def page_url() -> Iterator[str]:
+    """Serve an empty HTML document at 127.0.0.1, and return its URL."""
+    body = b"<!DOCTYPE html><body></body>"
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_frame_that_a_host_removal_unloads_may_add_named_elements(native_library: Any, page_url: str) -> None:
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_REENTRANT_REMOVAL)
+
+    assert json.loads(result) == [["pagehide"], True, True, True]

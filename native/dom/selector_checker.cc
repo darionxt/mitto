@@ -549,10 +549,10 @@ bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
   if (!selector.selector_list) {
     return true;
   }
+  const ShadowRoot* const containing_root = element.ContainingShadowRoot();
   const Node* const scope =
-      element.IsInShadowTree()
-          ? static_cast<const Node*>(element.ContainingShadowRoot())
-          : static_cast<const Node*>(&element.GetDocument());
+      containing_root ? static_cast<const Node*>(containing_root)
+                      : static_cast<const Node*>(&element.GetDocument());
   return SelectorChecker(scope).MatchesList(*selector.selector_list, element);
 }
 
