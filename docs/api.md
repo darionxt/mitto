@@ -491,6 +491,7 @@ A string enum, so that `kind="fetch"` and `kind=mitto.RequestKind.FETCH` are the
 | `RequestKind.FAVICON` | `"favicon"` | A page's icon, which the browser asks for at a higher priority than an image's |
 | `RequestKind.MODULE_JSON` | `"module_json"` | A JSON module that a module imports with `with {type: "json"}`, as a module but with `Accept: application/json,*/*;q=0.5` and `Sec-Fetch-Dest: json` |
 | `RequestKind.PREFETCH` | `"prefetch"` | What a page's `<link rel="prefetch">` asks for, at the lowest priority, in mode `no-cors` with credentials, with `Sec-Purpose: prefetch`, the `Accept` of a navigation and `Sec-Fetch-Dest: empty` |
+| `RequestKind.XSLT` | `"xslt"` | An XSLT style sheet that an `<?xml-stylesheet type="text/xsl"?>`, an `xsl:import` or an `xsl:include` asks for, which has no body, in mode `same-origin` with credentials, with `Accept: text/css,*/*;q=0.1` and `Sec-Fetch-Dest: xslt`. Its mode is `same-origin`, so one that starts at or a redirect that goes to another origin than its page's fails with `ERR_FAILED` and sends nothing there, as the script of a worker |
 
 ### `initiator=`
 
