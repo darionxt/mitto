@@ -37,6 +37,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/markup_position.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
