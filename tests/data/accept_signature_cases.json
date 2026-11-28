@@ -66,6 +66,8 @@
   "fetch notinnerlist": "basic 200 hello",
   "fetch othertag": "basic 200 hello",
   "fetch parameterized": "basic 200 hello",
+  "fetch preflight bad": "TypeError: Failed to fetch",
+  "fetch preflight k1": "cors 200 hello",
   "fetch shortkey": "basic 200 hello",
   "fetch sritag": "basic 200 hello",
   "fetch two": "basic 200 hello",
@@ -77,44 +79,58 @@
   "img k2": "load",
   "img none": "load",
   "lines fetch": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines fetch cors": [
-   "origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines fetch header": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines fetch keys": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\", sig1=(\"unencoded-digest\";sf);keyid=\"gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\", sig1=(\"unencoded-digest\";sf);keyid=\"gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q=\";tag=\"ed25519-integrity\""
   ],
   "lines fetch none": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
   ],
   "lines fetch short key": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
   ],
   "lines module": [
-   "origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines own line": [
+   "GET accept-signature,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | mine"
+  ],
+  "lines own line cors": [
+   "OPTIONS origin,sec-fetch-mode,sec-fetch-site,sec-fetch-dest,referer,accept-encoding,accept-language | - | asks accept-signature",
+   "GET accept-signature,origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | mine"
+  ],
+  "lines own line keys": [
+   "GET accept-signature,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+  ],
+  "lines own line keys cors": [
+   "OPTIONS origin,sec-fetch-mode,sec-fetch-site,sec-fetch-dest,referer,accept-encoding,accept-language | - | asks accept-signature",
+   "GET accept-signature,origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines preload": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines redirect": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\"",
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\"",
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines script": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines script cross-site": [
-   "origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET origin,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines style": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,accept-signature,referer,accept-encoding,accept-language | sig0=(\"unencoded-digest\";sf);keyid=\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\";tag=\"ed25519-integrity\""
   ],
   "lines xhr": [
-   "sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
+   "GET sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language | -"
   ],
   "module keys bad": "error",
   "module keys k1": "load",

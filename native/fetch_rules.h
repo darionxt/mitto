@@ -126,6 +126,12 @@ class FetchRules {
   bool NeedsPreflight(std::string_view method,
                       const net::HttpRequestHeaders& headers) const;
 
+  // The lines that CorsURLLoader looks at, which come before URLLoader adds
+  // its Accept-Signature line: all of `headers` but that one, unless a script
+  // or the caller set a line of that name, which the CORS checks count.
+  net::HttpRequestHeaders HeadersForCors(
+      const net::HttpRequestHeaders& headers) const;
+
   const FetchParams& params() const { return params_; }
 
   // Whether a redirect has made the request's origin "null".

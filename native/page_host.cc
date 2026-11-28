@@ -919,7 +919,8 @@ size_t KeepaliveBytes(const GURL& url, const net::HttpRequestHeaders& headers) {
 // What a deferred request holds against kMaxDeferredBytesPerPage, as
 // FetchLaterUtil::CalculateRequestSize() counts it, with its method, which
 // the Session holds too: its URL without the fragment, the referrer that the
-// Page names, each header line's name and value, and its body.
+// Page names, each header line's name and value, its body, and the public keys
+// of its integrity metadata.
 size_t DeferredBytes(const PageRequest& asked) {
   size_t bytes =
       std::string_view(asked.url).substr(0, asked.url.find('#')).size();
@@ -928,6 +929,9 @@ size_t DeferredBytes(const PageRequest& asked) {
                               base::SPLIT_WANT_NONEMPTY)) {
     const size_t colon = line.find(": ");
     bytes += colon == std::string_view::npos ? line.size() : line.size() - 2;
+  }
+  for (const std::string& key : asked.expected_public_keys) {
+    bytes += key.size();
   }
   return bytes + asked.method.size() + asked.referrer.size() +
          (asked.body ? asked.body->size() : 0);

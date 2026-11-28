@@ -403,6 +403,26 @@ if (use_libfuzzer) {
     ]
   }
 
+  fuzzer_test("sri_message_signatures_fuzzer") {
+    # How the library reads a response's signatures and digests, which come
+    # from a server.
+    sources = [
+      "sri_message_signatures.cc",
+      "sri_message_signatures.h",
+      "test/sri_message_signatures_fuzzer.cc",
+      "unencoded_digests.cc",
+      "unencoded_digests.h",
+    ]
+    deps = [
+      ":icu_data",
+      ":page_channel",
+      "//base",
+      "//net",
+      "//third_party/boringssl",
+      "//url",
+    ]
+  }
+
   fuzzer_test("request_options_fuzzer") {
     # The parser and not the library, whose exports list hides everything but the
     # C API.
@@ -478,6 +498,7 @@ group("mitto") {
       ":request_options_fuzzer",
       ":session_settings_fuzzer",
       ":socks5_auth_fuzzer",
+      ":sri_message_signatures_fuzzer",
     ]
   }
 }

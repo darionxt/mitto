@@ -208,13 +208,13 @@ def signature_lines(message: _Message, spec: str, components_spec: str) -> list[
 class SignatureServer(QuietServer):
     """A server of a blank page at / and of /r, whose query names a response: `s` its signatures and `c` what they
     cover (see signature_lines()), `d` its Unencoded-Digest line, `b` the body, `type` its kind, `acao=1` CORS for any
-    origin and `status` its status. /go redirects to /r with its own query, and /seen?n= tells the lines of each request
-    whose query had that `n`."""
+    origin, `status` its status and `p` the signatures of a preflight's answer, which allows anything. /go redirects to
+    /r with its own query, and /seen?n= tells the method and lines of each request whose query had that `n`."""
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.host = f"127.0.0.1:{self.server_port}"
-        self.seen: dict[str, list[list[tuple[str, str]]]] = {}
+        self.seen: dict[str, list[dict[str, Any]]] = {}
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -230,7 +230,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._send(200, [("Content-Type", "application/json"), ("Cache-Control", "no-store")], body)
             return
         if "n" in query:
-            server.seen.setdefault(query["n"], []).append(list(self.headers.items()))
+            server.seen.setdefault(query["n"], []).append({"method": self.command, "lines": list(self.headers.items())})
+        if self.command == "OPTIONS":
+            # A preflight's answer, which allows any line and method, with the signatures that `p` names.
+            lines = [
+                ("Access-Control-Allow-Origin", "*"),
+                ("Access-Control-Allow-Headers", "*"),
+                ("Access-Control-Allow-Methods", "*"),
+                ("Unencoded-Digest", digest_line("right", b"") or ""),
+            ]
+            lines += signature_lines(_Message(self, 204, lines), query.get("p", "none"), "ud")
+            self._send(204, lines, b"")
+            return
         if url.path == "/go":
             self._send(302, [("Location", f"/r?{url.query}"), ("Cache-Control", "no-store")], b"")
             return
@@ -262,6 +273,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self._respond()
 
     def do_HEAD(self) -> None:
+        self._respond()
+
+    def do_OPTIONS(self) -> None:
         self._respond()
 
     def log_message(self, format: str, *args: Any) -> None:

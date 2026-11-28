@@ -50,10 +50,11 @@ IntegrityMetadataSet ParseIntegrityAttribute(
     std::vector<std::string>* messages);
 
 // ResourceRequestHead::SetExpectedPublicKeys(): the public keys of
-// `metadata`, each as it decoded, of any size, in their order and without
-// repeats, as IntegrityMetadataSet::Insert() keeps them, which a request
-// carries to the network stack for its Accept-Signature line and the check of
-// its response's signatures.
+// `metadata`, each as it decoded, in their order and without repeats, as
+// IntegrityMetadataSet::Insert() keeps them, which a request carries to the
+// network stack for its Accept-Signature line and the check of its response's
+// signatures: the first 255 of an Ed25519 key's size, and the first of any
+// other, which stands for them all.
 std::vector<std::vector<uint8_t>> ExpectedPublicKeysOf(
     const IntegrityMetadataSet& metadata);
 

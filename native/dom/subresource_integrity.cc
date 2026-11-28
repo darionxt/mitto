@@ -235,9 +235,22 @@ IntegrityMetadataSet ParseIntegrityAttribute(
 
 std::vector<std::vector<uint8_t>> ExpectedPublicKeysOf(
     const IntegrityMetadataSet& metadata) {
+  // A request carries at most 255 keys of an Ed25519 key's size, and all
+  // others as one, which no signature names (page_messages.h), so no more of
+  // them are kept, and a long attribute takes no longer to look through.
+  constexpr size_t kKeySize = 32;
+  constexpr size_t kMaxKeys = 255;
   std::vector<std::vector<uint8_t>> keys;
+  size_t sized = 0;
+  bool other_size = false;
   for (const IntegrityMetadata& key : metadata.public_keys) {
-    if (!std::ranges::contains(keys, key.value)) {
+    if (key.value.size() != kKeySize) {
+      if (!other_size) {
+        other_size = true;
+        keys.push_back(key.value);
+      }
+    } else if (sized < kMaxKeys && !std::ranges::contains(keys, key.value)) {
+      ++sized;
       keys.push_back(key.value);
     }
   }

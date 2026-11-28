@@ -799,9 +799,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     PreflightRequest preflight;
     preflight.url = url;
     preflight.method = method;
-    preflight.headers = headers;
-    // Which CorsURLLoader asks about before URLLoader adds Accept-Signature.
-    preflight.headers.RemoveHeader(kAcceptSignatureHeader);
+    preflight.headers = fetch_rules_->HeadersForCors(headers);
     preflight.referrer = referrer;
     preflight.referrer_policy = referrer_policy;
     preflight.initiator = *request_->initiator();

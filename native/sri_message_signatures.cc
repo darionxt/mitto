@@ -29,6 +29,11 @@ using ParameterType = SriMessageSignatureComponent::ParameterType;
 
 constexpr size_t kEd25519KeyLength = 32;
 constexpr size_t kEd25519SigLength = 64;
+// The longest signature base that a signature is checked over. A component may
+// come more than once, each time with its whole value, so a base could be far
+// larger than a response's lines, where Chrome would build it whole. One past
+// this fails its check, as nothing that signs a response makes one so long.
+constexpr size_t kMaxSignatureBaseSize = 1024 * 1024;
 
 constexpr std::array<std::string_view, 8u> kDerivedComponents = {
     "@authority", "@query-param", "@query",  "@method",
@@ -49,6 +54,29 @@ ParameterType ParamNameToType(std::string_view name) {
     return ParameterType::kBinaryRepresentation;
   }
   NOTREACHED();
+}
+
+// GetNormalizedHeader(), which asserts in a checked build that no
+// non-coalescing line, such as Date, is asked for, of any line: each value,
+// joined with ", ".
+std::optional<std::string> NormalizedHeader(
+    const net::HttpResponseHeaders& headers,
+    std::string_view name) {
+  if (!net::HttpUtil::IsNonCoalescingHeader(name)) {
+    return headers.GetNormalizedHeader(name);
+  }
+  std::optional<std::string> joined;
+  size_t iter = 0;
+  while (const std::optional<std::string_view> value =
+             headers.EnumerateHeader(&iter, name)) {
+    if (joined) {
+      joined->append(", ");
+    } else {
+      joined.emplace();
+    }
+    joined->append(*value);
+  }
+  return joined;
 }
 
 bool HasParameter(const SriMessageSignatureComponent& component,
@@ -319,7 +347,7 @@ std::optional<std::string> ConstructSignatureBase(
       const std::optional<std::string> line =
           HasParameter(component, ParameterType::kRequest)
               ? request_headers.GetHeader(component.name)
-              : headers.GetNormalizedHeader(component.name);
+              : NormalizedHeader(headers, component.name);
       if (!line) {
         return std::nullopt;
       }
@@ -342,13 +370,18 @@ std::optional<std::string> ConstructSignatureBase(
         value = *line;
       }
     }
-    if (!value) {
+    if (!value || base.size() + value->size() + 1 > kMaxSignatureBaseSize) {
       return std::nullopt;
     }
     base::StrAppend(&base, {*value, "\n"});
   }
+  if (base.size() + signature.serialized_signature_params.size() >
+      kMaxSignatureBaseSize) {
+    return std::nullopt;
+  }
+  // A covered line may hold bytes that are not ASCII, which Chrome checks only
+  // in a checked build, and verifies as they are.
   base += signature.serialized_signature_params;
-  DCHECK(base::IsStringASCII(base));
   return base;
 }
 

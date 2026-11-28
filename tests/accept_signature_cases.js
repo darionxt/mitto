@@ -30,10 +30,12 @@
     'accept-signature', 'referer', 'accept-encoding', 'accept-language', 'cookie', 'priority'];
   const seen = async (n) => {
     const requests = await (await fetch(`/seen?n=${n}`)).json();
-    return requests.map((lines) => {
+    return requests.map(({method, lines}) => {
       const names = lines.map(([name]) => name.toLowerCase()).filter((name) => ORDERED.includes(name));
-      const signature = lines.find(([name]) => name.toLowerCase() === 'accept-signature');
-      return `${names.join(',')} | ${signature ? signature[1] : '-'}`;
+      const line = (wanted) => lines.find(([name]) => name.toLowerCase() === wanted);
+      const signature = line('accept-signature');
+      const asked = line('access-control-request-headers');
+      return `${method} ${names.join(',')} | ${signature ? signature[1] : '-'}${asked ? ` | asks ${asked[1]}` : ''}`;
     });
   };
   const ed = (key) => `ed25519-${key}`;
@@ -71,6 +73,9 @@
   await run('fetch keys cors unsigned', () => fetched('s=none&acao=1', {integrity: ed(K1)}, OTHER));
   await run('fetch keys no-cors', () => fetched('s=k1', {integrity: ed(K1), mode: 'no-cors'}, OTHER));
   await run('fetch keys data', () => fetch('data:text/plain,hello', {integrity: ed(K1)}).then((r) => r.text()));
+  // A preflight's response is held to its signatures, and `p` names them.
+  await run('fetch preflight k1', () => fetched('s=k1&p=k1&acao=1', {headers: {'X-A': '1'}}, OTHER));
+  await run('fetch preflight bad', () => fetched('s=k1&p=bad&acao=1', {headers: {'X-A': '1'}}, OTHER));
 
   // What each request sent.
   await run('lines fetch', async () => {
@@ -126,6 +131,23 @@
       xhr.send();
     });
     return seen(12);
+  });
+  // A script's own Accept-Signature, which the CORS checks count, and which the keys' line takes the place of.
+  await run('lines own line keys', async () => {
+    await fetched('s=k1&n=14', {integrity: ed(K1), headers: {'Accept-Signature': 'mine'}});
+    return seen(14);
+  });
+  await run('lines own line', async () => {
+    await fetched('s=none&n=15', {headers: {'Accept-Signature': 'mine'}});
+    return seen(15);
+  });
+  await run('lines own line keys cors', async () => {
+    await fetched('s=k1&acao=1&n=16', {integrity: ed(K1), headers: {'Accept-Signature': 'mine'}}, OTHER);
+    return seen(16);
+  });
+  await run('lines own line cors', async () => {
+    await fetched('s=none&acao=1&n=17', {headers: {'Accept-Signature': 'mine'}}, OTHER);
+    return seen(17);
   });
   await run('lines script cross-site', async () => {
     await element('script', {src: url('s=k1&type=js&b=0&acao=1&n=13', OTHER), integrity: ed(K1),

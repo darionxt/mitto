@@ -747,11 +747,17 @@ bool FetchRules::NeedsPreflight(std::string_view method,
   if (params_.mode != RequestMode::kCors || !fetch_cors_flag_) {
     return false;
   }
-  // CorsURLLoader looks at the lines before URLLoader adds Accept-Signature.
-  net::HttpRequestHeaders without_accept_signature = headers;
-  without_accept_signature.RemoveHeader(kAcceptSignatureHeader);
   return params_.force_preflight ||
-         mitto::NeedsPreflight(method, without_accept_signature);
+         mitto::NeedsPreflight(method, HeadersForCors(headers));
+}
+
+net::HttpRequestHeaders FetchRules::HeadersForCors(
+    const net::HttpRequestHeaders& headers) const {
+  net::HttpRequestHeaders before_url_loader = headers;
+  if (!params_.fixed_headers.contains(std::string(kAcceptSignatureHeader))) {
+    before_url_loader.RemoveHeader(kAcceptSignatureHeader);
+  }
+  return before_url_loader;
 }
 
 void FetchRules::SetCorsFlagIfNeeded(const GURL& url) {
