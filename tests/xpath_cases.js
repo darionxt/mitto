@@ -323,6 +323,30 @@
     return [state, pop.matches(":popover-open")];
   })();
 
+  // An SVG property's change, which reaches its attribute only when it is
+  // read, invalidates no iterator, as Blink's lazy synchronization of it.
+  record["svg properties"] = (() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = "<svg><rect width=10 height=5 /></svg>";
+    document.body.append(holder);
+    const rect = holder.querySelector("rect");
+    const start = () => document.evaluate("//*", document, null, XPathResult.ORDERED_NODE_ITERATOR_TYPE, null);
+    const record = [];
+    let iterator = start();
+    rect.width.baseVal.value = 20;
+    record.push(iterator.invalidIteratorState);
+    iterator = start();
+    record.push(rect.getAttribute("width"), iterator.invalidIteratorState);
+    iterator = start();
+    rect.height.baseVal.newValueSpecifiedUnits(SVGLength.SVG_LENGTHTYPE_NUMBER, 7);
+    record.push(iterator.invalidIteratorState);
+    iterator = start();
+    rect.setAttribute("width", "30");
+    record.push(iterator.invalidIteratorState);
+    holder.remove();
+    return record;
+  })();
+
   // Errors and their messages.
   const errors = (doc, context, expressions) =>
     expressions.map((expression) => [expression, evaluate(doc, expression, context, XPathResult.ANY_TYPE)]);

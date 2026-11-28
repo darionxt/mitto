@@ -222,7 +222,9 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
   AttributeChanged(added.name, nullptr, &added.value);
-  GetDocument().IncDOMTreeVersion();
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
   if (IsConnected() && IsIdAttribute(added.name)) {
     UpdateId(nullptr, &added.value);
   }
@@ -255,7 +257,9 @@ void Element::SetAttributeValueInternal(size_t index,
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
   AttributeChanged(changed.name, &old_value, &changed.value);
-  GetDocument().IncDOMTreeVersion();
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
 }
 
 void Element::RemoveAttributeInternal(size_t index, bool record) {
@@ -284,7 +288,9 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
   AttributeChanged(removed.name, &removed.value, nullptr);
-  GetDocument().IncDOMTreeVersion();
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
 }
 
 ExplicitlySetAttrElement::ExplicitlySetAttrElement(std::u16string_view name,

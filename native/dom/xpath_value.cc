@@ -148,6 +148,10 @@ const NodeSet& Value::ToNodeSet(EvaluationContext* context) const {
 NodeSet& Value::ModifiableNodeSet(EvaluationContext& context) {
   if (!IsNodeSet()) {
     *context.had_type_conversion_error = true;
+    // A node-set of its own, where Blink's changes the empty one that a
+    // string shares with the literal it came from, which a compiled
+    // expression would then keep the nodes of.
+    data_ = bindings::MakeGarbageCollected<ValueData>();
   }
   if (!data_) {
     data_ = bindings::MakeGarbageCollected<ValueData>();
