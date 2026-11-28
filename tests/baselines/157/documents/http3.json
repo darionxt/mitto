@@ -621,6 +621,75 @@
       ],
       "body": "text body"
     },
+    "xslt_import": {
+      "headers": [
+        ":method: GET",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/xslt-import",
+        "sec-ch-ua-platform: \"Windows\"",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "accept: text/css,*/*;q=0.1",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: same-origin",
+        "sec-fetch-dest: xslt",
+        "referer: <origin>/case/documents-start",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0"
+      ],
+      "priority_updates": [
+        "u=0"
+      ]
+    },
+    "xslt_include": {
+      "headers": [
+        ":method: GET",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/xslt-include",
+        "sec-ch-ua-platform: \"Windows\"",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "accept: text/css,*/*;q=0.1",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: same-origin",
+        "sec-fetch-dest: xslt",
+        "referer: <origin>/case/documents-start",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0"
+      ],
+      "priority_updates": [
+        "u=0"
+      ]
+    },
+    "xslt_document": {
+      "headers": [
+        ":method: GET",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/xslt-document",
+        "sec-ch-ua-platform: \"Windows\"",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "accept: */*",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: same-origin",
+        "sec-fetch-dest: empty",
+        "referer: <origin>/case/documents-start",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0, i"
+      ],
+      "priority_updates": [
+        "u=0, i"
+      ]
+    },
     "worker": {
       "headers": [
         ":method: GET",
@@ -1335,6 +1404,29 @@
       ],
       "priority_updates": [
         "u=1, i"
+      ]
+    },
+    "xslt_processing_instruction": {
+      "headers": [
+        ":method: GET",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/xslt-processing-instruction",
+        "sec-ch-ua-platform: \"Windows\"",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "accept: text/css,*/*;q=0.1",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: same-origin",
+        "sec-fetch-dest: xslt",
+        "referer: <origin>/case/xslt-frame",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=1"
+      ],
+      "priority_updates": [
+        "u=1"
       ]
     },
     "document_style": {
