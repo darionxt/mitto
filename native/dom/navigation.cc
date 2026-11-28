@@ -249,17 +249,13 @@ bool Navigation::HasEntriesAndEventsDisabled() const {
   if (!window_ || !window_->HasContext()) {
     return true;
   }
-  // Blink reads the window's security origin, which document.open() leaves as
-  // it was when it gives the document another's URL. A frame's document that
-  // inherits its origin, about:blank or srcdoc, has none, a Known Gap until
-  // frames have entries of their own.
-  const Document& document = window_->GetDocument();
-  const url::Origin origin =
-      document.KeepsOriginOfEarlierUrl()
-          ? document.GetOrigin()
-          : url::Origin::Create(GURL(document.UrlForBinding()));
-  return document.IsInitialEmptyDocument() || origin.opaque() ||
-         document.GetOrigin().opaque();
+  // A frame that has loaded only its initial about:blank, or the about:blank
+  // that commits at once, has none, even once document.open() opens it. Blink
+  // reads the window's security origin: the one that a frame's about:blank or
+  // srcdoc takes from the document that made it, which document.open() leaves
+  // as it was when it gives the document another's URL.
+  return window_->GetDocument().IsInitialOrSynchronousAboutBlank() ||
+         window_->GetSecurityOrigin().opaque();
 }
 
 int64_t Navigation::DocumentSequence() const {

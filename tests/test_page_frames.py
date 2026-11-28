@@ -6,7 +6,8 @@ contentDocument, realms, writing into a frame's document, named and indexed acce
 tests/data/frames_cases.json holds what Chrome 157 gave for the same script on the same kind of page, headless Chrome for
 Testing on macOS (157.0.8103.79), with the page's origin as ORIGIN. tests/frames_srcdoc_cases.js and
 tests/frames_navigation_cases.js do the same for srcdoc and later about:blank documents, and for frames that navigate
-through the Session. The other tests check what a frame reports, what the Session hears of a frame's document, and what
+through the Session, and tests/frames_place_cases.js for a frame's viewport, its ancestors' origins and its Navigation
+API entries. The other tests check what a frame reports, what the Session hears of a frame's document, and what
 frames do as they go or move, where the expected values are what the same Chrome gave for the same scripts.
 """
 
@@ -44,6 +45,8 @@ _SRCDOC_CASES = (_TESTS / "frames_srcdoc_cases.js").read_text()
 _SRCDOC_AS_CHROME = json.loads((_TESTS / "data" / "frames_srcdoc_cases.json").read_text())
 _NAVIGATION_CASES = (_TESTS / "frames_navigation_cases.js").read_text()
 _NAVIGATION_AS_CHROME = json.loads((_TESTS / "data" / "frames_navigation_cases.json").read_text())
+_PLACE_CASES = (_TESTS / "frames_place_cases.js").read_text()
+_PLACE_AS_CHROME = json.loads((_TESTS / "data" / "frames_place_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -190,6 +193,19 @@ def test_srcdoc_and_about_blank_frames_are_chrome_s(page_url: str) -> None:
         record = page.evaluate(_SRCDOC_CASES)
     origin = page_url.rstrip("/")
     as_chrome = json.loads(json.dumps(_SRCDOC_AS_CHROME["record"]).replace("ORIGIN", origin))
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_viewport_and_place_are_chrome_s(page_url: str) -> None:
+    # tests/frames_place_cases.js against tests/data/frames_place_cases.json, as Chrome for Testing 157 gave it.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_PLACE_CASES)
+    origin = page_url.rstrip("/")
+    as_chrome = json.loads(json.dumps(_PLACE_AS_CHROME["record"]).replace("ORIGIN", origin))
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
