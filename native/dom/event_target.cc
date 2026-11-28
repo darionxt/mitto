@@ -408,6 +408,16 @@ void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(signal_);
   visitor->Trace(raw_handler_);
   visitor->Trace(incumbent_);
+  visitor->Trace(relevant_);
+}
+
+void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
+                                    v8::Local<v8::Object> callback) {
+  incumbent_ = IncumbentContext(isolate);
+  v8::Local<v8::Context> creation_context;
+  relevant_ = callback->GetCreationContext(isolate).ToLocal(&creation_context)
+                  ? ExecutionContext::From(isolate, creation_context)
+                  : nullptr;
 }
 
 void EventListenerEntry::set_signal(AbortSignal* signal) {
@@ -477,7 +487,7 @@ void EventTarget::AddEventListener(
           v8::Isolate::GetCurrent(), type, listener, flat.capture, passive,
           flat.once, /*attribute_handler=*/false,
           /*passive_specified=*/flat.passive.has_value(), passive_forced);
-  entry->set_incumbent(IncumbentContext(v8::Isolate::GetCurrent()));
+  entry->TakeRealms(v8::Isolate::GetCurrent(), listener);
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -638,7 +648,7 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
   }
   if (existing) {
     existing->set_callback(isolate, handler.As<v8::Object>());
-    existing->set_incumbent(IncumbentContext(isolate));
+    existing->TakeRealms(isolate, handler.As<v8::Object>());
     return;
   }
   // Blink's EventTarget::SetAttributeEventListener() adds it as any listener,
@@ -651,7 +661,7 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
       bindings::MakeGarbageCollected<EventListenerEntry>(
           isolate, type, handler.As<v8::Object>(), /*capture=*/false,
           /*passive=*/false, /*once=*/false, /*attribute_handler=*/true);
-  entry->set_incumbent(IncumbentContext(isolate));
+  entry->TakeRealms(isolate, handler.As<v8::Object>());
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -727,7 +737,17 @@ ExecutionContext* EventTarget::ContextOfTarget() {
   }
   ExecutionContext* context = nullptr;
   if (Node* const node = ToNode()) {
-    context = node->GetDocument().ContextWindow();
+    // A document that its window no longer shows, as one that a reused window
+    // left, has none, as Document::Shutdown() leaves none.
+    Document& document = node->GetDocument();
+    Window* const window = document.DefaultView();
+    if (window && window->HasDocument() &&
+        &window->GetDocument() != &document) {
+      return nullptr;
+    }
+    context = document.ContextWindow();
+  } else if (const std::optional<ExecutionContext*> owner = OwnerContext()) {
+    context = *owner;
   } else if (HasWrapper()) {
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
     v8::Local<v8::Context> creation_context;
@@ -743,6 +763,10 @@ ExecutionContext* EventTarget::ContextOfTarget() {
     return &ExecutionContext::Current();
   }
   return context && context->HasContext() ? context : nullptr;
+}
+
+std::optional<ExecutionContext*> EventTarget::OwnerContext() {
+  return std::nullopt;
 }
 
 bool EventTarget::DispatchEventForBindings(
@@ -886,6 +910,7 @@ bool EventTarget::FireEventListeners(Event* event) {
         ExecutionContext::From(isolate, listener_context);
     if ((listener_execution_context &&
          !listener_execution_context->HasContext()) ||
+        (entry->relevant() && !entry->relevant()->HasContext()) ||
         !target_context->HasContext()) {
       fired = true;
       continue;

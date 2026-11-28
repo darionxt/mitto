@@ -12,6 +12,12 @@
         1
       ]
     },
+    "adoptedDuringDispatch": {
+      "order": [
+        "first"
+      ],
+      "returned": true
+    },
     "callbackOfRemovedFrame": {
       "after": {
         "function": 1,
@@ -33,6 +39,13 @@
       "load": "load",
       "returned": false,
       "sameWindow": true
+    },
+    "documentOfReusedWindow": {
+      "before": 1,
+      "count": 1,
+      "load": "load",
+      "newDocument": true,
+      "returned": false
     },
     "filterGivenByRemovedFrame": {
       "before": 1,
@@ -62,6 +75,10 @@
         true
       ]
     },
+    "markupReplacesHandler": {
+      "frameHandler": 0,
+      "markup": 1
+    },
     "nodesOfRemovedFrame": {
       "after": {
         "currentTarget": null,
@@ -83,6 +100,11 @@
         "target": true
       },
       "windowReturned": true
+    },
+    "portMovedToRemovedFrame": {
+      "before": 1,
+      "count": 1,
+      "returned": false
     },
     "removedDuringDispatch": {
       "order": [

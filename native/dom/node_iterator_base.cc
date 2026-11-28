@@ -22,6 +22,10 @@ NodeIteratorBase::NodeIteratorBase(v8::Isolate* isolate,
       incumbent_ =
           ExecutionContext::From(isolate, isolate->GetIncumbentContext());
     }
+    v8::Local<v8::Context> creation_context;
+    if (filter->GetCreationContext(isolate).ToLocal(&creation_context)) {
+      relevant_ = ExecutionContext::From(isolate, creation_context);
+    }
   }
 }
 
@@ -31,6 +35,7 @@ void NodeIteratorBase::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(root_);
   visitor->Trace(filter_);
   visitor->Trace(incumbent_);
+  visitor->Trace(relevant_);
 }
 
 v8::Local<v8::Object> NodeIteratorBase::Filter() const {
@@ -62,7 +67,8 @@ std::optional<uint16_t> NodeIteratorBase::AcceptNode(
   if (!filter->GetCreationContext(isolate).ToLocal(&relevant)) {
     relevant = context;
   }
-  if (!ExecutionContext::IsCallbackRunnable(isolate, relevant,
+  if ((relevant_ && !relevant_->HasContext()) ||
+      !ExecutionContext::IsCallbackRunnable(isolate, relevant,
                                             incumbent_.Get())) {
     ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
     return std::nullopt;

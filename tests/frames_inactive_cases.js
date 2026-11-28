@@ -172,6 +172,77 @@
     return result;
   });
 
+  await caseOf('adoptedDuringDispatch', () => {
+    const element = frame();
+    const doc = element.contentWindow.document;
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const order = [];
+    div.addEventListener('x', () => {
+      order.push('first');
+      doc.body.appendChild(div);
+      element.remove();
+    });
+    div.addEventListener('x', () => order.push('second'));
+    const returned = div.dispatchEvent(new Event('x'));
+    // Moved back to this document, it has no listeners left.
+    document.body.appendChild(div);
+    div.dispatchEvent(new Event('x'));
+    div.remove();
+    return {order, returned};
+  });
+
+  await caseOf('markupReplacesHandler', () => {
+    const element = frame();
+    const set = element.contentWindow.Function(
+        'target', 'callback', 'target.onclick = callback;');
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    window.markupHandlerRan = 0;
+    let frameHandler = 0;
+    set(div, () => frameHandler++);
+    div.setAttribute('onclick', 'window.markupHandlerRan++');
+    element.remove();
+    div.dispatchEvent(new Event('click'));
+    div.remove();
+    return {frameHandler, markup: window.markupHandlerRan};
+  });
+
+  await caseOf('portMovedToRemovedFrame', async () => {
+    const element = frame();
+    const w = element.contentWindow;
+    const channel = new MessageChannel();
+    const port = await new Promise((resolve) => {
+      w.addEventListener('message', (e) => resolve(e.ports[0]));
+      w.postMessage('port', '*', [channel.port1]);
+    });
+    let count = 0;
+    port.addEventListener('x', () => count++);
+    port.dispatchEvent(new Event('x'));
+    const before = count;
+    element.remove();
+    const returned = port.dispatchEvent(new Event('x'));
+    return {before, count, returned};
+  });
+
+  await caseOf('documentOfReusedWindow', async () => {
+    const element = document.createElement('iframe');
+    document.body.appendChild(element);
+    const initialDocument = element.contentDocument;
+    const body = initialDocument.body;
+    let count = 0;
+    body.addEventListener('x', () => count++);
+    body.dispatchEvent(new Event('x'));
+    const before = count;
+    const load = loaded(element);
+    element.srcdoc = '<p>reuse</p>';
+    const loadResult = await load;
+    const returned = body.dispatchEvent(new Event('x'));
+    const result = {load: loadResult, newDocument: element.contentDocument !== initialDocument, before, count, returned};
+    element.remove();
+    return result;
+  });
+
   await caseOf('filterOfRemovedFrame', () => {
     const element = frame();
     const w = element.contentWindow;
