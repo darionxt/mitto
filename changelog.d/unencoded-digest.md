@@ -1,0 +1,1 @@
+- A Page, whose API stays private, checks the body of a `fetch()`, a script, a sheet, a preload or an image against the digests that its response's `Unencoded-Digest` line asserts, and fails the request when one does not match, as Chrome does, where it took the body whatever the line said ([runtime.md](docs/runtime.md#fetch)).
