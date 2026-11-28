@@ -1,3 +1,7 @@
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTTP message signatures of a response, as Chrome's network service holds
 // every response to them for Signature-based Subresource Integrity: the
 // Accept-Signature line of a request whose integrity metadata names Ed25519
@@ -7,6 +11,7 @@
 // verify, or when the request expects keys and no signature was made with one
 // of them.
 //
+// Upstream: services/network/public/cpp/sri_message_signatures.h
 // Upstream: services/network/public/cpp/sri_message_signatures.cc
 
 #ifndef MITTO_SRI_MESSAGE_SIGNATURES_H_

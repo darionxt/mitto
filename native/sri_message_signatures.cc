@@ -1,3 +1,12 @@
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Ported from the file of the same name, with mojom's structs as plain ones
+// and DevTools' issues left out.
+//
+// Upstream: services/network/public/cpp/sri_message_signatures.cc
+
 #include "mitto/sri_message_signatures.h"
 
 #include <algorithm>
