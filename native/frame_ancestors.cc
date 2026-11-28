@@ -24,8 +24,7 @@ namespace mitto {
 namespace {
 
 // The characters that separate and trim the parts of a Content-Security-Policy.
-// Upstream:
-// services/network/public/cpp/content_security_policy/content_security_policy.cc
+// Upstream: services/network/public/cpp/content_security_policy/content_security_policy.cc
 constexpr std::string_view kCspWhitespace =
     base::as_string_view(base::kInfraAsciiWhitespace);
 
@@ -73,7 +72,7 @@ struct Policy {
 };
 
 // The errors that the parser finds, of which the library keeps as many as the
-// Page could take.
+// Page could take, and counts the rest.
 class Errors {
  public:
   explicit Errors(size_t cap) : cap_(cap) {}
@@ -81,13 +80,17 @@ class Errors {
   void Add(std::string error) {
     if (list_.size() < cap_) {
       list_.push_back(std::move(error));
+    } else {
+      ++dropped_;
     }
   }
   std::vector<std::string> Take() { return std::move(list_); }
+  size_t dropped() const { return dropped_; }
 
  private:
   const size_t cap_;
   std::vector<std::string> list_;
+  size_t dropped_ = 0;
 };
 
 // content_security_policy.cc's SplitAndTrim().
@@ -373,6 +376,7 @@ std::vector<Policy> ParsePolicies(std::string_view lines, Errors& errors) {
 }
 
 // csp_source.cc's matching of a source against a URL.
+// Upstream: services/network/public/cpp/content_security_policy/csp_source.cc
 enum class PortMatch {
   kNotMatching,
   kMatchingWildcard,
@@ -480,6 +484,7 @@ bool CheckSource(const CspSource& source,
 }
 
 // CheckCSPSourceList().
+// Upstream: services/network/public/cpp/content_security_policy/csp_source_list.cc
 bool CheckSourceList(const SourceList& list,
                      const GURL& url,
                      const CspSource& self,
@@ -562,6 +567,7 @@ std::string ViolationMessage(const Policy& policy, const CspSource& self) {
 }
 
 // network::ParseXFrameOptions().
+// Upstream: services/network/public/cpp/x_frame_options_parser.cc
 enum class XFrameOptions {
   kNone,
   kDeny,
@@ -703,6 +709,7 @@ FrameAncestorsCheck CheckFrameAncestors(
   // parser found wrong.
   std::ranges::move(parsing_errors.Take(),
                     std::back_inserter(check.document_errors));
+  check.dropped_document_errors = parsing_errors.dropped();
   return check;
 }
 

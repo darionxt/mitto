@@ -450,6 +450,27 @@
    "console": [
     "Refused to display 'http://A/' in a frame because it set multiple 'X-Frame-Options' headers with conflicting values (', DENY'). Falling back to 'deny'."
    ]
+  },
+  "csp-inherited-sandbox": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "inner load",
+    "via mid inner load",
+    "via mid via mid child ran ?cspro=frame-ancestors%20%27self%27"
+   ],
+   "asked": [
+    "mid=1&csp=sandbox allow-scripts&inner=mid=1&inner=cspro%3Dframe-ancestors%2520%2527self%2527",
+    "mid=1&inner=cspro=frame-ancestors%20%27self%27",
+    "cspro=frame-ancestors 'self'"
+   ],
+   "console": [
+    "Framing 'http://A/' violates the following report-only Content Security Policy directive: \"frame-ancestors 'self'\". The violation has been logged, but no further action has been taken.\n",
+    "Framing 'http://A/' violates the following report-only Content Security Policy directive: \"frame-ancestors 'self'\". The violation has been logged, but no further action has been taken.\n"
+   ]
   }
  }
 }

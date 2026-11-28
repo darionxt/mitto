@@ -33,6 +33,8 @@ struct FrameAncestorsCheck {
   // and, for a document of the response, what the parser of its
   // frame-ancestors found wrong.
   std::vector<std::string> document_errors;
+  // How many more of them the parser found than were kept.
+  size_t dropped_document_errors = 0;
 };
 
 // `lines` are the response's header lines, `url` its URL after any

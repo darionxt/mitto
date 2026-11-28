@@ -262,6 +262,10 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   // how many were dropped. Returns how many events it pushed.
   int PushReport(PageEvent event);
 
+  // Counts `count` console messages that were dropped before they came here,
+  // which the warning before the next one that has room takes.
+  void CountDroppedReports(uint64_t count);
+
   // Pushes the MITTO_PAGE_EVENT_ENDED event, and remembers why, for the calls
   // that come later.
   void PushEnded(int32_t error, std::string message);
@@ -418,8 +422,8 @@ class PageHost final : public PageChannel::Delegate {
     bool frame_credentialless = false;
     // Whether the Content-Security-Policy of a document's response sandboxes
     // its origin, which Chrome's browser commits opaque, though the Page does
-    // not yet: the frame-ancestors and X-Frame-Options of a frame under it
-    // hold it so.
+    // not yet, with each document under it: the frame-ancestors and
+    // X-Frame-Options of a frame under it hold them so.
     bool response_sandboxed_origin = false;
     // What the headers of a document's response say of its permissions policy,
     // which PermissionsPolicyHeaders::Allows() answers.
@@ -582,6 +586,9 @@ class PageHost final : public PageChannel::Delegate {
   std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
   // An error on the Page's console.
   void PushConsoleError(std::string message);
+  // Pushes what was deferred to the console of a document as it commits, and
+  // counts those of them that were dropped before.
+  void PushDeferredConsole(std::vector<std::string> messages, size_t dropped);
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,
@@ -846,6 +853,7 @@ class PageHost final : public PageChannel::Delegate {
     // the errors that its document's console takes as it commits.
     bool sandboxes_origin = false;
     std::vector<std::string> console_errors;
+    size_t dropped_console_errors = 0;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a

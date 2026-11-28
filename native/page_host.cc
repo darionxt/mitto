@@ -608,6 +608,11 @@ int PageEvents::PushReport(PageEvent event) {
   return static_cast<int>(pushed);
 }
 
+void PageEvents::CountDroppedReports(uint64_t count) {
+  base::AutoLock lock(lock_);
+  dropped_reports_ += count;
+}
+
 void PageEvents::AddReport(PageEvent event) {
   ++waiting_reports_;
   waiting_report_bytes_ += event.message.size();
@@ -2070,6 +2075,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   }
   options.report_upload_progress = asked.reports_upload;
   if (asked.kind == PageRequestKind::kIframe) {
+    // The frame's newest navigation takes the place of an error page that
+    // waits to commit, with what was deferred to its console.
+    error_page_console_.erase(asked.target);
     frame_navigation_responses_[asked.number] = {
         .parent = frame_parent,
         .target = asked.target,
@@ -2435,13 +2443,19 @@ bool PageHost::BlocksFrameNavigation(const Request& request,
 }
 
 std::vector<url::Origin> PageHost::AncestorOrigins(uint64_t parent) const {
-  std::vector<url::Origin> origins;
+  std::vector<const Context*> chain;
   for (uint64_t ancestor = parent; ancestor != kNoDocument;
        ancestor = contexts_.at(ancestor).parent) {
-    const Context& context = contexts_.at(ancestor);
-    origins.push_back(context.response_sandboxed_origin
-                          ? context.origin.DeriveNewOpaqueOrigin()
-                          : context.origin);
+    chain.push_back(&contexts_.at(ancestor));
+  }
+  // A frame takes its parent's active sandbox flags, so each document under
+  // one whose response sandboxes its origin commits opaque too.
+  std::vector<url::Origin> origins(chain.size());
+  bool sandboxed = false;
+  for (size_t i = chain.size(); i-- > 0;) {
+    sandboxed = sandboxed || chain[i]->response_sandboxed_origin;
+    origins[i] =
+        sandboxed ? chain[i]->origin.DeriveNewOpaqueOrigin() : chain[i]->origin;
   }
   return origins;
 }
@@ -2452,6 +2466,16 @@ void PageHost::PushConsoleError(std::string message) {
   event.level = static_cast<int32_t>(ConsoleLevel::kError);
   event.message = std::move(message);
   PushReport(std::move(event));
+}
+
+void PageHost::PushDeferredConsole(std::vector<std::string> messages,
+                                   size_t dropped) {
+  for (std::string& message : messages) {
+    PushConsoleError(std::move(message));
+  }
+  if (dropped > 0) {
+    events_->CountDroppedReports(dropped);
+  }
 }
 
 void PageHost::BlockFrameNavigation(Request& request) {
@@ -2541,6 +2565,8 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
       return false;
     }
     frame->second.console_errors = std::move(ancestors_check.document_errors);
+    frame->second.dropped_console_errors =
+        ancestors_check.dropped_document_errors;
     frame->second.url = GURL(event.url);
     frame->second.coep = coep;
     // A frame's document takes its own response's document isolation policy,
@@ -3641,6 +3667,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // commits: an error page's of a navigation that the frame's ancestors
   // blocked, whichever commits in place of that frame's document.
   std::vector<std::string> deferred_console;
+  size_t deferred_dropped = 0;
   if (const auto blocked = error_page_console_.find(committed.replaces);
       blocked != error_page_console_.end()) {
     if (committed.source == PageDocumentSource::kErrorPage) {
@@ -3730,6 +3757,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.policy_headers = std::move(found->second.policy_headers);
         context.response_sandboxed_origin = found->second.sandboxes_origin;
         deferred_console = std::move(found->second.console_errors);
+        deferred_dropped = found->second.dropped_console_errors;
         replaced = found->second.target;
         frame_navigation_responses_.erase(found);
       }
@@ -3881,9 +3909,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       ForgetContexts(ContextsUnder(replaced));
     }
     AddContext(committed.document, std::move(context));
-    for (std::string& message : deferred_console) {
-      PushConsoleError(std::move(message));
-    }
+    PushDeferredConsole(std::move(deferred_console), deferred_dropped);
     return;
   }
   const GURL url = context.url;
@@ -3936,9 +3962,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     event.message = std::string(kDipIgnoredOnUntrustworthyOrigin);
     PushReport(std::move(event));
   }
-  for (std::string& message : deferred_console) {
-    PushConsoleError(std::move(message));
-  }
+  PushDeferredConsole(std::move(deferred_console), deferred_dropped);
 }
 
 void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
