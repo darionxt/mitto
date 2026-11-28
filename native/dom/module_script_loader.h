@@ -87,13 +87,16 @@ class ModuleScriptLoader final
   std::string ReferrerOf(const ModuleScriptFetchRequest& request,
                          const ExecutionContext& context,
                          const Fetcher& fetcher) const;
-  // DocumentModuleScriptFetcher::NotifyFinished(), then the loader's.
-  void NotifyFetchFinished(int net_error,
-                           int status,
-                           const GURL& response_url,
-                           const std::string& headers,
-                           bool opaque,
-                           std::string body);
+  // DocumentModuleScriptFetcher::NotifyFinished(), then the loader's, with
+  // the digests that the response's Unencoded-Digest line asserts.
+  void NotifyFetchFinished(
+      int net_error,
+      int status,
+      const GURL& response_url,
+      const std::string& headers,
+      bool opaque,
+      std::string body,
+      const std::vector<IntegrityMetadata>& unencoded_digests = {});
   void Finish(ModuleScript* module_script);
 
   cppgc::Member<Modulator> modulator_;

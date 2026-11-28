@@ -136,6 +136,15 @@ void Resource::Finish(int net_error) {
     // Nothing reads what came of a load that failed.
     body_.clear();
     body_.shrink_to_fit();
+  } else if (type_ == ResourceType::kImage &&
+             !CheckUnencodedDigests(response_.unencoded_digests, body_)) {
+    // ImageResource::IntegrityFailure(), as CSSResourceIntegrityEnforcement
+    // has it: an image whose body does not match the digests that its
+    // response's Unencoded-Digest line asserts fails as a load error, of
+    // which the console hears nothing.
+    status_ = ResourceStatus::kLoadError;
+    body_.clear();
+    body_.shrink_to_fit();
   } else if (type_ == ResourceType::kImage) {
     // An image fails as a decode error when no decoder reads its header.
     image_ = ReadImageHeader(body_, mime_type_);

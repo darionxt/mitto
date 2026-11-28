@@ -37,6 +37,7 @@
 #include "mitto/storage/storage_area_impl.h"
 #include "mitto/storage/storage_context.h"
 #include "mitto/storage_quota.h"
+#include "mitto/unencoded_digests.h"
 #include "mitto/url_user_info.h"
 #include "net/base/io_buffer.h"
 #include "net/base/is_potentially_trustworthy.h"
@@ -2636,6 +2637,10 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
     if (request.is_navigation()) {
       response.referrer = event.referrer;
     }
+    // URLLoader parses them for every response, and Blink checks the body
+    // of what fetch() and a document's resources ask for against them.
+    response.unencoded_digests =
+        ParseUnencodedDigests(HeaderValue(event.headers, "Unencoded-Digest"));
     channel_->Send(EncodeResponseStarted(response));
   }
   request.ReadIfCredited();

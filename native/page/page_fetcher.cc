@@ -98,6 +98,14 @@ FetchResponseHead ToFetchResponseHead(const PageResponseStarted& response) {
   head.opaque = response.opaque;
   head.headers = response.headers;
   head.padding = response.padding;
+  for (const PageUnencodedDigest& digest : response.unencoded_digests) {
+    head.unencoded_digests.push_back(
+        {.algorithm = digest.algorithm == PageDigestAlgorithm::kSha512
+                          ? IntegrityAlgorithm::kSha512
+                          : IntegrityAlgorithm::kSha256,
+         .value =
+             std::vector<uint8_t>(digest.digest.begin(), digest.digest.end())});
+  }
   return head;
 }
 

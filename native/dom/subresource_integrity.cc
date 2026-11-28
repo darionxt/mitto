@@ -228,6 +228,21 @@ IntegrityMetadataSet ParseIntegrityAttribute(
   return metadata_set;
 }
 
+bool CheckUnencodedDigests(const std::vector<IntegrityMetadata>& digests,
+                           std::string_view body) {
+  return std::ranges::all_of(digests, [body](const IntegrityMetadata& digest) {
+    return crypto::hash::Hash(HashKindOf(digest.algorithm), body) ==
+           digest.value;
+  });
+}
+
+std::string UnencodedDigestMismatchMessage(std::string_view elided_url) {
+  return base::StrCat(
+      {"The resource '", elided_url,
+       "' has an `unencoded-digest` header which asserts a digest which does "
+       "not match the resource's body."});
+}
+
 bool CheckSubresourceIntegrity(const IntegrityMetadataSet& metadata,
                                std::string_view body,
                                std::string_view elided_url,

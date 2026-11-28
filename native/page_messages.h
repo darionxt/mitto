@@ -1064,6 +1064,21 @@ struct PageResponseStarted {
   // an opaque response's padding, which the Cache API counts beside its size
   // (response_padding.h), 0 for any other.
   int64_t padding = 0;
+  // The digests that its Unencoded-Digest line asserts, as the network
+  // service parses them: at most one of each algorithm.
+  std::vector<PageUnencodedDigest> unencoded_digests;
+};
+
+// network.mojom.UnencodedDigest: a digest that a response's Unencoded-Digest
+// line asserts of its body, once decoded.
+enum class PageDigestAlgorithm : uint8_t { kSha256 = 1, kSha512 = 2 };
+struct PageUnencodedDigest {
+  PageDigestAlgorithm algorithm = PageDigestAlgorithm::kSha256;
+  // 32 bytes of SHA-256, or 64 of SHA-512.
+  std::string digest;
+
+  friend bool operator==(const PageUnencodedDigest&,
+                         const PageUnencodedDigest&) = default;
 };
 
 // Bytes of a response's body.

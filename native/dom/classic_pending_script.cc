@@ -327,11 +327,17 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
   }
   // Subresource Integrity, then what the Fetch Standard blocks for its MIME
   // type, are network errors too, and the console says why.
+  // Resource::CheckResourceIntegrity() checks the digests that the
+  // response's Unencoded-Digest line asserts first, which force a check.
   std::vector<std::string> messages;
-  const bool integrity_failed =
-      !integrity_.empty() &&
-      !CheckSubresourceIntegrity(integrity_, body, ElidedUrl(response_url),
-                                 !opaque, headers, messages);
+  bool integrity_failed = false;
+  if (!CheckUnencodedDigests(resource.Response().unencoded_digests, body)) {
+    integrity_failed = true;
+    messages.push_back(UnencodedDigestMismatchMessage(ElidedUrl(response_url)));
+  } else if (!integrity_.empty()) {
+    integrity_failed = !CheckSubresourceIntegrity(
+        integrity_, body, ElidedUrl(response_url), !opaque, headers, messages);
+  }
   for (std::string& message : messages) {
     window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
   }

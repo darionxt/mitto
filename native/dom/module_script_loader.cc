@@ -146,6 +146,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     response_url_ = GURL(head.url);
     headers_ = head.headers;
     opaque_ = head.opaque;
+    unencoded_digests_ = head.unencoded_digests;
   }
   void OnResponseBody(std::string bytes) override {
     body_ += bytes;
@@ -153,7 +154,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
   }
   void OnResponseEnded(int net_error) override {
     loader_->NotifyFetchFinished(net_error, status_, response_url_, headers_,
-                                 opaque_, std::move(body_));
+                                 opaque_, std::move(body_), unencoded_digests_);
   }
 
  private:
@@ -163,6 +164,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
   GURL response_url_;
   std::string headers_;
   bool opaque_ = false;
+  std::vector<IntegrityMetadata> unencoded_digests_;
   std::string body_;
 };
 
@@ -366,15 +368,18 @@ void ModuleScriptLoader::NotifyFinished(Resource& resource) {
   }
   const FetchResponseHead& head = resource.Response();
   NotifyFetchFinished(resource.NetError(), head.status, GURL(head.url),
-                      head.headers, head.opaque, resource.Body());
+                      head.headers, head.opaque, resource.Body(),
+                      head.unencoded_digests);
 }
 
-void ModuleScriptLoader::NotifyFetchFinished(int net_error,
-                                             int status,
-                                             const GURL& response_url,
-                                             const std::string& headers,
-                                             bool opaque,
-                                             std::string body) {
+void ModuleScriptLoader::NotifyFetchFinished(
+    int net_error,
+    int status,
+    const GURL& response_url,
+    const std::string& headers,
+    bool opaque,
+    std::string body,
+    const std::vector<IntegrityMetadata>& unencoded_digests) {
   // Abort the steps if the browsing context is discarded.
   ExecutionContext* const context = modulator_->GetExecutionContext();
   if (!modulator_->HasValidContext() || !context) {
@@ -384,9 +389,14 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
   // Step 13.1, WasModuleLoadSuccessful(): the integrity check's errors
   // first, then a body that failed or did not pass integrity, and a status
   // that is not ok.
+  // Resource::CheckResourceIntegrity() checks the digests that the
+  // response's Unencoded-Digest line asserts first, which force a check.
   std::vector<std::string> messages;
   bool integrity_failed = false;
-  if (net_error == 0 && !options_.integrity_metadata.empty()) {
+  if (net_error == 0 && !CheckUnencodedDigests(unencoded_digests, body)) {
+    integrity_failed = true;
+    messages.push_back(UnencodedDigestMismatchMessage(ElidedUrl(response_url)));
+  } else if (net_error == 0 && !options_.integrity_metadata.empty()) {
     integrity_failed = !CheckSubresourceIntegrity(options_.integrity_metadata,
                                                   body, ElidedUrl(response_url),
                                                   !opaque, headers, messages);
