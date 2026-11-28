@@ -115,6 +115,13 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool ForceIntegrityChecks() const {
     return is_link_preload_ || !response_.unencoded_digests.empty();
   }
+  // What StyleRuleImport does with one whose integrity failed: a load error
+  // from then on, for each element that takes it.
+  void FailIntegrity() {
+    if (!ErrorOccurred()) {
+      status_ = ResourceStatus::kLoadError;
+    }
+  }
 
   // The response, once it has started: its head, its MIME type essence in
   // lower case, and its body, which an image does not keep.

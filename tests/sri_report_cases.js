@@ -58,6 +58,32 @@
     href: '/r?n=preload-fetch', integrity: 'sha256-LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ='}));
   await run('preload fetch wrong', () => made('link', {rel: 'preload', as: 'fetch', crossOrigin: 'anonymous',
     href: '/r?n=preload-fetch-wrong', integrity: BAD}));
+  // A link preload that takes the preload scanner's: in a frame whose parser waits for a script, the scanner preloads
+  // the link's script first.
+  await run('scanned preload', () => new Promise((resolve) => {
+    window.got = resolve;
+    const frame = document.createElement('iframe');
+    frame.srcdoc = `<script src="/r?type=js&b=0&n=blocking"></script>` +
+      `<link rel=preload as=script href="${script('scanned', '0')}" integrity="${BAD}"` +
+      ` onload="parent.got('load')" onerror="parent.got('error')">`;
+    document.body.append(frame);
+  }));
+  // An @import of a sheet that a link preloaded with metadata that fails, and the import inside it.
+  await run('import of a failed preload', async () => {
+    const href = `/r?type=css&b=${encodeURIComponent('@import url("/r?type=css&b=p{}&n=nested-import");')}&n=imported`;
+    const preload = await made('link', {rel: 'preload', as: 'style', href, integrity: BAD});
+    const style = made('style', {textContent: `@import url("${href}");`});
+    const outcome = await style;
+    await wait(300);
+    return `${preload} ${outcome} ${await (await fetch('/hits?n=nested-import')).text()}`;
+  });
+  // A sheet that takes a link preload whose fetch failed.
+  await run('sheet of a failed preload', async () => {
+    const href = '/r?type=css&b=a{}&status=404&n=failed-preload';
+    const preload = await made('link', {rel: 'preload', as: 'style', href});
+    const sheet = await made('link', {rel: 'stylesheet', href});
+    return `${preload} ${sheet} ${await (await fetch('/hits?n=failed-preload')).text()}`;
+  });
   out.ran = window.ran;
   return out;
 })()

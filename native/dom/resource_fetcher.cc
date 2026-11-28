@@ -379,7 +379,9 @@ bool ResourceFetcher::CanUse(const Resource& existing,
       return true;
     }
   }
-  if (existing.ErrorOccurred()) {
+  // MatchPreload() hands over an unused preload whatever came of it, so a
+  // request takes one that failed as it takes one that loaded.
+  if (existing.ErrorOccurred() && !existing.IsUnusedPreload()) {
     return false;
   }
   // Images are reused without cache validation, even with no-store, as
@@ -441,6 +443,10 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
       if (existing->IsLinkPreload()) {
         MakePreloadedResourceBlockIfNeeded(*existing, params);
       }
+    } else if (existing->IsUnusedPreload() && params.is_link_preload) {
+      // MatchPreload(): a link preload that takes a speculative one makes it a
+      // link preload's, whose integrity result each element honours.
+      existing->SetIsLinkPreload(true);
     }
     return existing;
   }

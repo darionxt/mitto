@@ -468,9 +468,9 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
   // preload's and one with digests do, sends the resource's integrity report
   // and fails if it did not pass.
   const std::u16string* integrity = FindAttribute(u"integrity");
-  if (!resource.ErrorOccurred() &&
-      ((integrity && !integrity->empty() && !resource.Integrity().empty()) ||
-       resource.ForceIntegrityChecks())) {
+  if ((!resource.ErrorOccurred() && integrity && !integrity->empty() &&
+       !resource.Integrity().empty()) ||
+      resource.ForceIntegrityChecks()) {
     if (Window* const window = ActiveWindowOf(document)) {
       for (const std::string& message : resource.IntegrityReport()) {
         window->AddConsoleMessage(ConsoleLevel::kError, message);
