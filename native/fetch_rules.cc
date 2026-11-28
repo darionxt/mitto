@@ -563,6 +563,24 @@ std::optional<FetchRules::Restart> FetchRules::OnConnected(
   return restart;
 }
 
+void FetchRules::OnHeadersReceived(const net::URLRequest& request) {
+  const net::HttpResponseHeaders* const response_headers =
+      request.response_headers();
+  if (!response_headers) {
+    return;
+  }
+  const url::Origin origin = url::Origin::Create(request.url());
+  // SiteDataClearer: the store is only read in first-party contexts, so a
+  // third-party context cannot clear it, nor a credentialless document, whose
+  // storage key's nonce makes it third-party (ClearSiteDataHandler).
+  if (ParseClientHintsHeaders(*response_headers).clears_client_hints &&
+      !params_.nonce &&
+      (params_.mode == RequestMode::kNavigate ||
+       net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
+    client_hints_store_->ClearClientHints(origin);
+  }
+}
+
 std::optional<FetchRules::Restart> FetchRules::OnResponseHeaders(
     const net::URLRequest& request) {
   const net::HttpResponseHeaders* const response_headers =
@@ -570,21 +588,12 @@ std::optional<FetchRules::Restart> FetchRules::OnResponseHeaders(
   if (!response_headers) {
     return std::nullopt;
   }
-  const ParsedClientHintsHeaders parsed =
-      ParseClientHintsHeaders(*response_headers);
-  const url::Origin origin = url::Origin::Create(request.url());
-
-  // SiteDataClearer: the store is only read in first-party contexts, so a
-  // third-party context cannot clear it, nor a credentialless document, whose
-  // storage key's nonce makes it third-party (ClearSiteDataHandler).
-  if (parsed.clears_client_hints && !params_.nonce &&
-      (params_.mode == RequestMode::kNavigate ||
-       net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
-    client_hints_store_->ClearClientHints(origin);
-  }
   if (params_.mode != RequestMode::kNavigate) {
     return std::nullopt;
   }
+  const ParsedClientHintsHeaders parsed =
+      ParseClientHintsHeaders(*response_headers);
+  const url::Origin origin = url::Origin::Create(request.url());
 
   if (!MaybeRestartWithHints(request.url(), parsed)) {
     // NavigationRequest::OnResponseStarted() commits nothing for these, and it

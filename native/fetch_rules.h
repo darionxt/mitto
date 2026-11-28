@@ -103,8 +103,14 @@ class FetchRules {
                                      std::string_view accept_ch_frame);
 
   // To call on `request` when it has the headers of a response, also of a
-  // redirect, before anything else happens to it. Returns what to go on with if
-  // the request has to start over: CriticalClientHintsThrottle.
+  // redirect, before anything else happens to it, even what blocks it: the
+  // client hints that Clear-Site-Data clears, which Chrome's network delegate
+  // clears in OnHeadersReceived().
+  void OnHeadersReceived(const net::URLRequest& request);
+
+  // To call on `request` after OnHeadersReceived() and the checks that may
+  // block the response. Returns what to go on with if the request has to start
+  // over: CriticalClientHintsThrottle.
   std::optional<Restart> OnResponseHeaders(const net::URLRequest& request);
 
   bool request_restarts_exceeded() const {

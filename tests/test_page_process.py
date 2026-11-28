@@ -250,17 +250,19 @@ def _fetch_request(
     fixed: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
     target: int = 0,
     referrer: str = "",
+    keys: bytes = b"\x00",
 ) -> str:
     """The Python expression of a Request's payload, with no body, from `document`, which a fake Page program sends.
 
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
-    kind's own, and `referrer` the referrer that it names, none for the document's own."""
+    kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
+    their count and each one's size and bytes."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
         f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
-        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + b'\\x00'"
+        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + b'\\x00'"
     )
 
 
@@ -407,6 +409,30 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', flags=1)})",
             "the library refused a message from the Page: a forced preflight of a request not an XHR",
             id="forced-preflight-of-a-fetch",
+        ),
+        pytest.param(
+            "keys-of-an-image",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4, keys=b'\x01\x20' + b'k' * 32)})",
+            "the library refused a message from the Page: expected public keys on a request of a kind without integrity",
+            id="keys-of-an-image",
+        ),
+        pytest.param(
+            "key-of-another-size",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', keys=b'\x01\x10' + b'k' * 16)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="key-of-another-size",
+        ),
+        pytest.param(
+            "two-empty-keys",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', keys=b'\x02\x00\x00')})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="two-empty-keys",
+        ),
+        pytest.param(
+            "a-key-twice",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', keys=b'\x02' + (b'\x20' + b'k' * 32) * 2)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="a-key-twice",
         ),
         pytest.param(
             "upload-of-a-fetch",

@@ -210,7 +210,8 @@ def signature_lines(message: _Message, spec: str, components_spec: str) -> list[
 class SignatureServer(QuietServer):
     """A server of a blank page at / and of /r, whose query names a response: `s` its signatures and `c` what they
     cover (see signature_lines()), `d` its Unencoded-Digest line, `b` the body, `type` its kind, `acao=1` CORS for any
-    origin, `status` its status and `p` the signatures of a preflight's answer, which allows anything. /go redirects to
+    origin, `status` its status, `ach=1` an Accept-CH line, `csd=1` a Clear-Site-Data line of client hints, and `p`
+    the signatures of a preflight's answer, which allows anything. /go redirects to
     /r with its own query, and /seen?n= tells the method and lines of each request whose query had that `n`."""
 
     def __init__(self) -> None:
@@ -256,6 +257,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         lines = [("Content-Type", _TYPES[kind]), ("Cache-Control", "no-store")]
         if query.get("acao"):
             lines.append(("Access-Control-Allow-Origin", "*"))
+        if query.get("ach"):
+            lines.append(("Accept-CH", "sec-ch-ua-arch"))
+        if query.get("csd"):
+            lines.append(("Clear-Site-Data", '"clientHints"'))
         digest = digest_line(query.get("d", "right"), body)
         if digest is not None:
             lines.append(("Unencoded-Digest", digest))
@@ -371,3 +376,20 @@ def test_a_callers_own_accept_signature_counts_for_a_preflight(server: Signature
     assert [
         (method, lines.get("access-control-request-headers"), lines.get("accept-signature")) for method, lines in seen
     ] == [("OPTIONS", "accept-signature", None), ("GET", None, "mine")]
+
+
+@pytest.mark.usefixtures("native_library")
+def test_a_response_that_its_signatures_block_still_clears_client_hints(server: SignatureServer) -> None:
+    # Chrome's network delegate reads Clear-Site-Data as the headers come, before URLLoader checks the signatures.
+    with mitto.Session() as session:
+        session.get(f"http://{server.host}/r?ach=1")
+        session.get(f"http://{server.host}/r?n=before")
+        with pytest.raises(mitto.RequestError):
+            session.get(f"http://{server.host}/r?s=bad&csd=1")
+        session.get(f"http://{server.host}/r?n=after")
+
+    def arch(n: str) -> str | None:
+        return {name.lower(): value for name, value in server.seen[n][0]["lines"]}.get("sec-ch-ua-arch")
+
+    assert arch("before") is not None
+    assert arch("after") is None

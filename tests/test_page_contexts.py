@@ -71,7 +71,7 @@ _FAKE_PAGE = textwrap.dedent(
         return (
             struct.pack("<QQBB", document, number, kind, 0)
             + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, target)
-            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00"
+            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00\\x00"
         )
 
     def wait_for_end(number):
@@ -158,7 +158,7 @@ _FAKE_PAGE_OF_A_WORKER_THAT_POSTS_AS_IT_ENDS = _FAKE_PAGE_HELPERS + textwrap.ded
         + sized(b"POST")
         + sized(b"Content-Type: text/plain;charset=UTF-8\\n")
         + sized(b"")
-        + b"\\x01kept"
+        + b"\\x00\\x01kept"
     )
     gone = struct.pack("<Q", 3)
     channel.sendall(struct.pack("<II", len(post), 8) + post + struct.pack("<II", len(gone), 101) + gone)
@@ -177,7 +177,7 @@ _FAKE_PAGE_OF_TOO_MANY_DEFERRED_BYTES = _FAKE_PAGE_HELPERS + textwrap.dedent(
             struct.pack("<QQBB", 2, number, 2, 136)
             + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, 0)
             + sized(url.encode()) + sized(b"POST") + sized(b"") + sized(b"")
-            + b"\\x01" + b"a" * (1000 * 1024)
+            + b"\\x00\\x01" + b"a" * (1000 * 1024)
         )
 
     hello()

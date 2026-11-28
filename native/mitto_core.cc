@@ -635,6 +635,10 @@ class RequestJob final : public net::URLRequest::Delegate,
     // A response from a cache comes with no connection.
     connect_timer_.Stop();
     read_timer_.Stop();
+    // NetworkServiceNetworkDelegate::OnHeadersReceived() comes first.
+    if (fetch_rules_) {
+      fetch_rules_->OnHeadersReceived(*request_);
+    }
     // URLLoader::OnResponseStarted(): every final response is held to its
     // message signatures, and to the keys that a page's integrity metadata
     // expects, before the CORS check and anything the browser decides, and
@@ -932,6 +936,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   // the job, so nothing may touch it afterwards.
   void ContinueAfterRedirect(const net::RedirectInfo& redirect_info) {
     if (fetch_rules_) {
+      fetch_rules_->OnHeadersReceived(*request_);
       if (std::optional<FetchRules::Restart> restart =
               fetch_rules_->OnResponseHeaders(*request_);
           restart && !options_.stream_body) {

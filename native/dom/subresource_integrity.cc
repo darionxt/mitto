@@ -247,7 +247,7 @@ std::vector<std::vector<uint8_t>> ExpectedPublicKeysOf(
     if (key.value.size() != kKeySize) {
       if (!other_size) {
         other_size = true;
-        keys.push_back(key.value);
+        keys.emplace_back();
       }
     } else if (sized < kMaxKeys && !std::ranges::contains(keys, key.value)) {
       ++sized;

@@ -53,8 +53,8 @@ IntegrityMetadataSet ParseIntegrityAttribute(
 // `metadata`, each as it decoded, in their order and without repeats, as
 // IntegrityMetadataSet::Insert() keeps them, which a request carries to the
 // network stack for its Accept-Signature line and the check of its response's
-// signatures: the first 255 of an Ed25519 key's size, and the first of any
-// other, which stands for them all.
+// signatures: the first 255 of an Ed25519 key's size, and an empty one for
+// any of another size, which no signature names but which asks for one.
 std::vector<std::vector<uint8_t>> ExpectedPublicKeysOf(
     const IntegrityMetadataSet& metadata);
 
