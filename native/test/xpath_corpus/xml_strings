@@ -1,0 +1,1 @@
+concat(name(*), substring(string(.), 2, 3))
