@@ -70,6 +70,21 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // for a context of none: the one bound to it, or else its global proxy's.
   static ExecutionContext* From(v8::Isolate* isolate,
                                 v8::Local<v8::Context> context);
+  // IsCallbackFunctionRunnable(): whether a callback whose object `relevant`
+  // made, its relevant realm, and which a script of `incumbent` gave, may run:
+  // neither's execution context may have been destroyed, as a window's is
+  // once its frame goes or navigates to another document. Without an
+  // incumbent, as for a handler that markup gave, only the relevant one
+  // counts. A frozen one, as the back/forward cache keeps, runs nothing of
+  // its own anyway, so that Blink's pause is not checked.
+  // Upstream: third_party/blink/renderer/bindings/core/v8/generated_code_helper.cc
+  static bool IsCallbackRunnable(v8::Isolate* isolate,
+                                 v8::Local<v8::Context> relevant,
+                                 const ExecutionContext* incumbent);
+  // What the call of a callback that is not runnable throws, as Blink's
+  // generated callbacks throw it: an Error of its relevant realm.
+  static void ThrowCallbackNotRunnable(v8::Isolate* isolate,
+                                       v8::Local<v8::Context> relevant);
   // Binds this to `context`, its global object's, so that From() finds it
   // there even once a frame's next window has taken the global proxy over,
   // as each of Blink's ScriptStates knows its own ExecutionContext.

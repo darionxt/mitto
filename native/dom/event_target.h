@@ -35,6 +35,7 @@ class ExceptionState;
 
 class AbortSignal;
 class Event;
+class ExecutionContext;
 class Node;
 class RawEventHandler;
 class Window;
@@ -90,6 +91,11 @@ class EventListenerEntry final
     callback_.Reset(isolate, callback);
     raw_handler_ = nullptr;
   }
+  // The execution context of the incumbent realm of the call that gave the
+  // callback, which Blink's CallbackFunctionBase and CallbackInterfaceBase
+  // keep, or none for a handler that markup gave.
+  ExecutionContext* incumbent() const { return incumbent_.Get(); }
+  void set_incumbent(ExecutionContext* incumbent) { incumbent_ = incumbent; }
   // The raw uncompiled handler that an event handler content attribute set,
   // in place of a callback, until it is compiled.
   RawEventHandler* raw_handler() const { return raw_handler_.Get(); }
@@ -120,6 +126,7 @@ class EventListenerEntry final
   cppgc::Member<EventListenerEntry> next_;
   cppgc::Member<AbortSignal> signal_;
   cppgc::Member<RawEventHandler> raw_handler_;
+  cppgc::Member<ExecutionContext> incumbent_;
 };
 
 class EventTarget : public bindings::ScriptWrappable {
@@ -147,6 +154,13 @@ class EventTarget : public bindings::ScriptWrappable {
   // This target as a node or a window, or null.
   virtual Node* ToNode();
   virtual Window* ToWindow();
+
+  // EventTarget::GetExecutionContext(), for its events: a window's is the
+  // window itself, a node's that of its document, the document's window or
+  // the one that made it, and any other target's that of the realm that made
+  // it. A node's or another target's is none once that has been destroyed,
+  // as Blink's Document::Shutdown() and ExecutionContextClient leave none.
+  ExecutionContext* ContextOfTarget();
 
   // Dispatches `event`, through the tree for a node, and returns whether
   // nothing canceled it.

@@ -111,6 +111,26 @@ ExecutionContext* ExecutionContext::From(v8::Isolate* isolate,
   return bindings::V8WorkerGlobalScope::ToWrappable(isolate, context->Global());
 }
 
+// static
+bool ExecutionContext::IsCallbackRunnable(v8::Isolate* isolate,
+                                          v8::Local<v8::Context> relevant,
+                                          const ExecutionContext* incumbent) {
+  const ExecutionContext* const relevant_context = From(isolate, relevant);
+  if (!relevant_context || !relevant_context->HasContext()) {
+    return false;
+  }
+  return !incumbent || incumbent->HasContext();
+}
+
+// static
+void ExecutionContext::ThrowCallbackNotRunnable(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> relevant) {
+  const v8::Context::Scope relevant_scope(relevant);
+  isolate->ThrowException(v8::Exception::Error(v8::String::NewFromUtf8Literal(
+      isolate, "The provided callback is no longer runnable.")));
+}
+
 void ExecutionContext::BindToContext(v8::Isolate* isolate,
                                      v8::Local<v8::Context> context) {
   context->SetEmbedderDataV2(
