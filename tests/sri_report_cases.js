@@ -1,0 +1,63 @@
+// What a page's scripts, modules, sheets and preloads do with the integrity report of a resource that they share or
+// that was redirected, which tests/test_page_sri_reports.py compares with what Chrome 157 did. The server's /r answers
+// with the body and status that its query names, and /go redirects to it.
+(async () => {
+  const out = {};
+  const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+  const run = async (name, act) => {
+    try {
+      out[name] = await Promise.race([act(), wait(5000).then(() => 'none')]);
+    } catch (error) {
+      out[name] = `${error.name}: ${error.message}`;
+    }
+  };
+  // The integrity of a body that none of the responses has.
+  const BAD = 'sha256-2SmKENGwc1g33EvYXaxkGw887yekfl1TpU8vP1svz/o=';
+  const script = (src, b) => `/r?type=js&b=${encodeURIComponent(b)}&n=${src}`;
+  const made = (tag, properties) => {
+    const element = Object.assign(document.createElement(tag), properties);
+    const event = new Promise((resolve) => {
+      element.onload = () => resolve('load');
+      element.onerror = () => resolve('error');
+    });
+    document.head.append(element);
+    return event;
+  };
+  window.ran = [];
+
+  // A module and a classic script of mode cors that share one request, the classic one with metadata that fails.
+  await run('module shares a failing script', async () => {
+    const src = script('shared-module', "ran.push('shared')");
+    const classic = made('script', {src, crossOrigin: 'anonymous', integrity: BAD});
+    const module = made('script', {src, type: 'module'});
+    return `${await classic} ${await module}`;
+  });
+  // Two classic scripts that share one request, the second with no metadata.
+  await run('script shares a failing script', async () => {
+    const src = script('shared-classic', "ran.push('second')");
+    const first = made('script', {src, integrity: BAD});
+    const second = made('script', {src});
+    return `${await first} ${await second}`;
+  });
+  await run('script 300', () => made('script', {src: `${script('three-hundred', '0')}&status=300`, integrity: BAD}));
+  await run('script redirected', () =>
+    made('script', {src: `/go?type=js&b=0&n=redirected-script`, integrity: BAD}));
+  await run('module redirected', () =>
+    made('script', {src: `/go?type=js&b=0&n=redirected-module`, type: 'module', integrity: BAD}));
+  await run('sheet redirected', () =>
+    made('link', {rel: 'stylesheet', href: `/go?type=css&b=a{}&n=redirected-sheet`, integrity: BAD}));
+  // A link preload whose metadata fails, then a script with the same metadata that takes it.
+  await run('preload', async () => {
+    const href = script('preload', "ran.push('preload')");
+    const preload = await made('link', {rel: 'preload', as: 'script', href, integrity: BAD});
+    const taken = await made('script', {src: href, integrity: BAD});
+    return `${preload} ${taken}`;
+  });
+  // A preload as fetch, which Blink streams to no resource, with metadata that its body matches: "hello"'s.
+  await run('preload fetch right', () => made('link', {rel: 'preload', as: 'fetch', crossOrigin: 'anonymous',
+    href: '/r?n=preload-fetch', integrity: 'sha256-LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ='}));
+  await run('preload fetch wrong', () => made('link', {rel: 'preload', as: 'fetch', crossOrigin: 'anonymous',
+    href: '/r?n=preload-fetch-wrong', integrity: BAD}));
+  out.ran = window.ran;
+  return out;
+})()

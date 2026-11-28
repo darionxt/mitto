@@ -1,0 +1,29 @@
+{
+ "console": [
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/go?type=css&b=a{}&n=redirected-sheet' with computed SHA-256 integrity 'X1RutGBrXCt9KkSaXMK7tHftWiRscFHOhxsS8tv8hBk='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/go?type=js&b=0&n=redirected-module' with computed SHA-256 integrity 'X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/go?type=js&b=0&n=redirected-script' with computed SHA-256 integrity 'X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?type=js&b=0&n=three-hundred&status=300' with computed SHA-256 integrity 'X+zrZv/IbzjZUnhsbWlsecLbwjndTpG0ZynXOif7V+k='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?type=js&b=ran.push(%27preload%27)&n=preload' with computed SHA-256 integrity '4STv7EeQ6GqmYBfMGvwTMsU9k1qdnNuMghkWJXeMTuY='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?type=js&b=ran.push(%27second%27)&n=shared-classic' with computed SHA-256 integrity 'DLp0w11hz44g3gGmDH4QSeCWm36qBWUgggnIvBZt1NI='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?type=js&b=ran.push(%27second%27)&n=shared-classic' with computed SHA-256 integrity 'DLp0w11hz44g3gGmDH4QSeCWm36qBWUgggnIvBZt1NI='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?type=js&b=ran.push(%27shared%27)&n=shared-module' with computed SHA-256 integrity 'qG3v36AyS/7vh/GR5uKhmlJly/9a5a5daI8kmP08xD4='. The resource has been blocked.",
+  "Failed to find a valid digest in the 'integrity' attribute for resource 'http://127.0.0.1:PORT/r?type=js&b=ran.push(%27shared%27)&n=shared-module' with computed SHA-256 integrity 'qG3v36AyS/7vh/GR5uKhmlJly/9a5a5daI8kmP08xD4='. The resource has been blocked.",
+  "The `integrity` attribute is currently ignored for preload destinations that do not support subresource integrity. See https://crbug.com/981419 for more information",
+  "The `integrity` attribute is currently ignored for preload destinations that do not support subresource integrity. See https://crbug.com/981419 for more information"
+ ],
+ "outcomes": {
+  "module redirected": "error",
+  "module shares a failing script": "error error",
+  "preload": "error error",
+  "preload fetch right": "load",
+  "preload fetch wrong": "load",
+  "ran": [
+   "second"
+  ],
+  "script 300": "error",
+  "script redirected": "error",
+  "script shares a failing script": "error load",
+  "sheet redirected": "error"
+ }
+}
