@@ -49,6 +49,14 @@ IntegrityMetadataSet ParseIntegrityAttribute(
     std::u16string_view attribute,
     std::vector<std::string>* messages);
 
+// ResourceRequestHead::SetExpectedPublicKeys(): the public keys of
+// `metadata`, each as it decoded, of any size, in their order and without
+// repeats, as IntegrityMetadataSet::Insert() keeps them, which a request
+// carries to the network stack for its Accept-Signature line and the check of
+// its response's signatures.
+std::vector<std::vector<uint8_t>> ExpectedPublicKeysOf(
+    const IntegrityMetadataSet& metadata);
+
 // SubresourceIntegrity::CheckUnencodedDigests(): whether `body`, decoded,
 // matches every digest that its response's Unencoded-Digest line asserts.
 bool CheckUnencodedDigests(const std::vector<IntegrityMetadata>& digests,

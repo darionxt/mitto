@@ -14,6 +14,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/http_header_map.h"
 #include "mitto/sec_header_helpers.h"
+#include "mitto/sri_message_signatures.h"
 #include "net/base/is_potentially_trustworthy.h"
 #include "net/base/isolation_info.h"
 #include "net/base/load_flags.h"
@@ -305,6 +306,9 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   }
   SetFetchMetadataHeaders(request, params_,
                           /*pending_redirect=*/std::nullopt);
+  // ConfigureUrlRequest(): then the Accept-Signature line, after the others,
+  // which a redirect leaves where it is.
+  MaybeSetAcceptSignatureHeader(request, params_.expected_public_keys);
 }
 
 void FetchRules::ConfigureClientHints(net::URLRequest& request) {
@@ -740,8 +744,14 @@ void FetchRules::SetRequestCredentials(net::URLRequest& request,
 
 bool FetchRules::NeedsPreflight(std::string_view method,
                                 const net::HttpRequestHeaders& headers) const {
-  return params_.mode == RequestMode::kCors && fetch_cors_flag_ &&
-         (params_.force_preflight || mitto::NeedsPreflight(method, headers));
+  if (params_.mode != RequestMode::kCors || !fetch_cors_flag_) {
+    return false;
+  }
+  // CorsURLLoader looks at the lines before URLLoader adds Accept-Signature.
+  net::HttpRequestHeaders without_accept_signature = headers;
+  without_accept_signature.RemoveHeader(kAcceptSignatureHeader);
+  return params_.force_preflight ||
+         mitto::NeedsPreflight(method, without_accept_signature);
 }
 
 void FetchRules::SetCorsFlagIfNeeded(const GURL& url) {

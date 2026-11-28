@@ -2090,6 +2090,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   if (asked.force_preflight) {
     options.fetch->force_preflight = true;
   }
+  // The public keys of the Page's integrity metadata, as Blink's
+  // SetExpectedPublicKeys() hands them to the network service: an empty one
+  // stands for keys of another size, which only ask for a signature.
+  for (const std::string& key : asked.expected_public_keys) {
+    options.fetch->expected_public_keys.emplace_back(key.begin(), key.end());
+  }
   options.report_upload_progress = asked.reports_upload;
   if (asked.kind == PageRequestKind::kIframe) {
     // The frame's newest navigation takes the place of an error page that

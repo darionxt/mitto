@@ -704,6 +704,11 @@ enum class PageRedirectMode : uint8_t {
 // referrer, each after its size as a 32-bit number, and then a byte that is 1
 // if a body follows, which is the rest, and 2 if it does and the Page wants to
 // hear how it goes.
+// The size of an Ed25519 public key, and how many of them a request carries
+// at most.
+inline constexpr size_t kEd25519PublicKeySize = 32;
+inline constexpr size_t kMaxExpectedPublicKeys = 255;
+
 struct PageRequest {
   PageRequest();
   PageRequest(PageRequest&&);
@@ -758,6 +763,13 @@ struct PageRequest {
   // In UTF-8: a URL of the document's origin that Referer starts from, as
   // fetch()'s referrer asks, or empty for the document's own URL.
   std::string referrer;
+  // The Ed25519 public keys that its integrity metadata names, as Blink's
+  // ResourceRequestHead::SetExpectedPublicKeys() takes them, in their order
+  // and without repeats: each of kEd25519PublicKeySize bytes, and one empty
+  // entry for any keys of another size, which no signature names but which
+  // ask for one all the same. At most kMaxExpectedPublicKeys, and only for the
+  // kinds whose fetches carry integrity metadata.
+  std::vector<std::string> expected_public_keys;
   // Whether the Page wants to hear how the body goes, with kUploadProgress, as
   // only an asynchronous XHR may.
   bool reports_upload = false;

@@ -516,6 +516,8 @@ void ResourceFetcher::StartLoad(Resource& resource,
     request.priority = priority;
   }
   request.referrer = params.referrer;
+  // SetFetchIntegrity(), or the preload scanner's SetExpectedPublicKeys().
+  request.expected_public_keys = ExpectedPublicKeysOf(params.integrity);
   request.render_blocking = params.render_blocking;
   request.initiator_type = params.initiator_name;
   request.no_resource_timing = params.from_origin_dirty_style_sheet;
