@@ -447,14 +447,18 @@ class CallbackRealms {
   CallbackRealms& operator=(const CallbackRealms&);
   ~CallbackRealms();
 
-  // IsCallbackFunctionRunnable(): neither has been destroyed since, of those
-  // that it knows.
+  // IsCallbackFunctionRunnable(): neither has been destroyed or collected
+  // since, of those that it knew.
   bool IsRunnable() const;
   ExecutionContext* relevant() const { return relevant_.Get(); }
 
  private:
-  cppgc::Persistent<ExecutionContext> relevant_;
-  cppgc::Persistent<ExecutionContext> incumbent_;
+  // Weak, so that a timer that a removed frame's script gave keeps no window
+  // of it alive; one that has gone counts as destroyed.
+  cppgc::WeakPersistent<ExecutionContext> relevant_;
+  cppgc::WeakPersistent<ExecutionContext> incumbent_;
+  bool had_relevant_ = false;
+  bool had_incumbent_ = false;
 };
 
 }  // namespace mitto

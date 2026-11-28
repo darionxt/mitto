@@ -144,10 +144,12 @@ CallbackRealms::CallbackRealms() = default;
 CallbackRealms::CallbackRealms(v8::Isolate* isolate,
                                v8::Local<v8::Object> callback)
     : incumbent_(ExecutionContext::Incumbent(isolate)) {
+  had_incumbent_ = incumbent_.Get() != nullptr;
   v8::Local<v8::Context> creation_context;
   if (callback->GetCreationContext(isolate).ToLocal(&creation_context)) {
     relevant_ = ExecutionContext::From(isolate, creation_context);
   }
+  had_relevant_ = relevant_.Get() != nullptr;
 }
 
 CallbackRealms::CallbackRealms(const CallbackRealms&) = default;
@@ -155,8 +157,11 @@ CallbackRealms& CallbackRealms::operator=(const CallbackRealms&) = default;
 CallbackRealms::~CallbackRealms() = default;
 
 bool CallbackRealms::IsRunnable() const {
-  return (!relevant_ || relevant_->HasContext()) &&
-         (!incumbent_ || incumbent_->HasContext());
+  const auto alive = [](bool had, ExecutionContext* context) {
+    return !had || (context && context->HasContext());
+  };
+  return alive(had_relevant_, relevant_.Get()) &&
+         alive(had_incumbent_, incumbent_.Get());
 }
 
 // static
