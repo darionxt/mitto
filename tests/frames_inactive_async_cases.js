@@ -166,6 +166,34 @@
     return result;
   });
 
+  await caseOf('xpathResolver', () => {
+    const element = frame();
+    const counter = {function: 0, object: 0};
+    const make = element.contentWindow.Function('counter', `return [
+        () => { counter.function++; return 'urn:x'; },
+        {lookupNamespaceURI() { counter.object++; return 'urn:x'; }},
+      ];`);
+    const [resolverFunction, resolverObject] = make(counter);
+    const give = element.contentWindow.Function(
+        'doc', 'resolver', 'return doc.createExpression("//x:a", resolver);');
+    element.remove();
+    const tryIt = (f) => {
+      try {
+        const result = f();
+        return ['returned', result && result.resultType];
+      } catch (e) {
+        return ['threw', e.name, e.message];
+      }
+    };
+    return {
+      function: tryIt(() => document.evaluate('//x:a', document, resolverFunction)),
+      object: tryIt(() => document.evaluate('//x:a', document, resolverObject)),
+      // This page's resolver, which the removed frame's script gave.
+      given: tryIt(() => give(document, () => 'urn:x')),
+      counter,
+    };
+  });
+
   await caseOf('promiseThen', async () => {
     const element = frame();
     const counter = {then: 0};

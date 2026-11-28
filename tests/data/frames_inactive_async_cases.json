@@ -84,6 +84,27 @@
       "microtask": 0,
       "raf": 0,
       "timeout": 0
+    },
+    "xpathResolver": {
+      "counter": {
+        "function": 0,
+        "object": 0
+      },
+      "function": [
+        "threw",
+        "NamespaceError",
+        "Failed to execute 'evaluate' on 'Document': The string '//x:a' contains unresolvable namespaces."
+      ],
+      "given": [
+        "threw",
+        "NamespaceError",
+        "Failed to execute 'createExpression' on 'Document': The string '//x:a' contains unresolvable namespaces."
+      ],
+      "object": [
+        "threw",
+        "NamespaceError",
+        "Failed to execute 'evaluate' on 'Document': The string '//x:a' contains unresolvable namespaces."
+      ]
     }
   }
 }
