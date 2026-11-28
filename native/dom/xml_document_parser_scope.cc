@@ -29,14 +29,24 @@
 
 namespace mitto {
 
+namespace {
+
+// Only the Page's main thread parses XML.
+Document* g_current_document = nullptr;
+
+}  // namespace
+
 XmlDocumentParserScope::XmlDocumentParserScope(
+    Document* document,
     xmlGenericErrorFunc generic_error_func,
     xmlStructuredErrorFunc structured_error_func,
     void* error_context)
-    : old_generic_error_func_(xmlGenericError),
+    : old_document_(g_current_document),
+      old_generic_error_func_(xmlGenericError),
       old_structured_error_func_(xmlStructuredError),
       old_generic_error_context_(xmlGenericErrorContext),
       old_structured_error_context_(xmlStructuredErrorContext) {
+  g_current_document = document;
   if (generic_error_func) {
     xmlSetGenericErrorFunc(error_context, generic_error_func);
   }
@@ -46,9 +56,15 @@ XmlDocumentParserScope::XmlDocumentParserScope(
 }
 
 XmlDocumentParserScope::~XmlDocumentParserScope() {
+  g_current_document = old_document_;
   xmlSetGenericErrorFunc(old_generic_error_context_, old_generic_error_func_);
   xmlSetStructuredErrorFunc(old_structured_error_context_,
                             old_structured_error_func_);
+}
+
+// static
+Document* XmlDocumentParserScope::CurrentDocument() {
+  return g_current_document;
 }
 
 }  // namespace mitto

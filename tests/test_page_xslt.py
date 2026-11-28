@@ -53,6 +53,7 @@ class _Server:
         self.routes: dict[str, tuple[str, bytes]] = {}
         self.hits: collections.Counter[str] = collections.Counter()
         self.headers: dict[str, dict[str, str]] = {}
+        self.extra_headers: dict[str, tuple[tuple[str, str], ...]] = {}
         server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -64,6 +65,8 @@ class _Server:
                 content_type, body = server.routes.get(self.path, ("text/plain", b"not here"))
                 self.send_response(200 if self.path in server.routes else 404)
                 self.send_header("Content-Type", content_type)
+                for name, value in server.extra_headers.get(self.path, ()):
+                    self.send_header(name, value)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -78,8 +81,9 @@ class _Server:
     def port(self) -> int:
         return self._server.server_port
 
-    def serve(self, path: str, content_type: str, body: bytes) -> str:
+    def serve(self, path: str, content_type: str, body: bytes, *headers: tuple[str, str]) -> str:
         self.routes[path] = (content_type, body)
+        self.extra_headers[path] = headers
         return f"http://127.0.0.1:{self._server.server_port}{path}"
 
     def __enter__(self) -> "_Server":
@@ -856,4 +860,76 @@ def test_document_loads_through_the_window_of_the_sources_document_whatever_the_
         "/bad.xml": 2,
     }
     headers = server.headers["/a.xml"]
+    assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == ("*/*", "same-origin", "empty")
+
+
+def test_xslts_parses_load_external_dtds_and_entities_as_document_does(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # What document() reads loads its external DTD and entities, and a sheet its external entities, through the same
+    # window, in mode same-origin: never the DTD of XHTML, another origin's with Chrome's console error, and a response
+    # that says nosniff only with the type of an external entity, with Chrome's console error otherwise.
+    nosniff = ("X-Content-Type-Options", "nosniff")
+    server.serve("/d.xml", "application/xml", b'<!DOCTYPE r SYSTEM "r.dtd"><r>&e;</r>')
+    server.serve("/r.dtd", "application/xml-dtd", b'<!ENTITY e "from-dtd">')
+    server.serve("/n.xml", "application/xml", b'<!DOCTYPE r SYSTEM "n.dtd"><r>&e;</r>')
+    server.serve("/n.dtd", "application/xml-dtd", b'<!ENTITY e "from-dtd">', nosniff)
+    server.serve("/k.xml", "application/xml", b'<!DOCTYPE r SYSTEM "k.dtd"><r>&e;</r>')
+    server.serve("/k.dtd", "text/xml-external-parsed-entity", b'<!ENTITY e "from-k">', nosniff)
+    xhtml = b'"-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"'
+    server.serve("/x.xml", "application/xml", b"<!DOCTYPE html PUBLIC " + xhtml + b"><r>x</r>")
+    other = f"http://localhost:{server.port}/r.dtd".encode()
+    server.serve("/c.xml", "application/xml", b'<!DOCTYPE r SYSTEM "' + other + b'"><r>&e;</r>')
+    server.serve("/ent.xml", "application/xml", b'<!DOCTYPE r [<!ENTITY e SYSTEM "e.txt">]><r>&e;</r>')
+    server.serve("/e.txt", "text/plain", b"from-entity")
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        b'<!DOCTYPE xsl:stylesheet [<!ENTITY e SYSTEM "e.txt">]>'
+        + _sheet(b'<xsl:template match="/"><o>&e;</o></xsl:template>'),
+    )
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const out = [];
+            for (const f of ['d.xml', 'n.xml', 'k.xml', 'x.xml', 'c.xml', 'ent.xml']) {
+              const p = new XSLTProcessor();
+              p.importStylesheet(sheet(`<xsl:template match="/"><o><xsl:value-of select="document('${f}')/r"/></o>`
+                  + '</xsl:template>'));
+              out.push(ser(p.transformToDocument(document.getElementById('here'))));
+            }
+            const q = new XSLTProcessor();
+            q.importStylesheet(sheet('<xsl:import href="s.xsl"/>'));
+            out.push(ser(q.transformToDocument(document.getElementById('here'))));
+            return out;
+            """,
+        ) == [
+            "<o>from-dtd</o>",
+            "<o/>",
+            "<o>from-k</o>",
+            "<o>x</o>",
+            "<o/>",
+            "<o>from-entity</o>",
+            "<o>from-entity</o>",
+        ]
+        undefined = ("error", "Entity 'e' not defined\n")
+        assert _messages(page) == [
+            ("warning", _DEPRECATION),
+            (
+                "error",
+                f"Refused to load XML external entity from 'http://127.0.0.1:{server.port}/n.dtd' because its MIME type "
+                "('application/xml-dtd') is incorrect, and strict MIME type checking is enabled.",
+            ),
+            undefined,
+            _refused(server, "/r.dtd"),
+            undefined,
+        ]
+    assert {path: server.hits[path] for path in ("/r.dtd", "/n.dtd", "/k.dtd", "/e.txt")} == {
+        "/r.dtd": 1,
+        "/n.dtd": 1,
+        "/k.dtd": 1,
+        "/e.txt": 2,
+    }
+    headers = server.headers["/r.dtd"]
     assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == ("*/*", "same-origin", "empty")

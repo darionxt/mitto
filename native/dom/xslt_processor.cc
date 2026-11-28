@@ -141,7 +141,8 @@ xmlDocPtr LoadDocument(const xmlChar* uri,
     return nullptr;
   }
   const XmlDocumentParserScope scope(
-      XSLTProcessor::GenericErrorFunc, XSLTProcessor::ParseErrorFunc,
+      g_current_sheet->OwnerDocument(), XSLTProcessor::GenericErrorFunc,
+      XSLTProcessor::ParseErrorFunc,
       XSLTProcessor::ConsoleOf(g_current_sheet->OwnerDocument()));
   // The encoding is the content's: neither Gecko nor WinIE takes the one
   // that the response's headers name, as Blink notes.
@@ -374,17 +375,6 @@ DocumentFragment* CreateFragmentForTransformToFragment(
 // the document is its window's, and none once another document has taken its
 // place or its frame has gone, as Blink's Document::Shutdown() leaves it with
 // none; and for a document of no window, the window that made it.
-Window* ExecutionContextWindowOf(const Document& document) {
-  Window* const window = document.DefaultView();
-  if (!window) {
-    return document.ContextWindow();
-  }
-  return window->HasContext() && window->HasDocument() &&
-                 &window->GetDocument() == &document
-             ? window
-             : nullptr;
-}
-
 }  // namespace
 
 bool ApplyXslt(xsltStylesheetPtr sheet,
@@ -596,7 +586,8 @@ bool XSLTProcessor::TransformToString(Node& source,
   Document& owner_document = source.GetDocument();
   // What libxml2 and libxslt report of the compile and the transform goes
   // nowhere, where Blink leaves it for the renderer's standard error.
-  const XmlDocumentParserScope scope(GenericErrorFunc, nullptr, nullptr);
+  const XmlDocumentParserScope scope(nullptr, GenericErrorFunc, nullptr,
+                                     nullptr);
 
   // The sheet, parsed again from the node that importStylesheet() kept, whose
   // owner is the node's parent's document, or the processor's for a node of
@@ -623,7 +614,7 @@ bool XSLTProcessor::TransformToString(Node& source,
   const bool source_is_document = &source == &owner_document;
   bool success = false;
   if (xmlDocPtr const source_doc = XmlDocPtrForString(
-          SerializeNode(source),
+          &owner_document, SerializeNode(source),
           source_is_document ? base::UTF16ToUTF8(owner_document.UrlForBinding())
                              : std::string())) {
     success =

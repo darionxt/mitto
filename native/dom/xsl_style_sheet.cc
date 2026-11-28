@@ -97,9 +97,9 @@ bool XSLStyleSheet::ParseString(const std::u16string& source) {
   stylesheet_doc_ = nullptr;
   stylesheet_doc_taken_ = false;
 
-  const XmlDocumentParserScope scope(XSLTProcessor::GenericErrorFunc,
-                                     XSLTProcessor::ParseErrorFunc,
-                                     XSLTProcessor::ConsoleOf(OwnerDocument()));
+  const XmlDocumentParserScope scope(
+      OwnerDocument(), XSLTProcessor::GenericErrorFunc,
+      XSLTProcessor::ParseErrorFunc, XSLTProcessor::ConsoleOf(OwnerDocument()));
   if (source.empty()) {
     return false;
   }

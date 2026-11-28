@@ -58,10 +58,11 @@
 // Blink's documents of no frame fetch nothing, and a URL of another origin is
 // refused before anything is asked, with Blink's console error.
 //
-// Upstream:
-// third_party/blink/renderer/core/loader/resource/xsl_style_sheet_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/xsl_style_sheet_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/base_fetch_context.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/raw_resource.cc
+// Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser.cc
+// Upstream: third_party/blink/renderer/platform/loader/allowed_by_nosniff.cc
 
 #ifndef MITTO_DOM_XSL_STYLE_SHEET_RESOURCE_H_
 #define MITTO_DOM_XSL_STYLE_SHEET_RESOURCE_H_
@@ -75,6 +76,7 @@
 namespace mitto {
 
 class Document;
+class Window;
 
 // A style sheet that a synchronous load gave: its text, decoded as XML is,
 // and the URL its response came from, after any redirects.
@@ -82,6 +84,11 @@ struct LoadedXslStyleSheet {
   std::u16string text;
   GURL url;
 };
+
+// The window of `document`'s execution context: its window while it is its
+// window's document, its creator's for a document of no window, such as
+// DOMParser's, and none for one that has left its window.
+Window* ExecutionContextWindowOf(const Document& document);
 
 // KURL(base, relative): `relative` resolved against `base`, or as it is where
 // `base` is no URL.
@@ -103,6 +110,18 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
 // nothing for a request that fails or a body that is empty.
 std::optional<std::string> FetchRawSynchronously(Document& document,
                                                  const GURL& url);
+
+// OpenFunc() of Blink's XMLDocumentParser: an external entity or DTD that
+// libxml2 asks for in an XSLT parse of `document`'s, the current document of
+// its XmlDocumentParserScope, fetched as FetchRawSynchronously() fetches. None
+// for the DTDs of XHTML and SVG, which are never asked for, for a URL of
+// another origin, with the console error, for a request that fails, and for a
+// response that says X-Content-Type-Options: nosniff and is not an external
+// entity's type, with Blink's console error. A document of no window fetches
+// nothing, but its creator's window says that it refuses another origin.
+std::optional<std::string> FetchXmlExternalResourceSynchronously(
+    Document& document,
+    const GURL& url);
 
 }  // namespace mitto
 

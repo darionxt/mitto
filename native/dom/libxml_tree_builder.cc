@@ -10,8 +10,11 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstring>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -33,7 +36,9 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/xml_document_parser_scope.h"
 #include "mitto/dom/xml_errors.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/html/html_entity_table.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -110,27 +115,70 @@ bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
   return features && features->IsEnabled(feature);
 }
 
-// libxml2 asks these for each external resource, which a Page never loads:
-// every one is empty, as Blink's descriptor of a refused load is.
+// libxml2 asks these for each external resource. Only an XSLT parse, whose
+// XmlDocumentParserScope names a document, loads one, through that document's
+// window, as Blink's OpenFunc() does; every other is empty, as Blink's
+// descriptor of a refused load is. The parsers of documents never ask
+// (XMLNoExternalEntities).
 int g_global_descriptor = 0;
+
+// What a load gave, which libxml2 reads in pieces, as Blink's
+// SharedBufferReader holds it.
+class ExternalResourceReader {
+ public:
+  explicit ExternalResourceReader(std::string data) : data_(std::move(data)) {}
+
+  int Read(char* buffer, int length) {
+    const size_t taken =
+        std::min(data_.size() - offset_, base::checked_cast<size_t>(length));
+    UNSAFE_TODO(memcpy(buffer, data_.data() + offset_, taken));
+    offset_ += taken;
+    return base::checked_cast<int>(taken);
+  }
+
+ private:
+  const std::string data_;
+  size_t offset_ = 0;
+};
 
 int MatchFunc(const char*) {
   return 1;
 }
 
-void* OpenFunc(const char*) {
+void* OpenFunc(const char* uri) {
+  Document* const document = XmlDocumentParserScope::CurrentDocument();
+  if (!document) {
+    return &g_global_descriptor;
+  }
+  std::optional<std::string> data =
+      FetchXmlExternalResourceSynchronously(*document, GURL(uri));
+  if (!data) {
+    return &g_global_descriptor;
+  }
+  return new ExternalResourceReader(std::move(*data));
+}
+
+// libxslt writes nothing, whose security preferences forbid it, so no output
+// loads anything.
+void* OpenOutputFunc(const char*) {
   return &g_global_descriptor;
 }
 
-int ReadFunc(void*, char*, int) {
-  return 0;
+int ReadFunc(void* context, char* buffer, int length) {
+  if (context == &g_global_descriptor) {
+    return 0;
+  }
+  return static_cast<ExternalResourceReader*>(context)->Read(buffer, length);
 }
 
 int WriteFunc(void*, const char*, int) {
   return 0;
 }
 
-int CloseFunc(void*) {
+int CloseFunc(void* context) {
+  if (context != &g_global_descriptor) {
+    delete static_cast<ExternalResourceReader*>(context);
+  }
   return 0;
 }
 
@@ -384,18 +432,20 @@ void EnsureLibxmlInitialized() {
   }
   xmlInitParser();
   xmlRegisterInputCallbacks(MatchFunc, OpenFunc, ReadFunc, CloseFunc);
-  xmlRegisterOutputCallbacks(MatchFunc, OpenFunc, WriteFunc, CloseFunc);
+  xmlRegisterOutputCallbacks(MatchFunc, OpenOutputFunc, WriteFunc, CloseFunc);
   did_init = true;
 }
 
-xmlDocPtr XmlDocPtrForString(std::u16string_view source,
+xmlDocPtr XmlDocPtrForString(Document* document,
+                             std::u16string_view source,
                              const std::string& url) {
   if (source.empty()) {
     return nullptr;
   }
   EnsureLibxmlInitialized();
   // The errors go nowhere, as Blink's ErrorFunc takes them.
-  const XmlDocumentParserScope scope(IgnoreGenericError, nullptr, nullptr);
+  const XmlDocumentParserScope scope(document, IgnoreGenericError, nullptr,
+                                     nullptr);
   const auto bytes = base::as_chars(base::span(source));
   return xmlReadMemory(bytes.data(), base::checked_cast<int>(bytes.size()),
                        url.c_str(), Utf16EncodingName(),

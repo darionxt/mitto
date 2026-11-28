@@ -56,6 +56,7 @@
 
 #include "base/containers/span.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/pending_script.h"
@@ -103,6 +104,40 @@ Window* FetchingWindowOf(Document& document) {
   return window;
 }
 
+// RawResource::FetchSynchronously() of `url` for `window`, in mode same-origin
+// with credentials, of destination empty, with the initiator type "xml".
+void FetchRaw(Window& window, const GURL& url, Collector& collector) {
+  FetchRequestData request;
+  request.method = "GET";
+  request.url = url.spec();
+  request.destination = FetchDestination::kEmpty;
+  request.mode = FetchMode::kSameOrigin;
+  request.credentials = FetchCredentialsMode::kInclude;
+  request.initiator_type = u"xml";
+  window.GetFetcher()->FetchSynchronously(std::move(request), base::TimeDelta(),
+                                          collector);
+}
+
+// ShouldAllowExternalLoad() of Blink's XMLDocumentParser, before the console
+// error of a URL of another origin: no DTD of XHTML or SVG, which the parser
+// has no use for.
+bool IsDtdNeverAsked(const GURL& url) {
+  return base::StartsWith(url.possibly_invalid_spec(),
+                          "http://www.w3.org/TR/xhtml",
+                          base::CompareCase::INSENSITIVE_ASCII) ||
+         base::StartsWith(url.possibly_invalid_spec(),
+                          "http://www.w3.org/Graphics/SVG",
+                          base::CompareCase::INSENSITIVE_ASCII);
+}
+
+// MIMETypeRegistry::IsXMLExternalEntityMIMEType().
+bool IsXmlExternalEntityMimeType(std::string_view mime_type) {
+  return base::EqualsCaseInsensitiveASCII(
+             mime_type, "application/xml-external-parsed-entity") ||
+         base::EqualsCaseInsensitiveASCII(mime_type,
+                                          "text/xml-external-parsed-entity");
+}
+
 // BaseFetchContext::CanRequest() for mode same-origin: a URL of another
 // origin than the document's is refused, with the console error of
 // PrintAccessDeniedMessage(). A data: URL would be allowed, but the Session
@@ -121,6 +156,17 @@ bool CanRequestSameOrigin(Window& window, const GURL& url) {
 }
 
 }  // namespace
+
+Window* ExecutionContextWindowOf(const Document& document) {
+  Window* const window = document.DefaultView();
+  if (!window) {
+    return document.ContextWindow();
+  }
+  return window->HasContext() && window->HasDocument() &&
+                 &window->GetDocument() == &document
+             ? window
+             : nullptr;
+}
 
 GURL ResolveAgainst(const GURL& base, std::string_view relative) {
   return base.is_valid() ? base.Resolve(relative) : GURL(relative);
@@ -173,17 +219,52 @@ std::optional<std::string> FetchRawSynchronously(Document& document,
   if (!window || !url.is_valid() || !CanRequestSameOrigin(*window, url)) {
     return std::nullopt;
   }
-  FetchRequestData request;
-  request.method = "GET";
-  request.url = url.spec();
-  request.destination = FetchDestination::kEmpty;
-  request.mode = FetchMode::kSameOrigin;
-  request.credentials = FetchCredentialsMode::kInclude;
-  request.initiator_type = u"xml";
   Collector collector;
-  window->GetFetcher()->FetchSynchronously(std::move(request),
-                                           base::TimeDelta(), collector);
+  FetchRaw(*window, url, collector);
   if (!collector.ok() || collector.body().empty()) {
+    return std::nullopt;
+  }
+  return collector.body();
+}
+
+std::optional<std::string> FetchXmlExternalResourceSynchronously(
+    Document& document,
+    const GURL& url) {
+  // A document that has left its window has no execution context, which
+  // fetches nothing. One of no frame, such as DOMParser's, has its window's,
+  // which says that a URL of another origin is refused, but its fetcher fetches
+  // nothing.
+  Window* const context = ExecutionContextWindowOf(document);
+  if (!context || !url.is_valid() || IsDtdNeverAsked(url) ||
+      !CanRequestSameOrigin(*context, url)) {
+    return std::nullopt;
+  }
+  Window* const window = FetchingWindowOf(document);
+  if (!window) {
+    return std::nullopt;
+  }
+  Collector collector;
+  FetchRaw(*window, url, collector);
+  if (!collector.ok()) {
+    return std::nullopt;
+  }
+  // AllowedByNosniff::MimeTypeAsXMLExternalEntity().
+  const std::string& headers = collector.head().headers;
+  const GURL final_url(collector.head().url);
+  if (IsContentTypeOptionsNosniff(headers) &&
+      !IsXmlExternalEntityMimeType(HttpContentType(headers))) {
+    context->AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Refused to load XML external entity from '",
+                      ElidedUrl(final_url), "' because its MIME type ('",
+                      HttpContentType(headers),
+                      "') is incorrect, and strict MIME type checking is "
+                      "enabled."}));
+    return std::nullopt;
+  }
+  // Again for where redirects took it.
+  if (IsDtdNeverAsked(final_url) ||
+      !CanRequestSameOrigin(*context, final_url)) {
     return std::nullopt;
   }
   return collector.body();
