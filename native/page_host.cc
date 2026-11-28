@@ -177,6 +177,7 @@ constexpr auto kRequestKindNames =
         {"favicon", PageRequestKind::kFavicon},
         {"module_json", PageRequestKind::kModuleJson},
         {"prefetch", PageRequestKind::kPrefetch},
+        {"xslt", PageRequestKind::kXslt},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 constexpr std::string_view kSecFetchMode = "Sec-Fetch-Mode";

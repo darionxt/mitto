@@ -781,6 +781,8 @@ source_set("dom") {
     "xml_tree_viewer.h",
     "xsl_style_sheet.cc",
     "xsl_style_sheet.h",
+    "xsl_style_sheet_resource.cc",
+    "xsl_style_sheet_resource.h",
     "xslt_extensions.cc",
     "xslt_extensions.h",
     "xslt_processor.cc",

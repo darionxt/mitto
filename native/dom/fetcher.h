@@ -41,6 +41,8 @@ enum class FetchDestination {
   // Not the Fetch Standard's: an XMLHttpRequest's, whose destination is empty,
   // of the Request Kind xhr.
   kXhr,
+  // A style sheet of XSLT, of the Request Kind xslt.
+  kXslt,
 };
 
 // The Fetch Standard's request mode, of those that a page's requests have.

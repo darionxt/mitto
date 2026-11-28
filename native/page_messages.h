@@ -382,6 +382,10 @@ enum class PageRequestKind : uint8_t {
   kModuleJson = 13,
   // What a link with rel prefetch asks for.
   kPrefetch = 14,
+  // 15 is a frame element's navigation's, which comes with frames' own Kind.
+  // An XSLT style sheet: what an xml-stylesheet processing instruction, an
+  // xsl:import or an xsl:include asks for, in mode same-origin.
+  kXslt = 16,
 };
 
 // What a Page's request says of its mode, as Fetch names it, where 0 leaves

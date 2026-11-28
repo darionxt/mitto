@@ -232,8 +232,9 @@ std::string EncodeDocumentFrame(PageMessage type,
 }
 
 bool IsRequestKind(uint8_t kind) {
-  return kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
-         kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch);
+  return (kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
+          kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch)) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kXslt);
 }
 
 // The flags of a request, which take every bit of their byte: a new flag needs
@@ -842,6 +843,14 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
         return "a request in a mode that its kind never has";
       }
       return std::nullopt;
+    // A style sheet of XSLT goes in mode same-origin with credentials, its
+    // kind's own.
+    case PageRequestKind::kXslt:
+      if (!is_default_mode ||
+          credentials != PageCredentialsMode::kKindDefault) {
+        return "a request in a mode that its kind never has";
+      }
+      return std::nullopt;
   }
   return "a request of an unknown kind";
 }
@@ -962,8 +971,12 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
     return base::unexpected(
         "a deferred request that is not a keepalive fetch of a known body");
   }
-  if (request.synchronous && request.kind != PageRequestKind::kXhr) {
-    return base::unexpected("a synchronous request that is not an XHR");
+  // A synchronous XMLHttpRequest, and a style sheet that XSLT imports or
+  // includes, which Blink fetches synchronously.
+  if (request.synchronous && request.kind != PageRequestKind::kXhr &&
+      request.kind != PageRequestKind::kXslt) {
+    return base::unexpected(
+        "a synchronous request that is not an XHR or a style sheet of XSLT");
   }
   if (request.force_preflight && request.kind != PageRequestKind::kXhr) {
     return base::unexpected("a forced preflight of a request not an XHR");

@@ -110,11 +110,41 @@ constexpr char kDeprecationWarning[] =
     "all browsers. These features will be removed from this browser soon. See "
     "https://chromestatus.com/feature/4709671889534976.";
 
-// What libxslt loads for xsl:import, xsl:include and document(): nothing yet,
-// as for a document of no frame, whose fetches Blink refuses.
-xmlDocPtr DocLoaderFunc(const xmlChar*, xmlDictPtr, int, void*, xsltLoadType) {
-  return nullptr;
+// The sheet of the transform in progress, whose children libxslt asks for as
+// it compiles it. libxslt's loader takes no context of its own, so Blink
+// keeps it in a global too.
+XSLStyleSheet* g_current_sheet = nullptr;
+
+// What libxslt loads: for xsl:import and xsl:include, the child sheet that the
+// sheet's parse loaded; for document(), nothing yet, as for a document of no
+// frame.
+xmlDocPtr DocLoaderFunc(const xmlChar* uri,
+                        xmlDictPtr,
+                        int,
+                        void* context,
+                        xsltLoadType type) {
+  if (!g_current_sheet || type != XSLT_LOAD_STYLESHEET) {
+    return nullptr;
+  }
+  return g_current_sheet->LocateStylesheetSubResource(
+      static_cast<xsltStylesheetPtr>(context)->doc, uri);
 }
+
+// Sets the loader and the sheet it reads for one transform, and puts them back
+// after it.
+class LoaderScope {
+ public:
+  explicit LoaderScope(XSLStyleSheet* sheet) {
+    xsltSetLoaderFunc(DocLoaderFunc);
+    g_current_sheet = sheet;
+  }
+  LoaderScope(const LoaderScope&) = delete;
+  LoaderScope& operator=(const LoaderScope&) = delete;
+  ~LoaderScope() {
+    xsltSetLoaderFunc(nullptr);
+    g_current_sheet = nullptr;
+  }
+};
 
 // How many of `bytes`' first bytes are whole UTF-8 sequences: all but a
 // sequence that the end cuts.
@@ -513,10 +543,9 @@ bool XSLTProcessor::TransformToString(Node& source,
   // nowhere, where Blink leaves it for the renderer's standard error.
   const XmlDocumentParserScope scope(GenericErrorFunc, nullptr, nullptr);
 
-  xsltSetLoaderFunc(DocLoaderFunc);
   // The sheet, parsed again from the node that importStylesheet() kept, whose
   // owner is the node's parent's document, or the processor's for a node of
-  // no parent.
+  // no parent. Its parse loads its imports and includes.
   if (!stylesheet_ && stylesheet_root_node_) {
     Node* const root = stylesheet_root_node_.Get();
     stylesheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(
@@ -526,11 +555,11 @@ bool XSLTProcessor::TransformToString(Node& source,
     // Whatever the node is, its markup is the sheet.
     stylesheet_->ParseString(SerializeNode(*root));
   }
+  const LoaderScope loader(stylesheet_.Get());
   xsltStylesheetPtr const sheet = stylesheet_ && stylesheet_->GetDocument()
                                       ? stylesheet_->CompileStyleSheet()
                                       : nullptr;
   if (!sheet) {
-    xsltSetLoaderFunc(nullptr);
     stylesheet_ = nullptr;
     return false;
   }
@@ -547,7 +576,6 @@ bool XSLTProcessor::TransformToString(Node& source,
     xmlFreeDoc(source_doc);
   }
 
-  xsltSetLoaderFunc(nullptr);
   xsltFreeStylesheet(sheet);
   stylesheet_ = nullptr;
   return success;

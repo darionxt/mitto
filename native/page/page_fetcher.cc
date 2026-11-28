@@ -261,7 +261,8 @@ namespace {
 // its destination, where a text module, whose Request Kind comes once Chrome
 // 155 leaves the Supported Window, and a CSS module, which M9's CSSOM makes,
 // send a JavaScript module's lines, Known Gaps; a classic script; an image;
-// a style sheet; a font; a favicon; a prefetch; an XMLHttpRequest; or a fetch.
+// a style sheet; a font; a favicon; a prefetch; an XMLHttpRequest; a style
+// sheet of XSLT; or a fetch.
 PageRequestKind KindOf(const FetchRequestData& data) {
   if (data.is_beacon) {
     return PageRequestKind::kBeacon;
@@ -295,6 +296,8 @@ PageRequestKind KindOf(const FetchRequestData& data) {
       return PageRequestKind::kPrefetch;
     case FetchDestination::kXhr:
       return PageRequestKind::kXhr;
+    case FetchDestination::kXslt:
+      return PageRequestKind::kXslt;
     case FetchDestination::kJson:
     case FetchDestination::kText:
     case FetchDestination::kWorker:
