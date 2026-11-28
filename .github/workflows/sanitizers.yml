@@ -21,10 +21,14 @@ on:
       - tests/data/document_encodings.json
       - tests/data/page_cases.json
       - tests/data/shadow_dom_cases.json
+      - tests/data/shadow_event_cases.json
+      - tests/data/slot_cases.json
       - tests/declarative_shadow_dom_cases.js
       - tests/page_cases.js
       - tests/page_protocol.py
       - tests/shadow_dom_cases.js
+      - tests/shadow_event_cases.js
+      - tests/slot_cases.js
       - tests/test_core_test_program.py
       - tests/test_page_abort.py
       - tests/test_page_bindings.py

@@ -35,6 +35,7 @@
 #include "mitto/dom/idle_task_controller.h"
 #include "mitto/dom/indexed_db_host.h"
 #include "mitto/dom/memory_info.h"
+#include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/page_reveal_event.h"
@@ -2785,6 +2786,10 @@ void PageFrame::EndOldDocumentInWindow() {
                                            PageFetcher::Kind::kDocument);
   window_->SetFetcher(fetcher_.get());
   worker_starter_->TerminateWorkers();
+  // Document::Shutdown(): its slots fire no slotchange that waits.
+  if (window_->HasDocument()) {
+    MutationObserver::CleanSlotChangeList(window_->GetDocument());
+  }
 }
 
 void PageFrame::DetachWindow() {
@@ -2805,6 +2810,10 @@ void PageFrame::DetachWindow() {
     Window::Current().SetFrame(nullptr);
     Window::Current().SetTasks(nullptr);
     Window::Current().SetWorkerStarter(nullptr);
+    // Document::Shutdown(): its slots fire no slotchange that waits.
+    if (Window::Current().HasDocument()) {
+      MutationObserver::CleanSlotChangeList(Window::Current().GetDocument());
+    }
   }
   // A timer, an idle or animation frame callback, a task or a fetch's client
   // of the window may be what removed its frame, and still run, so what runs

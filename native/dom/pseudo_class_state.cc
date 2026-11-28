@@ -22,6 +22,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
@@ -1207,6 +1208,45 @@ bool HasValidDir(const Element& element) {
                  base::EqualsCaseInsensitiveASCII(*dir, u"auto"));
 }
 
+// Whether the auto directionality of an ancestor reads inside `element`,
+// which it does not for bdi, script, style and textarea, nor for an HTML
+// element with a valid dir.
+bool IsInAutoDirectionTraversal(const Element& element) {
+  return !(
+      element.HasHTMLTagName(u"bdi") || element.HasHTMLTagName(u"script") ||
+      element.HasHTMLTagName(u"style") || element.HasHTMLTagName(u"textarea") ||
+      (element.IsHTMLElement() && HasValidDir(element)));
+}
+
+// The HTML Standard's contained text auto directionality, as Blink's
+// ResolveAutoDirectionality() reads it: the first strong character of the
+// text inside `root`, but that a slot of a shadow tree gives its host's
+// directionality.
+std::optional<bool> ContainedTextIsRightToLeft(const Element& root) {
+  for (const Node* node = root.FirstChild(); node;) {
+    if (node->IsElementNode()) {
+      const auto& child = static_cast<const Element&>(*node);
+      if (!IsInAutoDirectionTraversal(child)) {
+        node = node->NextInTreeSkippingChildren(&root);
+        continue;
+      }
+      if (child.HasHTMLTagName(u"slot")) {
+        if (ShadowRoot* const shadow_root = child.ContainingShadowRoot()) {
+          return IsRightToLeft(*shadow_root->Host());
+        }
+      }
+    } else if (node->IsTextNode() ||
+               node->GetNodeType() == Node::kCdataSectionNode) {
+      if (const std::optional<bool> rtl = FirstStrongIsRightToLeft(
+              static_cast<const CharacterData*>(node)->Data())) {
+        return *rtl;
+      }
+    }
+    node = node->NextInTree(&root);
+  }
+  return std::nullopt;
+}
+
 // An element's auto directionality.
 bool AutoDirectionIsRightToLeft(const Element& element) {
   if (element.HasHTMLTagName(u"textarea")) {
@@ -1221,25 +1261,33 @@ bool AutoDirectionIsRightToLeft(const Element& element) {
           .value_or(false);
     }
   }
-  for (const Node* node = element.FirstChild(); node;) {
-    if (node->IsElementNode()) {
-      const auto& child = static_cast<const Element&>(*node);
-      if (child.HasHTMLTagName(u"bdi") || child.HasHTMLTagName(u"script") ||
-          child.HasHTMLTagName(u"style") || child.HasHTMLTagName(u"textarea") ||
-          (child.IsHTMLElement() && HasValidDir(child))) {
-        node = node->NextInTreeSkippingChildren(&element);
-        continue;
-      }
-    } else if (node->IsTextNode() ||
-               node->GetNodeType() == Node::kCdataSectionNode) {
-      if (const std::optional<bool> rtl = FirstStrongIsRightToLeft(
-              static_cast<const CharacterData*>(node)->Data())) {
-        return *rtl;
+  // A slot of a shadow tree reads what it takes, if it takes anything, as
+  // Blink's ResolveAutoDirectionality() does.
+  if (element.HasHTMLTagName(u"slot")) {
+    const auto& slot = static_cast<const HTMLSlotElement&>(element);
+    if (slot.SupportsAssignment()) {
+      const std::vector<Node*> assigned = slot.AssignedNodes();
+      if (!assigned.empty()) {
+        for (const Node* const node : assigned) {
+          if (node->IsTextNode()) {
+            if (const std::optional<bool> rtl = FirstStrongIsRightToLeft(
+                    static_cast<const CharacterData*>(node)->Data())) {
+              return *rtl;
+            }
+          } else if (node->IsElementNode() &&
+                     IsInAutoDirectionTraversal(
+                         static_cast<const Element&>(*node))) {
+            if (const std::optional<bool> rtl = ContainedTextIsRightToLeft(
+                    static_cast<const Element&>(*node))) {
+              return *rtl;
+            }
+          }
+        }
+        return false;
       }
     }
-    node = node->NextInTree(&element);
   }
-  return false;
+  return ContainedTextIsRightToLeft(element).value_or(false);
 }
 
 // The language that the response's Content-Language or a content-language

@@ -25,6 +25,8 @@ class ExceptionState;
 
 class CustomElementRegistry;
 class Element;
+class FirstSlotCache;
+class SlotNameMap;
 
 enum class ShadowRootMode { kOpen, kClosed };
 enum class SlotAssignmentMode { kNamed, kManual };
@@ -102,6 +104,15 @@ class ShadowRoot final : public DocumentFragment {
     is_declarative_ = is_declarative;
   }
 
+  // The map of slots by name of a root of manual slot assignment, once a
+  // slot is renamed (slot_assignment.h).
+  SlotNameMap* GetSlotNameMap() const { return slot_name_map_.Get(); }
+  SlotNameMap& EnsureSlotNameMap();
+  // The first slot of each name that its tree's lookups found, which the
+  // slots' insertion, removing and renaming clear (slot_assignment.h).
+  FirstSlotCache& EnsureFirstSlotCache();
+  void ClearFirstSlotCache();
+
   // Node's.
   bool IsShadowRoot() const override;
 
@@ -118,6 +129,8 @@ class ShadowRoot final : public DocumentFragment {
   std::optional<std::u16string> reference_target_;
   RegistryAssignment assignment_ = RegistryAssignment::kInherit;
   cppgc::Member<mitto::CustomElementRegistry> registry_;
+  cppgc::Member<SlotNameMap> slot_name_map_;
+  cppgc::Member<FirstSlotCache> first_slot_cache_;
 };
 
 }  // namespace mitto
