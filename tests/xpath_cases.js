@@ -536,7 +536,8 @@
   record.functions = lang_values(lang, [
     "count(//*)", "count(//n)", "count(1)", "count()", "count(//n, //d)", "last()", "position()", "(//n)[last()]",
     "(//n)[position() = 2]", "//n[last() - 1]", "id('la')", "id('la lb  lc\tla')", "id('dup')", "id(//n)",
-    "id('missing')", "id(1)", "id(true())", "local-name()", "local-name(//a)", "local-name(//@xml:lang)",
+    "id('missing')", "id(1)", "id(true())", "id('lc la missing lb')", "id('missing n3 la')",
+    "count(//*[id('lb')])", "//*[id(@id)]", "local-name()", "local-name(//a)", "local-name(//@xml:lang)",
     "local-name(//processing-instruction())", "local-name(//text())", "local-name(1)", "local-name(//nothing)",
     "namespace-uri(//@xml:lang)", "namespace-uri(//a)", "name(//@xml:lang)", "name(//a)", "name('a')", "name(1, 2)",
     "string()", "string(//n)", "string(3.0)", "string(1 div 0)", "string(true())", "concat('a', 'b')",
@@ -590,6 +591,10 @@
       ["string(id('s')) from an attribute in the shadow tree",
         evaluate(document, "string(id('s'))", span.getAttributeNode("id"), XPathResult.STRING_TYPE)],
       ["string(id('s')) from the document", evaluate(document, "string(id('s'))", document, XPathResult.STRING_TYPE)],
+      ["count(//*[id('s')]) in the shadow tree",
+        evaluate(document, "count(//*[id('s')])", span, XPathResult.NUMBER_TYPE)],
+      ["count(//*[id('lightonly')]) in the shadow tree",
+        evaluate(document, "count(//*[id('lightonly')])", span, XPathResult.NUMBER_TYPE)],
     ];
     holder.remove();
     return results;

@@ -36,6 +36,7 @@
 
 #include <string>
 
+#include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/xpath_expression_node.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
@@ -64,11 +65,12 @@ class Function : public Expression {
   std::u16string name_;
 };
 
-// The first element of each ID in a tree scope, which id() finds from one walk
-// of the scope in an evaluation, as Blink's TreeScope keeps an index of its
-// IDs. No script runs while an expression is evaluated, so the trees do not
-// change, and each element is in a tree that the evaluation holds. Lives on
-// the stack of one evaluation.
+// The first element of each ID in a tree scope, which id() finds from at most
+// one walk of the scope in an evaluation, as Blink's TreeScope keeps an index
+// of its IDs, and the tree roots of the nodes it looked from, as Blink's nodes
+// keep their tree scope. No script runs while an expression is evaluated, so
+// the trees do not change, and each node is in a tree that the evaluation
+// holds. Lives on the stack of one evaluation.
 class IdIndex {
  public:
   IdIndex();
@@ -77,12 +79,29 @@ class IdIndex {
   ~IdIndex();
 
   // The first element in tree order under `scope` whose ID is `id`, or null.
+  // The walk stops there and a later lookup goes on from it.
   Element* Find(Node& scope, const std::u16string& id);
 
+  // `node`'s TreeRoot(), from one walk up to the first ancestor-or-self it
+  // already knows.
+  Node& TreeRootOf(Node& node);
+
  private:
-  absl::flat_hash_map<const Node*,
-                      absl::flat_hash_map<std::u16string, Element*>>
-      scopes_;
+  struct ScopeIds {
+    ScopeIds();
+    ScopeIds(ScopeIds&&);
+    ScopeIds& operator=(ScopeIds&&);
+    ~ScopeIds();
+
+    // The first element of each ID before `next`.
+    absl::flat_hash_map<std::u16string, Element*> elements;
+    // The node the walk goes on from, null once it has passed the last.
+    // RAW_PTR_EXCLUSION: in a tree that the evaluation holds, as above.
+    RAW_PTR_EXCLUSION Node* next = nullptr;
+  };
+
+  absl::flat_hash_map<const Node*, ScopeIds> scopes_;
+  absl::flat_hash_map<const Node*, Node*> roots_;
 };
 
 // The function of `name` with `arguments`, null for none, or null if there is

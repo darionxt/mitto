@@ -162,18 +162,18 @@ Value FunId::Evaluate(EvaluationContext& context) const {
   // whose elements outside the document's tree it does not find. Of several
   // elements with one ID, the first in tree order, as getElementById() gives
   // it, from one walk.
+  IdIndex own_index;
+  IdIndex& index = context.id_index ? *context.id_index : own_index;
   Node* in_scope = context.node;
   if (in_scope->GetNodeType() == Node::kAttributeNode) {
     if (Element* const owner = static_cast<Attr*>(in_scope)->OwnerElement()) {
       in_scope = owner;
     }
   }
-  Node* scope = in_scope->ContainingShadowRoot();
-  if (!scope) {
+  Node* scope = &index.TreeRootOf(*in_scope);
+  if (!scope->IsShadowRoot()) {
     scope = &context.node->GetDocument();
   }
-  IdIndex own_index;
-  IdIndex& index = context.id_index ? *context.id_index : own_index;
   NodeSet* const result = NodeSet::Create();
   absl::flat_hash_set<Node*> result_set;
   for (const std::u16string& id : ids) {
@@ -635,23 +635,58 @@ IdIndex::IdIndex() = default;
 
 IdIndex::~IdIndex() = default;
 
+IdIndex::ScopeIds::ScopeIds() = default;
+
+IdIndex::ScopeIds::ScopeIds(ScopeIds&&) = default;
+
+IdIndex::ScopeIds& IdIndex::ScopeIds::operator=(ScopeIds&&) = default;
+
+IdIndex::ScopeIds::~ScopeIds() = default;
+
 Element* IdIndex::Find(Node& scope, const std::u16string& id) {
   auto [entry, inserted] = scopes_.try_emplace(&scope);
+  ScopeIds& ids = entry->second;
   if (inserted) {
-    for (Node* node = scope.FirstChild(); node;
-         node = node->NextInTree(&scope)) {
-      if (!node->IsElementNode()) {
-        continue;
-      }
-      auto* const element = static_cast<Element*>(node);
-      if (const std::u16string* const value = element->FindAttribute(u"id");
-          value && !value->empty()) {
-        entry->second.try_emplace(*value, element);
-      }
+    ids.next = scope.FirstChild();
+  }
+  if (const auto found = ids.elements.find(id); found != ids.elements.end()) {
+    return found->second;
+  }
+  while (Node* const node = ids.next) {
+    ids.next = node->NextInTree(&scope);
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto* const element = static_cast<Element*>(node);
+    const std::u16string* const value = element->FindAttribute(u"id");
+    if (!value || value->empty()) {
+      continue;
+    }
+    // Only the first element of an ID goes in, and `id` was not in yet.
+    if (ids.elements.try_emplace(*value, element).second && *value == id) {
+      return element;
     }
   }
-  const auto found = entry->second.find(id);
-  return found == entry->second.end() ? nullptr : found->second;
+  return nullptr;
+}
+
+Node& IdIndex::TreeRootOf(Node& node) {
+  Node* root = nullptr;
+  // The first ancestor-or-self whose root was known, null for none.
+  const Node* known = nullptr;
+  for (Node* current = &node; current; current = current->ParentNode()) {
+    if (const auto found = roots_.find(current); found != roots_.end()) {
+      root = found->second;
+      known = current;
+      break;
+    }
+    root = current;
+  }
+  for (Node* current = &node; current != known;
+       current = current->ParentNode()) {
+    roots_.emplace(current, root);
+  }
+  return *root;
 }
 
 Function::Function() = default;

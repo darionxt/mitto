@@ -247,6 +247,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const uint16_t type = how >> 3;
 
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Nothing else collects what earlier inputs left, parsed or not, since no
+  // script runs to allocate on the heap.
+  static int runs = 0;
+  if (++runs % 256 == 0) {
+    isolate->LowMemoryNotification();
+  }
   // The handles that an input's errors make go with it.
   const v8::HandleScope handle_scope(isolate);
   const v8::TryCatch try_catch(isolate);
@@ -262,13 +268,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
       context, type, v8::Local<v8::Object>(), exception_state));
   if (result) {
     Read(*result, isolate);
-  }
-
-  // Nothing else collects the results of earlier inputs, since no script
-  // runs to allocate on the heap.
-  static int runs = 0;
-  if (++runs % 256 == 0) {
-    isolate->LowMemoryNotification();
   }
   return 0;
 }
