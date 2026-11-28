@@ -68,7 +68,9 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
@@ -2131,13 +2133,28 @@ void Document::DispatchLoadEventAndFinalize() {
   }
 }
 
-void Document::RemoveAllEventListenersRecursively() {
-  // Those of shadow trees too, as Blink's
-  // Node::RemoveAllEventListenersRecursively().
-  NodeVector nodes;
-  CollectShadowIncludingInclusiveDescendants(nodes);
-  for (const cppgc::Persistent<Node>& node : nodes) {
+namespace {
+
+// Node::RemoveAllEventListenersRecursively(): in place, as removing a listener
+// runs no script and changes no tree, with shadow trees too.
+void RemoveListenersOfShadowIncludingDescendants(Node& root) {
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
     node->RemoveAllEventListeners();
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        RemoveListenersOfShadowIncludingDescendants(*shadow_root);
+      }
+    }
+  }
+}
+
+}  // namespace
+
+void Document::RemoveAllEventListenersRecursively() {
+  {
+    const ScriptForbiddenScope forbid_script;
+    RemoveListenersOfShadowIncludingDescendants(*this);
   }
   if (window_) {
     window_->RemoveAllEventListeners();

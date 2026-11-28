@@ -3,6 +3,7 @@
 #include "base/auto_reset.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/node.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-function.h"
@@ -17,6 +18,14 @@ NodeIteratorBase::NodeIteratorBase(v8::Isolate* isolate,
     : root_(root), what_to_show_(what_to_show) {
   if (!filter.IsEmpty()) {
     filter_.Reset(isolate, filter);
+    if (isolate->InContext()) {
+      incumbent_ =
+          ExecutionContext::From(isolate, isolate->GetIncumbentContext());
+    }
+    v8::Local<v8::Context> creation_context;
+    if (filter->GetCreationContext(isolate).ToLocal(&creation_context)) {
+      relevant_ = ExecutionContext::From(isolate, creation_context);
+    }
   }
 }
 
@@ -25,6 +34,8 @@ NodeIteratorBase::~NodeIteratorBase() = default;
 void NodeIteratorBase::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(root_);
   visitor->Trace(filter_);
+  visitor->Trace(incumbent_);
+  visitor->Trace(relevant_);
 }
 
 v8::Local<v8::Object> NodeIteratorBase::Filter() const {
@@ -50,6 +61,18 @@ std::optional<uint16_t> NodeIteratorBase::AcceptNode(
   v8::Isolate* const isolate = exception_state.GetIsolate();
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
   const v8::Local<v8::Object> filter = filter_.Get(isolate);
+  // Blink's generated NodeFilter checks first that the filter may still run:
+  // one of a realm whose context has gone throws.
+  v8::Local<v8::Context> relevant;
+  if (!filter->GetCreationContext(isolate).ToLocal(&relevant)) {
+    relevant = context;
+  }
+  if ((relevant_ && !relevant_->HasContext()) ||
+      !ExecutionContext::IsCallbackRunnable(isolate, relevant,
+                                            incumbent_.Get())) {
+    ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
+    return std::nullopt;
+  }
   // Web IDL's "call a user object's operation": the filter itself if it can
   // be called, with no `this`, and otherwise its acceptNode, with the filter
   // for `this`.
