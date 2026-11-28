@@ -805,7 +805,8 @@ void Document::SetBodyAttribute(std::u16string_view name,
 std::u16string Document::Title() const {
   // The HTML Standard: in a document whose element is an SVG svg element, the
   // first SVG title element child of it.
-  if (Element* const root = DocumentElement(); IsSVGElementNamed(root, u"svg")) {
+  if (Element* const root = DocumentElement();
+      IsSVGElementNamed(root, u"svg")) {
     for (const Node* child = root->FirstChild(); child;
          child = child->NextSibling()) {
       if (IsSVGElementNamed(child, u"title")) {
@@ -889,7 +890,8 @@ void Document::SetTitle(const std::u16string& title) {
     // The root's first SVG title element child, or a new one inserted as its
     // first child.
     Element* title_element = nullptr;
-    for (Node* child = root->FirstChild(); child; child = child->NextSibling()) {
+    for (Node* child = root->FirstChild(); child;
+         child = child->NextSibling()) {
       if (IsSVGElementNamed(child, u"title")) {
         title_element = static_cast<Element*>(child);
         break;
@@ -1215,6 +1217,12 @@ Node* Document::ImportNode(Node* node,
         "The node provided is a document, which may not be imported.");
     return nullptr;
   }
+  if (node->IsShadowRoot()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The node provided is a shadow root, which may not be imported.");
+    return nullptr;
+  }
   return node->Clone(*this, deep);
 }
 
@@ -1226,6 +1234,12 @@ Node* Document::AdoptNode(Node* node,
         "NotSupportedError", base::StrCat({"The node provided is of type '",
                                            base::UTF16ToUTF8(node->NodeName()),
                                            "', which may not be adopted."}));
+    return nullptr;
+  }
+  if (node->IsShadowRoot()) {
+    exception_state.ThrowDOMException(
+        "HierarchyRequestError",
+        "The node provided is a shadow root, which may not be adopted.");
     return nullptr;
   }
   if (node->GetNodeType() == kAttributeNode) {
@@ -1650,7 +1664,8 @@ void Document::ProcessBaseElement() {
   // context, but every document of a Page has one, those that a script makes
   // as much as its window's, as DocumentInit::WithExecutionContext() gives
   // them theirs.
-  base_element_url_ = !data_or_javascript ? base_element_url : FallbackBaseUrl();
+  base_element_url_ =
+      !data_or_javascript ? base_element_url : FallbackBaseUrl();
   UpdateBaseUrl();
 }
 
@@ -2106,7 +2121,11 @@ void Document::DispatchLoadEventAndFinalize() {
 }
 
 void Document::RemoveAllEventListenersRecursively() {
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+  // Those of shadow trees too, as Blink's
+  // Node::RemoveAllEventListenersRecursively().
+  NodeVector nodes;
+  CollectShadowIncludingInclusiveDescendants(nodes);
+  for (const cppgc::Persistent<Node>& node : nodes) {
     node->RemoveAllEventListeners();
   }
   if (window_) {

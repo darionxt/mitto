@@ -1500,7 +1500,10 @@ std::u16string InheritedLanguage(const Element& element) {
   const QualifiedName xml_lang{
       .local_name = u"lang",
       .namespace_uri = std::u16string(html_names::kXmlNamespace)};
-  for (const Node* node = &element; node; node = node->ParentNode()) {
+  // Up through the hosts of shadow roots too, as Blink's
+  // ComputeInheritedLanguage() goes to each ParentOrShadowHostNode().
+  for (const Node* node = &element; node;
+       node = node->ParentOrShadowHostNode()) {
     if (node->IsDocumentNode()) {
       return DocumentContentLanguage(static_cast<const Document&>(*node))
           .value_or(u"");

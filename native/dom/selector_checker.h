@@ -12,7 +12,8 @@
 // pseudo-element matches no element.
 //
 // Upstream: third_party/blink/renderer/core/css/selector_checker.cc
-// Upstream: third_party/blink/renderer/core/css/check_pseudo_has_argument_context.cc
+// Upstream:
+// third_party/blink/renderer/core/css/check_pseudo_has_argument_context.cc
 // Upstream: third_party/blink/renderer/core/dom/nth_index_cache.cc
 
 #ifndef MITTO_DOM_SELECTOR_CHECKER_H_
@@ -30,7 +31,10 @@ class SelectorChecker {
  public:
   // `scope` is what :scope and & match: the element, or for a document the
   // document element. It is the node that querySelector() was called on, or
-  // the element of matches() and closest().
+  // the element of matches() and closest(). If it is in a shadow tree, or is
+  // its root, selectors match in the context of that shadow tree, as Blink's
+  // SelectorQuery gives the checker its tree scope: the host is the top of
+  // the tree, and only :host and :host-context() match it.
   explicit SelectorChecker(const Node* scope);
 
   // Whether `element` matches a selector of `list`.
@@ -68,6 +72,16 @@ class SelectorChecker {
   bool CheckPseudoHas(const CssSimpleSelector& selector,
                       const Element& anchor) const;
   bool CheckPseudoScope(const Element& element) const;
+  // Blink's CheckPseudoHost() and :host-context().
+  bool CheckPseudoHost(const CssSimpleSelector& selector,
+                       const Element& element) const;
+  bool CheckPseudoHostContext(const CssSimpleSelector& selector,
+                              const Element& element) const;
+  // Blink's ParentElement() and PreviousSiblingElement() for the
+  // combinators: they go from a shadow tree's top to its host, and stop at
+  // the host, in the context of a shadow tree.
+  const Element* ParentForMatching(const Element& element) const;
+  const Element* PreviousSiblingForMatching(const Element& element) const;
   // The position of `element` among its element siblings, from the first or
   // the last, counting only those that `filter` matches, if it is given, or
   // those of its type.
@@ -78,6 +92,8 @@ class SelectorChecker {
                     const Context& context) const;
 
   const raw_ptr<const Node> scope_;
+  // The host of the shadow tree whose context selectors match in, or null.
+  const raw_ptr<const Element> shadow_host_;
 };
 
 }  // namespace mitto

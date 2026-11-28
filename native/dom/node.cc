@@ -29,6 +29,7 @@
 #include "mitto/dom/objects_behind.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/selector_query.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
@@ -310,7 +311,7 @@ bool Node::IsCharacterDataNode() const {
 }
 
 bool Node::IsConnected() const {
-  return TreeRoot().IsDocumentNode();
+  return ShadowIncludingRoot().IsDocumentNode();
 }
 
 Document* Node::OwnerDocument() const {
@@ -354,8 +355,7 @@ void Node::SetTextContentForBinding(const std::optional<std::u16string>& value,
 }
 
 Node* Node::GetRootNode(const bindings::GetRootNodeOptions& options) {
-  // Without shadow trees, the shadow-including root is the root.
-  return &TreeRoot();
+  return options.composed ? &ShadowIncludingRoot() : &TreeRoot();
 }
 
 void Node::Normalize() {
@@ -397,6 +397,12 @@ void Node::Normalize() {
 }
 
 Node* Node::CloneNode(bool deep, bindings::ExceptionState& exception_state) {
+  // Blink's Node::cloneNode(): a shadow root is never cloned by itself.
+  if (IsShadowRoot()) {
+    exception_state.ThrowDOMException("NotSupportedError",
+                                      "ShadowRoot nodes are not clonable.");
+    return nullptr;
+  }
   return Clone(GetDocument(), deep);
 }
 
@@ -412,6 +418,12 @@ Node* Node::Clone(Document& document, bool deep) const {
     }
   }
   CloningSteps(*copy, deep);
+  // A host's clonable shadow root, and all of its tree, whether or not the
+  // copy takes the children, as Blink's Element::Clone() copies it last.
+  if (IsElementNode()) {
+    static_cast<const Element*>(this)->CloneShadowRootInto(
+        static_cast<Element&>(*copy));
+  }
   return copy;
 }
 
@@ -670,10 +682,11 @@ void Node::MoveBefore(Node* node,
                       Node* child,
                       bindings::ExceptionState& exception_state) {
   // A state-preserving atomic move, only if the node and the new parent are
-  // both connected or both not, in one tree, and the node is an element or
-  // character data. The rest of the checks are insertBefore()'s.
+  // both connected or both not, of one shadow-including root, so across a
+  // shadow boundary too, and the node is an element or character data. The
+  // rest of the checks are insertBefore()'s.
   if (IsConnected() != node->IsConnected() ||
-      &TreeRoot() != &node->TreeRoot() ||
+      &ShadowIncludingRoot() != &node->ShadowIncludingRoot() ||
       !(node->IsElementNode() || node->IsCharacterDataNode())) {
     exception_state.ThrowDOMException(
         kHierarchyRequestError,
@@ -1067,6 +1080,47 @@ Node& Node::TreeRoot() const {
   return const_cast<Node&>(*node);
 }
 
+bool Node::IsShadowRoot() const {
+  return false;
+}
+
+Node& Node::ShadowIncludingRoot() const {
+  Node* root = &TreeRoot();
+  while (root->IsShadowRoot()) {
+    root = &static_cast<ShadowRoot*>(root)->Host()->TreeRoot();
+  }
+  return *root;
+}
+
+ShadowRoot* Node::ContainingShadowRoot() const {
+  Node& root = TreeRoot();
+  return root.IsShadowRoot() ? static_cast<ShadowRoot*>(&root) : nullptr;
+}
+
+void Node::CollectShadowIncludingInclusiveDescendants(NodeVector& nodes) {
+  for (Node* node = this; node; node = node->NextInTree(this)) {
+    nodes.emplace_back(node);
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        shadow_root->CollectShadowIncludingInclusiveDescendants(nodes);
+      }
+    }
+  }
+}
+
+Node* Node::ParentOrShadowHostNode() const {
+  if (IsShadowRoot()) {
+    return static_cast<const ShadowRoot*>(this)->Host();
+  }
+  return ParentNode();
+}
+
+Element* Node::OwnerShadowHost() const {
+  ShadowRoot* const root = ContainingShadowRoot();
+  return root ? root->Host() : nullptr;
+}
+
 bool Node::IsHostIncludingInclusiveAncestorOf(const Node& node) const {
   for (const Node* ancestor = &node; ancestor;) {
     if (ancestor == this) {
@@ -1137,10 +1191,14 @@ void Node::SetTreeDocument(Document& document) {
     return;
   }
   const cppgc::Persistent<Document> old_document(document_.Get());
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+  // The node and each node inside it and the shadow trees that they host, as
+  // Blink's TreeScopeAdopter moves a host's shadow root with it.
+  NodeVector nodes;
+  CollectShadowIncludingInclusiveDescendants(nodes);
+  for (const cppgc::Persistent<Node>& node : nodes) {
     node->document_ = &document;
   }
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+  for (const cppgc::Persistent<Node>& node : nodes) {
     node->DidMoveToNewDocument(*old_document);
   }
   if (AttachedTraversals* const traversals =
@@ -1210,11 +1268,17 @@ void Node::UnlinkChild(Node& child) {
 }
 
 void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {
-  const bool connected = IsConnected();
-  for (Node* node = &child; node; node = node->NextInTree(&child)) {
-    // As Blink, a leaf that goes into a tree that is not connected is not
-    // told.
-    if (!connected && !node->IsContainerNode()) {
+  // As Blink, a leaf that goes into a tree that is neither connected nor a
+  // shadow tree is not told.
+  const bool tell_leaves = IsConnected() || IsInShadowTree();
+  NotifyNodeInsertedInternal(child, tell_leaves, post_connection);
+}
+
+void Node::NotifyNodeInsertedInternal(Node& root,
+                                      bool tell_leaves,
+                                      NodeVector& post_connection) {
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
+    if (!tell_leaves && !node->IsContainerNode()) {
       continue;
     }
     // A node that moves does not run its post-insertion steps, which can run
@@ -1224,6 +1288,29 @@ void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {
                 kInsertionShouldCallDidNotifySubtreeInsertions &&
         !GetDocument().StatePreservingAtomicMoveInProgress()) {
       post_connection.emplace_back(node);
+    }
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        NotifyNodeInsertedInternal(*shadow_root, tell_leaves, post_connection);
+      }
+    }
+  }
+}
+
+void Node::NotifyNodeRemoved(Node& root, bool tell_leaves) {
+  // A leaf is told only if it was connected or in a shadow tree, as Blink
+  // skips one that is in no tree scope: every node of a shadow tree is.
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
+    if (!tell_leaves && !node->IsContainerNode()) {
+      continue;
+    }
+    node->RemovedFrom(*this);
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        NotifyNodeRemoved(*shadow_root, /*tell_leaves=*/true);
+      }
     }
   }
 }
@@ -1267,15 +1354,7 @@ void Node::ParserRemoveChild(Node& child) {
   ChildListMutationScope(*this).WillRemoveChild(child);
   NotifyMutationObserversNodeWillDetach(child);
   UnlinkChild(child);
-  // Blink's ContainerNode::NotifyNodeRemoved(): the node and each node inside
-  // it, but a leaf that leaves a tree that is not connected.
-  const bool connected = IsConnected();
-  for (Node* node = &child; node; node = node->NextInTree(&child)) {
-    if (!connected && !node->IsContainerNode()) {
-      continue;
-    }
-    node->RemovedFrom(*this);
-  }
+  NotifyNodeRemoved(child, IsConnected() || IsInShadowTree());
   ChildrenChanged(child.IsElementNode()
                       ? ChildrenChangeType::kElementRemoved
                       : ChildrenChangeType::kNonElementRemoved,

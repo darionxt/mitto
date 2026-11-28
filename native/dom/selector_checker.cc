@@ -13,6 +13,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_root.h"
 
 namespace mitto {
 
@@ -291,7 +292,29 @@ bool MatchesDir(const Element& element, const CssSimpleSelector& selector) {
 
 }  // namespace
 
-SelectorChecker::SelectorChecker(const Node* scope) : scope_(scope) {}
+SelectorChecker::SelectorChecker(const Node* scope)
+    : scope_(scope), shadow_host_(scope ? scope->OwnerShadowHost() : nullptr) {}
+
+const Element* SelectorChecker::ParentForMatching(
+    const Element& element) const {
+  if (!shadow_host_) {
+    return element.ParentElement();
+  }
+  if (&element == shadow_host_) {
+    return nullptr;
+  }
+  // Blink's ParentOrShadowHostElement().
+  const Node* const parent = element.ParentNode();
+  if (parent && parent->IsShadowRoot()) {
+    return static_cast<const ShadowRoot*>(parent)->Host();
+  }
+  return element.ParentElement();
+}
+
+const Element* SelectorChecker::PreviousSiblingForMatching(
+    const Element& element) const {
+  return &element == shadow_host_ ? nullptr : element.PreviousElementSibling();
+}
 
 bool SelectorChecker::MatchesList(const CssSelectorList& list,
                                   const Element& element) const {
@@ -330,8 +353,8 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
   switch (context.complex->compounds[context.index].relation) {
     case CssRelation::kDescendant:
     case CssRelation::kRelativeDescendant:
-      for (next.element = context.element->ParentElement(); next.element;
-           next.element = next.element->ParentElement()) {
+      for (next.element = ParentForMatching(*context.element); next.element;
+           next.element = ParentForMatching(*next.element)) {
         const MatchStatus status = MatchSelector(next);
         if (status == MatchStatus::kMatches ||
             status == MatchStatus::kFailsCompletely) {
@@ -341,7 +364,7 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
       return MatchStatus::kFailsCompletely;
     case CssRelation::kChild:
     case CssRelation::kRelativeChild: {
-      next.element = context.element->ParentElement();
+      next.element = ParentForMatching(*context.element);
       if (!next.element) {
         return MatchStatus::kFailsCompletely;
       }
@@ -354,16 +377,16 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
     }
     case CssRelation::kDirectAdjacent:
     case CssRelation::kRelativeDirectAdjacent:
-      next.element = context.element->PreviousElementSibling();
+      next.element = PreviousSiblingForMatching(*context.element);
       if (!next.element) {
         return MatchStatus::kFailsAllSiblings;
       }
       return MatchSelector(next);
     case CssRelation::kIndirectAdjacent:
     case CssRelation::kRelativeIndirectAdjacent:
-      for (next.element = context.element->PreviousElementSibling();
+      for (next.element = PreviousSiblingForMatching(*context.element);
            next.element;
-           next.element = next.element->PreviousElementSibling()) {
+           next.element = PreviousSiblingForMatching(*next.element)) {
         const MatchStatus status = MatchSelector(next);
         if (status != MatchStatus::kFailsLocally) {
           return status;
@@ -378,6 +401,19 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
 
 bool SelectorChecker::MatchesCompound(const CssCompoundSelector& compound,
                                       const Context& context) const {
+  // The host is featureless in the context of its shadow tree: a compound
+  // matches it only if it is made of :host and :host-context(), as Blink's
+  // MatchesShadowHostInComplexSelector() has it for these.
+  if (shadow_host_ && context.element == shadow_host_) {
+    return !compound.simples.empty() &&
+           std::all_of(compound.simples.begin(), compound.simples.end(),
+                       [this, &context](const CssSimpleSelector& simple) {
+                         return simple.match == Match::kPseudoClass &&
+                                (simple.pseudo_type == Pseudo::kHost ||
+                                 simple.pseudo_type == Pseudo::kHostContext) &&
+                                CheckOne(simple, context);
+                       });
+  }
   return std::all_of(compound.simples.begin(), compound.simples.end(),
                      [this, &context](const CssSimpleSelector& simple) {
                        return CheckOne(simple, context);
@@ -430,6 +466,37 @@ bool SelectorChecker::MatchesAnyInList(const CssSelectorList& list,
     }
     if (MatchSelector({&complex, complex.compounds.size() - 1, context.element,
                        context.relative_anchor}) == MatchStatus::kMatches) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
+                                      const Element& element) const {
+  // It matches the host of the shadow tree whose context this is, if the host
+  // matches the argument in its own tree's context.
+  if (!shadow_host_ || &element != shadow_host_) {
+    return false;
+  }
+  return !selector.selector_list ||
+         SelectorChecker(&element.TreeRoot())
+             .MatchesList(*selector.selector_list, element);
+}
+
+bool SelectorChecker::CheckPseudoHostContext(const CssSimpleSelector& selector,
+                                             const Element& element) const {
+  // The host, if it or one of the hosts and elements above it matches the
+  // argument outside any shadow tree's context.
+  if (!shadow_host_ || &element != shadow_host_ || !selector.selector_list) {
+    return false;
+  }
+  const SelectorChecker checker(nullptr);
+  for (const Node* node = &element; node;
+       node = node->ParentOrShadowHostNode()) {
+    if (node->IsElementNode() &&
+        checker.MatchesList(*selector.selector_list,
+                            static_cast<const Element&>(*node))) {
       return true;
     }
   }
@@ -635,9 +702,9 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kDir:
       return MatchesDir(element, selector);
     case Pseudo::kHost:
+      return CheckPseudoHost(selector, element);
     case Pseudo::kHostContext:
-      // A Page's tree has no shadow host.
-      return false;
+      return CheckPseudoHostContext(selector, element);
     case Pseudo::kTarget:
       // The element that the fragment of its document's URL indicates.
       return &element == element.GetDocument().CssTarget();
