@@ -2,8 +2,9 @@
 
 #include <algorithm>
 #include <memory>
-#include <set>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
@@ -91,6 +92,19 @@ GURL WithoutFragment(const GURL& url) {
   GURL::Replacements no_fragment;
   no_fragment.ClearRef();
   return url.ReplaceComponents(no_fragment);
+}
+
+// The spec of WithoutFragment(url), as a view of url's own, so that comparing
+// copies nothing, not even a long data: URL.
+std::string_view CacheKeyOf(const GURL& url) {
+  const std::string_view spec = url.possibly_invalid_spec();
+  if (!url.has_ref() || !url.SchemeIsHTTPOrHTTPS()) {
+    return spec;
+  }
+  // The fragment starts after its '#'.
+  return spec.substr(
+      0, static_cast<size_t>(url.parsed_for_possibly_invalid_spec().ref.begin) -
+             1);
 }
 
 FetchDestination DestinationOf(ResourceType type) {
@@ -282,7 +296,8 @@ Resource* ResourceFetcher::CachedResource(const GURL& url) const {
   const GURL key = WithoutFragment(url);
   for (size_t i = resources_.size(); i > 0; --i) {
     Resource* const resource = resources_[i - 1];
-    if (WithoutFragment(resource->Url()) == key && !IsRevokedBlob(*resource)) {
+    if (WithoutFragment(resource->Url()) == key && resource->InMemoryCache() &&
+        !IsRevokedBlob(*resource)) {
       return resource;
     }
   }
@@ -307,24 +322,49 @@ void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
 }
 
 void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
+  const auto speculative = [](const Resource& resource) {
+    return resource.IsUnusedPreload() && !resource.IsLinkPreload();
+  };
   // Blink's memory cache keeps one resource of a URL, which took the place of
   // those before it, so a preload that goes as the newest of its URL leaves
-  // none of them to take, but a link preload, which Blink keeps apart.
-  std::set<GURL> seen;
-  std::set<GURL> gone;
-  for (size_t i = resources_.size(); i > 0; --i) {
-    const Resource& resource = *resources_[i - 1];
-    const GURL key = WithoutFragment(resource.Url());
-    if (seen.insert(key).second && resource.IsUnusedPreload() &&
-        !resource.IsLinkPreload()) {
-      gone.insert(key);
+  // none of them in it. The others go too, but for a link preload, which
+  // Blink keeps apart for the one request that takes it.
+  std::vector<std::string_view> gone;
+  bool any = false;
+  for (size_t i = 0; i < resources_.size(); ++i) {
+    const Resource& resource = *resources_[i];
+    if (!speculative(resource)) {
+      continue;
+    }
+    any = true;
+    const std::string_view key = CacheKeyOf(resource.Url());
+    if (std::ranges::contains(gone, key)) {
+      continue;
+    }
+    // The newest of its URL, which is at `i` at the latest.
+    size_t newest = resources_.size();
+    while (CacheKeyOf(resources_[--newest]->Url()) != key) {
+    }
+    if (newest == i) {
+      gone.push_back(key);
     }
   }
-  resources_.EraseIf([&gone](Resource* resource) {
-    if (resource->IsUnusedPreload()) {
-      return !resource->IsLinkPreload();
+  if (!any) {
+    return;
+  }
+  // No garbage collection runs while the views of `gone` are in use.
+  resources_.EraseIf([&gone, &speculative](Resource* resource) {
+    if (speculative(*resource)) {
+      return true;
     }
-    return gone.contains(WithoutFragment(resource->Url()));
+    if (!std::ranges::contains(gone, CacheKeyOf(resource->Url()))) {
+      return false;
+    }
+    if (resource->IsUnusedPreload()) {
+      resource->RemoveFromMemoryCache();
+      return false;
+    }
+    return true;
   });
 }
 

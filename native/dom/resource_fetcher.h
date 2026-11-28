@@ -124,8 +124,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // those a later request may take, as Blink lets them go from its preloads
   // and its memory cache, so the next request fetches again, whether or not
   // the preload loaded, and so do the older resources of its URL, which
-  // Blink's memory cache let go once the preload took their place. A load
-  // that has its resource goes on, and link preloads stay.
+  // Blink's memory cache let go once the preload took their place, but for a
+  // link preload, which one request still takes. A load that has its
+  // resource goes on.
   void ClearSpeculativeMarkupPreloads();
 
   // Blink's MatchPreload() of a request whose response streams, as fetch()'s
