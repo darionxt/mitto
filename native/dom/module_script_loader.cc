@@ -268,6 +268,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   data.is_module = true;
   data.mode = FetchMode::kCors;
   data.credentials = options_.credentials_mode;
+  data.expected_public_keys = ExpectedPublicKeysOf(options_.integrity_metadata);
   // A request whose policy is the empty string goes with that of its fetch
   // client settings: for a module worker's top-level graph, which only has
   // the destination worker, its creator's, as Blink fetches it through the

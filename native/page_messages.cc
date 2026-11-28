@@ -788,6 +788,64 @@ bool TakeUnencodedDigests(std::string_view& bytes,
   return true;
 }
 
+// A request's expected public keys: how many, then each one's size, 32 or 0,
+// and its bytes.
+std::string EncodeExpectedPublicKeys(const std::vector<std::string>& keys) {
+  CHECK_LE(keys.size(), kMaxExpectedPublicKeys);
+  std::string encoded(1, static_cast<char>(keys.size()));
+  for (const std::string& key : keys) {
+    CHECK(key.empty() || key.size() == kEd25519PublicKeySize);
+    encoded += static_cast<char>(key.size());
+    encoded += key;
+  }
+  return encoded;
+}
+
+// Takes what EncodeExpectedPublicKeys() wrote: keys of 32 bytes, none twice,
+// and at most one empty entry.
+bool TakeExpectedPublicKeys(std::string_view& bytes,
+                            std::vector<std::string>& keys) {
+  if (bytes.empty()) {
+    return false;
+  }
+  const size_t count = static_cast<uint8_t>(bytes[0]);
+  bytes.remove_prefix(1);
+  for (size_t i = 0; i < count; ++i) {
+    if (bytes.empty()) {
+      return false;
+    }
+    const size_t size = static_cast<uint8_t>(bytes[0]);
+    if ((size != 0 && size != kEd25519PublicKeySize) ||
+        bytes.size() < 1 + size) {
+      return false;
+    }
+    std::string key(bytes.substr(1, size));
+    if (std::ranges::contains(keys, key)) {
+      return false;
+    }
+    keys.push_back(std::move(key));
+    bytes.remove_prefix(1 + size);
+  }
+  return true;
+}
+
+// Whether a request of `kind` may carry expected public keys: those whose
+// fetch Blink gives integrity metadata, a script's, a fetch()'s, a sheet's, a
+// font's preload and a module's.
+bool CarriesIntegrity(PageRequestKind kind) {
+  switch (kind) {
+    case PageRequestKind::kScript:
+    case PageRequestKind::kFetch:
+    case PageRequestKind::kStyle:
+    case PageRequestKind::kFont:
+    case PageRequestKind::kModule:
+    case PageRequestKind::kModuleJson:
+      return true;
+    default:
+      return false;
+  }
+}
+
 // Takes the next part of `bytes`, after its size as a 32-bit number, into
 // `part`. Returns false if `bytes` does not hold as much.
 bool TakeSized(std::string_view& bytes, std::string_view& part) {
@@ -949,6 +1007,7 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   std::string_view referrer;
   if (!TakeSized(bytes, url) || !TakeSized(bytes, method) ||
       !TakeSized(bytes, headers) || !TakeSized(bytes, referrer) ||
+      !TakeExpectedPublicKeys(bytes, request.expected_public_keys) ||
       bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
@@ -1033,6 +1092,11 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   if ((request.target != 0) != (request.kind == PageRequestKind::kIframe)) {
     return base::unexpected(
         "a target that only a frame's navigation names, and always names");
+  }
+  if (!request.expected_public_keys.empty() &&
+      !CarriesIntegrity(request.kind)) {
+    return base::unexpected(
+        "expected public keys on a request of a kind without integrity");
   }
   return request;
 }
@@ -2133,8 +2197,9 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
           {EncodeUint64(request.number), std::string_view(fixed, sizeof(fixed)),
            EncodeUint64(request.target), EncodeSized(request.url),
            EncodeSized(request.method), EncodeSized(request.headers),
-           EncodeSized(request.referrer), std::string_view(&has_body, 1),
-           request.body.value_or("")}));
+           EncodeSized(request.referrer),
+           EncodeExpectedPublicKeys(request.expected_public_keys),
+           std::string_view(&has_body, 1), request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {

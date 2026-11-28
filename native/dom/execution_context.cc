@@ -37,6 +37,7 @@
 #include "mitto/dom/resource.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
@@ -526,6 +527,9 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   data.keepalive = request->keepalive();
   data.cache_mode = request->cache_mode();
   data.redirect_mode = request->redirect_mode();
+  // FetchManager::Loader::PerformHTTPFetch(): SetFetchIntegrity().
+  data.expected_public_keys = ExpectedPublicKeysOf(
+      ParseIntegrityAttribute(request->integrity(), /*messages=*/nullptr));
   auto loader = std::make_unique<FetchLoader>(
       isolate, context, resolver,
       /*credentials=*/request->credentials() == FetchCredentialsMode::kInclude,

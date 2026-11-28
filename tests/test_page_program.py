@@ -10,6 +10,7 @@ here stand in for the library on macOS and Linux, where the channel is a socket,
 which cannot load the library into Python. tests/test_page_process.py tests the two together on every Host.
 """
 
+import base64
 import json
 import os
 import re
@@ -830,11 +831,14 @@ def _request(
     referrer_policy: int = 0,
     priority: int = 0,
     referrer: str = "",
+    expected_public_keys: tuple[bytes, ...] = (),
 ) -> bytes:
     """The payload of a Request of the navigation's document: its number, Kind, flags, mode (same-origin, `mode`, or the
     kind's own), credentials mode, referrer policy and priority, the kind's own incremental, the default cache and
-    redirect modes, no target, its URL, method, lines and referrer, and its body, if it has one."""
+    redirect modes, no target, its URL, method, lines and referrer, the public keys that its integrity metadata expects,
+    each after its size, and its body, if it has one."""
     has_body = b"\x00" if body is None else b"\x01" + body
+    keys = bytes([len(expected_public_keys)]) + b"".join(bytes([len(key)]) + key for key in expected_public_keys)
     return (
         _DOCUMENT
         + struct.pack("<QBB", number, kind, flags)
@@ -843,6 +847,7 @@ def _request(
         + _sized(method.encode())
         + _sized(headers.encode())
         + _sized(referrer.encode())
+        + keys
         + has_body
     )
 
@@ -1316,7 +1321,8 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
             seen.append(("started", context))
         elif message_type == _REQUEST and context != _DOCUMENT:
             # Its URL, method, lines and referrer follow its number, Kind, flags and the 15 bytes of its mode and the
-            # rest, each with its size, and then whether it has a body, and the body.
+            # rest, each with its size, then its count of expected public keys, none here, whether it has a body, and
+            # the body.
             fields: list[bytes] = []
             at = 33
             for _ in range(4):
@@ -1324,7 +1330,8 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
                 fields.append(payload[at + 4 : at + 4 + size])
                 at += 4 + size
             number = struct.unpack_from("<Q", payload, 8)[0]
-            seen.append(("request", context, number, payload[16], fields[0], fields[1], payload[at:]))
+            assert payload[at] == 0
+            seen.append(("request", context, number, payload[16], fields[0], fields[1], payload[at + 1 :]))
         elif message_type == _CANCEL:
             seen.append(("cancel", struct.unpack("<Q", payload)[0]))
         elif message_type == _CONTEXT_GONE:
@@ -1515,6 +1522,38 @@ def test_a_no_store_fetchs_body_gets_credit_only_once_a_script_reads_it(session:
     assert session.close() == 0
 
 
+def test_a_requests_integrity_carries_its_public_keys_to_the_session(session: _Session) -> None:
+    # Each Ed25519 key of 32 bytes goes once, in its order, base64url too, and keys of any other size go as one empty
+    # entry, which asks for a signature that none can give. A hash goes as nothing.
+    key_a = bytes(range(32))
+    key_b = bytes(range(32, 64))
+    a = base64.b64encode(key_a).decode()
+    b = base64.urlsafe_b64encode(key_b).decode().rstrip("=")
+    integrity = f"ed25519-{a} sha256-abc ed25519-{a} ed25519-AAAA ed25519-{b} ed25519-AAAAAAAA"
+    session.start()
+    _loaded(session)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", 1)
+        + f"fetch('/a', {{integrity: '{integrity}'}}).catch(() => null);"
+        f" document.body.append(Object.assign(document.createElement('script'),"
+        f" {{src: '/s.js', integrity: 'ed25519-{a}'}})); null".encode(),
+    )
+
+    assert session.receive() == (
+        _REQUEST,
+        _request(1, _FETCH_KIND, "http://www.example.test/a", expected_public_keys=(key_a, key_b, b"")),
+    )
+    assert session.receive() == (
+        _REQUEST,
+        _request(2, _SCRIPT_KIND, "http://www.example.test/s.js", priority=3, expected_public_keys=(key_a,)),
+    )
+    assert session.evaluated() == (1, False, "null")
+    for number in (1, 2):
+        _end(session, number, -2)
+    assert session.close() == 0
+
+
 def test_an_xml_http_request_hears_how_its_body_goes(session: _Session) -> None:
     session.start()
     _loaded(session)
@@ -1663,7 +1702,7 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
 
     # What the frame holds beside the body: the document's ID, the number, the kind, the flags, seven bytes of modes,
     # policy and priority, and the target, then the URL, the method, the header lines and the referrer, each after its
-    # size, and the byte that says a body follows.
+    # size, the count of expected public keys, none here, and the byte that says a body follows.
     session.send(_EVALUATE, struct.pack("<Q", 1) + script.format(1).encode())
     message_type, payload = session.receive()
     assert message_type == _REQUEST
@@ -1672,6 +1711,8 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     for _ in range(4):
         (size,) = struct.unpack_from("<I", payload, offset)
         offset += 4 + size
+    assert payload[offset] == 0
+    offset += 1
     assert len(payload) == offset + 2
     room = _MAX_PAYLOAD_SIZE - offset - 1
     _end(session, number, -100)

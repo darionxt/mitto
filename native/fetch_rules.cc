@@ -14,6 +14,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/http_header_map.h"
 #include "mitto/sec_header_helpers.h"
+#include "mitto/sri_message_signatures.h"
 #include "net/base/is_potentially_trustworthy.h"
 #include "net/base/isolation_info.h"
 #include "net/base/load_flags.h"
@@ -305,6 +306,12 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   }
   SetFetchMetadataHeaders(request, params_,
                           /*pending_redirect=*/std::nullopt);
+  // ConfigureUrlRequest(): then the Accept-Signature line, after the others,
+  // which a redirect leaves where it is, or in the place of one that the
+  // request had.
+  own_accept_signature_ =
+      request.extra_request_headers().HasHeader(kAcceptSignatureHeader);
+  MaybeSetAcceptSignatureHeader(request, params_.expected_public_keys);
 }
 
 void FetchRules::ConfigureClientHints(net::URLRequest& request) {
@@ -556,6 +563,23 @@ std::optional<FetchRules::Restart> FetchRules::OnConnected(
   return restart;
 }
 
+void FetchRules::OnHeadersReceived(const net::URLRequest& request) {
+  const net::HttpResponseHeaders* const response_headers =
+      request.response_headers();
+  if (!response_headers) {
+    return;
+  }
+  const url::Origin origin = url::Origin::Create(request.url());
+  // SiteDataClearer: the store is only read in first-party contexts, so a
+  // third-party context cannot clear it, nor a credentialless document, whose
+  // storage key's nonce makes it third-party (ClearSiteDataHandler).
+  if (ClearsClientHints(*response_headers) && !params_.nonce &&
+      (params_.mode == RequestMode::kNavigate ||
+       net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
+    client_hints_store_->ClearClientHints(origin);
+  }
+}
+
 std::optional<FetchRules::Restart> FetchRules::OnResponseHeaders(
     const net::URLRequest& request) {
   const net::HttpResponseHeaders* const response_headers =
@@ -563,21 +587,12 @@ std::optional<FetchRules::Restart> FetchRules::OnResponseHeaders(
   if (!response_headers) {
     return std::nullopt;
   }
-  const ParsedClientHintsHeaders parsed =
-      ParseClientHintsHeaders(*response_headers);
-  const url::Origin origin = url::Origin::Create(request.url());
-
-  // SiteDataClearer: the store is only read in first-party contexts, so a
-  // third-party context cannot clear it, nor a credentialless document, whose
-  // storage key's nonce makes it third-party (ClearSiteDataHandler).
-  if (parsed.clears_client_hints && !params_.nonce &&
-      (params_.mode == RequestMode::kNavigate ||
-       net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
-    client_hints_store_->ClearClientHints(origin);
-  }
   if (params_.mode != RequestMode::kNavigate) {
     return std::nullopt;
   }
+  const ParsedClientHintsHeaders parsed =
+      ParseClientHintsHeaders(*response_headers);
+  const url::Origin origin = url::Origin::Create(request.url());
 
   if (!MaybeRestartWithHints(request.url(), parsed)) {
     // NavigationRequest::OnResponseStarted() commits nothing for these, and it
@@ -740,8 +755,20 @@ void FetchRules::SetRequestCredentials(net::URLRequest& request,
 
 bool FetchRules::NeedsPreflight(std::string_view method,
                                 const net::HttpRequestHeaders& headers) const {
-  return params_.mode == RequestMode::kCors && fetch_cors_flag_ &&
-         (params_.force_preflight || mitto::NeedsPreflight(method, headers));
+  if (params_.mode != RequestMode::kCors || !fetch_cors_flag_) {
+    return false;
+  }
+  return params_.force_preflight ||
+         mitto::NeedsPreflight(method, HeadersForCors(headers));
+}
+
+net::HttpRequestHeaders FetchRules::HeadersForCors(
+    const net::HttpRequestHeaders& headers) const {
+  net::HttpRequestHeaders before_url_loader = headers;
+  if (!own_accept_signature_) {
+    before_url_loader.RemoveHeader(kAcceptSignatureHeader);
+  }
+  return before_url_loader;
 }
 
 void FetchRules::SetCorsFlagIfNeeded(const GURL& url) {

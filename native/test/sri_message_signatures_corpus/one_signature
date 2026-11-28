@@ -1,0 +1,6 @@
+HTTP/1.1 200 OK
+Content-Type: text/plain
+Unencoded-Digest: sha-256=:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=:
+Signature-Input: sig1=("unencoded-digest";sf);keyid="iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=";tag="ed25519-integrity"
+Signature: sig1=:xpZl0ryDKX6Nuh9VEdACZ8qDdW1yTmCeHNoZWdSmntbScmo/6yaWnv9cJB02akppGdMk90uVz3wUANaS7wCCBQ==:
+
