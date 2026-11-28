@@ -212,9 +212,10 @@
     const element = frame();
     const w = element.contentWindow;
     const channel = new MessageChannel();
-    const port = await new Promise((resolve) => {
+    const port = await new Promise((resolve, reject) => {
       w.addEventListener('message', (e) => resolve(e.ports[0]));
       w.postMessage('port', '*', [channel.port1]);
+      setTimeout(() => reject(new Error('no message')), 5000);
     });
     let count = 0;
     port.addEventListener('x', () => count++);

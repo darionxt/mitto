@@ -737,15 +737,9 @@ ExecutionContext* EventTarget::ContextOfTarget() {
   }
   ExecutionContext* context = nullptr;
   if (Node* const node = ToNode()) {
-    // A document that its window no longer shows, as one that a reused window
-    // left, has none, as Document::Shutdown() leaves none.
-    Document& document = node->GetDocument();
-    Window* const window = document.DefaultView();
-    if (window && window->HasDocument() &&
-        &window->GetDocument() != &document) {
-      return nullptr;
-    }
-    context = document.ContextWindow();
+    // A document that a reused window left has none, as Window::SetDocument()
+    // takes the old document's window, as Document::Shutdown() leaves none.
+    context = node->GetDocument().ContextWindow();
   } else if (const std::optional<ExecutionContext*> owner = OwnerContext()) {
     context = *owner;
   } else if (HasWrapper()) {
