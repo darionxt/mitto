@@ -9,6 +9,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_anchor_element.h"
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
@@ -143,13 +144,18 @@ void HTMLAnchorElementBase::HandleClick(Event& event) {
   // ping sends nothing, and referrerpolicy changes no Referer: Known Gaps,
   // since no Request Kind of a Persona holds them yet.
   //
-  // download, for a URL whose content the document can read: Chrome hands it
-  // to its download manager, with no navigation. A Known Gap, which starts no
-  // request.
+  // download, for a URL whose content the window's origin can read, as
+  // SecurityOrigin::CanReadContent() has it: an opaque origin reads data:
+  // URLs and the blob: URLs that it made alone. A frame whose sandbox
+  // withholds downloads drops it, as ShouldInterveneDownloadByFramePolicy()
+  // has it; else Chrome hands it to its download manager, with no navigation,
+  // a Known Gap, which starts no request.
+  const url::Origin origin = window->GetSecurityOrigin();
   if (FindAttribute(u"download") &&
       (url.SchemeIs("data") ||
-       url::Origin::Create(GURL(document.UrlForBinding()))
-           .IsSameOriginWith(url))) {
+       (url.SchemeIsBlob()
+            ? BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(origin)
+            : origin.IsSameOriginWith(url)))) {
     return;
   }
   NavigateToHyperlink(url);

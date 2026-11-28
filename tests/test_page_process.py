@@ -381,10 +381,22 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="top-level-in-a-sandbox",
         ),
         pytest.param(
+            "top-level-in-a-sandbox-of-downloads",
+            "hello()\nsend(70, struct.pack('<QBBQ', 1, 0, 4, 0))",
+            "the library refused a message from the Page: a top-level document in a sandbox",
+            id="top-level-in-a-sandbox-of-downloads",
+        ),
+        pytest.param(
             "frame-outside-its-parent-s-sandbox",
             f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 1, 1))\nsend(70, struct.pack('<QBBQ', 3, 0, 0, 2))",
             "the library refused a message from the Page: a document outside the sandbox of its parent",
             id="frame-outside-its-parent-s-sandbox",
+        ),
+        pytest.param(
+            "frame-outside-its-parent-s-sandbox-of-downloads",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 4, 1))\nsend(70, struct.pack('<QBBQ', 3, 0, 0, 2))",
+            "the library refused a message from the Page: a document outside the sandbox of its parent",
+            id="frame-outside-its-parent-s-sandbox-of-downloads",
         ),
         pytest.param(
             "same-document-elsewhere",
@@ -549,7 +561,7 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "document-of-an-unknown-flag",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 4, 1))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 8, 1))",
             "the library refused a message from the Page: a document that is not valid",
             id="document-of-an-unknown-flag",
         ),

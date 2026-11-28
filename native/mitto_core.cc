@@ -279,6 +279,12 @@ constexpr base::TimeDelta kFirstSentCheck = base::Milliseconds(1);
 constexpr base::TimeDelta kLongestSentCheck = base::Milliseconds(16);
 constexpr base::TimeDelta kAbandonedSendGrace = base::Seconds(1);
 
+// What the body's pipe of Chrome's URLLoader holds on a 64-bit desktop, which
+// it reads into until its loader goes, and the reads that take it in here.
+// Upstream: services/network/public/cpp/loading_params.cc
+constexpr int kBodyPipeSize = 2 * 1024 * 1024;
+constexpr int kBodyBucketSize = 64 * 1024;
+
 // The subdirectory of a Session's cache directory that //net owns, with the name
 // that PopulateHttpCacheDirectories() in //content gives it.
 constexpr base::FilePath::CharType kCacheDataDirectoryName[] =
@@ -487,6 +493,25 @@ class RequestJob final : public net::URLRequest::Delegate,
 
   void Abandon() override {
     client_ = nullptr;
+    Finish(net::ERR_ABORTED);
+  }
+
+  void AbandonAfterReading() override {
+    client_ = nullptr;
+    // What has come is read into a pipe of Chrome's size. A read under way
+    // waits already, and a full pipe leaves //net to drain or close what is
+    // left, as it does for Chrome's.
+    if (request_ && response_started_ && !read_in_progress_) {
+      const auto bucket =
+          base::MakeRefCounted<net::IOBufferWithSize>(kBodyBucketSize);
+      for (int read = 0; read < kBodyPipeSize;) {
+        const int result = request_->Read(bucket.get(), bucket->size());
+        if (result <= 0) {
+          break;
+        }
+        read += result;
+      }
+    }
     Finish(net::ERR_ABORTED);
   }
 
