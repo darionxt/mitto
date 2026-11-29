@@ -238,15 +238,17 @@ def build_request(
     if kind is None:
         kind = RequestKind.NAVIGATION if method == "GET" else RequestKind.FETCH
     request_kind = RequestKind(kind)
-    body = encode_body(data, json, files)
+    changes = _changes_by_name(headers)
     if request_kind is RequestKind.PING:
-        body = _ping_body(method, body, headers)
+        # Before any body is encoded, so that a caller's stream or file is left as it was.
+        body = _ping_body(method, changes, refused=(data, json, files))
+    else:
+        body = encode_body(data, json, files)
     if body is not None and method in _METHODS_WITHOUT_A_BODY:
         raise ValueError(f"Fetch refuses a body with {method}, so Chrome never sends one")
     defaults = _with_fetch(
         persona.request_defaults(request_kind, with_body=body is not None), request_kind, method, credentials, mode
     )
-    changes = _changes_by_name(headers)
     if isinstance(body, StreamBody):
         body = _with_size_from_headers(body, changes)
     fetch = dataclasses.replace(defaults["fetch"], initiator=initiator, fixed_headers=tuple(changes))
@@ -277,17 +279,22 @@ def build_request(
     )
 
 
-def _ping_body(method: str, body: EncodedBody | StreamBody | None, headers: RequestHeaders | None) -> EncodedBody:
+def _ping_body(method: str, changes: dict[str, tuple[str, str | None]], refused: tuple[object, ...]) -> EncodedBody:
     """Return the body of a ping, PING as text, which the Session makes itself.
 
+    Args:
+        method: The request's method.
+        changes: A caller's header lines by lower-case name, as _changes_by_name() returns them.
+        refused: The caller's data, json and files, each None where not given.
+
     Raises:
-        ValueError: If the method is not POST, the caller gives a body, or `headers` gives no Ping-To.
+        ValueError: If the method is not POST, the caller gives a body, or `changes` holds no Ping-To.
     """
     if method != _PING_METHOD:
         raise ValueError(f"a ping is a {_PING_METHOD}, not {method}")
-    if body is not None:
+    if any(argument is not None for argument in refused):
         raise ValueError("a ping's body is PING, which the Session makes itself, so it takes no data, json or files")
-    if not any(name.lower() == _PING_TO and value is not None for name, value in (headers or {}).items()):
+    if changes.get(_PING_TO, (_PING_TO, None))[1] is None:
         raise ValueError("a ping says where its link goes, so headers needs a Ping-To")
     return EncodedBody(_PING_BODY.encode(), BodyEncoding.TEXT)
 
