@@ -835,9 +835,7 @@ void FetchRules::SetRequestCredentials(net::URLRequest& request,
 
 bool FetchRules::NeedsPreflight(std::string_view method,
                                 const net::HttpRequestHeaders& headers) const {
-  // An EventSource's CORS preflight policy prevents one.
-  if (params_.mode != RequestMode::kCors || !fetch_cors_flag_ ||
-      params_.request_context == RequestContext::kEventSource) {
+  if (params_.mode != RequestMode::kCors || !fetch_cors_flag_) {
     return false;
   }
   return params_.force_preflight ||
@@ -849,6 +847,12 @@ net::HttpRequestHeaders FetchRules::HeadersForCors(
   net::HttpRequestHeaders before_url_loader = headers;
   if (!own_accept_signature_) {
     before_url_loader.RemoveHeader(kAcceptSignatureHeader);
+  }
+  // An EventSource's Last-Event-ID is one of the lines that CORS takes no
+  // notice of, which goes beside the others, as its preflight policy
+  // prevents a preflight for what Blink sets.
+  if (params_.request_context == RequestContext::kEventSource) {
+    before_url_loader.RemoveHeader(kLastEventIdHeader);
   }
   return before_url_loader;
 }

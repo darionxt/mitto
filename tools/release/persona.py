@@ -106,6 +106,9 @@ class _KindSource:
         own: The kind's own case, a request of the kind to its page's origin with no Content-Type, which gives the value
             of Sec-Fetch-Site that goes without an Initiator and the kind's priority. None for the case of the kind's
             name.
+        from_load_flags: The names, in lower case, of the lines that //net adds from the kind's load flags, which the
+            native core asks for, so that the kind has none of them: an EventSource's Pragma and Cache-Control, of cache
+            mode no-store.
     """
 
     credentials_mode: str
@@ -114,6 +117,7 @@ class _KindSource:
     hints_in_navigation_order: bool = False
     body: _BodySource | None = None
     own: str | None = None
+    from_load_flags: frozenset[str] = frozenset()
 
 
 # What a fetch(), an XMLHttpRequest and a beacon give each kind of body.
@@ -204,6 +208,7 @@ _KINDS = {
         lines="event_source_reconnect",
         hints="client_hints_fetch",
         own="event_source",
+        from_load_flags=frozenset({"pragma", "cache-control"}),
     ),
 }
 
@@ -331,7 +336,7 @@ class _Requests:
 
 
 def _kind_data(found: _Requests, kind: str, source: _KindSource) -> dict[str, Json]:
-    lines = found.lines(source.lines)
+    lines = [line for line in found.lines(source.lines) if _name(line) not in source.from_load_flags]
     if source.hints is not None and source.hints_in_navigation_order:
         lines = _in_navigation_order(lines, found.lines(source.hints), source.hints)
     elif source.hints is not None:

@@ -128,6 +128,8 @@ class EventSource final : public EventTarget, public EventSourceParser::Client {
   void StartConnectTimer(uint64_t delay_ms);
   void ConnectTimerFired(uint64_t timer);
   void ContextDestroyed();
+  // It no longer hears of the context's end, once closed.
+  void StopObservingContext();
   // Dispatches a trusted event of `type` that neither bubbles nor can be
   // canceled, as Blink's Event::Create() makes it.
   void DispatchSimpleEvent(const std::u16string& type);

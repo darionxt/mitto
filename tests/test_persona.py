@@ -86,6 +86,7 @@ _NOT_FROM_THE_PERSONA = {
 # and the Parity Checks show those values. The lines still have to be in their places here.
 _VALUES_FROM_ELSEWHERE = frozenset({"sec-fetch-site", "ping-to", "ping-from", "last-event-id"})
 _LAST_EVENT_ID_PLACEHOLDER = "<last-event-id>"
+_FROM_LOAD_FLAGS = frozenset({"pragma", "cache-control"})
 
 # What the native core leaves of the Persona's lines, for a GET that a kind makes without a body or an Initiator.
 _NOT_ON_A_GET = "Origin"
@@ -197,7 +198,13 @@ def test_the_lines_of_a_kind_of_a_page_are_those_of_its_baseline_in_their_order(
         if (name.lower() != "origin" or _keeps_origin(baseline)) and value != _LAST_EVENT_ID_PLACEHOLDER
     ]
 
-    recorded = [(name, value) for name, _, value in (line.partition(": ") for line in _header_lines(baseline))]
+    # //net adds an EventSource's Pragma and Cache-Control from its load flags of cache mode no-store.
+    from_load_flags = _FROM_LOAD_FLAGS if _kind(baseline) is RequestKind.EVENT_SOURCE else frozenset()
+    recorded = [
+        (name, value)
+        for name, _, value in (line.partition(": ") for line in _header_lines(baseline))
+        if name.lower() not in from_load_flags
+    ]
 
     assert _from_the_persona(lines) == _from_the_persona(_without_user_agent_after_referer(recorded))
 

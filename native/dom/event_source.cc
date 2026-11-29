@@ -75,6 +75,9 @@ namespace {
 // that CORS blocks, an access check.
 constexpr int kAborted = -3;
 constexpr int kFailed = -2;
+// What the Session gives a redirect that FetchContext::CanRequest() blocks,
+// a URL with a user or a password, as Blink fails its redirect check.
+constexpr int kBlockedByClient = -20;
 
 constexpr char kEventStreamMimeType[] = "text/event-stream";
 constexpr char kLastEventIdHeader[] = "Last-Event-ID";
@@ -222,19 +225,31 @@ void EventSource::Connect() {
         LocalSchemeFetch::AnswerDataUrl(current_url_, "GET"), std::move(client),
         *context);
   } else if (current_url_.SchemeIsBlob()) {
-    // As the browser resolves it as the request starts: the blob may be gone,
-    // or of another partition or origin.
+    // A blob: URL of another origin fails as CORS refuses it, and one of the
+    // context's whose blob has gone, or that another partition made, as the
+    // browser's loader fails it, as the request starts.
+    const bool readable = BlobUrlRegistry::Get()
+                              .OriginOf(current_url_)
+                              .IsSameOriginWith(context->GetSecurityOrigin());
     const std::optional<BlobUrlRegistry::Entry> entry =
-        PublicUrlManager::Resolve(*context, current_url_);
+        readable ? PublicUrlManager::Resolve(*context, current_url_)
+                 : std::nullopt;
     LocalSchemeFetch::Start(
-        entry && entry->origin.IsSameOriginWith(context->GetSecurityOrigin())
-            ? LocalSchemeFetch::AnswerBlobUrl(current_url_, entry->blob, "GET",
-                                              std::nullopt)
-            : LocalSchemeFetch::AnswerRefusedBlobUrl(),
+        readable ? LocalSchemeFetch::AnswerBlobUrl(
+                       current_url_, entry ? entry->blob : nullptr, "GET",
+                       std::nullopt)
+                 : LocalSchemeFetch::AnswerRefusedBlobUrl(),
         std::move(client), *context);
-  } else if (!current_url_.SchemeIsHTTPOrHTTPS()) {
+  } else if (!current_url_.SchemeIsHTTPOrHTTPS() ||
+             context->BlocksCredentialedSubresource(current_url_)) {
     // CORS refuses any other scheme, as an access check that fails, which
-    // the network service tells of from a later task.
+    // the network service tells of from a later task, and so does
+    // FrameFetchContext::CanRequest() a URL with a user or a password, with
+    // an entry of its own.
+    if (current_url_.SchemeIsHTTPOrHTTPS()) {
+      context->AddBlockedResourceTiming(current_url_, u"other",
+                                        /*render_blocking=*/false);
+    }
     PostTaskInContext(
         context, TaskType::kNetworking,
         base::BindOnce(
@@ -324,6 +339,7 @@ void EventSource::Close() {
   ++timer_number_;
   state_ = kClosed;
   keep_alive_.Clear();
+  StopObservingContext();
   if (loading_) {
     CancelRequest();
   }
@@ -342,6 +358,12 @@ void EventSource::CancelRequest() {
 }
 
 void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
+  // ThreadableLoader::ResponseReceived(): a response with Cache-Control:
+  // no-store keeps a no-store page of the context out of the back/forward
+  // cache.
+  if (CacheControlContainsNoStore(HeaderField(head.headers, "cache-control"))) {
+    GetExecutionContext()->DidReceiveNoStoreForScriptRequest();
+  }
   current_url_ = GURL(head.url);
   event_stream_origin_ =
       base::UTF8ToUTF16(url::Origin::Create(current_url_).Serialize());
@@ -398,9 +420,11 @@ void EventSource::EndRequest(int net_error) {
     NetworkRequestEnded();
     return;
   }
-  // An access check that failed, or a cancellation for a reason of the
-  // document's, such as window.stop(), ends it for good.
-  if (net_error == kFailed || net_error == kAborted) {
+  // An access check that failed, a redirect that the document may not make,
+  // or a cancellation for a reason of the document's, such as window.stop(),
+  // ends it for good.
+  if (net_error == kFailed || net_error == kBlockedByClient ||
+      net_error == kAborted) {
     AbortConnectionAttempt();
     return;
   }
@@ -429,6 +453,7 @@ void EventSource::OnReconnectionTimeSet(uint64_t reconnection_time) {
 void EventSource::AbortConnectionAttempt() {
   state_ = kClosed;
   keep_alive_.Clear();
+  StopObservingContext();
   NetworkRequestEnded();
   DispatchSimpleEvent(u"error");
 }
@@ -456,6 +481,14 @@ void EventSource::DispatchInOwnRealm(Event* event) {
 
 void EventSource::ContextDestroyed() {
   Close();
+}
+
+void EventSource::StopObservingContext() {
+  if (ExecutionContext* const context = GetExecutionContext();
+      context && context_destroyed_callback_) {
+    context->RemoveContextDestroyedCallback(context_destroyed_callback_);
+  }
+  context_destroyed_callback_ = 0;
 }
 
 }  // namespace mitto

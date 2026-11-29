@@ -182,3 +182,46 @@ def test_a_workers_event_source_asks_as_its_other_requests_do(session: mitto.Ses
     assert _value(lines, "Referer") == server.url("/worker.js")
     # A worker's requests carry no client hints.
     assert not [name for name, _ in lines if name.lower().startswith("sec-ch-")]
+
+
+def test_an_event_source_of_a_local_scheme_or_a_url_with_credentials_does_as_chromes(
+    session: mitto.Session, server: _Server
+) -> None:
+    _stream(server, "/events", "data: x\n\n")
+    url = server.page("/", "<p>events</p>")
+
+    with _open_page(session, url) as page:
+        seen = page.evaluate(
+            """
+            (async () => {
+              const first = (source) => new Promise((resolve) => {
+                const seen = [];
+                source.onopen = () => seen.push(['open', source.readyState]);
+                source.onmessage = (e) => { seen.push(['message', e.data, e.origin]); source.close(); resolve(seen); };
+                source.onerror = () => { seen.push(['error', source.readyState]); source.close(); resolve(seen); };
+              });
+              const result = {};
+              result.credentials = await first(new EventSource(location.href.replace('http://', 'http://user:pass@')
+                + 'events'));
+              const blob = URL.createObjectURL(new Blob(['data: from a blob\\n\\n'], {type: 'text/event-stream'}));
+              const revoked = new EventSource(blob);
+              URL.revokeObjectURL(blob);
+              result.revoked = await first(revoked);
+              const live = URL.createObjectURL(new Blob(['data: from a blob\\n\\n'], {type: 'text/event-stream'}));
+              result.live = await first(new EventSource(live));
+              result.data = await first(new EventSource('data:text/event-stream,data:%20from%20data%0A%0A'));
+              return result;
+            })()
+            """,
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    # As Chrome for Testing 157 does: a URL with a user or a password is refused before it goes, a blob that has gone
+    # fails as the network does, and a blob or a data: URL streams with its own origin.
+    assert seen == {
+        "credentials": [["error", 2]],
+        "revoked": [["error", 0]],
+        "live": [["open", 1], ["message", "from a blob", server.origin]],
+        "data": [["open", 1], ["message", "from data", "null"]],
+    }
+    assert not server.headers_of("/events")
