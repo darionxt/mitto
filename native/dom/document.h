@@ -118,6 +118,12 @@ class Document : public Node {
   static Document* Create();
   // An HTML document at about:blank, an HTMLDocument.
   static Document* CreateHTML();
+  // Document.parseHTMLUnsafe() without options, which #380's Sanitizer
+  // leaves alone: an HTML document at about:blank, of the current window's
+  // origin and of no window, made of `html` with its declarative shadow
+  // roots, as Blink's parseHTMLInternal() makes it (dom_parser.cc).
+  static Document* ParseHTMLUnsafe(const std::u16string& html,
+                                   bindings::ExceptionState& exception_state);
 
   explicit Document(bool is_html);
   ~Document() override;
@@ -927,6 +933,7 @@ class Document : public Node {
   // A new document of the same class, which a copy starts from, as Blink's
   // CloneDocumentWithoutChildren() makes it.
   virtual Document* CloneDocumentWithoutChildren() const;
+
  private:
   // The document's policy changed, which the entry it is at in the session
   // history takes.

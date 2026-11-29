@@ -159,6 +159,12 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // once a request takes it.
   bool IsLinkPreload() const { return is_link_preload_; }
   void SetIsLinkPreload(bool link_preload) { is_link_preload_ = link_preload; }
+  // Whether the memory cache still has it, as Blink's MemoryCache keeps one
+  // resource of a URL: a link preload whose place a newer resource of its URL
+  // took is handed over once, by MatchPreload(), but no request after that
+  // takes it.
+  bool InMemoryCache() const { return in_memory_cache_; }
+  void RemoveFromMemoryCache() { in_memory_cache_ = false; }
 
   void AddClient(ResourceClient* client);
   // Removes one of `client`. A load that loses its last client is cancelled
@@ -205,6 +211,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
+  bool in_memory_cache_ = true;
   bool blocked_ = false;
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;

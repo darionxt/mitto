@@ -1,17 +1,13 @@
 // Runs html5lib's tree construction tests against the tree builder, and holds
 // what fails to the list of failures that is kept with their reasons:
 //
-//   html_tree_builder_test [--print-failures] [--print-skipped] TESTS FAILURES
+//   html_tree_builder_test [--print-failures] TESTS FAILURES
 //
 // TESTS is a directory of html5lib's .dat files, and FAILURES the list,
 // native/test/html5lib_tree_failures.txt. A test passes when the tree it
-// builds is the one it expects. One that builds another tree is a failure
-// unless the tree builder recorded a rule it could not follow, because the DOM
-// lacks what the rule needs: such a document may get another tree, but never
-// without saying which rule. It exits with an error if a test that the list
-// names passes or records a rule, or if one that it does not name fails.
-// --print-failures prints every failure in the form of the list, without its
-// reasons, and --print-skipped each test that recorded a rule, with the rules.
+// builds is the one it expects. It exits with an error if a test that the list
+// names passes, or if one that it does not name fails. --print-failures prints
+// every failure in the form of the list, without its reasons.
 //
 // A test with #script-off runs with the scripting flag off, as for a document
 // of no window, and the others with it on, as for a Page's document.
@@ -229,19 +225,14 @@ void DumpNode(const Node& node, int depth, std::vector<std::string>& lines) {
   }
 }
 
-struct Outcome {
-  std::string tree;
-  std::vector<std::string> skipped_rules;
-};
-
-Outcome Run(const Test& test) {
-  Outcome outcome;
+// The tree that `test` builds, as html5lib writes it.
+std::string Run(const Test& test) {
   std::vector<std::string> lines;
   const cppgc::Persistent<Document> document(Document::CreateHTML());
   HtmlParserOptions options;
   options.scripting_flag = !test.script_off;
   if (!test.fragment_context) {
-    outcome.skipped_rules = ParseHtmlDocument(*document, test.data, options);
+    ParseHtmlDocument(*document, test.data, options);
     for (const Node* child = document->FirstChild(); child;
          child = child->NextSibling()) {
       DumpNode(*child, 0, lines);
@@ -259,14 +250,14 @@ Outcome Run(const Test& test) {
     }
     const cppgc::Persistent<Element> element(document->CreateElement(
         namespace_uri, std::nullopt, base::UTF8ToUTF16(name)));
-    const NodeVector nodes =
-        ParseHtmlFragment(*element, test.data, options, &outcome.skipped_rules);
+    // A fragment attaches no declarative shadow roots, as innerHTML's.
+    options.include_shadow_roots = false;
+    const NodeVector nodes = ParseHtmlFragment(*element, test.data, options);
     for (const cppgc::Persistent<Node>& node : nodes) {
       DumpNode(*node, 0, lines);
     }
   }
-  outcome.tree = base::JoinString(lines, "\n");
-  return outcome;
+  return base::JoinString(lines, "\n");
 }
 
 // The ids of the tests that the list of failures names.
@@ -287,8 +278,7 @@ std::set<std::string> ReadFailures(const base::FilePath& path) {
 
 int RunTests(const base::FilePath& directory,
              const base::FilePath& failures_path,
-             bool print_failures,
-             bool print_skipped) {
+             bool print_failures) {
   std::vector<base::FilePath> files;
   base::FileEnumerator enumerator(directory, /*recursive=*/false,
                                   base::FileEnumerator::FILES,
@@ -300,36 +290,18 @@ int RunTests(const base::FilePath& directory,
   std::sort(files.begin(), files.end());
   const std::set<std::string> listed = ReadFailures(failures_path);
   int passed = 0;
-  int skipped = 0;
   int failed = 0;
   int problems = 0;
-  std::map<std::string, int> rules;
   std::set<std::string> seen;
   for (const base::FilePath& file : files) {
     for (const Test& test : ReadTests(file)) {
       seen.insert(test.id);
-      const Outcome outcome = Run(test);
+      const std::string tree = Run(test);
       const bool is_listed = listed.contains(test.id);
-      for (const std::string& rule : outcome.skipped_rules) {
-        ++rules[rule];
-      }
-      if (outcome.tree == test.expected) {
+      if (tree == test.expected) {
         ++passed;
         if (is_listed) {
           printf("%s passes, but the list of failures names it\n",
-                 test.id.c_str());
-          ++problems;
-        }
-        continue;
-      }
-      if (!outcome.skipped_rules.empty()) {
-        ++skipped;
-        if (print_skipped) {
-          printf("%s  # %s\n", test.id.c_str(),
-                 base::JoinString(outcome.skipped_rules, ", ").c_str());
-        }
-        if (is_listed) {
-          printf("%s skips a rule, but the list of failures names it\n",
                  test.id.c_str());
           ++problems;
         }
@@ -340,10 +312,8 @@ int RunTests(const base::FilePath& directory,
         printf("%s  # %s\n", test.id.c_str(), test.description.c_str());
       }
       if (!is_listed) {
-        printf(
-            "%s fails without skipping a rule: %s\nexpected:\n%s\ngot:\n%s\n",
-            test.id.c_str(), test.description.c_str(), test.expected.c_str(),
-            outcome.tree.c_str());
+        printf("%s fails: %s\nexpected:\n%s\ngot:\n%s\n", test.id.c_str(),
+               test.description.c_str(), test.expected.c_str(), tree.c_str());
         ++problems;
       }
     }
@@ -354,11 +324,7 @@ int RunTests(const base::FilePath& directory,
       ++problems;
     }
   }
-  printf("%d passed, %d skipped a rule, %d failed, %d problems\n", passed,
-         skipped, failed, problems);
-  for (const auto& [rule, count] : rules) {
-    printf("  skipped %s in %d tests\n", rule.c_str(), count);
-  }
+  printf("%d passed, %d failed, %d problems\n", passed, failed, problems);
   return problems ? 1 : 0;
 }
 
@@ -372,8 +338,8 @@ int main(int argc, char** argv) {
   const base::CommandLine::StringVector arguments = command_line.GetArgs();
   if (arguments.size() != 2) {
     fprintf(stderr,
-            "usage: html_tree_builder_test [--print-failures] "
-            "[--print-skipped] TESTS FAILURES\n");
+            "usage: html_tree_builder_test [--print-failures] TESTS "
+            "FAILURES\n");
     return 2;
   }
 
@@ -400,8 +366,7 @@ int main(int argc, char** argv) {
     const v8::Isolate::Scope isolate_scope(isolate);
     result = mitto::RunTests(base::FilePath(arguments[0]),
                              base::FilePath(arguments[1]),
-                             command_line.HasSwitch("print-failures"),
-                             command_line.HasSwitch("print-skipped"));
+                             command_line.HasSwitch("print-failures"));
   }
   isolate->Dispose();
   v8::V8::Dispose();
