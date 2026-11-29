@@ -81,6 +81,9 @@ _REQUEST_OF: dict[str, tuple[str, tuple[tuple[str, str], ...], bytes]] = {
     ),
     "fetch_post_json_cross_site": ("POST", (("Content-Type", "application/json"),), b'{"json":"body"}'),
     "navigation_history_back": ("GET", (("Cookie", "mitto=1"),), b""),
+    "event_source_reconnect": ("GET", (("Last-Event-ID", "mitto"),), b""),
+    "ping": ("POST", (("Content-Type", "text/ping"),), b"PING"),
+    "ping_cross_site": ("POST", (("Content-Type", "text/ping"),), b"PING"),
 }
 
 
@@ -766,15 +769,21 @@ def test_command_line_goes_through_every_run_and_says_how(tmp_path: Path) -> Non
         assert peers == {"127.0.0.1"}
 
 
-def test_each_document_case_has_a_name_and_a_path_of_its_own_but_the_preflight() -> None:
+def test_each_document_case_has_a_name_and_a_path_of_its_own_but_the_preflight_and_a_reconnection() -> None:
     names = [case.name for case in (*CASES, *DOCUMENT_CASES)]
-    paths = [case.path for case in (*CASES, *DOCUMENT_CASES) if case.name != "preflight"]
+    paths = [
+        case.path for case in (*CASES, *DOCUMENT_CASES) if case.name not in {"preflight", "event_source_reconnect"}
+    ]
 
     assert len(set(names)) == len(names)
     assert len(set(paths)) == len(paths)
     preflight, request = (case for case in DOCUMENT_CASES if case.path == "/case/fetch-post-json-cross-site")
     assert (preflight.name, preflight.carries) == ("preflight", "access-control-request-method")
     assert (request.name, request.carries) == ("fetch_post_json_cross_site", "content-type")
+    # An EventSource reconnects to where it was, and says the last event's ID.
+    stream, reconnection = (case for case in DOCUMENT_CASES if case.path == "/case/event-source")
+    assert (stream.name, stream.carries) == ("event_source", None)
+    assert (reconnection.name, reconnection.carries) == ("event_source_reconnect", "last-event-id")
     for run in DOCUMENT_RUNS:
         assert run.cases == DOCUMENT_CASES
         assert run.name.startswith("documents/")
@@ -885,7 +894,8 @@ def test_requests_with_credentials_can_read_their_answers_and_only_they_get_cook
     assert ("access-control-allow-credentials", "true") in headers
     assert ("access-control-allow-origin", "*") not in headers
     assert [value for name, value in headers if name == "set-cookie"] == [
-        f"mitto=1; Path=/case/fetch-credentials-{mode}" for mode in ("omit", "same-origin", "include")
+        *(f"mitto=1; Path=/case/fetch-credentials-{mode}" for mode in ("omit", "same-origin", "include")),
+        "mitto=1; Path=/case/event-source-credentials",
     ]
     for mode in ("omit", "same-origin", "include"):
         assert _answer_to(f"/case/fetch-credentials-{mode}")["Access-Control-Allow-Origin"] == _PAGE_ORIGIN
