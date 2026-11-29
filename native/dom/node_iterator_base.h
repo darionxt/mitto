@@ -24,6 +24,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class ExecutionContext;
 class Node;
 
 class NodeIteratorBase {
@@ -60,6 +61,12 @@ class NodeIteratorBase {
   const cppgc::Member<Node> root_;
   const uint32_t what_to_show_;
   v8::TracedReference<v8::Object> filter_;
+  // The execution contexts of the incumbent realm that gave the filter and of
+  // its relevant realm then, which Blink's NodeFilter keeps as a callback
+  // interface, and which a WindowProxy's creation context does not keep once
+  // its frame navigates.
+  cppgc::Member<ExecutionContext> incumbent_;
+  cppgc::Member<ExecutionContext> relevant_;
   // The DOM standard's active flag, set while the filter runs.
   bool active_ = false;
 };

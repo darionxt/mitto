@@ -137,6 +137,8 @@ class MessagePort final : public EventTarget {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
+  // The context that EntanglePorts() gave it, whatever realm wraps it.
+  std::optional<ExecutionContext*> OwnerContext() override;
 
   // The members of the interface.
   void PostMessage(v8::Local<v8::Value> message,

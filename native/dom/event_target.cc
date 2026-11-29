@@ -250,6 +250,14 @@ void CallListener(v8::Isolate* isolate,
   }
 }
 
+// The execution context of the incumbent realm, which a callback that a page
+// gives keeps, as Blink's CallbackFunctionBase takes it as it is made.
+ExecutionContext* IncumbentContext(v8::Isolate* isolate) {
+  return isolate->InContext()
+             ? ExecutionContext::From(isolate, isolate->GetIncumbentContext())
+             : nullptr;
+}
+
 // Blink's check in EventTarget::AddEventListenerInternal(): an unload listener
 // that the permissions policy of the executing window's document does not
 // allow, as where the seed deprecates unload, is refused, and the console
@@ -399,6 +407,17 @@ void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(next_);
   visitor->Trace(signal_);
   visitor->Trace(raw_handler_);
+  visitor->Trace(incumbent_);
+  visitor->Trace(relevant_);
+}
+
+void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
+                                    v8::Local<v8::Object> callback) {
+  incumbent_ = IncumbentContext(isolate);
+  v8::Local<v8::Context> creation_context;
+  relevant_ = callback->GetCreationContext(isolate).ToLocal(&creation_context)
+                  ? ExecutionContext::From(isolate, creation_context)
+                  : nullptr;
 }
 
 void EventListenerEntry::set_signal(AbortSignal* signal) {
@@ -468,6 +487,7 @@ void EventTarget::AddEventListener(
           v8::Isolate::GetCurrent(), type, listener, flat.capture, passive,
           flat.once, /*attribute_handler=*/false,
           /*passive_specified=*/flat.passive.has_value(), passive_forced);
+  entry->TakeRealms(v8::Isolate::GetCurrent(), listener);
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -628,6 +648,7 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
   }
   if (existing) {
     existing->set_callback(isolate, handler.As<v8::Object>());
+    existing->TakeRealms(isolate, handler.As<v8::Object>());
     return;
   }
   // Blink's EventTarget::SetAttributeEventListener() adds it as any listener,
@@ -640,6 +661,7 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
       bindings::MakeGarbageCollected<EventListenerEntry>(
           isolate, type, handler.As<v8::Object>(), /*capture=*/false,
           /*passive=*/false, /*once=*/false, /*attribute_handler=*/true);
+  entry->TakeRealms(isolate, handler.As<v8::Object>());
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -709,6 +731,38 @@ bool EventTarget::IsTopLevelNode() {
          document.Body() == node;
 }
 
+ExecutionContext* EventTarget::ContextOfTarget() {
+  if (Window* const window = ToWindow()) {
+    return window;
+  }
+  ExecutionContext* context = nullptr;
+  if (Node* const node = ToNode()) {
+    // A document that a reused window left has none, as Window::SetDocument()
+    // takes the old document's window, as Document::Shutdown() leaves none.
+    context = node->GetDocument().ContextWindow();
+  } else if (const std::optional<ExecutionContext*> owner = OwnerContext()) {
+    context = *owner;
+  } else if (HasWrapper()) {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    v8::Local<v8::Context> creation_context;
+    if (bindings::ToV8(isolate, this)
+            .As<v8::Object>()
+            ->GetCreationContext(isolate)
+            .ToLocal(&creation_context)) {
+      context = ExecutionContext::From(isolate, creation_context);
+    }
+  } else {
+    // One that no script has seen yet, which only the library fires at, is
+    // of the context it fires in.
+    return &ExecutionContext::Current();
+  }
+  return context && context->HasContext() ? context : nullptr;
+}
+
+std::optional<ExecutionContext*> EventTarget::OwnerContext() {
+  return std::nullopt;
+}
+
 bool EventTarget::DispatchEventForBindings(
     Event* event,
     bindings::ExceptionState& exception_state) {
@@ -720,6 +774,11 @@ bool EventTarget::DispatchEventForBindings(
   if (event->IsBeingDispatched()) {
     exception_state.ThrowDOMException("InvalidStateError",
                                       "The event is already being dispatched.");
+    return false;
+  }
+  // A target whose execution context is gone dispatches nothing, and the
+  // event keeps no target.
+  if (!ContextOfTarget()) {
     return false;
   }
   event->SetTrusted(false);
@@ -803,6 +862,15 @@ bool EventTarget::FireEventListeners(Event* event) {
   if (entries.empty()) {
     return false;
   }
+  // Blink's EventTarget::FireEventListeners() fires nothing at a target whose
+  // execution context is gone, and JSBasedEventListener::Invoke() nothing
+  // once the target's has been destroyed, so that a listener that removes the
+  // target's frame leaves the rest unrun.
+  ExecutionContext* const target_context = ContextOfTarget();
+  if (!target_context) {
+    return false;
+  }
+  const cppgc::Persistent<ExecutionContext> kept_target_context(target_context);
   bool fired = false;
   for (const cppgc::Persistent<EventListenerEntry>& entry : entries) {
     if (event->ImmediatePropagationStopped()) {
@@ -829,9 +897,15 @@ bool EventTarget::FireEventListeners(Event* event) {
     }
     const v8::Context::Scope listener_scope(listener_context);
     Window* const window = Window::From(isolate, listener_context);
-    // A listener of a window whose context has gone, as one that its frame
-    // left, or a removed frame's, runs nothing (ContextIsValid()).
-    if (window && !window->HasContext()) {
+    // A listener of a realm whose context has gone, as a window that its
+    // frame left, or a removed frame's, runs nothing (ContextIsValid()), and
+    // neither does one at a target whose context has gone since.
+    const ExecutionContext* const listener_execution_context =
+        ExecutionContext::From(isolate, listener_context);
+    if ((listener_execution_context &&
+         !listener_execution_context->HasContext()) ||
+        (entry->relevant() && !entry->relevant()->HasContext()) ||
+        !target_context->HasContext()) {
       fired = true;
       continue;
     }
@@ -843,7 +917,14 @@ bool EventTarget::FireEventListeners(Event* event) {
     if (window && !event->InvocationTargetInShadowTree()) {
       window->SetCurrentEvent(event);
     }
-    if (entry->attribute_handler()) {
+    if (!ExecutionContext::IsCallbackRunnable(isolate, listener_context,
+                                              entry->incumbent())) {
+      // IsRunnableOrThrowException(): a listener that a script of a realm
+      // whose context has gone since added throws an Error that no script
+      // threw, which V8 gives no message listener, so that it only sets the
+      // event's legacy flag.
+      event->LegacySetDidListenersThrowFlag();
+    } else if (entry->attribute_handler()) {
       if (listener->IsObject()) {
         CallAttributeHandler(isolate, listener.As<v8::Object>(), *this,
                              current_target, event_wrapper, event);

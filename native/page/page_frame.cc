@@ -2769,8 +2769,12 @@ void PageFrame::DetachWindow() {
   v8::Isolate* const isolate = runner_->isolate();
   const v8::Local<v8::Context> context = context_.Get(isolate);
   {
-    // The old window's timers and fetches stop with its context.
+    // LocalDOMWindow::FrameDestroyed(): every listener of the document's
+    // nodes and of the window goes, before the context does, so that none of
+    // them runs again, not even one of a node that moves to another document.
     const v8::Context::Scope old_scope(context);
+    Window::Current().GetDocument().RemoveAllEventListenersRecursively();
+    // The old window's timers and fetches stop with its context.
     Window::Current().SetTimers(nullptr);
     Window::Current().SetIdleTasks(nullptr);
     Window::Current().SetAnimationFrames(nullptr);

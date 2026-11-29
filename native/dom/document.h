@@ -780,6 +780,10 @@ class Document : public Node {
   // was made, as Blink's initial empty document's does.
   bool IsInitialEmptyDocument() const { return initial_empty_; }
   void SetInitialEmptyDocument();
+  // Node::RemoveAllEventListenersRecursively() and the window's, as
+  // document.open() erases them and LocalDOMWindow::FrameDestroyed() as its
+  // frame goes or navigates to another window.
+  void RemoveAllEventListenersRecursively();
   // Whether its frame had loaded nothing but its initial about:blank, or the
   // about:blank that the first navigation commits at once, when it was made:
   // the opposite of Blink's FrameLoader::HasLoadedNonInitialEmptyDocument(),
@@ -962,9 +966,6 @@ class Document : public Node {
              bindings::ExceptionState& exception_state);
   // Document::DispatchLoadEventAndFinalize().
   void DispatchLoadEventAndFinalize();
-  // Node::RemoveAllEventListenersRecursively() and the window's, as
-  // document.open() erases them.
-  void RemoveAllEventListenersRecursively();
   // Blink's Document::UpdateBaseURL().
   void UpdateBaseUrl();
 

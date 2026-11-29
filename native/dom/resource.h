@@ -11,6 +11,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "mitto/dom/fetcher.h"
@@ -88,7 +89,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool IsLoaded() const { return status_ != ResourceStatus::kPending; }
   bool ErrorOccurred() const {
     return status_ == ResourceStatus::kLoadError ||
-           status_ == ResourceStatus::kDecodeError;
+           status_ == ResourceStatus::kDecodeError || failed_by_import_;
   }
   // Whether it failed on its way, as a CORS check does, not in its body.
   bool LoadFailed() const { return status_ == ResourceStatus::kLoadError; }
@@ -98,6 +99,27 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // response's Unencoded-Digest line asserts, as
   // Resource::CheckResourceIntegrity() checks them first; true without any.
   bool PassedUnencodedDigests() const { return passed_unencoded_digests_; }
+  // Resource::CheckResourceIntegrity(), once its body has all come: whether
+  // it passed those digests and then the integrity metadata that its request
+  // captured, and the console errors of the check, which name the URL that it
+  // was requested at. A load that failed passes nothing and reports nothing.
+  // Each element that takes it decides whether to send the report and to
+  // honour the result, as Blink's IntegrityReport goes to each.
+  bool PassedIntegrityChecks() const { return passed_integrity_checks_; }
+  const std::vector<std::string>& IntegrityReport() const {
+    return integrity_report_;
+  }
+  // Resource::ForceIntegrityChecks(): whether every element that takes it
+  // honours its result, even with no metadata of its own: a link preload's,
+  // and one whose response asserts digests.
+  bool ForceIntegrityChecks() const {
+    return is_link_preload_ || !response_.unencoded_digests.empty();
+  }
+  // StyleRuleImport::NotifyFinished(): an import that its integrity failed
+  // sets its status to a load error, which each element that takes it sees,
+  // but which leaves it in the memory cache, where a load that failed on its
+  // way would not stay (LoadFailed()).
+  void SetFailedByImport() { failed_by_import_ = true; }
 
   // The response, once it has started: its head, its MIME type essence in
   // lower case, and its body, which an image does not keep.
@@ -171,6 +193,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   ResourceStatus status_ = ResourceStatus::kPending;
   int net_error_ = 0;
   bool passed_unencoded_digests_ = true;
+  bool passed_integrity_checks_ = true;
+  bool failed_by_import_ = false;
+  std::vector<std::string> integrity_report_;
   FetchResponseHead response_;
   std::string mime_type_;
   std::string body_;
