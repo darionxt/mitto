@@ -135,8 +135,8 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "fetch_credentials_include": ("same-site", *_CORS),
     "fetch_no_cors": ("cross-site", "no-cors", "empty"),
     "event_source": ("same-origin", *_CORS),
-    "event_source_reconnect": ("same-origin", *_CORS),
     "event_source_cross_site": ("cross-site", *_CORS),
+    "event_source_reconnect": ("cross-site", *_CORS),
     "event_source_credentials": ("same-site", *_CORS),
     "navigation_location": ("same-origin", *_NAVIGATE),
     "navigation_click": ("same-origin", *_NAVIGATE),
@@ -413,6 +413,7 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
         assert headers_of(form, case)["accept"] == "text/event-stream", case
         assert "last-event-id" not in headers_of(form, case), case
     assert headers_of(form, "event_source_reconnect")["last-event-id"] == "mitto"
+    assert headers_of(form, "event_source_reconnect")["origin"] == "<origin>"
     assert headers_of(form, "event_source_credentials")["cookie"] == "mitto=1"
 
 

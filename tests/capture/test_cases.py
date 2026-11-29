@@ -781,8 +781,8 @@ def test_each_document_case_has_a_name_and_a_path_of_its_own_but_the_preflight_a
     assert (preflight.name, preflight.carries) == ("preflight", "access-control-request-method")
     assert (request.name, request.carries) == ("fetch_post_json_cross_site", "content-type")
     # An EventSource reconnects to where it was, and says the last event's ID.
-    stream, reconnection = (case for case in DOCUMENT_CASES if case.path == "/case/event-source")
-    assert (stream.name, stream.carries) == ("event_source", None)
+    stream, reconnection = (case for case in DOCUMENT_CASES if case.path == "/case/event-source-cross-site")
+    assert (stream.name, stream.carries) == ("event_source_cross_site", None)
     assert (reconnection.name, reconnection.carries) == ("event_source_reconnect", "last-event-id")
     for run in DOCUMENT_RUNS:
         assert run.cases == DOCUMENT_CASES

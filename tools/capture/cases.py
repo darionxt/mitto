@@ -213,11 +213,11 @@ _FETCH_CREDENTIALS_OMIT = _case("fetch_credentials_omit")
 _FETCH_CREDENTIALS_SAME_ORIGIN = _case("fetch_credentials_same_origin")
 _FETCH_CREDENTIALS_INCLUDE = _case("fetch_credentials_include")
 _FETCH_NO_CORS = _case("fetch_no_cors")
-# An EventSource of the page's origin, whose stream ends after one event with an ID, and Chrome's reconnection to it,
-# which says that ID; one of another site; and one of the page's site with credentials.
+# An EventSource of the page's origin; one of another site, whose stream ends after one event with an ID, and Chrome's
+# reconnection to it, which says that ID beside Origin; and one of the page's site with credentials.
 _EVENT_SOURCE = _case("event_source")
-_EVENT_SOURCE_RECONNECT = Case("event_source_reconnect", _EVENT_SOURCE.path, "last-event-id")
 _EVENT_SOURCE_CROSS_SITE = _case("event_source_cross_site")
+_EVENT_SOURCE_RECONNECT = Case("event_source_reconnect", _EVENT_SOURCE_CROSS_SITE.path, "last-event-id")
 _EVENT_SOURCE_CREDENTIALS = _case("event_source_credentials")
 _NAVIGATION_LOCATION = _case("navigation_location")
 _NAVIGATION_CLICK = _case("navigation_click")
@@ -413,8 +413,8 @@ DOCUMENT_CASES = (
     _FETCH_CREDENTIALS_INCLUDE,
     _FETCH_NO_CORS,
     _EVENT_SOURCE,
-    _EVENT_SOURCE_RECONNECT,
     _EVENT_SOURCE_CROSS_SITE,
+    _EVENT_SOURCE_RECONNECT,
     _EVENT_SOURCE_CREDENTIALS,
     _WORKER_EVENT_SOURCE,
     _NAVIGATION_LOCATION,
@@ -1033,9 +1033,9 @@ _DOCUMENTS_START_SCRIPT = """
       await get(urls.fetch_credentials_same_origin, {credentials: "same-origin"});
       await get(urls.fetch_credentials_include, {credentials: "include"});
       await get(urls.fetch_no_cors, {mode: "no-cors"});
-      // The first stream's event comes again on the reconnection.
-      await eventSourceMessages(urls.event_source, 2);
-      await eventSourceMessages(urls.event_source_cross_site, 1);
+      // The stream of another site's event comes again on the reconnection.
+      await eventSourceMessages(urls.event_source, 1);
+      await eventSourceMessages(urls.event_source_cross_site, 2);
       await eventSourceMessages(urls.event_source_credentials, 1, {withCredentials: true});
       location.href = urls.navigation_location;
     })().catch(report);
