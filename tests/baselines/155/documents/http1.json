@@ -823,6 +823,108 @@
         "Accept-Language: en-US,en;q=0.9"
       ]
     },
+    "event_source": {
+      "request_line": "GET /case/event-source HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "event_source_cross_site": {
+      "request_line": "GET /case/event-source-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "event_source_reconnect": {
+      "request_line": "GET /case/event-source-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Origin: <origin>",
+        "Last-Event-ID: mitto",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "event_source_credentials": {
+      "request_line": "GET /case/event-source-credentials HTTP/1.1",
+      "headers": [
+        "Host: <same-site-authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: same-site",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9",
+        "Cookie: mitto=1"
+      ]
+    },
+    "worker_event_source": {
+      "request_line": "GET /case/worker-event-source HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/case/worker",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
     "navigation_location": {
       "request_line": "GET /case/navigation-location HTTP/1.1",
       "headers": [

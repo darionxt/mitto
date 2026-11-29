@@ -639,8 +639,6 @@
       "headers": [
         "sec-ch-ua-platform: \"Windows\"",
         "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
-        "Accept: text/event-stream",
-        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
         "sec-ch-ua-full-version-list: \"Google Chrome\";v=\"155.0.8059.85\", \"Chromium\";v=\"155.0.8059.85\", \"Not(A:Brand\";v=\"24.0.0.0\"",
         "viewport-width: <machine>",
         "device-memory: <machine>",
@@ -662,6 +660,8 @@
         "sec-ch-prefers-color-scheme: <machine>",
         "rtt: <machine>",
         "sec-ch-ua-platform-version: <machine>",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
         "sec-ch-ua-mobile: ?0",
         "Origin: <origin>",
         "Last-Event-ID: <last-event-id>",
