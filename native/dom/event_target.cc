@@ -34,6 +34,19 @@ namespace mitto {
 
 namespace {
 
+bool InvocationTargetInShadowTree(const Event& event) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  if (!features ||
+      features->IsEnabled(
+          bindings::RuntimeFeature::kTargetInShadowDeterminedBeforeListener)) {
+    return event.InvocationTargetInShadowTree();
+  }
+  Node* const target = event.Target() ? event.Target()->ToNode() : nullptr;
+  return target && target->IsInShadowTree();
+}
+
 // The DOM standard's "flatten" of addEventListener()'s options.
 struct FlatOptions {
   bool capture = false;
@@ -250,14 +263,6 @@ void CallListener(v8::Isolate* isolate,
   }
 }
 
-// The execution context of the incumbent realm, which a callback that a page
-// gives keeps, as Blink's CallbackFunctionBase takes it as it is made.
-ExecutionContext* IncumbentContext(v8::Isolate* isolate) {
-  return isolate->InContext()
-             ? ExecutionContext::From(isolate, isolate->GetIncumbentContext())
-             : nullptr;
-}
-
 // Blink's check in EventTarget::AddEventListenerInternal(): an unload listener
 // that the permissions policy of the executing window's document does not
 // allow, as where the seed deprecates unload, is refused, and the console
@@ -413,7 +418,7 @@ void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
 
 void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
                                     v8::Local<v8::Object> callback) {
-  incumbent_ = IncumbentContext(isolate);
+  incumbent_ = ExecutionContext::Incumbent(isolate);
   v8::Local<v8::Context> creation_context;
   relevant_ = callback->GetCreationContext(isolate).ToLocal(&creation_context)
                   ? ExecutionContext::From(isolate, creation_context)
@@ -914,7 +919,11 @@ bool EventTarget::FireEventListeners(Event* event) {
     event->SetHandlingPassive(PassiveModeOf(*entry));
     const cppgc::Persistent<Event> previous_event(
         window ? window->CurrentEvent() : nullptr);
-    if (window && !event->InvocationTargetInShadowTree()) {
+    // Not for a listener whose event comes from a shadow tree: the path's
+    // node at its invocation was in one, with
+    // TargetInShadowDeterminedBeforeListener, on for stable, or else the
+    // target is in one now, as Blink's JSBasedEventListener reads it.
+    if (window && !InvocationTargetInShadowTree(*event)) {
       window->SetCurrentEvent(event);
     }
     if (!ExecutionContext::IsCallbackRunnable(isolate, listener_context,

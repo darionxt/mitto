@@ -101,6 +101,20 @@ Event* CreateSimulatedClick(Node& node) {
 // static
 DispatchEventResult EventDispatcher::DispatchEvent(Node& node, Event& event) {
   EventDispatcher dispatcher(node, event);
+  // What the DispatchEvent() of Blink's event classes do first: each tree
+  // sees the related target retargeted.
+  switch (event.ShapesPathByRelatedTarget() ? event.GetRelatedTargetKind()
+                                            : Event::RelatedTargetKind::kNone) {
+    case Event::RelatedTargetKind::kNone:
+      break;
+    case Event::RelatedTargetKind::kRelatedTarget:
+      event.GetEventPath()->AdjustForRelatedTarget(node, event.RelatedTarget());
+      break;
+    case Event::RelatedTargetKind::kReferenceTarget:
+      event.GetEventPath()->AdjustForReferenceTarget(node,
+                                                     event.RelatedTarget());
+      break;
+  }
   return dispatcher.Dispatch();
 }
 
@@ -290,9 +304,12 @@ void EventDispatcher::DispatchEventPostProcess(
   }
 
   // The DOM Standard's step 16: the target the window sees, which is null
-  // for load, as Blink's WindowEventContext has none for it, and once shadow
-  // trees come, for a target in one.
+  // for load, as Blink's WindowEventContext has none for it, and for a path
+  // whose top is in a shadow tree, which also clears the related target.
   event_->SetTarget(event_->GetEventPath()->GetWindowEventContext().Target());
+  if (!event_->Target()) {
+    event_->SetRelatedTarget(nullptr);
+  }
 }
 
 }  // namespace mitto

@@ -9,6 +9,9 @@
 // under it until it next gets records, through a transient registration on
 // the node that left, as the DOM Standard says.
 //
+// The same delivery fires the slotchange events of the slots that signalled a
+// slot change, once the observers have their records, as in Blink.
+//
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.h
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.cc
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer_registration.cc
@@ -41,7 +44,10 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Document;
 class Element;
+class ExecutionContext;
+class HTMLSlotElement;
 class MutationObserverRegistration;
 class MutationRecord;
 class Node;
@@ -67,6 +73,12 @@ class MutationObserver final : public bindings::ScriptWrappable {
   };
 
   static MutationObserver* Create(v8::Local<v8::Function> callback);
+  // Queues `slot`'s slotchange for the next delivery, which it queues if
+  // nothing waits for it yet.
+  static void EnqueueSlotChange(HTMLSlotElement& slot);
+  // Drops the slotchange events that wait for the slots of `document`, which
+  // shuts down, as Blink's CleanSlotChangeList() does.
+  static void CleanSlotChangeList(const Document& document);
 
   explicit MutationObserver(v8::Local<v8::Function> callback);
   ~MutationObserver() override;
@@ -94,6 +106,11 @@ class MutationObserver final : public bindings::ScriptWrappable {
 
  private:
   v8::TracedReference<v8::Function> callback_;
+  // The execution context of the incumbent realm that gave the callback,
+  // which it runs only while that has its context, and the observer's own,
+  // which delivers nothing once it has gone.
+  cppgc::Member<ExecutionContext> incumbent_;
+  cppgc::Member<ExecutionContext> context_;
   HeapVector<MutationRecord> records_;
   // What the last takeRecords() took, until the next.
   HeapVector<MutationRecord> taken_records_;

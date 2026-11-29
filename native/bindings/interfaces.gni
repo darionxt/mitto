@@ -528,6 +528,7 @@ mitto_bindings_interfaces = [
       "ariaLabelledByElements",
       "attachShadow",
       "shadowRoot",
+      "assignedSlot",
 
       # Without options; the forms with options are #380's.
       "setHTMLUnsafe/1",
@@ -1162,8 +1163,6 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLSlotElement"
     file = "html_slot_element"
-    header = "html_elements"
-    implemented = []
   },
   {
     name = "HTMLSourceElement"
@@ -2946,8 +2945,7 @@ mitto_bindings_interfaces = [
     ]
   },
   {
-    # What needs style, the selection or the CSSOM waits for M9, and its slot
-    # assignment for slots.
+    # What needs style, the selection or the CSSOM waits for M9.
     name = "ShadowRoot"
     file = "shadow_root"
     implemented = [
@@ -3035,6 +3033,7 @@ mitto_bindings_interfaces = [
     implemented = [
       "splitText",
       "wholeText",
+      "assignedSlot",
     ]
   },
   {

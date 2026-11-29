@@ -525,6 +525,92 @@
     ];
   })();
 
+  // XPath's function library.
+  const lang = new DOMParser().parseFromString(
+    `<r xml:lang="en-US" id="lr"><a id="la"><b id="lb" xml:lang="FR"/><c id="lc" xml:lang=""/></a>
+<d id="dup">1</d><d id="dup">2</d><n id="n1">3</n><n id="n2">x</n><n id="n3"> 4.5 </n><?target data ?></r>`,
+    "application/xml"
+  );
+  const lang_values = (context, expressions) =>
+    expressions.map((expression) => [expression, evaluate(lang, expression, context, XPathResult.ANY_TYPE)]);
+  record.functions = lang_values(lang, [
+    "count(//*)", "count(//n)", "count(1)", "count()", "count(//n, //d)", "last()", "position()", "(//n)[last()]",
+    "(//n)[position() = 2]", "//n[last() - 1]", "id('la')", "id('la lb  lc\tla')", "id('dup')", "id(//n)",
+    "id('missing')", "id(1)", "id(true())", "id('lc la missing lb')", "id('missing n3 la')",
+    "count(//*[id('lb')])", "//*[id(@id)]", "local-name()", "local-name(//a)", "local-name(//@xml:lang)",
+    "local-name(//processing-instruction())", "local-name(//text())", "local-name(1)", "local-name(//nothing)",
+    "namespace-uri(//@xml:lang)", "namespace-uri(//a)", "name(//@xml:lang)", "name(//a)", "name('a')", "name(1, 2)",
+    "string()", "string(//n)", "string(3.0)", "string(1 div 0)", "string(true())", "concat('a', 'b')",
+    "concat('a', 1, true(), //n)", "concat('a')", "starts-with('abc', 'ab')", "starts-with('abc', '')",
+    "starts-with('', '')", "starts-with('abc', 'c')", "contains('abc', 'b')", "contains('abc', '')",
+    "contains('', 'a')", "substring-before('a/b/c', '/')", "substring-before('abc', '')",
+    "substring-before('abc', 'x')", "substring-after('a/b/c', '/')", "substring-after('abc', '')",
+    "substring-after('abc', 'x')", "substring('12345', 2, 3)", "substring('12345', 2)", "substring('12345', 1.5, 2.6)",
+    "substring('12345', 0, 3)", "substring('12345', 0 div 0, 3)", "substring('12345', 1, 0 div 0)",
+    "substring('12345', -42, 1 div 0)", "substring('12345', -1 div 0, 1 div 0)", "substring('12345', -0.5, 2)",
+    "substring('12345', 6)", "substring('12345')", "substring('12345', 1, 2, 3)", "string-length('abc')",
+    "string-length()", "string-length('\ud83d\ude00')", "normalize-space('  a \t b\n c  ')",
+    "normalize-space('a\u2003b')", "normalize-space()", "translate('bar', 'abc', 'ABC')",
+    "translate('--aaa--', 'abc-', 'ABC')", "translate('aab', 'aa', 'xy')", "translate('a', 'a')", "boolean(0)",
+    "boolean('')", "boolean(//a)", "boolean(//nothing)", "not(1)", "not(//nothing)", "true()", "false()", "true(1)",
+    "number('12')", "number()", "number(//n)", "number(true())", "number('x')", "sum(//n)", "sum(//d)", "sum(1)",
+    "sum(//nothing)", "floor(1.5)", "floor(-1.5)", "floor(-0.5)", "ceiling(1.5)", "ceiling(-1.5)",
+    "ceiling(-0.5)", "round(1.5)", "round(2.5)", "round(-1.5)", "round(-0.5)", "round(-0.2)", "round(0.5)",
+    "round(0 div 0)", "round(1 div 0)", "round(-0)", "unknown()", "Count(//*)", "count (//*)", "count(//*",
+  ]);
+  record["functions in context"] = [lang.getElementById("lb"), lang.getElementById("lc"),
+    lang.getElementById("la"), lang.getElementById("lb").getAttributeNode("xml:lang"),
+    lang.getElementById("n1").firstChild].map((context) => [describe(context), lang_values(context, [
+      "lang('en')", "lang('EN')", "lang('en-us')", "lang('fr')", "lang('')", "lang('e')", "local-name()", "name()",
+      "string()", "number()", "string-length()", "normalize-space()", "count(ancestor::*)",
+    ])]);
+  record["functions in HTML"] = table(html, html, [
+    "id('d1')", "id('d1 s1 nope')", "count(//DIV)", "local-name(//DIV)", "name(//svg)", "name(//@viewBox)",
+    "namespace-uri(//body)", "namespace-uri(//svg)", "namespace-uri(//foo)", "local-name(//x:thing)",
+    "name(//*[@id='xns'])", "lang('en')", "//div[lang('en')]", "//p[starts-with(@id, 'p')]",
+    "//*[contains(@class, 'a')]", "//span[position() > 1]", "//span[last()]", "(//span | //p)[last()]",
+    "//td[number(.) = 2]", "//*[local-name() = 'circle']", "//*[name() = 'DIV']",
+  ]);
+  record["id in shadow trees"] = (() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = "<span id=s>light</span><b id=lightonly>l</b>";
+    document.body.append(holder);
+    const root = holder.attachShadow({ mode: "open" });
+    root.innerHTML = "<p id=x><span id=s>shadow</span><span id=s>second</span></p>";
+    const span = root.getElementById("s");
+    const detached = document.createElement("div").attachShadow({ mode: "closed" });
+    detached.innerHTML = "<i id=q>d</i><i id=q>e</i>";
+    const results = [
+      ["id('s') in the shadow tree", evaluate(document, "id('s')", span)],
+      ["id('s x lightonly') in the shadow tree", evaluate(document, "id('s x lightonly')", span)],
+      ["string(id('s')) in the shadow tree", evaluate(document, "string(id('s'))", span, XPathResult.STRING_TYPE)],
+      ["id('s') from the document", evaluate(document, "id('s')", document)],
+      ["id('x') from the document", evaluate(document, "id('x')", document)],
+      ["id('q') in a detached shadow tree", evaluate(document, "id('q')", detached.firstChild)],
+      ["id('s') from an attribute in the shadow tree", evaluate(document, "id('s')", span.getAttributeNode("id"))],
+      ["string(id('s')) from an attribute in the shadow tree",
+        evaluate(document, "string(id('s'))", span.getAttributeNode("id"), XPathResult.STRING_TYPE)],
+      ["string(id('s')) from the document", evaluate(document, "string(id('s'))", document, XPathResult.STRING_TYPE)],
+      ["count(//*[id('s')]) in the shadow tree",
+        evaluate(document, "count(//*[id('s')])", span, XPathResult.NUMBER_TYPE)],
+      ["count(//*[id('lightonly')]) in the shadow tree",
+        evaluate(document, "count(//*[id('lightonly')])", span, XPathResult.NUMBER_TYPE)],
+    ];
+    holder.remove();
+    return results;
+  })();
+
+  record["id from a detached tree"] = (() => {
+    const holder = html.createElement("div");
+    holder.innerHTML = "<p id=d1>detached</p>";
+    const p = holder.firstChild;
+    return [
+      evaluate(html, "id('d1')", p, XPathResult.UNORDERED_NODE_ITERATOR_TYPE),
+      evaluate(html, "count(id('d1') | .)", p, XPathResult.NUMBER_TYPE),
+      evaluate(html, "string(id('d1'))", p, XPathResult.STRING_TYPE),
+    ];
+  })();
+
   // Deep expressions, which Blink's parser takes on a stack of any depth.
   record.depth = [
     outcome(() => read(tree.evaluate(`${"(".repeat(3000)}1${")".repeat(3000)}`, tree, null, 0, null))),
