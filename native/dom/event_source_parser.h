@@ -7,8 +7,10 @@
 // CRLF after an optional byte order mark, whose fields make its events, the
 // last event ID and the reconnection time.
 //
-// Upstream: third_party/blink/renderer/modules/eventsource/event_source_parser.h
-// Upstream: third_party/blink/renderer/modules/eventsource/event_source_parser.cc
+// Upstream:
+// third_party/blink/renderer/modules/eventsource/event_source_parser.h
+// Upstream:
+// third_party/blink/renderer/modules/eventsource/event_source_parser.cc
 
 #ifndef MITTO_DOM_EVENT_SOURCE_PARSER_H_
 #define MITTO_DOM_EVENT_SOURCE_PARSER_H_

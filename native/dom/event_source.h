@@ -67,8 +67,7 @@ class ExecutionContext;
 class FetchController;
 struct FetchResponseHead;
 
-class EventSource final : public EventTarget,
-                          public EventSourceParser::Client {
+class EventSource final : public EventTarget, public EventSourceParser::Client {
  public:
   enum State : uint16_t {
     kConnecting = 0,
@@ -85,7 +84,9 @@ class EventSource final : public EventTarget,
                              const bindings::EventSourceInit& init,
                              bindings::ExceptionState& exception_state);
 
-  EventSource(ExecutionContext* context, const GURL& url, bool with_credentials);
+  EventSource(ExecutionContext* context,
+              const GURL& url,
+              bool with_credentials);
   ~EventSource() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -126,6 +127,9 @@ class EventSource final : public EventTarget,
   void StartConnectTimer(uint64_t delay_ms);
   void ConnectTimerFired(uint64_t timer);
   void ContextDestroyed();
+  // Dispatches a trusted event of `type` that neither bubbles nor can be
+  // canceled, as Blink's Event::Create() makes it.
+  void DispatchSimpleEvent(const std::u16string& type);
 
   ExecutionContext* GetExecutionContext() const { return context_.Get(); }
 

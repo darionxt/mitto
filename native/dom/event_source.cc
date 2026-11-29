@@ -49,7 +49,6 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_event_source.h"
 #include "mitto/dom/blob_url_registry.h"
-#include "mitto/dom/dom_exception.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
@@ -155,7 +154,7 @@ EventSource* EventSource::Create(const std::u16string& url,
   const GURL full_url = context.CompleteUrl(url);
   if (!full_url.is_valid()) {
     exception_state.ThrowDOMException(
-        DOMExceptionCode::kSyntaxError,
+        "SyntaxError",
         base::StrCat({"Cannot open an EventSource to '", base::UTF16ToUTF8(url),
                       "'. The URL is invalid."}));
     return nullptr;
@@ -217,8 +216,9 @@ void EventSource::Connect() {
   starting_ = true;
   auto client = std::make_unique<RequestClient>(this, request_number_);
   if (current_url_.SchemeIs(url::kDataScheme)) {
-    LocalSchemeFetch::Start(LocalSchemeFetch::AnswerDataUrl(current_url_, "GET"),
-                            std::move(client), *context);
+    LocalSchemeFetch::Start(
+        LocalSchemeFetch::AnswerDataUrl(current_url_, "GET"), std::move(client),
+        *context);
   } else if (current_url_.SchemeIsBlob()) {
     // As the browser resolves it as the request starts: the blob may be gone,
     // or of another partition or origin.
@@ -240,9 +240,9 @@ void EventSource::Connect() {
     request.method = "GET";
     request.url = current_url_.spec();
     if (parser_ && !parser_->LastEventId().empty()) {
-      request.headers = base::StrCat({kLastEventIdHeader, ": ",
-                                      base::UTF16ToUTF8(parser_->LastEventId()),
-                                      "\n"});
+      request.headers =
+          base::StrCat({kLastEventIdHeader, ": ",
+                        base::UTF16ToUTF8(parser_->LastEventId()), "\n"});
     }
     request.credentials = with_credentials_ ? FetchCredentialsMode::kInclude
                                             : FetchCredentialsMode::kSameOrigin;
@@ -270,8 +270,7 @@ void EventSource::NetworkRequestEnded() {
 void EventSource::ScheduleReconnect() {
   state_ = kConnecting;
   StartConnectTimer(reconnect_delay_);
-  bindings::EventInit init;
-  DispatchEvent(Event::Create(u"error", init));
+  DispatchSimpleEvent(u"error");
 }
 
 void EventSource::StartConnectTimer(uint64_t delay_ms) {
@@ -334,7 +333,8 @@ void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
       base::UTF8ToUTF16(url::Origin::Create(current_url_).Serialize());
   const MimeTypeAndCharset content_type =
       GetMimeTypeAndCharset(HeaderField(head.headers, "content-type"));
-  const bool mime_type_is_valid = content_type.mime_type == kEventStreamMimeType;
+  const bool mime_type_is_valid =
+      content_type.mime_type == kEventStreamMimeType;
   bool response_is_valid = head.status == 200 && mime_type_is_valid;
   if (response_is_valid) {
     // A charset, if any, may be UTF-8 alone, in any case.
@@ -366,8 +366,7 @@ void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
   const std::u16string last_event_id =
       parser_ ? parser_->LastEventId() : std::u16string();
   parser_ = std::make_unique<EventSourceParser>(last_event_id, *this);
-  bindings::EventInit init;
-  DispatchEvent(Event::Create(u"open", init));
+  DispatchSimpleEvent(u"open");
 }
 
 void EventSource::DidReceiveData(std::string_view bytes) {
@@ -400,12 +399,12 @@ void EventSource::OnMessageEvent(const std::u16string& type,
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   bindings::MessageEventInit init;
-  auto* const event =
-      bindings::MakeGarbageCollected<MessageEvent>(type, init);
-  event->InitMessageEvent(
-      type, /*bubbles=*/false, /*cancelable=*/false,
-      bindings::ToV8String(isolate, data),
-      event_stream_origin_, last_event_id, /*source=*/nullptr, /*ports=*/{});
+  auto* const event = bindings::MakeGarbageCollected<MessageEvent>(type, init);
+  event->InitMessageEvent(type, /*bubbles=*/false, /*cancelable=*/false,
+                          bindings::ToV8String(isolate, data),
+                          event_stream_origin_, last_event_id,
+                          /*source=*/nullptr, /*ports=*/{});
+  event->SetTrusted(true);
   DispatchEvent(event);
 }
 
@@ -417,8 +416,14 @@ void EventSource::AbortConnectionAttempt() {
   state_ = kClosed;
   keep_alive_.Clear();
   NetworkRequestEnded();
+  DispatchSimpleEvent(u"error");
+}
+
+void EventSource::DispatchSimpleEvent(const std::u16string& type) {
   bindings::EventInit init;
-  DispatchEvent(Event::Create(u"error", init));
+  Event* const event = Event::Create(type, init);
+  event->SetTrusted(true);
+  DispatchEvent(event);
 }
 
 void EventSource::ContextDestroyed() {

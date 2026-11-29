@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Upstream: third_party/blink/renderer/modules/eventsource/event_source_parser.cc
+// Upstream:
+// third_party/blink/renderer/modules/eventsource/event_source_parser.cc
 
 #include "mitto/dom/event_source_parser.h"
 
