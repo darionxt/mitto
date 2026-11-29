@@ -736,9 +736,22 @@ def test_a_pings_headers_are_checked_as_any_requests() -> None:
         build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers={1: "https://a.test/"})  # pyright: ignore[reportArgumentType]
 
 
+class _FileNotToTouch(io.BytesIO):
+    """A file whose reads, seeks and tells all fail, as a refused request must not look at its body."""
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        raise AssertionError("read")
+
+    def seek(self, offset: int, whence: int = 0, /) -> int:
+        raise AssertionError("seek")
+
+    def tell(self) -> int:
+        raise AssertionError("tell")
+
+
 def test_a_refused_ping_leaves_a_callers_files_and_file_as_they_were() -> None:
     files = iter([("f", b"one")])
-    file = io.BytesIO(b"two")
+    file = _FileNotToTouch(b"two")
     ping_to = {"Ping-To": "https://a.test/"}
 
     with pytest.raises(ValueError, match="takes no data, json or files"):
@@ -747,4 +760,3 @@ def test_a_refused_ping_leaves_a_callers_files_and_file_as_they_were() -> None:
         build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=ping_to, data=file)
 
     assert list(files) == [("f", b"one")]
-    assert file.read() == b"two"
