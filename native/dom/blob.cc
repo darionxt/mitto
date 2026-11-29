@@ -10,6 +10,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/v8_blob.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -24,6 +25,7 @@
 #include "mitto/dom/transform_stream.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/v8-array-buffer.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
@@ -95,6 +97,12 @@ class BlobFileReaderClient final
 v8::Local<v8::Promise> ReadBlob(const scoped_refptr<BlobDataHandle>& handle,
                                 FileReadType read_type) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // The promise and the loader's tasks are of the receiver's realm, whose
+  // ScriptState Blink's bindings pass to text() and the others, so that a
+  // method of a removed frame's Blob.prototype still reads a blob of a live
+  // window.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   auto* const resolver =
       bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
   const v8::Local<v8::Promise> promise = resolver->Promise(isolate);
@@ -180,6 +188,9 @@ Blob* Blob::Slice(int64_t start,
 
 ReadableStream* Blob::Stream() const {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Of the receiver's realm, as ReadBlob() is.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   BodyStreamBuffer* const body_buffer = BodyStreamBuffer::Create(
       isolate,
       bindings::MakeGarbageCollected<BlobBytesConsumer>(
@@ -190,11 +201,14 @@ ReadableStream* Blob::Stream() const {
 
 ReadableStream* Blob::TextStream(
     bindings::ExceptionState& exception_state) const {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Of the receiver's realm, its decoding stream too, as ReadBlob() is.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   ReadableStream* const body_stream = Stream();
   if (!body_stream) {
     return nullptr;
   }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   auto* const transformer =
       bindings::MakeGarbageCollected<TextDecoderTransformer>(
           "UTF-8", /*fatal=*/false, /*ignore_bom=*/false);

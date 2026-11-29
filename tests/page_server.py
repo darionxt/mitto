@@ -39,13 +39,15 @@ def png(width: int, height: int) -> bytes:
 @dataclass
 class Route:
     """What the server answers for one path. With `hold`, it answers only once that is set. With `read_hold`, it reads the
-    first 64 KiB of a request's body, and the rest only once that is set."""
+    first 64 KiB of a request's body, and the rest only once that is set. With `bodies`, each request takes the next of
+    them, in the order the requests came, and `body` once none is left."""
 
     body: bytes = b""
     status: int = 200
     headers: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     hold: threading.Event | None = None
     read_hold: threading.Event | None = None
+    bodies: list[bytes] = field(default_factory=list[bytes])
 
 
 class RecordingServer:
@@ -67,15 +69,16 @@ class RecordingServer:
                 with server.requested:
                     server.requests.append((self.path, list(self.headers.items())))
                     server.requested.notify_all()
-                route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
+                    route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
+                    body = route.bodies.pop(0) if route.bodies else route.body
                 if route.hold is not None:
                     route.hold.wait(TIMEOUT_SECONDS)
                 self.send_response(route.status)
                 for name, value in route.headers:
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(len(route.body)))
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(route.body)
+                self.wfile.write(body)
 
             def do_POST(self) -> None:
                 # The body is read before the answer, which is as for a GET.

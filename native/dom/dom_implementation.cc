@@ -104,6 +104,9 @@ Document* DOMImplementation::CreateHTMLDocument(
   HTMLDocument* const document = HTMLDocument::Create();
   document->SetCreator(document_->ContextWindow());
   document->SetOrigin(document_->GetOrigin());
+  // Its parser, which document.write() starts, attaches no declarative shadow
+  // roots, as Blink's createHTMLDocument() sets it.
+  document->SetAllowDeclarativeShadowRoots(false);
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
   HTMLElement* const html = CreateHTMLElement(*document, u"html");
   HTMLElement* const head = CreateHTMLElement(*document, u"head");

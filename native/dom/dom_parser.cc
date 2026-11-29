@@ -9,7 +9,6 @@
 
 namespace mitto {
 
-
 // static
 DOMParser* DOMParser::Create() {
   return bindings::MakeGarbageCollected<DOMParser>(Window::Current());
@@ -48,6 +47,20 @@ Document* DOMParser::ParseFromString(
   document->SetOrigin(creator.GetOrigin());
   document->SetAllowDeclarativeShadowRoots(false);
   document->SetContent(string);
+  return document;
+}
+
+// Document's, beside DOMParser's, which it follows.
+Document* Document::ParseHTMLUnsafe(const std::u16string& html,
+                                    bindings::ExceptionState& exception_state) {
+  // DocumentInit with no URL, so about:blank, and the current window as its
+  // execution context, which gives that window's origin, and no frame.
+  Window& window = Window::Current();
+  Document* const document = HTMLDocument::Create();
+  document->SetCreator(&window);
+  document->SetOrigin(window.GetDocument().GetOrigin());
+  document->SetAllowDeclarativeShadowRoots(true);
+  document->SetContent(html);
   return document;
 }
 
