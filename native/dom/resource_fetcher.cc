@@ -534,6 +534,12 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
   resource->SetFetcher(this);
+  // The memory cache let a revoked blob: URL's resources go, so a new one of
+  // the URL, which a revoke from another partition lets load again, does not
+  // keep them.
+  if (params.url.SchemeIsBlob()) {
+    resources_.EraseIf([](Resource* cached) { return IsRevokedBlob(*cached); });
+  }
   resources_.push_back(resource);
   if (params.url.SchemeIs(url::kDataScheme)) {
     // CreateResourceForStaticData(): parsed and loaded now, with no
