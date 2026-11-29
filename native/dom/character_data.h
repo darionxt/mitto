@@ -52,6 +52,12 @@ class CharacterData : public Node {
 
  protected:
   CharacterData(Document& document, const std::u16string& data);
+  // Cuts the data of a node with no parent to its first `length` code units,
+  // in place, without moving the live ranges in it, as splitText() does: the
+  // observers hear of it, but the document's tree version does not count it,
+  // since Blink's DidModifyData() counts a change only through the parent's
+  // ChildrenChanged(), so an XPath result's iterator stays valid.
+  void TruncateParentlessDataWithoutUpdate(uint32_t length);
   // Called once a change through the DOM has replaced data, also with the same
   // data, as Blink's SetDataAndUpdate() tells a processing instruction, but
   // not for SetDataWithoutUpdate().

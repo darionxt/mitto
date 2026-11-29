@@ -1,0 +1,1 @@
+- A Page, whose API stays private, keeps an XPath iterator valid after `splitText()` of a Text node with no parent, and `id()` from an attribute that left its element looks in the tree scope that element was in, such as a shadow tree, as Chrome's do, where the iterator was invalidated and `id()` looked in the document ([runtime.md](docs/runtime.md#xpath)).
