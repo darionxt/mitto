@@ -106,6 +106,8 @@ class LocalSchemeFetch final : public FetchController {
   // The context's going, which cancels the fetch, once any call to the
   // client has returned.
   void OnContextDestroyed();
+  // The context's frame goes: a client that ends then hears ERR_ABORTED.
+  void OnStopLoading();
   // After a call to the client: whether the fetch goes on, or was cancelled
   // under the call, which destroys it now.
   bool ReturnedFromClient();
@@ -125,6 +127,7 @@ class LocalSchemeFetch final : public FetchController {
   std::unique_ptr<FetchClient> client_;
   cppgc::WeakPersistent<ExecutionContext> context_;
   uint64_t context_destroyed_callback_ = 0;
+  uint64_t stop_loading_callback_ = 0;
   size_t body_sent_ = 0;
   // The bytes of a blob that the client has been given and not taken, at most
   // the pipe's capacity, and whether a piece waits for room.

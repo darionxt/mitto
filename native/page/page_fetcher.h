@@ -58,6 +58,12 @@ class PageFetcher final : public Fetcher {
   // request failed, a keepalive one's too, whose request goes on, as Blink's
   // ResourceFetcher::StopFetching() fails the old document's loaders.
   void Abort();
+  // As a frame that goes stops its loading while its context still runs:
+  // each client that ends then (FetchClient::EndsAsFrameGoes()) hears that
+  // its request failed, as Blink's fetch() does, and the request is
+  // cancelled, or let go for a keepalive one, which goes on. The others, a
+  // deferred one among them, wait for Stop().
+  void StopFetching();
 
   // Fetcher:
   void Fetch(FetchRequestData request,

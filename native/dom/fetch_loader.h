@@ -66,6 +66,10 @@ class FetchLoader final : public FetchClient, public BodyLoader {
   void OnResponseBody(std::string bytes) override;
   void OnResponseEnded(int net_error) override;
   void OnBodyRoom() override;
+  // A fetch() ends, but for a body that an integrity check reads, whose
+  // check rejects with no word once the context goes, as Blink's verifier
+  // does.
+  bool EndsAsFrameGoes() const override;
 
   // BodyLoader: it cancels the request once the body is dropped.
   void BodyRequested() override;
@@ -94,6 +98,8 @@ class FetchLoader final : public FetchClient, public BodyLoader {
   FetchRedirectMode redirect_mode_ = FetchRedirectMode::kFollow;
   std::u16string integrity_;
   GURL url_;
+  // Whether an integrity check reads the body.
+  bool verifying_ = false;
 
   base::WeakPtrFactory<FetchLoader> weak_factory_{this};
 };
