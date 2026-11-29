@@ -70,6 +70,7 @@ class ProcessingInstruction;
 class Range;
 class SVGSVGElement;
 class Text;
+class TransformSource;
 class TreeWalker;
 class Window;
 class XPathExpression;
@@ -296,6 +297,9 @@ class Document : public Node {
   // its parent's with its frame's element's, and which its response's headers
   // declare, as SecurityContextInit::ApplyPermissionsPolicy() makes it.
   const PermissionsPolicyState& GetPermissionsPolicyState();
+  // SecurityContextInit::InitPermissionsPolicyFrom(): `other`'s, as the
+  // result of `other`'s XSLT transform takes it.
+  void InheritPermissionsPolicyFrom(Document& other);
   void ApplyPermissionsPolicy(mitto::Document* parent,
                               const ParsedPolicy& container_policy,
                               const DeprecatedUnload& deprecated_unload,
@@ -789,6 +793,17 @@ class Document : public Node {
   // was made, as Blink's initial empty document's does.
   bool IsInitialEmptyDocument() const { return initial_empty_; }
   void SetInitialEmptyDocument();
+  // Blink's Document::SetTransformSource(): the tree that the document's
+  // xml-stylesheet transform reads, its source as the parser received it,
+  // which the parser leaves it at its end (document_xslt.h).
+  void SetTransformSource(std::unique_ptr<TransformSource> source);
+  TransformSource* GetTransformSource() const {
+    return transform_source_.get();
+  }
+  // DocumentXSLT::HasTransformSourceDocument(): whether it is the result of
+  // such a transform, which no transform of its own then replaces.
+  bool IsXsltResult() const { return is_xslt_result_; }
+  void SetIsXsltResult() { is_xslt_result_ = true; }
   // Node::RemoveAllEventListenersRecursively() and the window's, as
   // document.open() erases them and LocalDOMWindow::FrameDestroyed() as its
   // frame goes or navigates to another window.
@@ -1044,6 +1059,8 @@ class Document : public Node {
   cppgc::Member<HTMLAllCollection> all_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;
+  std::unique_ptr<TransformSource> transform_source_;
+  bool is_xslt_result_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
   cppgc::Member<Document> template_document_;

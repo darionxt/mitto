@@ -39,6 +39,7 @@
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_script_runner.h"
 #include "mitto/dom/document_type.h"
+#include "mitto/dom/document_xslt.h"
 #include "mitto/dom/dom_implementation.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
@@ -75,6 +76,7 @@
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -206,6 +208,10 @@ Document::Document(bool is_html)
 }
 
 Document::~Document() = default;
+
+void Document::SetTransformSource(std::unique_ptr<TransformSource> source) {
+  transform_source_ = std::move(source);
+}
 
 const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
   return &bindings::V8Document::kWrapperTypeInfo;
@@ -474,6 +480,11 @@ PermissionsPolicy* Document::FeaturePolicy() {
     feature_policy_ = PermissionsPolicy::Create(*window_);
   }
   return feature_policy_.Get();
+}
+
+void Document::InheritPermissionsPolicyFrom(Document& other) {
+  permissions_policy_state_ = std::make_unique<PermissionsPolicyState>(
+      other.GetPermissionsPolicyState());
 }
 
 const PermissionsPolicyState& Document::GetPermissionsPolicyState() {
@@ -1893,6 +1904,12 @@ void Document::FinishedParsing() {
   DocumentLoadTiming* const timing = load_timing_.Get();
   if (timing && timing->dom_content_loaded_event_start.is_null()) {
     timing->dom_content_loaded_event_start = base::TimeTicks::Now();
+  }
+  // DocumentXSLT's listener, which its xml-stylesheet processing
+  // instruction added as the parser met it, before any of the page's: the
+  // transform, which may put another document in its frame's place.
+  if (window_) {
+    DocumentXslt::DidFinishParsing(*this);
   }
   bindings::EventInit init;
   init.bubbles = true;

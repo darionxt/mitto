@@ -47,6 +47,7 @@ FetchPriority TypeToPriority(ResourceType type) {
       return FetchPriority::kVeryHigh;
     case ResourceType::kScript:
     case ResourceType::kRaw:
+    case ResourceType::kXSLStyleSheet:
       return FetchPriority::kHigh;
     case ResourceType::kImage:
       return FetchPriority::kLow;
@@ -122,11 +123,14 @@ FetchDestination DestinationOf(ResourceType type) {
       return FetchDestination::kEmpty;
     case ResourceType::kLinkPrefetch:
       return FetchDestination::kPrefetch;
+    case ResourceType::kXSLStyleSheet:
+      return FetchDestination::kXslt;
   }
 }
 
 // The mode and credentials mode of a request of `type`'s Request Kind that
-// names none: @font-face's for a font, and fetch()'s for a raw request.
+// names none: @font-face's for a font, fetch()'s for a raw request, and the
+// kind's own for an XSLT style sheet, which only goes in mode same-origin.
 std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
@@ -137,6 +141,8 @@ std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
     case ResourceType::kFont:
     case ResourceType::kRaw:
       return {FetchMode::kCors, FetchCredentialsMode::kSameOrigin};
+    case ResourceType::kXSLStyleSheet:
+      return {FetchMode::kSameOrigin, FetchCredentialsMode::kInclude};
   }
 }
 
@@ -147,6 +153,7 @@ bool IsLoadEventBlockingResourceType(ResourceType type) {
     case ResourceType::kImage:
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kFont:
+    case ResourceType::kXSLStyleSheet:
       return true;
     case ResourceType::kScript:
     case ResourceType::kRaw:

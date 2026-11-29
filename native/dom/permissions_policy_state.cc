@@ -96,6 +96,9 @@ PermissionsPolicyState::PermissionsPolicyState(
   }
 }
 
+PermissionsPolicyState::PermissionsPolicyState(const PermissionsPolicyState&) =
+    default;
+
 PermissionsPolicyState::~PermissionsPolicyState() = default;
 
 bool PermissionsPolicyState::IsEnabledFor(const PolicyFeature& feature,

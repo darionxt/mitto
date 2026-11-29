@@ -1033,9 +1033,11 @@ _XSLT_FRAME_SOURCE = f"""<?xml version="1.0"?>
 <?xml-stylesheet type="text/xsl" href="{_XSLT_PROCESSING_INSTRUCTION.path}"?>
 <mitto/>
 """.encode()
+# Its result names an icon of its own, so that a Page that replays the frame's document at the top level asks the
+# network for no favicon, as the frame did not.
 _XSLT_PROCESSING_INSTRUCTION_SOURCE = _xsl(
-    '<xsl:output method="html"/><xsl:template match="/"><html><body><p>Transformed.</p>'
-    '<script>parent.postMessage("transformed", "*");</script></body></html></xsl:template>'
+    '<xsl:output method="html"/><xsl:template match="/"><html><head><link rel="icon" href="data:,"/></head><body>'
+    '<p>Transformed.</p><script>parent.postMessage("transformed", "*");</script></body></html></xsl:template>'
 )
 
 # The page of the frames goes on once the frame of the other site has heard from its own frame and the XML document's

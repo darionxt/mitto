@@ -256,6 +256,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // The XML parser's tree builder, which takes the place of the tokenizer
   // and the HTML tree builder for an XML document.
   std::unique_ptr<XmlReader> xml_;
+  // XMLDocumentParser's original_source_for_transform_: what the XML reader
+  // was given until its first element, and all after an xml-stylesheet
+  // processing instruction of XSLT before that (document_xslt.h).
+  std::u16string original_source_for_transform_;
   // The preload scanner of the markup, from its first piece on, and that of
   // what writes gave while the parser waits, until the parser goes on, as
   // Blink's HTMLDocumentParser keeps them; and the requests that they found,

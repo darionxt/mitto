@@ -370,7 +370,8 @@ void FillTree(const cppgc::Persistent<Element>& tree,
 }  // namespace
 
 bool HasNoStyleInformation(const Document& document) {
-  if (document.SawElementsInKnownNamespaces()) {
+  // An XSLT transform's result has the style of the sheet that made it.
+  if (document.SawElementsInKnownNamespaces() || document.IsXsltResult()) {
     return false;
   }
   // A frame's document gets none: XMLViewerForIframes is an experimental
