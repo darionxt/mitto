@@ -34,6 +34,7 @@
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/page_dismissal_scope.h"
 #include "mitto/dom/parsed_content_type.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/stream_chunks.h"
 #include "mitto/dom/url_search_params.h"
 #include "mitto/dom/window.h"
@@ -815,8 +816,8 @@ void XMLHttpRequest::OpenUrl(const std::string& method,
   method_ = NormalizeMethod(method);
   url_ = url;
   blob_url_entry_.reset();
-  if (url_.SchemeIsBlob()) {
-    blob_url_entry_ = BlobUrlRegistry::Get().ResolveEntry(url_);
+  if (url_.SchemeIsBlob() && GetExecutionContext()) {
+    blob_url_entry_ = PublicUrlManager::Resolve(*GetExecutionContext(), url_);
   }
   async_ = async;
 
@@ -1058,12 +1059,13 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   }
   if (url_.SchemeIsBlob()) {
     const std::string* const range = FindRequestHeader("range");
-    const bool readable = blob_url_entry_
-                              ? blob_url_entry_->origin.IsSameOriginWith(
-                                    context->GetSecurityOrigin())
-                              : url::Origin::Create(url_).IsSameOriginWith(
-                                    context->GetSecurityOrigin());
+    // As fetch() reads it as it starts: the blob may be gone, or of another
+    // partition, and fail at the browser's loader.
+    const bool readable =
+        BlobUrlRegistry::Get().OriginOf(url_).IsSameOriginWith(
+            context->GetSecurityOrigin());
     if (!readable) {
+      blob_url_entry_.reset();
       FailLoader();
       return;
     }

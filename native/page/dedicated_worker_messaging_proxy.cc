@@ -17,6 +17,7 @@
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/performance.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/storage_key.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -224,7 +225,7 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   // blob:null URL's worker, of an opaque origin, is a Known Gap.
   if (url.SchemeIsBlob()) {
     std::optional<BlobUrlRegistry::Entry> entry =
-        BlobUrlRegistry::Get().ResolveEntry(url);
+        PublicUrlManager::Resolve(context, url);
     if (!entry || !entry->blob || url::Origin::Create(url).opaque()) {
       EventLoop::Get()
           ->TaskRunner(TaskType::kInternalLoading)
