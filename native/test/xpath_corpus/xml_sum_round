@@ -1,0 +1,1 @@
+round(sum(//@n) div 3) + floor(1.5) + ceiling(-1.5)

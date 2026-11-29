@@ -115,10 +115,13 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
                    document_kind == DocumentKind::kXml;
   // The document takes what it has of them.
   const PermissionsPolicyHeaders policy_headers = std::move(policy_headers_);
-  // The Session's base::TimeTicks, which the Page's clock shares.
+  // The frame's start of the navigation, or else the response's, on the
+  // Session's base::TimeTicks, which the Page's clock shares.
   Document* const document = frame_->CommitNavigation(
       *this, url_,
-      base::TimeTicks() + base::Microseconds(response.navigation_start),
+      navigation_start_.is_null()
+          ? base::TimeTicks() + base::Microseconds(response.navigation_start)
+          : navigation_start_,
       response.connection, isolation_, policy_headers,
       xml ? std::optional<std::u16string>(base::ASCIIToUTF16(mime_type))
           : std::nullopt);

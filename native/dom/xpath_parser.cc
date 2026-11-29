@@ -72,9 +72,11 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/xpath_expression_node.h"
+#include "mitto/dom/xpath_functions.h"
 #include "mitto/dom/xpath_path.h"
 #include "mitto/dom/xpath_predicate.h"
 #include "mitto/dom/xpath_step.h"
@@ -668,6 +670,14 @@ std::optional<std::u16string> Parser::LookupNamespaceURI(
   if (!resolver_->IsCallable() && !IncumbentMayAccess(context)) {
     return std::nullopt;
   }
+  // Blink's generated XPathNSResolver checks next that the resolver may still
+  // run: one of a realm, or given by a script of one, whose context has gone
+  // throws its Error from C++, which no one hears, and the prefix stays
+  // unresolved.
+  if (!ExecutionContext::IsCallbackRunnable(
+          isolate_, context, ExecutionContext::Incumbent(isolate_))) {
+    return std::nullopt;
+  }
   const v8::Context::Scope context_scope(context);
   v8::Local<v8::Function> function;
   v8::Local<v8::Value> receiver = v8::Undefined(isolate_);
@@ -1023,10 +1033,18 @@ bool Parser::Reduce(int rule,
     case 33:  // PrimaryExpr: FunctionCall
       return true;
 
-    case 34:  // FunctionCall: kFunctionName '(' ')'
-    case 35:  // FunctionCall: kFunctionName '(' ArgumentList ')'
-      // No function is known yet, and Blink aborts on an unknown one.
-      return false;
+    case 34:    // FunctionCall: kFunctionName '(' ')'
+    case 35: {  // FunctionCall: kFunctionName '(' ArgumentList ')'
+      // Blink aborts on a function it does not know, or one that takes
+      // another number of arguments.
+      Function* const function = CreateFunction(
+          values[0].string, rule == 35 ? &values[2].arguments->items : nullptr);
+      if (!function) {
+        return false;
+      }
+      result.node = keep(function);
+      return true;
+    }
 
     case 36: {  // ArgumentList: Argument
       ArgumentList* const list = bindings::MakeGarbageCollected<ArgumentList>();

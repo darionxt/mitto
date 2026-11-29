@@ -24,16 +24,20 @@
 
 #include <libxml/parser.h>
 #include <libxml/parserInternals.h>
+#include <libxml/uri.h>
+#include <libxslt/xsltutils.h>
 
 #include <utility>
 
 #include "base/check.h"
 #include "base/containers/span.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/xml_document_parser_scope.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/dom/xslt_extensions.h"
 #include "mitto/dom/xslt_processor.h"
 #include "v8/include/cppgc/visitor.h"
@@ -42,8 +46,18 @@ namespace mitto {
 
 XSLStyleSheet::XSLStyleSheet(Document* owner_document, Node* root, GURL url)
     : owner_node_(root),
+      original_url_(url.possibly_invalid_spec()),
       final_url_(std::move(url)),
       owner_document_(owner_document) {}
+
+XSLStyleSheet::XSLStyleSheet(XSLStyleSheet* parent,
+                             std::string original_url,
+                             GURL final_url)
+    : original_url_(std::move(original_url)),
+      final_url_(std::move(final_url)),
+      // A child is processed once libxslt has asked for it.
+      processed_(false),
+      parent_style_sheet_(parent) {}
 
 XSLStyleSheet::~XSLStyleSheet() {
   if (!stylesheet_doc_taken_ && stylesheet_doc_) {
@@ -53,14 +67,24 @@ XSLStyleSheet::~XSLStyleSheet() {
 
 void XSLStyleSheet::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(owner_node_);
+  for (const cppgc::Member<XSLStyleSheet>& child : children_) {
+    visitor->Trace(child);
+  }
+  visitor->Trace(parent_style_sheet_);
   visitor->Trace(owner_document_);
 }
 
 Document* XSLStyleSheet::OwnerDocument() const {
-  if (owner_document_) {
-    return owner_document_.Get();
+  for (const XSLStyleSheet* sheet = this; sheet;
+       sheet = sheet->parent_style_sheet_.Get()) {
+    if (sheet->owner_document_) {
+      return sheet->owner_document_.Get();
+    }
+    if (sheet->owner_node_) {
+      return &sheet->owner_node_->GetDocument();
+    }
   }
-  return owner_node_ ? &owner_node_->GetDocument() : nullptr;
+  return nullptr;
 }
 
 bool XSLStyleSheet::ParseString(const std::u16string& source) {
@@ -73,9 +97,9 @@ bool XSLStyleSheet::ParseString(const std::u16string& source) {
   stylesheet_doc_ = nullptr;
   stylesheet_doc_taken_ = false;
 
-  const XmlDocumentParserScope scope(XSLTProcessor::GenericErrorFunc,
-                                     XSLTProcessor::ParseErrorFunc,
-                                     XSLTProcessor::ConsoleOf(OwnerDocument()));
+  const XmlDocumentParserScope scope(
+      OwnerDocument(), XSLTProcessor::GenericErrorFunc,
+      XSLTProcessor::ParseErrorFunc, XSLTProcessor::ConsoleOf(OwnerDocument()));
   if (source.empty()) {
     return false;
   }
@@ -87,13 +111,136 @@ bool XSLStyleSheet::ParseString(const std::u16string& source) {
   if (!context) {
     return false;
   }
+  if (parent_style_sheet_) {
+    // A transform may leave its result with references to the dictionaries
+    // of the sheet and its children, and freeing a document that uses more
+    // than one corrupts memory, so a child takes its parent's.
+    xmlDictFree(context->dict);
+    context->dict = parent_style_sheet_->stylesheet_doc_->dict;
+    xmlDictReference(context->dict);
+  }
   stylesheet_doc_ = xmlCtxtReadMemory(
       context, bytes.data(), size, final_url_.possibly_invalid_spec().c_str(),
       Utf16EncodingName(),
       XML_PARSE_NOENT | XML_PARSE_DTDATTR | XML_PARSE_NOWARNING |
           XML_PARSE_NOCDATA);
   xmlFreeParserCtxt(context);
+  LoadChildSheets();
   return stylesheet_doc_ != nullptr;
+}
+
+void XSLStyleSheet::LoadChildSheets() {
+  if (!stylesheet_doc_) {
+    return;
+  }
+  // The root element, past a DTD and the like.
+  xmlNodePtr root = stylesheet_doc_->children;
+  while (root && root->type != XML_ELEMENT_NODE) {
+    root = root->next;
+  }
+  if (!root) {
+    return;
+  }
+  const auto href_of = [](xmlNodePtr element) {
+    xmlChar* const href = xsltGetNsProp(
+        element, reinterpret_cast<const xmlChar*>("href"), XSLT_NAMESPACE);
+    std::string value = href ? reinterpret_cast<const char*>(href) : "";
+    xmlFree(href);
+    return value;
+  };
+  // The imports, which come first among the root's elements.
+  xmlNodePtr current = root->children;
+  while (current) {
+    if (current->type != XML_ELEMENT_NODE) {
+      current = current->next;
+      continue;
+    }
+    if (!IS_XSLT_ELEM(current) || !IS_XSLT_NAME(current, "import")) {
+      break;
+    }
+    LoadChildSheet(href_of(current));
+    // A load that freed the tree, as one in Blink may (crbug.com/496271580),
+    // ends the walk.
+    if (stylesheet_doc_taken_) {
+      return;
+    }
+    current = current->next;
+  }
+  // Then the includes.
+  for (; current; current = current->next) {
+    if (current->type == XML_ELEMENT_NODE && IS_XSLT_ELEM(current) &&
+        IS_XSLT_NAME(current, "include")) {
+      LoadChildSheet(href_of(current));
+      if (stylesheet_doc_taken_) {
+        return;
+      }
+    }
+  }
+}
+
+void XSLStyleSheet::LoadChildSheet(const std::string& href) {
+  // Against the parent's URL.
+  const GURL url = ResolveAgainst(BaseUrl(), href);
+  // A sheet whose URL a sheet above it has is a cycle, which loads nothing.
+  for (const XSLStyleSheet* parent = ParentStyleSheet(); parent;
+       parent = parent->ParentStyleSheet()) {
+    if (url == parent->BaseUrl()) {
+      return;
+    }
+  }
+  Document* const owner = OwnerDocument();
+  if (!owner) {
+    return;
+  }
+  std::optional<LoadedXslStyleSheet> loaded =
+      FetchXslStyleSheetSynchronously(*owner, url);
+  if (!loaded) {
+    return;
+  }
+  XSLStyleSheet* const child = bindings::MakeGarbageCollected<XSLStyleSheet>(
+      this, url.possibly_invalid_spec(), std::move(loaded->url));
+  children_.emplace_back(child);
+  child->ParseString(loaded->text);
+}
+
+xmlDocPtr XSLStyleSheet::LocateStylesheetSubResource(xmlDocPtr parent_doc,
+                                                     const xmlChar* uri) {
+  const bool matched_parent = parent_doc == GetDocument();
+  for (const cppgc::Member<XSLStyleSheet>& child_member : children_) {
+    XSLStyleSheet* const child = child_member.Get();
+    if (matched_parent) {
+      if (child->processed_) {
+        // libxslt has it already.
+        continue;
+      }
+      // The child's href canonicalized by libxml2, as libxslt canonicalized
+      // the URI it asks for.
+      xmlChar* const base =
+          xmlNodeGetBase(parent_doc, reinterpret_cast<xmlNodePtr>(parent_doc));
+      xmlChar* const child_uri = xmlBuildURI(
+          reinterpret_cast<const xmlChar*>(child->href().c_str()), base);
+      const bool equal = xmlStrEqual(uri, child_uri);
+      xmlFree(base);
+      xmlFree(child_uri);
+      if (equal) {
+        child->MarkAsProcessed();
+        return child->GetDocument();
+      }
+      continue;
+    }
+    if (xmlDocPtr const result =
+            child->LocateStylesheetSubResource(parent_doc, uri)) {
+      return result;
+    }
+  }
+  return nullptr;
+}
+
+void XSLStyleSheet::MarkAsProcessed() {
+  DCHECK(!processed_);
+  DCHECK(!stylesheet_doc_taken_);
+  processed_ = true;
+  stylesheet_doc_taken_ = true;
 }
 
 xsltStylesheetPtr XSLStyleSheet::CompileStyleSheet() {
@@ -119,8 +266,11 @@ xsltStylesheetPtr XSLStyleSheet::CompileStyleSheet() {
 }
 
 void XSLStyleSheet::ClearDocuments() {
-  // libxslt owns it now.
+  // libxslt owns them now.
   stylesheet_doc_ = nullptr;
+  for (const cppgc::Member<XSLStyleSheet>& child : children_) {
+    child->ClearDocuments();
+  }
 }
 
 }  // namespace mitto

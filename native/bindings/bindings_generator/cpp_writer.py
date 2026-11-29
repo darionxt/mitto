@@ -777,11 +777,14 @@ class _InterfaceWriter:
         conversions, passed = self._arguments(operation.arguments[:1], f"operation {self.where(member.name)}")
         body += conversions
         if member.name == "forEach":
-            # Web IDL's forEach(): the callback with the value, the key and the object, for each item in order.
+            # Web IDL's forEach(): the callback with the value, the key and the object, for each item in order, while
+            # it is still runnable, as Blink's generated callback checks it each time.
             body += [
+                "const v8::Local<v8::Context> incumbent = isolate->GetIncumbentContext();",
                 loop,
                 f"  v8::Local<v8::Value> arguments[] = {{{value}, {key}, info.This()}};",
-                f"  if ({passed[0]}->Call(context, info[1], 3, arguments).IsEmpty()) {{",
+                f"  if (!CheckCallbackRunnable(isolate, {passed[0]}, incumbent) ||",
+                f"      {passed[0]}->Call(context, info[1], 3, arguments).IsEmpty()) {{",
                 "    return;",
                 "  }",
                 "}",

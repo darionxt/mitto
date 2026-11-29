@@ -33,6 +33,7 @@
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
@@ -56,6 +57,17 @@ bool IsIdAttribute(const QualifiedName& name) {
 
 bool IsNameAttribute(const QualifiedName& name) {
   return !name.namespace_uri && name.local_name == u"name";
+}
+
+// Blink's Element::AttributeChanged() for the slot attribute, which every
+// element's runs.
+void SlotAttributeChanged(Element& element,
+                          const QualifiedName& name,
+                          const std::u16string* old_value,
+                          const std::u16string* new_value) {
+  if (!name.namespace_uri && name.local_name == u"slot") {
+    slot_assignment::SlotAttributeChanged(element, old_value, new_value);
+  }
 }
 
 // Blink's IsElementReflectionAttribute(), of the attributes of no namespace.
@@ -241,6 +253,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   const Attribute added = attributes_.back();
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
+  SlotAttributeChanged(*this, added.name, nullptr, &added.value);
   AttributeChanged(added.name, nullptr, &added.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -276,6 +289,7 @@ void Element::SetAttributeValueInternal(size_t index,
   const Attribute changed = attributes_[index];
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
+  SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
   AttributeChanged(changed.name, &old_value, &changed.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -307,6 +321,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   }
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
+  SlotAttributeChanged(*this, removed.name, &removed.value, nullptr);
   AttributeChanged(removed.name, &removed.value, nullptr);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -1285,7 +1300,7 @@ void Element::CloneShadowRootInto(Element& copy) const {
   copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
   for (Node* child = shadow_root_->FirstChild(); child;
        child = child->NextSibling()) {
-    copy_root.ParserAppendChild(child->Clone(copy.GetDocument(), true));
+    child->CloneInto(copy.GetDocument(), true, &copy_root);
   }
 }
 

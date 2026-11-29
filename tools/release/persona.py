@@ -173,6 +173,14 @@ _KINDS = {
     "module_json": _KindSource(credentials_mode="same-origin", lines="module_json", hints="client_hints_script"),
     # What a link prefetches goes in mode no-cors with credentials, as an element's request does.
     "prefetch": _KindSource(credentials_mode="include", lines="prefetch", hints="client_hints_script"),
+    # A style sheet of XSLT goes in mode same-origin with credentials. Its imports and includes wait as a synchronous
+    # request does, so the processing instruction's sheet, which does not, gives the kind's priority.
+    "xslt": _KindSource(
+        credentials_mode="include",
+        lines="xslt_import",
+        hints="client_hints_script",
+        own="xslt_processing_instruction",
+    ),
 }
 
 KIND_CASES = {kind: source.own or kind for kind, source in _KINDS.items()}

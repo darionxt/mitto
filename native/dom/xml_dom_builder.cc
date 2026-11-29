@@ -161,7 +161,7 @@ void XmlDomBuilder::ProcessingInstruction(const std::u16string& target,
   if (!pi) {
     return;
   }
-  current_node_->ParserAppendChild(pi);
+  current_node_->ParserAppendChild(pi, /*from_parser=*/true);
   // ProcessingInstruction::CheckStyleSheet(): a style sheet's processing
   // instruction in the document of a frame is CSS, or XSLT for an XML type,
   // either of which keeps the XML tree viewer away. Neither loads yet.
@@ -290,7 +290,7 @@ void XmlDomBuilder::StartElement(
     }
     script->SetStartPosition(position.line, position.column);
   }
-  current_node_->ParserAppendChild(element);
+  current_node_->ParserAppendChild(element, /*from_parser=*/true);
   if (stopped_) {
     return;
   }
@@ -346,7 +346,8 @@ void XmlDomBuilder::CData(const std::u16string& data) {
     return;
   }
   current_node_->ParserAppendChild(
-      CDATASection::Create(current_node_->GetDocument(), data));
+      CDATASection::Create(current_node_->GetDocument(), data),
+      /*from_parser=*/true);
 }
 
 void XmlDomBuilder::Comment(const std::u16string& data) {
@@ -354,7 +355,8 @@ void XmlDomBuilder::Comment(const std::u16string& data) {
     return;
   }
   current_node_->ParserAppendChild(
-      mitto::Comment::Create(current_node_->GetDocument(), data));
+      mitto::Comment::Create(current_node_->GetDocument(), data),
+      /*from_parser=*/true);
 }
 
 void XmlDomBuilder::DocType(const std::u16string& name,
@@ -442,7 +444,7 @@ void XmlDomBuilder::CreateLeafTextNodeIfNeeded() {
   DCHECK(buffered_text_.empty());
   leaf_text_node_ = Text::Create(current_node_->GetDocument(), u"");
   references_->Keep(leaf_text_node_);
-  current_node_->ParserAppendChild(leaf_text_node_);
+  current_node_->ParserAppendChild(leaf_text_node_, /*from_parser=*/true);
 }
 
 bool XmlDomBuilder::UpdateLeafTextNode() {

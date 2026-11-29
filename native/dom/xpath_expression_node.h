@@ -48,6 +48,8 @@ class Node;
 
 namespace xpath {
 
+class IdIndex;
+
 // The context of an evaluation: its node, position and size. A copy shares
 // the flag of a failed conversion. Lives on the stack. A page's expressions
 // have no variables, so it binds none, as Blink's binds none for the DOM's
@@ -60,6 +62,10 @@ struct EvaluationContext {
   size_t size;
   size_t position;
   raw_ref<bool> had_type_conversion_error;
+  // The IDs that id() has looked up in this evaluation, or null for none to
+  // keep.
+  // RAW_PTR_EXCLUSION: on the stack of the evaluation, as it is.
+  RAW_PTR_EXCLUSION IdIndex* id_index = nullptr;
 };
 
 class ParseNode : public cppgc::GarbageCollected<ParseNode> {

@@ -25,9 +25,9 @@
 // into a tree, which libxslt compiles for one transform and then owns.
 //
 // It is not a StyleSheet that a page sees: XSLTProcessor never gives it out.
-// A sheet's xsl:import and xsl:include load nothing yet, so a sheet that has
-// one does not compile, as one of a document of no frame does not (a Known
-// Gap, docs/runtime.md).
+// Its parse loads each xsl:import and then each xsl:include synchronously, as
+// a child sheet, from its owner document's window (xsl_style_sheet_resource.h),
+// which libxslt is handed as it compiles the sheet.
 //
 // Upstream: third_party/blink/renderer/core/xml/xsl_style_sheet.h
 // Upstream: third_party/blink/renderer/core/xml/xsl_style_sheet_libxslt.cc
@@ -39,6 +39,7 @@
 #include <libxslt/xsltInternals.h>
 
 #include <string>
+#include <vector>
 
 #include "base/memory/raw_ptr.h"
 #include "url/gurl.h"
@@ -60,6 +61,11 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   // console of `owner_document`'s frame, at `url`, the URL of `root`'s
   // document.
   XSLStyleSheet(Document* owner_document, Node* root, GURL url);
+  // A sheet that `parent` imports or includes from `href`, as its
+  // `original_url`, whose response came from `final_url`.
+  XSLStyleSheet(XSLStyleSheet* parent,
+                std::string original_url,
+                GURL final_url);
   XSLStyleSheet(const XSLStyleSheet&) = delete;
   XSLStyleSheet& operator=(const XSLStyleSheet&) = delete;
   ~XSLStyleSheet();
@@ -67,12 +73,23 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   void Trace(cppgc::Visitor* visitor) const;
 
   // Parses `source` whole into the sheet's tree, with the errors of the parse
-  // going to the console of its owner document's frame, if it has one.
-  // Returns whether there is a tree.
+  // going to the console of its owner document's frame, if it has one, then
+  // loads its imports and includes. Returns whether there is a tree.
   bool ParseString(const std::u16string& source);
 
-  // The document whose frame's console takes the sheet's errors.
+  // The document whose frame's console takes the sheet's errors and whose
+  // window loads its children: the first of it and the sheets above it that
+  // has one, or that has a node.
   Document* OwnerDocument() const;
+  XSLStyleSheet* ParentStyleSheet() const { return parent_style_sheet_; }
+  const GURL& BaseUrl() const { return final_url_; }
+  const std::string& href() const { return original_url_; }
+
+  // The tree of the child sheet whose href, resolved against `parent_doc`'s
+  // base, is `uri`, for libxslt as it compiles an import or include of
+  // `parent_doc`, which then owns it. Null if there is none.
+  xmlDocPtr LocateStylesheetSubResource(xmlDocPtr parent_doc,
+                                        const xmlChar* uri);
 
   // The tree, or null if there is none or libxslt has it.
   xmlDocPtr GetDocument() const { return stylesheet_doc_; }
@@ -80,15 +97,26 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   // compile. A tree that failed once is never compiled again, since libxslt
   // may have spoiled it.
   xsltStylesheetPtr CompileStyleSheet();
-  // Forgets the tree, which a compiled sheet holds now.
+  // Forgets the trees of it and its children, which a compiled sheet holds
+  // now.
   void ClearDocuments();
 
  private:
+  void LoadChildSheets();
+  void LoadChildSheet(const std::string& href);
+  void MarkAsProcessed();
+
   const cppgc::Member<Node> owner_node_;
+  const std::string original_url_;
   const GURL final_url_;
+  std::vector<cppgc::Member<XSLStyleSheet>> children_;
+  // Whether libxslt has been given it: a root sheet from the start, a child
+  // once libxslt has asked for it.
+  bool processed_ = true;
   raw_ptr<xmlDoc> stylesheet_doc_ = nullptr;
   bool stylesheet_doc_taken_ = false;
   bool compilation_failed_ = false;
+  const cppgc::Member<XSLStyleSheet> parent_style_sheet_;
   const cppgc::Member<Document> owner_document_;
 };
 
