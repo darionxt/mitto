@@ -203,6 +203,12 @@ struct InterfaceTable {
   RAW_PTR_EXCLUSION const char* display_name;
 };
 
+// [HTMLConstructor]'s call, which a constructor's callback has checked is
+// one with `new`: the DOM's answer through PerIsolateData::ObjectHooks, or
+// "Illegal constructor", as with no custom element defined for new.target.
+void RunHTMLConstructor(const v8::FunctionCallbackInfo<v8::Value>& info,
+                        const WrapperTypeInfo& wrapper_type_info);
+
 // The data of a member's callbacks: a v8::External of its MemberInfo.
 v8::Local<v8::External> DataOfMember(v8::Isolate* isolate,
                                      const MemberInfo& member);

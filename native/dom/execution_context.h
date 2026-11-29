@@ -302,6 +302,13 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // drop it, for an observer that goes first.
   uint64_t AddContextDestroyedCallback(base::OnceClosure callback);
   void RemoveContextDestroyedCallback(uint64_t id);
+  // What a fetch that the Page answers itself does once the context's frame
+  // goes and stops its loading, while the context still runs: StopLoading()
+  // runs each `callback`, as Frame::Detach() stops the document's loading.
+  // What it returns lets RemoveStopLoadingCallback() drop it.
+  uint64_t AddStopLoadingCallback(base::OnceClosure callback);
+  void RemoveStopLoadingCallback(uint64_t id);
+  void StopLoading();
 
   // What starts the context's dedicated workers. Without one, as in the Page
   // program given a script, a worker's script never comes.
@@ -429,8 +436,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   std::map<uint64_t, base::OnceClosure> signal_timers_;
   // In the order they were added.
   std::map<uint64_t, base::OnceClosure> context_destroyed_callbacks_;
+  std::map<uint64_t, base::OnceClosure> stop_loading_callbacks_;
   uint64_t next_signal_timer_ = 0;
   uint64_t next_context_destroyed_callback_ = 0;
+  uint64_t next_stop_loading_callback_ = 0;
 };
 
 // What a callback that a page gave keeps of the realms it came from, for a
