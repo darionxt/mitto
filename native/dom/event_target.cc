@@ -263,14 +263,6 @@ void CallListener(v8::Isolate* isolate,
   }
 }
 
-// The execution context of the incumbent realm, which a callback that a page
-// gives keeps, as Blink's CallbackFunctionBase takes it as it is made.
-ExecutionContext* IncumbentContext(v8::Isolate* isolate) {
-  return isolate->InContext()
-             ? ExecutionContext::From(isolate, isolate->GetIncumbentContext())
-             : nullptr;
-}
-
 // Blink's check in EventTarget::AddEventListenerInternal(): an unload listener
 // that the permissions policy of the executing window's document does not
 // allow, as where the seed deprecates unload, is refused, and the console
@@ -426,7 +418,7 @@ void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
 
 void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
                                     v8::Local<v8::Object> callback) {
-  incumbent_ = IncumbentContext(isolate);
+  incumbent_ = ExecutionContext::Incumbent(isolate);
   v8::Local<v8::Context> creation_context;
   relevant_ = callback->GetCreationContext(isolate).ToLocal(&creation_context)
                   ? ExecutionContext::From(isolate, creation_context)

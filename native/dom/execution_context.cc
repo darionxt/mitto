@@ -124,6 +124,47 @@ bool ExecutionContext::IsCallbackRunnable(v8::Isolate* isolate,
 }
 
 // static
+bool ExecutionContext::IsCallbackRunnableInContexts(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> relevant,
+    v8::Local<v8::Context> incumbent) {
+  return IsCallbackRunnable(
+      isolate, relevant,
+      incumbent.IsEmpty() ? nullptr : From(isolate, incumbent));
+}
+
+// static
+ExecutionContext* ExecutionContext::Incumbent(v8::Isolate* isolate) {
+  return isolate->InContext() ? From(isolate, isolate->GetIncumbentContext())
+                              : nullptr;
+}
+
+CallbackRealms::CallbackRealms() = default;
+
+CallbackRealms::CallbackRealms(v8::Isolate* isolate,
+                               v8::Local<v8::Object> callback)
+    : incumbent_(ExecutionContext::Incumbent(isolate)) {
+  had_incumbent_ = incumbent_.Get() != nullptr;
+  v8::Local<v8::Context> creation_context;
+  if (callback->GetCreationContext(isolate).ToLocal(&creation_context)) {
+    relevant_ = ExecutionContext::From(isolate, creation_context);
+  }
+  had_relevant_ = relevant_.Get() != nullptr;
+}
+
+CallbackRealms::CallbackRealms(const CallbackRealms&) = default;
+CallbackRealms& CallbackRealms::operator=(const CallbackRealms&) = default;
+CallbackRealms::~CallbackRealms() = default;
+
+bool CallbackRealms::IsRunnable() const {
+  const auto alive = [](bool had, ExecutionContext* context) {
+    return !had || (context && context->HasContext());
+  };
+  return alive(had_relevant_, relevant_.Get()) &&
+         alive(had_incumbent_, incumbent_.Get());
+}
+
+// static
 void ExecutionContext::ThrowCallbackNotRunnable(
     v8::Isolate* isolate,
     v8::Local<v8::Context> relevant) {
@@ -315,23 +356,40 @@ size_t ExecutionContext::TimerCount() const {
   return (timers_ ? timers_->size() : 0) + signal_timers_.size();
 }
 
+namespace {
+
+// A queued microtask's callback, and the realms that it came from.
+struct QueuedMicrotask {
+  QueuedMicrotask(v8::Isolate* isolate, v8::Local<v8::Function> callback)
+      : callback(isolate, callback), realms(isolate, callback) {}
+
+  v8::Global<v8::Function> callback;
+  CallbackRealms realms;
+};
+
+}  // namespace
+
 void ExecutionContext::QueueMicrotask(v8::Local<v8::Function> callback) {
   // Blink queues a microtask of its own, which calls the callback and reports
   // what it throws with where it was thrown, where V8's own microtask of a
   // function would report where an error was made.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   isolate->EnqueueMicrotask(&RunQueuedMicrotask,
-                            new v8::Global<v8::Function>(isolate, callback));
+                            new QueuedMicrotask(isolate, callback));
 }
 
 // static
 void ExecutionContext::RunQueuedMicrotask(void* data) {
   // V8VoidFunction::InvokeAndReportException(), with undefined for `this`.
-  const std::unique_ptr<v8::Global<v8::Function>> held(
-      static_cast<v8::Global<v8::Function>*>(data));
+  const std::unique_ptr<QueuedMicrotask> held(
+      static_cast<QueuedMicrotask*>(data));
+  // Not one of a realm, or given by one, whose context has gone.
+  if (!held->realms.IsRunnable()) {
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
-  const v8::Local<v8::Function> callback = held->Get(isolate);
+  const v8::Local<v8::Function> callback = held->callback.Get(isolate);
   v8::Local<v8::Context> context;
   if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
     return;

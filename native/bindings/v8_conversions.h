@@ -480,6 +480,20 @@ void ReportException(v8::Isolate* isolate, v8::Local<v8::Value> exception);
 // Blink's CallbackFunctionBase::InvokeAndReportException() reports it with
 // the callback's relevant ScriptState: a frame's callback that another
 // frame's requestAnimationFrame() or timer runs reports in its own frame.
+// IsCallbackFunctionRunnable() as the embedder answers it: whether a page's
+// callback whose relevant realm is `relevant`, and which a script of
+// `incumbent` gave, may still run. The Page program sets it once, before any
+// context; without it, every callback may.
+using CallbackRunnableCheck = bool (*)(v8::Isolate* isolate,
+                                       v8::Local<v8::Context> relevant,
+                                       v8::Local<v8::Context> incumbent);
+void SetCallbackRunnableCheck(CallbackRunnableCheck check);
+// Before a call of `callback`, which a script of `incumbent` gave: whether it
+// may run, and if not, throws an Error of its relevant realm, as Blink's
+// generated callbacks do, "The provided callback is no longer runnable.".
+bool CheckCallbackRunnable(v8::Isolate* isolate,
+                           v8::Local<v8::Function> callback,
+                           v8::Local<v8::Context> incumbent);
 void ReportExceptionInCallbackRealm(v8::Isolate* isolate,
                                     v8::Local<v8::Object> callback,
                                     const v8::TryCatch& try_catch);

@@ -14,6 +14,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_writable_stream.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/pipe_options.h"
 #include "mitto/dom/readable_stream.h"
@@ -120,6 +121,11 @@ v8::Local<v8::Promise> WritableStream::Close(
   // rejected with a TypeError exception.
   if (CloseQueuedOrInFlight(this)) {
     exception_state.ThrowTypeError("Cannot close a closed or closing stream");
+    return {};
+  }
+  // Blink's: nothing of a realm whose context has gone, as a removed frame's.
+  if (!ExecutionContext::OfReceiver().HasContext()) {
+    exception_state.ThrowTypeError("invalid realm");
     return {};
   }
 

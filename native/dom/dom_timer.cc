@@ -13,6 +13,7 @@
 #include "base/timer/timer.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/error_reporting.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -78,6 +79,9 @@ base::TimeDelta RepeatIntervalAt(int nesting_level, base::TimeDelta interval) {
 
 struct DOMTimerCoordinator::Action {
   v8::Global<v8::Function> function;
+  // The realms that a function came from, which it runs only while both have
+  // their contexts.
+  CallbackRealms realms;
   std::vector<v8::Global<v8::Value>> arguments;
   std::u16string code;
 };
@@ -203,6 +207,7 @@ int32_t DOMTimerCoordinator::SetTimeout(
     const std::vector<v8::Local<v8::Value>>& arguments) {
   auto action = std::make_unique<Action>();
   action->function.Reset(isolate_, handler);
+  action->realms = CallbackRealms(isolate_, handler);
   for (const v8::Local<v8::Value> argument : arguments) {
     action->arguments.emplace_back(isolate_, argument);
   }
@@ -226,6 +231,7 @@ int32_t DOMTimerCoordinator::SetInterval(
     const std::vector<v8::Local<v8::Value>>& arguments) {
   auto action = std::make_unique<Action>();
   action->function.Reset(isolate_, handler);
+  action->realms = CallbackRealms(isolate_, handler);
   for (const v8::Local<v8::Value> argument : arguments) {
     action->arguments.emplace_back(isolate_, argument);
   }
@@ -327,6 +333,12 @@ void DOMTimerCoordinator::Execute(const Action& action) {
   // ScheduledAction::Execute().
   Window* const window = Window::From(isolate_, context);
   if (window && !window->CanExecuteScripts(/*about_to_execute=*/true)) {
+    return;
+  }
+  // InvokeAndReportException(): a function of a realm, or given by one,
+  // whose context has gone runs nothing, and throws an Error that no script
+  // threw, which reaches no listener.
+  if (!action.function.IsEmpty() && !action.realms.IsRunnable()) {
     return;
   }
   if (!action.function.IsEmpty()) {

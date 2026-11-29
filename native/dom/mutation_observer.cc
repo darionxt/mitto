@@ -10,6 +10,7 @@
 #include "mitto/bindings/v8_window.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/node.h"
@@ -161,6 +162,8 @@ void MutationObserver::CleanSlotChangeList(const Document& document) {
 
 MutationObserver::MutationObserver(v8::Local<v8::Function> callback)
     : callback_(v8::Isolate::GetCurrent(), callback),
+      incumbent_(ExecutionContext::Incumbent(v8::Isolate::GetCurrent())),
+      context_(&ExecutionContext::Current()),
       priority_(g_observer_priority++) {}
 
 MutationObserver::~MutationObserver() = default;
@@ -172,6 +175,8 @@ const bindings::WrapperTypeInfo* MutationObserver::GetWrapperTypeInfo() const {
 void MutationObserver::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(callback_);
+  visitor->Trace(incumbent_);
+  visitor->Trace(context_);
   records_.Trace(visitor);
   taken_records_.Trace(visitor);
   registrations_.Trace(visitor);
@@ -310,6 +315,11 @@ void MutationObserver::SetHasTransientRegistration() {
 }
 
 void MutationObserver::Deliver() {
+  // MutationObserver::Deliver(): an observer whose own execution context has
+  // gone delivers nothing, and keeps its records for takeRecords().
+  if (!context_->HasContext()) {
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   // The callback's realm, whose window must still run its scripts, as
@@ -320,8 +330,7 @@ void MutationObserver::Deliver() {
     return;
   }
   const v8::Context::Scope context_scope(context);
-  Window* const window = Window::From(isolate, context);
-  if (!window || !window->HasContext()) {
+  if (!Window::From(isolate, context)) {
     return;
   }
   // Clearing a transient registration can change the registrations, so the
@@ -347,6 +356,13 @@ void MutationObserver::Deliver() {
     records.emplace_back(record);
   }
   records_.clear();
+  // InvokeAndReportException(): a callback of a realm, or given by one, whose
+  // context has gone runs nothing, and its records are lost, as Chrome
+  // swaps them out before it.
+  if (!ExecutionContext::IsCallbackRunnable(isolate, context,
+                                            incumbent_.Get())) {
+    return;
+  }
   // The DOM Standard: the callback with the records and the observer, and
   // the observer as `this`; what it throws is reported.
   std::vector<v8::Local<v8::Value>> wrappers;
