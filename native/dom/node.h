@@ -367,6 +367,10 @@ class Node : public EventTarget {
   explicit Node(Document* document);
 
   void SetDocumentToSelf(Document* document);
+  // Gives this node alone `document` as its node document, with none of the
+  // rest of SetTreeDocument(), as a node of Blink whose tree scope moved to
+  // another document has it.
+  void SetDocumentWithoutAdopting(Document& document) { document_ = &document; }
 
   // A copy of this node alone, in `document`.
   virtual Node* CloneWithoutChildren(Document& document) const = 0;

@@ -78,6 +78,10 @@ class Attr final : public Node {
   ShadowRoot* DetachedScope() const { return detached_scope_.Get(); }
   // Puts it in its document's tree scope, as adoptNode() does.
   void MoveToDocumentScope();
+  // Takes `document`, to which its DetachedScope() moved.
+  void FollowScopeToDocument(Document& document) {
+    SetDocumentWithoutAdopting(document);
+  }
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;

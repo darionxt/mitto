@@ -1,7 +1,5 @@
 #include "mitto/dom/shadow_root.h"
 
-#include <vector>
-
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
@@ -16,7 +14,6 @@
 #include "mitto/dom/slot_assignment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/liveness-broker.h"
-#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -60,12 +57,11 @@ void ShadowRoot::ProcessDetachedAttrs(const cppgc::LivenessBroker& broker) {
 void ShadowRoot::DidMoveToNewDocument(Document& old_document) {
   DocumentFragment::DidMoveToNewDocument(old_document);
   // Blink's TreeScopeAdopter moves this root's document, which is the
-  // document of each attribute whose tree scope it is. They are held first,
-  // since moving one may collect garbage, which changes the set.
-  const std::vector<cppgc::Persistent<Attr>> attrs(detached_attrs_.begin(),
-                                                   detached_attrs_.end());
-  for (const cppgc::Persistent<Attr>& attr : attrs) {
-    attr->SetTreeDocument(GetDocument());
+  // document of each attribute whose tree scope it is, and nothing else of
+  // theirs: their ranges and iterators stay with the old document, as Blink's
+  // do.
+  for (Attr* const attr : detached_attrs_) {
+    attr->FollowScopeToDocument(GetDocument());
   }
 }
 
