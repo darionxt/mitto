@@ -31,6 +31,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/xml_dom_builder.h"
 
+typedef struct _xmlDoc xmlDoc;
 typedef struct _xmlParserCtxt xmlParserCtxt;
 
 namespace mitto {
@@ -107,6 +108,19 @@ class LibxmlTreeBuilder final : public XmlReader {
   bool finished_ = false;
   bool is_xhtml_document_ = false;
 };
+
+// XMLDocumentParser::EnsureLibXMLInitialized(): libxml2 initialized once, with
+// input and output callbacks that open nothing.
+void EnsureLibxmlInitialized();
+
+// The name of the encoding that a std::u16string's bytes are in, as libxml2
+// names it: UTF-16 of the host's byte order.
+const char* Utf16EncodingName();
+
+// Blink's XmlDocPtrForString(): `source` read whole by libxml2 into a tree of
+// its own, as XSLT reads it, at `url`, with its errors going nowhere. Null for
+// an empty source or one that does not parse. The caller frees it.
+xmlDoc* XmlDocPtrForString(std::u16string_view source, const std::string& url);
 
 // Blink's CreateFragmentForInnerOuterHTML() for a document that is not HTML:
 // the nodes that `markup` makes as XML in `context`'s document, with no

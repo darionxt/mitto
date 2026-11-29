@@ -780,6 +780,10 @@ mitto_bindings_interfaces = [
     file = "xpath_result"
   },
   {
+    name = "XSLTProcessor"
+    file = "xslt_processor"
+  },
+  {
     name = "HTMLElement"
     file = "html_element"
     implemented = [

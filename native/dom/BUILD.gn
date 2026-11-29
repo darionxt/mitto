@@ -759,6 +759,8 @@ source_set("dom") {
     "writable_stream_default_writer.h",
     "xml_document.cc",
     "xml_document.h",
+    "xml_document_parser_scope.cc",
+    "xml_document_parser_scope.h",
     "xml_dom_builder.cc",
     "xml_dom_builder.h",
     "xml_errors.cc",
@@ -803,6 +805,14 @@ source_set("dom") {
     "xpath_value.h",
     "xpath_variable_reference.cc",
     "xpath_variable_reference.h",
+    "xsl_style_sheet.cc",
+    "xsl_style_sheet.h",
+    "xslt_extensions.cc",
+    "xslt_extensions.h",
+    "xslt_processor.cc",
+    "xslt_processor.h",
+    "xslt_unicode_sort.cc",
+    "xslt_unicode_sort.h",
   ]
 
   # What //mitto/bindings:generate_bindings writes for these classes and for
@@ -887,12 +897,29 @@ if (use_libfuzzer) {
     ]
   }
 
-  # What the runtime-fuzz build builds: both fuzz targets on V8's heap.
+  # Feeds any style sheet and source to the code that drives libxslt, on V8's
+  # C++ heap as the Page program has it.
+  fuzzer_test("xslt_fuzzer") {
+    sources = [ "//mitto/test/xslt_fuzzer.cc" ]
+    deps = [
+      ":dom",
+      "//base",
+      "//mitto/page:icu_data",
+      "//mitto/page:v8_snapshot",
+      "//mitto/xml:libxml",
+      "//third_party/icu",
+      "//url",
+      "//v8",
+    ]
+  }
+
+  # What the runtime-fuzz build builds: the fuzz targets on V8's heap.
   group("runtime_fuzzers") {
     testonly = true
     deps = [
       ":html_tree_builder_fuzzer",
       ":xml_parser_fuzzer",
+      ":xslt_fuzzer",
     ]
   }
 }

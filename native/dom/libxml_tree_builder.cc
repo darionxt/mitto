@@ -6,6 +6,7 @@
 #include <libxml/parserInternals.h>
 #include <libxml/xmlIO.h>
 #include <libxml/xmlerror.h>
+#include <libxslt/xslt.h>
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -30,6 +31,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/xml_document_parser_scope.h"
 #include "mitto/dom/xml_errors.h"
 #include "mitto/html/html_entity_table.h"
 #include "v8/include/cppgc/persistent.h"
@@ -130,17 +132,6 @@ int WriteFunc(void*, const char*, int) {
 
 int CloseFunc(void*) {
   return 0;
-}
-
-void EnsureLibxmlInitialized() {
-  static bool did_init = false;
-  if (did_init) {
-    return;
-  }
-  xmlInitParser();
-  xmlRegisterInputCallbacks(MatchFunc, OpenFunc, ReadFunc, CloseFunc);
-  xmlRegisterOutputCallbacks(MatchFunc, OpenFunc, WriteFunc, CloseFunc);
-  did_init = true;
 }
 
 // Each piece goes in as UTF-16, whose encoding libxml2 is told before it
@@ -258,6 +249,10 @@ void NormalErrorHandler(void* closure, const char* message, ...) {
   EnqueueError(closure, XmlErrors::Type::kNonFatal, message, args);
   va_end(args);
 }
+
+// What takes the errors of a parse that Blink does not report, its ErrorFunc.
+PRINTF_FORMAT(2, 3)
+void IgnoreGenericError(void*, const char*, ...) {}
 
 // An XHTML DTD's entity, which libxml2 parses as markup, in a buffer that
 // Blink shares between them.
@@ -381,6 +376,38 @@ void ExternalSubsetHandler(void* closure,
 void IgnorableWhitespaceHandler(void*, const xmlChar*, int) {}
 
 }  // namespace
+
+void EnsureLibxmlInitialized() {
+  static bool did_init = false;
+  if (did_init) {
+    return;
+  }
+  xmlInitParser();
+  xmlRegisterInputCallbacks(MatchFunc, OpenFunc, ReadFunc, CloseFunc);
+  xmlRegisterOutputCallbacks(MatchFunc, OpenFunc, WriteFunc, CloseFunc);
+  did_init = true;
+}
+
+xmlDocPtr XmlDocPtrForString(std::u16string_view source,
+                             const std::string& url) {
+  if (source.empty()) {
+    return nullptr;
+  }
+  EnsureLibxmlInitialized();
+  // The errors go nowhere, as Blink's ErrorFunc takes them.
+  const XmlDocumentParserScope scope(IgnoreGenericError, nullptr, nullptr);
+  const auto bytes = base::as_chars(base::span(source));
+  return xmlReadMemory(bytes.data(), base::checked_cast<int>(bytes.size()),
+                       url.c_str(), Utf16EncodingName(),
+                       XSLT_PARSE_OPTIONS | XML_PARSE_HUGE);
+}
+
+const char* Utf16EncodingName() {
+  const char16_t kBom = 0xFEFF;
+  const unsigned char bom_high_byte =
+      *reinterpret_cast<const unsigned char*>(&kBom);
+  return bom_high_byte == 0xFF ? "UTF-16LE" : "UTF-16BE";
+}
 
 LibxmlTreeBuilder::LibxmlTreeBuilder(HtmlTreeBuilderReferences& references,
                                      bool scripts_already_started)
