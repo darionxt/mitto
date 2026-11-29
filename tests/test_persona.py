@@ -84,7 +84,8 @@ _NOT_FROM_THE_PERSONA = {
 
 # The native core gives these lines their values, from the Initiator, or a caller or a Page gives them, as a ping's Ping-To,
 # and the Parity Checks show those values. The lines still have to be in their places here.
-_VALUES_FROM_ELSEWHERE = frozenset({"sec-fetch-site", "ping-to", "ping-from"})
+_VALUES_FROM_ELSEWHERE = frozenset({"sec-fetch-site", "ping-to", "ping-from", "last-event-id"})
+_LAST_EVENT_ID_PLACEHOLDER = "<last-event-id>"
 
 # What the native core leaves of the Persona's lines, for a GET that a kind makes without a body or an Initiator.
 _NOT_ON_A_GET = "Origin"
@@ -189,10 +190,11 @@ def test_the_lines_of_a_kind_of_a_page_are_those_of_its_baseline_in_their_order(
     built = build_request(
         PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), headers=headers, **replay.body
     )
+    # The native core sends an EventSource's Last-Event-ID only where it is given, as on a reconnection.
     lines = [
         (name, value)
         for name, value in until_a_server_asks(built["headers"])
-        if name.lower() != "origin" or _keeps_origin(baseline)
+        if (name.lower() != "origin" or _keeps_origin(baseline)) and value != _LAST_EVENT_ID_PLACEHOLDER
     ]
 
     recorded = [(name, value) for name, _, value in (line.partition(": ") for line in _header_lines(baseline))]
