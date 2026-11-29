@@ -67,6 +67,12 @@
     plain.contentWindow.URL.revokeObjectURL(gone);
     out['revoked from plain, parent fetches'] = await wait(
       fetch(gone).then((response) => response.text(), (error) => error.name));
+    // A Request made before a URL of this HTTP origin is revoked still fetches its blob, as its origin is in the URL.
+    const saved = make(window, 'saved');
+    const request = new Request(saved);
+    URL.revokeObjectURL(saved);
+    out['own revoke, Request made before'] = await wait(
+      fetch(request).then((response) => response.text(), (error) => error.name));
   }
   // fetch() resolves in the partition of its receiver, as Blink gives it its receiver's ScriptState, though its error
   // and its promise are of the realm of the fetch() that was called. A removed frame's

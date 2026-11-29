@@ -52,8 +52,9 @@ class BlobUrlRegistry {
                        uint64_t context_id);
   // Revokes `url`, a blob: URL without a fragment, if a context of `origin`
   // and `storage_key` made it, as BlobUrlRegistry::RemoveUrlMapping() holds
-  // it to the storage key. One of `origin` and another storage key that
-  // names an opaque origin loses that origin.
+  // it to the storage key. One of `origin` and another storage key counts in
+  // `revokes_from_other_partitions`, and one that names an opaque origin loses
+  // that origin.
   void Revoke(const GURL& url,
               const url::Origin& origin,
               std::string_view storage_key);
@@ -79,9 +80,10 @@ class BlobUrlRegistry {
     url::Origin origin;
     std::string storage_key;
     uint64_t context_id = 0;
-    // Whether a revoke from another partition took a blob:null URL's origin,
-    // which revokes it for the memory cache too.
-    bool origin_revoked = false;
+    // How many revokes of its origin from another partition it has had, each
+    // of which Blink's revokeObjectURL() drops from the memory cache, though
+    // the browser keeps the blob.
+    uint32_t revokes_from_other_partitions = 0;
   };
 
   // What `url`, without its fragment, names, if it is registered.

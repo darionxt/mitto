@@ -1065,6 +1065,7 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
         BlobUrlRegistry::Get().OriginOf(url_).IsSameOriginWith(
             context->GetSecurityOrigin());
     if (!readable) {
+      blob_url_entry_.reset();
       FailLoader();
       return;
     }

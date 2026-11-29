@@ -317,7 +317,8 @@ bool ResourceFetcher::IsRevokedBlob(const Resource& resource) {
   }
   const std::optional<BlobUrlRegistry::Entry> entry =
       BlobUrlRegistry::Get().ResolveEntry(resource.Url());
-  return !entry || entry->origin_revoked;
+  return !entry ||
+         entry->revokes_from_other_partitions != resource.BlobUrlRevokes();
 }
 
 void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
@@ -618,6 +619,10 @@ void ResourceFetcher::StartLoad(Resource& resource,
   // Blink resolves it then.
   std::optional<BlobUrlRegistry::Entry> blob;
   if (params.url.SchemeIsBlob()) {
+    if (const std::optional<BlobUrlRegistry::Entry> entry =
+            BlobUrlRegistry::Get().ResolveEntry(params.url)) {
+      resource.SetBlobUrlRevokes(entry->revokes_from_other_partitions);
+    }
     blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
   scheduler_.Request(

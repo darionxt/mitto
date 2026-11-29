@@ -62,12 +62,12 @@ void BlobUrlRegistry::Revoke(const GURL& url,
   }
   if (found->second.storage_key != storage_key) {
     // The browser keeps it for its partition, but Blink's PublicURLManager
-    // drops a blob:null URL from the renderer's BlobURLNullOriginMap first,
-    // so the URL's origin is a new opaque one from then on, which no context
-    // is of.
+    // drops the URL from the memory cache first, and a blob:null URL from the
+    // renderer's BlobURLNullOriginMap, so that URL's origin is a new opaque
+    // one from then on, which no context is of.
+    ++found->second.revokes_from_other_partitions;
     if (url::Origin::Create(url).opaque()) {
       found->second.origin = url::Origin();
-      found->second.origin_revoked = true;
     }
     return;
   }

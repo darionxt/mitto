@@ -59,6 +59,7 @@
   ],
   "opaque: revoked by frame, document fetches": "TypeError",
   "opaque: revoked by frame, document fetches a Request made before": "TypeError",
+  "own revoke, Request made before": "saved",
   "parent blob, credentialless frame loads": {
    "fetch": "TypeError: Failed to fetch",
    "module": "TypeError",
