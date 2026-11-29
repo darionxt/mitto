@@ -333,6 +333,9 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
         for headers in server.headers_of("/shared.js")
     ]
     assert sorted(destinations) == ["image", "script", "script", "style"]
-    assert destinations[-1] == "script"
+    # Each answer is numbered as its request came, and the scanner's image may come after the second script's, as the
+    # load scheduler holds an image back while it may: the first script runs the answer of the first request of a
+    # script, the link preload's, and the second that of the last one.
     preload = destinations.index("script") + 1
-    assert seen == [f"answer {preload}", "load", "answer 4", "load"]
+    refetch = len(destinations) - destinations[::-1].index("script")
+    assert seen == [f"answer {preload}", "load", f"answer {refetch}", "load"]
