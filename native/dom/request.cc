@@ -227,6 +227,14 @@ BodyStreamBuffer* ExtractBody(v8::Isolate* isolate,
 Request* Request::Create(const bindings::RequestOrUSVString& input,
                          const bindings::RequestInit& init,
                          bindings::ExceptionState& exception_state) {
+  return Create(input, init, ExecutionContext::Current(), exception_state);
+}
+
+// static
+Request* Request::Create(const bindings::RequestOrUSVString& input,
+                         const bindings::RequestInit& init,
+                         ExecutionContext& context,
+                         bindings::ExceptionState& exception_state) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   Request* const request = bindings::MakeGarbageCollected<Request>();
   Request* const input_request = std::holds_alternative<Request*>(input)
@@ -275,7 +283,7 @@ Request* Request::Create(const bindings::RequestOrUSVString& input,
     // Request was made.
     if (parsed.SchemeIsBlob()) {
       if (std::optional<BlobUrlRegistry::Entry> entry =
-              PublicUrlManager::Resolve(ExecutionContext::Current(), parsed)) {
+              PublicUrlManager::Resolve(context, parsed)) {
         request->blob_url_handle_ = std::move(entry->blob);
         request->blob_url_origin_ = std::move(entry->origin);
       }

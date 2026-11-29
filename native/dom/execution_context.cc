@@ -356,35 +356,16 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     const bindings::RequestOrUSVString& input,
     const bindings::RequestInit& init,
     bindings::ExceptionState& exception_state) {
-  // In a window's realm, as Blink's bindings give a non-static operation its
-  // receiver's ScriptState, so that a fetch() that another window borrows
-  // makes its Request, and resolves a blob: URL in its partition, as this
-  // one's. A worker's fetch() has no other realm to come from.
-  if (IsWindow() && HasContext()) {
-    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-    v8::Local<v8::Context> context;
-    if (static_cast<Window*>(this)
-            ->ToV8(isolate)
-            ->GetCreationContext(isolate)
-            .ToLocal(&context)) {
-      const v8::Context::Scope context_scope(context);
-      return FetchInCurrentRealm(input, init, exception_state);
-    }
-  }
-  return FetchInCurrentRealm(input, init, exception_state);
-}
-
-v8::Local<v8::Promise> ExecutionContext::FetchInCurrentRealm(
-    const bindings::RequestOrUSVString& input,
-    const bindings::RequestInit& init,
-    bindings::ExceptionState& exception_state) {
   // GlobalFetch's ScopedFetcher: a context that the Page has let go, such as
   // a detached frame's window, whose fetch() a script kept, fetches nothing.
   if (!HasContext()) {
     exception_state.ThrowTypeError("The global scope is shutting down.");
     return v8::Local<v8::Promise>();
   }
-  Request* const request = Request::Create(input, init, exception_state);
+  // A blob: URL resolves in this context's partition, as Blink gives fetch()
+  // its receiver's ScriptState, though a script error and the promise are of
+  // the realm of the fetch() that was called, as the bindings leave them.
+  Request* const request = Request::Create(input, init, *this, exception_state);
   if (!request) {
     return v8::Local<v8::Promise>();
   }

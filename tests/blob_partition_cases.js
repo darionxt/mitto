@@ -68,7 +68,8 @@
     out['revoked from plain, parent fetches'] = await wait(
       fetch(gone).then((response) => response.text(), (error) => error.name));
   }
-  // fetch() resolves in the partition of its receiver, as Blink gives it its receiver's ScriptState. A removed frame's
+  // fetch() resolves in the partition of its receiver, as Blink gives it its receiver's ScriptState, though its error
+  // and its promise are of the realm of the fetch() that was called. A removed frame's
   // Request constructor resolves nothing, as its PublicURLManager has stopped. A module worker of a data: URL, of an
   // opaque origin, imports its creator's and its creator's parent's alike, as no origin of theirs is its own.
   {
@@ -79,6 +80,10 @@
     out['frame fetch() on parent, frame blob'] = await get(realm.fetch.call(window, make(realm, 'f')));
     out['parent fetch() on frame, parent blob'] = await get(fetch.call(realm, make(window, 'p')));
     out['parent fetch() on frame, frame blob'] = await get(fetch.call(realm, make(realm, 'f')));
+    const invalid = fetch.call(realm, 'http://[');
+    const error = await invalid.catch((caught) => caught);
+    out['parent fetch() on frame, realms'] = [
+      error instanceof TypeError, error instanceof realm.TypeError, invalid instanceof Promise, invalid instanceof realm.Promise];
     for (const credentialless of [true, false]) {
       const removed = await frame('/blank', credentialless);
       const RemovedRequest = removed.contentWindow.Request;

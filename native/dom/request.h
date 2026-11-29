@@ -34,14 +34,21 @@ namespace mitto {
 
 class AbortSignal;
 class BodyStreamBuffer;
+class ExecutionContext;
 class Headers;
 class ReadableStream;
 
 class Request final : public bindings::ScriptWrappable, public BodyMixin {
  public:
-  // `new Request(input, init)`, and the first step of fetch().
+  // `new Request(input, init)`.
   static Request* Create(const bindings::RequestOrUSVString& input,
                          const bindings::RequestInit& init,
+                         bindings::ExceptionState& exception_state);
+  // The same, whose blob: URL resolves in `context`'s partition: fetch()'s
+  // first step, which resolves in its receiver's.
+  static Request* Create(const bindings::RequestOrUSVString& input,
+                         const bindings::RequestInit& init,
+                         ExecutionContext& context,
                          bindings::ExceptionState& exception_state);
   // One that the Cache API stored, as Blink makes a Request of the browser's
   // FetchAPIRequest: its URL, method and header lines, `headers` each
