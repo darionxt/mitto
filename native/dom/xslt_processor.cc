@@ -264,7 +264,7 @@ DocumentFragment* CreateFragmentForTransformToFragment(
         std::u16string(html_names::kXhtmlNamespace), std::nullopt, u"body");
     for (const cppgc::Persistent<Node>& child : ParseHtmlFragment(
              *fake_body, source, FragmentParserOptions(*fake_body),
-             /*skipped_rules=*/nullptr, FragmentScripts::kRunnable)) {
+             FragmentScripts::kRunnable)) {
       fragment->ParserAppendChild(child.Get());
     }
   } else if (mime_type == u"text/plain") {
