@@ -1174,11 +1174,12 @@ class HtmlTreeBuilder {
 
   void Insert(InsertionLocation location, Node* child) {
     AdjustForTemplate(location);
-    DetachFromParent(*child);
     // Blink's Insert(): an element queue of its own around the insertion, as
     // "insert a foreign element" pushes one, so that a custom element's
-    // connectedCallback runs before the parser goes on.
+    // callbacks, of leaving where a script put it too, run before the parser
+    // goes on.
     const CEReactionsScope reactions(v8::Isolate::GetCurrent());
+    DetachFromParent(*child);
     if (location.next_child &&
         location.next_child->ParentNode() == location.parent.Get()) {
       location.parent->ParserInsertBefore(child, *location.next_child,

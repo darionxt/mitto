@@ -126,10 +126,13 @@ DocumentParser::DocumentParser(Document& document, Client* client, Kind kind)
     }
   }
   // The tree stops after the token that added a style sheet that blocks the
-  // parser, which owns it.
+  // parser, which owns it, or that stopped the parser, as a custom element's
+  // callback that calls document.open() does, as Blink's pump checks
+  // IsStopped() after each token.
   tree_->SetShouldPause(base::BindRepeating(
       [](const DocumentParser* parser) {
-        return parser->added_pending_parser_blocking_stylesheet_;
+        return parser->added_pending_parser_blocking_stylesheet_ ||
+               parser->IsStopped();
       },
       base::Unretained(this)));
 }

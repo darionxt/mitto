@@ -578,8 +578,11 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // shadow tree that moves with its host, so that neither needs a walk up
   // from it, as Blink's flags and tree scopes need none.
   // A custom element queues connectedCallback, or connectedMoveCallback in a
-  // moveBefore(), as Blink's Element::InsertedInto() does.
-  if (insertion_point.IsConnected()) {
+  // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
+  // first, so that an element that queues nothing takes no walk.
+  if ((custom_element_state_ == CustomElementState::kCustom ||
+       custom_element_state_ == CustomElementState::kUndefined) &&
+      insertion_point.IsConnected()) {
     if (custom_element_state_ == CustomElementState::kCustom) {
       if (GetDocument().StatePreservingAtomicMoveInProgress()) {
         custom_element::EnqueueConnectedMoveCallback(*this);
@@ -615,9 +618,9 @@ void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
   // A custom element that leaves a document queues disconnectedCallback, but
   // in a moveBefore(), which queues its callback on insertion.
-  if (insertion_point.IsConnected() &&
-      custom_element_state_ == CustomElementState::kCustom &&
-      !GetDocument().StatePreservingAtomicMoveInProgress()) {
+  if (custom_element_state_ == CustomElementState::kCustom &&
+      !GetDocument().StatePreservingAtomicMoveInProgress() &&
+      insertion_point.IsConnected()) {
     custom_element::EnqueueDisconnectedCallback(*this);
   }
   // Element::RemovedFrom(): one that leaves a document's tree takes them

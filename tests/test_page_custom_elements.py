@@ -37,6 +37,15 @@ _REACTION_CHROME = _TESTS / "data" / "custom_element_reaction_cases.json"
 _PARSER_CASES = _TESTS / "custom_element_parser_cases.js"
 _PARSER_PAGE = _TESTS / "data" / "custom_element_parser_page.html"
 _PARSER_CHROME = _TESTS / "data" / "custom_element_parser_cases.json"
+# Each page that a document's parser builds, with the script that reads what it did and the record of what Chrome gave.
+_PARSER_PAGES = {
+    "constructs": (_PARSER_PAGE, _PARSER_CASES, _PARSER_CHROME),
+    "opened again": (
+        _TESTS / "data" / "custom_element_parser_open_page.html",
+        _TESTS / "custom_element_parser_open_cases.js",
+        _TESTS / "data" / "custom_element_parser_open_cases.json",
+    ),
+}
 # The document the cases run in, as Chrome's case page has it.
 _PAGE = "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 
@@ -330,10 +339,11 @@ def test_a_definition_runs_with_the_incumbent_realm_of_its_define(native_library
     assert json.loads(result) == _INCUMBENT_IN_CHROME
 
 
-@pytest.fixture
-def parser_page_url() -> Iterator[str]:
-    """Serve tests/data/custom_element_parser_page.html at 127.0.0.1, and return its URL."""
-    body = _PARSER_PAGE.read_bytes()
+@pytest.fixture(params=list(_PARSER_PAGES))
+def parser_page(request: pytest.FixtureRequest) -> Iterator[tuple[str, Path, Path]]:
+    """Serve one of the parser's pages at 127.0.0.1, and return its URL, its script and its record."""
+    page, script, record = _PARSER_PAGES[request.param]
+    body = page.read_bytes()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -350,24 +360,28 @@ def parser_page_url() -> Iterator[str]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}/"
+        yield f"http://127.0.0.1:{server.server_port}/", script, record
     finally:
         server.shutdown()
         server.server_close()
 
 
-def test_the_parser_constructs_defined_elements_as_chrome_does(native_library: Any, parser_page_url: str) -> None:
+def test_the_parser_constructs_defined_elements_as_chrome_does(
+    native_library: Any, parser_page: tuple[str, Path, Path]
+) -> None:
     """The document's parser runs a defined element's constructor as it makes the element, then sets its attributes
     and runs its callbacks before it goes on, as Chrome for Testing did for the same page: a page that the Page program
-    alone loads runs no script, so this one goes through a Session."""
+    alone loads runs no script, so this one goes through a Session. A parser that a callback's document.open() stopped
+    makes nothing more of its markup."""
+    url, script, record = parser_page
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
     with (
         mitto.Session() as session,
-        session._open_page(parser_page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+        session._open_page(url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
-        result = page.evaluate(_PARSER_CASES.read_text(encoding="utf-8"))
+        result = page.evaluate(script.read_text(encoding="utf-8"))
 
-    assert json.loads(result) == _chrome_cases(_PARSER_CHROME)
+    assert json.loads(result) == _chrome_cases(record)
