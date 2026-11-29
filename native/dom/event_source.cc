@@ -61,8 +61,10 @@
 #include "mitto/header_rules.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-object.h"
 
 namespace mitto {
 
@@ -230,6 +232,18 @@ void EventSource::Connect() {
                                               std::nullopt)
             : LocalSchemeFetch::AnswerRefusedBlobUrl(),
         std::move(client), *context);
+  } else if (!current_url_.SchemeIsHTTPOrHTTPS()) {
+    // CORS refuses any other scheme, as an access check that fails, which
+    // the network service tells of from a later task.
+    PostTaskInContext(
+        context, TaskType::kNetworking,
+        base::BindOnce(
+            [](cppgc::Persistent<EventSource> source, uint64_t number) {
+              if (source->loading_ && source->request_number_ == number) {
+                source->EndRequest(kFailed);
+              }
+            },
+            cppgc::Persistent<EventSource>(this), request_number_));
   } else if (Fetcher* const fetcher = context->GetFetcher()) {
     // EventSource::Connect(): a GET of text/event-stream, of request context
     // EVENT_SOURCE, in mode cors, with credentials as withCredentials says,
@@ -405,7 +419,7 @@ void EventSource::OnMessageEvent(const std::u16string& type,
                           event_stream_origin_, last_event_id,
                           /*source=*/nullptr, /*ports=*/{});
   event->SetTrusted(true);
-  DispatchEvent(event);
+  DispatchInOwnRealm(event);
 }
 
 void EventSource::OnReconnectionTimeSet(uint64_t reconnection_time) {
@@ -423,6 +437,20 @@ void EventSource::DispatchSimpleEvent(const std::u16string& type) {
   bindings::EventInit init;
   Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
+  DispatchInOwnRealm(event);
+}
+
+void EventSource::DispatchInOwnRealm(Event* event) {
+  // The HTML Standard fires them in the EventSource's relevant realm, where
+  // the event gets its wrapper before any listener of another realm runs,
+  // which would make it in its own.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (ToV8(isolate)->GetCreationContext(isolate).ToLocal(&context)) {
+    const v8::Context::Scope context_scope(context);
+    event->ToV8(isolate);
+  }
   DispatchEvent(event);
 }
 

@@ -63,6 +63,7 @@ class ExceptionState;
 struct EventSourceInit;
 }  // namespace bindings
 
+class Event;
 class ExecutionContext;
 class FetchController;
 struct FetchResponseHead;
@@ -130,6 +131,8 @@ class EventSource final : public EventTarget, public EventSourceParser::Client {
   // Dispatches a trusted event of `type` that neither bubbles nor can be
   // canceled, as Blink's Event::Create() makes it.
   void DispatchSimpleEvent(const std::u16string& type);
+  // Dispatches `event`, whose wrapper is of the EventSource's realm.
+  void DispatchInOwnRealm(Event* event);
 
   ExecutionContext* GetExecutionContext() const { return context_.Get(); }
 
