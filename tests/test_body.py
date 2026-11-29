@@ -85,6 +85,7 @@ def test_the_recorded_cases_hold_a_body_of_each_kind_that_a_baseline_has() -> No
         "fetch_post_json_cross_site",
         "navigation_form_text",
         "navigation_form_cross_site",
+        "ping",
     }
 
 

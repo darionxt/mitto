@@ -312,7 +312,6 @@ def _document_replays() -> dict[str, Replay]:
         "ping_cross_site": Replay(
             RequestKind.PING,
             _POST,
-            body=_PING_BODY,
             host=CROSS_SITE_HOST,
             page=_PATHS["navigation_location"],
             through_page=True,
