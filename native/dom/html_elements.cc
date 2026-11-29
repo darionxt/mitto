@@ -49,7 +49,6 @@
 #include "mitto/bindings/v8_html_quote_element.h"
 #include "mitto/bindings/v8_html_select_element.h"
 #include "mitto/bindings/v8_html_selected_content_element.h"
-#include "mitto/bindings/v8_html_slot_element.h"
 #include "mitto/bindings/v8_html_source_element.h"
 #include "mitto/bindings/v8_html_sub_menu_element.h"
 #include "mitto/bindings/v8_html_table_caption_element.h"
@@ -499,18 +498,6 @@ HTMLSelectedContentElement::HTMLSelectedContentElement(Document& document)
 const bindings::WrapperTypeInfo*
 HTMLSelectedContentElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLSelectedContentElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLSlotElement* HTMLSlotElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLSlotElement>(document);
-}
-
-HTMLSlotElement::HTMLSlotElement(Document& document)
-    : HTMLElement(document, u"slot") {}
-
-const bindings::WrapperTypeInfo* HTMLSlotElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLSlotElement::kWrapperTypeInfo;
 }
 
 // static
