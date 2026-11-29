@@ -98,6 +98,7 @@
 #include "net/cert/cert_verifier.h"
 #include "net/cert/cert_verify_proc.h"
 #include "net/cert/coalescing_cert_verifier.h"
+#include "net/cert/x509_certificate.h"
 #include "net/cert_net/cert_net_fetcher_url_request.h"
 #include "net/cookies/canonical_cookie.h"
 #include "net/cookies/cookie_access_result.h"
@@ -124,6 +125,7 @@
 #include "net/quic/quic_context.h"
 #include "net/socket/client_socket_factory.h"
 #include "net/ssl/ssl_info.h"
+#include "net/ssl/ssl_private_key.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/redirect_info.h"
 #include "net/url_request/redirect_util.h"
@@ -645,6 +647,15 @@ class RequestJob final : public net::URLRequest::Delegate,
                              bool fatal) override {
     // The default cancels with ERR_ABORTED, which would hide the reason.
     request->CancelWithError(net_error);
+  }
+
+  void OnCertificateRequested(
+      net::URLRequest* request,
+      net::SSLCertRequestInfo* cert_request_info) override {
+    // A Persona holds no client certificate, so the request goes on without
+    // one, as Chrome's does when its store has none to choose from. The
+    // default would end it with ERR_SSL_CLIENT_AUTH_CERT_NEEDED.
+    request->ContinueWithCertificate(nullptr, nullptr);
   }
 
   void OnResponseStarted(net::URLRequest* request, int net_error) override {

@@ -8905,5 +8905,11 @@
 {"test": "xhr/xmlhttprequest-timeout-worker-twice.html?load fires normally with no timeout set, twice", "long": true, "needs": []},
 {"test": "xhr/xmlhttprequest-timeout-worker-twice.html?load fires normally with same timeout set twice", "long": true, "needs": []},
 {"test": "xhr/xmlhttprequest-timeout-worker-twice.html?timeout fires normally with same timeout set twice", "long": true, "needs": []},
-{"test": "xhr/xmlhttprequest-unsent.htm", "long": false, "needs": []}
+{"test": "xhr/xmlhttprequest-unsent.htm", "long": false, "needs": []},
+{"test": "xml/xslt/document-element.window.html", "long": false, "needs": []},
+{"test": "xml/xslt/document-function.window.html", "long": false, "needs": []},
+{"test": "xml/xslt/fetch/xslt.https.sub.html", "long": false, "needs": ["second window"]},
+{"test": "xml/xslt/functions.tentative.window.html", "long": false, "needs": []},
+{"test": "xml/xslt/transformToDocument-xml-scripting-support-disabled.html", "long": false, "needs": []},
+{"test": "xml/xslt/transformToFragment.tentative.window.html", "long": false, "needs": []}
 ]

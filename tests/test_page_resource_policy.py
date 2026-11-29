@@ -224,6 +224,28 @@ def test_coep_credentialless_sends_no_credentials_on_a_no_cors_request_to_anothe
     assert _value(other.headers_of("/cors")[0], "Cookie") == "who=mitto"
 
 
+@pytest.mark.parametrize("coep", [True, False], ids=["credentialless", "none"])
+def test_coep_credentialless_sends_no_client_certificate_on_a_no_cors_request_to_another_origin(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer, coep: bool
+) -> None:
+    # Such a request may send no client certificate either, which puts it in a socket pool of its own, apart from a cors
+    # request that sends no credentials. Chrome for Testing 157 (157.0.8103.79) took the same connections. The responses
+    # have no body, so that each connection is free again by the time its response's type comes.
+    url = server.page("/", _BLANK, [_COOP, _coep("credentialless")] if coep else [])
+    other.route("/omit", b"", "text/plain", [("Access-Control-Allow-Origin", "*")])
+    other.route("/empty", b"", "text/plain")
+    paths = ["/omit", "/empty", "/omit", "/empty"]
+
+    with _open_page(session, url) as page:
+        types = [
+            _fetch(page, other.url(path), "{mode: 'no-cors'}" if path == "/empty" else "{credentials: 'omit'}")
+            for path in paths
+        ]
+
+    assert types == ["cors", "opaque", "cors", "opaque"]
+    assert other.connections_of(paths) == ([0, 1, 0, 1] if coep else [0, 0, 0, 0])
+
+
 def test_a_frame_s_srcdoc_and_about_blank_keep_their_parent_s_credentialless_policy(
     session: mitto.Session, server: RecordingServer, other: RecordingServer
 ) -> None:

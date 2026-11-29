@@ -145,6 +145,28 @@
       ],
       "text": "written",
       "url": "ORIGIN/"
+    },
+    "writeIntoDocumentWithChildren": {
+      "afterElement": [
+        [
+          "X"
+        ],
+        true,
+        true
+      ],
+      "fosterIntoOtherDocument": [
+        [
+          "html",
+          "TABLE"
+        ],
+        false,
+        false,
+        false,
+        ""
+      ],
+      "secondDoctype": [
+        "x"
+      ]
     }
   }
 }

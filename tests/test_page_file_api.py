@@ -421,13 +421,17 @@ LOCAL_SCHEMES = {
         " await settle(fetch(u, { method: 'HEAD' }))].join(' // ')",
         "value: rejected TypeError: Failed to fetch // rejected TypeError: Failed to fetch",
     ),
+    # The Page program's origin is opaque, so its URLs are blob:null ones, whose revoke takes their origin, which a fetch
+    # reads as it starts, so the Request made before fails, as Chrome's does at an opaque origin, where Chrome's page of
+    # its own, at an HTTP origin, fulfilled it (tests/test_page_blob_partitions.py has both).
     "a revoked blob: URL": (
         "const u = blobUrl(['hi']); URL.revokeObjectURL(u); const v = blobUrl(['hi']); const q = new Request(v);"
         " URL.revokeObjectURL(v); const w = blobUrl(['hi']); const p = fetch(w); URL.revokeObjectURL(w);"
         " return [await settle(fetch(u)), await settle(fetch(q).then((r) => r.text())),"
         " await settle(p.then((r) => r.text())),"
         " await settle(fetch('blob:' + self.origin + '/00000000-0000-4000-8000-000000000000'))].join(' // ')",
-        "value: rejected TypeError: Failed to fetch // fulfilled hi // fulfilled hi // rejected TypeError: Failed to fetch",
+        "value: rejected TypeError: Failed to fetch // rejected TypeError: Failed to fetch // fulfilled hi"
+        " // rejected TypeError: Failed to fetch",
     ),
     "a blob: URL with a fragment": (
         "const u = blobUrl(['hi']); const r = await fetch(u + '#x'); return [r.url === u, await r.text()].join()",

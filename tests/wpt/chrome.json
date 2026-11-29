@@ -8462,5 +8462,11 @@
 {"test": "xhr/xmlhttprequest-timeout-worker-twice.html?load fires normally with no timeout set, twice", "harness": "OK", "message": null, "subtests": 1, "not_passing": []},
 {"test": "xhr/xmlhttprequest-timeout-worker-twice.html?load fires normally with same timeout set twice", "harness": "OK", "message": null, "subtests": 1, "not_passing": []},
 {"test": "xhr/xmlhttprequest-timeout-worker-twice.html?timeout fires normally with same timeout set twice", "harness": "OK", "message": null, "subtests": 1, "not_passing": []},
-{"test": "xhr/xmlhttprequest-unsent.htm", "harness": "OK", "message": null, "subtests": 1, "not_passing": []}
+{"test": "xhr/xmlhttprequest-unsent.htm", "harness": "OK", "message": null, "subtests": 1, "not_passing": []},
+{"test": "xml/xslt/document-element.window.html", "harness": "OK", "message": null, "subtests": 1, "not_passing": []},
+{"test": "xml/xslt/document-function.window.html", "harness": "OK", "message": null, "subtests": 3, "not_passing": []},
+{"test": "xml/xslt/fetch/xslt.https.sub.html", "harness": "TIMEOUT", "message": null, "subtests": 0, "not_passing": []},
+{"test": "xml/xslt/functions.tentative.window.html", "harness": "OK", "message": null, "subtests": 177, "not_passing": []},
+{"test": "xml/xslt/transformToDocument-xml-scripting-support-disabled.html", "harness": "OK", "message": null, "subtests": 9, "not_passing": []},
+{"test": "xml/xslt/transformToFragment.tentative.window.html", "harness": "OK", "message": null, "subtests": 2, "not_passing": []}
 ]

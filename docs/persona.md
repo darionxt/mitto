@@ -213,6 +213,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `favicon` | `favicon` | None | `client_hints_image` |
 | `module_json` | `module_json` | None | `client_hints_script` |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
+| `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |
 
 A `User-Agent` that comes after `Referer` in a Baseline is `//net`'s, as on a worker's script, so the kind has no line for it.
 

@@ -25,6 +25,7 @@ from tools.capture.cases import (
     RUNS,
     SAME_SITE_HOST,
     START_PATH,
+    XSLT_FRAME_PATH,
     Case,
     Run,
 )
@@ -77,6 +78,7 @@ __all__ = [
     "RUNS",
     "SAME_SITE_HOST",
     "START_PATH",
+    "XSLT_FRAME_PATH",
     "CaptureServer",
     "Case",
     "Recording",

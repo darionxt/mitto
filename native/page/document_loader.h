@@ -22,6 +22,7 @@
 #include "base/containers/circular_deque.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
@@ -60,6 +61,12 @@ class DocumentLoader final : public PageRequests::Client,
   int32_t status() const { return status_; }
   bool no_store() const { return no_store_; }
   void SetNumber(uint64_t number) { number_ = number; }
+  // The navigation's start, as the frame took it when it began the
+  // navigation, before the Session heard of it, as RenderFrameImpl takes the
+  // navigation_start of its CommonNavigationParams. The response's, the
+  // Session's request's start, is later, and goes for a navigation that the
+  // Session starts, which gives none here.
+  void SetNavigationStart(base::TimeTicks start) { navigation_start_ = start; }
   // Makes this the loader of a response that the Page answers itself, a
   // data: URL's, of which the Session hears nothing: no credit and no cancel.
   void AnswerByPage() { answered_by_page_ = true; }
@@ -122,6 +129,7 @@ class DocumentLoader final : public PageRequests::Client,
   const raw_ref<PageRequests> requests_;
   const raw_ref<PageFrame> frame_;
   uint64_t number_;
+  base::TimeTicks navigation_start_;
   bool answered_by_page_ = false;
   FetchReferrerPolicy inherited_referrer_policy_ =
       FetchReferrerPolicy::kDefault;
