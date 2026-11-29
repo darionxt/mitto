@@ -37,6 +37,7 @@
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
 #include "mitto/dom/pop_state_event.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
@@ -544,10 +545,14 @@ void StartNavigation(Window& window,
     return;
   }
   // FrameLoadRequest::SetFrameType(): a blob: URL names its Blob now, before
-  // any listener can revoke it.
+  // any listener can revoke it, as PublicURLManager::ResolveAsBlobURLToken()
+  // asks the browser, which holds a frame's navigation, not the top-level
+  // frame's, to the initiator's storage partition.
   std::optional<BlobUrlRegistry::Entry> blob_url_entry;
   if (url.SchemeIsBlob()) {
-    blob_url_entry = BlobUrlRegistry::Get().ResolveEntry(url);
+    blob_url_entry = frame && frame->Parent()
+                         ? PublicUrlManager::Resolve(origin_window, url)
+                         : BlobUrlRegistry::Get().ResolveEntry(url);
   }
   // The navigate event, which may cancel the navigation, or intercept it,
   // which makes it one within the document, committed already. It fires only

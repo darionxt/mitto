@@ -135,6 +135,30 @@
         ]
       ]
     },
+    "credentialless": {
+      "toPage": [
+        "loaded",
+        "no document"
+      ],
+      "toOwn": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "own"
+        ],
+        true
+      ],
+      "byPage": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "by page"
+        ],
+        true
+      ]
+    },
     "navigatesItself": {
       "own": [
         "loaded",

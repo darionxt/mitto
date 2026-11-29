@@ -2,12 +2,12 @@
 // a frame's document of a Blob of the page's origin, with its window, storage,
 // cookies and navigation entry, a fragment, a revoke after the navigation
 // starts, or as its listeners run, a URL that names no Blob, a reload, a
-// sandbox, a frame that navigates itself, a Blob that downloads, a parent
-// whose load waits for the frame, and a navigation that takes the place of
-// another. It runs in a top-level page at an HTTP origin, on the server of
-// tests/test_page_frames.py, and gives a promise of what each case saw, which
-// that test compares with what Chrome 157 gave for it, with each blob: URL's
-// UUID taken out.
+// sandbox, a credentialless frame, a frame that navigates itself, a Blob that
+// downloads, a parent whose load waits for the frame, and a navigation that
+// takes the place of another. It runs in a top-level page at an HTTP origin,
+// on the server of tests/test_page_frames.py, and gives a promise of what each
+// case saw, which that test compares with what Chrome 157 gave for it, with
+// each blob: URL's UUID taken out.
 (async () => {
   const record = {};
   const caseOf = async (name, fn) => {
@@ -187,6 +187,33 @@
       result[sandbox || 'none allowed'] = [outcome, ran(element), reach(element)];
       element.remove();
     }
+    return result;
+  });
+
+  await caseOf('credentialless', async () => {
+    // A credentialless frame's script navigates its frame to a Blob that the page made, of another storage partition,
+    // and to one that it made itself, and the page navigates such a frame to a Blob of its own.
+    const result = {};
+    const make = (src) => {
+      const element = counted(src);
+      element.credentialless = true;
+      document.body.append(element);
+      return element;
+    };
+    const toPage = make('/child?credentialless-to-page');
+    await loads(toPage);
+    toPage.contentWindow.eval(`location.href = ${JSON.stringify(html('<title>page</title>'))};`);
+    result.toPage = [await loads(toPage, 2), reach(toPage)];
+    toPage.remove();
+    const toOwn = make('/child?credentialless-to-own');
+    await loads(toOwn);
+    toOwn.contentWindow.eval(
+        "location.href = URL.createObjectURL(new Blob(['<title>own</title>'], {type: 'text/html'}));");
+    result.toOwn = [await loads(toOwn, 2), reach(toOwn), toOwn.contentWindow.credentialless];
+    toOwn.remove();
+    const byPage = make(html('<title>by page</title>'));
+    result.byPage = [await loads(byPage), reach(byPage), byPage.contentWindow.credentialless];
+    byPage.remove();
     return result;
   });
 
