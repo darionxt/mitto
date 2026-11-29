@@ -158,3 +158,27 @@ def test_an_invalid_url_throws_chromes_syntax_error(session: mitto.Session, serv
         "SyntaxError",
         "Failed to construct 'EventSource': Cannot open an EventSource to 'http://[/'. The URL is invalid.",
     ]
+
+
+def test_a_workers_event_source_asks_as_its_other_requests_do(session: mitto.Session, server: _Server) -> None:
+    _stream(server, "/events", "id: two\ndata: from a worker\n\n")
+    server.routes["/worker.js"] = _Route(
+        b"const source = new EventSource('/events');"
+        b" source.onmessage = (event) => { source.close(); postMessage([event.data, event.lastEventId, source.url]); };",
+        200,
+        [("Content-Type", "text/javascript")],
+    )
+    url = server.page("/", "<p>events</p>")
+
+    with _open_page(session, url) as page:
+        got = page.evaluate(
+            "new Promise((resolve) => { new Worker('/worker.js').onmessage = (event) => resolve(event.data); })",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    assert got == ["from a worker", "two", server.url("/events")]
+    (lines,) = server.headers_of("/events")
+    assert _value(lines, "Accept") == _EVENT_STREAM
+    assert _value(lines, "Referer") == server.url("/worker.js")
+    # A worker's requests carry no client hints.
+    assert not [name for name, _ in lines if name.lower().startswith("sec-ch-")]
