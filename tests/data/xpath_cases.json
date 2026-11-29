@@ -7387,6 +7387,19 @@
     ]
    ]
   ],
+  "id from a detached attribute whose host moved": [
+   [
+    true,
+    false
+   ],
+   "P#twin",
+   true,
+   [
+    2,
+    "moved"
+   ],
+   true
+  ],
   "depth": [
    [
     1,

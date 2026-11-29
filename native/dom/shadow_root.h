@@ -23,6 +23,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Attr;
 class CustomElementRegistry;
 class Element;
 class FirstSlotCache;
@@ -113,13 +114,22 @@ class ShadowRoot final : public DocumentFragment {
   FirstSlotCache& EnsureFirstSlotCache();
   void ClearFirstSlotCache();
 
+  // Keeps `attr`, which has no element and this root's tree scope (attr.h),
+  // weakly, so that it moves with this root to another document, as a node
+  // of Blink takes its document from its tree scope.
+  void AddDetachedAttr(Attr& attr);
+
   // Node's.
   bool IsShadowRoot() const override;
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
+  // Node's: the attributes kept go to the document too.
+  void DidMoveToNewDocument(Document& old_document) override;
 
  private:
+  struct DetachedAttr;
+
   const ShadowRootMode mode_;
   const SlotAssignmentMode slotting_;
   bool delegates_focus_ = false;
@@ -131,6 +141,7 @@ class ShadowRoot final : public DocumentFragment {
   cppgc::Member<mitto::CustomElementRegistry> registry_;
   cppgc::Member<SlotNameMap> slot_name_map_;
   cppgc::Member<FirstSlotCache> first_slot_cache_;
+  cppgc::Member<DetachedAttr> detached_attrs_;
 };
 
 }  // namespace mitto

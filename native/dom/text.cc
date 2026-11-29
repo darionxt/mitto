@@ -48,7 +48,7 @@ Text* Text::SplitText(uint32_t offset,
     // Document::DidRemoveText(), which moves the live ranges past the offset
     // back to it, as the DOM standard's "replace data" moves them.
     const uint32_t length = Length();
-    SetParentlessDataWithoutUpdate(Data().substr(0, offset));
+    TruncateParentlessDataWithoutUpdate(offset);
     if (AttachedTraversals* const traversals =
             GetDocument().ExistingTraversals()) {
       traversals->DidReplaceText(*this, offset, length - offset,

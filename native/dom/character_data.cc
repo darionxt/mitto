@@ -1,6 +1,7 @@
 #include "mitto/dom/character_data.h"
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/functional/function_ref.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -106,9 +107,10 @@ void CharacterData::SetDataWithoutUpdate(const std::u16string& data) {
   ModifyData([&data](std::u16string& current) { current = data; });
 }
 
-void CharacterData::SetParentlessDataWithoutUpdate(const std::u16string& data) {
+void CharacterData::TruncateParentlessDataWithoutUpdate(uint32_t length) {
   CHECK(!ParentNode());
-  ModifyData([&data](std::u16string& current) { current = data; });
+  CHECK_LE(length, Length());
+  ModifyData([length](std::u16string& current) { current.resize(length); });
 }
 
 void CharacterData::ReplaceDataInternal(uint32_t offset,

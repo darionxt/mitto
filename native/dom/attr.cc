@@ -97,6 +97,9 @@ void Attr::DetachFromElementWithValue(const std::u16string& value) {
   detached_scope_ =
       root.IsShadowRoot() ? static_cast<ShadowRoot*>(&root) : nullptr;
   element_ = nullptr;
+  if (detached_scope_) {
+    detached_scope_->AddDetachedAttr(*this);
+  }
 }
 
 Node* Attr::CloneWithoutChildren(Document& document) const {

@@ -73,7 +73,8 @@ class Attr final : public Node {
   // The shadow root of its tree scope while it has no element, null for its
   // document's. Blink's Attr keeps the tree scope that its element gave it,
   // so this is the shadow root that its element was in when it left, until
-  // it joins another element or MoveToDocumentScope().
+  // it joins another element or MoveToDocumentScope(), and its document is
+  // that root's, which moves with it (ShadowRoot::AddDetachedAttr()).
   ShadowRoot* DetachedScope() const { return detached_scope_.Get(); }
   // Puts it in its document's tree scope, as adoptNode() does.
   void MoveToDocumentScope() { detached_scope_ = nullptr; }

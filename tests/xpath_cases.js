@@ -706,6 +706,25 @@
     return results;
   })();
 
+  // Such an attribute's document is its tree scope's, which moves with the
+  // host, and an iterator from it watches that document.
+  record["id from a detached attribute whose host moved"] = (() => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = "<p id=twin data-a>moved</p>";
+    const p = root.firstChild;
+    const attr = p.removeAttributeNode(p.getAttributeNode("data-a"));
+    const other = document.implementation.createHTMLDocument("");
+    other.adoptNode(host);
+    const moved = [attr.ownerDocument === other, attr.ownerDocument === document];
+    const iterator = document.evaluate("id('twin')", attr, null, XPathResult.UNORDERED_NODE_ITERATOR_TYPE, null);
+    const first = describe(iterator.iterateNext());
+    p.setAttribute("data-b", "");
+    const string = evaluate(document, "string(id('twin'))", attr, XPathResult.STRING_TYPE);
+    document.adoptNode(host);
+    return [moved, first, iterator.invalidIteratorState, string, attr.ownerDocument === document];
+  })();
+
   // Deep expressions, which Blink's parser takes on a stack of any depth.
   record.depth = [
     outcome(() => read(tree.evaluate(`${"(".repeat(3000)}1${")".repeat(3000)}`, tree, null, 0, null))),
