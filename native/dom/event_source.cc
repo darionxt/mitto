@@ -80,6 +80,17 @@ constexpr int kFailed = -2;
 constexpr int kBlockedByClient = -20;
 
 constexpr char kEventStreamMimeType[] = "text/event-stream";
+
+// Header text, whose bytes Blink's ResourceResponse reads as Latin-1, in
+// UTF-8, as a console message is.
+std::string Latin1ToUtf8(std::string_view bytes) {
+  std::u16string characters;
+  characters.reserve(bytes.size());
+  for (const char byte : bytes) {
+    characters.push_back(static_cast<unsigned char>(byte));
+  }
+  return base::UTF16ToUTF8(characters);
+}
 constexpr char kLastEventIdHeader[] = "Last-Event-ID";
 
 }  // namespace
@@ -308,17 +319,39 @@ void EventSource::StartConnectTimer(uint64_t delay_ms) {
     return;
   }
   // Blink's HeapTaskRunnerTimer, on the remote event task source, whose time
-  // is a TimeDelta of the milliseconds.
-  PostDelayedTaskInContext(
-      GetExecutionContext(), TaskType::kRemoteEvent,
+  // is a TimeDelta of the milliseconds, and which close() stops.
+  EventLoop* const event_loop = EventLoop::Get();
+  CHECK(event_loop);
+  connect_timer_.SetTaskRunner(event_loop->TaskRunner(TaskType::kRemoteEvent));
+  const base::TimeDelta delay = base::Milliseconds(delay_ms);
+  connect_timer_.Start(
+      FROM_HERE, delay,
       base::BindOnce(
-          [](cppgc::WeakPersistent<EventSource> source, uint64_t timer) {
-            if (source) {
-              source->ConnectTimerFired(timer);
+          [](cppgc::WeakPersistent<EventSource> source, uint64_t timer,
+             bool delayed) {
+            if (!source) {
+              return;
             }
+            base::OnceClosure fire = base::BindOnce(
+                [](cppgc::WeakPersistent<EventSource> source, uint64_t timer) {
+                  if (source) {
+                    source->ConnectTimerFired(timer);
+                  }
+                },
+                source, timer);
+            // While the back/forward cache keeps the window, the timer's task
+            // waits, as one of Blink's frozen frame does, and runs once the
+            // window has come back.
+            ExecutionContext* const context = source->GetExecutionContext();
+            if (context && context->IsInBackForwardCache()) {
+              context->HoldTask(TaskType::kRemoteEvent, std::move(fire),
+                                delayed);
+              return;
+            }
+            RunInContext(context, [&] { std::move(fire).Run(); });
           },
-          cppgc::WeakPersistent<EventSource>(this), timer),
-      base::Milliseconds(delay_ms));
+          cppgc::WeakPersistent<EventSource>(this), timer,
+          /*delayed=*/delay.is_positive()));
 }
 
 void EventSource::ConnectTimerFired(uint64_t timer) {
@@ -337,6 +370,7 @@ void EventSource::Close() {
   }
   // Stops trying to reconnect, for close() and for the context's end.
   ++timer_number_;
+  connect_timer_.Stop();
   state_ = kClosed;
   keep_alive_.Clear();
   StopObservingContext();
@@ -381,7 +415,7 @@ void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
       GetExecutionContext()->AddConsoleMessage(
           ConsoleLevel::kError,
           base::StrCat({"EventSource's response has a charset (\"",
-                        content_type.charset,
+                        Latin1ToUtf8(content_type.charset),
                         "\") that is not UTF-8. Aborting the connection."}));
     }
   } else if (head.status == 200 && !mime_type_is_valid) {
@@ -389,7 +423,7 @@ void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
     GetExecutionContext()->AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"EventSource's response has a MIME type (\"",
-                      content_type.mime_type,
+                      Latin1ToUtf8(content_type.mime_type),
                       "\") that is not \"text/event-stream\". Aborting the "
                       "connection."}));
   }

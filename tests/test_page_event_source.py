@@ -225,3 +225,20 @@ def test_an_event_source_of_a_local_scheme_or_a_url_with_credentials_does_as_chr
         "data": [["open", 1], ["message", "from data", "null"]],
     }
     assert not server.headers_of("/events")
+
+
+def test_a_last_event_id_goes_as_its_utf_8_bytes_as_a_callers_latin_1_line(
+    session: mitto.Session, server: _Server
+) -> None:
+    _stream(server, "/events", "retry: 50\nid: café ☕\ndata: x\n\n")
+    url = server.page("/", "<p>events</p>")
+
+    with _open_page(session, url) as page:
+        seen = _watch(page, "/events", 2)
+
+    assert seen[2] == ["message", "x", "café ☕", True, True]
+    _, again = server.headers_of("/events")
+    last_event_id = "café ☕".encode().decode("latin-1")
+    session.get(server.url("/events"), kind="event_source", initiator=url, headers={"Last-Event-ID": last_event_id})
+    assert again == server.headers_of("/events")[-1]
+    assert _value(again, "Last-Event-ID") == last_event_id

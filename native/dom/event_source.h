@@ -49,6 +49,7 @@
 #include <string_view>
 
 #include "base/memory/raw_ptr.h"
+#include "base/timer/timer.h"
 #include "mitto/dom/event_source_parser.h"
 #include "mitto/dom/event_target.h"
 #include "url/gurl.h"
@@ -161,6 +162,7 @@ class EventSource final : public EventTarget, public EventSourceParser::Client {
   // The number of the connect timer that runs, or of the last one, which a
   // later timer and close() move on, so that it does nothing.
   uint64_t timer_number_ = 0;
+  base::OneShotTimer connect_timer_;
   uint64_t context_destroyed_callback_ = 0;
   // HasPendingActivity(): until it is closed.
   cppgc::Persistent<EventSource> keep_alive_;
