@@ -64,6 +64,7 @@ _PNG = "image/png"
 _CSS = "text/css; charset=utf-8"
 _WOFF2 = "font/woff2"
 _JSON = "application/json"
+_XML = "application/xml; charset=utf-8"
 _EVERY_ORIGIN = ("Access-Control-Allow-Origin", "*")
 _ETAG = '"mitto"'
 
@@ -184,6 +185,11 @@ _XHR_GET_CROSS_SITE = _case("xhr_get_cross_site")
 _XHR_POST_TEXT = _case("xhr_post_text")
 _XHR_GET_SYNC = _case("xhr_get_sync")
 _XHR_POST_TEXT_SYNC = _case("xhr_post_text_sync")
+# What XSLT loads while a script waits, for a style sheet that an XSLTProcessor applies to the page's document: a sheet
+# that it imports, one that it includes, and a document that it reads with document().
+_XSLT_IMPORT = _case("xslt_import")
+_XSLT_INCLUDE = _case("xslt_include")
+_XSLT_DOCUMENT = _case("xslt_document")
 _WORKER = _case("worker")
 _WORKER_IMPORT_SCRIPTS = _case("worker_import_scripts")
 _WORKER_FETCH = _case("worker_fetch")
@@ -214,6 +220,10 @@ _FRAME_FETCH = _case("frame_fetch")
 # A frame of the page's origin inside the frame of the other site, and its request to its own origin.
 _FRAME_NESTED = _case("frame_nested")
 _FRAME_NESTED_FETCH = _case("frame_nested_fetch")
+# The style sheet that a processing instruction of an XML document in a frame of the page's origin names, which
+# replaces that document with what it makes of it.
+XSLT_FRAME_PATH = "/case/xslt-frame"
+_XSLT_PROCESSING_INSTRUCTION = _case("xslt_processing_instruction")
 _DOCUMENT_STYLE = _case("document_style")
 _DOCUMENT_PRELOAD_STYLE = _case("document_preload_style")
 _DOCUMENT_PRELOAD_SCRIPT = _case("document_preload_script")
@@ -367,6 +377,9 @@ DOCUMENT_CASES = (
     _XHR_POST_TEXT,
     _XHR_GET_SYNC,
     _XHR_POST_TEXT_SYNC,
+    _XSLT_IMPORT,
+    _XSLT_INCLUDE,
+    _XSLT_DOCUMENT,
     _WORKER,
     _WORKER_IMPORT_SCRIPTS,
     _WORKER_FETCH,
@@ -395,6 +408,7 @@ DOCUMENT_CASES = (
     _FRAME_FETCH,
     _FRAME_NESTED,
     _FRAME_NESTED_FETCH,
+    _XSLT_PROCESSING_INSTRUCTION,
     *_DOCUMENT_ORDERED,
     _FAVICON,
     _PREFETCH,
@@ -942,6 +956,18 @@ _DOCUMENTS_START_SCRIPT = """
       await xhr("POST", urls.xhr_post_text, "text body", true);
       await xhr("GET", urls.xhr_get_sync, null, false);
       await xhr("POST", urls.xhr_post_text_sync, "text body", false);
+      // A style sheet parsed by itself, whose processor's document, this one, makes its loads while the script waits.
+      // The source is an element of this document, which loads what document() reads. Blink parses its markup again as
+      // XML, which the whole page's, whose void elements stay open, is not.
+      const processor = new XSLTProcessor();
+      processor.importStylesheet(new DOMParser().parseFromString(`<xsl:stylesheet version="1.0"
+          xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+        <xsl:import href="${urls.xslt_import}"/>
+        <xsl:include href="${urls.xslt_include}"/>
+        <xsl:template match="/"><p><xsl:value-of select="document('${urls.xslt_document}')"/></p></xsl:template>
+      </xsl:stylesheet>`, "application/xml"));
+      const source = document.getElementById("progress");
+      if (processor.transformToDocument(source) === null) throw new Error("XSLT made no document");
       await workerAnswered(urls.worker);
       await workerAnswered(urls.worker_module, {type: "module"});
       // A worker from a blob: URL, whose fetch() has no URL of the worker to name.
@@ -991,6 +1017,39 @@ fetch("{_WORKER_FETCH.path}").then((response) => response.text()).then(() => pos
 
 _WORKER_MODULE_SOURCE = """postMessage("done");
 """
+
+
+def _xsl(body: str) -> bytes:
+    start = '<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+    return f"{start}{body}</xsl:stylesheet>\n".encode()
+
+
+# The imported sheet's template gives way to the importing sheet's, and the included sheet's has a name of its own.
+_XSLT_IMPORT_SOURCE = _xsl('<xsl:template match="/"><p>Imported.</p></xsl:template>')
+_XSLT_INCLUDE_SOURCE = _xsl('<xsl:template name="included"/>')
+_XSLT_DOCUMENT_SOURCE = b"<document>Read.</document>\n"
+# The frame's XML document, whose style sheet makes an HTML document of it, whose script tells the page.
+_XSLT_FRAME_SOURCE = f"""<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="{_XSLT_PROCESSING_INSTRUCTION.path}"?>
+<mitto/>
+""".encode()
+_XSLT_PROCESSING_INSTRUCTION_SOURCE = _xsl(
+    '<xsl:output method="html"/><xsl:template match="/"><html><body><p>Transformed.</p>'
+    '<script>parent.postMessage("transformed", "*");</script></body></html></xsl:template>'
+)
+
+# The page of the frames goes on once the frame of the other site has heard from its own frame and the XML document's
+# frame has been transformed, which comes after that frame's load, and so after the page's.
+_FRAMES_MESSAGES = """<script>
+  const message = (data) => new Promise((resolve) => {
+    addEventListener("message", (event) => { if (event.data === data) resolve(); });
+  });
+  const framed = message("framed");
+  const transformed = Promise.race([
+    message("transformed"),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("the XML document was not transformed")), 10000)),
+  ]);
+</script>"""
 
 
 def _report_failure_in_frame() -> str:
@@ -1091,6 +1150,9 @@ def _documents_start_page(same_site: str, cross_site: str) -> Response:
         "xhr_post_text": _XHR_POST_TEXT.path,
         "xhr_get_sync": _XHR_GET_SYNC.path,
         "xhr_post_text_sync": _XHR_POST_TEXT_SYNC.path,
+        "xslt_import": _XSLT_IMPORT.path,
+        "xslt_include": _XSLT_INCLUDE.path,
+        "xslt_document": _XSLT_DOCUMENT.path,
         "worker": _WORKER.path,
         "worker_module": _WORKER_MODULE.path,
         "worker_blob_fetch": _WORKER_BLOB_FETCH.path,
@@ -1205,6 +1267,9 @@ def _document_responses(
         _XHR_POST_TEXT.path: text,
         _XHR_GET_SYNC.path: text,
         _XHR_POST_TEXT_SYNC.path: text,
+        _XSLT_IMPORT.path: _case_response(_XML, _XSLT_IMPORT_SOURCE),
+        _XSLT_INCLUDE.path: _case_response(_XML, _XSLT_INCLUDE_SOURCE),
+        _XSLT_DOCUMENT.path: _case_response(_XML, _XSLT_DOCUMENT_SOURCE),
         _WORKER.path: _case_response(_JAVASCRIPT, _WORKER_SOURCE.encode()),
         _WORKER_IMPORT_SCRIPTS.path: script,
         _WORKER_FETCH.path: text,
@@ -1239,13 +1304,15 @@ def _document_responses(
         _REDIRECT_LOCATION[0].path: _redirect(cross_site + _REDIRECT_LOCATION[1].path),
         _REDIRECT_LOCATION[1].path: _page(script=_navigate_on_load(page + DOCUMENTS_FRAMES_PATH)),
         DOCUMENTS_FRAMES_PATH: _page(
-            '<script>const framed = new Promise((resolve) => addEventListener("message", resolve, {once: true}));'
-            "</script>",
+            _FRAMES_MESSAGES,
             f'<iframe src="{_FRAME_SAME_ORIGIN.path}"></iframe>',
             f'<iframe src="{same_site}{_FRAME_SAME_SITE.path}"></iframe>',
             f'<iframe src="{cross_site}{_FRAME_CROSS_SITE.path}"></iframe>',
+            f'<iframe src="{XSLT_FRAME_PATH}"></iframe>',
             _link(DOCUMENT_PATH),
-            script='\n  addEventListener("load", () => { framed.then(showNext).catch(report); });\n',
+            script="""
+  addEventListener("load", () => { Promise.all([framed, transformed]).then(showNext).catch(report); });
+""",
             headers=_NESTED_FRAME_COOKIES,
         ),
         _FRAME_SAME_ORIGIN.path: frame,
@@ -1256,6 +1323,8 @@ def _document_responses(
         _FRAME_FETCH.path: text,
         _FRAME_NESTED.path: _case_response(_HTML, _document(_NESTED_FRAME)),
         _FRAME_NESTED_FETCH.path: text,
+        XSLT_FRAME_PATH: _case_response(_XML, _XSLT_FRAME_SOURCE),
+        _XSLT_PROCESSING_INSTRUCTION.path: _case_response(_XML, _XSLT_PROCESSING_INSTRUCTION_SOURCE),
         DOCUMENT_PATH: _document_page(cross_site),
         _DOCUMENT_STYLE.path: style,
         _DOCUMENT_PRELOAD_STYLE.path: style,
