@@ -34,6 +34,8 @@
 namespace mitto {
 
 class Attr;
+class CustomElementDefinition;
+class CustomElementReactionQueue;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
@@ -42,6 +44,19 @@ class ShadowRoot;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
 enum class SlotAssignmentMode;
+
+// The HTML Standard's custom element state, as Blink's CustomElementState: an
+// element starts uncustomized, or undefined when it is of the HTML namespace
+// and has a valid custom element name or an is value; an upgrade fails, or
+// makes it precustomized while its constructor runs and custom once it
+// returns.
+enum class CustomElementState : uint8_t {
+  kUncustomized,
+  kUndefined,
+  kFailed,
+  kPreCustomized,
+  kCustom,
+};
 
 // An element that a page set for an attribute that reflects elements, as an
 // entry of Blink's ExplicitlySetAttrElementsMap. Blink holds them weakly; a
@@ -249,7 +264,34 @@ class Element : public Node {
   // the parser's is attribute, which later changes to that attribute leave
   // alone, as Blink's IsValue().
   const std::optional<std::u16string>& IsValue() const { return is_value_; }
-  void SetIsValue(const std::u16string& is_value) { is_value_ = is_value; }
+  // Sets it, which makes an uncustomized element of the HTML namespace
+  // undefined, as Blink makes an element created with an is value.
+  void SetIsValue(const std::u16string& is_value);
+
+  // Custom elements (custom_element.h).
+  CustomElementState GetCustomElementState() const {
+    return custom_element_state_;
+  }
+  void SetCustomElementState(CustomElementState state) {
+    custom_element_state_ = state;
+  }
+  // Whether :defined matches it: uncustomized or custom.
+  bool IsDefined() const {
+    return custom_element_state_ == CustomElementState::kUncustomized ||
+           custom_element_state_ == CustomElementState::kCustom;
+  }
+  // The definition that made it custom, which makes it custom, as Blink's
+  // SetCustomElementDefinition() does.
+  CustomElementDefinition* GetCustomElementDefinition() const;
+  void SetCustomElementDefinition(CustomElementDefinition* definition);
+  // The custom element reactions that wait for it, which the reaction stack
+  // takes once it has run them.
+  CustomElementReactionQueue* GetReactionQueue() const;
+  CustomElementReactionQueue& EnsureReactionQueue();
+  void ClearReactionQueue();
+  // The registry whose upgrade candidates hold it, which it joins once.
+  CustomElementRegistry* UpgradeCandidateOf() const;
+  void SetUpgradeCandidateOf(CustomElementRegistry* registry);
   const std::vector<Attribute>& attributes() const { return attributes_; }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
@@ -304,6 +346,9 @@ class Element : public Node {
   // HTML namespace only while the Page has ShadowRootNamespaceCheck, as
   // Blink's CanAttachShadowRoot().
   bool CanAttachShadowRoot() const;
+  // Whether its custom element definition's disabledFeatures holds "shadow",
+  // which attaching a shadow root refuses.
+  bool ShadowDisabledByDefinition() const;
   // Blink's AttachShadowRootInternal(): attaches a new shadow root, or
   // empties the declarative one that it has and returns it.
   ShadowRoot& AttachShadowRootInternal(
@@ -523,6 +568,10 @@ class Element : public Node {
   QualifiedName tag_name_;
   std::vector<Attribute> attributes_;
   std::optional<std::u16string> is_value_;
+  CustomElementState custom_element_state_ = CustomElementState::kUncustomized;
+  cppgc::Member<CustomElementDefinition> custom_element_definition_;
+  cppgc::Member<CustomElementReactionQueue> reaction_queue_;
+  cppgc::WeakMember<CustomElementRegistry> upgrade_candidate_of_;
   std::optional<std::u16string> nonce_;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
