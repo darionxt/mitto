@@ -34,6 +34,19 @@ namespace mitto {
 
 namespace {
 
+bool InvocationTargetInShadowTree(const Event& event) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  if (!features ||
+      features->IsEnabled(
+          bindings::RuntimeFeature::kTargetInShadowDeterminedBeforeListener)) {
+    return event.InvocationTargetInShadowTree();
+  }
+  Node* const target = event.Target() ? event.Target()->ToNode() : nullptr;
+  return target && target->IsInShadowTree();
+}
+
 // The DOM standard's "flatten" of addEventListener()'s options.
 struct FlatOptions {
   bool capture = false;
@@ -906,7 +919,11 @@ bool EventTarget::FireEventListeners(Event* event) {
     event->SetHandlingPassive(PassiveModeOf(*entry));
     const cppgc::Persistent<Event> previous_event(
         window ? window->CurrentEvent() : nullptr);
-    if (window && !event->InvocationTargetInShadowTree()) {
+    // Not for a listener whose event comes from a shadow tree: the path's
+    // node at its invocation was in one, with
+    // TargetInShadowDeterminedBeforeListener, on for stable, or else the
+    // target is in one now, as Blink's JSBasedEventListener reads it.
+    if (window && !InvocationTargetInShadowTree(*event)) {
       window->SetCurrentEvent(event);
     }
     if (!ExecutionContext::IsCallbackRunnable(isolate, listener_context,

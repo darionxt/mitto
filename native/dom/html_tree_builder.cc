@@ -1110,9 +1110,10 @@ class HtmlTreeBuilder {
     DetachFromParent(*child);
     if (location.next_child &&
         location.next_child->ParentNode() == location.parent.Get()) {
-      location.parent->ParserInsertBefore(child, *location.next_child);
+      location.parent->ParserInsertBefore(child, *location.next_child,
+                                          /*from_parser=*/true);
     } else {
-      location.parent->ParserAppendChild(child);
+      location.parent->ParserAppendChild(child, /*from_parser=*/true);
     }
   }
 
@@ -1531,7 +1532,7 @@ class HtmlTreeBuilder {
   void TakeAllChildren(Element& new_parent, Element& old_parent) {
     while (Node* const child = old_parent.FirstChild()) {
       old_parent.ParserRemoveChild(*child);
-      new_parent.ParserAppendChild(child);
+      new_parent.ParserAppendChild(child, /*from_parser=*/true);
     }
   }
 

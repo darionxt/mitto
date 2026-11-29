@@ -42,8 +42,12 @@ class ToggleEvent final : public Event {
   // The members of the interface.
   const std::u16string& OldState() const { return old_state_; }
   const std::u16string& NewState() const { return new_state_; }
-  // The element that caused it, which no shadow tree hides yet.
-  Element* Source() const { return source_.Get(); }
+  // The element that caused it, as the current target's tree sees it, which
+  // a shadow tree hides behind its host, as Blink's source() does.
+  Element* Source() const;
+
+  // Event's.
+  EventTarget* ReferenceSource() const override;
 
  private:
   const std::u16string old_state_;
