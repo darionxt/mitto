@@ -14,6 +14,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/liveness-broker.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -58,8 +59,10 @@ void ShadowRoot::DidMoveToNewDocument(Document& old_document) {
   DocumentFragment::DidMoveToNewDocument(old_document);
   // Blink's TreeScopeAdopter moves this root's document, which is the
   // document of each attribute whose tree scope it is, and nothing else of
-  // theirs: their ranges and iterators stay with the old document, as Blink's
-  // do.
+  // theirs. The host's own move then moves the ranges now in another
+  // document, once for them all, as Blink's
+  // Document::DidMoveTreeToNewDocument() does, and leaves the iterators rooted
+  // at the attributes, as Blink's does.
   for (Attr* const attr : detached_attrs_) {
     attr->FollowScopeToDocument(GetDocument());
   }
