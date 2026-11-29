@@ -184,8 +184,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   bool IsSynchronous() const {
     return created_by_script_ || force_synchronous_;
   }
+  // A synchronous parser always completes what it can, as a mode other than
+  // kAllowDeferredParsing has it, so its end never waits for a task.
   bool ShouldComplete() const {
-    return should_complete_ > 0 || created_by_script_;
+    return should_complete_ > 0 || IsSynchronous();
   }
   bool ShouldEndIfDelayed() const { return end_if_delayed_forbidden_ == 0; }
   bool InPumpSession() const { return pump_session_nesting_level_ > 0; }
