@@ -24,6 +24,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -31,6 +32,7 @@
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
@@ -300,6 +302,7 @@ void Node::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(children_);
   visitor->Trace(node_lists_);
   visitor->Trace(mutation_observer_data_);
+  visitor->Trace(manually_assigned_slot_);
 }
 
 NodeMutationObserverData& Node::EnsureMutationObserverData() {
@@ -435,17 +438,26 @@ Node* Node::CloneNode(bool deep, bindings::ExceptionState& exception_state) {
 }
 
 Node* Node::Clone(Document& document, bool deep) const {
+  return CloneInto(document, deep, nullptr);
+}
+
+Node* Node::CloneInto(Document& document, bool deep, Node* parent) const {
+  // Blink's Clone(): the copy and its cloning steps, then its place in its
+  // parent, then its children, each placed before its own are copied.
   Node* const copy = CloneWithoutChildren(document);
+  const cppgc::Persistent<Node> held(copy);
+  CloningSteps(*copy, deep);
+  if (parent) {
+    parent->ParserAppendChild(copy);
+  }
   if (deep && IsContainerNode()) {
     // A document's copy is its children's node document.
     Document& children_document =
         copy->IsDocumentNode() ? static_cast<Document&>(*copy) : document;
-    const cppgc::Persistent<Node> held(copy);
     for (Node* child = FirstChild(); child; child = child->NextSibling()) {
-      copy->ParserAppendChild(child->Clone(children_document, true));
+      child->CloneInto(children_document, true, copy);
     }
   }
-  CloningSteps(*copy, deep);
   // A host's clonable shadow root, and all of its tree, whether or not the
   // copy takes the children, as Blink's Element::Clone() copies it last.
   if (IsElementNode()) {
@@ -680,6 +692,7 @@ void Node::LinkNodes(const NodeVector& nodes,
     LinkChild(*node, next);
     mutation.ChildAdded(*node);
     NotifyNodeInserted(*node, post_connection);
+    slot_assignment::DidInsertChild(*node, /*from_parser=*/false);
   }
 }
 
@@ -1164,11 +1177,31 @@ Node* Node::FlatTreeParent() const {
   if (parent->IsShadowRoot()) {
     return static_cast<ShadowRoot*>(parent)->Host();
   }
-  if (parent->IsElementNode() &&
-      static_cast<Element*>(parent)->GetShadowRoot()) {
-    return nullptr;
+  if (parent->IsElementNode()) {
+    auto* const element = static_cast<Element*>(parent);
+    if (element->GetShadowRoot()) {
+      return slot_assignment::FindSlot(*this);
+    }
+    if (element->HasHTMLTagName(u"slot")) {
+      auto* const slot = static_cast<HTMLSlotElement*>(element);
+      if (slot->SupportsAssignment() && !slot->AssignedNodes().empty()) {
+        return nullptr;
+      }
+    }
   }
   return parent;
+}
+
+HTMLSlotElement* Node::AssignedSlotForBinding() const {
+  return slot_assignment::AssignedSlotForBinding(*this);
+}
+
+HTMLSlotElement* Node::ManuallyAssignedSlot() const {
+  return manually_assigned_slot_.Get();
+}
+
+void Node::SetManuallyAssignedSlot(HTMLSlotElement* slot) {
+  manually_assigned_slot_ = slot;
 }
 
 Element* Node::FlatTreeParentElement() const {
@@ -1435,7 +1468,7 @@ bool Node::CheckParserAcceptChild(const Node& child) const {
   }
 }
 
-void Node::ParserAppendChild(Node* child) {
+void Node::ParserAppendChild(Node* child, bool from_parser) {
   if (!CheckParserAcceptChild(*child)) {
     return;
   }
@@ -1443,10 +1476,11 @@ void Node::ParserAppendChild(Node* child) {
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
   NotifyNodeInserted(*child, post_connection);
+  slot_assignment::DidInsertChild(*child, from_parser);
   DidInsertNodes({child}, post_connection, /*by_parser=*/true);
 }
 
-void Node::ParserInsertBefore(Node* child, Node& next) {
+void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
   if (!CheckParserAcceptChild(*child)) {
     return;
   }
@@ -1454,18 +1488,26 @@ void Node::ParserInsertBefore(Node* child, Node& next) {
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
   NotifyNodeInserted(*child, post_connection);
+  slot_assignment::DidInsertChild(*child, from_parser);
   DidInsertNodes({child}, post_connection, /*by_parser=*/true);
 }
 
 void Node::ParserRemoveChild(Node& child) {
+  RemoveChildChecking(child, /*check_slot_change=*/true);
+}
+
+void Node::RemoveChildChecking(Node& child, bool check_slot_change) {
   const cppgc::Persistent<Node> held(&child);
   // Blink's ContainerNode::WillRemoveChild(): a record for observers, and
-  // the subtree observers of its ancestors follow it.
+  // the subtree observers of its ancestors follow it, and the slots that it
+  // leaves signal their changes.
   ChildListMutationScope(*this).WillRemoveChild(child);
   NotifyMutationObserversNodeWillDetach(child);
+  slot_assignment::SlotRemoval slot_removal(child, check_slot_change);
   UnlinkChild(child);
   NotifyNodeRemoved(child, IsConnected() || IsInShadowTree(),
                     /*in_shadow_tree=*/false);
+  slot_removal.DidRemove();
   ChildrenChanged(child.IsElementNode()
                       ? ChildrenChangeType::kElementRemoved
                       : ChildrenChangeType::kNonElementRemoved,
@@ -1473,10 +1515,12 @@ void Node::ParserRemoveChild(Node& child) {
 }
 
 void Node::RemoveChildren() {
-  // One record for all of them, as Blink's WillRemoveChildren() makes.
+  // One record for all of them, as Blink's WillRemoveChildren() makes, which
+  // checks the slots of all of them before any leaves.
   const ChildListMutationScope mutation(*this);
+  slot_assignment::WillRemoveChildren(*this);
   while (Node* const child = FirstChild()) {
-    ParserRemoveChild(*child);
+    RemoveChildChecking(*child, /*check_slot_change=*/false);
   }
 }
 

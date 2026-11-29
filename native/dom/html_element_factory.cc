@@ -32,6 +32,7 @@
 #include "mitto/dom/html_paragraph_element.h"
 #include "mitto/dom/html_pre_element.h"
 #include "mitto/dom/html_script_element.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/html_span_element.h"
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_table_elements.h"

@@ -1002,7 +1002,7 @@ DocumentFragment* Range::CreateContextualFragment(
     // Its scripts run once they are connected, unlike innerHTML's.
     for (const cppgc::Persistent<Node>& child : ParseHtmlFragment(
              *element, fragment_markup, FragmentParserOptions(*element),
-             /*skipped_rules=*/nullptr, FragmentScripts::kRunnable)) {
+             FragmentScripts::kRunnable)) {
       fragment->ParserAppendChild(child.Get());
     }
   }

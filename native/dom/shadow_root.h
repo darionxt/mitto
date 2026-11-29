@@ -25,9 +25,15 @@ class ExceptionState;
 
 class CustomElementRegistry;
 class Element;
+class FirstSlotCache;
+class SlotNameMap;
 
 enum class ShadowRootMode { kOpen, kClosed };
 enum class SlotAssignmentMode { kNamed, kManual };
+// How a shadow root came by its custom element registry, as Blink's
+// CustomElementRegistryAssignment: one it was given, the window's of whatever
+// document it is in, or none while it waits for a scoped one.
+enum class RegistryAssignment { kExplicit, kInherit, kWait };
 
 class ShadowRoot final : public DocumentFragment {
  public:
@@ -53,6 +59,10 @@ class ShadowRoot final : public DocumentFragment {
   std::u16string InnerHTML() const;
   void SetInnerHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
+  // setHTMLUnsafe() without options: the markup replaces the children, as a
+  // fragment of the host that attaches declarative shadow roots.
+  void SetHTMLUnsafe(const std::u16string& html,
+                     bindings::ExceptionState& exception_state);
   // The markup of its children, with the shadow roots inside them that the
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
@@ -61,13 +71,21 @@ class ShadowRoot final : public DocumentFragment {
   // screen or has the pointer locked, as in a page that no person uses.
   Element* ActiveElement() const { return nullptr; }
   Element* FullscreenElement() const { return nullptr; }
-  // The registry of its custom elements: the window's, a scoped one, or null
-  // while it waits for a scoped one, as Blink's customElementRegistry().
-  mitto::CustomElementRegistry* CustomElementRegistry() const {
-    return registry_.Get();
+  // The registry of its custom elements: the one it was given, its document's
+  // window's, or null while it waits for a scoped one, as Blink's
+  // customElementRegistry().
+  mitto::CustomElementRegistry* CustomElementRegistry() const;
+  // `registry` is the one given, for kExplicit only.
+  void SetCustomElementRegistry(RegistryAssignment assignment,
+                                mitto::CustomElementRegistry* registry);
+  bool IsWaitingForScopedRegistry() const {
+    return assignment_ == RegistryAssignment::kWait;
   }
-  void SetCustomElementRegistry(mitto::CustomElementRegistry* registry) {
-    registry_ = registry;
+  // Blink's ResolveNullableRegistry(): kExplicit for a registry, and
+  // `fallback` for none.
+  static RegistryAssignment Resolve(mitto::CustomElementRegistry* registry,
+                                    RegistryAssignment fallback) {
+    return registry ? RegistryAssignment::kExplicit : fallback;
   }
 
   // What the DOM uses.
@@ -86,6 +104,15 @@ class ShadowRoot final : public DocumentFragment {
     is_declarative_ = is_declarative;
   }
 
+  // The map of slots by name of a root of manual slot assignment, once a
+  // slot is renamed (slot_assignment.h).
+  SlotNameMap* GetSlotNameMap() const { return slot_name_map_.Get(); }
+  SlotNameMap& EnsureSlotNameMap();
+  // The first slot of each name that its tree's lookups found, which the
+  // slots' insertion, removing and renaming clear (slot_assignment.h).
+  FirstSlotCache& EnsureFirstSlotCache();
+  void ClearFirstSlotCache();
+
   // Node's.
   bool IsShadowRoot() const override;
 
@@ -100,7 +127,10 @@ class ShadowRoot final : public DocumentFragment {
   bool clonable_ = false;
   bool is_declarative_ = false;
   std::optional<std::u16string> reference_target_;
+  RegistryAssignment assignment_ = RegistryAssignment::kInherit;
   cppgc::Member<mitto::CustomElementRegistry> registry_;
+  cppgc::Member<SlotNameMap> slot_name_map_;
+  cppgc::Member<FirstSlotCache> first_slot_cache_;
 };
 
 }  // namespace mitto

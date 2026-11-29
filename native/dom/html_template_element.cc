@@ -43,7 +43,7 @@ void HTMLTemplateElement::CloningSteps(Node& copy, bool deep) const {
       static_cast<HTMLTemplateElement&>(copy).Content();
   for (Node* child = content_->FirstChild(); child;
        child = child->NextSibling()) {
-    contents->ParserAppendChild(child->Clone(contents->GetDocument(), true));
+    child->CloneInto(contents->GetDocument(), true, contents);
   }
 }
 

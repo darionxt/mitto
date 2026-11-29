@@ -33,7 +33,9 @@
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/window.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -55,6 +57,17 @@ bool IsIdAttribute(const QualifiedName& name) {
 
 bool IsNameAttribute(const QualifiedName& name) {
   return !name.namespace_uri && name.local_name == u"name";
+}
+
+// Blink's Element::AttributeChanged() for the slot attribute, which every
+// element's runs.
+void SlotAttributeChanged(Element& element,
+                          const QualifiedName& name,
+                          const std::u16string* old_value,
+                          const std::u16string* new_value) {
+  if (!name.namespace_uri && name.local_name == u"slot") {
+    slot_assignment::SlotAttributeChanged(element, old_value, new_value);
+  }
 }
 
 // Blink's IsElementReflectionAttribute(), of the attributes of no namespace.
@@ -240,6 +253,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   const Attribute added = attributes_.back();
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
+  SlotAttributeChanged(*this, added.name, nullptr, &added.value);
   AttributeChanged(added.name, nullptr, &added.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -275,6 +289,7 @@ void Element::SetAttributeValueInternal(size_t index,
   const Attribute changed = attributes_[index];
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
+  SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
   AttributeChanged(changed.name, &old_value, &changed.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -306,6 +321,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   }
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
+  SlotAttributeChanged(*this, removed.name, &removed.value, nullptr);
   AttributeChanged(removed.name, &removed.value, nullptr);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -1154,12 +1170,57 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       mode, init.delegates_focus.value_or(false),
       init.slot_assignment == u"manual" ? SlotAssignmentMode::kManual
                                         : SlotAssignmentMode::kNamed,
-      registry, init.serializable.value_or(false),
-      init.clonable.value_or(false),
+      ShadowRoot::Resolve(registry, RegistryAssignment::kWait), registry,
+      init.serializable.value_or(false), init.clonable.value_or(false),
       init.reference_target.value_or(std::nullopt));
   // A second attachShadow() fails, as for a root that it attached.
   shadow_root.SetIsDeclarativeShadowRoot(false);
   return &shadow_root;
+}
+
+bool Element::AttachDeclarativeShadowRoot(
+    std::u16string_view mode_string,
+    bool delegates_focus,
+    SlotAssignmentMode slotting,
+    bool serializable,
+    bool clonable,
+    const std::optional<std::u16string>& reference_target,
+    bool waiting_for_scoped_registry) {
+  // ErrorMessageForAttachShadow() for a declarative one, whose error goes to
+  // the console.
+  const char* error = nullptr;
+  const bool open = base::EqualsCaseInsensitiveASCII(mode_string, u"open");
+  if (!CanAttachShadowRoot()) {
+    error = "This element does not support attachShadow";
+  } else if (!open &&
+             !base::EqualsCaseInsensitiveASCII(mode_string, u"closed")) {
+    error =
+        "Invalid declarative shadowrootmode attribute value. Valid values "
+        "are \"open\" and \"closed\".";
+  } else if (shadow_root_) {
+    error = "A second declarative shadow root cannot be created on a host.";
+  }
+  if (error) {
+    if (Window* const window = GetDocument().DefaultView()) {
+      window->AddConsoleMessage(ConsoleLevel::kError, error);
+    }
+    return false;
+  }
+  // The window's registry, or for a document of no window, that of whatever
+  // window's document it will be in, unless the template waits for a scoped
+  // one.
+  CustomElementRegistry* const registry =
+      waiting_for_scoped_registry ? nullptr
+                                  : GetDocument().CustomElementRegistry();
+  const RegistryAssignment assignment =
+      waiting_for_scoped_registry
+          ? RegistryAssignment::kWait
+          : ShadowRoot::Resolve(registry, RegistryAssignment::kInherit);
+  ShadowRoot& shadow_root = AttachShadowRootInternal(
+      open ? ShadowRootMode::kOpen : ShadowRootMode::kClosed, delegates_focus,
+      slotting, assignment, registry, serializable, clonable, reference_target);
+  shadow_root.SetIsDeclarativeShadowRoot(true);
+  return true;
 }
 
 ShadowRoot* Element::OpenShadowRoot() const {
@@ -1194,6 +1255,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
     ShadowRootMode mode,
     bool delegates_focus,
     SlotAssignmentMode slotting,
+    RegistryAssignment registry_assignment,
     CustomElementRegistry* registry,
     bool serializable,
     bool clonable,
@@ -1209,7 +1271,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
       bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
   shadow_root_->SetDelegatesFocus(delegates_focus);
   shadow_root_->SetIsDeclarativeShadowRoot(false);
-  shadow_root_->SetCustomElementRegistry(registry);
+  shadow_root_->SetCustomElementRegistry(registry_assignment, registry);
   shadow_root_->SetSerializable(serializable);
   shadow_root_->SetClonable(clonable);
   shadow_root_->SetReferenceTarget(reference_target);
@@ -1220,39 +1282,102 @@ void Element::CloneShadowRootInto(Element& copy) const {
   if (!shadow_root_ || !shadow_root_->Clonable()) {
     return;
   }
-  // A window's registry becomes the copy's document's.
+  // A window's registry becomes the copy's document's, and a root that waits
+  // for a scoped one still waits.
   CustomElementRegistry* registry = shadow_root_->CustomElementRegistry();
   if (registry && registry->IsGlobalRegistry()) {
     registry = copy.GetDocument().CustomElementRegistry();
   }
+  const RegistryAssignment assignment =
+      shadow_root_->IsWaitingForScopedRegistry()
+          ? RegistryAssignment::kWait
+          : ShadowRoot::Resolve(registry, RegistryAssignment::kInherit);
   ShadowRoot& copy_root = copy.AttachShadowRootInternal(
       shadow_root_->GetMode(), shadow_root_->DelegatesFocus(),
-      shadow_root_->GetSlotAssignmentMode(), registry,
+      shadow_root_->GetSlotAssignmentMode(), assignment, registry,
       shadow_root_->Serializable(),
       /*clonable=*/true, shadow_root_->ReferenceTarget());
   copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
   for (Node* child = shadow_root_->FirstChild(); child;
        child = child->NextSibling()) {
-    copy_root.ParserAppendChild(child->Clone(copy.GetDocument(), true));
+    child->CloneInto(copy.GetDocument(), true, &copy_root);
   }
 }
 
 NodeVector Element::ParseFragment(const std::u16string& html,
                                   Element& context,
                                   bindings::ExceptionState& exception_state) {
-  // A document that is not HTML parses markup as XML, on libxml2.
+  // A document that is not HTML parses markup as XML, on libxml2, and takes
+  // no declarative shadow roots afterwards, as Blink's
+  // ParseHTMLFragmentInternal() sets it for any fragment.
   if (!GetDocument().IsHTMLDocument()) {
+    (context.HasHTMLTagName(u"template")
+         ? static_cast<HTMLTemplateElement&>(context).Content()->GetDocument()
+         : context.GetDocument())
+        .SetAllowDeclarativeShadowRoots(false);
     return ParseXmlFragment(context, html, exception_state);
   }
   return ParseHtmlFragment(context, html);
 }
 
+NodeVector Element::ParseFragmentWithShadowRoots(
+    const std::u16string& html,
+    Element& context,
+    bindings::ExceptionState& exception_state) {
+  // As HTML in any document, with ForceHtml, and its declarative shadow
+  // roots attached.
+  HtmlParserOptions options = FragmentParserOptions(context);
+  options.include_shadow_roots = true;
+  return ParseHtmlFragment(context, html, options);
+}
+
+namespace {
+
+// Blink's HasNonInBodyInsertionMode(): whether the element's children are
+// parsed in another insertion mode than "in body", so that empty markup still
+// goes through the parser.
+bool HasNonInBodyInsertionMode(const Element& element) {
+  static constexpr std::u16string_view kNames[] = {
+      u"caption",  u"col",    u"colgroup", u"frameset", u"head",
+      u"html",     u"select", u"table",    u"tbody",    u"td",
+      u"template", u"tfoot",  u"th",       u"thead",    u"tr",
+  };
+  return element.IsHTMLElement() &&
+         std::ranges::find(kNames, element.LocalName()) != std::end(kNames);
+}
+
+}  // namespace
+
 void Element::SetInnerHTML(const std::u16string& html,
                            bindings::ExceptionState& exception_state) {
+  // Blink's SetInnerHTMLInternal(): empty markup clears the children as
+  // textContent does, with no fragment parse, which would set the document's
+  // declarative flag.
+  if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    return;
+  }
   const NodeVector nodes = ParseFragment(html, *this, exception_state);
   if (exception_state.HadException()) {
     return;
   }
+  ReplaceChildrenWithNodes(nodes);
+}
+
+void Element::SetHTMLUnsafe(const std::u16string& html,
+                            bindings::ExceptionState& exception_state) {
+  // The same shortcut for empty markup as innerHTML's.
+  if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    return;
+  }
+  ReplaceChildrenWithNodes(
+      ParseFragmentWithShadowRoots(html, *this, exception_state));
+}
+
+void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
   // A template's markup goes into its contents.
   Node& container =
       HasHTMLTagName(u"template")

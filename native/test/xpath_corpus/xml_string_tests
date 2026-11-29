@@ -1,0 +1,1 @@
+starts-with('ab', 'a') and contains('ab', 'b') and substring-before('a/b', '/') = 'a' and substring-after('a/b', '/') = 'b' and string-length() > 0 and boolean(1) and true() and not(false())

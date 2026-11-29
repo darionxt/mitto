@@ -1,5 +1,6 @@
 #include "mitto/dom/shadow_root.h"
 
+#include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -9,6 +10,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/slot_assignment.h"
 
 namespace mitto {
 
@@ -28,6 +30,28 @@ const bindings::WrapperTypeInfo* ShadowRoot::GetWrapperTypeInfo() const {
 void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   DocumentFragment::Trace(visitor);
   visitor->Trace(registry_);
+  visitor->Trace(slot_name_map_);
+  visitor->Trace(first_slot_cache_);
+}
+
+FirstSlotCache& ShadowRoot::EnsureFirstSlotCache() {
+  if (!first_slot_cache_) {
+    first_slot_cache_ = bindings::MakeGarbageCollected<FirstSlotCache>();
+  }
+  return *first_slot_cache_;
+}
+
+void ShadowRoot::ClearFirstSlotCache() {
+  if (first_slot_cache_) {
+    first_slot_cache_->Clear();
+  }
+}
+
+SlotNameMap& ShadowRoot::EnsureSlotNameMap() {
+  if (!slot_name_map_) {
+    slot_name_map_ = bindings::MakeGarbageCollected<SlotNameMap>();
+  }
+  return *slot_name_map_;
 }
 
 std::u16string ShadowRoot::Mode() const {
@@ -59,10 +83,41 @@ void ShadowRoot::SetInnerHTML(const std::u16string& html,
   }
 }
 
+void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+                               bindings::ExceptionState& exception_state) {
+  const NodeVector nodes =
+      Host()->ParseFragmentWithShadowRoots(html, *Host(), exception_state);
+  const ChildListMutationScope mutation(*this);
+  RemoveChildren();
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    ParserAppendChild(node.Get());
+  }
+}
+
 std::u16string ShadowRoot::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {
   return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+mitto::CustomElementRegistry* ShadowRoot::CustomElementRegistry() const {
+  switch (assignment_) {
+    case RegistryAssignment::kExplicit:
+      return registry_.Get();
+    case RegistryAssignment::kInherit:
+      return GetDocument().CustomElementRegistry();
+    case RegistryAssignment::kWait:
+      return nullptr;
+  }
+  NOTREACHED();
+}
+
+void ShadowRoot::SetCustomElementRegistry(
+    RegistryAssignment assignment,
+    mitto::CustomElementRegistry* registry) {
+  CHECK_EQ(assignment == RegistryAssignment::kExplicit, registry != nullptr);
+  assignment_ = assignment;
+  registry_ = registry;
 }
 
 bool ShadowRoot::IsShadowRoot() const {

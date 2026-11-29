@@ -1,9 +1,15 @@
 #include "mitto/dom/event.h"
 
+#include "mitto/bindings/interfaces_without_class.h"
+#include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_event.h"
+#include "mitto/bindings/v8_event_target.h"
+#include "mitto/bindings/v8_toggle_event.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
@@ -13,6 +19,88 @@
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+Event::RelatedTargetKind Event::GetRelatedTargetKind() const {
+  // By the interface itself, as each of Blink's classes decides.
+  const bindings::WrapperTypeInfo* const info = GetWrapperTypeInfo();
+  if (info == &bindings::V8MouseEvent::kWrapperTypeInfo ||
+      info == &bindings::V8PointerEvent::kWrapperTypeInfo ||
+      info == &bindings::V8DragEvent::kWrapperTypeInfo ||
+      info == &bindings::V8WheelEvent::kWrapperTypeInfo ||
+      info == &bindings::V8FocusEvent::kWrapperTypeInfo) {
+    return RelatedTargetKind::kRelatedTarget;
+  }
+  if (info == &bindings::V8ToggleEvent::kWrapperTypeInfo ||
+      info == &bindings::V8CommandEvent::kWrapperTypeInfo ||
+      info == &bindings::V8InterestEvent::kWrapperTypeInfo ||
+      info == &bindings::V8SubmitEvent::kWrapperTypeInfo) {
+    return RelatedTargetKind::kReferenceTarget;
+  }
+  return RelatedTargetKind::kNone;
+}
+
+bool Event::ShapesPathByRelatedTarget() const {
+  return GetRelatedTargetKind() != RelatedTargetKind::kNone &&
+         GetWrapperTypeInfo() != &bindings::V8WheelEvent::kWrapperTypeInfo;
+}
+
+EventTarget* Event::ReferenceSource() const {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const char* const name =
+      GetWrapperTypeInfo() == &bindings::V8SubmitEvent::kWrapperTypeInfo
+          ? "submitter"
+          : "source";
+  return bindings::ToWrappableOf<EventTarget>(
+      isolate, bindings::V8EventTarget::kWrapperTypeInfo,
+      bindings::EventOfInterfaceAttribute(isolate, const_cast<Event&>(*this),
+                                          name));
+}
+
+EventTarget* Event::RelatedTarget() const {
+  switch (GetRelatedTargetKind()) {
+    case RelatedTargetKind::kNone:
+      return nullptr;
+    case RelatedTargetKind::kRelatedTarget: {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      return bindings::ToWrappableOf<EventTarget>(
+          isolate, bindings::V8EventTarget::kWrapperTypeInfo,
+          bindings::EventOfInterfaceAttribute(
+              isolate, const_cast<Event&>(*this), "relatedTarget"));
+    }
+    case RelatedTargetKind::kReferenceTarget:
+      return reference_related_target_taken_ ? reference_related_target_.Get()
+                                             : ReferenceSource();
+  }
+}
+
+void Event::SetRelatedTarget(EventTarget* target) {
+  switch (GetRelatedTargetKind()) {
+    case RelatedTargetKind::kNone:
+      return;
+    case RelatedTargetKind::kRelatedTarget: {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      bindings::SetEventOfInterfaceAttribute(isolate, *this, "relatedTarget",
+                                             bindings::ToV8(isolate, target));
+      return;
+    }
+    case RelatedTargetKind::kReferenceTarget:
+      reference_related_target_taken_ = true;
+      reference_related_target_ = target;
+      return;
+  }
+}
+
+Node* Event::Retarget(Node* node) const {
+  if (!node) {
+    return nullptr;
+  }
+  if (current_target_) {
+    if (Node* const current = current_target_->ToNode()) {
+      return &EventPath::Retarget(EventPath::TreeScopeRootOf(*current), *node);
+    }
+  }
+  return &EventPath::Retarget(node->GetDocument(), *node);
+}
 
 // static
 Event* Event::Create(const std::u16string& type,
@@ -37,6 +125,7 @@ void Event::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(current_target_);
   visitor->Trace(underlying_event_);
   visitor->Trace(event_path_);
+  visitor->Trace(reference_related_target_);
 }
 
 EventTarget* Event::Target() const {

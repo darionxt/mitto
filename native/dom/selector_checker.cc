@@ -1,4 +1,5 @@
 #include "mitto/dom/selector_checker.h"
+#include "mitto/dom/html_slot_element.h"
 
 #include <algorithm>
 #include <limits>
@@ -769,6 +770,13 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return state::IsOutOfRange(element);
     case Pseudo::kDefined:
       return state::IsDefined(element);
+    case Pseudo::kHasSlotted:
+      // A slot of a shadow tree that shows something, which the parser takes
+      // only with CSSPseudoHasSlotted.
+      return element.HasHTMLTagName(u"slot") &&
+             !static_cast<const HTMLSlotElement&>(element)
+                  .FlattenedAssignedNodes()
+                  .empty();
     case Pseudo::kOpen:
       return state::IsOpen(element);
     case Pseudo::kModal:

@@ -300,6 +300,8 @@ source_set("dom") {
     "html_pre_element.h",
     "html_script_element.cc",
     "html_script_element.h",
+    "html_slot_element.cc",
+    "html_slot_element.h",
     "html_span_element.cc",
     "html_span_element.h",
     "html_style_element.cc",
@@ -633,6 +635,8 @@ source_set("dom") {
     "serialized_script_value.h",
     "shadow_root.cc",
     "shadow_root.h",
+    "slot_assignment.cc",
+    "slot_assignment.h",
     "static_range.cc",
     "static_range.h",
     "storage.cc",
@@ -759,6 +763,8 @@ source_set("dom") {
     "writable_stream_default_writer.h",
     "xml_document.cc",
     "xml_document.h",
+    "xml_document_parser_scope.cc",
+    "xml_document_parser_scope.h",
     "xml_dom_builder.cc",
     "xml_dom_builder.h",
     "xml_errors.cc",
@@ -785,6 +791,8 @@ source_set("dom") {
     "xpath_expression.h",
     "xpath_expression_node.cc",
     "xpath_expression_node.h",
+    "xpath_functions.cc",
+    "xpath_functions.h",
     "xpath_node_set.cc",
     "xpath_node_set.h",
     "xpath_parser.cc",
@@ -803,6 +811,14 @@ source_set("dom") {
     "xpath_value.h",
     "xpath_variable_reference.cc",
     "xpath_variable_reference.h",
+    "xsl_style_sheet.cc",
+    "xsl_style_sheet.h",
+    "xslt_extensions.cc",
+    "xslt_extensions.h",
+    "xslt_processor.cc",
+    "xslt_processor.h",
+    "xslt_unicode_sort.cc",
+    "xslt_unicode_sort.h",
   ]
 
   # What //mitto/bindings:generate_bindings writes for these classes and for
@@ -887,12 +903,45 @@ if (use_libfuzzer) {
     ]
   }
 
-  # What the runtime-fuzz build builds: both fuzz targets on V8's heap.
+  # Feeds any XPath expression to the parser that a page's document.evaluate()
+  # runs, and evaluates what parses, on V8's C++ heap as the Page program has
+  # it.
+  fuzzer_test("xpath_fuzzer") {
+    sources = [ "//mitto/test/xpath_fuzzer.cc" ]
+    deps = [
+      ":dom",
+      "//base",
+      "//mitto/page:icu_data",
+      "//mitto/page:v8_snapshot",
+      "//third_party/icu",
+      "//v8",
+    ]
+  }
+
+  # Feeds any style sheet and source to the code that drives libxslt, on V8's
+  # C++ heap as the Page program has it.
+  fuzzer_test("xslt_fuzzer") {
+    sources = [ "//mitto/test/xslt_fuzzer.cc" ]
+    deps = [
+      ":dom",
+      "//base",
+      "//mitto/page:icu_data",
+      "//mitto/page:v8_snapshot",
+      "//mitto/xml:libxml",
+      "//third_party/icu",
+      "//url",
+      "//v8",
+    ]
+  }
+
+  # What the runtime-fuzz build builds: the fuzz targets on V8's heap.
   group("runtime_fuzzers") {
     testonly = true
     deps = [
       ":html_tree_builder_fuzzer",
       ":xml_parser_fuzzer",
+      ":xpath_fuzzer",
+      ":xslt_fuzzer",
     ]
   }
 }

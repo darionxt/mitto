@@ -444,15 +444,6 @@ class HTMLSelectedContentElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class HTMLSlotElement final : public HTMLElement {
- public:
-  static HTMLSlotElement* Create(Document& document);
-
-  explicit HTMLSlotElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
 class HTMLSourceElement final : public HTMLElement {
  public:
   static HTMLSourceElement* Create(Document& document);
