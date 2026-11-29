@@ -235,7 +235,8 @@ bool IsRequestKind(uint8_t kind) {
   return (kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
           kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch)) ||
          kind == static_cast<uint8_t>(PageRequestKind::kXslt) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kPing);
+         kind == static_cast<uint8_t>(PageRequestKind::kPing) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kEventSource);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -245,6 +246,10 @@ constexpr std::string_view kPingMethod = "POST";
 constexpr std::string_view kPingBody = "PING";
 constexpr std::string_view kPingContentTypeLine = "Content-Type: text/ping\n";
 constexpr std::string_view kPingToLinePrefix = "Ping-To: ";
+// How the one line that an EventSource's request may have starts: the last
+// event's ID, which the network service sends among the lines that CORS takes
+// no notice of.
+constexpr std::string_view kLastEventIdLinePrefix = "Last-Event-ID: ";
 
 // The flags of a request, which take every bit of their byte: a new flag needs
 // a byte of its own. 1 was a fetch of mode same-origin, which the mode says
@@ -918,6 +923,22 @@ std::optional<std::string> CheckPing(const PageRequest& request) {
   return std::nullopt;
 }
 
+// Why an EventSource's request is not what EventSource::Connect() makes: a GET
+// with no body whose only line, if any, says the last event's ID.
+std::optional<std::string> CheckEventSource(const PageRequest& request) {
+  const std::string_view headers = request.headers;
+  const bool says_last_event_id =
+      headers.starts_with(kLastEventIdLinePrefix) && headers.ends_with('\n') &&
+      headers.size() > kLastEventIdLinePrefix.size() + 1 &&
+      headers.find('\n') == headers.size() - 1;
+  if (request.method != "GET" || request.body ||
+      (!headers.empty() && !says_last_event_id)) {
+    return "an EventSource's request that is not a GET with no body whose only "
+           "line says the last event's ID";
+  }
+  return std::nullopt;
+}
+
 // Whether a request of `kind` may be in `mode` with `credentials`, which 0
 // leaves to the kind, as the Page's elements and scripts can ask.
 std::optional<std::string> CheckRequestModes(const PageRequest& request) {
@@ -985,6 +1006,15 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
           (credentials != PageCredentialsMode::kKindDefault &&
            credentials != PageCredentialsMode::kInclude)) {
         return "a ping with a mode or credentials mode of its own";
+      }
+      return std::nullopt;
+    // An EventSource's goes in mode cors, with credentials or of the same
+    // origin as withCredentials says.
+    case PageRequestKind::kEventSource:
+      if ((!is_default_mode && mode != PageRequestMode::kCors) ||
+          credentials == PageCredentialsMode::kOmit) {
+        return "an EventSource's request in a mode or credentials mode that "
+               "its kind never has";
       }
       return std::nullopt;
     // A style sheet of XSLT goes in mode same-origin with credentials, its
@@ -1088,10 +1118,17 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
       return base::unexpected(*why);
     }
   }
-  const bool fetched_by_an_element = request.kind != PageRequestKind::kFetch &&
-                                     request.kind != PageRequestKind::kXhr &&
-                                     request.kind != PageRequestKind::kBeacon &&
-                                     request.kind != PageRequestKind::kPing;
+  if (request.kind == PageRequestKind::kEventSource) {
+    if (std::optional<std::string> why = CheckEventSource(request)) {
+      return base::unexpected(*why);
+    }
+  }
+  const bool fetched_by_an_element =
+      request.kind != PageRequestKind::kFetch &&
+      request.kind != PageRequestKind::kXhr &&
+      request.kind != PageRequestKind::kBeacon &&
+      request.kind != PageRequestKind::kPing &&
+      request.kind != PageRequestKind::kEventSource;
   if (fetched_by_an_element &&
       (request.method != "GET" || !request.headers.empty() || request.body)) {
     return base::unexpected(

@@ -943,7 +943,8 @@ class FetchParams:
         header_order: "fetch" or "xhr", for the order in which Blink sends the headers of a page's fetch() or XMLHttpRequest
             once `fixed_headers` names some of them, or None for the order they are in.
         request_context: "ping", for the rules of a hyperlink's ping: the order of its own lines, Ping-From from the
-            Initiator, and no Referer; or None for none.
+            Initiator, and no Referer; "event-source", for those of an EventSource's request: the order of its Accept,
+            cache mode no-store, no CORS preflight, and a Last-Event-ID only where given; or None for none.
     """
 
     mode: str

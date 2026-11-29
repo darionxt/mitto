@@ -394,6 +394,9 @@ enum class PageRequestKind : uint8_t {
   // A hyperlink's ping: a keepalive POST of "PING" with the one line Ping-To,
   // which a followed link with a ping attribute sends to each of its URLs.
   kPing = 18,
+  // An EventSource's GET of its event stream, in mode cors, whose one line, if
+  // any, says the last event's ID.
+  kEventSource = 19,
 };
 
 // What a Page's request says of its mode, as Fetch names it, where 0 leaves

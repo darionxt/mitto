@@ -181,6 +181,7 @@ constexpr auto kRequestKindNames =
         {"prefetch", PageRequestKind::kPrefetch},
         {"xslt", PageRequestKind::kXslt},
         {"ping", PageRequestKind::kPing},
+        {"event_source", PageRequestKind::kEventSource},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
