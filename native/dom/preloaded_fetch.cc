@@ -62,7 +62,8 @@ void PreloadedFetch::Start(Resource& resource,
   // with no word to their clients, so the resource might never end.
   context.AddContextDestroyedCallback(base::BindOnce(
       &PreloadedFetch::Cancel, fetch->weak_factory_.GetWeakPtr()));
-  context.AddStopLoadingCallback(base::BindOnce(
+  fetch->context_ = &context;
+  fetch->stop_loading_callback_ = context.AddStopLoadingCallback(base::BindOnce(
       &PreloadedFetch::StopLoading, fetch->weak_factory_.GetWeakPtr()));
   // It is the resource's client at once, as ThreadableLoader is, which keeps
   // a load going that nothing else uses, and hears of what has come from a
@@ -81,6 +82,9 @@ PreloadedFetch::PreloadedFetch(Resource& resource,
 PreloadedFetch::~PreloadedFetch() {
   if (Observer* const observer = observer_.Get()) {
     resource_->RemoveClient(observer);
+  }
+  if (ExecutionContext* const context = context_.Get()) {
+    context->RemoveStopLoadingCallback(stop_loading_callback_);
   }
 }
 
@@ -171,6 +175,7 @@ void PreloadedFetch::Forward() {
 }
 
 void PreloadedFetch::StopLoading() {
+  stop_loading_callback_ = 0;
   if (!client_ || !client_->EndsAsFrameGoes()) {
     return;
   }

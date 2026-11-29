@@ -10,6 +10,8 @@
 #ifndef MITTO_DOM_PRELOADED_FETCH_H_
 #define MITTO_DOM_PRELOADED_FETCH_H_
 
+#include <stdint.h>
+
 #include <cstddef>
 #include <memory>
 
@@ -62,6 +64,9 @@ class PreloadedFetch final : public FetchController {
   bool ReturnedFromClient();
 
   cppgc::Persistent<Resource> resource_;
+  // The context whose frame's going it hears of, while this lives.
+  cppgc::WeakPersistent<ExecutionContext> context_;
+  uint64_t stop_loading_callback_ = 0;
   // The resource's client while this lives, but for one that the client
   // cancelled before the task.
   cppgc::Persistent<Observer> observer_;
