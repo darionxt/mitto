@@ -796,14 +796,6 @@ class ExampleServer(TlsServer):
         self.flaky_has_failed = False
 
 
-def _asking_for_a_client_certificate(directory: Path, leaf: Issued, root: Issued) -> TlsServer:
-    server = TlsServer(directory, leaf)
-    context = cast(ssl.SSLSocket, server.socket).context
-    context.verify_mode = ssl.CERT_REQUIRED
-    context.load_verify_locations(cadata=root.pem)
-    return server
-
-
 @pytest.fixture
 def example_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Make each Session reach local servers under the names the examples use, in a directory of their own.
@@ -821,7 +813,7 @@ def example_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[N
 
     main = ExampleServer(tmp_path, leaf)
     intranet = TlsServer(tmp_path, generate_leaf(company_root, "intranet.example.test"))
-    mtls = _asking_for_a_client_certificate(tmp_path, leaf, root)
+    mtls = TlsServer(tmp_path, leaf, client_certificate=ssl.CERT_REQUIRED)
     authorization = base64.b64encode(PROXY_CREDENTIALS.encode()).decode()
     proxy = LocalProxy(authorization=f"Basic {authorization}", tunnel_port=main.server_port)
     with CaptureServer() as capture, serving(main), serving(intranet), serving(mtls), serving(proxy):
