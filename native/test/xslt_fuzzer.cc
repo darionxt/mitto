@@ -115,7 +115,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   // As a transform of XSLTProcessor's: what libxml2 says goes nowhere, and
   // libxslt loads nothing.
   const mitto::XmlDocumentParserScope scope(
-      mitto::XSLTProcessor::GenericErrorFunc, nullptr, nullptr);
+      nullptr, mitto::XSLTProcessor::GenericErrorFunc, nullptr, nullptr);
   xsltSetLoaderFunc(LoadNothing);
   const cppgc::Persistent<mitto::XSLStyleSheet> sheet(
       mitto::bindings::MakeGarbageCollected<mitto::XSLStyleSheet>(
@@ -124,7 +124,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     if (xsltStylesheetPtr const compiled = sheet->CompileStyleSheet()) {
       sheet->ClearDocuments();
       if (xmlDocPtr const source = mitto::XmlDocPtrForString(
-              source_markup, "https://example.test/source.xml")) {
+              nullptr, source_markup, "https://example.test/source.xml")) {
         std::u16string mime_type = (how & 1) ? u"text/html" : u"";
         std::u16string result;
         std::optional<std::u16string> encoding;

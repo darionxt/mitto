@@ -37,6 +37,7 @@ from tools.capture import (
     RUNS,
     SAME_SITE_HOST,
     START_PATH,
+    XSLT_FRAME_PATH,
     CaptureServer,
     Run,
 )
@@ -240,6 +241,11 @@ def _document_replays() -> dict[str, Replay]:
         "xhr_post_text_sync": Replay(
             RequestKind.XHR, _POST, body=_TEXT, page=start, through_page=True, until=_START_LAST_PATH, settles=True
         ),
+        # A style sheet's loads wait as a synchronous request does, and document() asks as a fetch() in mode
+        # same-origin does.
+        "xslt_import": Replay(RequestKind.XSLT, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "xslt_include": Replay(RequestKind.XSLT, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "xslt_document": Replay(RequestKind.FETCH, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
         "worker": Replay(RequestKind.WORKER, page=start),
         # The worker's script asks for both.
         "worker_import_scripts": Replay(
@@ -325,6 +331,8 @@ def _document_replays() -> dict[str, Replay]:
         "frame_nested_fetch": Replay(
             RequestKind.FETCH, asks=(DOCUMENTS_FRAMES_PATH,), page=_PATHS["frame_nested"], made_by_a_page=285
         ),
+        # Until a Page transforms an XML document by the style sheet that its processing instruction names.
+        "xslt_processing_instruction": Replay(RequestKind.XSLT, page=XSLT_FRAME_PATH, made_by_a_page=400),
         "document_style": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
         "document_preload_style": Replay(
             RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH

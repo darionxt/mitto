@@ -287,6 +287,8 @@ def _with_fetch(
         raise ValueError(f"a request of the kind {kind.value!r} navigates, with credentials, and takes no mode")
     if kind is RequestKind.WORKER and mode not in {None, _SAME_ORIGIN}:
         raise ValueError("the script of a worker goes in mode same-origin")
+    if kind is RequestKind.XSLT and mode not in {None, _SAME_ORIGIN}:
+        raise ValueError("an XSLT style sheet goes in mode same-origin")
     if mode == _NO_CORS and method not in _NO_CORS_METHODS:
         raise ValueError(f"Fetch refuses mode no-cors with {method}, so Chrome never sends it")
     fetch = defaults["fetch"]
