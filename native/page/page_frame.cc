@@ -1158,6 +1158,7 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   ++provisional_request_serial_;
   provisional_sandbox_ = parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
   provisional_container_policy_ = PendingContainerPolicy();
+  provisional_origin_sandboxed_ = IsOriginSandboxed(provisional_sandbox_);
   provisional_credentialless_ = parent_ && PendingCredentialless();
   provisional_start_ = base::TimeTicks::Now();
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
@@ -1222,6 +1223,10 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     EndLocalNavigation(answer->blob ? PageLocalNavigationKind::kDownloaded
                                     : PageLocalNavigationKind::kEnded);
     forget_request();
+    // A traversal that ends so goes nowhere, as a response's that is no
+    // document does.
+    traversal_item_.reset();
+    traversal_record_.reset();
     LetParentCheckCompleted();
     return;
   }
@@ -1593,6 +1598,9 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
     traversal_record_ = traversal.record;
     traversal_browsing_instance_ = BrowsingInstanceOf(traversal.record);
     traversal_start_ = provisional_start_;
+    // EvictFramesInRelatedSiteInstances(): the pages whose browsing instance
+    // the traversal goes into, as no stored document restores the entry.
+    EvictBrowsingInstance(traversal_browsing_instance_);
     dispatch_navigate_event();
     return true;
   }
@@ -2461,7 +2469,8 @@ Document& PageFrame::CommitDocument(
                                   : cross_origin_isolated;
   const bool response_sandboxed =
       parent_ && committed.source != PageDocumentSource::kDataUrl &&
-      agent_isolated && !cross_origin_isolated;
+      committed.source != PageDocumentSource::kBlob && agent_isolated &&
+      !cross_origin_isolated;
   // What its response's headers declare of its permissions policy, which its
   // isolation needs before its window is made.
   std::vector<PolicyMessage> policy_messages;

@@ -71,6 +71,25 @@ _SCENARIOS: dict[str, list[tuple[str, bool]]] = {
             False,
         ),
     ],
+    # A blob: document swaps no browsing instance as it leaves, so /?2 is in its browsing instance, which a traversal to
+    # the blob: entry goes into: the cache lets /?2 go, and a traversal to /?2 loads it again.
+    "a traversal to a blob: entry evicts its browsing instance": [
+        (
+            "(() => { location.href = URL.createObjectURL(new Blob(['<title>B</title>'], " + _HTML + "));"
+            " return 'blob'; })()",
+            True,
+        ),
+        ("(() => { location.href = location.origin + '/?2'; return 'second'; })()", True),
+        ("(() => { window.mark = 1; location.href = location.origin + '/?3'; return 'third'; })()", True),
+        ("(() => { history.go(-2); return 'to the blob: entry'; })()", True),
+        ("JSON.stringify([location.href.slice(0, 5), document.title])", False),
+        ("(() => { history.forward(); return 'forward'; })()", True),
+        (
+            "JSON.stringify([location.href, typeof window.mark,"
+            " performance.getEntriesByType('navigation').map((e) => e.type)])",
+            False,
+        ),
+    ],
     "a blob of no type, then one that downloads": [
         ("(() => { location.href = URL.createObjectURL(new Blob(['hello text'])); return 'no type'; })()", True),
         ("JSON.stringify([location.href.slice(0, 5), document.contentType, document.body.textContent])", False),
@@ -91,6 +110,12 @@ _SCENARIOS: dict[str, list[tuple[str, bool]]] = {
             "JSON.stringify([document.cookie, (() => { document.cookie = 'd=2'; return document.cookie; })(),"
             " localStorage.l, document.characterSet, document.contentType, isSecureContext, typeof caches,"
             " typeof indexedDB])",
+            False,
+        ),
+        # Its frame's initial about:blank takes its cookie URL, the blob: URL, so it has none either.
+        (
+            "(() => { const frame = document.createElement('iframe'); document.body.append(frame);"
+            " return frame.contentDocument.cookie; })()",
             False,
         ),
     ],
@@ -140,7 +165,7 @@ def test_a_blob_navigation_does_what_chrome_s_does(server: DigestServer, name: s
 
 
 @pytest.mark.usefixtures("page_program")
-def test_the_navigations_of_a_blob_url_end_as_chrome_s_do(server: DigestServer) -> None:
+def test_how_each_navigation_of_a_blob_url_ends(server: DigestServer) -> None:
     make = "URL.createObjectURL(new Blob(['<title>B</title>'], " + _HTML + "))"
     with mitto.Session() as session, _open(session, server) as page:
         # One whose Blob the Page holds commits, with the status of Chrome's BlobURLLoader.
@@ -172,3 +197,24 @@ def test_the_navigations_of_a_blob_url_end_as_chrome_s_do(server: DigestServer) 
             page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
         assert (aborted.value.url, aborted.value.name) == (replaced, "ERR_ABORTED")
         assert page.wait_for_navigation(timeout=_TIMEOUT_SECONDS).url == f"http://{server.host}/?next"
+        # So does one that another blob: navigation takes the place of, and the newer one commits.
+        first, second = page.evaluate(
+            f"(() => {{ const a = {make}; const b = {make}; location.href = a; location.href = b; return [a, b]; }})()",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        with pytest.raises(RequestError) as aborted:
+            page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        assert (aborted.value.url, aborted.value.name) == (first, "ERR_ABORTED")
+        assert page.wait_for_navigation(timeout=_TIMEOUT_SECONDS) == PageNavigation(url=second, status=200)
+        # A traversal to a blob: entry whose URL was revoked since fails, and the Page keeps its document, where Chrome
+        # shows its error page at the entry.
+        page.evaluate(
+            "(() => { const u = location.href; location.href = location.origin + '/?after'; return u; })()",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        page.evaluate(f"URL.revokeObjectURL({json.dumps(second)}); history.back()", timeout=_TIMEOUT_SECONDS)
+        with pytest.raises(RequestError) as gone:
+            page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        assert (gone.value.url, gone.value.name) == (second, "ERR_FILE_NOT_FOUND")
+        assert page.evaluate("location.href", timeout=_TIMEOUT_SECONDS) == f"http://{server.host}/?after"

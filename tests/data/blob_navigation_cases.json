@@ -14,7 +14,8 @@
  ],
  "a blob: document's storage and cookies": [
   "\"go\"",
-  "\"[\\\"\\\",\\\"\\\",\\\"2\\\",\\\"UTF-8\\\",\\\"text/html\\\",true,\\\"object\\\",\\\"object\\\"]\""
+  "\"[\\\"\\\",\\\"\\\",\\\"2\\\",\\\"UTF-8\\\",\\\"text/html\\\",true,\\\"object\\\",\\\"object\\\"]\"",
+  "\"\""
  ],
  "a revoke after the navigation starts": [
   "\"revoked\"",
@@ -25,5 +26,14 @@
   "\"second\"",
   "\"back\"",
   "\"[\\\"blob:http://127.0.0.1:PORT/UUID\\\",\\\"B\\\",3,[[\\\"back_forward\\\",200]]]\""
+ ],
+ "a traversal to a blob: entry evicts its browsing instance": [
+  "\"blob\"",
+  "\"second\"",
+  "\"third\"",
+  "\"to the blob: entry\"",
+  "\"[\\\"blob:\\\",\\\"B\\\"]\"",
+  "\"forward\"",
+  "\"[\\\"http://127.0.0.1:PORT/?2\\\",\\\"undefined\\\",[\\\"back_forward\\\"]]\""
  ]
 }

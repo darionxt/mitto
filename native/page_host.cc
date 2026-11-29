@@ -3853,7 +3853,20 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.dip = started->second.dip;
       context.response_sandboxed_origin =
           started->second.response_sandboxed_origin;
+      // Blink's Document::CookieURL() is its blob: URL, which no cookie
+      // matches, so it reads none and writes none, and neither do the
+      // documents that take it, as its frames' initial about:blank does.
+      context.cookie_url = url;
       about_blank_navigations_.erase(started);
+      // NavigationRequest::CheckResponseAdherenceToCoep() blocks a frame's,
+      // whose error page the Page commits in its place, as for a data: URL's.
+      if (!top_level && !context.credentialless &&
+          CompatibleWithCrossOriginIsolated(
+              contexts_.at(committed.parent).coep.value) &&
+          !CompatibleWithCrossOriginIsolated(context.coep.value)) {
+        Refuse("a document that its parent's embedder policy blocks");
+        return;
+      }
       // A frame's is in its page's agent cluster, and the top-level one is
       // not isolated, a Known Gap.
       context.cross_origin_isolated =
