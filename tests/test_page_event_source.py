@@ -245,17 +245,25 @@ def test_a_last_event_id_goes_as_its_utf_8_bytes_as_a_callers_latin_1_line(
 
 
 def test_a_charset_that_is_not_utf_8_counts_as_none(session: mitto.Session, server: _Server) -> None:
-    # The bytes of the names as they go: a charset of UTF-8 "café", and one of a byte that is not UTF-8.
+    # The bytes of the names as they go: a charset of UTF-8 "café", one of the UTF-8 of the noncharacter U+FDD0, and one
+    # of a byte that is not UTF-8.
     _stream(server, "/utf8", "data: x\n\n", "text/event-stream; charset=cafÃ©")
+    _stream(server, "/noncharacter", "data: x\n\n", "text/event-stream; charset=a\xef\xb7\x90")
     _stream(server, "/invalid", "data: x\n\n", "text/event-stream; charset=cafÿ")
     url = server.page("/", "<p>events</p>")
 
     with _open_page(session, url) as page:
         named = _watch(page, "/utf8", 1)
+        noncharacter = _watch(page, "/noncharacter", 1)
         unnamed = _watch(page, "/invalid", 1)
         console = [message.text for message in page.console_messages if "EventSource" in message.text]
 
-    # As Chrome for Testing 157 does: Blink reads the parsed charset as UTF-8, and has none where it is not.
+    # As Chrome for Testing 157 does: Blink reads the parsed charset as UTF-8, noncharacters and all, and has none where
+    # it is not.
     assert named == [["created", 0, True], ["error", 2]]
+    assert noncharacter == [["created", 0, True], ["error", 2]]
     assert unnamed[-2:] == [["message", "x", "", True, True], ["closed", 2]]
-    assert console == ['EventSource\'s response has a charset ("café") that is not UTF-8. Aborting the connection.']
+    assert console == [
+        'EventSource\'s response has a charset ("café") that is not UTF-8. Aborting the connection.',
+        'EventSource\'s response has a charset ("a\ufdd0") that is not UTF-8. Aborting the connection.',
+    ]

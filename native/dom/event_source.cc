@@ -82,10 +82,10 @@ constexpr int kBlockedByClient = -20;
 constexpr char kEventStreamMimeType[] = "text/event-stream";
 
 // What WebURLResponse::Create() makes of the MIME type or the charset that
-// the network service parsed: its UTF-8, or nothing where its bytes are not,
-// as WTF's String::FromUtf8() gives a null string.
+// the network service parsed: its UTF-8, noncharacters included, or nothing
+// where its bytes are not, as WTF's String::FromUtf8() gives a null string.
 std::string FromUtf8(const std::string& bytes) {
-  return base::IsStringUTF8(bytes) ? bytes : std::string();
+  return base::IsStringUTF8AllowingNoncharacters(bytes) ? bytes : std::string();
 }
 constexpr char kLastEventIdHeader[] = "Last-Event-ID";
 
