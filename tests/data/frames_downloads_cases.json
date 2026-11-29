@@ -1,0 +1,78 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, on pages at ORIGIN/ and ORIGIN/?removed-later of a DownloadsServer of tests/test_page_frames.py each, the same twice",
+ "record": {
+  "downloadOfSandboxThatKeepsOrigin": [
+   "stays",
+   "about:srcdoc"
+  ],
+  "downloadOfOpaqueOrigin": "loads",
+  "downloadOfOwnBlob": "stays after 1",
+  "attachments": {
+   "sandboxed": "stays",
+   "allowDownloads": "stays",
+   "sandboxedLater": "stays",
+   "sniffed": "stays",
+   "small": "stays",
+   "nested": "stays"
+  },
+  "startedBySandboxed": {
+   "ownFrame": "stays",
+   "topFrame": "stays"
+  },
+  "top": "ORIGIN/",
+  "documents": {
+   "sandboxedLater": "ORIGIN/child?sandboxed-later",
+   "nested": "ORIGIN/child?nested"
+  },
+  "server": {
+   "paths": [
+    "/",
+    "/attachment?allowDownloads",
+    "/attachment?nested",
+    "/attachment?ownFrame",
+    "/attachment?sandboxed",
+    "/attachment?sandboxedLater",
+    "/attachment?topFrame",
+    "/blob-download-link",
+    "/child?allow-downloads",
+    "/child?nested",
+    "/child?opaque-origin",
+    "/child?sandboxed",
+    "/child?sandboxed-later",
+    "/child?small",
+    "/child?sniffed",
+    "/download-link",
+    "/navigate-self?ownFrame",
+    "/navigate-top?topFrame",
+    "/report?after",
+    "/report?beforeunload",
+    "/small-attachment?small",
+    "/sniffed"
+   ],
+   "downloads": {
+    "allowDownloads": "read",
+    "nested": "closed",
+    "ownFrame": "closed",
+    "sandboxed": "closed",
+    "sandboxedLater": "closed",
+    "small": "kept",
+    "sniffed": "closed",
+    "topFrame": "closed"
+   }
+  }
+ },
+ "removedLater": {
+  "attachment": "stays",
+  "server": {
+   "paths": [
+    "/?removed-later",
+    "/attachment?removedLater",
+    "/child?removed-later"
+   ],
+   "downloads": {
+    "removedLater": "read"
+   }
+  }
+ }
+}

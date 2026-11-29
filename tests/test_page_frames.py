@@ -7,8 +7,9 @@ tests/data/frames_cases.json holds what Chrome 157 gave for the same script on t
 Testing on macOS (157.0.8103.79), with the page's origin as ORIGIN. tests/frames_srcdoc_cases.js and
 tests/frames_navigation_cases.js do the same for srcdoc and later about:blank documents, and for frames that navigate
 through the Session, tests/frames_place_cases.js for a frame's viewport, its ancestors' origins and its Navigation
-API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active, and
-tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame. The other tests check
+API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active,
+tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame, and
+tests/frames_downloads_cases.js, on a DownloadsServer, for frames whose sandbox withholds downloads. The other tests check
 what a frame reports, what the Session hears of a frame's document, and what frames do as they go or move, where the
 expected values are what the same Chrome gave for the same scripts.
 """
@@ -17,9 +18,11 @@ import dataclasses
 import html
 import http.server
 import json
+import select
+import socket
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +56,8 @@ _INACTIVE_CASES = (_TESTS / "frames_inactive_cases.js").read_text()
 _INACTIVE_AS_CHROME = json.loads((_TESTS / "data" / "frames_inactive_cases.json").read_text())
 _INACTIVE_ASYNC_CASES = (_TESTS / "frames_inactive_async_cases.js").read_text()
 _INACTIVE_ASYNC_AS_CHROME = json.loads((_TESTS / "data" / "frames_inactive_async_cases.json").read_text())
+_DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
+_DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -139,6 +144,156 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
             time.sleep(0.3)
         return 200, html_type, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
     return 200, html_type, _PAGE
+
+
+# Half of the body of each download of the downloads server: more than a client reads with its response's start.
+_DOWNLOAD_HALF = 64 * 1024
+# A document whose link with download, to a URL of its server, it follows once it has loaded.
+_DOWNLOAD_LINK_PAGE = (
+    b"<!doctype html><a id=a download href=/child?opaque-origin>a</a>"
+    b"<script>onload = () => setTimeout(() => document.getElementById('a').click());</script>"
+)
+# A document that follows a link with download to a blob: URL that it made, once it has loaded, and asks the server for
+# /report?beforeunload if a navigation starts, and for /report?after half a second after the click.
+_BLOB_DOWNLOAD_LINK_PAGE = (
+    b"<!doctype html><script>"
+    b"addEventListener('beforeunload', () => fetch('/report?beforeunload', {mode: 'no-cors', keepalive: true}));"
+    b"onload = () => {"
+    b" const a = document.createElement('a'); a.download = ''; a.href = URL.createObjectURL(new Blob(['x']));"
+    b" document.body.append(a); setTimeout(() => a.click());"
+    b" setTimeout(() => fetch('/report?after', {mode: 'no-cors'}), 500); };</script>"
+)
+# Documents that navigate themselves, or the top-level frame through a link, to /attachment?NAME 300 ms after they load.
+_NAVIGATE_SELF_PAGE = (
+    "<!doctype html><script>onload = () => setTimeout(() => {{ location.href = '/attachment?{name}'; }}, 300);</script>"
+)
+_NAVIGATE_TOP_PAGE = (
+    "<!doctype html><a id=a target=_top href=/attachment?{name}>a</a>"
+    "<script>onload = () => setTimeout(() => document.getElementById('a').click(), 300);</script>"
+)
+
+
+class DownloadsServer:
+    """The server of tests/frames_downloads_cases.js, which answers as answer() does but for /download-link, a document
+    whose link with download it follows once it has loaded, /blob-download-link, one whose link with download goes to a
+    blob: URL that it made, /navigate-self?NAME and /navigate-top?NAME, documents that
+    navigate themselves or the top-level frame to /attachment?NAME, and downloads: /attachment?NAME and /sniffed, which
+    it sends in two halves, an attachment and a text whose binary byte makes a download of it, waiting a second between
+    them for the client to close its connection, and /small-attachment?NAME, 16 bytes, after which it waits a second
+    for the same. It records the path of each request, but the favicon's, and of each download whether the client read
+    it or closed its connection before its end, or for a small one, whether it kept the connection or closed it."""
+
+    def __init__(self) -> None:
+        self.paths: list[str] = []
+        self.downloads: dict[str, str] = {}
+        self._observed = threading.Condition()
+        downloads_server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self) -> None:
+                path = self.path
+                if path != "/favicon.ico":
+                    with downloads_server._observed:
+                        downloads_server.paths.append(path)
+                if path.startswith("/attachment?"):
+                    name = path.partition("?")[2]
+                    headers = {
+                        "Content-Type": "application/octet-stream",
+                        "Content-Disposition": f"attachment; filename={name}.bin",
+                    }
+                    self._send_in_halves(name, headers, b"d" * _DOWNLOAD_HALF)
+                    return
+                if path == "/sniffed":
+                    self._send_in_halves("sniffed", {"Content-Type": "text/plain"}, b"\0" * _DOWNLOAD_HALF)
+                    return
+                if path.startswith("/small-attachment?"):
+                    self._send_whole(path.partition("?")[2])
+                    return
+                if path == "/download-link":
+                    status, headers, body = 200, {"Content-Type": "text/html"}, _DOWNLOAD_LINK_PAGE
+                elif path == "/blob-download-link":
+                    status, headers, body = 200, {"Content-Type": "text/html"}, _BLOB_DOWNLOAD_LINK_PAGE
+                elif path.startswith(("/navigate-self?", "/navigate-top?")):
+                    page = _NAVIGATE_SELF_PAGE if path.startswith("/navigate-self?") else _NAVIGATE_TOP_PAGE
+                    name = html.escape(path.partition("?")[2])
+                    status, headers, body = 200, {"Content-Type": "text/html"}, page.format(name=name).encode()
+                else:
+                    status, headers, body = answer(path, {name.lower(): value for name, value in self.headers.items()})
+                self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _send_in_halves(self, name: str, headers: dict[str, str], half: bytes) -> None:
+                self.send_response(200)
+                for header, value in headers.items():
+                    self.send_header(header, value)
+                self.send_header("Content-Length", str(2 * len(half)))
+                # A client may close the connection as soon as the header lines come, so that the first half fails
+                # to go. One that sends nothing more on the connection while the response comes has closed it if
+                # the connection is readable and gives no byte.
+                try:
+                    self.end_headers()
+                    self.wfile.write(half)
+                    self.wfile.flush()
+                    closed = bool(select.select([self.connection], [], [], 1.0)[0]) and not self.connection.recv(
+                        1, socket.MSG_PEEK
+                    )
+                except OSError:
+                    closed = True
+                with downloads_server._observed:
+                    downloads_server.downloads[name] = "closed" if closed else "read"
+                    downloads_server._observed.notify_all()
+                if closed:
+                    self.close_connection = True
+                    return
+                self.wfile.write(half)
+
+            def _send_whole(self, name: str) -> None:
+                # The header lines and the body in one write, so that the body comes with them. A client that has
+                # all of the body keeps the connection for its next request, unless it closes it within a second.
+                response = (
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                    f"Content-Disposition: attachment; filename={name}.bin\r\nContent-Length: 16\r\n\r\n"
+                ).encode() + b"d" * 16
+                try:
+                    self.wfile.write(response)
+                    closed = bool(select.select([self.connection], [], [], 1.0)[0]) and not self.connection.recv(
+                        1, socket.MSG_PEEK
+                    )
+                except OSError:
+                    closed = True
+                with downloads_server._observed:
+                    downloads_server.downloads[name] = "closed" if closed else "kept"
+                    downloads_server._observed.notify_all()
+                if closed:
+                    self.close_connection = True
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        self._server = QuietServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.port = self._server.server_port
+
+    def wait_for(self, names: Iterable[str]) -> None:
+        """Wait, up to the timeout, until the server has seen how each download of `names` went."""
+        expected = set(names)
+        with self._observed:
+            self._observed.wait_for(lambda: expected <= set(self.downloads), _TIMEOUT_SECONDS)
+
+    def seen(self) -> dict[str, Any]:
+        """What the server saw: the sorted paths that it got, and how each download went."""
+        with self._observed:
+            return {"paths": sorted(self.paths), "downloads": dict(sorted(self.downloads.items()))}
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
 
 
 @pytest.fixture
@@ -229,6 +384,35 @@ def test_listeners_and_callbacks_of_documents_not_fully_active_are_chrome_s(page
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
         assert record[section] == expected, section
+
+
+def _downloads_cases(path: str, downloads: Iterable[str]) -> dict[str, Any]:
+    """What tests/frames_downloads_cases.js gives on a page at `path` of a DownloadsServer of its own, with what the
+    server saw once it has seen how each download of `downloads` went, before the Session's end closes its connections
+    and runs its documents' listeners, and the server's origin as ORIGIN."""
+    server = DownloadsServer()
+    origin = f"http://127.0.0.1:{server.port}"
+    try:
+        with mitto.Session() as session, session._open_page(origin + path, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            record = page.evaluate(_DOWNLOADS_CASES, timeout=_TIMEOUT_SECONDS)
+            server.wait_for(downloads)
+            record["server"] = server.seen()
+    finally:
+        server.close()
+    return json.loads(json.dumps(record).replace(origin, "ORIGIN"))
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_downloads_are_chrome_s() -> None:
+    # tests/frames_downloads_cases.js against tests/data/frames_downloads_cases.json, as Chrome for Testing 157 gave it.
+    as_chrome = _DOWNLOADS_AS_CHROME["record"]
+    record = _downloads_cases("/", as_chrome["server"]["downloads"])
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+    removed_later = _DOWNLOADS_AS_CHROME["removedLater"]
+    assert _downloads_cases("/?removed-later", removed_later["server"]["downloads"]) == removed_later
 
 
 @pytest.mark.usefixtures("page_program")
