@@ -265,19 +265,23 @@ def on_the_wire(server: AnyMethodServer, persona_name: str, kind: RequestKind) -
     //net, after Referer.
     """
     persona = load_persona(persona_name)
-    fetch = persona.request_defaults(kind)["fetch"]
+    # A ping is Chrome's POST of PING, which says where its link goes, and that it comes from that page too, and which
+    # has no Referer.
+    is_ping = kind == RequestKind.PING
+    defaults = persona.request_defaults(kind, with_body=is_ping)
+    fetch = defaults["fetch"]
     keeps_origin = fetch.mode == "cors" and fetch.destination != "empty"
     origin = server.url.removesuffix("/")
-    # A ping comes from that page too, so it says so in Ping-From, and it has no Referer.
-    values = {"Origin": origin, "Ping-From": server.url}
+    values = {"Origin": origin, "Content-Type": "text/ping", "Ping-To": server.url, "Ping-From": server.url}
     lines = [
         (name, values.get(name, value))
-        for name, value in until_a_server_asks(persona.request_defaults(kind)["headers"])
-        if name != "Origin" or keeps_origin
+        for name, value in until_a_server_asks(defaults["headers"])
+        if name != "Origin" or keeps_origin or is_ping
     ]
     return [
         ("Host", server.authority),
         ("Connection", "keep-alive"),
+        *([("Content-Length", "4")] if is_ping else []),
         *lines,
         *([("Referer", server.url)] if kind not in {RequestKind.NAVIGATION, RequestKind.PING} else []),
         *([("User-Agent", persona.user_agent)] if kind == RequestKind.WORKER else []),
@@ -356,7 +360,10 @@ def test_a_session_presents_its_persona_and_the_kind_it_is_given(
     server: AnyMethodServer, persona: str, kind: RequestKind
 ) -> None:
     with mitto.Session(persona=persona) as session:
-        session.get(server.url, kind=kind)
+        if kind == RequestKind.PING:
+            session.post(server.url, kind=kind, data="PING", headers={"Ping-To": server.url})
+        else:
+            session.get(server.url, kind=kind)
 
     assert server.received[0].headers == on_the_wire(server, persona, kind)
 

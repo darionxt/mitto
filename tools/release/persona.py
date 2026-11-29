@@ -49,7 +49,12 @@ _ADDED_BY_NET = frozenset(
 
 # Lines whose place the Persona keeps, and whose value the native core sets from the request. A Persona's own case gives
 # the value of Sec-Fetch-Site that goes without an Initiator.
-_PLACEHOLDERS = {"content-type": "<content-type>", "origin": "<origin>", "ping-from": "<ping-from>"}
+_PLACEHOLDERS = {
+    "content-type": "<content-type>",
+    "origin": "<origin>",
+    "ping-to": "<ping-to>",
+    "ping-from": "<ping-from>",
+}
 _CONTENT_TYPE = "content-type"
 _SEC_FETCH_SITE = "sec-fetch-site"
 _USER_AGENT = "user-agent"
@@ -100,8 +105,6 @@ class _KindSource:
         own: The kind's own case, a request of the kind to its page's origin with no Content-Type, which gives the value
             of Sec-Fetch-Site that goes without an Initiator and the kind's priority. None for the case of the kind's
             name.
-        given: The names, in lower case, of the lines of `lines` that a caller gives, and a Page names, so that the kind
-            has none of them.
     """
 
     credentials_mode: str
@@ -110,7 +113,6 @@ class _KindSource:
     hints_in_navigation_order: bool = False
     body: _BodySource | None = None
     own: str | None = None
-    given: frozenset[str] = frozenset()
 
 
 # What a fetch(), an XMLHttpRequest and a beacon give each kind of body.
@@ -179,14 +181,12 @@ _KINDS = {
     "module_json": _KindSource(credentials_mode="same-origin", lines="module_json", hints="client_hints_script"),
     # What a link prefetches goes in mode no-cors with credentials, as an element's request does.
     "prefetch": _KindSource(credentials_mode="include", lines="prefetch", hints="client_hints_script"),
-    # A hyperlink's ping always has a body, PING as text/ping, and says where its link goes, which a caller gives: the
-    # map of Blink's lines orders its own lines, so where its Ping-To goes needs no place among the Persona's.
+    # A hyperlink's ping always has a body, PING as text/ping, and says where its link goes, which a caller gives.
     "ping": _KindSource(
         credentials_mode="include",
         lines="ping",
         hints="client_hints_fetch_post",
         body=_BodySource("ping", dict.fromkeys(_SUBRESOURCE_CONTENT_TYPES, "text/ping"), lines=(_CONTENT_TYPE,)),
-        given=frozenset({"ping-to"}),
     ),
     # A style sheet of XSLT goes in mode same-origin with credentials. Its imports and includes wait as a synchronous
     # request does, so the processing instruction's sheet, which does not, gives the kind's priority.
@@ -322,7 +322,7 @@ class _Requests:
 
 
 def _kind_data(found: _Requests, kind: str, source: _KindSource) -> dict[str, Json]:
-    lines = [line for line in found.lines(source.lines) if _name(line) not in source.given]
+    lines = found.lines(source.lines)
     if source.hints is not None and source.hints_in_navigation_order:
         lines = _in_navigation_order(lines, found.lines(source.hints), source.hints)
     elif source.hints is not None:

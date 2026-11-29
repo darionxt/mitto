@@ -81,7 +81,9 @@ constexpr auto kHTTPHeaderMapInsertionOrder = std::to_array<std::string_view>({
     "user-agent",
 });
 
-// The line of a hyperlink's ping that says where the link was followed from.
+// The lines of a hyperlink's ping that say where the link goes and where it
+// was followed from.
+constexpr char kPingToHeader[] = "Ping-To";
 constexpr char kPingFromHeader[] = "Ping-From";
 
 // A hyperlink's own lines, which Blink sets on its ResourceRequest in this
@@ -336,8 +338,14 @@ void FetchRules::ConfigurePingFrom(net::URLRequest& request) const {
   // origin. A caller's line, or a Page's, which knows its document's URL
   // better than the Initiator says it, stays as given.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
-  if (params_.request_context != RequestContext::kPing ||
-      IsFixed(kPingFromHeader) ||
+  if (params_.request_context != RequestContext::kPing) {
+    return;
+  }
+  // Ping-To goes only where a caller or a Page gives it.
+  if (!IsFixed(kPingToHeader)) {
+    request.RemoveRequestHeaderByName(kPingToHeader);
+  }
+  if (IsFixed(kPingFromHeader) ||
       !request.extra_request_headers().HasHeader(kPingFromHeader)) {
     return;
   }

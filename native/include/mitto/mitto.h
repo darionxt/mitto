@@ -705,10 +705,11 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 // - "request_context" is "ping", for a request in the place of a hyperlink's
 //   ping, which puts its Content-Type, Cache-Control, Ping-To and Ping-From
 //   lines, the client hints and User-Agent in the order that the map gives
-//   them, ahead of the rest, whoever gave them, as Chrome sends a ping's; gives
-//   a Ping-From line that "fixed_headers" does not name the URL of the page of
-//   "initiator" from an http: page or to a URL of its origin, and removes it
-//   otherwise; and sends no Referer, unless `headers` gives one. Without it, a
+//   them, ahead of the rest, whoever gave them, as Chrome sends a ping's; sends a
+//   Ping-To line only if "fixed_headers" names it; gives a Ping-From line that
+//   "fixed_headers" does not name the URL of the page of "initiator" from an
+//   http: page or to a URL of its origin, and removes it otherwise; and sends no
+//   Referer, unless `headers` gives one. Without it, a
 //   request has no rules of its own beside these.
 //
 // An unknown key or an invalid value is refused, so a mistake cannot go
