@@ -349,6 +349,30 @@ void PageFetcher::Stop() {
   keepalive_bytes_ = 0;
 }
 
+void PageFetcher::StopFetching() {
+  std::vector<FetchClient*> clients;
+  for (auto it = open_.begin(); it != open_.end();) {
+    Request& request = *it->second;
+    if (request.deferred()) {
+      ++it;
+      continue;
+    }
+    if (request.keepalive()) {
+      requests_->LetGo(it->first);
+    } else {
+      requests_->Cancel(it->first);
+    }
+    request.Stop();
+    clients.push_back(&request.client());
+    stopped_.push_back(std::move(it->second));
+    it = open_.erase(it);
+  }
+  // Each client hears it once none of them is open, as one may run a script.
+  for (FetchClient* const client : clients) {
+    client->OnResponseEnded(kNetErrorAborted);
+  }
+}
+
 void PageFetcher::Abort() {
   std::vector<FetchClient*> clients;
   for (auto& [number, request] : open_) {

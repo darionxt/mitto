@@ -718,6 +718,12 @@ void PageFrame::Detach() {
   if (!detaching_) {
     detaching_ = true;
     StopAllLoaders();
+    // DocumentLoader::StopLoading(): the document's fetches fail while the
+    // window's context still runs, keepalive ones too, as in Chrome, where a
+    // navigation lets them go with the context unanswered.
+    if (fetcher_) {
+      fetcher_->StopFetching();
+    }
     if (window_ && window_->HasDocument()) {
       const v8::Context::Scope context_scope(context());
       window_->GetDocument().DispatchUnloadEvents();

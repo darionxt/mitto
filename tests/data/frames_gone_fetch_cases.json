@@ -1,0 +1,72 @@
+{
+ "outcomes": {
+  "XMLHttpRequest in flight, frame removed": [
+   [
+    "readystatechange:1"
+   ],
+   1,
+   0
+  ],
+  "arrayBuffer() in flight, frame navigated": [
+   "pending"
+  ],
+  "fetch() in flight, frame navigated": [
+   [
+    "pending"
+   ],
+   [
+    "pending"
+   ]
+  ],
+  "fetch() in flight, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "fetch() in flight, parent frame removed": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "fetch() in flight, window kept by a srcdoc": [
+   true,
+   [
+    "pending"
+   ]
+  ],
+  "keepalive fetch() in flight, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "read() pending, frame removed": [
+   [
+    "fulfilled",
+    "[false,\"abcd\"]"
+   ],
+   [
+    "rejected",
+    "TypeError: network error"
+   ]
+  ],
+  "text() in flight, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ]
+ }
+}
