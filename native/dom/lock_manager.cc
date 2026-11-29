@@ -260,10 +260,16 @@ class LockManager::LockRequest final
       : callback_(isolate, callback),
         resolver_(isolate, resolver),
         name_(std::move(name)),
-        mode_(mode) {}
+        mode_(mode) {
+    const CallbackRealms realms(isolate, callback);
+    relevant_ = realms.relevant();
+    incumbent_ = ExecutionContext::Incumbent(isolate);
+  }
 
   void Trace(cppgc::Visitor* visitor) const {
     visitor->Trace(callback_);
+    visitor->Trace(relevant_);
+    visitor->Trace(incumbent_);
     visitor->Trace(resolver_);
     visitor->Trace(signal_);
     visitor->Trace(abort_algorithm_);
@@ -284,6 +290,25 @@ class LockManager::LockRequest final
   v8::Local<v8::Function> callback(v8::Isolate* isolate) const {
     return callback_.Get(isolate);
   }
+  // Calls the callback with `argument`, as Blink's generated
+  // LockGrantedCallback does: one of a realm, or given by one, whose context
+  // has gone throws an Error of its realm instead, which the request's
+  // promise rejects with.
+  v8::MaybeLocal<v8::Value> Call(v8::Isolate* isolate,
+                                 v8::Local<v8::Context> context,
+                                 v8::Local<v8::Value> argument) const {
+    const v8::Local<v8::Function> function = callback_.Get(isolate);
+    if ((relevant_ && !relevant_->HasContext()) ||
+        (incumbent_ && !incumbent_->HasContext())) {
+      v8::Local<v8::Context> relevant;
+      if (!function->GetCreationContext(isolate).ToLocal(&relevant)) {
+        relevant = context;
+      }
+      ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
+      return {};
+    }
+    return function->Call(context, v8::Undefined(isolate), 1, &argument);
+  }
   v8::Local<v8::Promise::Resolver> resolver(v8::Isolate* isolate) const {
     return resolver_.Get(isolate);
   }
@@ -294,6 +319,9 @@ class LockManager::LockRequest final
 
  private:
   v8::TracedReference<v8::Function> callback_;
+  // The realms that the callback came from.
+  cppgc::Member<ExecutionContext> relevant_;
+  cppgc::Member<ExecutionContext> incumbent_;
   v8::TracedReference<v8::Promise::Resolver> resolver_;
   const std::u16string name_;
   const LockService::Mode mode_;
@@ -532,9 +560,7 @@ void LockManager::Granted(int64_t lock_id) {
   v8::Local<v8::Value> argument = bindings::ToV8(isolate, lock);
   v8::Local<v8::Value> result;
   const bool returned =
-      request->callback(isolate)
-          ->Call(context, v8::Undefined(isolate), 1, &argument)
-          .ToLocal(&result);
+      request->Call(isolate, context, argument).ToLocal(&result);
   v8::Local<v8::Promise::Resolver> held;
   if (!v8::Promise::Resolver::New(context).ToLocal(&held)) {
     return;
@@ -564,9 +590,7 @@ void LockManager::Failed(int64_t lock_id) {
   v8::Local<v8::Value> argument = v8::Null(isolate);
   v8::Local<v8::Value> result;
   const bool returned =
-      request->callback(isolate)
-          ->Call(context, v8::Undefined(isolate), 1, &argument)
-          .ToLocal(&result);
+      request->Call(isolate, context, argument).ToLocal(&result);
   const v8::Local<v8::Promise::Resolver> resolver = request->resolver(isolate);
   if (try_catch.HasCaught()) {
     if (try_catch.CanContinue()) {
