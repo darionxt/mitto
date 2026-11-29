@@ -199,7 +199,7 @@ def test_the_lines_of_a_kind_of_a_page_are_those_of_its_baseline_in_their_order(
     ]
 
     # //net adds an EventSource's Pragma and Cache-Control from its load flags of cache mode no-store.
-    from_load_flags = _FROM_LOAD_FLAGS if _kind(baseline) is RequestKind.EVENT_SOURCE else frozenset()
+    from_load_flags = _FROM_LOAD_FLAGS if _kind(baseline) is RequestKind.EVENT_SOURCE else frozenset[str]()
     recorded = [
         (name, value)
         for name, _, value in (line.partition(": ") for line in _header_lines(baseline))
