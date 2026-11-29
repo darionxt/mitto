@@ -706,6 +706,29 @@
     return results;
   })();
 
+  // A node that a change hook of setAttributeNode() gives to a second element
+  // too, which Blink's does not check again, and that both let go.
+  record["an attribute given to two elements"] = (() => {
+    const holder = document.createElement("div");
+    document.body.append(holder);
+    const root = holder.attachShadow({ mode: "open" });
+    root.innerHTML = "<div id=pop popover=auto>p</div>";
+    const pop = root.firstChild;
+    const light = document.createElement("b");
+    pop.showPopover();
+    const attr = document.createAttribute("popover");
+    attr.value = "manual";
+    pop.addEventListener("beforetoggle", () => light.setAttributeNode(attr), { once: true });
+    const steps = [outcome(() => describe(pop.setAttributeNode(attr))), describe(attr),
+      pop.getAttribute("popover"), light.getAttribute("popover")];
+    light.removeAttribute("popover");
+    steps.push(describe(attr), light.hasAttribute("popover"));
+    pop.removeAttribute("popover");
+    steps.push(describe(attr), pop.hasAttribute("popover"), evaluate(document, "id('pop')", attr));
+    holder.remove();
+    return steps;
+  })();
+
   // Such an attribute's document is its tree scope's, which moves with the
   // host, and an iterator from it watches that document.
   record["id from a detached attribute whose host moved"] = (() => {

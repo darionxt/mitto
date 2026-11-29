@@ -7387,6 +7387,22 @@
     ]
    ]
   ],
+  "an attribute given to two elements": [
+   "@popover=auto",
+   "@popover=manual of DIV#pop",
+   "manual",
+   "manual",
+   "@popover=manual",
+   false,
+   "@popover=manual",
+   false,
+   [
+    7,
+    [
+     "DIV#pop"
+    ]
+   ]
+  ],
   "id from a detached attribute whose host moved": [
    [
     true,

@@ -85,20 +85,34 @@ void Attr::SetTextContentForBinding(const std::optional<std::u16string>& value,
 
 void Attr::AttachToElement(Element& element) {
   element_ = &element;
-  detached_scope_ = nullptr;
+  MoveToDocumentScope();
 }
 
 void Attr::DetachFromElementWithValue(const std::u16string& value) {
   standalone_value_ = value;
+  // Already detached: script in an attribute change hook of
+  // setAttributeNode(), which Blink's does not check again either, gave it
+  // to a second element too, which let it go first. It keeps its scope, as
+  // Blink's does.
+  if (!element_) {
+    return;
+  }
   // Blink adopts an Attr into its element's tree scope when the element makes
   // it or takes it, and moves it with the element, so it leaves in the scope
   // that the element is in now.
   Node& root = element_->TreeRoot();
-  detached_scope_ =
-      root.IsShadowRoot() ? static_cast<ShadowRoot*>(&root) : nullptr;
   element_ = nullptr;
-  if (detached_scope_) {
+  MoveToDocumentScope();
+  if (root.IsShadowRoot()) {
+    detached_scope_ = static_cast<ShadowRoot*>(&root);
     detached_scope_->AddDetachedAttr(*this);
+  }
+}
+
+void Attr::MoveToDocumentScope() {
+  if (detached_scope_) {
+    detached_scope_->RemoveDetachedAttr(*this);
+    detached_scope_ = nullptr;
   }
 }
 

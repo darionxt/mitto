@@ -1,5 +1,7 @@
 #include "mitto/dom/shadow_root.h"
 
+#include <vector>
+
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
@@ -12,6 +14,10 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/liveness-broker.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
@@ -28,56 +34,38 @@ const bindings::WrapperTypeInfo* ShadowRoot::GetWrapperTypeInfo() const {
   return &bindings::V8ShadowRoot::kWrapperTypeInfo;
 }
 
-// An attribute that AddDetachedAttr() keeps, in a list that drops the ones
-// that are gone or have left the tree scope as it is walked.
-struct ShadowRoot::DetachedAttr final
-    : public cppgc::GarbageCollected<DetachedAttr> {
-  DetachedAttr(Attr& attr, DetachedAttr* next) : attr(&attr), next(next) {}
-
-  void Trace(cppgc::Visitor* visitor) const {
-    visitor->Trace(attr);
-    visitor->Trace(next);
-  }
-
-  cppgc::WeakMember<Attr> attr;
-  cppgc::Member<DetachedAttr> next;
-};
-
 void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   DocumentFragment::Trace(visitor);
   visitor->Trace(registry_);
   visitor->Trace(slot_name_map_);
   visitor->Trace(first_slot_cache_);
-  visitor->Trace(detached_attrs_);
+  visitor->RegisterWeakCallbackMethod<ShadowRoot,
+                                      &ShadowRoot::ProcessDetachedAttrs>(this);
 }
 
 void ShadowRoot::AddDetachedAttr(Attr& attr) {
-  cppgc::Member<DetachedAttr>* link = &detached_attrs_;
-  while (DetachedAttr* const entry = link->Get()) {
-    Attr* const kept = entry->attr.Get();
-    if (!kept || kept->DetachedScope() != this) {
-      *link = entry->next;
-      continue;
-    }
-    if (kept == &attr) {
-      return;
-    }
-    link = &entry->next;
-  }
-  detached_attrs_ =
-      bindings::MakeGarbageCollected<DetachedAttr>(attr, detached_attrs_.Get());
+  detached_attrs_.insert(&attr);
+}
+
+void ShadowRoot::RemoveDetachedAttr(Attr& attr) {
+  detached_attrs_.erase(&attr);
+}
+
+void ShadowRoot::ProcessDetachedAttrs(const cppgc::LivenessBroker& broker) {
+  absl::erase_if(detached_attrs_, [&broker](Attr* attr) {
+    return !broker.IsHeapObjectAlive(attr);
+  });
 }
 
 void ShadowRoot::DidMoveToNewDocument(Document& old_document) {
   DocumentFragment::DidMoveToNewDocument(old_document);
   // Blink's TreeScopeAdopter moves this root's document, which is the
-  // document of each attribute whose tree scope it is.
-  for (DetachedAttr* entry = detached_attrs_.Get(); entry;
-       entry = entry->next.Get()) {
-    Attr* const attr = entry->attr.Get();
-    if (attr && attr->DetachedScope() == this) {
-      attr->SetTreeDocument(GetDocument());
-    }
+  // document of each attribute whose tree scope it is. They are held first,
+  // since moving one may collect garbage, which changes the set.
+  const std::vector<cppgc::Persistent<Attr>> attrs(detached_attrs_.begin(),
+                                                   detached_attrs_.end());
+  for (const cppgc::Persistent<Attr>& attr : attrs) {
+    attr->SetTreeDocument(GetDocument());
   }
 }
 
