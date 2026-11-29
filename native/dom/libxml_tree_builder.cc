@@ -141,8 +141,14 @@ class ExternalResourceReader {
   size_t offset_ = 0;
 };
 
-int MatchFunc(const char*) {
-  return 1;
+// Every URI is this port's to answer, loaded or refused, so that none reaches
+// libxml2's own callback, which opens it as a file. libxml2 tells that one by
+// its address alone, and its matcher answers 1 to anything: a matcher of the
+// same code gets the same address from identical code folding, as lld's
+// --icf=all gave it on Linux, where libxml2 then took this one for its own.
+// libxml2 never asks about a null URI.
+int MatchFunc(const char* uri) {
+  return uri != nullptr;
 }
 
 void* OpenFunc(const char* uri) {
