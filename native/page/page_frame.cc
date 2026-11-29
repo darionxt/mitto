@@ -724,6 +724,9 @@ void PageFrame::Detach() {
     if (fetcher_) {
       fetcher_->StopFetching();
     }
+    if (window_) {
+      window_->StopLoading();
+    }
     if (window_ && window_->HasDocument()) {
       const v8::Context::Scope context_scope(context());
       window_->GetDocument().DispatchUnloadEvents();

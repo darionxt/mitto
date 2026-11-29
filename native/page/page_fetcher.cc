@@ -353,7 +353,7 @@ void PageFetcher::StopFetching() {
   std::vector<FetchClient*> clients;
   for (auto it = open_.begin(); it != open_.end();) {
     Request& request = *it->second;
-    if (request.deferred()) {
+    if (request.deferred() || !request.client().EndsAsFrameGoes()) {
       ++it;
       continue;
     }

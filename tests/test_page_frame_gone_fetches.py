@@ -60,7 +60,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.answer(b"<!doctype html><title>b</title><body>", "text/html")
         elif url.path == "/held":
             server.event(name).wait(_HOLD_SECONDS)
-            self.answer(b"held")
+            if "redirect" in urllib.parse.parse_qs(url.query, keep_blank_values=True):
+                self.send_response(302)
+                self.send_header("Location", f"/after?id={name}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.answer(b"held")
+        elif url.path == "/after":
+            self.answer(b"after")
         elif url.path == "/slow":
             # Half of the body at once, and the rest once it is let go.
             self.send_response(200)

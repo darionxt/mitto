@@ -10,6 +10,16 @@
   "arrayBuffer() in flight, frame navigated": [
    "pending"
   ],
+  "data: and blob: fetch() pending, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
   "fetch() in flight, frame navigated": [
    [
     "pending"
@@ -35,6 +45,13 @@
   "fetch() in flight, window kept by a srcdoc": [
    true,
    [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "fetch() in flight, window replaced by a srcdoc": [
+   false,
+   [
     "pending"
    ]
   ],
@@ -57,6 +74,9 @@
     "rejected",
     "TypeError: network error"
    ]
+  ],
+  "redirects followed after the frame went": [
+   "/after?id=2"
   ],
   "text() in flight, frame removed": [
    [

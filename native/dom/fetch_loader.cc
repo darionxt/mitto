@@ -473,6 +473,7 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
           isolate_, context, resolver_.Get(isolate_), std::move(pending),
           headers, signal_.Get(), consumer);
       resolver_.Reset();
+      verifying_ = true;
       signal_->AddAlgorithm(
           bindings::MakeGarbageCollected<AbortIntegrityAlgorithm>(verifier));
       PostTaskInContext(ExecutionContext::From(isolate_, context),
@@ -564,6 +565,10 @@ void FetchLoader::OnResponseEnded(int net_error) {
       consumer->SignalError();
     }
   }
+}
+
+bool FetchLoader::EndsAsFrameGoes() const {
+  return !verifying_;
 }
 
 void FetchLoader::OnBodyRoom() {
