@@ -69,6 +69,8 @@ class RequestKind(StrEnum):
         BEACON: A page's navigator.sendBeacon().
         IFRAME: The navigation of a frame that an iframe element holds, whose parent is the Initiator.
         FAVICON: The icon of a page, which the browser asks for.
+        XSLT: An XSLT style sheet, which an xml-stylesheet processing instruction, an xsl:import or an xsl:include asks
+            for, in mode same-origin.
     """
 
     NAVIGATION = "navigation"
@@ -85,6 +87,7 @@ class RequestKind(StrEnum):
     FAVICON = "favicon"
     MODULE_JSON = "module_json"
     PREFETCH = "prefetch"
+    XSLT = "xslt"
 
 
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.

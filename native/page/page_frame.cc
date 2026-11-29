@@ -1064,6 +1064,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_sandbox_ = sandbox;
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_start_ = now;
+  provisional_->SetNavigationStart(now);
   provisional_origin_sandboxed_ = IsOriginSandboxed(sandbox);
   provisional_credentialless_ = parent_ && PendingCredentialless();
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
