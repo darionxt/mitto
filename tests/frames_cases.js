@@ -1,7 +1,8 @@
 // Frames that a page makes without the network: an iframe's initial about:blank,
 // the about:blank that it commits at once, the frame tree on the window,
 // contentWindow and contentDocument, realms, writing into a frame's document,
-// named and indexed access, and a frame that goes. It runs in a top-level page
+// also one that already holds a doctype or an element, named and indexed
+// access, and a frame that goes. It runs in a top-level page
 // at an HTTP origin and gives a promise of what each case saw, which
 // tests/test_page_frames.py compares with what Chrome 157 gave for it.
 (async () => {
@@ -168,6 +169,39 @@
       url: d.URL,
       sameDocument: element.contentDocument === d,
     };
+    element.remove();
+    return result;
+  });
+
+  // What the parser inserts into a document that already holds a doctype or
+  // an element, or into another document that a script moved a table into,
+  // goes nowhere, as Blink's ContainerNode::CheckParserAcceptChild() has it.
+  caseOf('writeIntoDocumentWithChildren', () => {
+    const element = frame();
+    document.body.appendChild(element);
+    const d = element.contentDocument;
+    const names = (node) => [...node.childNodes].map((child) => child.nodeName);
+    const result = {};
+    d.open();
+    d.appendChild(d.implementation.createDocumentType('x', '', ''));
+    d.write('<!DOCTYPE html>');
+    result.secondDoctype = names(d);
+    d.close();
+    d.open();
+    const x = d.appendChild(d.createElement('x'));
+    d.write('<!DOCTYPE html><html><body>text');
+    result.afterElement = [names(d), d.documentElement === x, d.body === null];
+    d.close();
+    d.open();
+    d.write('<table><tr><script>var other = document.implementation.createHTMLDocument("");' +
+            'other.documentElement.remove(); other.appendChild(document.querySelector("table"));' +
+            'window.other = other;<\/script><b id=fostered>x</b>FOSTERTEXT');
+    d.close();
+    const other = element.contentWindow.other;
+    result.fosterIntoOtherDocument = [
+      names(other), !!other.getElementById('fostered'), !!d.getElementById('fostered'),
+      other.documentElement.textContent.includes('FOSTERTEXT'), d.body && d.body.textContent,
+    ];
     element.remove();
     return result;
   });
