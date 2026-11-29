@@ -94,9 +94,10 @@ class RequestKind(StrEnum):
     PING = "ping"
 
 
-# The kinds whose lines Blink sends in the order of its HTTPHeaderMap: those that a page's script sets some of, once it
-# has, and a ping's own lines always.
-_HEADER_ORDERS = {RequestKind.FETCH: "fetch", RequestKind.XHR: "xhr", RequestKind.PING: "ping"}
+# The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.
+_HEADER_ORDERS = {RequestKind.FETCH: "fetch", RequestKind.XHR: "xhr"}
+# The kinds that have rules of their own beside their lines, by Blink's request context.
+_REQUEST_CONTEXTS = {RequestKind.PING: "ping"}
 
 
 class RequestDefaults(TypedDict):
@@ -208,6 +209,7 @@ class Persona:
                 credentials_mode=data["credentials_mode"],
                 has_user_activation=_SEC_FETCH_USER in values,
                 header_order=_HEADER_ORDERS.get(kind),
+                request_context=_REQUEST_CONTEXTS.get(kind),
             ),
         )
 

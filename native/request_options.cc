@@ -34,6 +34,7 @@ constexpr std::string_view kHasUserActivationKey = "has_user_activation";
 constexpr std::string_view kInitiatorKey = "initiator";
 constexpr std::string_view kFixedHeadersKey = "fixed_headers";
 constexpr std::string_view kHeaderOrderKey = "header_order";
+constexpr std::string_view kRequestContextKey = "request_context";
 
 // 2^53, the largest whole number up to which a double holds every one exactly.
 constexpr double kMaxSize = 9007199254740992.0;
@@ -129,8 +130,12 @@ std::optional<HeaderOrder> ParseHeaderOrder(const base::Value& value) {
   if (value.is_string() && value.GetString() == "xhr") {
     return HeaderOrder::kXhr;
   }
+  return std::nullopt;
+}
+
+std::optional<RequestContext> ParseRequestContext(const base::Value& value) {
   if (value.is_string() && value.GetString() == "ping") {
-    return HeaderOrder::kPing;
+    return RequestContext::kPing;
   }
   return std::nullopt;
 }
@@ -196,6 +201,13 @@ std::optional<FetchParams> ParseFetchParams(const base::Value& value) {
         return std::nullopt;
       }
       params.header_order = *header_order;
+    } else if (key == kRequestContextKey) {
+      const std::optional<RequestContext> request_context =
+          ParseRequestContext(item);
+      if (!request_context) {
+        return std::nullopt;
+      }
+      params.request_context = *request_context;
     } else {
       return std::nullopt;
     }

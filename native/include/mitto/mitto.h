@@ -701,14 +701,15 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 //   in its HTTPHeaderMap, which are those, Content-Type, the client hints and
 //   User-Agent, go in the order that the map gives their names, ahead of the rest,
 //   as Chrome sends them. Any other line of a forbidden request-header name is one
-//   of the rest. "ping", for a request in the place of a hyperlink's ping, puts
-//   its Content-Type, Cache-Control, Ping-To and Ping-From lines, the client
-//   hints and User-Agent in the order that the map gives them, ahead of the rest,
-//   whoever gave them, as Chrome sends a ping's; gives a Ping-From line that
-//   "fixed_headers" does not name the URL of the page of "initiator" from an
-//   http: page or to a URL of its origin, and removes it otherwise; and sends no
-//   Referer, unless `headers` gives one. Without it, each line goes where
-//   `headers` has it.
+//   of the rest. Without it, each line goes where `headers` has it.
+// - "request_context" is "ping", for a request in the place of a hyperlink's
+//   ping, which puts its Content-Type, Cache-Control, Ping-To and Ping-From
+//   lines, the client hints and User-Agent in the order that the map gives
+//   them, ahead of the rest, whoever gave them, as Chrome sends a ping's; gives
+//   a Ping-From line that "fixed_headers" does not name the URL of the page of
+//   "initiator" from an http: page or to a URL of its origin, and removes it
+//   otherwise; and sends no Referer, unless `headers` gives one. Without it, a
+//   request has no rules of its own beside these.
 //
 // An unknown key or an invalid value is refused, so a mistake cannot go
 // unnoticed.

@@ -226,8 +226,8 @@ class FetchRules {
                              const ParsedClientHintsHeaders& parsed);
 
   // The headers of `request` that a page's script set, or a caller in its
-  // place, in lower case and in the order that they go into Blink's
-  // HTTPHeaderMap, ahead of what Blink adds.
+  // place, or a ping's own lines, in lower case and in the order that they go
+  // into Blink's HTTPHeaderMap, ahead of what Blink adds.
   std::vector<std::string> ScriptHeadersInMap(
       const net::URLRequest& request) const;
 

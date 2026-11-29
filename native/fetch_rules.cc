@@ -258,7 +258,7 @@ void FetchRules::ConfigureSiteAndReferrer(net::URLRequest& request) {
     // Blink's SecurityPolicy::GenerateReferrer(), and //net from there on. A
     // ping has a policy of its own, never, as PingLoader gives it.
     const net::ReferrerPolicy policy =
-        params_.header_order == HeaderOrder::kPing
+        params_.request_context == RequestContext::kPing
             ? net::ReferrerPolicy::NO_REFERRER
             : params_.referrer_policy.value_or(kDefaultReferrerPolicy);
     request.set_referrer_policy(policy);
@@ -336,7 +336,8 @@ void FetchRules::ConfigurePingFrom(net::URLRequest& request) const {
   // origin. A caller's line, or a Page's, which knows its document's URL
   // better than the Initiator says it, stays as given.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
-  if (params_.header_order != HeaderOrder::kPing || IsFixed(kPingFromHeader) ||
+  if (params_.request_context != RequestContext::kPing ||
+      IsFixed(kPingFromHeader) ||
       !request.extra_request_headers().HasHeader(kPingFromHeader)) {
     return;
   }
@@ -409,19 +410,19 @@ void FetchRules::ConfigureClientHints(net::URLRequest& request) {
 std::vector<std::string> FetchRules::ScriptHeadersInMap(
     const net::URLRequest& request) const {
   std::vector<std::string> names;
-  if (params_.header_order == HeaderOrder::kGiven) {
-    return names;
-  }
   // PingLoader::SendLinkAuditPing() sets a ping's own lines in this order,
   // before the hints and User-Agent go in, whoever gives their values.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
-  if (params_.header_order == HeaderOrder::kPing) {
+  if (params_.request_context == RequestContext::kPing) {
     const net::HttpRequestHeaders& headers = request.extra_request_headers();
     for (std::string_view name : kPingLines) {
       if (headers.HasHeader(name)) {
         names.emplace_back(name);
       }
     }
+    return names;
+  }
+  if (params_.header_order == HeaderOrder::kGiven) {
     return names;
   }
   // A script sets none of the forbidden ones, and in mode no-cors only those
