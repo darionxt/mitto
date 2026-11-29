@@ -67,7 +67,8 @@ def test_a_followed_link_pings_each_url_of_its_ping_attribute_as_a_callers_ping(
     url = server.page("/", "<p>pings</p>")
 
     with _open_page(session, url) as page:
-        _click(page, f'<a id="link" href="#next" ping=" /ping\t{other.url("/ping")}\n">a link</a>')
+        # Each token goes once, as Blink's SpaceSplitString keeps it.
+        _click(page, f'<a id="link" href="#next" ping=" /ping\t{other.url("/ping")}\n/ping">a link</a>')
         assert server.wait_for("/ping")
         assert other.wait_for("/ping")
 

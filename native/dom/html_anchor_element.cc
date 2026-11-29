@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/memory/raw_ptr.h"
 #include "base/strings/strcat.h"
@@ -229,6 +230,8 @@ void HTMLAnchorElementBase::SendPings(Window& window,
     return;
   }
   Document& document = GetDocument();
+  // SpaceSplitString keeps each token once, in the order they first come.
+  std::vector<std::u16string_view> tokens;
   std::u16string_view rest = *ping;
   while (!rest.empty()) {
     const auto start = std::ranges::find_if_not(rest, IsHTMLSpace);
@@ -236,9 +239,12 @@ void HTMLAnchorElementBase::SendPings(Window& window,
     const auto end = std::ranges::find_if(rest, IsHTMLSpace);
     const std::u16string_view token = rest.substr(0, end - rest.begin());
     rest.remove_prefix(token.size());
-    if (!token.empty()) {
-      SendLinkAuditPing(window, document.CompleteUrl(token), destination);
+    if (!token.empty() && !std::ranges::contains(tokens, token)) {
+      tokens.push_back(token);
     }
+  }
+  for (const std::u16string_view token : tokens) {
+    SendLinkAuditPing(window, document.CompleteUrl(token), destination);
   }
 }
 

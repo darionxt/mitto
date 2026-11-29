@@ -672,6 +672,8 @@ def test_a_kinds_own_mode_changes_nothing() -> None:
         ("iframe", "GET", {"credentials": "omit"}, "navigates"),
         ("worker", "GET", {"mode": "cors"}, "same-origin"),
         ("xslt", "GET", {"mode": "no-cors"}, "same-origin"),
+        ("ping", "POST", {"mode": "cors"}, "a ping goes in mode no-cors"),
+        ("ping", "PUT", {}, "no-cors, which Fetch refuses with PUT"),
         ("fetch", "PUT", {"mode": "no-cors"}, "no-cors with PUT"),
     ],
 )

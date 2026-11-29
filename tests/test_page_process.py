@@ -271,7 +271,11 @@ _PING_LINES = "Content-Type: text/ping\nPing-To: http://127.0.0.1:1/next\n"
 
 
 def _ping_request(
-    *, flags: int = 40, lines: str = _PING_LINES, document: int = 1, fixed: tuple[int, int, int, int, int] = (0,) * 5
+    *,
+    flags: int = 40,
+    lines: str = _PING_LINES,
+    document: int = 1,
+    fixed: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
 ) -> str:
     """The Python expression of a hyperlink's ping, with no body yet, keepalive with no referrer unless `flags` says
     otherwise, which a fake Page program sends."""

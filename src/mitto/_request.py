@@ -291,6 +291,8 @@ def _with_fetch(
         raise ValueError("an XSLT style sheet goes in mode same-origin")
     if kind is RequestKind.PING and mode not in {None, _NO_CORS}:
         raise ValueError("a ping goes in mode no-cors")
+    if kind is RequestKind.PING and method not in _NO_CORS_METHODS:
+        raise ValueError(f"a ping goes in mode no-cors, which Fetch refuses with {method}, so Chrome never sends it")
     if mode == _NO_CORS and method not in _NO_CORS_METHODS:
         raise ValueError(f"Fetch refuses mode no-cors with {method}, so Chrome never sends it")
     fetch = defaults["fetch"]
