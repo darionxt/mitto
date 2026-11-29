@@ -89,6 +89,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def do_POST(self) -> None:
+        left = int(self.headers.get("Content-Length") or 0)
+        while left > 0:
+            read = self.rfile.read(min(left, 65536))
+            if not read:
+                break
+            left -= len(read)
+        self.do_GET()
+
     def log_message(self, format: str, *args: Any) -> None:
         pass
 

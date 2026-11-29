@@ -176,7 +176,9 @@ void PreloadedFetch::Forward() {
 
 void PreloadedFetch::StopLoading() {
   stop_loading_callback_ = 0;
-  if (!client_ || !client_->EndsAsFrameGoes()) {
+  // A preload that has loaded has no load for the frame to stop: what waits
+  // to hand it over goes with the context.
+  if (!client_ || !client_->EndsAsFrameGoes() || !resource_->IsLoading()) {
     return;
   }
   if (calling_client_) {

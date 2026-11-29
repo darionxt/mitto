@@ -362,6 +362,9 @@ void PageFetcher::StopFetching() {
     } else {
       requests_->Cancel(it->first);
     }
+    // The renderer's quota lets it go, as ResourceFetcher::HandleLoaderError()
+    // does, though the request goes on.
+    keepalive_bytes_ -= request.keepalive_bytes();
     request.Stop();
     clients.push_back(&request.client());
     stopped_.push_back(std::move(it->second));

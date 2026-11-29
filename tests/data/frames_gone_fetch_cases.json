@@ -10,6 +10,17 @@
   "arrayBuffer() in flight, frame navigated": [
    "pending"
   ],
+  "beacon in pagehide beside a keepalive POST in flight": [
+   true,
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "child frame fetch() that its parent frame aborts in pagehide": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
   "data: and blob: fetch() pending, frame removed": [
    [
     "rejected",
@@ -55,7 +66,21 @@
     "pending"
    ]
   ],
+  "fetch() of a loaded preload, frame removed at once": [
+   "load",
+   [
+    "pending"
+   ]
+  ],
   "fetch() of an in-flight preload, frame removed": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "fetch() that pagehide starts": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "integrity check that pagehide aborts": [
    "rejected",
    "TypeError: Failed to fetch"
   ],
