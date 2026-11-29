@@ -103,9 +103,11 @@
       await imports(make(realm, 'export default 1;', js)),
     ];
   }
-  // A data: URL's document and its credentialless srcdoc frame share an opaque origin in two partitions. A fetch of the
-  // document's blob:null URL from the frame fails at the browser's loader, so an abort right after it wins, and the
-  // frame's revoke of another leaves its blob but takes its origin, so the document's own fetch of it fails.
+  // A data: URL's document and its credentialless srcdoc frame share an opaque origin in two partitions. A fetch or an
+  // XMLHttpRequest of the document's blob:null URL from the frame fails at the browser's loader, so an abort right after
+  // fetch() wins, and a timer set beside send() runs first. The frame's revoke of another leaves its blob but takes its
+  // origin, which fetch() reads as it starts, so the document's own fetch of it fails, a Request made before included,
+  // and its image leaves the memory cache.
   {
     await fetch('/reset');
     const script = `const reports = ${JSON.stringify(location.origin)};
@@ -124,10 +126,38 @@
         controller.abort();
         await report('frame fetch, aborted at once', await aborted.then(() => 'ok', (error) => error.name));
         await report('frame fetch', await realm.fetch(url).then((response) => response.text(), (error) => error.name));
+        const order = [];
+        await new Promise((resolve) => {
+          const request = new realm.XMLHttpRequest();
+          request.open('GET', url);
+          request.onerror = () => { order.push('error'); resolve(); };
+          request.onload = () => { order.push('load'); resolve(); };
+          request.send();
+          realm.setTimeout(() => order.push('timer'), 0);
+        });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await report('frame XMLHttpRequest, beside a timer', order);
         const revoked = URL.createObjectURL(new Blob(['v']));
+        const saved = new Request(revoked);
         realm.URL.revokeObjectURL(revoked);
         await report('revoked by frame, document fetches',
           await fetch(revoked).then((response) => response.text(), (error) => error.name));
+        await report('revoked by frame, document fetches a Request made before',
+          await fetch(saved).then((response) => response.text(), (error) => error.name));
+        const png = Uint8Array.from(atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='),
+          (character) => character.charCodeAt(0));
+        const image = (src) => new Promise((resolve) => {
+          const element = document.createElement('img');
+          element.onload = () => resolve('load');
+          element.onerror = () => resolve('error');
+          element.src = src;
+          document.body.append(element);
+        });
+        const picture = URL.createObjectURL(new Blob([png], {type: 'image/png'}));
+        const before = await image(picture);
+        realm.URL.revokeObjectURL(picture);
+        await report('image, then revoked by frame, then another image', [before, await image(picture)]);
         await report('done', 1);
       })()`;
     const element = document.createElement('iframe');

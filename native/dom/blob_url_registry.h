@@ -79,6 +79,9 @@ class BlobUrlRegistry {
     url::Origin origin;
     std::string storage_key;
     uint64_t context_id = 0;
+    // Whether a revoke from another partition took a blob:null URL's origin,
+    // which revokes it for the memory cache too.
+    bool origin_revoked = false;
   };
 
   // What `url`, without its fragment, names, if it is registered.

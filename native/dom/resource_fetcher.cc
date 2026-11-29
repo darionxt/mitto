@@ -309,10 +309,15 @@ Resource* ResourceFetcher::CachedResource(const GURL& url) const {
 // static
 bool ResourceFetcher::IsRevokedBlob(const Resource& resource) {
   // A blob: URL that a context revoked, which Blink's revokeObjectURL()
-  // drops from the memory cache that every document of the renderer shares:
-  // only a preload, which Blink keeps apart, still has it.
-  return resource.Url().SchemeIsBlob() && !resource.IsUnusedPreload() &&
-         !BlobUrlRegistry::Get().ResolveEntry(resource.Url());
+  // drops from the memory cache that every document of the renderer shares,
+  // even from another partition, where the browser keeps the blob: only a
+  // preload, which Blink keeps apart, still has it.
+  if (!resource.Url().SchemeIsBlob() || resource.IsUnusedPreload()) {
+    return false;
+  }
+  const std::optional<BlobUrlRegistry::Entry> entry =
+      BlobUrlRegistry::Get().ResolveEntry(resource.Url());
+  return !entry || entry->origin_revoked;
 }
 
 void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {

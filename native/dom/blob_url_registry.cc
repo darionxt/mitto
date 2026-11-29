@@ -67,6 +67,7 @@ void BlobUrlRegistry::Revoke(const GURL& url,
     // is of.
     if (url::Origin::Create(url).opaque()) {
       found->second.origin = url::Origin();
+      found->second.origin_revoked = true;
     }
     return;
   }

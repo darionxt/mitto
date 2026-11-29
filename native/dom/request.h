@@ -102,15 +102,11 @@ class Request final : public bindings::ScriptWrappable, public BodyMixin {
   FetchCacheMode cache_mode() const { return cache_mode_; }
   FetchRedirectMode redirect_mode() const { return redirect_mode_; }
   const std::u16string& integrity() const { return integrity_; }
-  // For a blob: URL, the blob that it named when the Request was made, as
-  // Blink resolves it then, so that a fetch works after the URL is revoked,
-  // and the origin of the context that made it; null and nullopt when it
-  // named none.
+  // For a blob: URL, the blob that it named in the partition of the context
+  // that made the Request, as Blink resolves it then, so that a fetch works
+  // after the URL is revoked; null when it named none.
   const scoped_refptr<BlobDataHandle>& blob_url_handle() const {
     return blob_url_handle_;
-  }
-  const std::optional<url::Origin>& blob_url_origin() const {
-    return blob_url_origin_;
   }
   // The length of its body as Blink's FetchRequestData::BufferByteLength()
   // holds it, which fetchLater() counts: its init's body's, or its input's.
@@ -141,7 +137,6 @@ class Request final : public bindings::ScriptWrappable, public BodyMixin {
   // Its integrity metadata.
   std::u16string integrity_;
   scoped_refptr<BlobDataHandle> blob_url_handle_;
-  std::optional<url::Origin> blob_url_origin_;
   cppgc::Member<AbortSignal> signal_;
 };
 

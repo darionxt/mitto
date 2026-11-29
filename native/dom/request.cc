@@ -256,7 +256,6 @@ Request* Request::Create(const bindings::RequestOrUSVString& input,
     request->redirect_mode_ = input_request->redirect_mode_;
     request->integrity_ = input_request->integrity_;
     request->blob_url_handle_ = input_request->blob_url_handle_;
-    request->blob_url_origin_ = input_request->blob_url_origin_;
     signal = input_request->signal_.Get();
   } else {
     // The API base URL: the document's base URL, against which the input
@@ -280,14 +279,8 @@ Request* Request::Create(const bindings::RequestOrUSVString& input,
     request->url_ = parsed;
     // Parsing resolves a blob: URL, so that fetching it works after it is
     // revoked, as long as it named a blob of the context's partition when the
-    // Request was made. Its origin is what SecurityOrigin::Create() reads,
-    // from any partition, so that one of another partition fails as late as
-    // in Chrome, at the browser's loader.
+    // Request was made.
     if (parsed.SchemeIsBlob()) {
-      if (std::optional<BlobUrlRegistry::Entry> entry =
-              BlobUrlRegistry::Get().ResolveEntry(parsed)) {
-        request->blob_url_origin_ = std::move(entry->origin);
-      }
       if (std::optional<BlobUrlRegistry::Entry> entry =
               PublicUrlManager::Resolve(context, parsed)) {
         request->blob_url_handle_ = std::move(entry->blob);
@@ -653,7 +646,6 @@ Request* Request::Clone(bindings::ExceptionState& exception_state) {
   request->redirect_mode_ = redirect_mode_;
   request->integrity_ = integrity_;
   request->blob_url_handle_ = blob_url_handle_;
-  request->blob_url_origin_ = blob_url_origin_;
   request->signal_ = AbortSignal::CreateComposite({signal_.Get()});
   return request;
 }

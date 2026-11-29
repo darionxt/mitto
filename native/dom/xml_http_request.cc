@@ -1059,11 +1059,11 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   }
   if (url_.SchemeIsBlob()) {
     const std::string* const range = FindRequestHeader("range");
-    const bool readable = blob_url_entry_
-                              ? blob_url_entry_->origin.IsSameOriginWith(
-                                    context->GetSecurityOrigin())
-                              : url::Origin::Create(url_).IsSameOriginWith(
-                                    context->GetSecurityOrigin());
+    // As fetch() reads it as it starts: the blob may be gone, or of another
+    // partition, and fail at the browser's loader.
+    const bool readable =
+        BlobUrlRegistry::Get().OriginOf(url_).IsSameOriginWith(
+            context->GetSecurityOrigin());
     if (!readable) {
       FailLoader();
       return;

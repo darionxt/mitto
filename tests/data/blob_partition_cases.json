@@ -47,9 +47,18 @@
    true,
    "null"
   ],
+  "opaque: frame XMLHttpRequest, beside a timer": [
+   "timer",
+   "error"
+  ],
   "opaque: frame fetch": "TypeError",
   "opaque: frame fetch, aborted at once": "AbortError",
+  "opaque: image, then revoked by frame, then another image": [
+   "load",
+   "error"
+  ],
   "opaque: revoked by frame, document fetches": "TypeError",
+  "opaque: revoked by frame, document fetches a Request made before": "TypeError",
   "parent blob, credentialless frame loads": {
    "fetch": "TypeError: Failed to fetch",
    "module": "TypeError",
