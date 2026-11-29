@@ -122,6 +122,7 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "worker_fetch": ("same-origin", *_CORS),
     "worker_module": ("same-origin", *_WORKER),
     "worker_blob_fetch": ("same-origin", *_CORS),
+    "worker_event_source": ("same-origin", *_CORS),
     "beacon_text": ("same-origin", *_BEACON),
     "beacon_blob": ("same-origin", *_BEACON),
     "beacon_form_data": ("same-origin", *_BEACON),
@@ -133,8 +134,14 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "fetch_credentials_same_origin": ("same-site", *_CORS),
     "fetch_credentials_include": ("same-site", *_CORS),
     "fetch_no_cors": ("cross-site", "no-cors", "empty"),
+    "event_source": ("same-origin", *_CORS),
+    "event_source_reconnect": ("same-origin", *_CORS),
+    "event_source_cross_site": ("cross-site", *_CORS),
+    "event_source_credentials": ("same-site", *_CORS),
     "navigation_location": ("same-origin", *_NAVIGATE),
     "navigation_click": ("same-origin", *_NAVIGATE),
+    "ping": ("same-origin", *_BEACON),
+    "ping_cross_site": ("cross-site", *_BEACON),
     "navigation_meta_refresh": ("same-origin", *_NAVIGATE),
     "redirect_location_1": ("same-origin", *_NAVIGATE),
     "redirect_location_2": ("cross-site", *_NAVIGATE),
@@ -388,6 +395,25 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
     assert request_of(form, "navigation_form_cross_site")["body"] == "name=mitto&a+b%26c=d+e%26f%2Bg"
     assert headers_of(form, "navigation_form_cross_site")["origin"] == "<origin>"
     assert headers_of(form, "navigation_history_back")["cookie"] == "mitto=1"
+    # The link's pings, which say where it goes, and where it was followed from only to the page's origin.
+    clicked_from = method_and_target(form, "navigation_location")[1]
+    for case in ("ping", "ping_cross_site"):
+        assert method_and_target(form, case)[0] == "POST", case
+        assert request_of(form, case)["body"] == "PING", case
+        headers = headers_of(form, case)
+        assert headers["content-type"] == "text/ping", case
+        assert headers["cache-control"] == "max-age=0", case
+        assert headers["ping-to"].endswith(method_and_target(form, "navigation_click")[1]), case
+        assert "referer" not in headers, case
+    assert headers_of(form, "ping")["ping-from"].endswith(clicked_from)
+    assert "ping-from" not in headers_of(form, "ping_cross_site")
+    # An EventSource asks for an event stream, and says the last event's ID when it reconnects.
+    for case in ("event_source", "event_source_cross_site", "event_source_credentials", "worker_event_source"):
+        assert method_and_target(form, case)[0] == "GET", case
+        assert headers_of(form, case)["accept"] == "text/event-stream", case
+        assert "last-event-id" not in headers_of(form, case), case
+    assert headers_of(form, "event_source_reconnect")["last-event-id"] == "mitto"
+    assert headers_of(form, "event_source_credentials")["cookie"] == "mitto=1"
 
 
 def header_names(form: dict[str, Json], case: str) -> list[str]:

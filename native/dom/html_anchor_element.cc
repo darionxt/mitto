@@ -127,7 +127,8 @@ bool HasRel(const Element& link, std::u16string_view token) {
              });
 }
 
-// The line of a ping that says where the link goes, and its body.
+// A ping's type, the line that says where the link goes, and its body.
+constexpr char kPingContentType[] = "Content-Type: text/ping";
 constexpr char kPingToHeader[] = "Ping-To";
 constexpr char kPingBody[] = "PING";
 
@@ -187,7 +188,8 @@ void SendLinkAuditPing(Window& window,
   FetchRequestData request;
   request.method = "POST";
   request.url = ping_url.spec();
-  request.headers = base::StrCat({kPingToHeader, ": ", destination, "\n"});
+  request.headers = base::StrCat(
+      {kPingContentType, "\n", kPingToHeader, ": ", destination, "\n"});
   request.body = kPingBody;
   request.referrer = kNoReferrer;
   request.referrer_policy = FetchReferrerPolicy::kNoReferrer;

@@ -2085,6 +2085,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     } else {
       headers.RemoveHeader(kPingFromHeader);
     }
+    options.fetch->fixed_headers.insert(base::ToLowerASCII(kPingFromHeader));
   }
   // One keepalive request too many, or too large, fails as in Chrome. A
   // deferred one counts once it goes, as its FetchLaterLoader waits apart.

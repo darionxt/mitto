@@ -71,6 +71,9 @@ class RequestKind(StrEnum):
         FAVICON: The icon of a page, which the browser asks for.
         XSLT: An XSLT style sheet, which an xml-stylesheet processing instruction, an xsl:import or an xsl:include asks
             for, in mode same-origin.
+        PING: A hyperlink's ping, which a followed link with a ping attribute sends to each of its URLs, with no Referer:
+            Chrome's is a POST of "PING" as text/ping with a Ping-To line, which says where the link goes, and says where
+            it was followed from, from an http: page or to the page's origin.
     """
 
     NAVIGATION = "navigation"
@@ -88,10 +91,12 @@ class RequestKind(StrEnum):
     MODULE_JSON = "module_json"
     PREFETCH = "prefetch"
     XSLT = "xslt"
+    PING = "ping"
 
 
-# The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.
-_SCRIPTED = frozenset({RequestKind.FETCH, RequestKind.XHR})
+# The kinds whose lines Blink sends in the order of its HTTPHeaderMap: those that a page's script sets some of, once it
+# has, and a ping's own lines always.
+_HEADER_ORDERS = {RequestKind.FETCH: "fetch", RequestKind.XHR: "xhr", RequestKind.PING: "ping"}
 
 
 class RequestDefaults(TypedDict):
@@ -202,7 +207,7 @@ class Persona:
                 destination=values[_SEC_FETCH_DEST],
                 credentials_mode=data["credentials_mode"],
                 has_user_activation=_SEC_FETCH_USER in values,
-                header_order=kind.value if kind in _SCRIPTED else None,
+                header_order=_HEADER_ORDERS.get(kind),
             ),
         )
 

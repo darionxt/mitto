@@ -195,6 +195,9 @@ class FetchRules {
   // and its page, which also comes from what a navigation has become.
   void ConfigureSiteAndReferrer(net::URLRequest& request);
 
+  // The value of a ping's Ping-From line, or none, from its page.
+  void ConfigurePingFrom(net::URLRequest& request) const;
+
   // What FrameFetchContext::AddClientHintsIfNecessary() does at the start of a
   // subresource, and AddNavigationRequestClientHintsHeaders() of a navigation.
   void ConfigureClientHints(net::URLRequest& request);

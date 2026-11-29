@@ -129,6 +129,9 @@ std::optional<HeaderOrder> ParseHeaderOrder(const base::Value& value) {
   if (value.is_string() && value.GetString() == "xhr") {
     return HeaderOrder::kXhr;
   }
+  if (value.is_string() && value.GetString() == "ping") {
+    return HeaderOrder::kPing;
+  }
   return std::nullopt;
 }
 

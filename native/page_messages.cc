@@ -239,10 +239,11 @@ bool IsRequestKind(uint8_t kind) {
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
-// its method, its body and how the one line that the Page names starts, which
-// says where the link goes.
+// its method, its body, its type, and how the line that says where the link
+// goes starts.
 constexpr std::string_view kPingMethod = "POST";
 constexpr std::string_view kPingBody = "PING";
+constexpr std::string_view kPingContentTypeLine = "Content-Type: text/ping\n";
 constexpr std::string_view kPingToLinePrefix = "Ping-To: ";
 
 // The flags of a request, which take every bit of their byte: a new flag needs
@@ -898,18 +899,23 @@ std::optional<std::string> CheckHeaderLines(std::string_view lines) {
 }
 
 // Why a hyperlink's ping is not what PingLoader::SendLinkAuditPing() makes:
-// a keepalive POST of "PING" with no referrer, whose one line, Ping-To, names
-// where the link goes. The Session adds the rest, and works out Ping-From
-// itself.
+// a keepalive POST of "PING" as text/ping with no referrer, whose other line,
+// Ping-To, names where the link goes. The Session adds the rest, and works out
+// Ping-From itself.
 std::optional<std::string> CheckPing(const PageRequest& request) {
-  const std::string_view headers = request.headers;
+  std::string_view headers = request.headers;
+  const bool typed = headers.starts_with(kPingContentTypeLine);
+  if (typed) {
+    headers.remove_prefix(kPingContentTypeLine.size());
+  }
   if (request.method != kPingMethod || request.body != kPingBody ||
       request.reports_upload || !request.keepalive || !request.no_referrer ||
-      !headers.starts_with(kPingToLinePrefix) || !headers.ends_with('\n') ||
+      !typed || !headers.starts_with(kPingToLinePrefix) ||
+      !headers.ends_with('\n') ||
       headers.size() == kPingToLinePrefix.size() + 1 ||
       headers.find('\n') != headers.size() - 1) {
-    return "a ping that is not a keepalive POST of PING with no referrer and "
-           "the one line Ping-To";
+    return "a ping that is not a keepalive POST of PING as text/ping with no "
+           "referrer and the line Ping-To";
   }
   return std::nullopt;
 }

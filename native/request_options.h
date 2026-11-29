@@ -42,6 +42,11 @@ enum class HeaderOrder {
   // That of Blink's HTTPHeaderMap for a fetch() or an XMLHttpRequest.
   kFetch,
   kXhr,
+  // That of Blink's HTTPHeaderMap for a hyperlink's ping, whose own lines,
+  // Content-Type, Cache-Control, Ping-To and Ping-From, Blink holds there
+  // too, so the map orders them always. A ping also says where it was
+  // followed from as Blink does, and has no referrer.
+  kPing,
 };
 
 // What a page's request says of itself, in the terms of Chrome's
