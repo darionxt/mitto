@@ -96,9 +96,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if path.startswith(("/seen", "/cors", "/child?", "/worker.js", "/ran.js")):
             headers = {name.lower(): value for name, value in self.headers.items() if name.lower() in _HEADERS}
             self.server.seen.append((path, headers))
-        # The documents whose times are read later than the clock's resolution, and those that wait.
+        # The documents whose times are read later than the clock's resolution, and those that wait. A frame's
+        # document says whether its navigation entry's responseStart is past 0, which a response of this server's
+        # over a kept connection may not be, within 0.1 ms of the navigation's start, where Chrome's browser and
+        # network service take longer than that to ask.
         if path.startswith("/times"):
             time.sleep(0.02)
+        if path.startswith("/child?"):
+            time.sleep(0.002)
         if path.startswith("/empty?slow"):
             time.sleep(0.3)
         if path == "/closed":
