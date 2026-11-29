@@ -1,12 +1,13 @@
 // Frames that navigate to blob: URLs, which the Page answers from its Blobs:
 // a frame's document of a Blob of the page's origin, with its window, storage,
 // cookies and navigation entry, a fragment, a revoke after the navigation
-// starts, a URL that names no Blob, a reload, a sandbox, a frame that navigates
-// itself, a Blob that downloads, a parent whose load waits for the frame, and
-// a navigation that takes the place of another. It runs in a top-level page at
-// an HTTP origin, on the server of tests/test_page_frames.py, and gives a
-// promise of what each case saw, which that test compares with what Chrome 157
-// gave for it, with each blob: URL's UUID taken out.
+// starts, or as its listeners run, a URL that names no Blob, a reload, a
+// sandbox, a frame that navigates itself, a Blob that downloads, a parent
+// whose load waits for the frame, and a navigation that takes the place of
+// another. It runs in a top-level page at an HTTP origin, on the server of
+// tests/test_page_frames.py, and gives a promise of what each case saw, which
+// that test compares with what Chrome 157 gave for it, with each blob: URL's
+// UUID taken out.
 (async () => {
   const record = {};
   const caseOf = async (name, fn) => {
@@ -118,6 +119,28 @@
     const changed = [await loads(element, 2), reach(element)];
     element.remove();
     return {inserted, changed};
+  });
+
+  await caseOf('revokedByListeners', async () => {
+    // Revoked by a navigate listener and by a beforeunload listener of the frame's document, which run once the
+    // navigation has started.
+    const result = {};
+    for (const kind of ['navigate', 'beforeunload']) {
+      const element = counted(`/child?${kind}`);
+      document.body.append(element);
+      await loads(element);
+      const u = html(`<title>${kind}</title>`);
+      const target = kind === 'navigate' ? element.contentWindow.navigation : element.contentWindow;
+      let heard = 0;
+      target.addEventListener(kind, () => {
+        ++heard;
+        URL.revokeObjectURL(u);
+      });
+      element.src = u;
+      result[kind] = [await loads(element, 2), heard, reach(element)];
+      element.remove();
+    }
+    return result;
   });
 
   await caseOf('namesNoBlob', async () => {

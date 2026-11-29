@@ -1155,13 +1155,15 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   // NavigationRequest.
   CancelProvisionalNavigation();
   // PublicURLManager::Resolve() for the navigation's BlobURLToken: the Blob
-  // that the URL names now, which a revoke after this leaves to the
-  // navigation, if the initiator's origin made it. One that names none, or
-  // one of an opaque origin, a blob:null URL, whose origin the Session cannot
-  // check (a Known Gap), fails as Chrome's BlobURLLoader fails a token of no
-  // Blob.
+  // that the URL named as the navigation started, or names now for a
+  // traversal, which a revoke after that leaves to the navigation, if the
+  // initiator's origin made it. One that names none, or one of an opaque
+  // origin, a blob:null URL, whose origin the Session cannot check (a Known
+  // Gap), fails as Chrome's BlobURLLoader fails a token of no Blob.
   const std::optional<BlobUrlRegistry::Entry> entry =
-      BlobUrlRegistry::Get().ResolveEntry(request.url);
+      request.blob_url_resolved
+          ? request.blob_url_entry
+          : BlobUrlRegistry::Get().ResolveEntry(request.url);
   const url::Origin url_origin = url::Origin::Create(request.url);
   if (!entry || !entry->blob || url_origin.opaque() ||
       !url_origin.IsSameOriginWith(request.initiator_origin)) {
@@ -1232,7 +1234,6 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
         ExtractMimeTypeFromMediaType(data->content_type,
                                      /*accept_comma_separated=*/false)
             .value_or(std::string());
-    data->body = std::string(base::as_string_view(answer->blob->Bytes()));
   } else {
     // An error page for a data: URL that does not parse.
     data = ParseDataUrl(request.url);
@@ -1264,6 +1265,10 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     forget_request();
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
     return;
+  }
+  // The Blob's bytes, which only a document that commits needs.
+  if (answer->blob) {
+    data->body = std::string(base::as_string_view(answer->blob->Bytes()));
   }
   // Otherwise a document, of an opaque origin for a data: URL and of the
   // URL's for a blob: one, through a DocumentLoader as a response, which has
