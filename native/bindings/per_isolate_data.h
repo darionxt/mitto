@@ -94,6 +94,13 @@ class PerIsolateData {
                               v8::Local<v8::Object> receiver,
                               const std::u16string& type,
                               v8::Local<v8::Value> handler) = nullptr;
+    // [HTMLConstructor]: the HTMLElement() call of a custom element's
+    // constructor, of an element of `wrapper_type_info`'s interface, which
+    // the DOM's custom elements answer. Without it, the call throws "Illegal
+    // constructor", as with no custom element defined for new.target.
+    void (*html_constructor)(const v8::FunctionCallbackInfo<v8::Value>& info,
+                             const WrapperTypeInfo& wrapper_type_info) =
+        nullptr;
   };
 
   // A dictionary being converted, and the member it reads.
