@@ -102,6 +102,10 @@ bool IsOriginSandboxed(SandboxFlags sandbox) {
   return (sandbox & SandboxFlags::kOrigin) != SandboxFlags::kNone;
 }
 
+bool WithholdsDownloads(SandboxFlags sandbox) {
+  return (sandbox & SandboxFlags::kDownloads) != SandboxFlags::kNone;
+}
+
 // `origin`, or an opaque one made for it without allow-same-origin.
 url::Origin SandboxedOrigin(const url::Origin& origin, SandboxFlags sandbox) {
   return IsOriginSandboxed(sandbox) ? origin.DeriveNewOpaqueOrigin() : origin;
@@ -332,6 +336,7 @@ void PageFrame::Start(const PageConnection& connection) {
   }
   PageDocumentCommitted committed;
   committed.sandboxed_origin = IsOriginSandboxed(sandbox);
+  committed.downloads_sandboxed = WithholdsDownloads(sandbox);
   committed.credentialless = credentialless;
   AttachWindow(connection, committed);
   // HTMLFrameOwnerElement::LoadOrRedirectSubframe() tells the browser of the
@@ -455,6 +460,8 @@ void PageFrame::CommitErrorPageSoon(SandboxFlags sandbox,
   navigation.container_policy = std::move(container_policy);
   navigation.sandboxed_process = IsOriginSandboxed(navigation.sandbox);
   navigation.committed.sandboxed_origin = navigation.sandboxed_process;
+  navigation.committed.downloads_sandboxed =
+      WithholdsDownloads(navigation.sandbox);
   CommitWithoutNetworkSoon(std::move(navigation));
 }
 
@@ -478,12 +485,18 @@ bool PageFrame::PendingCredentialless() const {
 void PageFrame::DidChangeCredentialless() {
   // RenderFrameHostImpl::DidChangeIframeAttributes(), which the frame's next
   // navigation takes, not its document now.
+  SendFrameAttributes(sent_downloads_sandboxed_);
+}
+
+void PageFrame::SendFrameAttributes(bool downloads_sandboxed) {
   if (!window_ || !parent_ || detaching_) {
     return;
   }
+  sent_downloads_sandboxed_ = downloads_sandboxed;
   runner_->sender()->SendFromContext(
       window_->DocumentId(),
-      EncodeFrameAttributes(window_->DocumentId(), OwnerCredentialless()));
+      EncodeFrameAttributes(window_->DocumentId(), OwnerCredentialless(),
+                            downloads_sandboxed));
 }
 
 void PageFrame::CommitWithoutNetwork(uint64_t number) {
@@ -967,6 +980,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     navigation.origin = SandboxedOrigin(navigation.origin, navigation.sandbox);
     navigation.committed.sandboxed_origin =
         IsOriginSandboxed(navigation.sandbox);
+    navigation.committed.downloads_sandboxed =
+        WithholdsDownloads(navigation.sandbox);
     navigation.credentialless = PendingCredentialless();
     navigation.committed.credentialless = navigation.credentialless;
     StopAllLoaders();
@@ -1059,6 +1074,12 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     page_request.referrer_policy = PageReferrerPolicy::kNoReferrer;
   } else if (request.names_referrer) {
     page_request.referrer = request.initiator_referrer.spec();
+  }
+  // DidChangeFramePolicy(): the browser takes the frame's sandbox as the
+  // navigation starts, which decides whether its response may be a download
+  // (NavigationRequest::ComputeDownloadPolicy()).
+  if (parent_ && WithholdsDownloads(sandbox) != sent_downloads_sandboxed_) {
+    SendFrameAttributes(WithholdsDownloads(sandbox));
   }
   // A worker's thread may number a request in between, so the loader learns
   // its number once the request has it.
@@ -2329,6 +2350,7 @@ Document& PageFrame::CommitDocument(
   const SandboxFlags sandbox =
       parent_ ? provisional_sandbox_ : SandboxFlags::kNone;
   committed.sandboxed_origin = IsOriginSandboxed(sandbox);
+  committed.downloads_sandboxed = WithholdsDownloads(sandbox);
   const url::Origin url_origin =
       committed.source == PageDocumentSource::kDataUrl
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
