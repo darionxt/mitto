@@ -245,9 +245,12 @@ class Node : public EventTarget {
   std::u16string ChildTextContent() const;
 
   // Appends `child`, which has no parent and may come from another document,
-  // as the parser and the DOM's own algorithms do, without a page's checks.
+  // as the parser and the DOM's own algorithms do, without a page's checks,
+  // but for what a document holds: a child that a document cannot hold goes
+  // nowhere (CheckParserAcceptChild()).
   void ParserAppendChild(Node* child);
-  // Inserts `child`, which has no parent, before `next`, a child of this node.
+  // Inserts `child`, which has no parent, before `next`, a child of this node,
+  // as ParserAppendChild() appends it.
   void ParserInsertBefore(Node* child, Node& next);
   // Takes `child` out of this node's children.
   void ParserRemoveChild(Node& child);
@@ -374,6 +377,10 @@ class Node : public EventTarget {
       bindings::ExceptionState& exception_state) const;
   // Whether a node of `type` may be a child of this one.
   bool ChildTypeAllowed(uint16_t type) const;
+  // ContainerNode::CheckParserAcceptChild(): whether the parser's insertion
+  // of `child` goes in, which into a document holds it to the document's
+  // children, so that a second element or doctype, or a text, is dropped.
+  bool CheckParserAcceptChild(const Node& child) const;
   // Inserts `nodes`, which are valid here, before `next`, or at the end. A
   // document fragment among them gives its children, which leave it, as the
   // DOM standard's insert does. Their record goes to observers before their
