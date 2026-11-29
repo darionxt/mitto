@@ -3851,12 +3851,70 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       // navigation within it leaves, as the Page keeps it too.
       context.cookie_url = context.url;
       break;
-    case PageDocumentSource::kBlob:
-      // A blob: URL's document, until the library can tie it to a navigation
-      // that the Page started and to a Blob that it holds, which #283 brings,
-      // could take any origin that its claimed initiator has.
-      Refuse("a blob: document, which no navigation of the library's backs");
-      return;
+    case PageDocumentSource::kBlob: {
+      // A blob: URL's document, which the Page answered from the Blob that its
+      // URL named as its navigation started (type 72 of kind 3). It has the
+      // URL's origin, its initiator's, and the policy container, with the
+      // embedder policy and the document isolation policy, that the initiator
+      // had then, as Chrome's browser gives a local URL's document. It takes
+      // the place of its frame's document, the top-level one too.
+      // The top-level one's, which the back/forward cache may have taken as
+      // this one commits.
+      const auto live = contexts_.find(committed.replaces);
+      const Context* const replaces = live != contexts_.end() ? &live->second
+                                      : top_level
+                                          ? FindContext(committed.replaces)
+                                          : nullptr;
+      const auto started = about_blank_navigations_.find(committed.replaces);
+      const GURL url(committed.url);
+      if (!replaces || replaces->is_worker ||
+          replaces->parent != committed.parent) {
+        Refuse(
+            "a document that does not take the place of its frame's document");
+        return;
+      }
+      if (started == about_blank_navigations_.end() ||
+          started->second.kind != PageLocalNavigationKind::kBlobUrl ||
+          started->second.initiator != committed.initiator ||
+          started->second.url != url) {
+        Refuse("a blob: URL's document whose navigation did not start");
+        return;
+      }
+      if (committed.credentialless != started->second.credentialless) {
+        Refuse("a document that is not as credentialless as its navigation");
+        return;
+      }
+      context.url = url;
+      context.origin = started->second.origin;
+      context.coep = started->second.coep;
+      context.dip = started->second.dip;
+      context.response_sandboxed_origin =
+          started->second.response_sandboxed_origin;
+      // Blink's Document::CookieURL() is its blob: URL, which no cookie
+      // matches, so it reads none and writes none, and neither do the
+      // documents that take it, as its frames' initial about:blank does.
+      context.cookie_url = url;
+      about_blank_navigations_.erase(started);
+      // NavigationRequest::CheckResponseAdherenceToCoep() blocks a frame's,
+      // whose error page the Page commits in its place, as for a data: URL's.
+      if (!top_level && !context.credentialless &&
+          CompatibleWithCrossOriginIsolated(
+              contexts_.at(committed.parent).coep.value) &&
+          !CompatibleWithCrossOriginIsolated(context.coep.value)) {
+        Refuse("a document that its parent's embedder policy blocks");
+        return;
+      }
+      // A frame's is in its page's agent cluster, and the top-level one is
+      // not isolated, a Known Gap.
+      context.cross_origin_isolated =
+          !top_level && AgentIsCrossOriginIsolated(committed.parent);
+      replaced = committed.replaces;
+      // As Chrome's BlobURLLoader answers it.
+      if (top_level) {
+        navigated_status = 200;
+      }
+      break;
+    }
     case PageDocumentSource::kAboutBlank:
     case PageDocumentSource::kSrcdoc:
     case PageDocumentSource::kErrorPage:
@@ -4152,14 +4210,30 @@ void PageHost::OnDocumentEvicted(uint64_t document) {
 
 void PageHost::OnAboutBlankNavigation(uint64_t document,
                                       uint64_t initiator_id,
-                                      PageLocalNavigationKind kind) {
+                                      PageLocalNavigationKind kind,
+                                      const std::string& url_spec) {
   // The browser's NavigationRequest takes the initiator's origin and policy
-  // container as the navigation begins, so the about:blank or data: URL's
-  // document has them though the initiator goes first. The newest navigation
-  // of the frame takes the place of one that waits, and one that ended with
-  // no document leaves nothing to commit.
-  if (kind == PageLocalNavigationKind::kEnded) {
-    about_blank_navigations_.erase(document);
+  // container as the navigation begins, so the about:blank, data: or blob:
+  // URL's document has them though the initiator goes first. The newest
+  // navigation of the frame takes the place of one that waits, and one that
+  // ended with no document leaves nothing to commit. The caller hears of the
+  // top-level frame's blob: navigations, as of those through the Session.
+  const bool top_level = contexts_.at(document).parent == kNoDocument;
+  if (LocalNavigationEnded(kind)) {
+    const auto ended = about_blank_navigations_.find(document);
+    if (ended == about_blank_navigations_.end()) {
+      return;
+    }
+    if (top_level && ended->second.kind == PageLocalNavigationKind::kBlobUrl) {
+      // A download, as a response that is no document is, or with no
+      // response, as a newer navigation took its place.
+      if (kind == PageLocalNavigationKind::kDownloaded) {
+        PushNavigated(ended->second.url.spec(), 200, net::ERR_ABORTED);
+      } else {
+        PushNavigated(ended->second.url.spec(), 0, net::ERR_ABORTED);
+      }
+    }
+    about_blank_navigations_.erase(ended);
     return;
   }
   const auto initiator = contexts_.find(initiator_id);
@@ -4168,12 +4242,51 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
     Refuse("an about:blank whose initiator is not one of the Page's documents");
     return;
   }
+  const GURL url(url_spec);
+  if (LocalNavigationNamesUrl(kind) &&
+      (!url.is_valid() || !url.SchemeIsBlob())) {
+    Refuse("a blob: navigation to a URL that is not a blob: one");
+    return;
+  }
+  if (kind == PageLocalNavigationKind::kBlobUrlNotFound) {
+    // Chrome's browser fails a blob: URL that names no Blob of the
+    // initiator's with ERR_FILE_NOT_FOUND, and the top-level frame keeps its
+    // document, as for any navigation that fails without a response.
+    if (top_level) {
+      PageEvent started;
+      started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
+      started.url = url.spec();
+      Push(std::move(started));
+      PushNavigated(url.spec(), 0, net::ERR_FILE_NOT_FOUND);
+    }
+    return;
+  }
+  // A blob: URL's document has the URL's origin, which only its initiator's
+  // origin may have made, as the Page's registry holds Blobs for, as for a
+  // worker of a blob: URL; a blob:null one's is a Known Gap.
+  if (kind == PageLocalNavigationKind::kBlobUrl) {
+    const url::Origin url_origin = url::Origin::Create(url);
+    if (url_origin.opaque() ||
+        !initiator->second.origin.IsSameOriginWith(url_origin)) {
+      Refuse(
+          "a blob: navigation to a URL of another origin than its "
+          "initiator's");
+      return;
+    }
+    if (top_level) {
+      PageEvent started;
+      started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
+      started.url = url.spec();
+      Push(std::move(started));
+    }
+  }
   // It takes the place of an error page that waits to commit, with what was
   // deferred to its console.
   error_page_console_.erase(document);
   AboutBlankNavigation& started = about_blank_navigations_[document];
   started.kind = kind;
   started.initiator = initiator_id;
+  started.url = url;
   started.origin = initiator->second.origin;
   started.response_sandboxed_origin = InheritsResponseSandbox(initiator_id);
   started.coep = initiator->second.coep;
@@ -4967,7 +5080,8 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       return;
     case PageMessage::kAboutBlankNavigation:
       OnAboutBlankNavigation(frame->document, frame->about_blank_initiator,
-                             frame->local_navigation_kind);
+                             frame->local_navigation_kind,
+                             frame->local_navigation_url);
       return;
     case PageMessage::kDocumentOpened:
       OnDocumentOpened(frame->document, frame->opener);

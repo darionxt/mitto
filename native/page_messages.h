@@ -937,10 +937,34 @@ enum class PageLocalNavigationKind : uint8_t {
   kAboutBlank = 0,
   // A frame's data: URL, which commits as a document of source 5.
   kDataUrl = 1,
-  // The frame's about:blank or data: URL that waited ended with no document:
-  // a download, or one that a newer navigation or document.open() canceled.
+  // The frame's about:blank, data: or blob: URL that waited ended with no
+  // document: a download of a data: URL, or one that a newer navigation or
+  // document.open() canceled.
   kEnded = 2,
+  // A blob: URL whose Blob the Page holds, of its initiator's origin, which
+  // commits as a document of source 6 from a later task, or ends with kEnded
+  // or kDownloaded. Its URL follows.
+  kBlobUrl = 3,
+  // The blob: URL that waited ended as a download, with no document, as a
+  // response that is no document does.
+  kDownloaded = 4,
+  // A blob: URL that the Page holds no Blob of for its initiator, which
+  // Chrome's browser fails with ERR_FILE_NOT_FOUND, and the frame keeps its
+  // document. Its URL follows.
+  kBlobUrlNotFound = 5,
 };
+
+// Whether a navigation of type 72 of `kind` ended, and so names no initiator.
+constexpr bool LocalNavigationEnded(PageLocalNavigationKind kind) {
+  return kind == PageLocalNavigationKind::kEnded ||
+         kind == PageLocalNavigationKind::kDownloaded;
+}
+
+// Whether a navigation of type 72 of `kind` names its URL.
+constexpr bool LocalNavigationNamesUrl(PageLocalNavigationKind kind) {
+  return kind == PageLocalNavigationKind::kBlobUrl ||
+         kind == PageLocalNavigationKind::kBlobUrlNotFound;
+}
 
 // The URL of Chrome's error page, kUnreachableWebDataURL.
 inline constexpr char kErrorPageUrl[] = "chrome-error://chromewebdata/";
@@ -1405,10 +1429,12 @@ struct FrameFromPage {
   uint64_t upload_progress_taken = 0;
   // kSameDocumentNavigation: the document's new URL.
   std::string same_document_url;
-  // kAboutBlankNavigation: the document that started it, and what it is.
+  // kAboutBlankNavigation: the document that started it, what it is, and the
+  // URL of a blob: one.
   uint64_t about_blank_initiator = kNoDocument;
   PageLocalNavigationKind local_navigation_kind =
       PageLocalNavigationKind::kAboutBlank;
+  std::string local_navigation_url;
   // kDocumentOpened: the document that opened it.
   uint64_t opener = kNoDocument;
   // kStorageBind.
@@ -1598,9 +1624,11 @@ std::string EncodeDocumentStored(uint64_t document);
 std::string EncodeRestore(uint64_t number);
 std::string EncodeDocumentRestored(uint64_t document);
 std::string EncodeDocumentEvicted(uint64_t document);
+// `url` is a blob: one's, for a kind that names it, and empty for another.
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
-                                       PageLocalNavigationKind kind);
+                                       PageLocalNavigationKind kind,
+                                       std::string_view url = {});
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener);
 std::string EncodeStorageBind(uint64_t document, const PageStorageBind& bind);
 std::string EncodeStorageGetAll(const PageStorageGetAll& get_all);
