@@ -75,8 +75,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             case "bytes":
                 self._answer(b"a" * int(name))
             case "late":
-                # As /bytes, 150 ms later: past the 50 ms of Blink's progress throttle, whichever host runs it.
-                time.sleep(0.15)
+                # As /bytes, a second later: past the 50 ms of Blink's progress throttle even on a runner that holds the
+                # Page's thread back for a while, where the throttle's task could run after the data, as Chrome's would.
+                time.sleep(1.0)
                 self._answer(b"a" * int(name))
             case "echo":
                 self._answer(body)
