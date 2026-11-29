@@ -1472,6 +1472,13 @@ void Node::ParserAppendChild(Node* child, bool from_parser) {
   if (!CheckParserAcceptChild(*child)) {
     return;
   }
+  // Blink's check after the child leaves its parent, as parser insertions
+  // skip the DOM's: a custom element's constructor, which a document's parser
+  // runs, may have made the child hold this node, through a shadow root's
+  // host too, and then it goes nowhere.
+  if (child->IsHostIncludingInclusiveAncestorOf(*this)) {
+    return;
+  }
   LinkChild(*child, nullptr);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
@@ -1482,6 +1489,13 @@ void Node::ParserAppendChild(Node* child, bool from_parser) {
 
 void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
   if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
+  // Blink's check after the child leaves its parent, as parser insertions
+  // skip the DOM's: a custom element's constructor, which a document's parser
+  // runs, may have made the child hold this node, through a shadow root's
+  // host too, and then it goes nowhere.
+  if (child->IsHostIncludingInclusiveAncestorOf(*this)) {
     return;
   }
   LinkChild(*child, &next);
