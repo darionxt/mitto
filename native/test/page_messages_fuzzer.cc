@@ -236,7 +236,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK_NE(committed.document, committed.parent);
           // The byte of flags.
           CHECK_EQ(payload[9], (committed.sandboxed_origin ? 1 : 0) |
-                                   (committed.credentialless ? 2 : 0));
+                                   (committed.credentialless ? 2 : 0) |
+                                   (committed.downloads_sandboxed ? 4 : 0));
           // A navigation's response, a srcdoc and an error page name one more
           // ID, the number of the navigation or the document that it
           // replaces, and an about:blank, a data: or a blob: URL's document
@@ -292,8 +293,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                    payload);
           break;
         case mitto::PageMessage::kFrameAttributes:
-          CHECK_EQ(mitto::EncodeFrameAttributes(frame->document,
-                                                frame->frame_credentialless)
+          CHECK_EQ(mitto::EncodeFrameAttributes(
+                       frame->document, frame->frame_credentialless,
+                       frame->frame_downloads_sandboxed)
                        .substr(mitto::kFrameHeaderSize),
                    payload);
           break;

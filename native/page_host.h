@@ -393,6 +393,9 @@ class PageHost final : public PageChannel::Delegate {
     // Whether a sandbox makes a document's origin opaque, and with it that of
     // each document under it.
     bool sandboxed_origin = false;
+    // Whether a document's sandbox withholds downloads, so that its
+    // navigations may start none.
+    bool downloads_sandboxed = false;
     // Its embedder policy, as the policy container that Chrome's browser
     // keeps for it holds it: a document's from its navigation's response, a
     // worker's from its script's, and a frame's initial about:blank's and a
@@ -419,8 +422,11 @@ class PageHost final : public PageChannel::Delegate {
     bool credentialless = false;
     // For a frame's document: whether its frame's element is credentialless,
     // as the Page last said with message 250, which the frame's next
-    // navigation takes, as Chrome's FrameTreeNode keeps it for the frame.
+    // navigation takes, as Chrome's FrameTreeNode keeps it for the frame, and
+    // whether the frame's sandbox withholds downloads, as its frame policy
+    // that the Page last said.
     bool frame_credentialless = false;
+    bool frame_downloads_sandboxed = false;
     // Whether the Content-Security-Policy of a document's response sandboxes
     // its origin, or for an about:blank or a data: URL's document that of its
     // initiator or of a document above that, as the policy container that it
@@ -489,7 +495,9 @@ class PageHost final : public PageChannel::Delegate {
   // top-level one, or of its frame's document, or is a frame's first one.
   void OnDocumentCommitted(const PageDocumentCommitted& committed);
   // What the Page says of the attributes of the frame of a document.
-  void OnFrameAttributes(uint64_t document, bool credentialless);
+  void OnFrameAttributes(uint64_t document,
+                         bool credentialless,
+                         bool downloads_sandboxed);
   // A dedicated worker that a context has started.
   void OnWorkerStarted(const PageWorkerStarted& started);
   // A context that goes while its parent stays.
@@ -669,6 +677,11 @@ class PageHost final : public PageChannel::Delegate {
     bool top_level = false;
     // Whether its response is sniffed, as a navigation's is.
     bool sniffs = false;
+    // A navigation whose response may not be a download, which then ends it:
+    // as Chrome's download policy disallows it for the frame's sandbox as it
+    // starts, from NavigationRequest::ComputeDownloadPolicy(), or that of the
+    // document that starts it, from initiator_frame_has_download_sandbox_flag.
+    bool downloads_withheld = false;
     // A dedicated worker's script: its creator's embedder policy, which the
     // worker's has to be compatible with, as DedicatedWorkerHost::CheckCOEP()
     // holds it.

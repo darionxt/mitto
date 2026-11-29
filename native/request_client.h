@@ -78,6 +78,11 @@ class RunningRequest {
   // Ends the request, and tells its client nothing more, because the client
   // is going.
   virtual void Abandon() = 0;
+  // Ends the request as Abandon() does, once it has read what has come of
+  // the body, as Chrome's network service, whose URLLoader reads on into the
+  // body's pipe, ends a request when its loader goes: a body that has all
+  // come keeps its connection, and a read that waits closes it.
+  virtual void AbandonAfterReading() = 0;
 
   // Ends the request once //net has sent it, or at once if it has, and tells
   // its client nothing more, because the client is going: a dedicated worker

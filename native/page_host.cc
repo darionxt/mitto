@@ -1213,6 +1213,14 @@ class PageHost::Request final : public RequestClient {
       job_->Abandon();
     }
   }
+  // Ends the job once it has read what has come of the body
+  // (RunningRequest::AbandonAfterReading()).
+  void AbandonAfterReading() {
+    if (job_) {
+      job_->AbandonAfterReading();
+      job_ = nullptr;
+    }
+  }
 
   uint64_t number() const { return number_; }
   bool is_navigation() const { return checks().is_navigation; }
@@ -1827,6 +1835,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // document where its frame's element is credentialless as it starts, or its
   // parent's document is.
   bool credentialless_navigation = false;
+  bool downloads_withheld = context.downloads_sandboxed;
   if (asked.kind == PageRequestKind::kIframe) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
@@ -1837,6 +1846,10 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     frame_parent = target->second.parent;
     credentialless_navigation = target->second.frame_credentialless ||
                                 contexts_.at(frame_parent).credentialless;
+    // The frame's sandbox holds its parent's, which the library knows.
+    downloads_withheld = downloads_withheld ||
+                         target->second.frame_downloads_sandboxed ||
+                         contexts_.at(frame_parent).downloads_sandboxed;
   }
   // The URLs of the frame's ancestors' documents, which each redirect of its
   // navigation is held to.
@@ -2150,6 +2163,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       // XHR shows a script that it was held back, and Blink has no fetch()
       // sniffed.
       .sniffs = asked.kind == PageRequestKind::kXhr,
+      .downloads_withheld = is_navigation && downloads_withheld,
       .creator_embedder_policy = std::move(creator_embedder_policy),
       .embedder_policy = contexts_.at(settings_id).coep,
       .document_isolation_policy = contexts_.at(settings_id).dip,
@@ -2423,7 +2437,9 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
 void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   // NavigationRequest::OnResponseStarted() drops a navigation whose response
   // is no document, and the Page keeps its document. A download goes on
-  // without it.
+  // without it, but for a frame whose sandbox withholds downloads, as
+  // ComputeDownloadPolicy() disallows it from the frame policy: the request
+  // ends.
   request.set_keeps_document();
   if (request.is_top_level_navigation()) {
     PushNavigated(event.url, event.status, net::ERR_ABORTED);
@@ -2437,6 +2453,25 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
     channel_->Send(EncodeResponseEnded(ended));
   }
   request.ReadIfCredited();
+  if (request.checks().downloads_withheld && event.status != 204 &&
+      event.status != 205) {
+    // The body reads on, as the network service's URLLoader fills its pipe,
+    // until the browser's cancel reaches it, from a later task: one that has
+    // not come whole by then closes its connection.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<PageHost> host, uint64_t number) {
+                         if (!host) {
+                           return;
+                         }
+                         if (const auto found = host->requests_.find(number);
+                             found != host->requests_.end()) {
+                           found->second->AbandonAfterReading();
+                           host->requests_.erase(found);
+                         }
+                       },
+                       weak_factory_.GetWeakPtr(), request.number()));
+  }
 }
 
 void PageHost::FinishSniffing(Request& request) {
@@ -3702,6 +3737,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     return;
   }
   context.credentialless = committed.credentialless;
+  context.downloads_sandboxed = committed.downloads_sandboxed;
   std::optional<int32_t> navigated_status;
   bool navigated_no_store = false;
   // How many of its navigation's responses had a COOP that was ignored, and
@@ -3940,6 +3976,16 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     Refuse("a document outside the sandbox of its parent");
     return;
   }
+  // So does a sandbox that withholds downloads.
+  if (committed.downloads_sandboxed && top_level) {
+    Refuse("a top-level document in a sandbox");
+    return;
+  }
+  if (!committed.downloads_sandboxed && !top_level &&
+      contexts_.at(committed.parent).downloads_sandboxed) {
+    Refuse("a document outside the sandbox of its parent");
+    return;
+  }
   // A top-level document is never credentialless, and each document under a
   // credentialless one is, as RenderFrameHostImpl has them.
   if (context.credentialless && top_level) {
@@ -3959,6 +4005,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     // element last said.
     if (const auto old = contexts_.find(replaced); old != contexts_.end()) {
       context.frame_credentialless = old->second.frame_credentialless;
+      context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
       ForgetContexts(ContextsUnder(replaced));
     }
     AddContext(committed.document, std::move(context));
@@ -4728,7 +4775,9 @@ const base::UnguessableToken& PageHost::CredentiallessNonce(uint64_t top) {
   return nonce->second;
 }
 
-void PageHost::OnFrameAttributes(uint64_t document, bool credentialless) {
+void PageHost::OnFrameAttributes(uint64_t document,
+                                 bool credentialless,
+                                 bool downloads_sandboxed) {
   // Only a frame has an element, as RenderFrameHostImpl's
   // DidChangeIframeAttributes() takes a main frame's for a bad message.
   Context& context = contexts_.at(document);
@@ -4737,6 +4786,7 @@ void PageHost::OnFrameAttributes(uint64_t document, bool credentialless) {
     return;
   }
   context.frame_credentialless = credentialless;
+  context.frame_downloads_sandboxed = downloads_sandboxed;
 }
 
 void PageHost::OnContextGone(uint64_t context_id) {
@@ -4905,7 +4955,8 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       OnDocumentCommitted(frame->committed);
       return;
     case PageMessage::kFrameAttributes:
-      OnFrameAttributes(frame->document, frame->frame_credentialless);
+      OnFrameAttributes(frame->document, frame->frame_credentialless,
+                        frame->frame_downloads_sandboxed);
       return;
     case PageMessage::kCacheStorage:
       OnCacheStorage(std::move(frame->cache_storage_call), frame->document,

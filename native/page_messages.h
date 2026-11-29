@@ -305,10 +305,13 @@ enum class PageMessage : uint32_t {
   // and that goes, a 64-bit number.
   kDocumentEvicted = 285,
   // To the Session: the attributes of the frame whose document it names, as
-  // Chrome's renderer reports an iframe's with DidChangeIframeAttributes(): a
-  // byte of flags, 1 for credentialless. The Page sends it once the frame's
-  // initial about:blank is made, if its element has an attribute, and on each
-  // change after, and the frame's navigations take the last.
+  // Chrome's renderer reports an iframe's with DidChangeIframeAttributes() and
+  // its frame policy with DidChangeFramePolicy(): a byte of flags, 1 for
+  // credentialless and 2 for a sandbox that withholds downloads. The Page
+  // sends it once the frame's initial about:blank is made, if its element has
+  // an attribute, on each change of the element's after, and before a
+  // navigation whose sandbox withholds downloads otherwise than the last
+  // said, and the frame's navigations take the last.
   kFrameAttributes = 250,
   // To the Page: whether the document that a navigation's response makes is
   // cross-origin isolated, and its embedder policy, as PageIsolation says, just
@@ -943,8 +946,9 @@ enum class PageLocalNavigationKind : uint8_t {
 inline constexpr char kErrorPageUrl[] = "chrome-error://chromewebdata/";
 
 // A document that a Page has made. Its payload is the ID, a 64-bit number, the
-// source, a byte, a byte of flags, 1 for a sandboxed origin and 2 for a
-// credentialless document, the parent, a 64-bit number, then for a navigation's
+// source, a byte, a byte of flags, 1 for a sandboxed origin, 2 for a
+// credentialless document and 4 for a sandbox that withholds downloads, the
+// parent, a 64-bit number, then for a navigation's
 // response
 // the navigation's number, for an about:blank the initiator and the document
 // that it replaces, and for a srcdoc document or an error page the document
@@ -970,6 +974,10 @@ struct PageDocumentCommitted {
   // Whether a sandbox makes its origin opaque, as it does that of every
   // document under it.
   bool sandboxed_origin = false;
+  // Whether its sandbox withholds downloads, which its navigations then may
+  // not start, as Blink's FrameLoader tells the browser with
+  // initiator_frame_has_download_sandbox_flag.
+  bool downloads_sandboxed = false;
   // Whether it is credentialless, as each document under it is, as its policy
   // container's is_credentialless says. The Page sends it for a document of
   // no network, and the library works it out for a navigation's response.
@@ -1381,8 +1389,10 @@ struct FrameFromPage {
   PageStorageBucketCall storage_bucket_call;
   // kDocumentCommitted.
   PageDocumentCommitted committed;
-  // kFrameAttributes: whether the frame's element is credentialless.
+  // kFrameAttributes: whether the frame's element is credentialless, and
+  // whether its sandbox withholds downloads.
   bool frame_credentialless = false;
+  bool frame_downloads_sandboxed = false;
   // kWorkerStarted.
   PageWorkerStarted worker_started;
   // kContextGone.
@@ -1571,7 +1581,9 @@ std::string EncodeStorageBuckets(uint64_t document,
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer);
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast);
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed);
-std::string EncodeFrameAttributes(uint64_t document, bool credentialless);
+std::string EncodeFrameAttributes(uint64_t document,
+                                  bool credentialless,
+                                  bool downloads_sandboxed);
 std::string EncodeWorkerStarted(const PageWorkerStarted& started);
 std::string EncodeContextGone(uint64_t context);
 // `url` is at most kMaxPayloadSize - 8 bytes.
