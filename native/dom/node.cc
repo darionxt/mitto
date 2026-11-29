@@ -1445,7 +1445,33 @@ void Node::DidInsertNodes(const NodeVector& children,
   }
 }
 
+bool Node::CheckParserAcceptChild(const Node& child) const {
+  if (!IsDocumentNode()) {
+    return true;
+  }
+  // Document::CanAcceptChild() of an appended child, which comes after every
+  // child the document has: any comment or processing instruction, an
+  // element unless the document has one, and a doctype unless it has a
+  // doctype or an element, without counting its children for each, as a
+  // long run of them would.
+  const Document& document = static_cast<const Document&>(*this);
+  switch (child.GetNodeType()) {
+    case kCommentNode:
+    case kProcessingInstructionNode:
+      return true;
+    case kElementNode:
+      return !document.DocumentElement();
+    case kDocumentTypeNode:
+      return !document.Doctype() && !document.DocumentElement();
+    default:
+      return false;
+  }
+}
+
 void Node::ParserAppendChild(Node* child, bool from_parser) {
+  if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
   LinkChild(*child, nullptr);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
@@ -1455,6 +1481,9 @@ void Node::ParserAppendChild(Node* child, bool from_parser) {
 }
 
 void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
+  if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
   LinkChild(*child, &next);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
