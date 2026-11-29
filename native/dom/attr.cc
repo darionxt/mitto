@@ -4,6 +4,7 @@
 #include "mitto/bindings/v8_attr.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/shadow_root.h"
 
 namespace mitto {
 
@@ -34,6 +35,7 @@ const bindings::WrapperTypeInfo* Attr::GetWrapperTypeInfo() const {
 void Attr::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
   visitor->Trace(element_);
+  visitor->Trace(detached_scope_);
 }
 
 std::u16string Attr::Value() const {
@@ -83,10 +85,17 @@ void Attr::SetTextContentForBinding(const std::optional<std::u16string>& value,
 
 void Attr::AttachToElement(Element& element) {
   element_ = &element;
+  detached_scope_ = nullptr;
 }
 
 void Attr::DetachFromElementWithValue(const std::u16string& value) {
   standalone_value_ = value;
+  // Blink adopts an Attr into its element's tree scope when the element makes
+  // it or takes it, and moves it with the element, so it leaves in the scope
+  // that the element is in now.
+  Node& root = element_->TreeRoot();
+  detached_scope_ =
+      root.IsShadowRoot() ? static_cast<ShadowRoot*>(&root) : nullptr;
   element_ = nullptr;
 }
 

@@ -1254,6 +1254,9 @@ Node* Document::AdoptNode(Node* node,
     if (Element* const owner = attr->OwnerElement()) {
       owner->RemoveAttributeNode(attr, exception_state);
     }
+    // Blink's AdoptIfNeeded() moves it into this document's tree scope, also
+    // from a shadow tree of this document.
+    attr->MoveToDocumentScope();
   } else if (Node* const parent = node->ParentNode()) {
     parent->RemoveChild(node, exception_state);
     if (exception_state.HadException()) {

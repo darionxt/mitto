@@ -1,5 +1,6 @@
 #include "mitto/dom/character_data.h"
 
+#include "base/check.h"
 #include "base/functional/function_ref.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -99,12 +100,22 @@ void CharacterData::AppendData(const std::u16string& data) {
 }
 
 void CharacterData::SetDataWithoutUpdate(const std::u16string& data) {
+  // Counted as Blink's DidModifyData() counts it through the parent, and its
+  // SetDataFromAttributeChange() counts a processing instruction's.
+  GetDocument().IncDOMTreeVersion();
+  ModifyData([&data](std::u16string& current) { current = data; });
+}
+
+void CharacterData::SetParentlessDataWithoutUpdate(const std::u16string& data) {
+  CHECK(!ParentNode());
   ModifyData([&data](std::u16string& current) { current = data; });
 }
 
 void CharacterData::ReplaceDataInternal(uint32_t offset,
                                         uint32_t count,
                                         const std::u16string& data) {
+  // Blink's SetDataAndUpdate() counts each change.
+  GetDocument().IncDOMTreeVersion();
   ModifyData([offset, count, &data](std::u16string& current) {
     current.replace(offset, count, data);
   });
@@ -124,8 +135,6 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
 
 void CharacterData::ModifyData(
     base::FunctionRef<void(std::u16string& data)> change) {
-  // Blink's SetDataAndUpdate() and DidModifyData() count each change.
-  GetDocument().IncDOMTreeVersion();
   // Blink's CharacterData::DidModifyData(): a record for the observers that
   // the change concerns, which no script can change meanwhile. The old data is
   // kept only for them, since copying it for each append would make the

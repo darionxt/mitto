@@ -52,6 +52,11 @@ class CharacterData : public Node {
 
  protected:
   CharacterData(Document& document, const std::u16string& data);
+  // SetDataWithoutUpdate() of a node with no parent, as splitText() makes it:
+  // the observers hear of it, but the document's tree version does not count
+  // it, since Blink's DidModifyData() counts a change only through the
+  // parent's ChildrenChanged(), so an XPath result's iterator stays valid.
+  void SetParentlessDataWithoutUpdate(const std::u16string& data);
   // Called once a change through the DOM has replaced data, also with the same
   // data, as Blink's SetDataAndUpdate() tells a processing instruction, but
   // not for SetDataWithoutUpdate().

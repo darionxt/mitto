@@ -1,8 +1,8 @@
 // What XPath gives in a page: expressions over HTML, XML and XHTML documents
 // with HTML's rules for names, every axis and node test, predicates,
 // operators and the conversions between values, every XPathResult type with
-// its iterator and snapshot forms, the namespace resolver, and the errors and
-// messages of each. tests/test_page_xpath.py runs it in the Page program on
+// its iterator and snapshot forms, the namespace resolver, the functions and
+// the tree scopes that id() looks in, and the errors and messages of each. tests/test_page_xpath.py runs it in the Page program on
 // the markup of _PAGE there and compares with what Chrome 157 gave for the
 // same script on the same page, from a new profile, in
 // tests/data/xpath_cases.json. Its value is the record as JSON.
@@ -301,6 +301,10 @@
   record.iterators = (() => {
     const doc = new DOMParser().parseFromString(`<r><a id="a">t</a><b id="b"/></r>`, "application/xml");
     const other = new DOMParser().parseFromString(`<o/>`, "application/xml");
+    // A Text node with a parent outside the document's tree, made before the
+    // iterators.
+    const held = doc.createElement("h");
+    held.append("ab");
     const changes = {
       "nothing": () => {},
       "an appended child": () => doc.documentElement.append(doc.createElement("c")),
@@ -322,6 +326,9 @@
       "a deep clone": () => doc.getElementById("a").cloneNode(true),
       "a split text with a parent": () => doc.getElementById("a").firstChild.splitText(0),
       "a parentless deleteData()": () => doc.createTextNode("ab").deleteData(0, 1),
+      "a parentless split text": () => doc.createTextNode("ab").splitText(1),
+      "a parentless split CDATA section": () => doc.createCDATASection("ab").splitText(1),
+      "a split text in a detached element": () => held.lastChild.splitText(1),
     };
     return Object.entries(changes).map(([name, change]) => {
       const fresh = new DOMParser().parseFromString(`<r><a id="a">t</a><b id="b"/></r>`, "application/xml");
@@ -332,6 +339,29 @@
       change();
       return [name, first, iterator.invalidIteratorState, outcome(() => describe(iterator.iterateNext())),
         snapshot.snapshotLength, snapshot.invalidIteratorState];
+    });
+  })();
+
+  // What else a split of a node with no parent does, which leaves the
+  // iterators valid: the observers hear of it, and the live ranges past the
+  // offset move back to it.
+  record["parentless split"] = (() => {
+    const xml_doc = new DOMParser().parseFromString("<r/>", "application/xml");
+    return [document.createTextNode("abcdef"), xml_doc.createCDATASection("abcdef")].map((node) => {
+      const doc = node.ownerDocument;
+      const observer = new MutationObserver(() => {});
+      observer.observe(node, { characterData: true, characterDataOldValue: true });
+      const ranges = [[0, 1], [1, 4], [5, 6], [2, 2]].map(([start, end]) => {
+        const range = doc.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        return range;
+      });
+      const next = node.splitText(2);
+      const records = observer.takeRecords().map((r) => [r.type, r.oldValue, describe(r.target)]);
+      observer.disconnect();
+      return [describe(node), describe(next), next.parentNode, next.ownerDocument === doc, records,
+        ranges.map((range) => [describe(range.startContainer), range.startOffset, range.endOffset])];
     });
   })();
 
@@ -609,6 +639,71 @@
       evaluate(html, "count(id('d1') | .)", p, XPathResult.NUMBER_TYPE),
       evaluate(html, "string(id('d1'))", p, XPathResult.STRING_TYPE),
     ];
+  })();
+
+  // id() from an attribute that left its element, which keeps the tree scope
+  // its element had then, as Blink's Attr does, until it joins another
+  // element or adoptNode() moves it into the document's.
+  record["id from a detached attribute"] = (() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = "<b id=twin>light</b>";
+    document.body.append(holder);
+    const root = holder.attachShadow({ mode: "open" });
+    root.innerHTML = "<p id=twin data-a data-b data-c data-d data-e data-f data-g>shadow</p>";
+    const p = root.firstChild;
+    const unhosted = document.createElement("div").attachShadow({ mode: "open" });
+    unhosted.innerHTML = "<i id=twin data-a>unhosted</i>";
+    const other = document.implementation.createHTMLDocument("");
+    other.body.innerHTML = "<u id=twin>other</u>";
+    const removed = (element, name) => element.removeAttributeNode(element.getAttributeNode(name));
+    const contexts = {
+      "an attribute in the shadow tree": () => p.getAttributeNode("id"),
+      "removeAttributeNode() in the shadow tree": () => removed(p, "data-a"),
+      "removeAttribute() in the shadow tree": () => {
+        const attr = p.getAttributeNode("data-b");
+        p.removeAttribute("data-b");
+        return attr;
+      },
+      "a replaced attribute in the shadow tree": () => {
+        const attr = p.getAttributeNode("data-c");
+        p.setAttributeNode(document.createAttribute("data-c"));
+        return attr;
+      },
+      "removeAttributeNode() in an unhosted shadow tree": () => removed(unhosted.firstChild, "data-a"),
+      "an element that left the shadow tree first": () => {
+        const q = document.createElement("q");
+        q.setAttribute("data-a", "");
+        root.append(q);
+        const attr = q.getAttributeNode("data-a");
+        q.remove();
+        return q.removeAttributeNode(attr);
+      },
+      "an element that moved into the shadow tree": () => {
+        const q = document.createElement("q");
+        q.setAttribute("data-a", "");
+        const attr = q.getAttributeNode("data-a");
+        root.append(q);
+        q.removeAttributeNode(attr);
+        q.remove();
+        return attr;
+      },
+      "adoptNode() into the same document": () => document.adoptNode(removed(p, "data-d")),
+      "adoptNode() into another document": () => other.adoptNode(removed(p, "data-e")),
+      "setAttributeNode() on a light element": () => {
+        const attr = removed(p, "data-f");
+        holder.firstChild.setAttributeNode(attr);
+        return attr;
+      },
+      "a clone": () => removed(p, "data-g").cloneNode(),
+      "createAttribute()": () => document.createAttribute("data-z"),
+    };
+    const results = Object.entries(contexts).map(([name, context]) => {
+      const attr = context();
+      return [name, describe(attr), evaluate(document, "id('twin')", attr),
+        evaluate(document, "string(id('twin'))", attr, XPathResult.STRING_TYPE)];
+    });
+    holder.remove();
+    return results;
   })();
 
   // Deep expressions, which Blink's parser takes on a stack of any depth.
