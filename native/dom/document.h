@@ -509,9 +509,12 @@ class Document : public Node {
   void SetReferrer(std::u16string referrer) { referrer_ = std::move(referrer); }
   // Where document.cookie reaches the cookies of the document's Session. A
   // document that has a window and no jar has an opaque origin, as about:blank
-  // has in a new tab, and its cookie attribute throws.
+  // has in a new tab, and its cookie attribute throws, but for one whose
+  // cookie URL no cookie matches, a blob: URL's, which reads none and writes
+  // none, as Chrome's cookie store keeps none for its scheme.
   void SetCookieJar(CookieJar* cookie_jar) { cookie_jar_ = cookie_jar; }
   CookieJar* GetCookieJar() const { return cookie_jar_; }
+  void SetCookieUrlOfNoCookies() { cookie_url_of_no_cookies_ = true; }
   // Where the document's Cache API reaches its Session's caches, which only a
   // document that the Session loaded over HTTP or HTTPS has.
   void SetCacheStorageHost(CacheStorageHost* host) {
@@ -1024,6 +1027,7 @@ class Document : public Node {
   base::TimeTicks unload_event_end_;
   // The Page program's, which outlives every document.
   raw_ptr<CookieJar> cookie_jar_ = nullptr;
+  bool cookie_url_of_no_cookies_ = false;
   raw_ptr<CacheStorageHost> cache_storage_host_ = nullptr;
   raw_ptr<IndexedDbHost> indexed_db_host_ = nullptr;
   raw_ptr<StorageBucketHost> storage_bucket_host_ = nullptr;

@@ -6,6 +6,7 @@
 
 #include "base/auto_reset.h"
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/memory/scoped_refptr.h"
@@ -20,6 +21,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/dom/animation_frame_controller.h"
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/cache_storage_host.h"
 #include "mitto/dom/cookie_store.h"
 #include "mitto/dom/data_url.h"
@@ -46,6 +48,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/dom/xml_document.h"
+#include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/dedicated_worker_messaging_proxy.h"
@@ -189,6 +192,9 @@ void TimeLocalCommit(DocumentLoadTiming& timing,
 }
 
 }  // namespace
+
+PageFrame::LocalUrlAnswer::LocalUrlAnswer() = default;
+PageFrame::LocalUrlAnswer::~LocalUrlAnswer() = default;
 
 PageFrame::LocalNavigation::LocalNavigation() = default;
 PageFrame::LocalNavigation::LocalNavigation(LocalNavigation&&) = default;
@@ -383,7 +389,7 @@ bool PageFrame::IsLoading() const {
   // Frame::IsLoading(): while a navigation waits or the document loads. A
   // frame's initial about:blank, whose load event never fires, holds nothing
   // back, as Blink's FrameLoader::Init() suppresses its finish.
-  if (provisional_ || pending_local_navigation_ || pending_data_url_answer_) {
+  if (provisional_ || pending_local_navigation_ || pending_local_url_answer_) {
     return true;
   }
   if (!window_ || !window_->HasDocument()) {
@@ -1022,6 +1028,12 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     BeginDataUrlNavigation(request);
     return;
   }
+  // And a blob: URL from its Blob, the top-level frame's here, as a frame's
+  // ends above for now.
+  if (request.url.SchemeIsBlob()) {
+    BeginBlobUrlNavigation(request);
+    return;
+  }
   const base::TimeTicks now = base::TimeTicks::Now();
   const SandboxFlags sandbox =
       parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
@@ -1127,23 +1139,71 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_credentialless_ = PendingCredentialless();
   provisional_start_ = base::TimeTicks::Now();
-  auto answer = std::make_unique<DataUrlAnswer>();
-  answer->number = ++last_data_url_answer_;
+  auto answer = std::make_unique<LocalUrlAnswer>();
+  answer->number = ++last_local_url_answer_;
   answer->start = provisional_start_;
-  pending_data_url_answer_ = std::move(answer);
+  pending_local_url_answer_ = std::move(answer);
   EventLoop::Get()
       ->TaskRunner(TaskType::kInternalLoading)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerDataUrl,
+      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerLocalUrl,
                                            weak_factory_.GetWeakPtr(),
-                                           pending_data_url_answer_->number));
+                                           pending_local_url_answer_->number));
 }
 
-void PageFrame::AnswerDataUrl(uint64_t number) {
-  if (!pending_data_url_answer_ || pending_data_url_answer_->number != number) {
+bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
+  // The newest navigation takes the place of the one that waits, which ends
+  // with ERR_ABORTED, as the browser's FrameTreeNode takes the new
+  // NavigationRequest.
+  CancelProvisionalNavigation();
+  // PublicURLManager::Resolve() for the navigation's BlobURLToken: the Blob
+  // that the URL names now, which a revoke after this leaves to the
+  // navigation, if the initiator's origin made it. One that names none, or
+  // one of an opaque origin, a blob:null URL, whose origin the Session cannot
+  // check (a Known Gap), fails as Chrome's BlobURLLoader fails a token of no
+  // Blob.
+  const std::optional<BlobUrlRegistry::Entry> entry =
+      BlobUrlRegistry::Get().ResolveEntry(request.url);
+  const url::Origin url_origin = url::Origin::Create(request.url);
+  if (!entry || !entry->blob || url_origin.opaque() ||
+      !url_origin.IsSameOriginWith(request.initiator_origin)) {
+    runner_->send().Run(EncodeAboutBlankNavigation(
+        window_->DocumentId(), request.initiator,
+        PageLocalNavigationKind::kBlobUrlNotFound, request.url.spec()));
+    return false;
+  }
+  // The Session takes what the document inherits of its initiator now.
+  blob_navigation_document_ = window_->DocumentId();
+  runner_->send().Run(EncodeAboutBlankNavigation(
+      blob_navigation_document_, request.initiator,
+      PageLocalNavigationKind::kBlobUrl, request.url.spec()));
+  provisional_request_ = request;
+  ++provisional_request_serial_;
+  provisional_sandbox_ = parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
+  provisional_container_policy_ = PendingContainerPolicy();
+  provisional_origin_sandboxed_ = IsOriginSandboxed(provisional_sandbox_);
+  provisional_credentialless_ = parent_ && PendingCredentialless();
+  provisional_start_ = base::TimeTicks::Now();
+  provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
+  auto answer = std::make_unique<LocalUrlAnswer>();
+  answer->number = ++last_local_url_answer_;
+  answer->start = provisional_start_;
+  answer->blob = entry->blob;
+  pending_local_url_answer_ = std::move(answer);
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kInternalLoading)
+      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerLocalUrl,
+                                           weak_factory_.GetWeakPtr(),
+                                           pending_local_url_answer_->number));
+  return true;
+}
+
+void PageFrame::AnswerLocalUrl(uint64_t number) {
+  if (!pending_local_url_answer_ ||
+      pending_local_url_answer_->number != number) {
     return;
   }
-  const std::unique_ptr<DataUrlAnswer> answer =
-      std::move(pending_data_url_answer_);
+  const std::unique_ptr<LocalUrlAnswer> answer =
+      std::move(pending_local_url_answer_);
   // The navigation that waits is this one, which no newer one has taken the
   // place of, and its request, with the URL, goes once it ends.
   const uint64_t serial = provisional_request_serial_;
@@ -1153,20 +1213,42 @@ void PageFrame::AnswerDataUrl(uint64_t number) {
     }
   };
   const NavigationRequest& request = provisional_request_;
-  // An error page for a URL that does not parse, and no document for one
-  // that would be a download, as for a response: no document of the data:
-  // URL commits, so the Session forgets what it took of the initiator.
-  std::optional<DataUrlResponse> data = ParseDataUrl(request.url);
-  if (!data) {
-    EndLocalNavigation();
-    forget_request();
-    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
-    return;
+  std::optional<DataUrlResponse> data;
+  if (answer->blob) {
+    // BlobURLLoader: the Blob's bytes, with its type as the Content-Type.
+    // Chrome sniffs one of no type, which a Page takes for text/plain, a
+    // Known Gap.
+    data.emplace();
+    data->content_type = answer->blob->GetType().empty()
+                             ? std::string("text/plain")
+                             : answer->blob->GetType();
+    data->mime_type =
+        ExtractMimeTypeFromMediaType(data->content_type,
+                                     /*accept_comma_separated=*/false)
+            .value_or(std::string());
+    data->body = std::string(base::as_string_view(answer->blob->Bytes()));
+  } else {
+    // An error page for a data: URL that does not parse.
+    data = ParseDataUrl(request.url);
+    if (!data) {
+      EndLocalNavigation();
+      forget_request();
+      CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+      return;
+    }
   }
+  // No document for one that would be a download, as for a response: no
+  // document of the URL commits, so the Session forgets what it took of the
+  // initiator.
   if (!IsSupportedMimeType(data->mime_type) ||
       MustDownloadMimeType(data->mime_type)) {
-    EndLocalNavigation();
+    EndLocalNavigation(answer->blob ? PageLocalNavigationKind::kDownloaded
+                                    : PageLocalNavigationKind::kEnded);
     forget_request();
+    // A traversal that ends so goes nowhere, as a response's that is no
+    // document does.
+    traversal_item_.reset();
+    traversal_record_.reset();
     LetParentCheckCompleted();
     return;
   }
@@ -1177,9 +1259,10 @@ void PageFrame::AnswerDataUrl(uint64_t number) {
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
     return;
   }
-  // Otherwise a document of an opaque origin, through a DocumentLoader as a
-  // response, which has the initiator's referrer policy too, and whether a
-  // header gave the initiator a Content-Security-Policy.
+  // Otherwise a document, of an opaque origin for a data: URL and of the
+  // URL's for a blob: one, through a DocumentLoader as a response, which has
+  // the initiator's referrer policy too, and whether a header gave the
+  // initiator a Content-Security-Policy.
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   provisional_->AnswerByPage();
   provisional_->SetInheritedReferrerPolicy(request.initiator_referrer_policy);
@@ -1197,8 +1280,8 @@ void PageFrame::AnswerDataUrl(uint64_t number) {
   response.connection_info = "unknown";
   response.navigation_start =
       (answer->start - base::TimeTicks()).InMicroseconds();
-  // The network quality of no host, as a data: URL has none, not the old
-  // document's, which its host rounded.
+  // The network quality of no host, as a data: or blob: URL has none, not
+  // the old document's, which its host rounded.
   response.connection = runner_->start().connection;
   // The document's referrer, which the initiator's outgoing referrer gives a
   // navigation to the URL under the navigation's referrer policy, as for a
@@ -1206,7 +1289,8 @@ void PageFrame::AnswerDataUrl(uint64_t number) {
   response.referrer = GenerateReferrer(request.referrer_policy, request.url,
                                        request.initiator_referrer)
                           .spec();
-  // DataURLLoaderFactory::OnWrite(): the body's encoded size is the payload's.
+  // DataURLLoaderFactory::OnWrite() and BlobURLLoader: the body's encoded
+  // size is the payload's.
   PageResponseEnded totals;
   totals.encoded_body_size = base::checked_cast<int64_t>(data->body.size());
   const v8::HandleScope handle_scope(runner_->isolate());
@@ -1223,13 +1307,13 @@ void PageFrame::AnswerDataUrl(uint64_t number) {
   forget_request();
 }
 
-void PageFrame::EndLocalNavigation() {
+void PageFrame::EndLocalNavigation(PageLocalNavigationKind kind) {
+  DCHECK(LocalNavigationEnded(kind));
   // From the document's context, which goes nowhere once the Session has
   // forgotten the document.
   runner_->sender()->SendFromContext(
       window_->DocumentId(),
-      EncodeAboutBlankNavigation(window_->DocumentId(), kNoDocument,
-                                 PageLocalNavigationKind::kEnded));
+      EncodeAboutBlankNavigation(window_->DocumentId(), kNoDocument, kind));
 }
 
 void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
@@ -1334,7 +1418,8 @@ size_t PageFrame::CurrentEntryIndex() const {
 bool PageFrame::TraversalWaits() const {
   // Also while its beforeunload and navigate events run, as Chrome's browser
   // has started the traversal's request by then.
-  return (provisional_ && traversal_item_) || pinned_record_;
+  return ((provisional_ || pending_local_url_answer_) && traversal_item_) ||
+         pinned_record_;
 }
 
 void PageFrame::NavigateBackForward(int offset) {
@@ -1494,13 +1579,58 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
   if (!document.DispatchBeforeUnloadEvent() || !window.HasContext()) {
     return false;
   }
-  // It takes the place of a navigation that waits, which ends with
-  // ERR_ABORTED. The document keeps loading until the response commits, as
-  // Chrome's browser tells its renderer nothing of the traversal till then.
-  if (provisional_) {
-    runner_->requests().Cancel(provisional_->number());
-    provisional_.reset();
+  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
+  // the document's origin only, once the request has started, as Chrome's
+  // browser tells the renderer of the traversal without waiting for it.
+  const auto dispatch_navigate_event = [&window, &document, &target] {
+    if (document.GetOrigin().IsSameOriginWith(
+            url::Origin::Create(target.url))) {
+      Navigation::NavigateParams params;
+      params.url = target.url;
+      params.load_type = FrameLoadType::kBackForward;
+      params.destination_item = &target;
+      params.cross_document = true;
+      window.Navigation()->DispatchNavigateEvent(params);
+    }
+  };
+  // Chrome's back/forward cache keeps only a document of an HTTP or HTTPS
+  // URL, so the entry of a blob: URL's document repeats its navigation, which
+  // the Page answers from the Blob that the URL names now, of the current
+  // document's origin, or which fails with ERR_FILE_NOT_FOUND. Its document
+  // has no referrer, and a document of another origin finds no Blob, Known
+  // Gaps.
+  if (target.url.SchemeIsBlob()) {
+    NavigationRequest request;
+    request.url = target.url;
+    request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+    request.initiator = window.DocumentId();
+    request.initiator_origin = window.GetSecurityOrigin();
+    request.initiator_url = GURL(document.UrlForBinding());
+    request.initiator_referrer_policy = document.GetReferrerPolicy();
+    request.initiator_has_header_csp =
+        document.HasHeaderDeliveredContentSecurityPolicy();
+    request.initiator_embedder_policy_isolates =
+        document.EmbedderPolicyIsolates();
+    request.initiator_isolated_by_document_policy =
+        window.IsolatedByDocumentPolicy();
+    if (!BeginBlobUrlNavigation(request)) {
+      return false;
+    }
+    traversal_item_ = target;
+    traversal_record_ = traversal.record;
+    traversal_browsing_instance_ = BrowsingInstanceOf(traversal.record);
+    traversal_start_ = provisional_start_;
+    // EvictFramesInRelatedSiteInstances(): the pages whose browsing instance
+    // the traversal goes into, as no stored document restores the entry.
+    EvictBrowsingInstance(traversal_browsing_instance_);
+    dispatch_navigate_event();
+    return true;
   }
+  // It takes the place of a navigation that waits, which ends with
+  // ERR_ABORTED, a data: or blob: URL's that waits for its answer too. The
+  // document keeps loading until the response commits, as Chrome's browser
+  // tells its renderer nothing of the traversal till then.
+  CancelProvisionalNavigation();
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   provisional_request_ = NavigationRequest();
   provisional_request_.url = target.url;
@@ -1525,17 +1655,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
   }
   provisional_->SetNumber(
       runner_->requests().StartTraversal(std::move(traversal), *provisional_));
-  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
-  // the document's origin only, once the request has started, as Chrome's
-  // browser tells the renderer of the traversal without waiting for it.
-  if (document.GetOrigin().IsSameOriginWith(url::Origin::Create(target.url))) {
-    Navigation::NavigateParams params;
-    params.url = target.url;
-    params.load_type = FrameLoadType::kBackForward;
-    params.destination_item = &target;
-    params.cross_document = true;
-    window.Navigation()->DispatchNavigateEvent(params);
-  }
+  dispatch_navigate_event();
   return true;
 }
 
@@ -1587,11 +1707,11 @@ PageFrame& PageFrame::Top() {
 }
 
 bool PageFrame::HasProvisionalNavigation() const {
-  // A srcdoc, an about:blank or a data: URL that waits to commit, or to end
-  // as a download, is the browser's navigation that FrameLoader's client
-  // navigation stands for.
+  // A srcdoc, an about:blank, a data: or a blob: URL that waits to commit,
+  // or to end as a download, is the browser's navigation that FrameLoader's
+  // client navigation stands for.
   return provisional_ != nullptr || pending_local_navigation_ != nullptr ||
-         pending_data_url_answer_ != nullptr;
+         pending_local_url_answer_ != nullptr;
 }
 
 void PageFrame::StopAllLoaders() {
@@ -1603,10 +1723,10 @@ void PageFrame::StopAllLoaders() {
 }
 
 void PageFrame::CancelProvisionalNavigation() {
-  // A data: URL that waits for its task ends with no document, and its request
-  // goes with it, which holds the URL.
-  if (pending_data_url_answer_) {
-    pending_data_url_answer_.reset();
+  // A data: or blob: URL that waits for its task ends with no document, and
+  // its request goes with it, which holds the URL.
+  if (pending_local_url_answer_) {
+    pending_local_url_answer_.reset();
     provisional_request_ = NavigationRequest();
     ++provisional_request_serial_;
     EndLocalNavigation();
@@ -2329,21 +2449,27 @@ Document& PageFrame::CommitDocument(
   }
   // A frame's document takes the place of the frame's in the Session: the
   // response of its navigation, or a data: URL's, which the Session never
-  // saw.
+  // saw, and a blob: URL's that of any frame, which the Page answered from
+  // its Blob.
   PageDocumentCommitted committed;
-  committed.source = parent_ && url.SchemeIs(url::kDataScheme)
+  committed.source = url.SchemeIsBlob() ? PageDocumentSource::kBlob
+                     : parent_ && url.SchemeIs(url::kDataScheme)
                          ? PageDocumentSource::kDataUrl
                          : PageDocumentSource::kNavigationResponse;
   committed.navigation = navigation;
   // A frame's document is credentialless as its navigation started, which the
-  // Session works out itself for a response, and hears of for a data: URL's.
+  // Session works out itself for a response, and hears of for a data: or a
+  // blob: URL's.
   const bool credentialless = parent_ && provisional_credentialless_;
-  if (committed.source == PageDocumentSource::kDataUrl) {
+  if (committed.source == PageDocumentSource::kDataUrl ||
+      committed.source == PageDocumentSource::kBlob) {
     committed.initiator = provisional_request_.initiator;
     committed.url = url.spec();
     committed.credentialless = credentialless;
   }
-  if (parent_) {
+  if (committed.source == PageDocumentSource::kBlob) {
+    committed.replaces = blob_navigation_document_;
+  } else if (parent_) {
     committed.replaces = window_->DocumentId();
   }
   // A data: URL's origin is opaque, made for its initiator's, in whose process
@@ -2366,7 +2492,8 @@ Document& PageFrame::CommitDocument(
                                   : cross_origin_isolated;
   const bool response_sandboxed =
       parent_ && committed.source != PageDocumentSource::kDataUrl &&
-      agent_isolated && !cross_origin_isolated;
+      committed.source != PageDocumentSource::kBlob && agent_isolated &&
+      !cross_origin_isolated;
   // What its response's headers declare of its permissions policy, which its
   // isolation needs before its window is made.
   std::vector<PolicyMessage> policy_messages;
@@ -2467,9 +2594,15 @@ Document& PageFrame::CommitDocument(
   // navigation within it leaves, as the Session keeps it too.
   document->SetCookieUrl(url);
   // Only a document that the Session loaded over HTTP or HTTPS has cookies
-  // there; another's origin is opaque to them, as a sandboxed one's is.
+  // there; another's origin is opaque to them, as a sandboxed one's is. A
+  // blob: URL's document of such an origin has its storage, but no cookies,
+  // as in Chrome.
   if (url.SchemeIsHTTPOrHTTPS() && !origin.opaque()) {
     document->SetCookieJar(&runner_->cookie_jar());
+    GiveStorage(*document);
+  } else if (url.SchemeIsBlob() && !origin.opaque() &&
+             origin.GetURL().SchemeIsHTTPOrHTTPS()) {
+    document->SetCookieUrlOfNoCookies();
     GiveStorage(*document);
   }
   Window::Current().SetDocument(document);
