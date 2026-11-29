@@ -1,11 +1,15 @@
 """Tests of custom elements in the Page program: define() and its checks, get(), getName(), whenDefined(), the upgrades
-that define(), an insertion and upgrade() start, createElement() and new for a defined name, and :defined.
+that define(), an insertion and upgrade() start, createElement() and new for a defined name, :defined, the callbacks that
+changes of the DOM queue, and the parser's construction of defined elements.
 
 tests/custom_element_cases.js defines custom elements, makes and moves elements of their names and reads what each case
-gives or throws, and what the window's error events report. The record of what Chrome 157 gave for the same script is
-tests/data/custom_element_cases.json, taken from headless Chrome for Testing over HTTP, as tests/data/element_cases.json
-was. These run where MITTO_PAGE_PROGRAM names the Page program, as tests/test_page_elements.py does. What needs a frame
-runs in a Page that a Session opened, where MITTO_NATIVE_LIBRARY names the library, with the Page program beside it.
+gives or throws, and what the window's error events report; tests/custom_element_reaction_cases.js does the same for the
+connected, disconnected, adopted, attribute changed and connected move callbacks. The records of what Chrome 157 gave for
+the same scripts are tests/data/custom_element_cases.json and tests/data/custom_element_reaction_cases.json, taken from
+headless Chrome for Testing over HTTP, as tests/data/element_cases.json was. These run where MITTO_PAGE_PROGRAM names the
+Page program, as tests/test_page_elements.py does. What needs a frame or a page's own scripts, such as
+tests/data/custom_element_parser_page.html, runs in a Page that a Session opened, where MITTO_NATIVE_LIBRARY names the
+library, with the Page program beside it.
 """
 
 import http.server
@@ -28,6 +32,11 @@ _TIMEOUT_SECONDS = 60
 _TESTS = Path(__file__).resolve().parent
 _CASES = _TESTS / "custom_element_cases.js"
 _CHROME = _TESTS / "data" / "custom_element_cases.json"
+_REACTION_CASES = _TESTS / "custom_element_reaction_cases.js"
+_REACTION_CHROME = _TESTS / "data" / "custom_element_reaction_cases.json"
+_PARSER_CASES = _TESTS / "custom_element_parser_cases.js"
+_PARSER_PAGE = _TESTS / "data" / "custom_element_parser_page.html"
+_PARSER_CHROME = _TESTS / "data" / "custom_element_parser_cases.json"
 # The document the cases run in, as Chrome's case page has it.
 _PAGE = "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 
@@ -41,30 +50,41 @@ def program() -> Path:
     return Path(path)
 
 
-@pytest.fixture(scope="module")
-def page_cases(program: Path) -> dict[str, str]:
-    """Return what each case gave in the Page program."""
+def _run_cases(program: Path, cases: Path) -> dict[str, str]:
     # The script goes in on standard input, since Windows limits a command line to 32,767 characters.
     result = subprocess.run(
         [program, f"--html={_PAGE}", "-"],
-        input=_CASES.read_text(encoding="utf-8"),
+        input=cases.read_text(encoding="utf-8"),
         capture_output=True,
         encoding="utf-8",
         timeout=_TIMEOUT_SECONDS,
         check=False,
     )
     assert (result.returncode, result.stderr) == (0, "")
-    cases: dict[str, str] = json.loads(result.stdout)
-    return cases
+    gave: dict[str, str] = json.loads(result.stdout)
+    return gave
 
 
-def _chrome_cases() -> dict[str, str]:
-    record = json.loads(_CHROME.read_text(encoding="utf-8"))
+@pytest.fixture(scope="module")
+def page_cases(program: Path) -> dict[str, str]:
+    """Return what each case gave in the Page program."""
+    return _run_cases(program, _CASES)
+
+
+@pytest.fixture(scope="module")
+def page_reaction_cases(program: Path) -> dict[str, str]:
+    """Return what each case of the callbacks that changes of the DOM queue gave in the Page program."""
+    return _run_cases(program, _REACTION_CASES)
+
+
+def _chrome_cases(record_path: Path = _CHROME) -> dict[str, str]:
+    record = json.loads(record_path.read_text(encoding="utf-8"))
     cases: dict[str, str] = record["cases"]
     return cases
 
 
 _CHROME_CASES = _chrome_cases()
+_REACTION_CHROME_CASES = _chrome_cases(_REACTION_CHROME)
 
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
@@ -74,6 +94,15 @@ def test_a_case_gives_what_chrome_gave(page_cases: dict[str, str], name: str) ->
 
 def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) -> None:
     assert sorted(page_cases) == sorted(_CHROME_CASES)
+
+
+@pytest.mark.parametrize("name", list(_REACTION_CHROME_CASES))
+def test_a_reaction_case_gives_what_chrome_gave(page_reaction_cases: dict[str, str], name: str) -> None:
+    assert page_reaction_cases.get(name) == _REACTION_CHROME_CASES[name]
+
+
+def test_the_page_runs_every_reaction_case_that_chrome_ran(page_reaction_cases: dict[str, str]) -> None:
+    assert sorted(page_reaction_cases) == sorted(_REACTION_CHROME_CASES)
 
 
 # A frame's methods called on the page's registry and the page's on the frame's elements: whenDefined()'s promise is of the
@@ -299,3 +328,46 @@ def test_a_definition_runs_with_the_incumbent_realm_of_its_define(native_library
         result = page.evaluate(_INCUMBENT)
 
     assert json.loads(result) == _INCUMBENT_IN_CHROME
+
+
+@pytest.fixture
+def parser_page_url() -> Iterator[str]:
+    """Serve tests/data/custom_element_parser_page.html at 127.0.0.1, and return its URL."""
+    body = _PARSER_PAGE.read_bytes()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_parser_constructs_defined_elements_as_chrome_does(native_library: Any, parser_page_url: str) -> None:
+    """The document's parser runs a defined element's constructor as it makes the element, then sets its attributes
+    and runs its callbacks before it goes on, as Chrome for Testing did for the same page: a page that the Page program
+    alone loads runs no script, so this one goes through a Session."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(parser_page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_PARSER_CASES.read_text(encoding="utf-8"))
+
+    assert json.loads(result) == _chrome_cases(_PARSER_CHROME)
