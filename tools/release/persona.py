@@ -54,6 +54,7 @@ _PLACEHOLDERS = {
     "origin": "<origin>",
     "ping-to": "<ping-to>",
     "ping-from": "<ping-from>",
+    "last-event-id": "<last-event-id>",
 }
 _CONTENT_TYPE = "content-type"
 _SEC_FETCH_SITE = "sec-fetch-site"
@@ -195,6 +196,14 @@ _KINDS = {
         lines="ping",
         hints="client_hints_fetch_post",
         body=_BodySource("ping", dict.fromkeys(_SUBRESOURCE_CONTENT_TYPES, "text/ping"), lines=(_CONTENT_TYPE,)),
+    ),
+    # An EventSource's GET goes in mode cors, and says the last event's ID when it connects again, after Origin, which
+    # the reconnection to another site has both of.
+    "event_source": _KindSource(
+        credentials_mode="same-origin",
+        lines="event_source_reconnect",
+        hints="client_hints_fetch",
+        own="event_source",
     ),
 }
 

@@ -292,12 +292,38 @@ def _document_replays() -> dict[str, Replay]:
             credentials="include",
         ),
         "fetch_no_cors": Replay(RequestKind.FETCH, host=CROSS_SITE_HOST, page=start, mode="no-cors"),
-        # An EventSource's Request Kind comes with its Page's EventSource.
-        "event_source": Replay(RequestKind.FETCH, page=start, made_by_a_page=504),
-        "event_source_reconnect": Replay(RequestKind.FETCH, host=CROSS_SITE_HOST, page=start, made_by_a_page=504),
-        "event_source_cross_site": Replay(RequestKind.FETCH, host=CROSS_SITE_HOST, page=start, made_by_a_page=504),
-        "event_source_credentials": Replay(RequestKind.FETCH, host=SAME_SITE_HOST, page=start, made_by_a_page=504),
-        "worker_event_source": Replay(RequestKind.FETCH, page=start, made_by_a_page=504),
+        # The start page's EventSources, and the classic worker's, connect as the page's did: the reconnection says the
+        # last event's ID, which only the stream gives.
+        "event_source": Replay(
+            RequestKind.EVENT_SOURCE, page=start, through_page=True, until=_START_LAST_PATH, settles=True
+        ),
+        "event_source_cross_site": Replay(
+            RequestKind.EVENT_SOURCE,
+            host=CROSS_SITE_HOST,
+            page=start,
+            through_page=True,
+            until=_START_LAST_PATH,
+            settles=True,
+        ),
+        "event_source_reconnect": Replay(
+            RequestKind.EVENT_SOURCE,
+            host=CROSS_SITE_HOST,
+            page=start,
+            through_page=True,
+            until=_START_LAST_PATH,
+            settles=True,
+        ),
+        "event_source_credentials": Replay(
+            RequestKind.EVENT_SOURCE,
+            host=SAME_SITE_HOST,
+            page=start,
+            through_page=True,
+            until=_START_LAST_PATH,
+            settles=True,
+        ),
+        "worker_event_source": Replay(
+            RequestKind.EVENT_SOURCE, page=start, through_page=True, until=_START_LAST_PATH, settles=True
+        ),
         # The start page's script sets location once each request before has ended, after the module and all else
         # that it waits for, so the navigation cancels none, which over HTTP/3 would open the QPACK decoder stream that
         # Chrome's run never opened. Each later page navigates on its own too: a click, a refresh, location.
