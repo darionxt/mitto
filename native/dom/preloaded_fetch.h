@@ -28,6 +28,8 @@ class PreloadedFetch final : public FetchController {
   // `context`, a window with tasks. It owns itself until the client's end,
   // or until the context goes, which destroys the client with no word, as
   // Blink's FetchManager disposes its loaders when its context is destroyed.
+  // A frame that goes first ends a client that ends then
+  // (FetchClient::EndsAsFrameGoes()), as the preload's load stops in Chrome.
   static void Start(Resource& resource,
                     std::unique_ptr<FetchClient> client,
                     ExecutionContext& context);
@@ -50,6 +52,8 @@ class PreloadedFetch final : public FetchController {
   static void Attach(std::unique_ptr<PreloadedFetch> fetch);
   // The client hears of the end, and then this is destroyed.
   void NotifyFinished();
+  // The context's frame goes: a client that ends then hears ERR_ABORTED.
+  void StopLoading();
   // Tells the client of the response, once it has started, and of the body
   // that it has not heard of yet.
   void Forward();
@@ -69,6 +73,8 @@ class PreloadedFetch final : public FetchController {
   // under the call.
   bool calling_client_ = false;
   bool cancel_pending_ = false;
+  // Whether the frame went under the call.
+  bool stop_pending_ = false;
   size_t body_sent_ = 0;
   base::WeakPtrFactory<PreloadedFetch> weak_factory_{this};
 };

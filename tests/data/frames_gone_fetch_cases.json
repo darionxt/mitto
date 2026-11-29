@@ -55,6 +55,10 @@
     "pending"
    ]
   ],
+  "fetch() of an in-flight preload, frame removed": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
   "keepalive fetch() in flight, frame removed": [
    [
     "rejected",
