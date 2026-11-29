@@ -353,6 +353,13 @@ void PageFetcher::StopFetching() {
   std::vector<FetchClient*> clients;
   for (auto it = open_.begin(); it != open_.end();) {
     Request& request = *it->second;
+    // The renderer's keepalive quota lets each keepalive request go, as
+    // Chrome's does once the frame goes, a beacon's too, though the request
+    // goes on.
+    if (request.keepalive() && !request.deferred()) {
+      keepalive_bytes_ -= request.keepalive_bytes();
+      request.set_keepalive_bytes(0);
+    }
     if (request.deferred() || !request.client().EndsAsFrameGoes()) {
       ++it;
       continue;
@@ -362,9 +369,6 @@ void PageFetcher::StopFetching() {
     } else {
       requests_->Cancel(it->first);
     }
-    // The renderer's quota lets it go, as ResourceFetcher::HandleLoaderError()
-    // does, though the request goes on.
-    keepalive_bytes_ -= request.keepalive_bytes();
     request.Stop();
     clients.push_back(&request.client());
     stopped_.push_back(std::move(it->second));

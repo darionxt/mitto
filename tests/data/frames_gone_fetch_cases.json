@@ -10,6 +10,10 @@
   "arrayBuffer() in flight, frame navigated": [
    "pending"
   ],
+  "beacon in pagehide beside a beacon in flight": [
+   true,
+   true
+  ],
   "beacon in pagehide beside a keepalive POST in flight": [
    true,
    [

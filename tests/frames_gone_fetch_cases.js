@@ -194,6 +194,18 @@
   {
     const element = await frame();
     const realm = element.contentWindow;
+    const first = realm.navigator.sendBeacon('/held?id=17', 'x'.repeat(40 * 1024));
+    await came('/held?id=17');
+    realm.eval("addEventListener('pagehide', () => {"
+      + " parent.secondBeaconQueued = navigator.sendBeacon('/held?id=18', 'y'.repeat(40 * 1024)); })");
+    element.remove();
+    out['beacon in pagehide beside a beacon in flight'] = [first, window.secondBeaconQueued];
+    await release(17);
+    await release(18);
+  }
+  {
+    const element = await frame();
+    const realm = element.contentWindow;
     const controller = new realm.AbortController();
     const fetched = realm.fetch('/slow?id=16', {
       integrity: 'sha256-nFbMUbN0w7oYkhDVttS/V3kNNRyWxHwCGQ7PHkMGNas=', signal: controller.signal});
