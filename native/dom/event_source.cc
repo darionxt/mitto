@@ -81,15 +81,11 @@ constexpr int kBlockedByClient = -20;
 
 constexpr char kEventStreamMimeType[] = "text/event-stream";
 
-// Header text, whose bytes Blink's ResourceResponse reads as Latin-1, in
-// UTF-8, as a console message is.
-std::string Latin1ToUtf8(std::string_view bytes) {
-  std::u16string characters;
-  characters.reserve(bytes.size());
-  for (const char byte : bytes) {
-    characters.push_back(static_cast<unsigned char>(byte));
-  }
-  return base::UTF16ToUTF8(characters);
+// What WebURLResponse::Create() makes of the MIME type or the charset that
+// the network service parsed: its UTF-8, or nothing where its bytes are not,
+// as WTF's String::FromUtf8() gives a null string.
+std::string FromUtf8(const std::string& bytes) {
+  return base::IsStringUTF8(bytes) ? bytes : std::string();
 }
 constexpr char kLastEventIdHeader[] = "Last-Event-ID";
 
@@ -403,27 +399,25 @@ void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
       base::UTF8ToUTF16(url::Origin::Create(current_url_).Serialize());
   const MimeTypeAndCharset content_type =
       GetMimeTypeAndCharset(HeaderField(head.headers, "content-type"));
-  const bool mime_type_is_valid =
-      content_type.mime_type == kEventStreamMimeType;
+  const std::string mime_type = FromUtf8(content_type.mime_type);
+  const std::string charset = FromUtf8(content_type.charset);
+  const bool mime_type_is_valid = mime_type == kEventStreamMimeType;
   bool response_is_valid = head.status == 200 && mime_type_is_valid;
   if (response_is_valid) {
     // A charset, if any, may be UTF-8 alone, in any case.
     response_is_valid =
-        content_type.charset.empty() ||
-        base::EqualsCaseInsensitiveASCII(content_type.charset, "UTF-8");
+        charset.empty() || base::EqualsCaseInsensitiveASCII(charset, "UTF-8");
     if (!response_is_valid) {
       GetExecutionContext()->AddConsoleMessage(
           ConsoleLevel::kError,
-          base::StrCat({"EventSource's response has a charset (\"",
-                        Latin1ToUtf8(content_type.charset),
+          base::StrCat({"EventSource's response has a charset (\"", charset,
                         "\") that is not UTF-8. Aborting the connection."}));
     }
   } else if (head.status == 200 && !mime_type_is_valid) {
     // Only a 200 of another MIME type is worth a message.
     GetExecutionContext()->AddConsoleMessage(
         ConsoleLevel::kError,
-        base::StrCat({"EventSource's response has a MIME type (\"",
-                      Latin1ToUtf8(content_type.mime_type),
+        base::StrCat({"EventSource's response has a MIME type (\"", mime_type,
                       "\") that is not \"text/event-stream\". Aborting the "
                       "connection."}));
   }
