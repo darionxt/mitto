@@ -388,6 +388,11 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   ExecutionContext();
 
  private:
+  // Fetch() in the isolate's current context.
+  v8::Local<v8::Promise> FetchInCurrentRealm(
+      const bindings::RequestOrUSVString& input,
+      const bindings::RequestInit& init,
+      bindings::ExceptionState& exception_state);
   // The same for `request`.
   Resource* MatchFetchPreload(const Request& request);
   // Says in the console that a fetch() of `url` of mode no-cors would not

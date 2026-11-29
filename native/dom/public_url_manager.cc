@@ -45,6 +45,12 @@ void PublicUrlManager::Revoke(ExecutionContext& context, const GURL& url) {
 std::optional<BlobUrlRegistry::Entry> PublicUrlManager::Resolve(
     const ExecutionContext& context,
     const GURL& url) {
+  // A context that has gone resolves nothing, as Blink's stopped
+  // PublicURLManager does, so a Request that a removed frame's constructor
+  // makes names no blob.
+  if (!context.HasContext()) {
+    return std::nullopt;
+  }
   // The browser lets a top-level blob: document load its own URL from any
   // partition. No URL of another partition outlives the navigation to it
   // here, as a frame's go with the document it is under, where the back/

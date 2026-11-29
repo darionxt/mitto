@@ -37,6 +37,12 @@
     0
    ]
   },
+  "data: module worker of frame imports": [
+   "ran",
+   "ran"
+  ],
+  "frame fetch() on parent, frame blob": "TypeError",
+  "frame fetch() on parent, parent blob": "p",
   "parent blob, credentialless frame loads": {
    "fetch": "TypeError: Failed to fetch",
    "module": "TypeError",
@@ -69,6 +75,10 @@
     "p"
    ]
   },
+  "parent fetch() on frame, frame blob": "f",
+  "parent fetch() on frame, parent blob": "TypeError",
+  "removed credentialless frame's Request, parent fetches": "TypeError",
+  "removed plain frame's Request, parent fetches": "TypeError",
   "revoked from credentialless, parent fetches": "kept",
   "revoked from plain, parent fetches": "TypeError",
   "third-party blob, top fetches": "TypeError",

@@ -68,6 +68,36 @@
     out['revoked from plain, parent fetches'] = await wait(
       fetch(gone).then((response) => response.text(), (error) => error.name));
   }
+  // fetch() resolves in the partition of its receiver, as Blink gives it its receiver's ScriptState. A removed frame's
+  // Request constructor resolves nothing, as its PublicURLManager has stopped. A module worker of a data: URL, of an
+  // opaque origin, imports its creator's and its creator's parent's alike, as no origin of theirs is its own.
+  {
+    const credentialless = await frame('/blank', true);
+    const realm = credentialless.contentWindow;
+    const get = (promise) => wait(promise.then((response) => response.text(), (error) => error.name));
+    out['frame fetch() on parent, parent blob'] = await get(realm.fetch.call(window, make(window, 'p')));
+    out['frame fetch() on parent, frame blob'] = await get(realm.fetch.call(window, make(realm, 'f')));
+    out['parent fetch() on frame, parent blob'] = await get(fetch.call(realm, make(window, 'p')));
+    out['parent fetch() on frame, frame blob'] = await get(fetch.call(realm, make(realm, 'f')));
+    for (const credentialless of [true, false]) {
+      const removed = await frame('/blank', credentialless);
+      const RemovedRequest = removed.contentWindow.Request;
+      const url = make(window, 'p');
+      removed.remove();
+      out[`removed ${credentialless ? 'credentialless' : 'plain'} frame's Request, parent fetches`] = await get(
+        fetch(new RemovedRequest(url)));
+    }
+    const imports = (url) => wait(new Promise((resolve) => {
+      const source = `import ${JSON.stringify(url)}; postMessage('ran');`;
+      const worker = new realm.Worker(`data:text/javascript,${encodeURIComponent(source)}`, {type: 'module'});
+      worker.onmessage = (message) => resolve(message.data);
+      worker.onerror = () => resolve('error');
+    }));
+    out['data: module worker of frame imports'] = [
+      await imports(make(window, 'export default 1;', js)),
+      await imports(make(realm, 'export default 1;', js)),
+    ];
+  }
   // A frame of this origin under a frame of another site is third-party, so its partition is not this one. It fetches
   // this document's URL and reports what came, then reports a URL of its own, which this document fetches.
   {
