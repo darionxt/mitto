@@ -173,3 +173,38 @@ def test_a_link_pings_from_its_own_documents_window_whichever_script_clicks_it(
     (lines,) = server.headers_of("/ping")
     assert _value(lines, "Ping-From") == frame
     assert _value(lines, "Ping-To") == server.url("/next")
+
+
+def test_a_ping_says_where_a_link_goes_as_chrome_writes_its_url(session: mitto.Session, server: _Server) -> None:
+    for number in range(1, 7):
+        server.text(f"/p{number}", "")
+    url = server.page("/", "<p>pings</p>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "const click = (href, ping) => { const a = document.createElement('a'); a.setAttribute('href', href);"
+            " a.ping = ping; document.body.append(a); a.click(); a.remove(); };"
+            " click('//[', '/p1'); click('http://a b/', '/p2'); click('#x', '/p3 /p4'); click('mailto:x', '/p5');"
+            " click('javascript:void 0', '/p6');",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        for number in range(1, 7):
+            assert server.wait_for(f"/p{number}")
+
+    # As Chrome for Testing 157 sent them: what a URL that does not resolve keeps of its text, and the document's URL
+    # once the navigation to its fragment has given it one.
+    sent = {
+        number: (
+            _value(server.headers_of(f"/p{number}")[0], "Ping-To"),
+            _value(server.headers_of(f"/p{number}")[0], "Ping-From"),
+        )
+        for number in range(1, 7)
+    }
+    assert sent == {
+        1: ("http://[/", url),
+        2: ("http://a%20b/", url),
+        3: (f"{url}#x", url),
+        4: (f"{url}#x", url),
+        5: ("mailto:x", f"{url}#x"),
+        6: ("javascript:void 0", f"{url}#x"),
+    }

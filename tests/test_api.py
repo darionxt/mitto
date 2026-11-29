@@ -268,8 +268,10 @@ def on_the_wire(server: AnyMethodServer, persona_name: str, kind: RequestKind) -
     fetch = persona.request_defaults(kind)["fetch"]
     keeps_origin = fetch.mode == "cors" and fetch.destination != "empty"
     origin = server.url.removesuffix("/")
+    # A ping comes from that page too, so it says so in Ping-From, and it has no Referer.
+    values = {"Origin": origin, "Ping-From": server.url}
     lines = [
-        (name, origin if name == "Origin" else value)
+        (name, values.get(name, value))
         for name, value in until_a_server_asks(persona.request_defaults(kind)["headers"])
         if name != "Origin" or keeps_origin
     ]
@@ -277,7 +279,7 @@ def on_the_wire(server: AnyMethodServer, persona_name: str, kind: RequestKind) -
         ("Host", server.authority),
         ("Connection", "keep-alive"),
         *lines,
-        *([("Referer", server.url)] if kind != RequestKind.NAVIGATION else []),
+        *([("Referer", server.url)] if kind not in {RequestKind.NAVIGATION, RequestKind.PING} else []),
         *([("User-Agent", persona.user_agent)] if kind == RequestKind.WORKER else []),
         ACCEPT_ENCODING,
         ("Accept-Language", persona.accept_language),

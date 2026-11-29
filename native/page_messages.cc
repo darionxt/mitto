@@ -911,9 +911,7 @@ std::optional<std::string> CheckPing(const PageRequest& request) {
   if (request.method != kPingMethod || request.body != kPingBody ||
       request.reports_upload || !request.keepalive || !request.no_referrer ||
       !typed || !headers.starts_with(kPingToLinePrefix) ||
-      !headers.ends_with('\n') ||
-      headers.size() == kPingToLinePrefix.size() + 1 ||
-      headers.find('\n') != headers.size() - 1) {
+      !headers.ends_with('\n') || headers.find('\n') != headers.size() - 1) {
     return "a ping that is not a keepalive POST of PING as text/ping with no "
            "referrer and the line Ping-To";
   }

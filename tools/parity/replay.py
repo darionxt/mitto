@@ -318,7 +318,7 @@ def _document_replays() -> dict[str, Replay]:
             host=CROSS_SITE_HOST,
             page=_PATHS["navigation_location"],
             through_page=True,
-            until=_PATHS["ping"],
+            until=_PATHS["ping_cross_site"],
             settles=True,
         ),
         "navigation_meta_refresh": Replay(RequestKind.NAVIGATION, page=_PATHS["navigation_click"], through_page=True),

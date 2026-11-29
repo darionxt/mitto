@@ -166,7 +166,7 @@ class PingClient final : public FetchClient {
 // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
 void SendLinkAuditPing(Window& window,
                        const GURL& ping_url,
-                       const GURL& destination_url) {
+                       const std::string& destination) {
   if (!ping_url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
@@ -175,10 +175,7 @@ void SendLinkAuditPing(Window& window,
   if (!fetcher) {
     return;
   }
-  // Blink's KURL::GetString() gives what it was made from where it is not
-  // valid. A line that it cannot send fails in the network service, and
-  // never goes.
-  const std::string& destination = destination_url.possibly_invalid_spec();
+  // A line that it cannot send fails in the network service, and never goes.
   if (!IsValidHeaderValue(destination)) {
     return;
   }
@@ -217,7 +214,7 @@ void SendLinkAuditPing(Window& window,
 }  // namespace
 
 void HTMLAnchorElementBase::SendPings(Window& window,
-                                      const GURL& destination_url) const {
+                                      const std::string& destination) const {
   // AnchorElementUtils::SendPings(): with hyperlink auditing on, as Chrome
   // has it by default, the URLs of the ping attribute, split at HTML spaces,
   // each resolved as the document resolves a URL, unless the value holds a
@@ -240,7 +237,7 @@ void HTMLAnchorElementBase::SendPings(Window& window,
     const std::u16string_view token = rest.substr(0, end - rest.begin());
     rest.remove_prefix(token.size());
     if (!token.empty()) {
-      SendLinkAuditPing(window, document.CompleteUrl(token), destination_url);
+      SendLinkAuditPing(window, document.CompleteUrl(token), destination);
     }
   }
 }
@@ -263,7 +260,11 @@ void HTMLAnchorElementBase::HandleClick(Event& event) {
   const GURL url = document.CompleteUrl(StripHTMLSpaces(*href));
   // The pings go before the download and the navigation, as Chrome schedules
   // them before the frame loads.
-  SendPings(*window, url);
+  // Blink's KURL::GetString(), which gives what a URL that does not resolve
+  // keeps of its text.
+  SendPings(*window, url.is_valid()
+                         ? url.spec()
+                         : document.UnresolvedUrlSpec(StripHTMLSpaces(*href)));
   // referrerpolicy changes no Referer: a Known Gap.
   //
   // download, for a URL whose content the window's origin can read, as

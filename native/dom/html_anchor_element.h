@@ -59,9 +59,9 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
   // that a click activated.
   void HandleClick(Event& event);
   // AnchorElementUtils::SendPings(): sends a ping to each URL of the ping
-  // attribute, which says that the link to `destination_url` was followed
-  // in `window`.
-  void SendPings(Window& window, const GURL& destination_url) const;
+  // attribute, which says that the link to `destination`, the text of its
+  // URL, was followed in `window`.
+  void SendPings(Window& window, const std::string& destination) const;
   // NavigateToHyperlink(): the frame that the link's target names navigates
   // to `url`. A new window, which only the user's activation opens, does not
   // open.
