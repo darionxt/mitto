@@ -229,14 +229,16 @@ def test_coep_credentialless_sends_no_client_certificate_on_a_no_cors_request_to
     session: mitto.Session, server: RecordingServer, other: RecordingServer, coep: bool
 ) -> None:
     # Such a request may send no client certificate either, which puts it in a socket pool of its own, apart from a cors
-    # request that sends no credentials. Chrome for Testing 157 (157.0.8103.79) took the same connections.
+    # request that sends no credentials. Chrome for Testing 157 (157.0.8103.79) took the same connections. The responses
+    # have no body, so that each connection is free again by the time its response's type comes.
     url = server.page("/", _BLANK, [_COOP, _coep("credentialless")] if coep else [])
-    other.route("/omit", b"omit", "text/plain", [("Access-Control-Allow-Origin", "*")])
-    paths = ["/omit", "/none", "/omit", "/none"]
+    other.route("/omit", b"", "text/plain", [("Access-Control-Allow-Origin", "*")])
+    other.route("/empty", b"", "text/plain")
+    paths = ["/omit", "/empty", "/omit", "/empty"]
 
     with _open_page(session, url) as page:
         types = [
-            _fetch(page, other.url(path), "{mode: 'no-cors'}" if path == "/none" else "{credentials: 'omit'}")
+            _fetch(page, other.url(path), "{mode: 'no-cors'}" if path == "/empty" else "{credentials: 'omit'}")
             for path in paths
         ]
 
