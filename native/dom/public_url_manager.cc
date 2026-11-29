@@ -26,8 +26,9 @@ std::u16string PublicUrlManager::RegisterUrl(
         [](uint64_t id) { BlobUrlRegistry::Get().RevokeAllOf(id); },
         context_id));
   }
-  return base::UTF8ToUTF16(registry.Register(
-      std::move(blob), context.GetSecurityOrigin(), context_id));
+  return base::UTF8ToUTF16(registry.Register(std::move(blob),
+                                             context.GetSecurityOrigin(),
+                                             context.StorageKey(), context_id));
 }
 
 // static
@@ -36,7 +37,26 @@ void PublicUrlManager::Revoke(ExecutionContext& context, const GURL& url) {
   if (!context.HasContext() || !url.SchemeIs("blob") || url.has_ref()) {
     return;
   }
-  BlobUrlRegistry::Get().Revoke(url, context.GetSecurityOrigin());
+  BlobUrlRegistry::Get().Revoke(url, context.GetSecurityOrigin(),
+                                context.StorageKey());
+}
+
+// static
+std::optional<BlobUrlRegistry::Entry> PublicUrlManager::Resolve(
+    const ExecutionContext& context,
+    const GURL& url) {
+  // A context that has gone resolves nothing, as Blink's stopped
+  // PublicURLManager does, so a Request that a removed frame's constructor
+  // makes names no blob.
+  if (!context.HasContext()) {
+    return std::nullopt;
+  }
+  // The browser lets a top-level blob: document load its own URL from any
+  // partition. No URL of another partition outlives the navigation to it
+  // here, as a frame's go with the document it is under, where the back/
+  // forward cache keeps them in Chrome, so nothing here needs that.
+  return BlobUrlRegistry::Get().ResolveEntryInPartition(
+      url, context.GetSecurityOrigin(), context.StorageKey());
 }
 
 }  // namespace mitto

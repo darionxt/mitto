@@ -1,0 +1,110 @@
+{
+ "outcomes": {
+  "credentialless": [
+   true,
+   true,
+   false
+  ],
+  "credentialless blob, other credentialless loads": {
+   "fetch": "c",
+   "module": "loaded",
+   "request": "c",
+   "script": [
+    "load",
+    1
+   ],
+   "worker": [
+    "message",
+    "ran"
+   ],
+   "xhr": [
+    "load",
+    200,
+    "c"
+   ]
+  },
+  "credentialless blob, parent loads": {
+   "fetch": "TypeError: Failed to fetch",
+   "module": "TypeError",
+   "request": "TypeError",
+   "script": [
+    "error",
+    0
+   ],
+   "worker": "error",
+   "xhr": [
+    "error",
+    0
+   ]
+  },
+  "data: module worker of frame imports": [
+   "ran",
+   "ran"
+  ],
+  "frame fetch() on parent, frame blob": "TypeError",
+  "frame fetch() on parent, parent blob": "p",
+  "opaque: frame": [
+   true,
+   "null"
+  ],
+  "opaque: frame XMLHttpRequest, beside a timer": [
+   "timer",
+   "error"
+  ],
+  "opaque: frame fetch": "TypeError",
+  "opaque: frame fetch, aborted at once": "AbortError",
+  "opaque: image, then revoked by frame, then another image": [
+   "load",
+   "error"
+  ],
+  "opaque: revoked by frame, document fetches": "TypeError",
+  "opaque: revoked by frame, document fetches a Request made before": "TypeError",
+  "own revoke, Request made before": "saved",
+  "parent blob, credentialless frame loads": {
+   "fetch": "TypeError: Failed to fetch",
+   "module": "TypeError",
+   "request": "TypeError",
+   "script": [
+    "error",
+    0
+   ],
+   "worker": "error",
+   "xhr": [
+    "error",
+    0
+   ]
+  },
+  "parent blob, plain frame loads": {
+   "fetch": "p",
+   "module": "loaded",
+   "request": "p",
+   "script": [
+    "load",
+    1
+   ],
+   "worker": [
+    "message",
+    "ran"
+   ],
+   "xhr": [
+    "load",
+    200,
+    "p"
+   ]
+  },
+  "parent fetch() on frame, frame blob": "f",
+  "parent fetch() on frame, parent blob": "TypeError",
+  "parent fetch() on frame, realms": [
+   true,
+   false,
+   true,
+   false
+  ],
+  "removed credentialless frame's Request, parent fetches": "TypeError",
+  "removed plain frame's Request, parent fetches": "TypeError",
+  "revoked from credentialless, parent fetches": "kept",
+  "revoked from plain, parent fetches": "TypeError",
+  "third-party blob, top fetches": "TypeError",
+  "top blob, third-party frame of its origin fetches": "TypeError: Failed to fetch"
+ }
+}
