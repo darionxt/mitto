@@ -1,0 +1,77 @@
+{
+ "outcomes": {
+  "credentialless": [
+   true,
+   true,
+   false
+  ],
+  "credentialless blob, other credentialless loads": {
+   "fetch": "c",
+   "module": "loaded",
+   "request": "c",
+   "script": [
+    "load",
+    1
+   ],
+   "worker": [
+    "message",
+    "ran"
+   ],
+   "xhr": [
+    "load",
+    200,
+    "c"
+   ]
+  },
+  "credentialless blob, parent loads": {
+   "fetch": "TypeError: Failed to fetch",
+   "module": "TypeError",
+   "request": "TypeError",
+   "script": [
+    "error",
+    0
+   ],
+   "worker": "error",
+   "xhr": [
+    "error",
+    0
+   ]
+  },
+  "parent blob, credentialless frame loads": {
+   "fetch": "TypeError: Failed to fetch",
+   "module": "TypeError",
+   "request": "TypeError",
+   "script": [
+    "error",
+    0
+   ],
+   "worker": "error",
+   "xhr": [
+    "error",
+    0
+   ]
+  },
+  "parent blob, plain frame loads": {
+   "fetch": "p",
+   "module": "loaded",
+   "request": "p",
+   "script": [
+    "load",
+    1
+   ],
+   "worker": [
+    "message",
+    "ran"
+   ],
+   "xhr": [
+    "load",
+    200,
+    "p"
+   ]
+  },
+  "revoked from credentialless, parent fetches": "kept",
+  "revoked from plain, parent fetches": "TypeError",
+  "third-party blob, top fetches": "TypeError",
+  "top blob, third-party frame of its origin fetches": "TypeError: Failed to fetch"
+ }
+}

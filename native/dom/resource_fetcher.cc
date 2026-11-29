@@ -15,6 +15,7 @@
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -612,7 +613,7 @@ void ResourceFetcher::StartLoad(Resource& resource,
   // Blink resolves it then.
   std::optional<BlobUrlRegistry::Entry> blob;
   if (params.url.SchemeIsBlob()) {
-    blob = BlobUrlRegistry::Get().ResolveEntry(params.url);
+    blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
   scheduler_.Request(
       id,

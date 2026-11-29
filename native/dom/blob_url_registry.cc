@@ -35,6 +35,7 @@ BlobUrlRegistry::~BlobUrlRegistry() = default;
 
 std::string BlobUrlRegistry::Register(scoped_refptr<BlobDataHandle> blob,
                                       const url::Origin& origin,
+                                      std::string storage_key,
                                       uint64_t context_id) {
   const std::string url =
       base::StrCat({"blob:", origin.Serialize(), "/",
@@ -42,6 +43,7 @@ std::string BlobUrlRegistry::Register(scoped_refptr<BlobDataHandle> blob,
   Entry entry;
   entry.blob = std::move(blob);
   entry.origin = origin;
+  entry.storage_key = std::move(storage_key);
   entry.context_id = context_id;
   base::AutoLock lock(lock_);
   entries_[url] = std::move(entry);
@@ -49,11 +51,14 @@ std::string BlobUrlRegistry::Register(scoped_refptr<BlobDataHandle> blob,
   return url;
 }
 
-void BlobUrlRegistry::Revoke(const GURL& url, const url::Origin& origin) {
+void BlobUrlRegistry::Revoke(const GURL& url,
+                             const url::Origin& origin,
+                             std::string_view storage_key) {
   base::AutoLock lock(lock_);
   const auto found = entries_.find(KeyOf(url));
   if (found == entries_.end() ||
-      !found->second.origin.IsSameOriginWith(origin)) {
+      !found->second.origin.IsSameOriginWith(origin) ||
+      found->second.storage_key != storage_key) {
     return;
   }
   const auto urls = urls_of_context_.find(found->second.context_id);
@@ -111,6 +116,20 @@ std::optional<BlobUrlRegistry::Entry> BlobUrlRegistry::ResolveEntry(
     return std::nullopt;
   }
   return found->second;
+}
+
+std::optional<BlobUrlRegistry::Entry> BlobUrlRegistry::ResolveEntryInPartition(
+    const GURL& url,
+    const url::Origin& origin,
+    std::string_view storage_key) const {
+  std::optional<Entry> entry = ResolveEntry(url);
+  // IsUrlMapped()'s kNotMappedCrossPartitionSameOrigin...: no storage access
+  // grant lets one through, as the Page has none.
+  if (entry && entry->storage_key != storage_key &&
+      entry->origin.IsSameOriginWith(origin)) {
+    return std::nullopt;
+  }
+  return entry;
 }
 
 }  // namespace mitto

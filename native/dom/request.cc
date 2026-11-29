@@ -29,6 +29,7 @@
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/form_data_bytes_consumer.h"
 #include "mitto/dom/headers.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/readable_stream.h"
 #include "mitto/dom/url_search_params.h"
 #include "mitto/header_rules.h"
@@ -270,10 +271,11 @@ Request* Request::Create(const bindings::RequestOrUSVString& input,
     }
     request->url_ = parsed;
     // Parsing resolves a blob: URL, so that fetching it works after it is
-    // revoked, as long as it named a blob when the Request was made.
+    // revoked, as long as it named a blob of the context's partition when the
+    // Request was made.
     if (parsed.SchemeIsBlob()) {
       if (std::optional<BlobUrlRegistry::Entry> entry =
-              BlobUrlRegistry::Get().ResolveEntry(parsed)) {
+              PublicUrlManager::Resolve(ExecutionContext::Current(), parsed)) {
         request->blob_url_handle_ = std::move(entry->blob);
         request->blob_url_origin_ = std::move(entry->origin);
       }

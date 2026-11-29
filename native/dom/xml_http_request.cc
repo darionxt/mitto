@@ -34,6 +34,7 @@
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/page_dismissal_scope.h"
 #include "mitto/dom/parsed_content_type.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/stream_chunks.h"
 #include "mitto/dom/url_search_params.h"
 #include "mitto/dom/window.h"
@@ -815,8 +816,8 @@ void XMLHttpRequest::OpenUrl(const std::string& method,
   method_ = NormalizeMethod(method);
   url_ = url;
   blob_url_entry_.reset();
-  if (url_.SchemeIsBlob()) {
-    blob_url_entry_ = BlobUrlRegistry::Get().ResolveEntry(url_);
+  if (url_.SchemeIsBlob() && GetExecutionContext()) {
+    blob_url_entry_ = PublicUrlManager::Resolve(*GetExecutionContext(), url_);
   }
   async_ = async;
 

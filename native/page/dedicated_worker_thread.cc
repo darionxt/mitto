@@ -36,6 +36,7 @@
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/pending_script.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/referrer_script_info.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/serialized_script_value.h"
@@ -669,7 +670,7 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   // the browser's BlobURLLoader reads it.
   if (url.SchemeIsBlob()) {
     std::optional<BlobUrlRegistry::Entry> entry =
-        BlobUrlRegistry::Get().ResolveEntry(url);
+        PublicUrlManager::Resolve(*scope_, url);
     if (!entry ||
         !entry->origin.IsSameOriginWith(scope_->GetSecurityOrigin())) {
       return std::nullopt;
