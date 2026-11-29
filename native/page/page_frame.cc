@@ -683,6 +683,7 @@ void PageFrame::CommitXsltResult(
   DocumentParser& parser = document->OpenForNavigation(
       *local_body_,
       html ? DocumentParser::Kind::kHtml : DocumentParser::Kind::kXml);
+  parser.SetForceSynchronousParsing();
   parser.DidReceiveData();
   if (document->Parser()) {
     document->Parser()->Finish();

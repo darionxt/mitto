@@ -122,6 +122,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   //
   // Whether the parser was made by document.open().
   bool WasCreatedByScript() const { return created_by_script_; }
+  // kForceSynchronousParsing for a response's parser, as Blink parses the
+  // result of an XSLT transform: what its client gives is parsed at once,
+  // with no yield.
+  void SetForceSynchronousParsing() { force_synchronous_ = true; }
   // The HTML Standard's insertion point is defined: while a script that the
   // parser reached runs, and in a script-created parser until its input
   // ends.
@@ -177,7 +181,9 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   class InsertionPointRecord;
 
   // HTMLDocumentParserState's.
-  bool IsSynchronous() const { return created_by_script_; }
+  bool IsSynchronous() const {
+    return created_by_script_ || force_synchronous_;
+  }
   bool ShouldComplete() const {
     return should_complete_ > 0 || created_by_script_;
   }
@@ -246,6 +252,7 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // it is attached; null for a script-created parser.
   raw_ptr<Client> client_;
   const bool created_by_script_;
+  bool force_synchronous_ = false;
   // What the tree builder refers to, which this traces, so that the document
   // that holds this can go to the collector.
   cppgc::Member<HtmlTreeBuilderReferences> references_;

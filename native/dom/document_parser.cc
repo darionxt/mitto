@@ -162,6 +162,11 @@ void DocumentParser::DidReceiveData() {
     while (!IsStopped() && IsPaused() && client_->FeedParser()) {
     }
   }
+  // A parser forced to be synchronous takes it at once.
+  if (force_synchronous_ && !InPumpSession()) {
+    PumpTokenizerIfPossible();
+    return;
+  }
   SchedulePumpTokenizer();
 }
 
