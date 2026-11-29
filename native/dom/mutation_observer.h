@@ -46,6 +46,7 @@ class ExceptionState;
 
 class Document;
 class Element;
+class ExecutionContext;
 class HTMLSlotElement;
 class MutationObserverRegistration;
 class MutationRecord;
@@ -105,6 +106,11 @@ class MutationObserver final : public bindings::ScriptWrappable {
 
  private:
   v8::TracedReference<v8::Function> callback_;
+  // The execution context of the incumbent realm that gave the callback,
+  // which it runs only while that has its context, and the observer's own,
+  // which delivers nothing once it has gone.
+  cppgc::Member<ExecutionContext> incumbent_;
+  cppgc::Member<ExecutionContext> context_;
   HeapVector<MutationRecord> records_;
   // What the last takeRecords() took, until the next.
   HeapVector<MutationRecord> taken_records_;

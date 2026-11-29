@@ -24,8 +24,10 @@
  */
 
 // libxml2's error functions, which belong to the thread, set for one parse or
-// transform and put back after it, as Blink's XMLDocumentParserScope sets them.
-// A function that is null stays as it was.
+// transform and put back after it, as Blink's XMLDocumentParserScope sets them,
+// with the document whose window asks for what libxml2 loads meanwhile: the
+// external entities and DTDs of XSLT's parses. A function that is null stays as
+// it was, and a null document loads nothing.
 //
 // Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser_scope.h
 // Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser_scope.cc
@@ -39,16 +41,23 @@
 
 namespace mitto {
 
+class Document;
+
 class XmlDocumentParserScope {
  public:
-  XmlDocumentParserScope(xmlGenericErrorFunc generic_error_func,
+  XmlDocumentParserScope(Document* document,
+                         xmlGenericErrorFunc generic_error_func,
                          xmlStructuredErrorFunc structured_error_func,
                          void* error_context);
   XmlDocumentParserScope(const XmlDocumentParserScope&) = delete;
   XmlDocumentParserScope& operator=(const XmlDocumentParserScope&) = delete;
   ~XmlDocumentParserScope();
 
+  // The document of the innermost scope, or null outside every scope.
+  static Document* CurrentDocument();
+
  private:
+  const raw_ptr<Document> old_document_;
   const xmlGenericErrorFunc old_generic_error_func_;
   const xmlStructuredErrorFunc old_structured_error_func_;
   const raw_ptr<void> old_generic_error_context_;

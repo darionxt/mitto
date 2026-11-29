@@ -237,6 +237,7 @@ def test_the_priority_gives_the_http3_priority_update_of_the_baseline(baseline: 
         (RequestKind.BEACON, FetchParams("no-cors", "empty", "include")),
         (RequestKind.IFRAME, FetchParams("navigate", "iframe", "include")),
         (RequestKind.FAVICON, FetchParams("no-cors", "image", "include")),
+        (RequestKind.XSLT, FetchParams("same-origin", "xslt", "include")),
     ],
 )
 def test_a_kind_says_what_chrome_says_of_such_a_request(release: str, kind: RequestKind, fetch: FetchParams) -> None:

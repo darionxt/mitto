@@ -34,14 +34,21 @@ namespace mitto {
 
 class AbortSignal;
 class BodyStreamBuffer;
+class ExecutionContext;
 class Headers;
 class ReadableStream;
 
 class Request final : public bindings::ScriptWrappable, public BodyMixin {
  public:
-  // `new Request(input, init)`, and the first step of fetch().
+  // `new Request(input, init)`.
   static Request* Create(const bindings::RequestOrUSVString& input,
                          const bindings::RequestInit& init,
+                         bindings::ExceptionState& exception_state);
+  // The same, whose blob: URL resolves in `context`'s partition: fetch()'s
+  // first step, which resolves in its receiver's.
+  static Request* Create(const bindings::RequestOrUSVString& input,
+                         const bindings::RequestInit& init,
+                         ExecutionContext& context,
                          bindings::ExceptionState& exception_state);
   // One that the Cache API stored, as Blink makes a Request of the browser's
   // FetchAPIRequest: its URL, method and header lines, `headers` each
@@ -95,15 +102,11 @@ class Request final : public bindings::ScriptWrappable, public BodyMixin {
   FetchCacheMode cache_mode() const { return cache_mode_; }
   FetchRedirectMode redirect_mode() const { return redirect_mode_; }
   const std::u16string& integrity() const { return integrity_; }
-  // For a blob: URL, the blob that it named when the Request was made, as
-  // Blink resolves it then, so that a fetch works after the URL is revoked,
-  // and the origin of the context that made it; null and nullopt when it
-  // named none.
+  // For a blob: URL, the blob that it named in the partition of the context
+  // that made the Request, as Blink resolves it then, so that a fetch works
+  // after the URL is revoked; null when it named none.
   const scoped_refptr<BlobDataHandle>& blob_url_handle() const {
     return blob_url_handle_;
-  }
-  const std::optional<url::Origin>& blob_url_origin() const {
-    return blob_url_origin_;
   }
   // The length of its body as Blink's FetchRequestData::BufferByteLength()
   // holds it, which fetchLater() counts: its init's body's, or its input's.
@@ -134,7 +137,6 @@ class Request final : public bindings::ScriptWrappable, public BodyMixin {
   // Its integrity metadata.
   std::u16string integrity_;
   scoped_refptr<BlobDataHandle> blob_url_handle_;
-  std::optional<url::Origin> blob_url_origin_;
   cppgc::Member<AbortSignal> signal_;
 };
 

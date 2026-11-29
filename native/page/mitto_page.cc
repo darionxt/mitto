@@ -310,6 +310,10 @@ void StartV8(PageV8& v8,
   // and after each task, as Blink has them.
   v8.isolate->SetMicrotasksPolicy(v8::MicrotasksPolicy::kScoped);
   mitto::InitializePageIsolate(v8.isolate);
+  // The DOM answers whether a page's callback may still run, for the calls
+  // that the bindings make themselves, such as forEach()'s.
+  mitto::bindings::SetCallbackRunnableCheck(
+      &mitto::ExecutionContext::IsCallbackRunnableInContexts);
   v8.isolate->Enter();
   v8.data =
       mitto::bindings::PerIsolateData::Create(v8.isolate, std::move(features));

@@ -46,11 +46,14 @@ const describe = d => d === null ? null : [d.constructor.name, d.contentType, d.
 
 
 class _Server:
-    """A local server that answers each path with a Content-Type and a body, and counts what it was asked for."""
+    """A local server that answers each path with a Content-Type and a body, and counts what it was asked for, with the
+    headers of the last request to each path, by their names in lower case."""
 
     def __init__(self) -> None:
         self.routes: dict[str, tuple[str, bytes]] = {}
         self.hits: collections.Counter[str] = collections.Counter()
+        self.headers: dict[str, dict[str, str]] = {}
+        self.extra_headers: dict[str, tuple[tuple[str, str], ...]] = {}
         server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -58,9 +61,12 @@ class _Server:
 
             def do_GET(self) -> None:
                 server.hits[self.path] += 1
+                server.headers[self.path] = {name.lower(): value for name, value in self.headers.items()}
                 content_type, body = server.routes.get(self.path, ("text/plain", b"not here"))
                 self.send_response(200 if self.path in server.routes else 404)
                 self.send_header("Content-Type", content_type)
+                for name, value in server.extra_headers.get(self.path, ()):
+                    self.send_header(name, value)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -71,8 +77,13 @@ class _Server:
         self._server = QuietServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
-    def serve(self, path: str, content_type: str, body: bytes) -> str:
+    @property
+    def port(self) -> int:
+        return self._server.server_port
+
+    def serve(self, path: str, content_type: str, body: bytes, *headers: tuple[str, str]) -> str:
         self.routes[path] = (content_type, body)
+        self.extra_headers[path] = headers
         return f"http://127.0.0.1:{self._server.server_port}{path}"
 
     def __enter__(self) -> "_Server":
@@ -119,6 +130,39 @@ def _run(page: Page, script: str) -> Any:
 
 def _messages(page: Page) -> list[tuple[str, str]]:
     return [(message.level, message.text) for message in page.console_messages]
+
+
+def _sheet(body: bytes) -> bytes:
+    return (
+        b'<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">' + body + b"</xsl:stylesheet>"
+    )
+
+
+def _serve_loads(server: _Server) -> None:
+    """Serve what the tests of XSLT's loads ask for, beside the page."""
+    named = b'<xsl:template name="t">from-i</xsl:template>'
+    server.serve("/i.xsl", "application/xml", _sheet(b'<xsl:template match="/"><o>imported</o></xsl:template>' + named))
+    server.serve("/inc.xsl", "text/xsl", _sheet(b'<xsl:template name="u">from-inc</xsl:template>'))
+    server.serve("/sub/rel.xsl", "application/xml", _sheet(b'<xsl:import href="../i.xsl"/>'))
+    server.serve(
+        "/latin.xsl", "application/xml; charset=windows-1252", _sheet(b'<xsl:template name="l">\xe9</xsl:template>')
+    )
+    server.serve("/empty.xsl", "application/xml", b"")
+    server.serve(
+        "/c.xsl",
+        "application/xml",
+        _sheet(b'<xsl:import href="c.xsl"/><xsl:template match="/"><o>c</o></xsl:template>'),
+    )
+    server.serve("/bad.xml", "application/xml", b"not xml")
+
+
+def _refused(server: _Server, path: str) -> tuple[str, str]:
+    """Chrome's console error for a load of another origin's URL in mode same-origin."""
+    return (
+        "error",
+        f"Unsafe attempt to load URL http://localhost:{server.port}{path} from frame with URL "
+        f"http://127.0.0.1:{server.port}/page.html. Domains, protocols and ports must match.\n",
+    )
 
 
 def test_the_constructor_warns_once_of_the_deprecation_and_the_bindings_check_the_arguments(
@@ -692,3 +736,200 @@ def test_a_source_of_a_document_that_has_left_its_window_makes_no_document(
                         ser(p.transformToDocument(f.contentDocument))];
                 }})()"""
         ) == [False, None, "<o>r</o>"]
+
+
+def test_imports_and_includes_load_through_the_session_while_the_script_waits(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # Each transform parses and compiles its sheet again, and so loads the sheet's imports and then its includes again,
+    # each against the URL of the sheet that asks, decoded by the response's charset, in mode same-origin.
+    _serve_loads(server)
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:import href="i.xsl"/><xsl:include href="inc.xsl"/><xsl:template match="/">'
+                + '<own><xsl:call-template name="t"/>|<xsl:call-template name="u"/></own></xsl:template>'));
+            const a = [ser(p.transformToDocument(parse('<r/>'))), ser(p.transformToDocument(parse('<x/>')))];
+            p.importStylesheet(sheet('<xsl:import href="sub/rel.xsl"/><xsl:include href="latin.xsl"/>'
+                + '<xsl:template match="/"><own><xsl:call-template name="t"/>|<xsl:call-template name="l"/></own>'
+                + '</xsl:template>'));
+            return [a, ser(p.transformToDocument(parse('<r/>')))];
+            """,
+        ) == [["<own>from-i|from-inc</own>", "<own>from-i|from-inc</own>"], "<own>from-i|\u00e9</own>"]
+        assert _messages(page) == [("warning", _DEPRECATION)]
+    assert {path: server.hits[path] for path in ("/i.xsl", "/inc.xsl", "/sub/rel.xsl", "/latin.xsl")} == {
+        "/i.xsl": 3,
+        "/inc.xsl": 2,
+        "/sub/rel.xsl": 1,
+        "/latin.xsl": 1,
+    }
+    headers = server.headers["/i.xsl"]
+    assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == (
+        "text/css,*/*;q=0.1",
+        "same-origin",
+        "xslt",
+    )
+
+
+def test_a_sheet_that_does_not_load_leaves_the_sheet_that_imports_it_uncompiled(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # A status of 400 or more, an empty body, another origin's URL, which the page refuses before anything is asked with
+    # Chrome's console error, and a sheet that imports itself, which is asked for once more before the cycle shows.
+    # Chrome's DevTools also log each failed load, which no page sees.
+    _serve_loads(server)
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const out = [];
+            for (const href of ['missing.xsl', 'empty.xsl', `http://localhost:${location.port}/i.xsl`, 'c.xsl']) {
+              const p = new XSLTProcessor();
+              p.importStylesheet(sheet(`<xsl:import href="${href}"/><xsl:template match="r"><own/></xsl:template>`));
+              out.push(ser(p.transformToDocument(parse('<r/>'))));
+            }
+            return out;
+            """,
+        ) == [None, None, None, None]
+        assert _messages(page) == [("warning", _DEPRECATION), _refused(server, "/i.xsl")]
+    assert {path: server.hits[path] for path in ("/missing.xsl", "/empty.xsl", "/i.xsl", "/c.xsl")} == {
+        "/missing.xsl": 1,
+        "/empty.xsl": 1,
+        "/i.xsl": 0,
+        "/c.xsl": 2,
+    }
+
+
+def test_a_sheet_of_an_element_loads_through_the_window_of_its_document(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # The sheet's owner is the element's parent's document: the page's loads the import, and an HTML document of no
+    # frame loads nothing, so its sheet does not compile.
+    _serve_loads(server)
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            const s = document.importNode(sheet('<xsl:import href="i.xsl"/><xsl:template match="r"><own/></xsl:template>')
+                .documentElement, true);
+            document.body.appendChild(s);
+            p.importStylesheet(s);
+            const a = ser(p.transformToDocument(parse('<r/>')));
+            const d = document.implementation.createHTMLDocument('');
+            const s2 = d.importNode(s, true);
+            d.body.appendChild(s2);
+            p.importStylesheet(s2);
+            return [a, ser(p.transformToDocument(parse('<r/>')))];
+            """,
+        ) == ["<o>imported</o>", None]
+    assert server.hits["/i.xsl"] == 1
+
+
+def test_document_loads_through_the_window_of_the_sources_document_whatever_the_status(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # The source's document asks, as a fetch() in mode same-origin with credentials: the page's, for the page or one of
+    # its elements, and none for a DOMParser document. The body counts whatever its status, and gives a document only
+    # when it parses, with libxml2's error in the console otherwise, and another origin's URL is refused.
+    _serve_loads(server)
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            const other = `concat('http://localhost:', '${location.port}', '/a.xml')`;
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="count(document(\'a.xml\')/r/i)"/>|'
+                + '<xsl:value-of select="count(document(\'missing.xml\')/*)"/>|'
+                + '<xsl:value-of select="count(document(\'bad.xml\')/*)"/>|'
+                + `<xsl:value-of select="count(document(${other})/*)"/></o></xsl:template>`));
+            return [ser(p.transformToDocument(document)), ser(p.transformToDocument(parse('<r/>'))),
+                    ser(p.transformToDocument(document.getElementById('here')))];
+            """,
+        ) == ["<o>1|0|0|0</o>", "<o>0|0|0|0</o>", "<o>1|0|0|0</o>"]
+        parse_error = ("error", "Start tag expected, '<' not found")
+        assert _messages(page) == [
+            ("warning", _DEPRECATION),
+            *[parse_error, parse_error, _refused(server, "/a.xml")] * 2,
+        ]
+    assert {path: server.hits[path] for path in ("/a.xml", "/missing.xml", "/bad.xml")} == {
+        "/a.xml": 2,
+        "/missing.xml": 2,
+        "/bad.xml": 2,
+    }
+    headers = server.headers["/a.xml"]
+    assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == ("*/*", "same-origin", "empty")
+
+
+def test_xslts_parses_load_external_dtds_and_entities_as_document_does(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # What document() reads loads its external DTD and entities, and a sheet its external entities, through the same
+    # window, in mode same-origin: never the DTD of XHTML, another origin's with Chrome's console error, and a response
+    # that says nosniff only with the type of an external entity, with Chrome's console error otherwise.
+    nosniff = ("X-Content-Type-Options", "nosniff")
+    server.serve("/d.xml", "application/xml", b'<!DOCTYPE r SYSTEM "r.dtd"><r>&e;</r>')
+    server.serve("/r.dtd", "application/xml-dtd", b'<!ENTITY e "from-dtd">')
+    server.serve("/n.xml", "application/xml", b'<!DOCTYPE r SYSTEM "n.dtd"><r>&e;</r>')
+    server.serve("/n.dtd", "application/xml-dtd", b'<!ENTITY e "from-dtd">', nosniff)
+    server.serve("/k.xml", "application/xml", b'<!DOCTYPE r SYSTEM "k.dtd"><r>&e;</r>')
+    server.serve("/k.dtd", "text/xml-external-parsed-entity", b'<!ENTITY e "from-k">', nosniff)
+    xhtml = b'"-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"'
+    server.serve("/x.xml", "application/xml", b"<!DOCTYPE html PUBLIC " + xhtml + b"><r>x</r>")
+    other = f"http://localhost:{server.port}/r.dtd".encode()
+    server.serve("/c.xml", "application/xml", b'<!DOCTYPE r SYSTEM "' + other + b'"><r>&e;</r>')
+    server.serve("/ent.xml", "application/xml", b'<!DOCTYPE r [<!ENTITY e SYSTEM "e.txt">]><r>&e;</r>')
+    server.serve("/e.txt", "text/plain", b"from-entity")
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        b'<!DOCTYPE xsl:stylesheet [<!ENTITY e SYSTEM "e.txt">]>'
+        + _sheet(b'<xsl:template match="/"><o>&e;</o></xsl:template>'),
+    )
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const out = [];
+            for (const f of ['d.xml', 'n.xml', 'k.xml', 'x.xml', 'c.xml', 'ent.xml']) {
+              const p = new XSLTProcessor();
+              p.importStylesheet(sheet(`<xsl:template match="/"><o><xsl:value-of select="document('${f}')/r"/></o>`
+                  + '</xsl:template>'));
+              out.push(ser(p.transformToDocument(document.getElementById('here'))));
+            }
+            const q = new XSLTProcessor();
+            q.importStylesheet(sheet('<xsl:import href="s.xsl"/>'));
+            out.push(ser(q.transformToDocument(document.getElementById('here'))));
+            return out;
+            """,
+        ) == [
+            "<o>from-dtd</o>",
+            "<o/>",
+            "<o>from-k</o>",
+            "<o>x</o>",
+            "<o/>",
+            "<o>from-entity</o>",
+            "<o>from-entity</o>",
+        ]
+        undefined = ("error", "Entity 'e' not defined\n")
+        assert _messages(page) == [
+            ("warning", _DEPRECATION),
+            (
+                "error",
+                f"Refused to load XML external entity from 'http://127.0.0.1:{server.port}/n.dtd' because its MIME type "
+                "('application/xml-dtd') is incorrect, and strict MIME type checking is enabled.",
+            ),
+            undefined,
+            _refused(server, "/r.dtd"),
+            undefined,
+        ]
+    assert {path: server.hits[path] for path in ("/r.dtd", "/n.dtd", "/k.dtd", "/e.txt")} == {
+        "/r.dtd": 1,
+        "/n.dtd": 1,
+        "/k.dtd": 1,
+        "/e.txt": 2,
+    }
+    headers = server.headers["/r.dtd"]
+    assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == ("*/*", "same-origin", "empty")

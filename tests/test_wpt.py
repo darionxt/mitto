@@ -452,6 +452,9 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "images/unused.js": "",
         "css/b.js": "window.open('x')",
         "css/other.html": "",
+        # A reftest, whose large file the copy leaves out, though the test names it.
+        "xml/xslt/large-cdata.html": '<iframe src="resources/large_CDATA.xml"></iframe>',
+        "xml/xslt/resources/large_CDATA.xml": "<large/>",
     }
     for name, text in files.items():
         (wpt / name).parent.mkdir(parents=True, exist_ok=True)
@@ -471,6 +474,7 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "images/helper.js",
         "images/helper.js.headers",
         "css/b.js",
+        "xml/xslt/large-cdata.html",
     }
     assert "tools/serve/serve.py" in copied
     assert not any("/tests/" in name for name in copied)

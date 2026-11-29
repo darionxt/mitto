@@ -96,6 +96,7 @@ _MODULE_SCRIPT = ("cors", "script")
 _WORKER = ("same-origin", "worker")
 _BEACON = ("no-cors", "empty")
 _FRAME = ("navigate", "iframe")
+_XSLT = ("same-origin", "xslt")
 _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "style": ("same-origin", *_NO_CORS_STYLE),
     "style_import": ("same-origin", *_NO_CORS_STYLE),
@@ -113,6 +114,9 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "xhr_post_text": ("same-origin", *_CORS),
     "xhr_get_sync": ("same-origin", *_CORS),
     "xhr_post_text_sync": ("same-origin", *_CORS),
+    "xslt_import": ("same-origin", *_XSLT),
+    "xslt_include": ("same-origin", *_XSLT),
+    "xslt_document": ("same-origin", "same-origin", "empty"),
     "worker": ("same-origin", *_WORKER),
     "worker_import_scripts": ("same-origin", *_NO_CORS_SCRIPT),
     "worker_fetch": ("same-origin", *_CORS),
@@ -144,6 +148,7 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     # The page's origin again, which the frame of the other site asks for.
     "frame_nested": ("cross-site", *_FRAME),
     "frame_nested_fetch": ("same-origin", *_CORS),
+    "xslt_processing_instruction": ("same-origin", *_XSLT),
     "document_style": ("same-origin", *_NO_CORS_STYLE),
     "document_preload_style": ("same-origin", *_NO_CORS_STYLE),
     "document_preload_script": ("same-origin", *_NO_CORS_SCRIPT),

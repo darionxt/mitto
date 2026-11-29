@@ -8,6 +8,7 @@
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_readable_stream_default_reader.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/read_request.h"
 #include "mitto/dom/readable_stream.h"
@@ -118,6 +119,11 @@ v8::Local<v8::Promise> ReadableStreamDefaultReader::Read(
     exception_state.ThrowTypeError(
         "This readable stream reader has been released and cannot be used to "
         "read from its previous owner stream");
+    return {};
+  }
+  // Blink's: nothing of a realm whose context has gone, as a removed frame's.
+  if (!ExecutionContext::OfReceiver().HasContext()) {
+    exception_state.ThrowTypeError("Context is detached");
     return {};
   }
   // Step 2. Let promise be a new promise.
