@@ -2403,3 +2403,89 @@ def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object
 
     assert 'ExceptionMessages::FailedToConvertJSValue("Thing")' in source
     assert "impl->SetCurrent(" in source
+
+
+def _set_html_unsafe(*counts: int) -> OperationGroup:
+    """An operation like Element's setHTMLUnsafe(): one overload for each count, of that many strings."""
+    string = IdlType(TypeKind.STRING, "DOMString")
+    overloads = tuple(
+        Operation(
+            "setHTMLUnsafe",
+            tuple(Argument(f"argument{index}", string, False, False, None) for index in range(count)),
+            UNDEFINED,
+            False,
+            _extended("RaisesException"),
+            ALWAYS,
+        )
+        for count in counts
+    )
+    return OperationGroup("setHTMLUnsafe", overloads, False, min(counts), ExtendedAttributes(), ALWAYS)
+
+
+def test_an_overload_that_x_slash_n_names_calls_the_class_and_the_rest_stay_known_gaps() -> None:
+    # Element's setHTMLUnsafe(html) has its behaviour while its forms with options stay Known Gaps: a call with more
+    # arguments goes to the Known Gap's callback, which reads the member's table entry for its overloads.
+    interface = _interface(operation_groups=(_set_html_unsafe(1, 2),))
+    implemented = ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setHTMLUnsafe/1",))
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Window"),
+        exposed=tuple(ExposedConstruct(name, "interface", name, ALWAYS) for name in ("Thing", "Window")),
+    )
+    definitions = Definitions({"Thing": interface, "Window": window}, {}, {}, {}, frozenset())
+    marks: dict[tuple[str, str, str], str] = {}
+
+    source = write_bindings(
+        definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")], marks=marks
+    )["v8_thing.cc"]
+
+    assert "if (info.Length() > 1) {\n    KnownGapOperation(info);\n    return;\n  }" in source
+    assert "impl->SetHTMLUnsafe(" in source
+    assert '"setHTMLUnsafe", kInterfaceName, SetHTMLUnsafeOperationCallback, 1,' in source
+    assert (
+        "SetHTMLUnsafeOperationCallback, 1, v8::None, v8::SideEffectType::kHasSideEffect, CrossOriginCheck::kCheck, "
+        "DataOfMember(isolate, kKnownGapMembers[" in source
+    )
+    assert marks[("Thing", "prototype", "setHTMLUnsafe")] == "Known Gap, but with 1 argument"
+
+
+@pytest.mark.parametrize(
+    ("counts", "entry", "message"),
+    [
+        ((1, 2), "setHTMLUnsafe/2", r"must take fewer arguments than the rest$"),
+        ((1, 2), "setHTMLUnsafe/3", r"has no overload that takes 3 arguments$"),
+        ((1, 2), "nothing/1", r"has no operation nothing for nothing/1$"),
+        ((1,), "setHTMLUnsafe/1", r"must take fewer arguments than the rest$"),
+    ],
+)
+def test_the_writer_refuses_an_x_slash_n_entry_it_cannot_follow(
+    counts: tuple[int, ...], entry: str, message: str
+) -> None:
+    interface = _interface(operation_groups=(_set_html_unsafe(*counts),))
+
+    with pytest.raises(UnhandledError, match=message):
+        _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=(entry,)))
+
+
+def test_the_writer_refuses_x_slash_n_when_another_overload_takes_as_few_arguments() -> None:
+    # x(DOMString) beside x(DOMString, optional boolean): a call with one argument may choose either, so a count alone
+    # cannot send it to the right one.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    one = Operation("x", (Argument("a", string, False, False, None),), UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+    optional = Operation(
+        "x",
+        (Argument("a", string, False, False, None), Argument("b", BOOLEAN, True, False, None)),
+        UNDEFINED,
+        False,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    interface = _interface(
+        operation_groups=(OperationGroup("x", (one, optional), False, 1, ExtendedAttributes(), ALWAYS),)
+    )
+
+    with pytest.raises(UnhandledError, match=r"must take fewer arguments than the rest$"):
+        _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("x/1",)))

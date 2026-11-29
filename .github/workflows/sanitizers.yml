@@ -17,9 +17,11 @@ on:
     paths:
       - .github/workflows/sanitizers.yml
       - native/**
+      - tests/data/declarative_shadow_dom_cases.json
       - tests/data/document_encodings.json
       - tests/data/page_cases.json
       - tests/data/shadow_dom_cases.json
+      - tests/declarative_shadow_dom_cases.js
       - tests/page_cases.js
       - tests/page_protocol.py
       - tests/shadow_dom_cases.js
