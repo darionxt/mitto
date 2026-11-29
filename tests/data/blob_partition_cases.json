@@ -43,6 +43,13 @@
   ],
   "frame fetch() on parent, frame blob": "TypeError",
   "frame fetch() on parent, parent blob": "p",
+  "opaque: frame": [
+   true,
+   "null"
+  ],
+  "opaque: frame fetch": "TypeError",
+  "opaque: frame fetch, aborted at once": "AbortError",
+  "opaque: revoked by frame, document fetches": "TypeError",
   "parent blob, credentialless frame loads": {
    "fetch": "TypeError: Failed to fetch",
    "module": "TypeError",

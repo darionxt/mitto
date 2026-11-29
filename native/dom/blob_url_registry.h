@@ -52,7 +52,8 @@ class BlobUrlRegistry {
                        uint64_t context_id);
   // Revokes `url`, a blob: URL without a fragment, if a context of `origin`
   // and `storage_key` made it, as BlobUrlRegistry::RemoveUrlMapping() holds
-  // it to the storage key.
+  // it to the storage key. One of `origin` and another storage key that
+  // names an opaque origin loses that origin.
   void Revoke(const GURL& url,
               const url::Origin& origin,
               std::string_view storage_key);

@@ -280,12 +280,17 @@ Request* Request::Create(const bindings::RequestOrUSVString& input,
     request->url_ = parsed;
     // Parsing resolves a blob: URL, so that fetching it works after it is
     // revoked, as long as it named a blob of the context's partition when the
-    // Request was made.
+    // Request was made. Its origin is what SecurityOrigin::Create() reads,
+    // from any partition, so that one of another partition fails as late as
+    // in Chrome, at the browser's loader.
     if (parsed.SchemeIsBlob()) {
+      if (std::optional<BlobUrlRegistry::Entry> entry =
+              BlobUrlRegistry::Get().ResolveEntry(parsed)) {
+        request->blob_url_origin_ = std::move(entry->origin);
+      }
       if (std::optional<BlobUrlRegistry::Entry> entry =
               PublicUrlManager::Resolve(context, parsed)) {
         request->blob_url_handle_ = std::move(entry->blob);
-        request->blob_url_origin_ = std::move(entry->origin);
       }
     }
   }

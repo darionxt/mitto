@@ -103,6 +103,46 @@
       await imports(make(realm, 'export default 1;', js)),
     ];
   }
+  // A data: URL's document and its credentialless srcdoc frame share an opaque origin in two partitions. A fetch of the
+  // document's blob:null URL from the frame fails at the browser's loader, so an abort right after it wins, and the
+  // frame's revoke of another leaves its blob but takes its origin, so the document's own fetch of it fails.
+  {
+    await fetch('/reset');
+    const script = `const reports = ${JSON.stringify(location.origin)};
+      const report = (name, value) => fetch(reports + '/report?r=' + encodeURIComponent(JSON.stringify([name, value])),
+        {mode: 'no-cors'});
+      (async () => {
+        const child = document.createElement('iframe');
+        child.credentialless = true;
+        child.srcdoc = '<body>c';
+        await new Promise((resolve) => { child.onload = resolve; document.body.append(child); });
+        const realm = child.contentWindow;
+        await report('frame', [realm.credentialless, realm.origin]);
+        const url = URL.createObjectURL(new Blob(['p']));
+        const controller = new realm.AbortController();
+        const aborted = realm.fetch(url, {mode: 'same-origin', signal: controller.signal});
+        controller.abort();
+        await report('frame fetch, aborted at once', await aborted.then(() => 'ok', (error) => error.name));
+        await report('frame fetch', await realm.fetch(url).then((response) => response.text(), (error) => error.name));
+        const revoked = URL.createObjectURL(new Blob(['v']));
+        realm.URL.revokeObjectURL(revoked);
+        await report('revoked by frame, document fetches',
+          await fetch(revoked).then((response) => response.text(), (error) => error.name));
+        await report('done', 1);
+      })()`;
+    const element = document.createElement('iframe');
+    element.src = 'data:text/html,' + encodeURIComponent(`<body><script>${script}<\/script>`);
+    document.body.append(element);
+    let reports = [];
+    for (let i = 0; i < 100 && !reports.some((report) => JSON.parse(report)[0] === 'done'); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      reports = await fetch('/reports').then((response) => response.json());
+    }
+    for (const report of reports) {
+      const [name, value] = JSON.parse(report);
+      if (name !== 'done') out[`opaque: ${name}`] = value;
+    }
+  }
   // A frame of this origin under a frame of another site is third-party, so its partition is not this one. It fetches
   // this document's URL and reports what came, then reports a URL of its own, which this document fetches.
   {
