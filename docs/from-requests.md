@@ -150,7 +150,7 @@ with mitto.Session(additional_trust_anchors=[company_root]) as trusting:
 
 ### There are no client certificates
 
-`cert=` has no equal. Chrome takes a client certificate from the system's store once a person has chosen it, and a Session has neither. So a request to a server that asks for one goes on without one, as Chrome's does when the store holds none. What follows is the server's choice: one that ends the handshake for want of a certificate raises a `TLSError` named `ERR_BAD_SSL_CLIENT_AUTH_CERT`, and one that answers with a 403 returns that response. To reach such a server, use another client, or a local proxy that holds the certificate and talks to it.
+`cert=` has no equal. Chrome takes a client certificate from the system's store once a person has chosen it, and a Session has neither. So a request to a server that asks for one goes on without one, as Chrome's does when the store holds none. What follows is the server's choice. One that ends the handshake with TLS's `certificate_required` alert raises a `TLSError` named `ERR_BAD_SSL_CLIENT_AUTH_CERT`, as here, one that ends it with another alert raises a `TLSError` of another name, and one that answers with a 403 returns that response. To reach such a server, use another client, or a local proxy that holds the certificate and talks to it.
 
 ```python
 try:
