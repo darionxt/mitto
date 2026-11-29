@@ -718,6 +718,11 @@ void PageFrame::Detach() {
   if (!detaching_) {
     detaching_ = true;
     StopAllLoaders();
+    // DocumentLoader::StopLoading(): the document's fetches fail while the
+    // window's context still runs, keepalive ones too, as in Chrome, where a
+    // navigation lets them go with the context unanswered. Its frames' fail
+    // first, before any of their documents unloads.
+    StopFetchingSubtree();
     if (window_ && window_->HasDocument()) {
       const v8::Context::Scope context_scope(context());
       window_->GetDocument().DispatchUnloadEvents();
@@ -730,6 +735,9 @@ void PageFrame::Detach() {
   DetachChildren();
   const uint64_t document = window_ ? window_->DocumentId() : kNoDocument;
   if (window_) {
+    // LocalFrame::DetachImpl() stops the loading again, for what the unload
+    // events started.
+    StopFetching();
     DetachWindow();
   }
   // The Session forgets the frame's document and everything under it, so it
@@ -745,6 +753,29 @@ void PageFrame::Detach() {
   PageFrame& parent = *parent_;
   parent.RemoveChild(*this);
   CheckParentLoadSoon();
+}
+
+void PageFrame::StopFetchingSubtree() {
+  // FrameLoader::StopAllLoaders(): each child's first.
+  std::vector<base::WeakPtr<PageFrame>> children;
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    children.push_back(child->weak_factory_.GetWeakPtr());
+  }
+  for (const base::WeakPtr<PageFrame>& child : children) {
+    if (child) {
+      child->StopFetchingSubtree();
+    }
+  }
+  StopFetching();
+}
+
+void PageFrame::StopFetching() {
+  if (fetcher_) {
+    fetcher_->StopFetching();
+  }
+  if (window_) {
+    window_->StopLoading();
+  }
 }
 
 void PageFrame::CheckParentLoadSoon() {

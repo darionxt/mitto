@@ -178,4 +178,8 @@ size_t FetchController::BodyRoom() const {
   return 0;
 }
 
+bool FetchClient::EndsAsFrameGoes() const {
+  return false;
+}
+
 }  // namespace mitto

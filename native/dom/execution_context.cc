@@ -343,6 +343,24 @@ void ExecutionContext::RemoveContextDestroyedCallback(uint64_t id) {
   context_destroyed_callbacks_.erase(id);
 }
 
+uint64_t ExecutionContext::AddStopLoadingCallback(base::OnceClosure callback) {
+  const uint64_t id = ++next_stop_loading_callback_;
+  stop_loading_callbacks_.emplace(id, std::move(callback));
+  return id;
+}
+
+void ExecutionContext::RemoveStopLoadingCallback(uint64_t id) {
+  stop_loading_callbacks_.erase(id);
+}
+
+void ExecutionContext::StopLoading() {
+  std::map<uint64_t, base::OnceClosure> callbacks;
+  callbacks.swap(stop_loading_callbacks_);
+  for (auto& [id, callback] : callbacks) {
+    std::move(callback).Run();
+  }
+}
+
 uint64_t ExecutionContext::AddSignalTimer(base::OnceClosure cancel) {
   const uint64_t id = ++next_signal_timer_;
   signal_timers_.emplace(id, std::move(cancel));
