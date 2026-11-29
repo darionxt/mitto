@@ -1,5 +1,6 @@
 """Tests of building a request. They need no native library and no connection, so they run on every machine."""
 
+import io
 import re
 from typing import Any
 from urllib.parse import parse_qsl
@@ -726,3 +727,24 @@ def test_a_ping_is_a_post_of_ping_as_text_ping_that_says_where_its_link_goes(per
 def test_a_ping_that_chrome_never_sends_is_refused(method: str, options: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         build_request(ENGINE_PERSONA, method, URL, kind="ping", **options)
+
+
+def test_a_pings_headers_are_checked_as_any_requests() -> None:
+    with pytest.raises(TypeError, match="headers has to be a mapping of names to text or None, not list"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=["Ping-To"])  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="a name in headers has to be text, not int"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers={1: "https://a.test/"})  # pyright: ignore[reportArgumentType]
+
+
+def test_a_refused_ping_leaves_a_callers_files_and_file_as_they_were() -> None:
+    files = iter([("f", b"one")])
+    file = io.BytesIO(b"two")
+    ping_to = {"Ping-To": "https://a.test/"}
+
+    with pytest.raises(ValueError, match="takes no data, json or files"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=ping_to, files=files)
+    with pytest.raises(ValueError, match="takes no data, json or files"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=ping_to, data=file)
+
+    assert list(files) == [("f", b"one")]
+    assert file.read() == b"two"

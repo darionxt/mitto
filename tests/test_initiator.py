@@ -53,6 +53,8 @@ REFERRING_KINDS = ALL_KINDS
 EVERY_KIND = [kind for kind in mitto.RequestKind if kind is not PING]
 # What a ping says of where its link goes.
 PING_TO = {"Ping-To": "https://a.test/next"}
+# The kinds whose redirects the tests follow, a ping included, which _request() sends as Chrome does.
+REDIRECTED_KINDS = [*ALL_KINDS, PING]
 SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 # The kinds whose hints go in a navigation's order, which the browser adds.
@@ -238,16 +240,17 @@ def test_another_scheme_on_the_same_name_is_cross_site(servers: Servers) -> None
     assert servers.received[0].header("Sec-Fetch-Site") == "cross-site"
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REDIRECTED_KINDS)
 def test_sec_fetch_site_is_the_furthest_the_chain_has_been(servers: Servers, kind: mitto.RequestKind) -> None:
     page = servers.https(HOST, "/page")
     with new_session() as session:
-        session.get(
+        _request(
+            session,
             chain(
                 servers.https(HOST), servers.https(SAME_SITE), servers.https(CROSS_SITE), servers.https(HOST, "/end")
             ),
-            kind=kind,
-            initiator=page,
+            kind,
+            page,
         )
 
     assert [received.header("Sec-Fetch-Site") for received in servers.received] == [
@@ -866,6 +869,13 @@ def test_plain_http_to_a_local_host_is_potentially_trustworthy(
     ]
 
 
+def _request(session: mitto.Session, url: str, kind: mitto.RequestKind, initiator: str) -> mitto.Response:
+    """Send a request of `kind` from `initiator`: a ping as the POST that Chrome sends, any other kind as a GET."""
+    if kind is PING:
+        return session.post(url, kind=kind, initiator=initiator, headers=PING_TO)
+    return session.get(url, kind=kind, initiator=initiator)
+
+
 def _persona_order(kind: mitto.RequestKind) -> list[str]:
     if kind in NAVIGATIONS:
         return [*CLIENT_HINTS, *FETCH_METADATA[kind]]
@@ -874,10 +884,10 @@ def _persona_order(kind: mitto.RequestKind) -> list[str]:
     return ["sec-ch-ua-platform", "sec-ch-ua", "sec-ch-ua-mobile", *FETCH_METADATA[kind]]
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REDIRECTED_KINDS)
 def test_a_redirect_from_https_to_http_takes_them_away(servers: Servers, kind: mitto.RequestKind) -> None:
     with new_session() as session:
-        session.get(redirect(servers.https(), servers.http()), kind=kind, initiator=servers.https(HOST, "/page"))
+        _request(session, redirect(servers.https(), servers.http()), kind, servers.https(HOST, "/page"))
 
     assert _sec_names(servers.plain.received[0]) == []
     assert servers.plain.received[0].header("User-Agent") == servers.received[0].header("User-Agent")
