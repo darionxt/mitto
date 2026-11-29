@@ -33,6 +33,7 @@
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/comment.h"
 #include "mitto/dom/cookie_jar.h"
+#include "mitto/dom/custom_element.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/document_named_properties.h"
@@ -118,14 +119,33 @@ void ThrowInvalidTagName(const std::u16string& name,
 // options. With no custom element definitions, that leaves an HTML element
 // undefined. A string in place of the options gives none, as Blink's
 // FlattenCreateElementOptions().
-void SetIsValueFromOptions(
-    Element& element,
+// The is value that createElement()'s options give, if any.
+std::optional<std::u16string> IsValueOf(
     const bindings::DOMStringOrElementCreationOptions& options) {
   const auto* const dictionary =
       std::get_if<bindings::ElementCreationOptions>(&options);
   if (dictionary && dictionary->is) {
-    element.SetIsValue(*dictionary->is);
+    return *dictionary->is;
   }
+  return std::nullopt;
+}
+
+// Blink's Document::CreateElement() with CreateElementFlags::
+// ByCreateElement(), for createElement() and createElementNS(): an element of
+// the HTML namespace that a definition may take is constructed now
+// (custom_element.h).
+Element* CreateHTMLElementForBinding(Document& document,
+                                     const QualifiedName& name,
+                                     const std::optional<std::u16string>& is) {
+  if (is || IsValidCustomElementName(name.local_name)) {
+    return custom_element::CreateElement(document, name, is,
+                                         /*asynchronous=*/false);
+  }
+  Element* const element = CreateHTMLElement(document, name.local_name);
+  if (name.prefix) {
+    element->SetPrefixForCreateElementNS(name.prefix);
+  }
+  return element;
 }
 
 // How deep write() calls may nest, as Blink's kCMaxWriteRecursionDepth.
@@ -1127,7 +1147,8 @@ Element* Document::CreateElementNS(
     const std::optional<std::u16string>& namespace_uri,
     const std::u16string& qualified_name,
     bindings::ExceptionState& exception_state) {
-  // Blink's CreateQualifiedName(), then CreateRawElement().
+  // Blink's CreateQualifiedName(), then CreateElement() with
+  // CreateElementFlags::ByCreateElement().
   const std::optional<QualifiedName> name = QualifiedName::Parse(
       namespace_uri, qualified_name, QualifiedName::ParsingMode::kElement,
       exception_state);
@@ -1142,6 +1163,10 @@ Element* Document::CreateElementNS(
                       "') is not valid for the qualified name provided ('",
                       base::UTF16ToUTF8(qualified_name), "')."}));
     return nullptr;
+  }
+  if (name->namespace_uri == html_names::kXhtmlNamespace) {
+    saw_elements_in_known_namespaces_ = true;
+    return CreateHTMLElementForBinding(*this, *name, std::nullopt);
   }
   return CreateElement(name->namespace_uri, name->prefix, name->local_name);
 }
@@ -1171,9 +1196,16 @@ Element* Document::CreateElementNS(
     ThrowInvalidTagName(qualified_name, exception_state);
     return nullptr;
   }
+  const std::optional<std::u16string> is = IsValueOf(options);
+  if (name->namespace_uri == html_names::kXhtmlNamespace) {
+    saw_elements_in_known_namespaces_ = true;
+    return CreateHTMLElementForBinding(*this, *name, is);
+  }
   Element* const element =
       CreateElement(name->namespace_uri, name->prefix, name->local_name);
-  SetIsValueFromOptions(*element, options);
+  if (is) {
+    element->SetIsValue(*is);
+  }
   return element;
 }
 
@@ -1185,12 +1217,20 @@ Element* Document::CreateElementForBinding(
     return nullptr;
   }
   if (is_html_) {
-    return CreateHTMLElement(*this, base::ToLowerASCII(local_name));
+    return CreateHTMLElementForBinding(
+        *this,
+        {.local_name = base::ToLowerASCII(local_name),
+         .namespace_uri = html_names::kXhtmlNamespace},
+        std::nullopt);
   }
   // The DOM Standard's createElement(): an XHTML document's elements are of
   // the HTML namespace too, with their names as given.
   if (content_type_ == u"application/xhtml+xml") {
-    return CreateHTMLElement(*this, local_name);
+    return CreateHTMLElementForBinding(
+        *this,
+        {.local_name = local_name,
+         .namespace_uri = html_names::kXhtmlNamespace},
+        std::nullopt);
   }
   return Element::Create(*this, std::nullopt, std::nullopt, local_name);
 }
@@ -1199,9 +1239,22 @@ Element* Document::CreateElementForBinding(
     const std::u16string& local_name,
     const bindings::DOMStringOrElementCreationOptions& options,
     bindings::ExceptionState& exception_state) {
-  Element* const element = CreateElementForBinding(local_name, exception_state);
-  if (element) {
-    SetIsValueFromOptions(*element, options);
+  if (!IsValidElementLocalName(local_name)) {
+    ThrowInvalidTagName(local_name, exception_state);
+    return nullptr;
+  }
+  const std::optional<std::u16string> is = IsValueOf(options);
+  if (is_html_ || content_type_ == u"application/xhtml+xml") {
+    return CreateHTMLElementForBinding(
+        *this,
+        {.local_name = is_html_ ? base::ToLowerASCII(local_name) : local_name,
+         .namespace_uri = html_names::kXhtmlNamespace},
+        is);
+  }
+  Element* const element =
+      Element::Create(*this, std::nullopt, std::nullopt, local_name);
+  if (is) {
+    element->SetIsValue(*is);
   }
   return element;
 }
@@ -1526,7 +1579,26 @@ Element* Document::CreateElement(
     const std::optional<std::u16string>& namespace_uri,
     const std::optional<std::u16string>& prefix,
     const std::u16string& local_name) {
+  return CreateElement(namespace_uri, prefix, local_name, std::nullopt);
+}
+
+Element* Document::CreateElement(
+    const std::optional<std::u16string>& namespace_uri,
+    const std::optional<std::u16string>& prefix,
+    const std::u16string& local_name,
+    const std::optional<std::u16string>& is) {
   Element* element = nullptr;
+  if (namespace_uri == html_names::kXhtmlNamespace &&
+      (is || IsValidCustomElementName(local_name))) {
+    // The parser's and cloning's element, which an upgrade reaction takes
+    // if a definition does.
+    saw_elements_in_known_namespaces_ = true;
+    return custom_element::CreateElement(*this,
+                                         {.prefix = prefix,
+                                          .local_name = local_name,
+                                          .namespace_uri = namespace_uri},
+                                         is, /*asynchronous=*/true);
+  }
   if (namespace_uri == html_names::kXhtmlNamespace) {
     element = CreateHTMLElement(*this, local_name);
   } else if (namespace_uri == html_names::kSvgNamespace) {

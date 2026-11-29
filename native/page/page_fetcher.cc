@@ -352,6 +352,37 @@ void PageFetcher::Stop() {
   keepalive_bytes_ = 0;
 }
 
+void PageFetcher::StopFetching() {
+  std::vector<FetchClient*> clients;
+  for (auto it = open_.begin(); it != open_.end();) {
+    Request& request = *it->second;
+    // The renderer's keepalive quota lets each keepalive request go, as
+    // Chrome's does once the frame goes, a beacon's too, though the request
+    // goes on.
+    if (request.keepalive() && !request.deferred()) {
+      keepalive_bytes_ -= request.keepalive_bytes();
+      request.set_keepalive_bytes(0);
+    }
+    if (request.deferred() || !request.client().EndsAsFrameGoes()) {
+      ++it;
+      continue;
+    }
+    if (request.keepalive()) {
+      requests_->LetGo(it->first);
+    } else {
+      requests_->Cancel(it->first);
+    }
+    request.Stop();
+    clients.push_back(&request.client());
+    stopped_.push_back(std::move(it->second));
+    it = open_.erase(it);
+  }
+  // Each client hears it once none of them is open, as one may run a script.
+  for (FetchClient* const client : clients) {
+    client->OnResponseEnded(kNetErrorAborted);
+  }
+}
+
 void PageFetcher::Abort() {
   std::vector<FetchClient*> clients;
   for (auto& [number, request] : open_) {
