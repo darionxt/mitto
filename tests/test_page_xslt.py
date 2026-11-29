@@ -1,0 +1,694 @@
+"""Tests of XSLTProcessor in a Page: Session._open_page(), which stays private until M10.
+
+A local server serves the page that each script runs in, and each test goes through both APIs. What each script gives,
+and what the console says, is what Chrome 157 gave in a top-level tab with the Personas' features: XSLT on, as every
+Persona's variations seed leaves it, and XML read by libxml2, as XMLRustForNonXslt is off in each seed. They need a
+native library with the Page program beside it, as CI's native job installs it on every Host.
+"""
+
+import collections
+import http.server
+import threading
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from mitto._page import Page
+from tests.local_server import QuietServer
+
+pytestmark = pytest.mark.usefixtures("both_apis")
+
+# Longer than any local load takes, even on a busy runner.
+_TIMEOUT_SECONDS = 30.0
+
+_PAGE = b"<!DOCTYPE html><html><head><title>p</title></head><body><p id=here>x</p></body></html>"
+_IMPORTED = (
+    b'<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+    b'<xsl:template match="/"><o>imported</o></xsl:template></xsl:stylesheet>'
+)
+
+_DEPRECATION = (
+    "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed "
+    "from this browser soon. See https://chromestatus.com/feature/4709671889534976."
+)
+
+# What every script starts with: a parser of XML and HTML, a style sheet of templates, and a document's summary.
+_PRELUDE = r"""
+const parse = (s, t = 'application/xml') => new DOMParser().parseFromString(s, t);
+const XSL = 'xmlns:xsl="http://www.w3.org/1999/XSL/Transform"';
+const sheet = body => parse(`<xsl:stylesheet version="1.0" ${XSL}>${body}</xsl:stylesheet>`);
+const ser = n => n === null ? null : new XMLSerializer().serializeToString(n);
+const describe = d => d === null ? null : [d.constructor.name, d.contentType, d.URL, d.characterSet, d.compatMode, ser(d)];
+"""
+
+
+class _Server:
+    """A local server that answers each path with a Content-Type and a body, and counts what it was asked for."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, tuple[str, bytes]] = {}
+        self.hits: collections.Counter[str] = collections.Counter()
+        server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self) -> None:
+                server.hits[self.path] += 1
+                content_type, body = server.routes.get(self.path, ("text/plain", b"not here"))
+                self.send_response(200 if self.path in server.routes else 404)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        self._server = QuietServer(("127.0.0.1", 0), Handler)
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    def serve(self, path: str, content_type: str, body: bytes) -> str:
+        self.routes[path] = (content_type, body)
+        return f"http://127.0.0.1:{self._server.server_port}{path}"
+
+    def __enter__(self) -> "_Server":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+
+@pytest.fixture
+def server() -> Iterator[_Server]:
+    with _Server() as local_server:
+        yield local_server
+
+
+@pytest.fixture
+def session(native_library: Any) -> Iterator[mitto.Session]:
+    """Return a Session through each API in turn, or skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with mitto.Session() as session:
+        yield session
+
+
+@pytest.fixture
+def page_url(server: _Server) -> str:
+    server.serve("/a.xml", "application/xml", b"<r><i>1</i></r>")
+    server.serve("/i.xsl", "application/xml", _IMPORTED)
+    return server.serve("/page.html", "text/html", _PAGE)
+
+
+def _open_page(session: mitto.Session, url: str) -> Page:
+    return session._open_page(url, timeout=_TIMEOUT_SECONDS)  # pyright: ignore[reportPrivateUsage]
+
+
+def _run(page: Page, script: str) -> Any:
+    """What a script gives after the prelude, run as the body of a function."""
+    return page.evaluate(f"(() => {{ {_PRELUDE} {script} }})()")
+
+
+def _messages(page: Page) -> list[tuple[str, str]]:
+    return [(message.level, message.text) for message in page.console_messages]
+
+
+def test_the_constructor_warns_once_of_the_deprecation_and_the_bindings_check_the_arguments(
+    session: mitto.Session, page_url: str
+) -> None:
+    # Chrome puts the deprecation in the console once for its page, with a warning's level, and its bindings throw their
+    # type errors.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            new XSLTProcessor();
+            const p = new XSLTProcessor();
+            const out = [XSLTProcessor.length];
+            for (const f of [() => p.importStylesheet(null), () => p.importStylesheet(),
+                             () => p.transformToFragment(parse('<r/>')), () => p.transformToFragment(parse('<r/>'), null),
+                             () => p.transformToDocument(1), () => p.setParameter(null, 'a'), () => p.getParameter(),
+                             () => XSLTProcessor()]) {
+              try { out.push(['ok', String(f())]); } catch (e) { out.push([e.constructor.name, e.message]); }
+            }
+            return out;
+            """,
+        ) == [
+            0,
+            [
+                "TypeError",
+                "Failed to execute 'importStylesheet' on 'XSLTProcessor': parameter 1 is not of type 'Node'.",
+            ],
+            [
+                "TypeError",
+                "Failed to execute 'importStylesheet' on 'XSLTProcessor': 1 argument required, but only 0 present.",
+            ],
+            [
+                "TypeError",
+                "Failed to execute 'transformToFragment' on 'XSLTProcessor': 2 arguments required, but only 1 present.",
+            ],
+            [
+                "TypeError",
+                "Failed to execute 'transformToFragment' on 'XSLTProcessor': parameter 2 is not of type 'Document'.",
+            ],
+            [
+                "TypeError",
+                "Failed to execute 'transformToDocument' on 'XSLTProcessor': parameter 1 is not of type 'Node'.",
+            ],
+            [
+                "TypeError",
+                "Failed to execute 'setParameter' on 'XSLTProcessor': 3 arguments required, but only 2 present.",
+            ],
+            [
+                "TypeError",
+                "Failed to execute 'getParameter' on 'XSLTProcessor': 2 arguments required, but only 0 present.",
+            ],
+            [
+                "TypeError",
+                "Failed to construct 'XSLTProcessor': Please use the 'new' operator, this DOM object constructor cannot "
+                "be called as a function.",
+            ],
+        ]
+        assert _messages(page) == [("warning", _DEPRECATION)]
+
+
+def test_transform_to_document_makes_a_document_of_no_window_of_the_type_the_output_method_says(
+    session: mitto.Session, page_url: str
+) -> None:
+    # HTML gives an HTMLDocument, in quirks mode without a doctype, whose head libxslt's serializer gives a meta, and
+    # whose scripts never run; XML an XMLDocument, whatever the root's namespace; and text a <pre> in an XHTML document.
+    # The URL is the source document's, or about:blank for another node.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><html><head><title>T</title></head><body><p id="x">'
+                + '<xsl:value-of select="r/i"/></p><script>window.ran=1</script></body></html></xsl:template>'));
+            const d = p.transformToDocument(parse('<r><i>é漢😀</i></r>'));
+            return [describe(d), window.ran, d.scripts.length];
+            """,
+        ) == [
+            [
+                "HTMLDocument",
+                "text/html",
+                page_url,
+                "UTF-8",
+                "BackCompat",
+                '<html xmlns="http://www.w3.org/1999/xhtml"><head>\n<meta charset="UTF-8" />\n<title>T</title>\n'
+                '</head>\n<body>\n<p id="x">é漢😀</p>\n<script>window.ran=1</script>\n\n</body></html>',
+            ],
+            None,
+            1,
+        ]
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><html><body>b</body></html></xsl:template>'));
+            const html = describe(p.transformToDocument(parse('<r/>')));
+            p.importStylesheet(sheet('<xsl:output method="xml"/><xsl:template match="/"><out a="1">'
+                + '<xsl:copy-of select="r/*"/></out></xsl:template>'));
+            const src = parse('<r><i>1</i><j/></r>');
+            const xml = [describe(p.transformToDocument(src)), describe(p.transformToDocument(src.documentElement))];
+            p.importStylesheet(sheet('<xsl:template match="/"><html xmlns="http://www.w3.org/1999/xhtml"><body>b'
+                + '</body></html></xsl:template>'));
+            const xhtml = describe(p.transformToDocument(parse('<r/>')));
+            p.importStylesheet(sheet('<xsl:output method="text"/><xsl:template match="/">a &lt; b &amp; c'
+                + '</xsl:template>'));
+            const text = p.transformToDocument(parse('<r/>'));
+            return [html, xml, xhtml, describe(text), text.childNodes.length];
+            """,
+        ) == [
+            [
+                "HTMLDocument",
+                "text/html",
+                page_url,
+                "UTF-8",
+                "BackCompat",
+                '<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>b</body></html>',
+            ],
+            [
+                ["XMLDocument", "application/xml", page_url, "UTF-8", "CSS1Compat", '<out a="1"><i>1</i><j/></out>'],
+                [
+                    "XMLDocument",
+                    "application/xml",
+                    "about:blank",
+                    "UTF-8",
+                    "CSS1Compat",
+                    '<out a="1"><i>1</i><j/></out>',
+                ],
+            ],
+            [
+                "XMLDocument",
+                "application/xml",
+                page_url,
+                "UTF-8",
+                "CSS1Compat",
+                '<html xmlns="http://www.w3.org/1999/xhtml"><body>b</body></html>',
+            ],
+            [
+                "XMLDocument",
+                "application/xhtml+xml",
+                page_url,
+                "UTF-8",
+                "CSS1Compat",
+                '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" '
+                '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml">\n'
+                "<head><title></title></head>\n<body>\n<pre>a &lt; b &amp; c</pre>\n</body>\n</html>",
+            ],
+            2,
+        ]
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:output method="html" doctype-public="-//W3C//DTD HTML 4.01//EN" '
+                + 'doctype-system="http://www.w3.org/TR/html4/strict.dtd"/><xsl:template match="/"><html><body>x'
+                + '</body></html></xsl:template>'));
+            const d = p.transformToDocument(parse('<r/>'));
+            p.importStylesheet(sheet('<xsl:output method="xml" doctype-system="about:legacy-compat" standalone="yes"/>'
+                + '<xsl:template match="/"><r/></xsl:template>'));
+            const e = p.transformToDocument(parse('<r/>'));
+            p.importStylesheet(sheet('<xsl:output method="html" indent="yes"/><xsl:template match="/"><div><p>a</p>'
+                + '</div></xsl:template>'));
+            const f = p.transformToDocument(parse('<r/>'));
+            return [d.compatMode, [d.doctype.name, d.doctype.publicId, d.doctype.systemId], e.doctype.systemId,
+                    e.xmlStandalone, e.xmlEncoding, e.xmlVersion, f.documentElement.outerHTML, d.defaultView];
+            """,
+        ) == [
+            "CSS1Compat",
+            ["html", "-//W3C//DTD HTML 4.01//EN", "http://www.w3.org/TR/html4/strict.dtd"],
+            "about:legacy-compat",
+            False,
+            None,
+            "1.0",
+            "<html><head></head><body><div><p>a</p></div></body></html>",
+            None,
+        ]
+
+
+def test_the_result_takes_the_encoding_that_xsl_output_names(session: mitto.Session, page_url: str) -> None:
+    # The text is UTF-8 whatever the encoding says, and a name that no encoding has leaves UTF-8 with a warning in the
+    # processor's window.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const make = e => {
+              const p = new XSLTProcessor();
+              p.importStylesheet(sheet(`<xsl:output method="xml" encoding="${e}"/><xsl:template match="/"><o>é</o>`
+                  + '</xsl:template>'));
+              const d = p.transformToDocument(parse('<r/>'));
+              return [d.characterSet, ser(d)];
+            };
+            return [make('ISO-8859-1'), make('bogus'), make('utf-16'), make(''), make('é')];
+            """,
+        ) == [
+            ["windows-1252", "<o>é</o>"],
+            ["UTF-8", "<o>é</o>"],
+            ["UTF-16LE", "<o>é</o>"],
+            ["UTF-8", "<o>é</o>"],
+            ["UTF-8", "<o>é</o>"],
+        ]
+        # Blink reads the name's bytes as Latin-1.
+        assert _messages(page) == [
+            ("warning", _DEPRECATION),
+            ("warning", "Document encoding not valid: bogus"),
+            ("warning", "Document encoding not valid: Ã©"),
+        ]
+
+
+def test_transform_to_fragment_parses_the_result_by_its_method(session: mitto.Session, page_url: str) -> None:
+    # An HTML output document takes the html method by default, whose scripts run once the fragment is connected; XML
+    # goes through libxml2's fragment parser, whose scripts never run, and gives null where it is not well formed; and
+    # text is one text node.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><p>a</p><script>window.ran=(window.ran||0)+1</script>'
+                + '<b>c</b></xsl:template>'));
+            const f = p.transformToFragment(parse('<r/>'), document);
+            const kids = [...f.childNodes].map(n => n.nodeName + ':' + n.namespaceURI);
+            const before = window.ran;
+            document.body.appendChild(f);
+            return [f.constructor.name, kids, before, window.ran];
+            """,
+        ) == [
+            "DocumentFragment",
+            ["P:http://www.w3.org/1999/xhtml", "SCRIPT:http://www.w3.org/1999/xhtml", "B:http://www.w3.org/1999/xhtml"],
+            None,
+            1,
+        ]
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><p>a</p><script>window.xml=1</script>t</xsl:template>'));
+            const out = parse('<x/>');
+            const f = p.transformToFragment(parse('<r/>'), out);
+            const owned = [...f.childNodes].every(n => n.ownerDocument === out);
+            out.documentElement.appendChild(f);
+            p.importStylesheet(sheet('<xsl:output method="xml"/><xsl:template match="/"><p>a</p>'
+                + '<script>window.xml=2</script></xsl:template>'));
+            const g = p.transformToFragment(parse('<r/>'), document);
+            const kids = [...g.childNodes].map(n => n.nodeName + ':' + n.namespaceURI);
+            document.body.appendChild(g);
+            p.importStylesheet(sheet('<xsl:output method="text"/><xsl:template match="/">a &lt;b&gt;</xsl:template>'));
+            const text = [...p.transformToFragment(parse('<r/>'), document).childNodes].map(n => [n.nodeName, n.data]);
+            p.importStylesheet(sheet('<xsl:output method="xml"/><xsl:template match="/">'
+                + '<xsl:text disable-output-escaping="yes">&lt;a&gt;</xsl:text></xsl:template>'));
+            const broken = p.transformToFragment(parse('<r/>'), parse('<x/>'));
+            return [owned, ser(out), kids, window.xml, text, broken];
+            """,
+        ) == [
+            True,
+            "<x><p>a</p><script>window.xml=1</script>t</x>",
+            ["p:null", "script:null"],
+            None,
+            [["#text", "a <b>"]],
+            None,
+        ]
+
+
+def test_parameters_are_strings_keyed_by_their_local_name_alone(session: mitto.Session, page_url: str) -> None:
+    # The namespace counts for nothing, a value becomes a string, and reset() forgets the sheet and the parameters.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:param name="a" select="\'A\'"/><xsl:param name="b" select="\'B\'"/>'
+                + '<xsl:template match="/"><o><xsl:value-of select="concat($a, \'/\', $b)"/></o></xsl:template>'));
+            const run = () => ser(p.transformToDocument(parse('<r/>')));
+            const out = [run()];
+            p.setParameter('urn:x', 'a', 1);
+            out.push(p.getParameter(null, 'a'), p.getParameter('urn:y', 'a'), p.getParameter(null, 'zz'), run());
+            p.setParameter(null, 'b', "it's \"q\"");
+            out.push(run());
+            p.removeParameter('urn:z', 'a');
+            out.push(run(), p.getParameter(null, 'a'));
+            p.clearParameters();
+            out.push(run());
+            p.setParameter(null, 'a', 'x');
+            p.reset();
+            out.push(p.getParameter(null, 'a'), p.transformToDocument(parse('<r/>')));
+            return out;
+            """,
+        ) == [
+            "<o>A/B</o>",
+            "1",
+            "1",
+            None,
+            "<o>1/B</o>",
+            '<o>1/it\'s "q"</o>',
+            '<o>A/it\'s "q"</o>',
+            None,
+            "<o>A/B</o>",
+            None,
+            None,
+        ]
+
+
+def test_a_parameter_with_a_lone_surrogate_reaches_the_transform_as_blink_writes_it(
+    session: mitto.Session, page_url: str
+) -> None:
+    # Blink writes a parameter in UTF-8 leniently, a lone surrogate as the three bytes of its code point, so it is not
+    # U+FFFD in the transform and counts as one character, and a name with one names no parameter. Chrome's renderer
+    # crashes on a result whose text that leaves not UTF-8, where a Page gives null.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:param name="p"/><xsl:param name="q" select="\'unset\'"/>'
+                + '<xsl:template match="/"><o><xsl:value-of select="$p = \'\ufffd\'"/>,'
+                + '<xsl:value-of select="string-length($p)"/>,<xsl:value-of select="$q"/></o></xsl:template>'));
+            p.setParameter(null, 'p', '\ud800');
+            p.setParameter(null, 'q\ud800', 'v');
+            const a = ser(p.transformToDocument(parse('<r/>')));
+            p.setParameter(null, 'p', 'x\udc00y');
+            const b = ser(p.transformToDocument(parse('<r/>')));
+            const kept = p.getParameter(null, 'p') === 'x\udc00y';
+            p.importStylesheet(sheet('<xsl:param name="p"/><xsl:template match="/"><o><xsl:value-of select="$p"/></o>'
+                + '</xsl:template>'));
+            return [a, b, kept, p.transformToDocument(parse('<r/>'))];
+            """,
+        ) == ["<o>false,1,unset</o>", "<o>false,3,unset</o>", True, None]
+
+
+def test_a_style_sheet_that_does_not_parse_puts_its_errors_in_the_console_of_its_owners_frame(
+    session: mitto.Session, page_url: str
+) -> None:
+    # A sheet's markup is its node's, as HTML in an HTML document, so an element there gives libxml2 errors, which go to
+    # the console of the frame of the sheet's owner: the node's parent's document, or the processor's for a node of no
+    # parent. A DOMParser document has no frame, so its errors go nowhere.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            const e = document.createElementNS('http://www.w3.org/1999/XSL/Transform', 'xsl:stylesheet');
+            e.setAttribute('version', '1.0');
+            document.body.appendChild(e);
+            p.importStylesheet(e);
+            const a = p.transformToDocument(parse('<r/>'));
+            const t = document.createElement('div');
+            t.innerHTML = '<p>a<br>b';
+            document.body.appendChild(t);
+            p.importStylesheet(t);
+            const b = p.transformToDocument(parse('<r/>'));
+            p.importStylesheet(parse('<div><p>a<br>b</p></div>', 'text/html').body.firstChild);
+            const c = p.transformToDocument(parse('<r/>'));
+            p.importStylesheet(document.createTextNode('x'));
+            const d = p.transformToDocument(parse('<r/>'));
+            const u = document.createElement('div');
+            u.appendChild(document.createElementNS('urn:x', 'pé:b'));
+            document.body.appendChild(u);
+            p.importStylesheet(u);
+            return [a, b, c, d, p.transformToDocument(parse('<r/>'))];
+            """,
+        ) == [None, None, None, None, None]
+        assert _messages(page) == [
+            ("warning", _DEPRECATION),
+            ("error", "Namespace prefix xsl on stylesheet is not defined\n"),
+            ("error", "Opening and ending tag mismatch: br line 1 and p\n"),
+            ("error", "Opening and ending tag mismatch: p line 1 and div\n"),
+            ("error", "Start tag expected, '<' not found\n"),
+            # Blink's console reads libxml2's message as Latin-1.
+            ("error", "Namespace prefix pÃ© on b is not defined\n"),
+        ]
+
+
+def test_a_transform_that_cannot_run_gives_null(session: mitto.Session, page_url: str) -> None:
+    # No sheet, one that does not compile, a document that is not a sheet, xsl:message that terminates, xsl:document,
+    # whose extension element is gone, and an HTML document as the sheet, serialized as HTML, each give null, and what
+    # libxslt says of them goes nowhere a page sees.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            const out = [p.transformToDocument(parse('<r/>')), p.transformToFragment(parse('<r/>'), document)];
+            for (const s of [sheet('<xsl:template match="/"><xsl:value-of select="!!!"/></xsl:template>'),
+                             parse('<notasheet/>'),
+                             sheet('<xsl:template match="/"><o><xsl:message terminate="yes">stop</xsl:message></o>'
+                                   + '</xsl:template>'),
+                             sheet('<xsl:template match="/"><o><xsl:document href="x.xml" xsl:version="1.1"><x/>'
+                                   + '<xsl:fallback>fb</xsl:fallback></xsl:document>after</o></xsl:template>'),
+                             parse(`<xsl:stylesheet version="1.0" ${XSL}><xsl:template match="/"><o/></xsl:template>`
+                                   + '</xsl:stylesheet>', 'text/html')]) {
+              p.importStylesheet(s);
+              out.push(p.transformToDocument(parse('<r/>')));
+            }
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:message>go</xsl:message></o></xsl:template>'));
+            out.push(ser(p.transformToDocument(parse('<r/>'))));
+            // A sort whose second key fails for one node of two that the first cannot tell apart.
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:for-each select="r/w"><xsl:sort select="\'x\'"/>'
+                + '<xsl:sort select="system-property(@k)"/><xsl:value-of select="."/></xsl:for-each></o>'
+                + '</xsl:template>'));
+            out.push(p.transformToDocument(parse('<r><w k="xsl:vendor">1</w><w k="nope:x">2</w></r>')),
+                     p.transformToDocument(parse('<r><w k="nope:x">2</w><w k="xsl:vendor">1</w></r>')));
+            return out;
+            """,
+        ) == [None, None, None, None, None, None, None, "<o/>", None, None]
+        assert _messages(page) == [("warning", _DEPRECATION)]
+
+
+def test_xsl_sort_collates_text_by_icu_and_numbers_with_nan_first(session: mitto.Session, page_url: str) -> None:
+    # English by default, with upper case first, the language's collation where lang names one, and libxslt's order of
+    # the source for what compares equal.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            const words = ['z', 'a', 'ö', 'Ä', 'b', 'B', 'å', 'o', 'é', 'e'];
+            const src = parse('<r>' + words.map(w => `<w>${w}</w>`).join('') + '</r>');
+            const run = attrs => {
+              p.importStylesheet(sheet(`<xsl:template match="/"><o><xsl:for-each select="r/w"><xsl:sort ${attrs}/>`
+                  + '<xsl:value-of select="."/></xsl:for-each></o></xsl:template>'));
+              return p.transformToDocument(src).documentElement.textContent;
+            };
+            const text = [run(''), run('lang="sv"'), run('lang="de"'), run('case-order="lower-first"'),
+                          run('case-order="upper-first"'), run('order="descending"'), run('data-type="number"'),
+                          run('lang="de_DE@collation=phonebook"'), run('lang="xx-bogus"')];
+            const numbers = parse('<r><n>10</n><n>x</n><n>2</n><n>-1</n><n>2</n><n>NaN</n></r>');
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:for-each select="r/n"><xsl:sort data-type="number"/>'
+                + '<xsl:value-of select="."/>,</xsl:for-each></o></xsl:template>'));
+            const up = p.transformToDocument(numbers).documentElement.textContent;
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:for-each select="r/n">'
+                + '<xsl:sort data-type="number" order="descending"/><xsl:sort select="string-length(.)"/>'
+                + '<xsl:value-of select="."/>,</xsl:for-each></o></xsl:template>'));
+            return [text, up, p.transformToDocument(numbers).documentElement.textContent];
+            """,
+        ) == [
+            [
+                "aåÄBbeéoöz",
+                "aBbeéozåÄö",
+                "aåÄBbeéoöz",
+                "aåÄbBeéoöz",
+                "aåÄBbeéoöz",
+                "zöoéebBÄåa",
+                "zaöÄbBåoée",
+                "aåÄBbeéoöz",
+                "aåÄBbeéoöz",
+            ],
+            "x,NaN,-1,2,2,10,",
+            "10,2,2,-1,x,NaN,",
+        ]
+
+
+def test_a_transform_has_exslts_node_set_and_libxslts_properties(session: mitto.Session, page_url: str) -> None:
+    # node-set() makes a node-set of a string's text too, no other EXSLT function is there, and saxon:output is gone, so
+    # its xsl:fallback applies.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(parse(`<xsl:stylesheet version="1.0" ${XSL} xmlns:exsl="http://exslt.org/common"
+                xmlns:saxon="http://icl.com/saxon" xmlns:str="http://exslt.org/strings"
+                extension-element-prefixes="saxon"><xsl:template match="/"><o>
+                <a><xsl:value-of select="count(exsl:node-set('abc'))"/>:<xsl:value-of select="exsl:node-set('abc')"/></a>
+                <b><xsl:value-of select="function-available('exsl:node-set')"/>,<xsl:value-of
+                   select="function-available('str:tokenize')"/>,<xsl:value-of
+                   select="function-available('exsl:object-type')"/></b>
+                <c><xsl:value-of select="system-property('xsl:vendor')"/>|<xsl:value-of
+                   select="system-property('xsl:vendor-url')"/>|<xsl:value-of select="system-property('xsl:version')"/></c>
+                <d><saxon:output href="x.xml"><x/><xsl:fallback>fell</xsl:fallback></saxon:output></d>
+                <e><xsl:variable name="v"><i>1</i><i>2</i></xsl:variable><xsl:value-of
+                   select="count(exsl:node-set($v)/i)"/></e>
+                </o></xsl:template></xsl:stylesheet>`));
+            return ser(p.transformToDocument(parse('<r/>')));
+            """,
+        ) == (
+            '<o xmlns:exsl="http://exslt.org/common" xmlns:str="http://exslt.org/strings"><a>1:abc</a>'
+            "<b>true,false,false</b><c>libxslt|http://xmlsoft.org/XSLT/|1.0</c><d>fell</d><e>2</e></o>"
+        )
+
+
+def test_a_style_sheet_or_source_of_a_document_of_no_frame_loads_nothing(
+    session: mitto.Session, page_url: str, server: _Server
+) -> None:
+    # Blink fetches nothing for a document of no frame: document() of a URL with a DOMParser document as the source gives
+    # an empty node-set, and an xsl:import of a sheet that is an element of a DOMParser document does not load, so the
+    # sheet does not compile. document('') is the sheet's document, which libxslt finds among the documents it holds by
+    # its URL: the source document where the source is a document at the same URL, as two of DOMParser's are.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="count(document(\'a.xml\')/*)"/>|'
+                + '<xsl:value-of select="name(document(\'\')/*)"/></o></xsl:template>'));
+            const src = parse('<r/>');
+            const d = [ser(p.transformToDocument(src)), ser(p.transformToDocument(src.documentElement)),
+                       ser(p.transformToDocument(document.implementation.createDocument(null, 'r')))];
+            p.importStylesheet(sheet('<xsl:import href="i.xsl"/><xsl:template match="r"><own/></xsl:template>')
+                .documentElement);
+            return [d, p.transformToDocument(parse('<r/>'))];
+            """,
+        ) == [["<o>0|r</o>", "<o>0|xsl:stylesheet</o>", "<o>0|xsl:stylesheet</o>"], None]
+        assert (server.hits["/a.xml"], server.hits["/i.xsl"]) == (0, 0)
+
+
+def test_a_source_of_an_html_document_is_its_markup_as_html(session: mitto.Session, page_url: str) -> None:
+    # The source is parsed again from its node's markup, which is HTML in an HTML document; a fragment of an HTML output
+    # document is HTML whatever the result's namespaces.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="name(/*)"/></o></xsl:template>'));
+            const here = document.getElementById('here');
+            return [ser(p.transformToDocument(document)),
+                    ser(p.transformToDocument(document.implementation.createHTMLDocument('t'))),
+                    ser(p.transformToDocument(here)), ser(p.transformToFragment(here, document))];
+            """,
+        ) == ["<o>html</o>", "<o>html</o>", "<o>p</o>", '<o xmlns="http://www.w3.org/1999/xhtml">p</o>']
+
+
+def test_a_source_of_a_document_that_has_left_its_window_makes_no_document(
+    session: mitto.Session, page_url: str
+) -> None:
+    # A frame's document whose frame has gone, or whose window another document has, has no execution context, as Blink's
+    # Document::Shutdown() leaves it, so transformToDocument() gives null for its nodes; transformToFragment() asks for
+    # no context, and a sheet's node there still parses.
+    with _open_page(session, page_url) as page:
+        assert _run(
+            page,
+            r"""
+            const p = new XSLTProcessor();
+            p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="name(/*)"/></o></xsl:template>'));
+            const f = document.createElement('iframe');
+            document.body.appendChild(f);
+            const d = f.contentDocument;
+            d.body.innerHTML = '<p>x</p>';
+            const el = d.body.firstChild;
+            const before = ser(p.transformToDocument(el));
+            const s = d.importNode(sheet('<xsl:template match="/"><o/></xsl:template>').documentElement, true);
+            d.body.appendChild(s);
+            f.remove();
+            const after = [ser(p.transformToDocument(el)), ser(p.transformToDocument(d)),
+                           ser(p.transformToFragment(el, document)), ser(p.transformToFragment(parse('<r/>'), d))];
+            const q = new XSLTProcessor();
+            q.importStylesheet(s);
+            return [before, after, ser(q.transformToDocument(parse('<r/>')))];
+            """,
+        ) == [
+            "<o>p</o>",
+            [
+                None,
+                None,
+                '<o xmlns="http://www.w3.org/1999/xhtml">p</o>',
+                '<o xmlns="http://www.w3.org/1999/xhtml">r</o>',
+            ],
+            "<o/>",
+        ]
+        assert page.evaluate(
+            f"""(async () => {{ {_PRELUDE}
+                const f = document.createElement('iframe');
+                document.body.appendChild(f);
+                const d = f.contentDocument;
+                const el = d.documentElement;
+                f.src = 'a.xml';
+                await new Promise(r => f.onload = r);
+                const p = new XSLTProcessor();
+                p.importStylesheet(sheet('<xsl:template match="/"><o><xsl:value-of select="name(/*)"/></o>'
+                    + '</xsl:template>'));
+                return [f.contentDocument === d, ser(p.transformToDocument(el)),
+                        ser(p.transformToDocument(f.contentDocument))];
+                }})()"""
+        ) == [False, None, "<o>r</o>"]

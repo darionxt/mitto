@@ -536,6 +536,10 @@ class PageFrame final : public NavigationClient, public Frame {
                                  bool credentialless) const;
   // Whether the frame's element is credentialless now.
   bool OwnerCredentialless() const;
+  // Tells the Session the frame's attributes, which its next navigation takes:
+  // whether its element is credentialless, and whether its sandbox withholds
+  // downloads, as RenderFrameHostImpl hears them.
+  void SendFrameAttributes(bool downloads_sandboxed);
   // IsDocumentToCommitAnonymous(): whether a document that the frame
   // navigates to now is credentialless, as its element is, or its parent's
   // document.
@@ -639,6 +643,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // started, and whether its document is credentialless, as it started.
   bool provisional_origin_sandboxed_ = false;
   bool provisional_credentialless_ = false;
+  // Whether the frame's sandbox withholds downloads, as the Session last
+  // heard it, which it hears of before a navigation whose sandbox differs.
+  bool sent_downloads_sandboxed_ = false;
   // Whether a sandbox, its frame's or its response's, gives the document an
   // opaque origin in Chrome. The Page makes the frame's own; a response's is a
   // Known Gap, which only the Session's isolation tells of.
