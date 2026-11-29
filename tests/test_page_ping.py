@@ -97,7 +97,9 @@ def test_a_ping_from_https_says_where_it_was_followed_from_only_to_the_pages_ori
     session.post(
         server.url("/ping"), kind="ping", initiator="https://example.com/page", headers={"Ping-To": "https://a.test/"}
     )
-    session.post(server.url("/ping"), kind="ping", initiator=server.url("/page"), headers={"Ping-To": "https://a.test/"})
+    session.post(
+        server.url("/ping"), kind="ping", initiator=server.url("/page"), headers={"Ping-To": "https://a.test/"}
+    )
 
     to_another_origin, to_its_own = server.headers_of("/ping")
     assert _value(to_another_origin, "Ping-From") is None

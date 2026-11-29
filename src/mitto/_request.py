@@ -61,7 +61,6 @@ _NO_CORS_CONTENT_TYPES = frozenset({"application/x-www-form-urlencoded", "multip
 _NAVIGATIONS = frozenset({RequestKind.NAVIGATION, RequestKind.IFRAME})
 
 
-
 class BodyOptions(TypedDict, total=False):
     """The keyword arguments that make a body. Only one of them makes it, but for `data` with text fields beside `files`.
 
