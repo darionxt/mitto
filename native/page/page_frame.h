@@ -36,8 +36,10 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
+#include "mitto/dom/blob_data.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
@@ -423,9 +425,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // document: its fetches fail, as Chrome's do, and its dedicated workers,
   // which Chrome keeps with the window, are terminated.
   void EndOldDocumentInWindow();
-  // The about:blank or data: URL of type 72 that waited ends with no
-  // document: the Session forgets what it took of the initiator for it.
-  void EndLocalNavigation();
+  // The about:blank, data: or blob: URL of type 72 that waited ends with no
+  // document, as `kind` says: the Session forgets what it took of the
+  // initiator for it.
+  void EndLocalNavigation(
+      PageLocalNavigationKind kind = PageLocalNavigationKind::kEnded);
   // FrameLoader::CommitNavigation(): a commit in the frame ends the wait of
   // the navigation that its element's loading=lazy deferred.
   void CancelOwnerLazyLoad();
@@ -453,11 +457,16 @@ class PageFrame final : public NavigationClient, public Frame {
   void CommitAboutBlankSynchronously(const GURL& url);
   // A navigation of the frame that commits without the network: to a srcdoc
   // or an about:blank.
-  // A child frame's navigation to a data: URL, which waits for a later task,
-  // which a newer navigation takes the place of.
-  struct DataUrlAnswer {
+  // A child frame's navigation to a data: URL, or one to a blob: URL, which
+  // waits for a later task, which a newer navigation takes the place of. A
+  // blob: URL's has the Blob that its URL named as the navigation started.
+  struct LocalUrlAnswer {
+    LocalUrlAnswer();
+    ~LocalUrlAnswer();
+
     uint64_t number = 0;
     base::TimeTicks start;
+    scoped_refptr<BlobDataHandle> blob;
   };
   struct LocalNavigation {
     LocalNavigation();
@@ -534,9 +543,17 @@ class PageFrame final : public NavigationClient, public Frame {
   // A child frame's navigation to a data: URL, which the Page answers itself
   // from a later task, through a DocumentLoader as a response.
   void BeginDataUrlNavigation(const NavigationRequest& request);
-  // Gives the loader of the data: URL's navigation numbered `number`, if it
-  // still waits, its response.
-  void AnswerDataUrl(uint64_t number);
+  // A navigation to a blob: URL, which the Page answers itself from a later
+  // task, through a DocumentLoader as a response, from the Blob that the URL
+  // names now, if its initiator's origin made it, as Chrome's browser answers
+  // it from the Blob of the token that the renderer takes as the navigation
+  // starts. Only the top-level frame's comes here yet; a frame's is #285's to
+  // send here. Returns whether it holds such a Blob: otherwise the navigation
+  // ends at once with ERR_FILE_NOT_FOUND and the frame keeps its document.
+  bool BeginBlobUrlNavigation(const NavigationRequest& request);
+  // Gives the loader of the data: or blob: URL's navigation numbered
+  // `number`, if it still waits, its response.
+  void AnswerLocalUrl(uint64_t number);
   // Has the parent check whether all of its frames have loaded, once this
   // frame no longer loads.
   void LetParentCheckCompleted();
@@ -578,10 +595,14 @@ class PageFrame final : public NavigationClient, public Frame {
   // takes the place of.
   uint64_t last_local_navigation_ = 0;
   std::unique_ptr<LocalNavigation> pending_local_navigation_;
-  // The number of the last data: URL that the frame answered itself, and the
-  // answer that waits, if any.
-  uint64_t last_data_url_answer_ = 0;
-  std::unique_ptr<DataUrlAnswer> pending_data_url_answer_;
+  // The number of the last data: or blob: URL that the frame answered itself,
+  // and the answer that waits, if any.
+  uint64_t last_local_url_answer_ = 0;
+  std::unique_ptr<LocalUrlAnswer> pending_local_url_answer_;
+  // The frame's document as its blob: URL's navigation started, which the
+  // document that it commits takes the place of, though the back/forward
+  // cache may have taken the window by then.
+  uint64_t blob_navigation_document_ = kNoDocument;
   // What the current window runs in its context, which stops with it.
   std::unique_ptr<DOMTimerCoordinator> timers_;
   std::unique_ptr<IdleTaskController> idle_tasks_;

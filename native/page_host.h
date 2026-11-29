@@ -500,7 +500,8 @@ class PageHost final : public PageChannel::Delegate {
   // `initiator` started.
   void OnAboutBlankNavigation(uint64_t document,
                               uint64_t initiator,
-                              PageLocalNavigationKind kind);
+                              PageLocalNavigationKind kind,
+                              const std::string& url);
   // Document `opener` of another window opened document `document`.
   void OnDocumentOpened(uint64_t document, uint64_t opener);
   // A traversal of the session history that leaves document `document` for
@@ -882,6 +883,8 @@ class PageHost final : public PageChannel::Delegate {
   struct AboutBlankNavigation {
     PageLocalNavigationKind kind = PageLocalNavigationKind::kAboutBlank;
     uint64_t initiator = kNoDocument;
+    // A blob: URL's, which its document has to be at.
+    GURL url;
     url::Origin origin;
     CrossOriginEmbedderPolicy coep;
     DocumentIsolationPolicy dip;

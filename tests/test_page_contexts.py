@@ -215,6 +215,21 @@ _FAKE_PAGE_OF_A_LOCAL_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
     """
 )
 
+# A top-level document that starts a navigation to a blob: URL, or commits a blob: URL's document, as `steps` say.
+_FAKE_PAGE_OF_A_BLOB_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    {steps}
+    while channel.recv(65536):
+        pass
+    """
+)
+_BLOB_START = 'send(72, struct.pack("<QQB", 2, 2, 3) + b"{url}")'
+_BLOB_COMMIT = 'send(70, struct.pack("<QBBQQQ", 3, 6, 0, 0, 2, 2) + b"{url}")'
+
 # A frame with an embedder policy, under a top-level document with none, and a frame under it whose document, of `source`,
 # the top-level document starts, with no policy to take.
 _FAKE_PAGE_OF_A_BLOCKED_DOCUMENT = _FAKE_PAGE_HELPERS + textwrap.dedent(
@@ -553,6 +568,49 @@ def test_an_about_blank_takes_no_http_url_from_a_navigation_within_it(tmp_path: 
     printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
 
     assert printed == "the library refused a message from the Page: a same-document navigation to another origin"
+
+
+@pytest.mark.parametrize(
+    ("steps", "printed"),
+    [
+        pytest.param(
+            [_BLOB_START.format(url="blob:http://example.test/1")],
+            "a blob: navigation to a URL of another origin than its initiator's",
+            id="another-origin",
+        ),
+        pytest.param(
+            [_BLOB_START.format(url="{plain}")],
+            "a blob: navigation to a URL that is not a blob: one",
+            id="not-blob",
+        ),
+        pytest.param(
+            [_BLOB_COMMIT.format(url="{own}")],
+            "a blob: URL's document whose navigation did not start",
+            id="no-start",
+        ),
+        pytest.param(
+            [_BLOB_START.format(url="{own}"), _BLOB_COMMIT.format(url="{own}2")],
+            "a blob: URL's document whose navigation did not start",
+            id="another-url",
+        ),
+    ],
+)
+def test_a_blob_urls_document_is_tied_to_a_navigation_of_its_initiators_origin(
+    tmp_path: Path, top: _Server, steps: list[str], printed: str
+) -> None:
+    # The Page answers a blob: URL from its own Blob, so the library holds the URL to its initiator's origin as the
+    # navigation starts, as for a worker of a blob: URL, and the document to the navigation, before it takes the URL's
+    # origin.
+    plain = top.url("/1")
+    own = plain.replace("http://", "blob:http://")
+    program = _FAKE_PAGE_OF_A_BLOB_URL.format(
+        python=sys.executable,
+        steps="\n".join(step.replace("{own}", own).replace("{plain}", plain) for step in steps),
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == f"the library refused a message from the Page: {printed}"
 
 
 def test_a_deferred_request_past_what_the_session_holds_goes_nowhere(tmp_path: Path, top: _Server) -> None:

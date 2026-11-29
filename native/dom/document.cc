@@ -394,7 +394,9 @@ std::u16string Document::Cookie(
     return std::u16string();
   }
   if (!cookie_jar_) {
-    ThrowCookiesDenied(exception_state);
+    if (!cookie_url_of_no_cookies_) {
+      ThrowCookiesDenied(exception_state);
+    }
     return std::u16string();
   }
   return cookie_jar_->Cookies();
@@ -406,7 +408,9 @@ void Document::SetCookie(const std::u16string& value,
     return;
   }
   if (!cookie_jar_) {
-    ThrowCookiesDenied(exception_state);
+    if (!cookie_url_of_no_cookies_) {
+      ThrowCookiesDenied(exception_state);
+    }
     return;
   }
   cookie_jar_->SetCookie(value);
