@@ -118,13 +118,18 @@ bool CheckHashes(const std::vector<IntegrityMetadata>& hashes,
   return false;
 }
 
-// CheckSignaturesImpl() for a response that is not signed. The signatures
-// of signed responses are not checked: a Known Gap.
+// CheckSignaturesImpl(). A response of HTTP or HTTPS came through the
+// Session, which held it to its signatures and to these keys, as Chrome's
+// network service does before Blink sees it, and failed the request if they
+// did not pass, so it passes here, as each request carries the keys of the
+// metadata that its response is checked with. What came from no network, such
+// as a data: or blob: URL's response, was checked by nothing, and fails.
 bool CheckSignatures(const std::vector<IntegrityMetadata>& public_keys,
                      std::string_view elided_url,
                      std::string_view headers,
                      std::vector<std::string>& messages) {
-  if (public_keys.empty()) {
+  if (public_keys.empty() || elided_url.starts_with("http://") ||
+      elided_url.starts_with("https://")) {
     return true;
   }
   if (!HasHeader(headers, "signature") ||
@@ -226,6 +231,30 @@ IntegrityMetadataSet ParseIntegrityAttribute(
         .push_back(std::move(metadata));
   }
   return metadata_set;
+}
+
+std::vector<std::vector<uint8_t>> ExpectedPublicKeysOf(
+    const IntegrityMetadataSet& metadata) {
+  // A request carries at most 255 keys of an Ed25519 key's size, and all
+  // others as one, which no signature names (page_messages.h), so no more of
+  // them are kept, and a long attribute takes no longer to look through.
+  constexpr size_t kKeySize = 32;
+  constexpr size_t kMaxKeys = 255;
+  std::vector<std::vector<uint8_t>> keys;
+  size_t sized = 0;
+  bool other_size = false;
+  for (const IntegrityMetadata& key : metadata.public_keys) {
+    if (key.value.size() != kKeySize) {
+      if (!other_size) {
+        other_size = true;
+        keys.emplace_back();
+      }
+    } else if (sized < kMaxKeys && !std::ranges::contains(keys, key.value)) {
+      ++sized;
+      keys.push_back(key.value);
+    }
+  }
+  return keys;
 }
 
 bool CheckUnencodedDigests(const std::vector<IntegrityMetadata>& digests,

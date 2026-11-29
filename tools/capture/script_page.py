@@ -68,8 +68,8 @@ class ScriptRun:
         budget: How many bytes its Baseline may take for each Chrome Release, which the owner chose: 1.5 MB for the
             first case's whole Normal Form on 2026-11-12, and on 2026-11-13 50 KB for what a frame's differs in, and
             250 KB for what a worker's differs in.
-        in_a_page: Whether a Page can run it, so that a Parity Check compares a Page with its Baselines. A Page has no
-            frames yet.
+        in_a_page: Whether a Page can run it, so that a Parity Check compares a Page with its Baselines. A frame of
+            another site waits for a Page to run it in a process of its own (#286).
         own_values: What the probe gives at the places of a top-level page's machine that the case decides instead,
             such as a frame's size, which the Normal Form keeps.
     """
@@ -106,7 +106,6 @@ SAME_ORIGIN_FRAME = ScriptRun(
     _SAME_ORIGIN_FRAME_PATH + _RECORD,
     FRAME_MACHINE_PLACES,
     _FRAME_BUDGET,
-    in_a_page=False,
     own_values=FRAME_VIEWPORT,
 )
 """The probe in a frame of a top-level page, at the page's own origin."""
@@ -120,7 +119,6 @@ SRCDOC_FRAME = ScriptRun(
     _SRCDOC_FRAME_PATH + _RECORD,
     FRAME_MACHINE_PLACES,
     _FRAME_BUDGET,
-    in_a_page=False,
     own_values=FRAME_VIEWPORT,
 )
 """The probe in a frame whose document its element holds, about:srcdoc, which has the page's origin and makes no request,

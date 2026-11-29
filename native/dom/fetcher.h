@@ -211,6 +211,8 @@ struct FetchRequestData {
   // A fetch()'s cache and redirect modes.
   FetchCacheMode cache_mode = FetchCacheMode::kDefault;
   FetchRedirectMode redirect_mode = FetchRedirectMode::kFollow;
+  // The public keys of its integrity metadata (ExpectedPublicKeysOf()).
+  std::vector<std::vector<uint8_t>> expected_public_keys;
   FetchDestination destination = FetchDestination::kEmpty;
   // Whether it fetches a module script, or what one imports, which the
   // Session sends as a module.

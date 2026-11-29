@@ -1,6 +1,6 @@
 // The HTML Standard's DOMStringList, a list of strings that a page reads by
-// index: IndexedDB's lists of object store and index names, and a top-level
-// window's location.ancestorOrigins, which is empty.
+// index: IndexedDB's lists of object store and index names, and a window's
+// location.ancestorOrigins.
 //
 // Upstream: third_party/blink/renderer/core/dom/dom_string_list.h
 // Upstream: third_party/blink/renderer/core/dom/dom_string_list.cc
@@ -23,7 +23,7 @@ class DOMStringList final : public bindings::ScriptWrappable {
   explicit DOMStringList(std::vector<std::u16string> strings = {});
   ~DOMStringList() override;
 
-  // An empty list, for a Known Gap that gives one, as ancestorOrigins does.
+  // An empty list, for a Known Gap that gives one.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);
 

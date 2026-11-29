@@ -5,8 +5,11 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_location.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_string_list.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/resolved_url.h"
@@ -15,6 +18,7 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -41,6 +45,33 @@ const bindings::WrapperTypeInfo* Location::GetWrapperTypeInfo() const {
 void Location::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(window_);
+  visitor->Trace(ancestor_origins_);
+}
+
+// The origin of each of its frame's ancestors, from the parent up, and an
+// empty list once the window has no frame, made once with
+// AncestorOriginsStoredOnDocument and on each read without it.
+DOMStringList* Location::AncestorOrigins() {
+  const bool stored =
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->features()
+          .IsEnabled(
+              bindings::RuntimeFeature::kAncestorOriginsStoredOnDocument);
+  if (!window_ || !window_->GetFrame()) {
+    if (!ancestor_origins_ || ancestor_origins_->Length() > 0 || !stored) {
+      ancestor_origins_ = bindings::MakeGarbageCollected<DOMStringList>();
+    }
+    return ancestor_origins_.Get();
+  }
+  if (!ancestor_origins_ || !stored) {
+    ancestor_origins_ = bindings::MakeGarbageCollected<DOMStringList>();
+    for (Frame* frame = window_->GetFrame()->Parent(); frame;
+         frame = frame->Parent()) {
+      ancestor_origins_->Append(base::UTF8ToUTF16(
+          frame->DomWindow()->GetSecurityOrigin().Serialize()));
+    }
+  }
+  return ancestor_origins_.Get();
 }
 
 // The URL of the window's document, as Blink's Location reads it from its

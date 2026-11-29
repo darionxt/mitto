@@ -320,13 +320,11 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
     return;
   }
   // ClassicPendingScript::NotifyFinished() sends the resource's integrity
-  // report before it decides: a body that does not match the digests that its
-  // response's Unencoded-Digest line asserts, which a status that is not ok
-  // leaves to check.
-  if (!resource.ErrorOccurred() && !resource.PassedUnencodedDigests()) {
-    window->AddConsoleMessage(
-        ConsoleLevel::kError,
-        UnencodedDigestMismatchMessage(ElidedUrl(resource.Url())));
+  // report before it decides, each script that takes the resource again, and
+  // whatever its status, which names the URL that the resource was requested
+  // at.
+  for (const std::string& message : resource.IntegrityReport()) {
+    window->AddConsoleMessage(ConsoleLevel::kError, message);
   }
   // The HTML Standard's fetch a classic script: a response with an ok status
   // and all of its body.
@@ -335,22 +333,13 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
     return;
   }
   // Subresource Integrity, then what the Fetch Standard blocks for its MIME
-  // type, are network errors too, and the console says why. Digests that the
-  // response's Unencoded-Digest line asserts force a check, which honours the
-  // metadata that the resource was fetched with, even for a script of none
-  // that shares it (Resource::ForceIntegrityChecks()).
-  std::vector<std::string> messages;
-  bool integrity_failed = !resource.PassedUnencodedDigests();
-  const IntegrityMetadataSet& metadata =
-      integrity_.empty() ? resource.Integrity() : integrity_;
-  if (!integrity_failed && !metadata.empty() &&
-      (!integrity_.empty() || !resource.Response().unencoded_digests.empty())) {
-    integrity_failed = !CheckSubresourceIntegrity(
-        metadata, body, ElidedUrl(response_url), !opaque, headers, messages);
-  }
-  for (std::string& message : messages) {
-    window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
-  }
+  // type, are network errors too. A script honours the resource's result if
+  // it has metadata of its own, which a resource that it takes has too, or if
+  // the resource forces it, as a link preload's and one with digests do, even
+  // for a script of none that shares it.
+  const bool integrity_failed =
+      (!integrity_.empty() || resource.ForceIntegrityChecks()) &&
+      !resource.PassedIntegrityChecks();
   std::optional<std::string> refused = RefusedAsScript(response_url, headers);
   if (refused) {
     window->AddConsoleMessage(ConsoleLevel::kError, *std::move(refused));

@@ -13,6 +13,7 @@
 #include "base/strings/string_util.h"
 #include "mitto/header_rules.h"
 #include "mitto/sec_header_helpers.h"
+#include "mitto/sri_message_signatures.h"
 #include "net/base/isolation_info.h"
 #include "net/base/load_flags.h"
 #include "net/base/net_errors.h"
@@ -436,6 +437,17 @@ void PreflightLoader::OnResponseStarted(net::URLRequest* request,
                                         int net_error) {
   if (net_error != net::OK) {
     Complete(net_error);
+    return;
+  }
+  // PreflightController loads through a URLLoader too, which holds the
+  // response to its message signatures, with no keys, and fails the actual
+  // request with its error.
+  if (IsBlockedBySriMessageSignature(request->url(), request->method(),
+                                     request->extra_request_headers(),
+                                     request->response_headers(),
+                                     /*expected_public_keys=*/{})) {
+    request->AbortAndCloseConnection();
+    Complete(net::ERR_BLOCKED_BY_RESPONSE);
     return;
   }
   const net::HttpResponseHeaders* const headers = request->response_headers();

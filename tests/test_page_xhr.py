@@ -75,8 +75,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             case "bytes":
                 self._answer(b"a" * int(name))
             case "late":
-                # As /bytes, 150 ms later: past the 50 ms of Blink's progress throttle, whichever host runs it.
-                time.sleep(0.15)
+                # As /bytes, a second later: past the 50 ms of Blink's progress throttle even on a runner that holds the
+                # Page's thread back for a while, where the throttle's task could run after the data, as Chrome's would.
+                time.sleep(1.0)
                 self._answer(b"a" * int(name))
             case "echo":
                 self._answer(body)
@@ -151,11 +152,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.2)
                 self.wfile.write(b"a" * 20)
+            case "counted":
+                # How many requests "count" has answered for `name`, without counting this one.
+                self._answer(str(self._server().counts[name]).encode(), ("Cache-Control", "no-store"))
             case "count":
                 self._server().counts[name] += 1
                 count = self._server().counts[name]
                 if name.startswith("slow"):
                     time.sleep(0.2)
+                elif name.startswith("held"):
+                    # Once /release/NAME has come.
+                    self._server().released[name].wait(_TIMEOUT_SECONDS)
                 lines = [("Access-Control-Allow-Origin", "*"), ("X-Count", str(count)), ("Cache-Control", "no-store")]
                 self._answer(str(count).encode(), *lines)
             case "never":

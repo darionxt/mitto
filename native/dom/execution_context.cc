@@ -37,6 +37,7 @@
 #include "mitto/dom/resource.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
@@ -109,6 +110,26 @@ ExecutionContext* ExecutionContext::From(v8::Isolate* isolate,
     return window;
   }
   return bindings::V8WorkerGlobalScope::ToWrappable(isolate, context->Global());
+}
+
+// static
+bool ExecutionContext::IsCallbackRunnable(v8::Isolate* isolate,
+                                          v8::Local<v8::Context> relevant,
+                                          const ExecutionContext* incumbent) {
+  const ExecutionContext* const relevant_context = From(isolate, relevant);
+  if (!relevant_context || !relevant_context->HasContext()) {
+    return false;
+  }
+  return !incumbent || incumbent->HasContext();
+}
+
+// static
+void ExecutionContext::ThrowCallbackNotRunnable(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> relevant) {
+  const v8::Context::Scope relevant_scope(relevant);
+  isolate->ThrowException(v8::Exception::Error(v8::String::NewFromUtf8Literal(
+      isolate, "The provided callback is no longer runnable.")));
 }
 
 void ExecutionContext::BindToContext(v8::Isolate* isolate,
@@ -526,6 +547,9 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   data.keepalive = request->keepalive();
   data.cache_mode = request->cache_mode();
   data.redirect_mode = request->redirect_mode();
+  // FetchManager::Loader::PerformHTTPFetch(): SetFetchIntegrity().
+  data.expected_public_keys = ExpectedPublicKeysOf(
+      ParseIntegrityAttribute(request->integrity(), /*messages=*/nullptr));
   auto loader = std::make_unique<FetchLoader>(
       isolate, context, resolver,
       /*credentials=*/request->credentials() == FetchCredentialsMode::kInclude,
