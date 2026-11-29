@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -232,6 +233,7 @@ void HTMLAnchorElementBase::SendPings(Window& window,
   Document& document = GetDocument();
   // SpaceSplitString keeps each token once, in the order they first come.
   std::vector<std::u16string_view> tokens;
+  std::set<std::u16string_view> seen;
   std::u16string_view rest = *ping;
   while (!rest.empty()) {
     const auto start = std::ranges::find_if_not(rest, IsHTMLSpace);
@@ -239,7 +241,7 @@ void HTMLAnchorElementBase::SendPings(Window& window,
     const auto end = std::ranges::find_if(rest, IsHTMLSpace);
     const std::u16string_view token = rest.substr(0, end - rest.begin());
     rest.remove_prefix(token.size());
-    if (!token.empty() && !std::ranges::contains(tokens, token)) {
+    if (!token.empty() && seen.insert(token).second) {
       tokens.push_back(token);
     }
   }
