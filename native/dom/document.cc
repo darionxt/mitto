@@ -1908,6 +1908,10 @@ void Document::FinishedParsing() {
     ProcessUrlFragment(GURL(UrlForBinding()));
     CheckCompleted();
   }
+  // The parser has taken every preload that it would by now.
+  if (fetcher_) {
+    fetcher_->ClearSpeculativeMarkupPreloads();
+  }
 }
 
 void Document::WillInsertBody() {
