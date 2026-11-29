@@ -135,6 +135,14 @@ bool Subset(const SanitizerNameSet& a, const SanitizerNameSet& b) {
 
 // Removes from `set` each name of `other`, as WTF's RemoveAll() does.
 void RemoveAll(SanitizerNameSet& set, const SanitizerNameSet& other) {
+  // Walks the smaller set, so that an element's few attributes take no walk of
+  // a long global list.
+  if (set.size() <= other.size()) {
+    std::erase_if(set, [&other](const SanitizerName& name) {
+      return other.contains(name);
+    });
+    return;
+  }
   for (const SanitizerName& name : other) {
     set.erase(name);
   }
@@ -997,7 +1005,7 @@ bool SanitizerConfiguration::IsValid(bool check_data_attributes) const {
         // Step 16.2.1.4: If dataAttributes exists and dataAttributes is true:
         // Step 16.2.1.5: element[attributes] does not contain a custom data
         // attribute.
-        if (data_attrs_ == BoolWithAbsence::kTrue &&
+        if (check_data_attributes && data_attrs_ == BoolWithAbsence::kTrue &&
             it_allow != allow_attrs_per_element_.end()) {
           for (const SanitizerName& attr : it_allow->second) {
             if (StartsWithData(attr)) {
@@ -1009,7 +1017,7 @@ bool SanitizerConfiguration::IsValid(bool check_data_attributes) const {
     }
     // Step 16.3: If dataAttributes is true and attributes contains a data
     // attribute.
-    if (data_attrs_ == BoolWithAbsence::kTrue) {
+    if (check_data_attributes && data_attrs_ == BoolWithAbsence::kTrue) {
       for (const SanitizerName& attr : *allow_attrs_) {
         if (StartsWithData(attr)) {
           return false;

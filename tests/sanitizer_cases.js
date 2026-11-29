@@ -165,6 +165,9 @@
   });
   run("modifiers after setDataAttributes on removeAttributes", () => steps({}, ["setDataAttributes", true], ["allowElement", "div"],
                                                                          ["removeAttribute", "a"], ["allowAttribute", "a"], ["removeUnsafe"]).slice(0, 300));
+  run("modifiers after setDataAttributes beside a data attribute", () => steps({attributes: ["data-x"], dataAttributes: false},
+                                                                             ["setDataAttributes", true], ["allowElement", "div"],
+                                                                             ["allowAttribute", "data-y"], ["removeAttribute", "data-x"]));
   run("get object shape", () => {
     const c = get({elements: [{name: "div", attributes: ["a"]}], processingInstructions: ["p"]});
     return [Object.getPrototypeOf(c) === Object.prototype, Array.isArray(c.elements), Object.keys(c).join(),

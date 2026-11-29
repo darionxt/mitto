@@ -113,9 +113,9 @@ class SanitizerConfiguration {
   bool IsValid() const;
 
  private:
-  // IsValid() but for its step 17.2, which setDataAttributes() may break, as
-  // in Chrome, whose release builds check no configuration after it is set:
-  // what each modifier keeps.
+  // IsValid() but for its steps on data attributes, 16.2.1.5, 16.3 and 17.2,
+  // which setDataAttributes() may break, as in Chrome, whose release builds
+  // check no configuration after it is set: what each modifier keeps.
   bool IsValidForModifiers() const;
   bool IsValid(bool check_data_attributes) const;
 
