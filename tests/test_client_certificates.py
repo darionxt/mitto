@@ -59,8 +59,8 @@ def test_a_preflight_to_a_server_that_asks_for_one_goes_on_without_one(tmp_path:
 
 
 def test_a_server_that_requires_one_ends_the_request(tmp_path: Path) -> None:
-    # The server ends the handshake with TLS 1.3's certificate_required alert, whose error this is. Another alert would
-    # give another.
+    # The server ends the handshake with TLS 1.3's certificate_required alert, whose error this is. Another alert may give
+    # another.
     root = generate_root()
     with (
         serving(TlsServer(tmp_path, generate_leaf(root, HOST), client_certificate=ssl.CERT_REQUIRED)) as server,
