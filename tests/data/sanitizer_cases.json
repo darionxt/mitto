@@ -88,6 +88,7 @@
   "get gives a new object": "string:false {\"comments\":true,\"removeAttributes\":[],\"removeElements\":[],\"removeProcessingInstructions\":[]}",
   "modifiers after setDataAttributes on removeAttributes": "string:boolean:true boolean:false boolean:true boolean:true boolean:true | {\"comments\":true,\"dataAttributes\":true,\"removeAttributes\":[{\"name\":\"onabort\",\"namespace\":null},{\"name\":\"onactivate\",\"namespace\":null},{\"name\":\"onafterprint\",\"namespace\":null},{\"name\":\"onanimationcancel\",\"namespace\":null},{\"name\":\"on",
   "modifiers after setDataAttributes beside a data attribute": "string:boolean:true boolean:false boolean:false boolean:true | {\"attributes\":[],\"comments\":true,\"dataAttributes\":true,\"removeElements\":[],\"removeProcessingInstructions\":[]}",
+  "modifiers after setDataAttributes beside a per-element data attribute": "string:boolean:true boolean:true boolean:true | {\"attributes\":[{\"name\":\"q\",\"namespace\":null}],\"comments\":true,\"dataAttributes\":true,\"elements\":[{\"name\":\"div\",\"namespace\":\"http://www.w3.org/1999/xhtml\",\"attributes\":[{\"name\":\"data-x\",\"namespace\":null}]},{\"name\":\"p\",\"namespace\":\"http://www.w3.org/1999/xhtml\",\"attributes\":[{\"name\":\"z\",\"namespace\":null}]}],\"removeProcessingInstructions\":[]}",
   "get object shape": "string:true true comments,elements,processingInstructions,removeAttributes name,namespace,attributes name,namespace target"
  }
 }
