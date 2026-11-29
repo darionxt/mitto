@@ -894,14 +894,14 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   }
   if (parent_) {
     // The newest navigation of a frame takes the place of a srcdoc or an
-    // about:blank that waits, whatever its URL. A frame's navigation to a
-    // blob: URL is a Known Gap for now: the frame keeps its document, which
-    // the navigation aborted, so the parent, whose load event it may have
-    // held back, checks again.
+    // about:blank that waits, whatever its URL. One to a URL of a scheme that
+    // the Page loads nothing of leaves the frame its document, which the
+    // navigation aborted, so the parent, whose load event it may have held
+    // back, checks again.
     CancelLocalNavigation();
     if (!request.url.IsAboutSrcdoc() && !request.url.IsAboutBlank() &&
         !request.url.SchemeIs(url::kDataScheme) &&
-        !request.url.SchemeIsHTTPOrHTTPS()) {
+        !request.url.SchemeIsBlob() && !request.url.SchemeIsHTTPOrHTTPS()) {
       CancelProvisionalNavigation();
       CheckParentLoadSoon();
       return;
@@ -1028,8 +1028,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     BeginDataUrlNavigation(request);
     return;
   }
-  // And a blob: URL from its Blob, the top-level frame's here, as a frame's
-  // ends above for now.
+  // And a blob: URL from its Blob, any frame's.
   if (request.url.SchemeIsBlob()) {
     BeginBlobUrlNavigation(request);
     return;
@@ -1169,6 +1168,13 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
     runner_->send().Run(EncodeAboutBlankNavigation(
         window_->DocumentId(), request.initiator,
         PageLocalNavigationKind::kBlobUrlNotFound, request.url.spec()));
+    // The navigation fails with ERR_FILE_NOT_FOUND, which leaves the
+    // top-level frame its document, and a frame commits its error page in a
+    // later task, as Chrome's browser commits one for a frame's navigation
+    // that fails.
+    if (parent_) {
+      CommitErrorPageSoon(PendingSandboxFlags(), PendingContainerPolicy());
+    }
     return false;
   }
   // The Session takes what the document inherits of its initiator now.

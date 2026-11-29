@@ -23,9 +23,8 @@ _TIMEOUT_SECONDS = 120
 _DATA = json.loads((Path(__file__).parent / "data" / "frames_credentialless_cases.json").read_text())
 _CASES: dict[str, Any] = _DATA["cases"]
 # What a case needs that the Runtime does not have yet: a frame of another origin, an opaque one among them, posts its
-# page no message (#286), and a frame shows no blob: URL's document (#283).
+# page no message (#286).
 _KNOWN_GAPS = {
-    "blob": "https://github.com/darionxt/mitto/issues/283",
     "cross": "https://github.com/darionxt/mitto/issues/286",
     "data": "https://github.com/darionxt/mitto/issues/286",
     "iso": "https://github.com/darionxt/mitto/issues/286",
