@@ -336,8 +336,7 @@ void FetchRules::ConfigurePingFrom(net::URLRequest& request) const {
   // origin. A caller's line, or a Page's, which knows its document's URL
   // better than the Initiator says it, stays as given.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
-  if (params_.header_order != HeaderOrder::kPing ||
-      IsFixed(kPingFromHeader) ||
+  if (params_.header_order != HeaderOrder::kPing || IsFixed(kPingFromHeader) ||
       !request.extra_request_headers().HasHeader(kPingFromHeader)) {
     return;
   }

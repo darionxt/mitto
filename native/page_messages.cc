@@ -1090,11 +1090,10 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
       return base::unexpected(*why);
     }
   }
-  const bool fetched_by_an_element =
-      request.kind != PageRequestKind::kFetch &&
-      request.kind != PageRequestKind::kXhr &&
-      request.kind != PageRequestKind::kBeacon &&
-      request.kind != PageRequestKind::kPing;
+  const bool fetched_by_an_element = request.kind != PageRequestKind::kFetch &&
+                                     request.kind != PageRequestKind::kXhr &&
+                                     request.kind != PageRequestKind::kBeacon &&
+                                     request.kind != PageRequestKind::kPing;
   if (fetched_by_an_element &&
       (request.method != "GET" || !request.headers.empty() || request.body)) {
     return base::unexpected(
