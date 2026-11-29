@@ -150,3 +150,26 @@ def test_a_link_sends_no_ping_where_blink_sends_none(session: mitto.Session, ser
 
     assert not server.headers_of("/dangling")
     assert not server.headers_of("/disconnected-area")
+
+
+def test_a_link_pings_from_its_own_documents_window_whichever_script_clicks_it(
+    session: mitto.Session, server: _Server
+) -> None:
+    server.text("/ping", "")
+    frame = server.page("/frame", "<p>frame</p>")
+    url = server.page("/", '<iframe id="frame" src="/frame"></iframe>')
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "new Promise((resolve) => {"
+            " const frame = document.getElementById('frame');"
+            " const go = () => { const link = document.createElement('a'); link.ping = '/ping'; link.href = '/next';"
+            " frame.contentDocument.body.append(link); link.click(); resolve(); };"
+            " frame.contentDocument.readyState === 'complete' ? go() : frame.onload = go; })",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        assert server.wait_for("/ping")
+
+    (lines,) = server.headers_of("/ping")
+    assert _value(lines, "Ping-From") == frame
+    assert _value(lines, "Ping-To") == server.url("/next")

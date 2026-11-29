@@ -1,6 +1,7 @@
 #include "mitto/dom/html_anchor_element.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -26,6 +27,10 @@
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-object.h"
 
 namespace mitto {
 
@@ -184,6 +189,16 @@ void SendLinkAuditPing(Window& window,
     window.AddBlockedResourceTiming(ping_url, u"ping",
                                     /*render_blocking=*/false);
     return;
+  }
+  // It goes from the link's window, whose frame's ResourceFetcher Blink
+  // fetches it through, whichever window's script clicked the link.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  std::optional<v8::Context::Scope> context_scope;
+  if (window.HasContext() &&
+      window.ToV8(isolate)->GetCreationContext(isolate).ToLocal(&context)) {
+    context_scope.emplace(context);
   }
   FetchRequestData request;
   request.method = "POST";
