@@ -2,13 +2,18 @@
 // then the window of a document, as Blink's EventPath works it out once for
 // each dispatch.
 //
+// The path goes from a host's child to the slot that takes it, and from a
+// shadow root to its host, but for an event that is not composed at the root
+// of the tree of the node that dispatches it.
+//
 // Each node of the path belongs to a tree, a TreeScopeEventContext, which
-// holds the event's target as the listeners of that tree see it, and the path
-// that composedPath() gives them. Without shadow trees every node is in its
-// document's tree, so a path has one, whose target is the node that
-// dispatches. Shadow trees add a context for each shadow root on the way, with
-// the target retargeted to its host: TreeScopeRootOf() and ParentTreeScopeOf()
-// are where they come in, and closed trees filter ComposedPath().
+// holds the event's target and related target as the listeners of that tree
+// see them, and the path that composedPath() gives them: a node of a shadow
+// tree is in its shadow root's, and any other node in its document's, as
+// Blink's TreeScope has them. The target a tree sees is the outermost node of
+// the path in it, unless a tree that holds it sees one, which then it sees as
+// well; composedPath() leaves out the nodes of closed shadow trees that the
+// listener's tree is not in.
 //
 // Upstream: third_party/blink/renderer/core/dom/events/event_path.h
 // Upstream: third_party/blink/renderer/core/dom/events/event_path.cc
@@ -49,49 +54,84 @@ class TreeScopeEventContext final
   Node& Root() const { return *root_; }
   EventTarget* Target() const { return target_.Get(); }
   void SetTarget(EventTarget& target) { target_ = &target; }
+  EventTarget* RelatedTarget() const { return related_target_.Get(); }
+  void SetRelatedTarget(EventTarget& target) { related_target_ = &target; }
 
   // What composedPath() gives a listener of this tree: the path's nodes that
   // it may see, then the window, if the path has one.
   std::vector<EventTarget*> ComposedPath(const EventPath& path) const;
 
+  // Blink's tree of trees: each tree's trees inside it on the path, which
+  // number the trees in order, and the innermost closed shadow tree that
+  // holds each, or null.
+  void AddChild(TreeScopeEventContext& child);
+  int CalculateTreeOrderAndSetNearestAncestorClosedTree(
+      int order_number,
+      TreeScopeEventContext* nearest_ancestor_closed_tree);
+
  private:
+  bool IsInclusiveAncestorOf(const TreeScopeEventContext& other) const {
+    return pre_order_ <= other.pre_order_ && other.post_order_ <= post_order_;
+  }
+  bool IsDescendantOf(const TreeScopeEventContext& other) const {
+    return other.pre_order_ < pre_order_ && post_order_ < other.post_order_;
+  }
+  // Whether a listener of `other` sees the nodes of this tree: those of no
+  // closed shadow tree that `other` is not in.
+  bool IsUnclosedTreeOf(const TreeScopeEventContext& other) const;
+
   cppgc::Member<Node> root_;
   cppgc::Member<EventTarget> target_;
+  cppgc::Member<EventTarget> related_target_;
+  cppgc::Member<TreeScopeEventContext> containing_closed_shadow_tree_;
+  HeapVector<TreeScopeEventContext> children_;
+  int pre_order_ = -1;
+  int post_order_ = -1;
 };
 
 // One node of the path: the current target of its listeners, and its tree.
 class NodeEventContext final
     : public cppgc::GarbageCollected<NodeEventContext> {
  public:
-  explicit NodeEventContext(Node& node);
+  // `tree_root` is the root of the node's tree, as TreeScopeRootOf() gives
+  // it.
+  NodeEventContext(Node& node, Node& tree_root);
 
   void Trace(cppgc::Visitor* visitor) const;
 
   Node& GetNode() const { return *node_; }
+  Node& TreeRoot() const { return *tree_root_; }
   TreeScopeEventContext& GetTreeScopeEventContext() const {
     return *tree_scope_event_context_;
   }
   void SetTreeScopeEventContext(TreeScopeEventContext& context) {
     tree_scope_event_context_ = &context;
   }
-  // The event's target as this node's tree sees it.
+  // The event's target and related target as this node's tree sees them.
   EventTarget* Target() const { return tree_scope_event_context_->Target(); }
+  EventTarget* RelatedTarget() const {
+    return tree_scope_event_context_->RelatedTarget();
+  }
   // Whether the listeners here see the node that dispatches, at the target
   // phase, rather than capturing or bubbling.
   bool CurrentTargetSameAsTarget() const;
 
-  // Sets the event's target and current target for this node, and runs the
-  // node's listeners, as Blink's NodeEventContext::HandleLocalEvents() does.
+  // Sets the event's target, related target and current target for this
+  // node, and runs the node's listeners, as Blink's
+  // NodeEventContext::HandleLocalEvents() does.
   void HandleLocalEvents(Event& event) const;
 
  private:
   cppgc::Member<Node> node_;
+  cppgc::Member<Node> tree_root_;
   cppgc::Member<TreeScopeEventContext> tree_scope_event_context_;
   const bool invocation_target_in_shadow_tree_;
 };
 
 // The window at the end of the path, for an event at a node of a document
-// that has one, but for `load`, which Blink never takes to the window.
+// that has one, but for `load`, which Blink never takes to the window, and the
+// target and related target that it sees, which stay the event's after the
+// dispatch: none for a path whose top is in a shadow tree.
 class WindowEventContext final
     : public cppgc::GarbageCollected<WindowEventContext> {
  public:
@@ -102,6 +142,7 @@ class WindowEventContext final
   Window* GetWindow() const { return window_.Get(); }
   // The event's target as the window sees it, also after the dispatch.
   EventTarget* Target() const { return target_.Get(); }
+  EventTarget* RelatedTarget() const { return related_target_.Get(); }
 
   // Runs the window's listeners, and returns whether the path has a window.
   bool HandleLocalEvents(Event& event) const;
@@ -109,11 +150,13 @@ class WindowEventContext final
  private:
   cppgc::Member<Window> window_;
   cppgc::Member<EventTarget> target_;
+  cppgc::Member<EventTarget> related_target_;
 };
 
 class EventPath final : public cppgc::GarbageCollected<EventPath> {
  public:
-  // The path of `event` at `node`.
+  // The path of `event` at `node`, or with no event, the path of an event that
+  // is composed, as a related target's.
   EventPath(Node& node, Event* event);
 
   void Trace(cppgc::Visitor* visitor) const;
@@ -132,11 +175,28 @@ class EventPath final : public cppgc::GarbageCollected<EventPath> {
   }
   bool HasWindowEventContext() const { return window_event_context_; }
 
-  // The root of the tree that `node` is in, and of the tree that holds that
-  // tree, or null: a document's tree holds no other. Shadow trees change
-  // these.
+  // The root of the tree that `node` is in, its shadow root's or its
+  // document, and of the tree that holds that tree, the tree of the shadow
+  // root's host, or null for a document's.
   static Node& TreeScopeRootOf(const Node& node);
   static Node* ParentTreeScopeOf(const Node& root);
+
+  // Blink's AdjustForRelatedTarget(), for an event of an interface with a
+  // relatedTarget, before its dispatch at `target`: each tree sees the
+  // related target retargeted to it, and the path stops at the first node
+  // whose tree sees the target and the related target as the same node,
+  // unless they are in the trees of the event's.
+  void AdjustForRelatedTarget(Node& target, EventTarget* related_target);
+  // Blink's AdjustForReferenceTarget(), with ShadowRootReferenceTarget, for
+  // an event whose related target starts as its source: the same, with the
+  // target as the related target if the target's tree sees the source as
+  // the target.
+  void AdjustForReferenceTarget(Node& target, EventTarget* source);
+
+  // Blink's TreeScope::Retarget(): `target` as the tree of `context_root`
+  // sees it, the host of the outermost shadow tree that holds it and that
+  // the context's tree is not in, or `target` itself.
+  static Node& Retarget(const Node& context_root, Node& target);
 
  private:
   // Blink's CalculatePath(): the node and each parent in turn.
@@ -144,8 +204,13 @@ class EventPath final : public cppgc::GarbageCollected<EventPath> {
   // Blink's CalculateAdjustedTargets(): each node's tree, and the target that
   // tree sees.
   void CalculateAdjustedTargets();
+  // Blink's CalculateTreeOrderAndSetNearestAncestorClosedTree().
+  void CalculateTreeOrder();
+  TreeScopeEventContext* TreeScopeEventContextOf(const Node& root) const;
   TreeScopeEventContext* EnsureTreeScopeEventContext(Node* current_target,
                                                      Node* root);
+  // The path drops its nodes from `size` on.
+  void Shrink(size_t size);
 
   cppgc::Member<Node> node_;
   cppgc::Member<Event> event_;

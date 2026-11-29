@@ -10,6 +10,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/slot_assignment.h"
 
 namespace mitto {
 
@@ -29,6 +30,28 @@ const bindings::WrapperTypeInfo* ShadowRoot::GetWrapperTypeInfo() const {
 void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   DocumentFragment::Trace(visitor);
   visitor->Trace(registry_);
+  visitor->Trace(slot_name_map_);
+  visitor->Trace(first_slot_cache_);
+}
+
+FirstSlotCache& ShadowRoot::EnsureFirstSlotCache() {
+  if (!first_slot_cache_) {
+    first_slot_cache_ = bindings::MakeGarbageCollected<FirstSlotCache>();
+  }
+  return *first_slot_cache_;
+}
+
+void ShadowRoot::ClearFirstSlotCache() {
+  if (first_slot_cache_) {
+    first_slot_cache_->Clear();
+  }
+}
+
+SlotNameMap& ShadowRoot::EnsureSlotNameMap() {
+  if (!slot_name_map_) {
+    slot_name_map_ = bindings::MakeGarbageCollected<SlotNameMap>();
+  }
+  return *slot_name_map_;
 }
 
 std::u16string ShadowRoot::Mode() const {

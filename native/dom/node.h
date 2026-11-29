@@ -40,6 +40,7 @@ class Element;
 class Event;
 class EventDispatchHandlingState;
 class HTMLCollection;
+class HTMLSlotElement;
 class Node;
 class NodeList;
 class NodeListsNodeData;
@@ -215,9 +216,10 @@ class Node : public EventTarget {
   Element* ParentOrShadowHostElement() const;
   // The host of the shadow root whose tree holds it, or null.
   Element* OwnerShadowHost() const;
-  // Blink's FlatTreeTraversal::Parent() and ParentElement() before slots: a
-  // shadow root's child goes up to the host, and a host's own child, which no
-  // slot takes yet, is in no flat tree.
+  // Blink's FlatTreeTraversal::Parent() and ParentElement(): a host's child
+  // goes up to the slot that takes it, and is in no flat tree if none does; a
+  // slot's own child, to the slot, unless the slot is in a shadow tree and
+  // takes slottables; a shadow root's child, to the host.
   Node* FlatTreeParent() const;
   Element* FlatTreeParentElement() const;
   // Whether the insertion or removing steps that run now are those of the
@@ -233,6 +235,13 @@ class Node : public EventTarget {
   // The same, going from a template's contents to the template: the DOM
   // standard's host-including inclusive ancestor, which insertion checks.
   bool IsHostIncludingInclusiveAncestorOf(const Node& node) const;
+  // The slot that takes it as a slottable, if its parent's shadow tree is
+  // open: assignedSlot (slot_assignment.h).
+  HTMLSlotElement* AssignedSlotForBinding() const;
+  // The slot whose assign() last took it, for manual slot assignment, which
+  // holds it weakly, as Blink's FlatTreeNodeData does.
+  HTMLSlotElement* ManuallyAssignedSlot() const;
+  void SetManuallyAssignedSlot(HTMLSlotElement* slot);
   // The next node in tree order that is `stay_within` or inside it, or null.
   Node* NextInTree(const Node* stay_within) const;
   // The same, past this node's children.
@@ -246,9 +255,11 @@ class Node : public EventTarget {
 
   // Appends `child`, which has no parent and may come from another document,
   // as the parser and the DOM's own algorithms do, without a page's checks.
-  void ParserAppendChild(Node* child);
+  // `from_parser` says that the HTML or XML parser inserts it, whose slot
+  // checks go in the order of Blink's ContainerNode::ParserAppendChild().
+  void ParserAppendChild(Node* child, bool from_parser = false);
   // Inserts `child`, which has no parent, before `next`, a child of this node.
-  void ParserInsertBefore(Node* child, Node& next);
+  void ParserInsertBefore(Node* child, Node& next, bool from_parser = false);
   // Takes `child` out of this node's children.
   void ParserRemoveChild(Node& child);
   // Takes out every child.
@@ -263,6 +274,10 @@ class Node : public EventTarget {
 
   // A copy of this node, in `document`, with its children if `deep`.
   Node* Clone(Document& document, bool deep) const;
+  // The same, appended to `parent` before its children are copied into it,
+  // as Blink's Clone() with an append_to does, so that the insertion steps
+  // of each copy, slots' among them, run in Blink's order.
+  Node* CloneInto(Document& document, bool deep, Node* parent) const;
 
   // EventTarget:
   Node* ToNode() override;
@@ -421,6 +436,9 @@ class Node : public EventTarget {
   void DidInsertNodes(const NodeVector& children,
                       const NodeVector& post_connection,
                       bool by_parser);
+  // ParserRemoveChild(), whose slot checks of `child` before it leaves
+  // RemoveChildren() runs for every child first.
+  void RemoveChildChecking(Node& child, bool check_slot_change);
 
   cppgc::Member<Node> parent_;
   cppgc::Member<Node> first_child_;
@@ -432,6 +450,7 @@ class Node : public EventTarget {
   cppgc::Member<HTMLCollection> children_;
   cppgc::Member<NodeListsNodeData> node_lists_;
   cppgc::Member<NodeMutationObserverData> mutation_observer_data_;
+  cppgc::WeakMember<HTMLSlotElement> manually_assigned_slot_;
 };
 
 }  // namespace mitto

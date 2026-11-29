@@ -300,6 +300,8 @@ source_set("dom") {
     "html_pre_element.h",
     "html_script_element.cc",
     "html_script_element.h",
+    "html_slot_element.cc",
+    "html_slot_element.h",
     "html_span_element.cc",
     "html_span_element.h",
     "html_style_element.cc",
@@ -633,6 +635,8 @@ source_set("dom") {
     "serialized_script_value.h",
     "shadow_root.cc",
     "shadow_root.h",
+    "slot_assignment.cc",
+    "slot_assignment.h",
     "static_range.cc",
     "static_range.h",
     "storage.cc",
@@ -787,6 +791,8 @@ source_set("dom") {
     "xpath_expression.h",
     "xpath_expression_node.cc",
     "xpath_expression_node.h",
+    "xpath_functions.cc",
+    "xpath_functions.h",
     "xpath_node_set.cc",
     "xpath_node_set.h",
     "xpath_parser.cc",
@@ -899,6 +905,21 @@ if (use_libfuzzer) {
     ]
   }
 
+  # Feeds any XPath expression to the parser that a page's document.evaluate()
+  # runs, and evaluates what parses, on V8's C++ heap as the Page program has
+  # it.
+  fuzzer_test("xpath_fuzzer") {
+    sources = [ "//mitto/test/xpath_fuzzer.cc" ]
+    deps = [
+      ":dom",
+      "//base",
+      "//mitto/page:icu_data",
+      "//mitto/page:v8_snapshot",
+      "//third_party/icu",
+      "//v8",
+    ]
+  }
+
   # Feeds any style sheet and source to the code that drives libxslt, on V8's
   # C++ heap as the Page program has it.
   fuzzer_test("xslt_fuzzer") {
@@ -921,6 +942,7 @@ if (use_libfuzzer) {
     deps = [
       ":html_tree_builder_fuzzer",
       ":xml_parser_fuzzer",
+      ":xpath_fuzzer",
       ":xslt_fuzzer",
     ]
   }
