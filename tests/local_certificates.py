@@ -162,28 +162,40 @@ class _TlsHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         server = cast("TlsServer", self.server)
+        client_certificate = cast("ssl.SSLSocket", self.connection).getpeercert(binary_form=True)
+        server.requests.append((self.command, client_certificate is not None))
         self.send_response(server.status)
         for name, value in server.response_headers:
             self.send_header(name, value)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_OPTIONS(self) -> None:
+        self.do_GET()
+
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
 
 class TlsServer(QuietServer):
-    """A local HTTPS server that presents `leaf` and whatever follows it.
+    """A local HTTPS server that presents `leaf` and whatever follows it, and answers a GET and an OPTIONS alike.
+
+    `client_certificate` CERT_OPTIONAL asks each client for a certificate in the handshake, and CERT_REQUIRED ends the
+    handshake of one that sends none.
 
     Attributes:
         status: The status of each response.
         response_headers: The (name, value) pairs that each response holds.
+        requests: The method of each request, and whether its connection came with a client certificate.
     """
 
-    def __init__(self, directory: Path, leaf: Issued, *chain: Issued) -> None:
+    def __init__(
+        self, directory: Path, leaf: Issued, *chain: Issued, client_certificate: ssl.VerifyMode = ssl.CERT_NONE
+    ) -> None:
         super().__init__(("127.0.0.1", 0), _TlsHandler)
         self.status = 200
         self.response_headers: list[tuple[str, str]] = []
+        self.requests: list[tuple[str, bool]] = []
         key = leaf.key.private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
         ).decode()
@@ -191,6 +203,7 @@ class TlsServer(QuietServer):
         chain_file.write_text("".join(item.pem for item in (leaf, *chain)) + key)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(chain_file)
+        context.verify_mode = client_certificate
         self.socket = context.wrap_socket(self.socket, server_side=True)
 
 

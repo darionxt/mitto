@@ -748,7 +748,12 @@ void FetchRules::SetRequestCredentials(net::URLRequest& request,
       !policies_allow_credentials) {
     request.set_disallow_credentials();
   }
+  // ShouldSendClientCertificates() holds for every mode but the one no
+  // renderer asks for while features::kOmitCorsClientCert is off, as in
+  // Chrome 157. So only those policies keep a client certificate back, which
+  // puts the request in a socket pool of its own.
   if (!policies_allow_credentials) {
+    request.set_send_client_certs(false);
     request.SetLoadFlags(request.load_flags() | net::LOAD_BYPASS_CACHE);
   }
 }

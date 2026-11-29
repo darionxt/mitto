@@ -59,6 +59,7 @@ class RecordingServer:
     def __init__(self) -> None:
         self.routes: dict[str, Route] = {}
         self.requests: list[tuple[str, list[tuple[str, str]]]] = []
+        self.client_ports: list[tuple[str, int]] = []
         self.requested = threading.Condition()
         server = self
 
@@ -68,6 +69,7 @@ class RecordingServer:
             def do_GET(self) -> None:
                 with server.requested:
                     server.requests.append((self.path, list(self.headers.items())))
+                    server.client_ports.append((self.path, self.client_address[1]))
                     server.requested.notify_all()
                     route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
                     body = route.bodies.pop(0) if route.bodies else route.body
@@ -126,6 +128,15 @@ class RecordingServer:
         """Return whether a request for `path` has come, waiting up to `timeout` for one."""
         with self.requested:
             return self.requested.wait_for(lambda: any(requested == path for requested, _ in self.requests), timeout)
+
+    def connections_of(self, paths: Iterable[str]) -> list[int]:
+        """Return which connection each request for one of `paths` came on, in the order they came, each numbered by when
+        its first request came."""
+        wanted = set(paths)
+        with self.requested:
+            ports = [port for path, port in self.client_ports if path in wanted]
+        numbers: dict[int, int] = {}
+        return [numbers.setdefault(port, len(numbers)) for port in ports]
 
     def paths(self) -> list[str]:
         """Return the path of each request, in the order they came."""
