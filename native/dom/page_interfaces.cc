@@ -8,6 +8,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_dedicated_worker_global_scope.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/custom_element.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
@@ -41,6 +42,8 @@ v8::Local<v8::Context> NewPageContext(v8::Isolate* isolate,
   data->SetDOMExceptionHooks(DOMException::BindingsHooks());
   bindings::PerIsolateData::ObjectHooks hooks = ObjectsBehindHooks();
   AddEventHandlerHooks(hooks);
+  // A window's custom elements answer [HTMLConstructor].
+  hooks.html_constructor = &custom_element::HTMLConstructor;
   data->SetObjectHooks(hooks);
   // A new document reports each Known Gap it reaches again.
   data->StartDocument();

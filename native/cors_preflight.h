@@ -202,6 +202,9 @@ class PreflightLoader final : public net::URLRequest::Delegate {
                              int net_error,
                              const net::SSLInfo& ssl_info,
                              bool fatal) override;
+  void OnCertificateRequested(
+      net::URLRequest* request,
+      net::SSLCertRequestInfo* cert_request_info) override;
 
  private:
   // Ends the preflight, and tells the callback once. This may delete the

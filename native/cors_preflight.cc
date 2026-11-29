@@ -19,9 +19,11 @@
 #include "net/base/net_errors.h"
 #include "net/base/network_handle.h"
 #include "net/cert/cert_status_flags.h"
+#include "net/cert/x509_certificate.h"
 #include "net/cookies/site_for_cookies.h"
 #include "net/http/http_response_headers.h"
 #include "net/http/http_util.h"
+#include "net/ssl/ssl_private_key.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/redirect_info.h"
 #include "net/url_request/url_request_context.h"
@@ -494,6 +496,13 @@ void PreflightLoader::OnSSLCertificateError(net::URLRequest* request,
                                             const net::SSLInfo& ssl_info,
                                             bool fatal) {
   request->CancelWithError(net_error);
+}
+
+void PreflightLoader::OnCertificateRequested(
+    net::URLRequest* request,
+    net::SSLCertRequestInfo* cert_request_info) {
+  // As for the request it goes before: no client certificate.
+  request->ContinueWithCertificate(nullptr, nullptr);
 }
 
 void PreflightLoader::Complete(int net_error) {

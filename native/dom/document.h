@@ -548,6 +548,12 @@ class Document : public Node {
   Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
                          const std::optional<std::u16string>& prefix,
                          const std::u16string& local_name);
+  // The same with the is value of the element that cloning copies, which an
+  // HTML element takes, but for one that an autonomous definition takes.
+  Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
+                         const std::optional<std::u16string>& prefix,
+                         const std::u16string& local_name,
+                         const std::optional<std::u16string>& is);
   // The document that owns the contents of this document's template
   // elements: a new document of the same kind with no window, made the first
   // time one asks, and the document itself for such a document, as Blink's

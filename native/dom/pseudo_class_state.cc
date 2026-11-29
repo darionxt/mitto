@@ -1495,12 +1495,8 @@ bool IsOutOfRange(const Element& element) {
 }
 
 bool IsDefined(const Element& element) {
-  if (!element.IsHTMLElement()) {
-    return true;
-  }
-  // With no definitions, an element made with a custom element name or an is
-  // value stays undefined, whatever its is attribute says later.
-  return !IsValidCustomElementName(element.LocalName()) && !element.IsValue();
+  // Uncustomized or custom, as the element's custom element state says.
+  return element.IsDefined();
 }
 
 bool IsOpen(const Element& element) {

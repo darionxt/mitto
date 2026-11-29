@@ -498,7 +498,7 @@ mitto::Scheduler* Window::Scheduler() {
 
 CustomElementRegistry* Window::CustomElements() {
   if (!custom_elements_) {
-    custom_elements_ = CustomElementRegistry::Create();
+    custom_elements_ = CustomElementRegistry::Create(*this);
   }
   return custom_elements_.Get();
 }
