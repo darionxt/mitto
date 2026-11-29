@@ -209,6 +209,10 @@ _FETCH_CREDENTIALS_INCLUDE = _case("fetch_credentials_include")
 _FETCH_NO_CORS = _case("fetch_no_cors")
 _NAVIGATION_LOCATION = _case("navigation_location")
 _NAVIGATION_CLICK = _case("navigation_click")
+# The pings of the link that the page clicks: one of the page's origin, which says where it was followed from, and one
+# of another site, which does not.
+_PING = _case("ping")
+_PING_CROSS_SITE = _case("ping_cross_site")
 _NAVIGATION_META_REFRESH = _case("navigation_meta_refresh")
 _REDIRECT_LOCATION = tuple(_case(f"redirect_location_{hop}") for hop in range(1, 3))
 _FRAME_SAME_ORIGIN = _case("frame_same_origin")
@@ -398,6 +402,8 @@ DOCUMENT_CASES = (
     _FETCH_NO_CORS,
     _NAVIGATION_LOCATION,
     _NAVIGATION_CLICK,
+    _PING,
+    _PING_CROSS_SITE,
     _NAVIGATION_META_REFRESH,
     *_REDIRECT_LOCATION,
     _FRAME_SAME_ORIGIN,
@@ -1291,9 +1297,12 @@ def _document_responses(
         _FETCH_CREDENTIALS_INCLUDE.path: _with_credentials(page),
         _FETCH_NO_CORS.path: text,
         _NAVIGATION_LOCATION.path: _page(
-            f'<p><a id="link" href="{_NAVIGATION_CLICK.path}">The page clicks this link.</a></p>',
+            f'<p><a id="link" href="{_NAVIGATION_CLICK.path}" ping="{_PING.path} {cross_site}{_PING_CROSS_SITE.path}">'
+            "The page clicks this link.</a></p>",
             script='\n  addEventListener("load", () => document.getElementById("link").click());\n',
         ),
+        _PING.path: text,
+        _PING_CROSS_SITE.path: text,
         _NAVIGATION_CLICK.path: _case_response(
             _HTML,
             _document(

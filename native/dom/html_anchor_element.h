@@ -1,9 +1,11 @@
 // The a element, a hyperlink, and the base of it and the area element, which
-// share the URL's parts of their href, and follow it when a click activates
-// them, as Blink's HTMLAnchorElementBase::HandleClick() does.
+// share the URL's parts of their href, and ping and follow it when a click
+// activates them, as Blink's HTMLAnchorElementBase::HandleClick() does.
 //
 // Upstream: third_party/blink/renderer/core/html/html_anchor_element.h
 // Upstream: third_party/blink/renderer/core/html/html_anchor_element.cc
+// Upstream: third_party/blink/renderer/core/html/anchor_element_utils.cc
+// Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
 
 #ifndef MITTO_DOM_HTML_ANCHOR_ELEMENT_H_
 #define MITTO_DOM_HTML_ANCHOR_ELEMENT_H_
@@ -18,6 +20,7 @@ class GURL;
 namespace mitto {
 
 class ResolvedURL;
+class Window;
 
 // Blink's HTMLAnchorElementBase with its UrlUtils: each part of the URL that
 // href resolves to, and each setter, which changes that part and writes the
@@ -52,8 +55,13 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
   ResolvedURL Url() const override;
   void SetUrl(const ResolvedURL& url) override;
   std::u16string Input() const override;
-  // HandleClick(): follows the link that a click activated.
+  // HandleClick(): pings what the ping attribute names, and follows the link
+  // that a click activated.
   void HandleClick(Event& event);
+  // AnchorElementUtils::SendPings(): sends a ping to each URL of the ping
+  // attribute, which says that the link to `destination_url` was followed
+  // in `window`.
+  void SendPings(Window& window, const GURL& destination_url) const;
   // NavigateToHyperlink(): the frame that the link's target names navigates
   // to `url`. A new window, which only the user's activation opens, does not
   // open.

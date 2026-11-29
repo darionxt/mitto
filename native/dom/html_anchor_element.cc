@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/raw_ptr.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -13,6 +15,7 @@
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_navigation.h"
@@ -20,6 +23,7 @@
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "mitto/header_rules.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -123,7 +127,106 @@ bool HasRel(const Element& link, std::u16string_view token) {
              });
 }
 
+// The line of a ping that says where the link goes, and its body.
+constexpr char kPingToHeader[] = "Ping-To";
+constexpr char kPingBody[] = "PING";
+
+// What a ping hears of its response: nothing, as PingLoader fetches it with
+// no client, but for taking its body, which the Session sends only as far as
+// the Page has taken it.
+class PingClient final : public FetchClient {
+ public:
+  void OnStarted(FetchController& controller) override {
+    controller_ = &controller;
+  }
+  void OnResponseStarted(const FetchResponseHead& head) override {}
+  void OnResponseBody(std::string bytes) override {
+    controller_->TookBody(bytes.size());
+  }
+  void OnResponseEnded(int net_error) override {}
+
+ private:
+  raw_ptr<FetchController> controller_ = nullptr;
+};
+
+// PingLoader::SendLinkAuditPing(): to an HTTP or HTTPS URL, a keepalive POST
+// of "PING" as text/ping, with Cache-Control: max-age=0 and Ping-To, the URL
+// that the link goes to, of request context PING and initiator type "ping",
+// with credentials, in mode no-cors and with no referrer, through the window's
+// ResourceFetcher. Blink also sends Ping-From, the window's URL, from an http:
+// window or to a URL of an origin that the window can reach, which the Session
+// works out from the URL that it knows the window's document at, so the Page
+// names only where the link goes.
+// Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+void SendLinkAuditPing(Window& window,
+                       const GURL& ping_url,
+                       const GURL& destination_url) {
+  if (!ping_url.SchemeIsHTTPOrHTTPS()) {
+    return;
+  }
+  // A detached window sends none.
+  Fetcher* const fetcher = window.GetFetcher();
+  if (!fetcher) {
+    return;
+  }
+  // Blink's KURL::GetString() gives what it was made from where it is not
+  // valid. A line that it cannot send fails in the network service, and
+  // never goes.
+  const std::string& destination = destination_url.possibly_invalid_spec();
+  if (!IsValidHeaderValue(destination)) {
+    return;
+  }
+  // ResourceFetcher::PrepareRequest() asks FrameFetchContext::CanRequest()
+  // first, which blocks a URL with a user or a password, with an entry of its
+  // own.
+  if (window.BlocksCredentialedSubresource(ping_url)) {
+    window.AddBlockedResourceTiming(ping_url, u"ping",
+                                    /*render_blocking=*/false);
+    return;
+  }
+  FetchRequestData request;
+  request.method = "POST";
+  request.url = ping_url.spec();
+  request.headers = base::StrCat({kPingToHeader, ": ", destination, "\n"});
+  request.body = kPingBody;
+  request.referrer = kNoReferrer;
+  request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  request.keepalive = true;
+  request.is_ping = true;
+  request.initiator_type = u"ping";
+  fetcher->Fetch(std::move(request), std::make_unique<PingClient>());
+}
+
 }  // namespace
+
+void HTMLAnchorElementBase::SendPings(Window& window,
+                                      const GURL& destination_url) const {
+  // AnchorElementUtils::SendPings(): with hyperlink auditing on, as Chrome
+  // has it by default, the URLs of the ping attribute, split at HTML spaces,
+  // each resolved as the document resolves a URL, unless the value holds a
+  // line break or a tab and a "<", which may be dangling markup.
+  // Upstream: third_party/blink/renderer/core/html/anchor_element_utils.cc
+  const std::u16string* const ping = FindAttribute(u"ping");
+  if (!ping) {
+    return;
+  }
+  if (ping->find_first_of(u"\n\r\t") != std::u16string::npos &&
+      ping->find(u'<') != std::u16string::npos) {
+    return;
+  }
+  Document& document = GetDocument();
+  std::u16string_view rest = *ping;
+  while (!rest.empty()) {
+    const auto start = std::ranges::find_if_not(rest, IsHTMLSpace);
+    rest.remove_prefix(start - rest.begin());
+    const auto end = std::ranges::find_if(rest, IsHTMLSpace);
+    const std::u16string_view token = rest.substr(0, end - rest.begin());
+    rest.remove_prefix(token.size());
+    if (!token.empty()) {
+      SendLinkAuditPing(window, document.CompleteUrl(token), destination_url);
+    }
+  }
+}
 
 void HTMLAnchorElementBase::HandleClick(Event& event) {
   event.SetDefaultHandled();
@@ -141,8 +244,10 @@ void HTMLAnchorElementBase::HandleClick(Event& event) {
     return;
   }
   const GURL url = document.CompleteUrl(StripHTMLSpaces(*href));
-  // ping sends nothing, and referrerpolicy changes no Referer: Known Gaps,
-  // since no Request Kind of a Persona holds them yet.
+  // The pings go before the download and the navigation, as Chrome schedules
+  // them before the frame loads.
+  SendPings(*window, url);
+  // referrerpolicy changes no Referer: a Known Gap.
   //
   // download, for a URL whose content the window's origin can read, as
   // SecurityOrigin::CanReadContent() has it: an opaque origin reads data:

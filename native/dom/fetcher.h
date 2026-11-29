@@ -222,6 +222,9 @@ struct FetchRequestData {
   // Whether it is navigator.sendBeacon()'s, which the Session sends as a
   // beacon, as Blink's request context BEACON says.
   bool is_beacon = false;
+  // Whether it is a hyperlink's ping, which the Session sends as a ping, as
+  // Blink's request context PING says.
+  bool is_ping = false;
   // Whether it is fetchLater()'s, keepalive too, which the Session holds
   // until FetchController::SendDeferred(), its document goes or its Page
   // ends, and whose client hears nothing of its response.

@@ -389,6 +389,11 @@ enum class PageRequestKind : uint8_t {
   // An XSLT style sheet: what an xml-stylesheet processing instruction, an
   // xsl:import or an xsl:include asks for, in mode same-origin.
   kXslt = 16,
+  // 17 is kept for what XSLT's document() asks for, should it differ from a
+  // fetch's.
+  // A hyperlink's ping: a keepalive POST of "PING" with the one line Ping-To,
+  // which a followed link with a ping attribute sends to each of its URLs.
+  kPing = 18,
 };
 
 // What a Page's request says of its mode, as Fetch names it, where 0 leaves
