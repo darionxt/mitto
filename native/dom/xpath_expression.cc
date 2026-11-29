@@ -34,6 +34,7 @@
 #include "mitto/bindings/v8_xpath_expression.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/xpath_expression_node.h"
+#include "mitto/dom/xpath_functions.h"
 #include "mitto/dom/xpath_parser.h"
 #include "mitto/dom/xpath_result.h"
 #include "mitto/dom/xpath_util.h"
@@ -86,6 +87,8 @@ XPathResult* XPathExpression::Evaluate(
   bool had_type_conversion_error = false;
   xpath::EvaluationContext evaluation_context(*context_node,
                                               had_type_conversion_error);
+  xpath::IdIndex id_index;
+  evaluation_context.id_index = &id_index;
   XPathResult* const result = bindings::MakeGarbageCollected<XPathResult>(
       evaluation_context, top_expression_->Evaluate(evaluation_context));
   if (had_type_conversion_error) {

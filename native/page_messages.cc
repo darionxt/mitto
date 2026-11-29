@@ -2520,9 +2520,12 @@ std::string EncodeSameDocumentNavigation(uint64_t document,
 
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
-                                       PageLocalNavigationKind kind) {
+                                       PageLocalNavigationKind kind,
+                                       std::string_view url) {
+  DCHECK_EQ(LocalNavigationNamesUrl(kind), !url.empty());
   std::string payload = EncodeUint64(initiator);
   payload += static_cast<char>(kind);
+  payload += url;
   return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
                              payload);
 }
@@ -3001,20 +3004,32 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.same_document_url = std::move(payload);
       return frame;
     case PageMessage::kAboutBlankNavigation: {
-      if (payload.size() != 9) {
+      if (payload.size() < 9) {
         return base::unexpected(
             WrongSize("about:blank navigation", payload.size()));
       }
       frame.about_blank_initiator = DecodeUint64(payload.substr(0, 8));
       const uint8_t kind = static_cast<uint8_t>(payload[8]);
-      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kEnded)) {
+      if (kind >
+          static_cast<uint8_t>(PageLocalNavigationKind::kBlobUrlNotFound)) {
         return base::unexpected("a local navigation of no kind");
       }
       frame.local_navigation_kind = static_cast<PageLocalNavigationKind>(kind);
       // One that ended names no initiator, and any other one.
-      if ((frame.local_navigation_kind == PageLocalNavigationKind::kEnded) !=
+      if (LocalNavigationEnded(frame.local_navigation_kind) !=
           (frame.about_blank_initiator == kNoDocument)) {
         return base::unexpected("an about:blank started by no document");
+      }
+      // A blob: one names its URL, the rest of the payload, and no other
+      // names one.
+      if (LocalNavigationNamesUrl(frame.local_navigation_kind) !=
+          (payload.size() > 9)) {
+        return base::unexpected(
+            WrongSize("about:blank navigation", payload.size()));
+      }
+      frame.local_navigation_url = std::move(payload).substr(9);
+      if (!IsText(frame.local_navigation_url)) {
+        return base::unexpected("a local navigation's URL that is not UTF-8");
       }
       return frame;
     }

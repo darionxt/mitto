@@ -18,6 +18,9 @@
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/comment.h"
 #include "mitto/dom/document.h"
@@ -31,6 +34,7 @@
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
@@ -542,9 +546,6 @@ class HtmlTreeBuilder {
   // Blink's kAllowScriptingContentAndDoNotMarkAlreadyStarted: the script
   // elements are neither the parser's nor already started.
   void SetScriptsRunnable() { scripts_parser_inserted_ = false; }
-  const std::vector<std::string>& skipped_rules() const {
-    return skipped_rules_;
-  }
 
  private:
   enum class Mode {
@@ -634,13 +635,6 @@ class HtmlTreeBuilder {
   static bool IsSpecial(const Element& element) {
     return element.IsHTMLElement() ? IsOneOf(element.LocalName(), kSpecialNames)
                                    : IsForeignScopeMarker(element);
-  }
-
-  void Skip(const char* rule) {
-    if (std::find(skipped_rules_.begin(), skipped_rules_.end(), rule) ==
-        skipped_rules_.end()) {
-      skipped_rules_.push_back(rule);
-    }
   }
 
   bool IsFragment() const { return fragment_context_; }
@@ -988,6 +982,11 @@ class HtmlTreeBuilder {
     }
     Node* node = &CurrentNode();
     while (IsTemplate(*node)) {
+      // A declarative template's children are its host's document's.
+      if (const auto target = shadow_targets_.find(static_cast<Element*>(node));
+          target != shadow_targets_.end()) {
+        return target->second->GetDocument();
+      }
       const auto it = patches_.find(static_cast<Element*>(node));
       if (it == patches_.end()) {
         return static_cast<HTMLTemplateElement*>(node)
@@ -1033,7 +1032,7 @@ class HtmlTreeBuilder {
   // are many, so that elements that a script removed can go.
   void CompactReferences() {
     size_t live = open_elements_.size() + formatting_elements_.size() +
-                  4 * patches_.size() + 4;
+                  4 * patches_.size() + shadow_targets_.size() + 4;
     if (references_->size() <= 2 * live + 256) {
       return;
     }
@@ -1064,6 +1063,9 @@ class HtmlTreeBuilder {
         }
       }
     }
+    for (const auto& [template_element, shadow_root] : shadow_targets_) {
+      nodes.push_back(shadow_root);
+    }
     references_->KeepOnly(nodes);
   }
 
@@ -1083,6 +1085,13 @@ class HtmlTreeBuilder {
     }
     auto* const template_element =
         static_cast<HTMLTemplateElement*>(location.parent.Get());
+    // A declarative template's children go into its shadow root.
+    if (const auto target = shadow_targets_.find(template_element);
+        target != shadow_targets_.end()) {
+      location.parent = target->second;
+      location.next_child = nullptr;
+      return;
+    }
     if (const auto it = patches_.find(template_element); it != patches_.end()) {
       const Patch& patch = it->second;
       location.parent = patch.parent.get();
@@ -1243,27 +1252,24 @@ class HtmlTreeBuilder {
     Push(element);
   }
 
-  // Blink's InsertHTMLTemplateElement(). A template with a shadowrootmode in
-  // a document attaches a declarative shadow root to the current node, which
-  // shadow trees will do; until then the template goes in as Blink puts one
-  // whose root cannot attach, and does not patch, as one whose root attached
-  // would not. A template whose for attribute names markers that a patch
-  // finds goes nowhere: its children go where the markers are.
+  // Blink's InsertHTMLTemplateElement(). A template with a shadowrootmode,
+  // where the parse takes declarative shadow roots, attaches one to the
+  // current node: the template stays on the stack of open elements, its
+  // children go into the root, and it goes nowhere. One whose root cannot
+  // attach goes in as an ordinary template. A template whose for attribute
+  // names markers that a patch finds goes nowhere either: its children go
+  // where the markers are.
   void InsertHTMLTemplateElement(const HtmlToken& token) {
     Element* const element = CreateElement(token, html_names::kXhtmlNamespace);
-    const std::u16string* const mode =
-        FindTokenAttribute(token, u"shadowrootmode");
-    const bool attaches_shadow_root =
-        !IsFragment() && include_shadow_roots_ && mode &&
-        (base::EqualsCaseInsensitiveASCII(*mode, u"open") ||
-         base::EqualsCaseInsensitiveASCII(*mode, u"closed"));
-    if (attaches_shadow_root) {
-      Skip("declarative shadow roots");
+    if (ShadowRoot* const shadow_root = AttachDeclarativeShadowRoot(*element)) {
+      references_->Keep(shadow_root);
+      shadow_targets_.emplace(element, shadow_root);
+      Push(element, &token);
+      return;
     }
     const InsertionLocation location = CurrentInsertionLocation();
     Push(element, &token);
-    if (const std::u16string* const target = element->FindAttribute(u"for");
-        target && !attaches_shadow_root) {
+    if (const std::u16string* const target = element->FindAttribute(u"for")) {
       if (const std::optional<Patch> patch =
               PreparePatch(location.parent.Get(), *target)) {
         patches_.emplace(element, *patch);
@@ -1279,6 +1285,66 @@ class HtmlTreeBuilder {
     Attach(location, element);
   }
 
+  // Blink's DeclarativeShadowRootModeFromToken() and the attachment of
+  // InsertHTMLTemplateElement(): the shadow root that `template_element`'s
+  // shadowrootmode attaches to the current node, with what its other
+  // attributes say, or null. A parse that takes none logs Blink's warning.
+  ShadowRoot* AttachDeclarativeShadowRoot(Element& template_element) {
+    const std::u16string* const mode =
+        template_element.FindAttribute(u"shadowrootmode");
+    if (!mode) {
+      return nullptr;
+    }
+    if (!include_shadow_roots_) {
+      if (Window* const window = OwnerDocumentForCurrentNode().DefaultView()) {
+        window->AddConsoleMessage(
+            ConsoleLevel::kWarning,
+            "Found declarative shadowrootmode attribute on a template, but "
+            "declarative Shadow DOM is not being parsed. Use setHTMLUnsafe() "
+            "or parseHTMLUnsafe() instead.");
+      }
+      return nullptr;
+    }
+    // At the top of a fragment, whose root Blink's stack holds as the
+    // fragment itself, there is no host to try.
+    if (IsFragment() && &CurrentNode() == root_) {
+      return nullptr;
+    }
+    const auto has = [&template_element](std::u16string_view name) {
+      return template_element.FindAttribute(name) != nullptr;
+    };
+    // Any slot assignment but "manual" is named.
+    const std::u16string* const slotting =
+        template_element.FindAttribute(u"shadowrootslotassignment");
+    const bool manual =
+        IsFeatureEnabled(bindings::RuntimeFeature::kShadowRootSlotAssignment) &&
+        slotting && base::EqualsCaseInsensitiveASCII(*slotting, u"manual");
+    std::optional<std::u16string> reference_target;
+    if (IsFeatureEnabled(
+            bindings::RuntimeFeature::kShadowRootReferenceTarget)) {
+      if (const std::u16string* const target =
+              template_element.FindAttribute(u"shadowrootreferencetarget")) {
+        reference_target = *target;
+      }
+    }
+    Element& host = CurrentNode();
+    if (!host.AttachDeclarativeShadowRoot(
+            *mode, has(u"shadowrootdelegatesfocus"),
+            manual ? SlotAssignmentMode::kManual : SlotAssignmentMode::kNamed,
+            has(u"shadowrootserializable"), has(u"shadowrootclonable"),
+            reference_target, has(u"shadowrootcustomelementregistry"))) {
+      return nullptr;
+    }
+    return host.GetShadowRoot();
+  }
+
+  static bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+    return features && features->IsEnabled(feature);
+  }
+
   // Blink's Patch::Prepare() for `<template for=marker_name>`, whose children
   // would go in `scope`: the markers named so in the nearest scope that is no
   // template, the document's element for the body. A <?marker name=…> patch
@@ -1289,6 +1355,12 @@ class HtmlTreeBuilder {
   std::optional<Patch> PreparePatch(Node* scope,
                                     const std::u16string& marker_name) {
     while (IsTemplate(*scope)) {
+      if (const auto target =
+              shadow_targets_.find(static_cast<Element*>(scope));
+          target != shadow_targets_.end()) {
+        scope = target->second;
+        break;
+      }
       const auto it = patches_.find(static_cast<Element*>(scope));
       scope = it != patches_.end()
                   ? it->second.parent.get()
@@ -1373,6 +1445,7 @@ class HtmlTreeBuilder {
     if (element.HasHTMLTagName(u"style")) {
       static_cast<HTMLStyleElement&>(element).FinishParsingChildren();
     }
+    shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);
     if (it == patches_.end()) {
       return;
@@ -3268,7 +3341,9 @@ class HtmlTreeBuilder {
   raw_ptr<Element> ended_script_;
   // The patch of each patching template that is still open.
   base::flat_map<Element*, Patch> patches_;
-  std::vector<std::string> skipped_rules_;
+  // The shadow root that each declarative template that is still open
+  // attached, where its children go, as Blink's override insertion target.
+  base::flat_map<Element*, ShadowRoot*> shadow_targets_;
 };
 
 namespace {
@@ -3403,52 +3478,52 @@ void HtmlDocumentParser::StartTextDocument() {
   tokenizer_->SetState(HtmlTokenizer::State::kPlaintext);
 }
 
-const std::vector<std::string>& HtmlDocumentParser::skipped_rules() const {
-  return tree_builder_->skipped_rules();
+void ParseHtmlDocument(Document& document, std::u16string_view markup) {
+  ParseHtmlDocument(document, markup, HtmlParserOptions::ForDocument(document));
 }
 
-std::vector<std::string> ParseHtmlDocument(Document& document,
-                                           std::u16string_view markup) {
-  return ParseHtmlDocument(document, markup,
-                           HtmlParserOptions::ForDocument(document));
-}
-
-std::vector<std::string> ParseHtmlDocument(Document& document,
-                                           std::u16string_view markup,
-                                           const HtmlParserOptions& options) {
+void ParseHtmlDocument(Document& document,
+                       std::u16string_view markup,
+                       const HtmlParserOptions& options) {
   HtmlDocumentParser parser(document, options);
   parser.Append(markup);
   parser.Finish();
   while (parser.Pump()) {
   }
-  return parser.skipped_rules();
 }
 
 HtmlParserOptions FragmentParserOptions(const Element& context) {
   // ParseHTMLFragmentInternal() makes a template's fragment in the template's
-  // contents' document, which has no window.
-  if (context.HasHTMLTagName(u"template")) {
-    return HtmlParserOptions();
-  }
-  return HtmlParserOptions::ForDocument(context.GetDocument());
+  // contents' document, which has no window. A fragment attaches no
+  // declarative shadow roots, but setHTMLUnsafe()'s.
+  HtmlParserOptions options =
+      context.HasHTMLTagName(u"template")
+          ? HtmlParserOptions()
+          : HtmlParserOptions::ForDocument(context.GetDocument());
+  options.include_shadow_roots = false;
+  return options;
 }
 
-NodeVector ParseHtmlFragment(Element& context,
-                             std::u16string_view markup,
-                             std::vector<std::string>* skipped_rules) {
-  return ParseHtmlFragment(context, markup, FragmentParserOptions(context),
-                           skipped_rules);
+NodeVector ParseHtmlFragment(Element& context, std::u16string_view markup) {
+  return ParseHtmlFragment(context, markup, FragmentParserOptions(context));
 }
 
 NodeVector ParseHtmlFragment(Element& context,
                              std::u16string_view markup,
                              const HtmlParserOptions& options,
-                             std::vector<std::string>* skipped_rules,
                              FragmentScripts scripts) {
+  // Blink's ParseHTMLFragmentInternal(): a template's fragment is made in its
+  // contents' document, and the document that the fragment is made in keeps
+  // whether this parse took declarative shadow roots, for the parser that its
+  // next document.open() starts.
+  Document& document =
+      context.HasHTMLTagName(u"template")
+          ? static_cast<HTMLTemplateElement&>(context).Content()->GetDocument()
+          : context.GetDocument();
+  document.SetAllowDeclarativeShadowRoots(options.include_shadow_roots);
   HtmlTokenizer tokenizer(TokenizerOptions());
   const cppgc::Persistent<HtmlTreeBuilderReferences> references =
-      bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(
-          context.GetDocument());
+      bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(document);
   HtmlTreeBuilder tree_builder(*references, context, tokenizer, options);
   if (scripts == FragmentScripts::kRunnable) {
     tree_builder.SetScriptsRunnable();
@@ -3458,9 +3533,6 @@ NodeVector ParseHtmlFragment(Element& context,
   HtmlToken token;
   while (tokenizer.NextToken(token)) {
     tree_builder.ProcessToken(token);
-  }
-  if (skipped_rules) {
-    *skipped_rules = tree_builder.skipped_rules();
   }
   Element* const root = tree_builder.fragment_root();
   NodeVector nodes;

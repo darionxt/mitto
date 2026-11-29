@@ -22,6 +22,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
@@ -339,6 +340,13 @@ class Window final : public WindowProperties, public ExecutionContext {
     if (back_forward_cache_eviction_) {
       back_forward_cache_eviction_.Run();
     }
+  }
+  // AddConsoleMessage() with Blink's discard_duplicates: nothing for a window
+  // of no frame, or for a text that its page's console has had before, as
+  // AddPolicyMessage() keeps them.
+  void AddConsoleMessageDiscardingDuplicates(ConsoleLevel level,
+                                             std::string text) {
+    AddPolicyMessage(level, std::move(text), /*discard_duplicate=*/true);
   }
   // The same as AddConsoleMessage(), of a permissions policy: nothing for a
   // window of no frame, or for one that has been said so before, if a duplicate

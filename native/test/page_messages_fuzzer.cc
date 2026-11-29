@@ -214,9 +214,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kAboutBlankNavigation:
           CHECK_EQ(frame->about_blank_initiator == mitto::kNoDocument,
-                   frame->local_navigation_kind ==
-                       mitto::PageLocalNavigationKind::kEnded);
-          CHECK_EQ(payload.size(), 17u);
+                   mitto::LocalNavigationEnded(frame->local_navigation_kind));
+          CHECK_EQ(mitto::LocalNavigationNamesUrl(frame->local_navigation_kind),
+                   !frame->local_navigation_url.empty());
+          CHECK(base::IsStringUTF8AllowingNoncharacters(
+              frame->local_navigation_url));
+          CHECK_EQ(payload.size(), 17u + frame->local_navigation_url.size());
+          // Read back, it is the same frame.
+          CHECK_EQ(
+              mitto::EncodeAboutBlankNavigation(
+                  frame->document, frame->about_blank_initiator,
+                  frame->local_navigation_kind, frame->local_navigation_url)
+                  .substr(mitto::kFrameHeaderSize),
+              payload);
           break;
         case mitto::PageMessage::kDocumentOpened:
           CHECK_NE(frame->opener, mitto::kNoDocument);
