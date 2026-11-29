@@ -163,6 +163,8 @@
     a.removeElements.push({name: "x"});
     return [a === sanitizer.get(), JSON.stringify(sanitizer.get())].join(" ");
   });
+  run("modifiers after setDataAttributes on removeAttributes", () => steps({}, ["setDataAttributes", true], ["allowElement", "div"],
+                                                                         ["removeAttribute", "a"], ["allowAttribute", "a"], ["removeUnsafe"]).slice(0, 300));
   run("get object shape", () => {
     const c = get({elements: [{name: "div", attributes: ["a"]}], processingInstructions: ["p"]});
     return [Object.getPrototypeOf(c) === Object.prototype, Array.isArray(c.elements), Object.keys(c).join(),

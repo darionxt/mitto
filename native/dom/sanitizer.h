@@ -87,6 +87,8 @@ class SanitizerConfiguration {
   SanitizerConfiguration();
   SanitizerConfiguration(const SanitizerConfiguration&);
   SanitizerConfiguration& operator=(const SanitizerConfiguration&);
+  SanitizerConfiguration(SanitizerConfiguration&&);
+  SanitizerConfiguration& operator=(SanitizerConfiguration&&);
   ~SanitizerConfiguration();
 
   // What the modifiers do, as Blink's internal versions of them take names.
@@ -111,6 +113,12 @@ class SanitizerConfiguration {
   bool IsValid() const;
 
  private:
+  // IsValid() but for its step 17.2, which setDataAttributes() may break, as
+  // in Chrome, whose release builds check no configuration after it is set:
+  // what each modifier keeps.
+  bool IsValidForModifiers() const;
+  bool IsValid(bool check_data_attributes) const;
+
   friend class SanitizerBuiltins;
 
   enum class BoolWithAbsence { kAbsent, kTrue, kFalse };

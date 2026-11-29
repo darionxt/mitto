@@ -86,6 +86,7 @@
   "modifier name missing": "threw TypeError: Failed to execute 'allowElement' on 'Sanitizer': Failed to read the 'name' property from 'SanitizerElementNamespace': Required member is undefined.",
   "modifier on another object": "threw TypeError: Illegal invocation",
   "get gives a new object": "string:false {\"comments\":true,\"removeAttributes\":[],\"removeElements\":[],\"removeProcessingInstructions\":[]}",
+  "modifiers after setDataAttributes on removeAttributes": "string:boolean:true boolean:false boolean:true boolean:true boolean:true | {\"comments\":true,\"dataAttributes\":true,\"removeAttributes\":[{\"name\":\"onabort\",\"namespace\":null},{\"name\":\"onactivate\",\"namespace\":null},{\"name\":\"onafterprint\",\"namespace\":null},{\"name\":\"onanimationcancel\",\"namespace\":null},{\"name\":\"on",
   "get object shape": "string:true true comments,elements,processingInstructions,removeAttributes name,namespace,attributes name,namespace target"
  }
 }

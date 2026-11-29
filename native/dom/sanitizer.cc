@@ -16,6 +16,7 @@
 #include "base/check.h"
 #include "base/memory/raw_ptr.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_sanitizer.h"
 #include "mitto/dom/html_names.h"
@@ -101,8 +102,12 @@ bool StartsWithData(const SanitizerName& name) {
 }
 
 bool Intersect(const SanitizerNameSet& a, const SanitizerNameSet& b) {
-  for (const SanitizerName& name : a) {
-    if (b.contains(name)) {
+  // Walks the smaller set, so that IsValid() of many elements, each with an
+  // attribute of its own, stays linear in the global list.
+  const SanitizerNameSet& smaller = a.size() <= b.size() ? a : b;
+  const SanitizerNameSet& larger = a.size() <= b.size() ? b : a;
+  for (const SanitizerName& name : smaller) {
+    if (larger.contains(name)) {
       return true;
     }
   }
@@ -240,6 +245,10 @@ SanitizerConfiguration::SanitizerConfiguration(const SanitizerConfiguration&) =
     default;
 SanitizerConfiguration& SanitizerConfiguration::operator=(
     const SanitizerConfiguration&) = default;
+SanitizerConfiguration::SanitizerConfiguration(SanitizerConfiguration&&) =
+    default;
+SanitizerConfiguration& SanitizerConfiguration::operator=(
+    SanitizerConfiguration&&) = default;
 SanitizerConfiguration::~SanitizerConfiguration() = default;
 
 bool SanitizerConfiguration::SetComments(bool allow) {
@@ -255,7 +264,7 @@ bool SanitizerConfiguration::SetDataAttributes(bool allow) {
 }
 
 bool SanitizerConfiguration::RemoveUnsafe() {
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   const SanitizerConfiguration& baseline = SanitizerBuiltins::Baseline();
   // Below, we rely on the baseline being expressed as allow-lists. Ensure that
   // this is so, given how important `removeUnsafe` is for the Sanitizer.
@@ -279,7 +288,7 @@ bool SanitizerConfiguration::RemoveUnsafe() {
       changed = true;
     }
   }
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   return changed;
 }
 
@@ -400,7 +409,12 @@ const bindings::WrapperTypeInfo* Sanitizer::GetWrapperTypeInfo() const {
 }
 
 v8::Local<v8::Object> Sanitizer::Get() const {
-  return configuration_.ToV8(v8::Isolate::GetCurrent());
+  // Blink converts the dictionary with the receiver's ScriptState, so that a
+  // borrowed get() of another frame's Sanitizer makes its objects there.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
+  return configuration_.ToV8(isolate);
 }
 
 bool Sanitizer::AllowElement(
@@ -477,7 +491,7 @@ bool SanitizerConfiguration::AllowElement(const SanitizerName& name,
                                           SanitizerNameSet* allow_attrs,
                                           SanitizerNameSet* remove_attrs) {
   // https://wicg.github.io/sanitizer-api/#sanitizerconfig-allow-an-element
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   // Step 1: Happens in caller. We reeceive a QualifiedName.
   // Step 2: If configuration["elements"] exists:
   if (allow_elements_) {
@@ -538,7 +552,7 @@ bool SanitizerConfiguration::AllowElement(const SanitizerName& name,
       if (remove_attrs) {
         remove_attrs_per_element_.insert_or_assign(name, *remove_attrs);
       }
-      DCHECK(IsValid());
+      DCHECK(IsValidForModifiers());
       return true;
     }
     // Step 2.6: Comment.
@@ -570,7 +584,7 @@ bool SanitizerConfiguration::AllowElement(const SanitizerName& name,
       remove_attrs_per_element_.insert_or_assign(name, *remove_attrs);
     }
     // Step 2.11: Return true
-    DCHECK(IsValid());
+    DCHECK(IsValidForModifiers());
     return true;
   }
   DCHECK(remove_elements_);
@@ -586,21 +600,21 @@ bool SanitizerConfiguration::AllowElement(const SanitizerName& name,
   const bool modified = replace_elements_ && replace_elements_->erase(name);
   // Step 3.3: If removeElements does not contain element:
   if (!remove_elements_->contains(name)) {
-    DCHECK(IsValid());
+    DCHECK(IsValidForModifiers());
     return modified;
   }
   // Step 3.4: Comment.
   // Step 3.5: Remove element from removeElements.
   remove_elements_->erase(name);
   // Step 3.6: Return true:
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   return true;
 }
 
 bool SanitizerConfiguration::RemoveElement(const SanitizerName& name) {
   // https://wicg.github.io/sanitizer-api/#sanitizer-remove-an-element
   // Step 1: Assert: configuration is valid.
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   // Step 2: Set element to the result of canonicalize a sanitizer element
   // with element. (Done in caller.)
   // Step 3: Set modified to the result of remove element from
@@ -620,7 +634,7 @@ bool SanitizerConfiguration::RemoveElement(const SanitizerName& name) {
     const bool name_added = remove_elements_->insert(name).second;
     modified = modified || name_added;
   }
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   return modified;
 }
 
@@ -628,7 +642,7 @@ bool SanitizerConfiguration::ReplaceElement(const SanitizerName& name) {
   // https://wicg.github.io/sanitizer-api/#sanitizer-replace-an-element-with-its-children
   // Step 1: Let configuration be this’s configuration.
   // Step 2: Assert: configuration is valid.
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   // Step 3: Set element to the result of canonicalize a sanitizer element
   // with element. (Done by caller.)
   // Step 4: If the built-in non-replaceable elements list contains element,
@@ -659,12 +673,12 @@ bool SanitizerConfiguration::ReplaceElement(const SanitizerName& name) {
   }
   replace_elements_->insert(name);
   // Step 8: Return true.
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   return true;
 }
 
 bool SanitizerConfiguration::AllowAttribute(const SanitizerName& name) {
-  DCHECK(IsValid());
+  DCHECK(IsValidForModifiers());
   // https://wicg.github.io/sanitizer-api/#sanitizer-allow-an-attribute
   // Step 1: Canonicalize name. (Done by caller. We receive a QName.)
   // Step 2: If configuration["attributes"] exists:
@@ -914,6 +928,14 @@ bool SanitizerConfiguration::SetFrom(
 }
 
 bool SanitizerConfiguration::IsValid() const {
+  return IsValid(/*check_data_attributes=*/true);
+}
+
+bool SanitizerConfiguration::IsValidForModifiers() const {
+  return IsValid(/*check_data_attributes=*/false);
+}
+
+bool SanitizerConfiguration::IsValid(bool check_data_attributes) const {
   // https://html.spec.whatwg.org/#dom-sanitizerconfig-valid
   // Step 1+2: [..] either an elements or a removeElements key, but not both.
   DCHECK(allow_elements_ || remove_elements_);
@@ -1024,7 +1046,7 @@ bool SanitizerConfiguration::IsValid() const {
       }
     }
     // Step 17.2: config[dataAttributes] does not exist.
-    if (data_attrs_ != BoolWithAbsence::kAbsent) {
+    if (check_data_attributes && data_attrs_ != BoolWithAbsence::kAbsent) {
       return false;
     }
   }
