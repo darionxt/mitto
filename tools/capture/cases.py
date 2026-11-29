@@ -65,6 +65,10 @@ _CSS = "text/css; charset=utf-8"
 _WOFF2 = "font/woff2"
 _JSON = "application/json"
 _XML = "application/xml; charset=utf-8"
+_EVENT_STREAM = "text/event-stream"
+# One event with an ID, which a reconnection says, and a short time to wait before reconnecting, after which the
+# stream ends.
+_EVENT_STREAM_SOURCE = b"retry: 10\nid: mitto\ndata: event\n\n"
 _EVERY_ORIGIN = ("Access-Control-Allow-Origin", "*")
 _ETAG = '"mitto"'
 
@@ -195,6 +199,8 @@ _WORKER_IMPORT_SCRIPTS = _case("worker_import_scripts")
 _WORKER_FETCH = _case("worker_fetch")
 _WORKER_MODULE = _case("worker_module")
 _WORKER_BLOB_FETCH = _case("worker_blob_fetch")
+# An EventSource of the classic worker's.
+_WORKER_EVENT_SOURCE = _case("worker_event_source")
 _BEACON_TEXT = _case("beacon_text")
 _BEACON_BLOB = _case("beacon_blob")
 _BEACON_FORM_DATA = _case("beacon_form_data")
@@ -207,6 +213,12 @@ _FETCH_CREDENTIALS_OMIT = _case("fetch_credentials_omit")
 _FETCH_CREDENTIALS_SAME_ORIGIN = _case("fetch_credentials_same_origin")
 _FETCH_CREDENTIALS_INCLUDE = _case("fetch_credentials_include")
 _FETCH_NO_CORS = _case("fetch_no_cors")
+# An EventSource of the page's origin; one of another site, whose stream ends after one event with an ID, and Chrome's
+# reconnection to it, which says that ID beside Origin; and one of the page's site with credentials.
+_EVENT_SOURCE = _case("event_source")
+_EVENT_SOURCE_CROSS_SITE = _case("event_source_cross_site")
+_EVENT_SOURCE_RECONNECT = Case("event_source_reconnect", _EVENT_SOURCE_CROSS_SITE.path, "last-event-id")
+_EVENT_SOURCE_CREDENTIALS = _case("event_source_credentials")
 _NAVIGATION_LOCATION = _case("navigation_location")
 _NAVIGATION_CLICK = _case("navigation_click")
 # The pings of the link that the page clicks: one of the page's origin, which says where it was followed from, and one
@@ -400,6 +412,11 @@ DOCUMENT_CASES = (
     _FETCH_CREDENTIALS_SAME_ORIGIN,
     _FETCH_CREDENTIALS_INCLUDE,
     _FETCH_NO_CORS,
+    _EVENT_SOURCE,
+    _EVENT_SOURCE_CROSS_SITE,
+    _EVENT_SOURCE_RECONNECT,
+    _EVENT_SOURCE_CREDENTIALS,
+    _WORKER_EVENT_SOURCE,
     _NAVIGATION_LOCATION,
     _NAVIGATION_CLICK,
     _PING,
@@ -945,6 +962,21 @@ _DOCUMENTS_START_SCRIPT = """
     request.send(body);
     if (!async) resolve();
   });
+  // Chrome reconnects to a stream that ends, and fails only one that it closes.
+  const eventSourceMessages = (url, count, options) => new Promise((resolve, reject) => {
+    const source = new EventSource(url, options);
+    let messages = 0;
+    source.onmessage = () => {
+      messages += 1;
+      if (messages === count) {
+        source.close();
+        resolve();
+      }
+    };
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) reject(new Error(url + " failed"));
+    };
+  });
   const workerAnswered = (url, options) => new Promise((resolve, reject) => {
     const worker = new Worker(url, options);
     worker.onmessage = () => {
@@ -1001,6 +1033,10 @@ _DOCUMENTS_START_SCRIPT = """
       await get(urls.fetch_credentials_same_origin, {credentials: "same-origin"});
       await get(urls.fetch_credentials_include, {credentials: "include"});
       await get(urls.fetch_no_cors, {mode: "no-cors"});
+      // The stream of another site's event comes again on the reconnection.
+      await eventSourceMessages(urls.event_source, 1);
+      await eventSourceMessages(urls.event_source_cross_site, 2);
+      await eventSourceMessages(urls.event_source_credentials, 1, {withCredentials: true});
       location.href = urls.navigation_location;
     })().catch(report);
   });
@@ -1018,7 +1054,13 @@ dispatchEvent(new Event("mitto-module"));
 """
 
 _WORKER_SOURCE = f"""importScripts("{_WORKER_IMPORT_SCRIPTS.path}");
-fetch("{_WORKER_FETCH.path}").then((response) => response.text()).then(() => postMessage("done"));
+fetch("{_WORKER_FETCH.path}").then((response) => response.text()).then(() => {{
+  const source = new EventSource("{_WORKER_EVENT_SOURCE.path}");
+  source.onmessage = () => {{
+    source.close();
+    postMessage("done");
+  }};
+}});
 """
 
 _WORKER_MODULE_SOURCE = """postMessage("done");
@@ -1173,6 +1215,9 @@ def _documents_start_page(same_site: str, cross_site: str) -> Response:
         "fetch_credentials_same_origin": same_site + _FETCH_CREDENTIALS_SAME_ORIGIN.path,
         "fetch_credentials_include": same_site + _FETCH_CREDENTIALS_INCLUDE.path,
         "fetch_no_cors": cross_site + _FETCH_NO_CORS.path,
+        "event_source": _EVENT_SOURCE.path,
+        "event_source_cross_site": cross_site + _EVENT_SOURCE_CROSS_SITE.path,
+        "event_source_credentials": same_site + _EVENT_SOURCE_CREDENTIALS.path,
         "navigation_location": _NAVIGATION_LOCATION.path,
     }
     return _page(
@@ -1250,9 +1295,15 @@ def _document_responses(
     # Chrome asks for a font before it can tell that the answer is none.
     font = _case_response(_WOFF2, b"no font\n")
     frame = _case_response(_HTML, _document("<p>A frame.</p>"))
+    event_stream = _case_response(_EVENT_STREAM, _EVENT_STREAM_SOURCE)
     cookies = tuple(
         ("Set-Cookie", f"{_COOKIE}; Path={case.path}")
-        for case in (_FETCH_CREDENTIALS_OMIT, _FETCH_CREDENTIALS_SAME_ORIGIN, _FETCH_CREDENTIALS_INCLUDE)
+        for case in (
+            _FETCH_CREDENTIALS_OMIT,
+            _FETCH_CREDENTIALS_SAME_ORIGIN,
+            _FETCH_CREDENTIALS_INCLUDE,
+            _EVENT_SOURCE_CREDENTIALS,
+        )
     )
     return {
         DOCUMENTS_START_PATH: _documents_start_page(same_site, cross_site),
@@ -1296,6 +1347,12 @@ def _document_responses(
         _FETCH_CREDENTIALS_SAME_ORIGIN.path: _with_credentials(page),
         _FETCH_CREDENTIALS_INCLUDE.path: _with_credentials(page),
         _FETCH_NO_CORS.path: text,
+        _EVENT_SOURCE.path: event_stream,
+        _EVENT_SOURCE_CROSS_SITE.path: event_stream,
+        _EVENT_SOURCE_CREDENTIALS.path: dataclasses.replace(
+            _with_credentials(page), content_type=_EVENT_STREAM, body=_EVENT_STREAM_SOURCE
+        ),
+        _WORKER_EVENT_SOURCE.path: event_stream,
         _NAVIGATION_LOCATION.path: _page(
             f'<p><a id="link" href="{_NAVIGATION_CLICK.path}" ping="{_PING.path} {cross_site}{_PING_CROSS_SITE.path}">'
             "The page clicks this link.</a></p>",
