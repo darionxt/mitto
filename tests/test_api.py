@@ -361,7 +361,7 @@ def test_a_session_presents_its_persona_and_the_kind_it_is_given(
 ) -> None:
     with mitto.Session(persona=persona) as session:
         if kind == RequestKind.PING:
-            session.post(server.url, kind=kind, data="PING", headers={"Ping-To": server.url})
+            session.post(server.url, kind=kind, headers={"Ping-To": server.url})
         else:
             session.get(server.url, kind=kind)
 

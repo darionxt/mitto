@@ -45,8 +45,6 @@ from tools.capture import (
 _PATHS = {case.name: case.path for case in (*CASES, *DOCUMENT_CASES)}
 _POST = "POST"
 _TEXT: BodyOptions = {"data": "text body"}
-# What a hyperlink's ping always says.
-_PING_BODY: BodyOptions = {"data": "PING"}
 _JSON: BodyOptions = {"json": {"json": "body"}}
 _FORM_FIELDS = {"name": "mitto", "a b&c": "d e&f+g"}
 # Longer than a Page takes to load a case page and navigate from it, even on a busy runner.
@@ -303,7 +301,6 @@ def _document_replays() -> dict[str, Replay]:
         "ping": Replay(
             RequestKind.PING,
             _POST,
-            body=_PING_BODY,
             page=_PATHS["navigation_location"],
             through_page=True,
             until=_PATHS["ping"],

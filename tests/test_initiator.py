@@ -46,11 +46,13 @@ WORKER = mitto.RequestKind.WORKER
 XSLT = mitto.RequestKind.XSLT
 # A worker's script and an XSLT style sheet never go to another origin, which their own tests below cover, so the rest
 # leave them out.
-ALL_KINDS = [kind for kind in mitto.RequestKind if kind not in {WORKER, XSLT}]
 PING = mitto.RequestKind.PING
-# A ping sends no Referer, which its own tests below cover.
-REFERRING_KINDS = [kind for kind in ALL_KINDS if kind is not PING]
-EVERY_KIND = list(mitto.RequestKind)
+# A ping is always a POST of PING with a Ping-To, and sends no Referer, which its own tests below cover.
+ALL_KINDS = [kind for kind in mitto.RequestKind if kind not in {WORKER, XSLT, PING}]
+REFERRING_KINDS = ALL_KINDS
+EVERY_KIND = [kind for kind in mitto.RequestKind if kind is not PING]
+# What a ping says of where its link goes.
+PING_TO = {"Ping-To": "https://a.test/next"}
 SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 # The kinds whose hints go in a navigation's order, which the browser adds.
@@ -323,7 +325,7 @@ def test_the_referer_shrinks_at_the_first_other_origin_and_stays_small(
 @pytest.mark.parametrize("host", [HOST, CROSS_SITE])
 def test_a_ping_sends_no_referer(servers: Servers, host: str) -> None:
     with new_session() as session:
-        session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page"), data="PING")
+        session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page"), headers=PING_TO)
 
     assert servers.received[0].header("Referer") is None
 
@@ -331,7 +333,9 @@ def test_a_ping_sends_no_referer(servers: Servers, host: str) -> None:
 def test_a_ping_from_https_says_where_it_was_followed_from_only_to_its_pages_origin(servers: Servers) -> None:
     with new_session() as session:
         for host in (HOST, SAME_SITE, CROSS_SITE):
-            session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page?a=b#c"), data="PING")
+            session.post(
+                servers.https(host), kind="ping", initiator=servers.https(HOST, "/page?a=b#c"), headers=PING_TO
+            )
 
     assert [received.header("Ping-From") for received in servers.received] == [
         servers.https(HOST, "/page?a=b#c"),
@@ -342,7 +346,7 @@ def test_a_ping_from_https_says_where_it_was_followed_from_only_to_its_pages_ori
 
 def test_a_ping_from_http_says_where_it_was_followed_from_to_any_origin(servers: Servers) -> None:
     with new_session() as session:
-        session.post(servers.https(CROSS_SITE), kind="ping", initiator=servers.http(HOST, "/page"), data="PING")
+        session.post(servers.https(CROSS_SITE), kind="ping", initiator=servers.http(HOST, "/page"), headers=PING_TO)
 
     assert servers.received[0].header("Ping-From") == servers.http(HOST, "/page")
 
@@ -353,12 +357,27 @@ def test_a_callers_ping_from_and_referer_go_as_given(servers: Servers) -> None:
             servers.https(CROSS_SITE),
             kind="ping",
             initiator=servers.https(HOST, "/page"),
-            data="PING",
-            headers={"Ping-From": "https://a.test/", "Referer": "https://b.test/"},
+            headers={**PING_TO, "Ping-From": "https://a.test/", "Referer": "https://b.test/"},
         )
 
     assert servers.received[0].header("Ping-From") == "https://a.test/"
     assert servers.received[0].header("Referer") == "https://b.test/"
+
+
+@pytest.mark.parametrize(
+    ("host", "relation"),
+    [(HOST, "same-origin"), (SAME_SITE, "same-site"), (CROSS_SITE, "cross-site")],
+)
+def test_a_pings_sec_fetch_site_says_how_the_url_relates_to_the_initiator(
+    servers: Servers, host: str, relation: str
+) -> None:
+    with new_session() as session:
+        session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page"), headers=PING_TO)
+
+    assert servers.received[0].header("Sec-Fetch-Site") == relation
+    assert servers.received[0].header("Sec-Fetch-Mode") == "no-cors"
+    assert servers.received[0].header("Origin") == servers.https(HOST).removesuffix("/")
+    assert not [line for line in servers.received[0].headers if line[1].startswith("<")]
 
 
 def test_the_referer_goes_at_a_redirect_from_https_to_http(servers: Servers) -> None:

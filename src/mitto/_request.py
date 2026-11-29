@@ -60,6 +60,11 @@ _NO_CORS_CONTENT_TYPES = frozenset({"application/x-www-form-urlencoded", "multip
 # The kinds that navigate, whose mode is navigate and whose credentials are always included.
 _NAVIGATIONS = frozenset({RequestKind.NAVIGATION, RequestKind.IFRAME})
 
+# What a hyperlink's ping always is, as Blink's PingLoader makes it: a POST of this text, which says where its link goes.
+_PING_METHOD = "POST"
+_PING_BODY = "PING"
+_PING_TO = "ping-to"
+
 
 class BodyOptions(TypedDict, total=False):
     """The keyword arguments that make a body. Only one of them makes it, but for `data` with text fields beside `files`.
@@ -218,7 +223,8 @@ def build_request(
             NUL character or cannot be encoded as UTF-8, or `timeout` is not a positive number of at most 2,000,000
             seconds. Also if the arguments of a body do not go together, `json` holds a NaN or an infinity, a body goes with
             GET or HEAD or with a Request Kind that Chrome sends none with, or the `Content-Length` of a stream is not a
-            number of bytes. Also if `credentials` or `mode` is none of its values, or one that the kind cannot have.
+            number of bytes. Also if `credentials` or `mode` is none of its values, or one that the kind cannot have. Also
+            if a ping is not a POST, has a body of the caller's, or has no Ping-To in `headers`.
     """
     require_type("method", method, str, "text")
     require_type("url", url, str, "text")
@@ -233,6 +239,8 @@ def build_request(
         kind = RequestKind.NAVIGATION if method == "GET" else RequestKind.FETCH
     request_kind = RequestKind(kind)
     body = encode_body(data, json, files)
+    if request_kind is RequestKind.PING:
+        body = _ping_body(method, body, headers)
     if body is not None and method in _METHODS_WITHOUT_A_BODY:
         raise ValueError(f"Fetch refuses a body with {method}, so Chrome never sends one")
     defaults = _with_fetch(
@@ -269,6 +277,21 @@ def build_request(
     )
 
 
+def _ping_body(method: str, body: EncodedBody | StreamBody | None, headers: RequestHeaders | None) -> EncodedBody:
+    """Return the body of a ping, PING as text, which the Session makes itself.
+
+    Raises:
+        ValueError: If the method is not POST, the caller gives a body, or `headers` gives no Ping-To.
+    """
+    if method != _PING_METHOD:
+        raise ValueError(f"a ping is a {_PING_METHOD}, not {method}")
+    if body is not None:
+        raise ValueError("a ping's body is PING, which the Session makes itself, so it takes no data, json or files")
+    if not any(name.lower() == _PING_TO and value is not None for name, value in (headers or {}).items()):
+        raise ValueError("a ping says where its link goes, so headers needs a Ping-To")
+    return EncodedBody(_PING_BODY.encode(), BodyEncoding.TEXT)
+
+
 def _with_fetch(
     defaults: RequestDefaults, kind: RequestKind, method: str, credentials: str | None, mode: str | None
 ) -> RequestDefaults:
@@ -291,8 +314,6 @@ def _with_fetch(
         raise ValueError("an XSLT style sheet goes in mode same-origin")
     if kind is RequestKind.PING and mode not in {None, _NO_CORS}:
         raise ValueError("a ping goes in mode no-cors")
-    if kind is RequestKind.PING and method not in _NO_CORS_METHODS:
-        raise ValueError(f"a ping goes in mode no-cors, which Fetch refuses with {method}, so Chrome never sends it")
     if mode == _NO_CORS and method not in _NO_CORS_METHODS:
         raise ValueError(f"Fetch refuses mode no-cors with {method}, so Chrome never sends it")
     fetch = defaults["fetch"]

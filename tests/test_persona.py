@@ -184,7 +184,11 @@ def _without_user_agent_after_referer(lines: list[tuple[str, str]]) -> list[tupl
 @pytest.mark.parametrize("baseline", NEW_KIND_BASELINES, ids=_name)
 def test_the_lines_of_a_kind_of_a_page_are_those_of_its_baseline_in_their_order(baseline: Baseline) -> None:
     replay = REPLAYS[baseline.case]
-    built = build_request(PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), **replay.body)
+    # A ping is built as Chrome's, with its body and a Ping-To.
+    headers = {"Ping-To": _ANY_URL} if _kind(baseline) is RequestKind.PING else None
+    built = build_request(
+        PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), headers=headers, **replay.body
+    )
     lines = [
         (name, value)
         for name, value in until_a_server_asks(built["headers"])

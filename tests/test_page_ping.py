@@ -73,8 +73,8 @@ def test_a_followed_link_pings_each_url_of_its_ping_attribute_as_a_callers_ping(
         assert other.wait_for("/ping")
 
     destination = f"{url}#next"
-    session.post(server.url("/ping"), kind="ping", initiator=url, data="PING", headers={"Ping-To": destination})
-    session.post(other.url("/ping"), kind="ping", initiator=url, data="PING", headers={"Ping-To": destination})
+    session.post(server.url("/ping"), kind="ping", initiator=url, headers={"Ping-To": destination})
+    session.post(other.url("/ping"), kind="ping", initiator=url, headers={"Ping-To": destination})
     for pinged in (server, other):
         page_lines, caller_lines = pinged.headers_of("/ping")
         assert page_lines == caller_lines
