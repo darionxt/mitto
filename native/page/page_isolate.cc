@@ -13,6 +13,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/time_clamper.h"
+#include "mitto/dom/trusted_script.h"
 #include "mitto/page/wasm_response_extensions.h"
 #include "v8/include/v8-array-buffer.h"
 #include "v8/include/v8-context.h"
@@ -154,6 +155,9 @@ void InitializeWorkerIsolate(v8::Isolate* isolate) {
   isolate->SetHostImportModuleDynamicallyCallback(&HostImportModuleDynamically);
   isolate->SetHostInitializeImportMetaObjectCallback(
       &HostInitializeImportMetaObject);
+  // InitializeWorker(): eval() of a TrustedScript compiles its data.
+  isolate->SetModifyCodeGenerationFromStringsCallback(
+      &TrustedScript::CodeGenerationCheck);
   InitializeWasmResponseExtensions(isolate);
   // InitializeWorker(): kWorkerMaxStackSize below the stack's current
   // position.
@@ -175,6 +179,9 @@ void InitializePageIsolate(v8::Isolate* isolate) {
   isolate->SetHostImportModuleDynamicallyCallback(&HostImportModuleDynamically);
   isolate->SetHostInitializeImportMetaObjectCallback(
       &HostInitializeImportMetaObject);
+  // InitializeMainThread(): eval() of a TrustedScript compiles its data.
+  isolate->SetModifyCodeGenerationFromStringsCallback(
+      &TrustedScript::CodeGenerationCheck);
   InitializeWasmResponseExtensions(isolate);
 }
 

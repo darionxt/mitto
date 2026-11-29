@@ -1,3 +1,9 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/trustedtypes/trusted_type_policy_factory.cc
+
 #include "mitto/dom/trusted_type_policy_factory.h"
 
 #include <algorithm>
@@ -5,11 +11,23 @@
 
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "mitto/bindings/interfaces_without_class.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_trusted_html.h"
+#include "mitto/bindings/v8_trusted_script.h"
+#include "mitto/bindings/v8_trusted_script_url.h"
 #include "mitto/bindings/v8_trusted_type_policy_factory.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/trusted_html.h"
+#include "mitto/dom/trusted_script.h"
+#include "mitto/dom/trusted_type_policy.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
 
 namespace mitto {
 
@@ -28,6 +46,30 @@ struct AttributeType {
   std::u16string_view attribute;
   std::u16string_view attribute_namespace;
   const char16_t* type;
+};
+
+// An entry of BuildPropertyVector()'s table: an element of a namespace, or of
+// any for an empty one, and a property, compared as it is, with the trusted
+// type it takes.
+struct PropertyType {
+  std::u16string_view element;
+  std::u16string_view element_namespace;
+  std::u16string_view property;
+  const char16_t* type;
+};
+
+constexpr PropertyType kPropertyTypes[] = {
+    {u"embed", html_names::kXhtmlNamespace, u"src", kTrustedScriptURL},
+    {u"iframe", html_names::kXhtmlNamespace, u"srcdoc", kTrustedHTML},
+    {u"object", html_names::kXhtmlNamespace, u"codeBase", kTrustedScriptURL},
+    {u"object", html_names::kXhtmlNamespace, u"data", kTrustedScriptURL},
+    {u"script", html_names::kXhtmlNamespace, u"innerText", kTrustedScript},
+    {u"script", html_names::kXhtmlNamespace, u"src", kTrustedScriptURL},
+    {u"script", html_names::kXhtmlNamespace, u"text", kTrustedScript},
+    {u"script", html_names::kXhtmlNamespace, u"textContent", kTrustedScript},
+    {u"script", html_names::kSvgNamespace, u"href", kTrustedScriptURL},
+    {u"*", u"", u"innerHTML", kTrustedHTML},
+    {u"*", u"", u"outerHTML", kTrustedHTML},
 };
 
 constexpr AttributeType kAttributeTypes[] = {
@@ -442,6 +484,126 @@ TrustedTypePolicyFactory::~TrustedTypePolicyFactory() = default;
 const bindings::WrapperTypeInfo* TrustedTypePolicyFactory::GetWrapperTypeInfo()
     const {
   return &bindings::V8TrustedTypePolicyFactory::kWrapperTypeInfo;
+}
+
+void TrustedTypePolicyFactory::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(default_policy_);
+  visitor->Trace(empty_html_);
+  visitor->Trace(empty_script_);
+  bindings::ScriptWrappable::Trace(visitor);
+}
+
+TrustedTypePolicy* TrustedTypePolicyFactory::CreatePolicy(
+    const std::u16string& policy_name,
+    const std::optional<bindings::TrustedTypePolicyOptions>& policy_options,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = exception_state.GetIsolate();
+  // Blink's factory is its window's or worker's ExecutionContextClient, which
+  // has none once that context is destroyed, as a removed frame's window is.
+  const ExecutionContext* const context = ExecutionContext::From(
+      isolate, bindings::ReceiverRealmScope::CreationContext(isolate));
+  if (!context || !context->HasContext()) {
+    exception_state.ThrowDOMException("InvalidStateError",
+                                      "The document is detached.");
+    return nullptr;
+  }
+  // https://www.w3.org/TR/2022/WD-trusted-types-20220927/#create-trusted-type-policy-algorithm,
+  // steps 2 + 3. With no `trusted-types` directive, which only #503's
+  // Content-Security-Policy would give, the CSP allows any name, and only a
+  // second "default" is refused.
+  if (policy_name == u"default" && default_policy_) {
+    exception_state.ThrowTypeError(
+        "Policy with name \"default\" already exists.");
+    return nullptr;
+  }
+  auto* const policy = bindings::MakeGarbageCollected<TrustedTypePolicy>(
+      isolate, policy_name,
+      policy_options.value_or(bindings::TrustedTypePolicyOptions()));
+  if (policy_name == u"default") {
+    default_policy_ = policy;
+  }
+  return policy;
+}
+
+TrustedHTML* TrustedTypePolicyFactory::EmptyHTML() {
+  if (!empty_html_) {
+    empty_html_ = bindings::MakeGarbageCollected<TrustedHTML>(u"");
+  }
+  return empty_html_.Get();
+}
+
+TrustedScript* TrustedTypePolicyFactory::EmptyScript() {
+  if (!empty_script_) {
+    empty_script_ = bindings::MakeGarbageCollected<TrustedScript>(u"");
+  }
+  return empty_script_.Get();
+}
+
+std::optional<std::u16string> TrustedTypePolicyFactory::GetPropertyType(
+    const std::u16string& tag_name,
+    const std::u16string& property,
+    const std::optional<std::u16string>& element_ns) const {
+  // FindEntryInAttributeTypeVector() of the property table: the element in
+  // lower case, the property as it is, an empty or null namespace HTML's, and
+  // "*" any element of any namespace.
+  const std::u16string element = base::ToLowerASCII(tag_name);
+  const std::u16string_view element_namespace =
+      element_ns.value_or(u"").empty() ? html_names::kXhtmlNamespace
+                                       : std::u16string_view(*element_ns);
+  for (const PropertyType& entry : kPropertyTypes) {
+    const bool element_matches =
+        entry.element == u"*" || (entry.element == element &&
+                                  entry.element_namespace == element_namespace);
+    if (element_matches && entry.property == property) {
+      return std::u16string(entry.type);
+    }
+  }
+  return std::nullopt;
+}
+
+v8::Local<v8::Value> TrustedTypePolicyFactory::GetTypeMapping(
+    const std::optional<std::u16string>& ns) const {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (ns && !ns->empty()) {
+    return v8::Null(isolate);
+  }
+  const v8::Local<v8::Context> context =
+      bindings::ReceiverRealmScope::CreationContext(isolate);
+  const v8::Context::Scope context_scope(context);
+  const v8::Local<v8::Object> top = v8::Object::New(isolate);
+  // PopulateTypeMapping(): each entry in order, under its element's local
+  // name, whatever its namespace, and "*" for any element.
+  const auto add = [&](std::u16string_view element, const char* kind,
+                       std::u16string_view name, const char16_t* type) {
+    const v8::Local<v8::String> element_key =
+        bindings::ToV8String(isolate, element);
+    const v8::Local<v8::String> kind_key =
+        bindings::ToV8StringFromUtf8(isolate, kind);
+    if (!top->Has(context, element_key).FromJust()) {
+      top->Set(context, element_key, v8::Object::New(isolate)).Check();
+    }
+    const v8::Local<v8::Object> middle =
+        top->Get(context, element_key).ToLocalChecked().As<v8::Object>();
+    if (!middle->Has(context, kind_key).FromJust()) {
+      middle->Set(context, kind_key, v8::Object::New(isolate)).Check();
+    }
+    middle->Get(context, kind_key)
+        .ToLocalChecked()
+        .As<v8::Object>()
+        ->Set(context, bindings::ToV8String(isolate, name),
+              bindings::ToV8String(isolate, type))
+        .Check();
+  };
+  for (const AttributeType& entry : kAttributeTypes) {
+    add(entry.element, "attributes", entry.attribute, entry.type);
+  }
+  for (const std::u16string_view name : kEventHandlers) {
+    add(u"*", "attributes", name, kTrustedScript);
+  }
+  for (const PropertyType& entry : kPropertyTypes) {
+    add(entry.element, "properties", entry.property, entry.type);
+  }
+  return top;
 }
 
 bool TrustedTypePolicyFactory::IsHTML(

@@ -1,8 +1,16 @@
-// Trusted Types' TrustedTypePolicyFactory, the window's trustedTypes, with no
-// default policy, as a page has until it makes one: Blink's table of the
-// attributes that take a trusted type, and whether a value is an object of
-// each trusted type. Making policies and their objects are Known Gaps.
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 //
+// Trusted Types' TrustedTypePolicyFactory, the trustedTypes of a window or a
+// worker, as Blink's: createPolicy(), which makes a policy of any name, as
+// with no Content-Security-Policy, which no Page enforces yet, but one named
+// "default" only once, the default policy, emptyHTML and emptyScript, Blink's
+// tables of the attributes and properties that take a trusted type, and
+// whether a value is an object of each trusted type. Nothing enforces trusted
+// types: each sink takes an object of one as its string.
+//
+// Upstream: third_party/blink/renderer/core/trustedtypes/trusted_type_policy_factory.h
 // Upstream: third_party/blink/renderer/core/trustedtypes/trusted_type_policy_factory.cc
 // Upstream: third_party/blink/renderer/core/trustedtypes/generate_eventhandler_names.py
 // Upstream: third_party/blink/renderer/core/events/event_type_names.json5
@@ -16,11 +24,21 @@
 #include <optional>
 #include <string>
 
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-value.h"
 
 namespace mitto {
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
+
+class TrustedHTML;
+class TrustedScript;
+class TrustedTypePolicy;
 
 class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
  public:
@@ -33,11 +51,27 @@ class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
   ~TrustedTypePolicyFactory() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  // Null, which Blink's gives until a page makes a policy named "default",
+  TrustedTypePolicy* CreatePolicy(
+      const std::u16string& policy_name,
+      const std::optional<bindings::TrustedTypePolicyOptions>& policy_options,
+      bindings::ExceptionState& exception_state);
+  // Null until a page makes a policy named "default", as Blink's gives,
   // though the IDL does not make it nullable.
-  bindings::ScriptWrappable* DefaultPolicy() const { return nullptr; }
+  TrustedTypePolicy* DefaultPolicy() const { return default_policy_.Get(); }
+  // The same object on each read, as Blink's factory makes once.
+  TrustedHTML* EmptyHTML();
+  TrustedScript* EmptyScript();
+  std::optional<std::u16string> GetPropertyType(
+      const std::u16string& tag_name,
+      const std::u16string& property,
+      const std::optional<std::u16string>& element_ns) const;
+  // Blink's three-deep object, {element: {attributes|properties: {name:
+  // type}}}, made in the receiver's realm, or null for a namespace.
+  v8::Local<v8::Value> GetTypeMapping(
+      const std::optional<std::u16string>& ns) const;
   bool IsHTML(v8::Local<v8::Value> checked_object) const;
   bool IsScript(v8::Local<v8::Value> checked_object) const;
   bool IsScriptURL(v8::Local<v8::Value> checked_object) const;
@@ -46,6 +80,11 @@ class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
       const std::u16string& attribute,
       const std::optional<std::u16string>& element_ns,
       const std::optional<std::u16string>& attr_ns) const;
+
+ private:
+  cppgc::Member<TrustedTypePolicy> default_policy_;
+  cppgc::Member<TrustedHTML> empty_html_;
+  cppgc::Member<TrustedScript> empty_script_;
 };
 
 }  // namespace mitto

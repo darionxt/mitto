@@ -5,8 +5,9 @@ for each type, and the messages of ExceptionMessages when a value does not conve
 the interfaces it writes use, and refuses the others, naming them.
 
 No value can be an object of an interface that has no class in the Runtime, so a union loses such members before it
-converts: (DOMString or TrustedScript) converts as DOMString does, and an overload that needs such an object can never
-be chosen.
+converts, and an overload that needs such an object can never be chosen. A union also loses the trusted types beside a
+string, such as (TrustedHTML or DOMString), which converts as DOMString does after an object of a trusted type gives its
+data, as Blink's union takes the trusted type's member, so that a class takes its string in either case.
 """
 
 # Upstream: third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.h
@@ -21,7 +22,7 @@ from bindings_generator.errors import UnhandledError
 from bindings_generator.model import IdlType, TypeKind
 from bindings_generator.type_tables import idl_type_kind
 
-__all__ = ["Site", "TypeMapper", "header_of", "union_name"]
+__all__ = ["TRUSTED_STRING_TYPES", "Site", "TypeMapper", "flat_members", "header_of", "union_name"]
 
 _INTEGERS = {
     "byte": "int8_t",
@@ -91,6 +92,18 @@ def _is_enforce_range(idl_type: IdlType) -> bool:
         and not idl_type.nullable
         and [key for key, _ in idl_type.extended_attributes.entries] == ["EnforceRange"]
     )
+
+
+# The trusted types of Trusted Types that a union beside a string loses, each giving its data (reduce()).
+TRUSTED_STRING_TYPES = frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"})
+
+
+def flat_members(idl_type: IdlType) -> list[IdlType]:
+    """The members of a union, with those of the unions in it."""
+    members: list[IdlType] = []
+    for member in idl_type.members:
+        members += flat_members(member) if member.kind is TypeKind.UNION else [member]
+    return members
 
 
 def _union_member_name(member: IdlType) -> str:
@@ -193,12 +206,18 @@ class TypeMapper:
         """
         if idl_type.kind is not TypeKind.UNION:
             return idl_type
+        beside_a_string = any(member.kind is TypeKind.STRING for member in flat_members(idl_type))
         members: list[IdlType] = []
         for member in idl_type.members:
             flat = self.reduce(member)
             if flat.kind is TypeKind.UNION:
                 members += flat.members
-            elif not (flat.kind is TypeKind.INTERFACE and flat.name not in self._implemented):
+            elif flat.kind is TypeKind.INTERFACE and flat.name not in self._implemented:
+                continue
+            elif flat.kind is TypeKind.INTERFACE and beside_a_string and flat.name in TRUSTED_STRING_TYPES:
+                # Converts to its data first (trusted_members_beside_a_string()).
+                continue
+            else:
                 members.append(flat)
         if len(members) == 1:
             only = members[0]
@@ -607,8 +626,38 @@ class TypeMapper:
             "}",
         ]
 
+    def trusted_members_beside_a_string(self, idl_type: IdlType) -> list[str]:
+        """The trusted types with a class that a union loses beside a string (reduce()), whose objects give their data
+        to the string's conversion."""
+        if idl_type.kind is not TypeKind.UNION:
+            return []
+        members = flat_members(idl_type)
+        if not any(member.kind is TypeKind.STRING for member in members):
+            return []
+        return [
+            member.name
+            for member in members
+            if member.kind is TypeKind.INTERFACE
+            and member.name in TRUSTED_STRING_TYPES
+            and member.name in self._implemented
+        ]
+
     def from_v8(self, idl_type: IdlType, value: str, target: str, site: Site, where: str) -> list[str]:
         """The statements that convert `value` to a new variable `target`, and leave with site.fail if that throws."""
+        trusted = self.trusted_members_beside_a_string(idl_type)
+        if trusted:
+            # Blink's union takes an object of a trusted type as that member, which gives its data, whatever its
+            # toString() says, and converts anything else to the string, with that member's extended attributes.
+            unwrapped = self._name("trusted_or_value")
+            lines = [f"v8::Local<v8::Value> {unwrapped} = {value};"]
+            for name in trusted:
+                self.used_interfaces.add(name)
+                lines += [
+                    f"if (mitto::{name}* const trusted = V8{name}::ToWrappable(isolate, {value})) {{",
+                    f"  {unwrapped} = ToV8String(isolate, trusted->Data());",
+                    "}",
+                ]
+            return lines + self.from_v8(self.reduce(idl_type), unwrapped, target, site, where)
         idl_type = self.reduce(idl_type)
         kind = idl_type.kind
         if not self.can_hold_a_value(idl_type):
