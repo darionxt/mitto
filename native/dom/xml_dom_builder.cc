@@ -291,19 +291,15 @@ void XmlDomBuilder::StartElement(
     }
   }
   // The element's registry is its parent element's, or the document's, and
-  // none for one with a customelementregistry attribute.
-  // Before a scoped registry is used with the document, no element keeps
-  // one, so the parent's is the document's, as HTMLConstructionSite takes
-  // it, with no walk up from each parent.
+  // none for one with a customelementregistry attribute, as Blink's
+  // StartElementNs() reads it from the parent each time: a script may have
+  // moved the parent into a shadow tree of another registry.
   CustomElementRegistry* registry = nullptr;
   if (!no_registry) {
-    Document& parent_document = current_node_->GetDocument();
-    registry = current_node_->IsElementNode() &&
-                       (parent_document.ScopedCustomElementRegistryUsed() ||
-                        &parent_document != &document())
+    registry = current_node_->IsElementNode()
                    ? static_cast<Element*>(current_node_.get())
                          ->CustomElementRegistry()
-                   : parent_document.CustomElementRegistry();
+                   : current_node_->GetDocument().CustomElementRegistry();
   }
   const bool prefix_without_namespace =
       prefix && !prefix->empty() && !adjusted_uri;
