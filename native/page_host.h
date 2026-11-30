@@ -427,6 +427,9 @@ class PageHost final : public PageChannel::Delegate {
     // that the Page last said.
     bool frame_credentialless = false;
     bool frame_downloads_sandboxed = false;
+    // The frame that the document is in, which each document of the frame
+    // keeps, as Chrome's FrameTreeNode: 0 for the top-level frame.
+    uint64_t frame = 0;
     // Whether the Content-Security-Policy of a document's response sandboxes
     // its origin, or for an about:blank or a data: URL's document that of its
     // initiator or of a document above that, as the policy container that it
@@ -1001,10 +1004,20 @@ class PageHost final : public PageChannel::Delegate {
     // took it there, so that an entry of its may be at it.
     bool had_about_blank = false;
     // The parent of a frame's document, which a traversal that repeats its
-    // navigation in a frame has to be under: kNoDocument for a top-level one.
+    // navigation in a frame has to be under: kNoDocument for a top-level one,
+    // and the frame that it was in, which that traversal has to be of.
     uint64_t parent = kNoDocument;
+    uint64_t frame = 0;
+    // The origin that the document committed with, an opaque one under a
+    // sandbox, which an entry within the document goes as.
+    url::Origin origin;
   };
   std::map<uint64_t, NavigationRecord> records_;
+  // The records that the bound took the place of, the newest of them, whose
+  // traversals go nowhere, as the Page may still hold them.
+  std::set<uint64_t> evicted_records_;
+  // The last frame identity that a frame's first document took.
+  uint64_t last_frame_ = 0;
   // Whether an entry of the top-level document `context` may be at about:blank:
   // a document of its origin whose record the Page still holds had it.
   bool MayHaveAboutBlankEntry(const Context& context) const;

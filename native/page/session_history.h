@@ -156,15 +156,17 @@ class SessionHistory final {
   // The top-level frame committed a new document of `item`, the response of
   // the navigation that made document `record`: a new entry, in place of
   // forward ones, for kStandard, unless the current one is the initial
-  // entry, for kBackForward the entry of item `traversed_item_sequence_number`
-  // that the traversal went to, which takes `item` and `record`, and
+  // entry, for kBackForward the entry at `traversed_index` that the traversal
+  // went to, if it is still the one of item `traversed_item_sequence_number`,
+  // or else the entry of that item, which takes `item` and `record`, and
   // otherwise the current one replaced. Returns the entries that the new
   // document's Navigation API starts with.
   Navigation::EntryArrays DidCommitNavigation(
       const HistoryItem& item,
       FrameLoadType type,
       uint64_t record,
-      int64_t traversed_item_sequence_number = 0);
+      int64_t traversed_item_sequence_number = 0,
+      std::optional<size_t> traversed_index = std::nullopt);
   // The current entry's frame entry of the top-level frame.
   scoped_refptr<FrameNavigationEntry> CurrentRootRef() const;
   // The back/forward cache restored the document that left at entry `entry`,
@@ -172,7 +174,8 @@ class SessionHistory final {
   // meanwhile, comes after the current one, as Chrome ends. Returns the
   // entries that the document's Navigation API takes again.
   Navigation::EntryArrays DidRestoreDocument(
-      scoped_refptr<FrameNavigationEntry> entry);
+      scoped_refptr<FrameNavigationEntry> entry,
+      std::optional<size_t> traversed_index = std::nullopt);
   // The top-level frame's document, document `record`, committed a
   // navigation within itself to `item`: a new entry for kStandard, which
   // keeps the entries of its frames, the current one replaced for
@@ -195,10 +198,12 @@ class SessionHistory final {
   // for kStandard a new entry, a copy of the current one with the frame's
   // entry in place of its old one and of its frames', as
   // RendererDidNavigateNewSubframe() clones it, in place of forward ones;
-  // for kBackForward the entry at `traversed_index` became the current one,
-  // and takes it; and otherwise, and for the frame's first, the current
-  // entry takes it, as for an auto subframe navigation. Returns the entries
-  // that the new document's Navigation API starts with.
+  // for kBackForward the entry at `traversed_index`, if the frame's entry
+  // there is still the item of `traversed_item_sequence_number`, which a
+  // redirect gives the new document no part of, became the current one, and
+  // takes it; and otherwise, and for the frame's first, the current entry
+  // takes it, as for an auto subframe navigation. Returns the entries that
+  // the new document's Navigation API starts with.
   Navigation::EntryArrays DidCommitFrameNavigation(
       uint64_t frame_id,
       uint64_t parent_id,
@@ -206,6 +211,7 @@ class SessionHistory final {
       const url::Origin& origin,
       FrameLoadType type,
       uint64_t record,
+      int64_t traversed_item_sequence_number,
       std::optional<size_t> traversed_index);
   // DidCommitSameDocumentNavigation() for the document of frame `frame_id`.
   void DidCommitFrameSameDocumentNavigation(
@@ -219,6 +225,13 @@ class SessionHistory final {
       std::optional<size_t> traversed_index);
   // The current entry's item of frame `frame_id` changed in place.
   void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);
+  // Makes the entry at `index` the current one, for a traversal that found
+  // no frame to navigate.
+  void SetCurrentIndex(size_t index);
+  // Frame `frame_id` went: its entry, and its frames', leave the current
+  // entry, as Chrome's controller removes a removed frame's entry from its
+  // last committed one, while other entries keep theirs.
+  void RemoveCurrentFrameNode(uint64_t frame_id);
   // The Navigation API keys of the entries dropped past kMaxEntries since the
   // last call, which no entry has any more, for the documents that still show
   // them, as RemovedEntriesTracker collects them.

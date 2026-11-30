@@ -1,5 +1,7 @@
 #include "mitto/dom/navigation.h"
 
+#include <stddef.h>
+
 #include <algorithm>
 #include <tuple>
 #include <utility>
@@ -238,9 +240,7 @@ void Navigation::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(ongoing_navigate_event_);
   visitor->Trace(ongoing_tracker_);
   visitor->Trace(upcoming_tracker_);
-  for (const auto& [key, tracker] : upcoming_traverse_trackers_) {
-    visitor->Trace(tracker);
-  }
+  upcoming_traverse_trackers_.Trace(visitor);
 }
 
 bool Navigation::HasEntriesAndEventsDisabled() const {
@@ -535,10 +535,28 @@ v8::Local<v8::Object> Navigation::EarlySuccessResult(
 
 NavigationApiMethodTracker* Navigation::UpcomingTraverseTracker(
     const std::u16string& key) const {
-  for (const auto& [tracker_key, tracker] : upcoming_traverse_trackers_) {
-    if (tracker_key == key) {
-      return tracker.Get();
+  for (size_t i = 0; i < upcoming_traverse_keys_.size(); ++i) {
+    if (upcoming_traverse_keys_[i] == key) {
+      return upcoming_traverse_trackers_[i];
     }
+  }
+  return nullptr;
+}
+
+NavigationApiMethodTracker* Navigation::TakeUpcomingTraverseTracker(
+    const std::u16string& key) {
+  for (size_t i = 0; i < upcoming_traverse_keys_.size(); ++i) {
+    if (upcoming_traverse_keys_[i] != key) {
+      continue;
+    }
+    NavigationApiMethodTracker* const tracker = upcoming_traverse_trackers_[i];
+    upcoming_traverse_keys_.erase(upcoming_traverse_keys_.begin() +
+                                  static_cast<ptrdiff_t>(i));
+    upcoming_traverse_trackers_.EraseIf(
+        [tracker](NavigationApiMethodTracker* item) {
+          return item == tracker;
+        });
+    return tracker;
   }
   return nullptr;
 }
@@ -576,7 +594,8 @@ v8::Local<v8::Object> Navigation::PerformTraversal(
       bindings::MakeGarbageCollected<NavigationApiMethodTracker>(
           options.info ? *options.info : v8::Undefined(isolate).As<v8::Value>(),
           nullptr);
-  upcoming_traverse_trackers_.emplace_back(key, tracker);
+  upcoming_traverse_keys_.push_back(key);
+  upcoming_traverse_trackers_.push_back(tracker);
   if (NavigationClient* const client = window_->GetNavigationClient()) {
     client->NavigateToNavigationApiKey(key);
   }
@@ -667,6 +686,7 @@ void Navigation::SetEntriesForRestore(const EntryArrays& arrays) {
   }
   // Nor does a traversal that it asked for as it left wait for it, whose
   // promises never settle, so that it can ask for the same one again.
+  upcoming_traverse_keys_.clear();
   upcoming_traverse_trackers_.clear();
   NavigationHistoryEntry* const current = CurrentEntry();
   // Rooted until they are among the entries, as a collection that the next
@@ -758,13 +778,8 @@ void Navigation::DisposeEntriesForSessionHistoryRemoval(
 
 void Navigation::TraverseCancelled(const std::u16string& key,
                                    TraverseCancelledReason reason) {
-  for (auto it = upcoming_traverse_trackers_.begin();
-       it != upcoming_traverse_trackers_.end(); ++it) {
-    if (it->first != key) {
-      continue;
-    }
-    NavigationApiMethodTracker* const tracker = it->second.Get();
-    upcoming_traverse_trackers_.erase(it);
+  if (NavigationApiMethodTracker* const tracker =
+          TakeUpcomingTraverseTracker(key)) {
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
     tracker->RejectFinished(
         reason == TraverseCancelledReason::kNotFound
@@ -809,15 +824,7 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
   // PromoteUpcomingNavigationToOngoing(): a traversal's own tracker, by its
   // key, or the navigate() or reload() that waits.
   if (traverse) {
-    ongoing_tracker_ = nullptr;
-    for (auto it = upcoming_traverse_trackers_.begin();
-         it != upcoming_traverse_trackers_.end(); ++it) {
-      if (it->first == key) {
-        ongoing_tracker_ = it->second;
-        upcoming_traverse_trackers_.erase(it);
-        break;
-      }
-    }
+    ongoing_tracker_ = TakeUpcomingTraverseTracker(key);
   } else {
     ongoing_tracker_ = upcoming_tracker_;
     upcoming_tracker_ = nullptr;

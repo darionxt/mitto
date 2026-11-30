@@ -249,7 +249,8 @@ Navigation::EntryArrays SessionHistory::DidCommitNavigation(
     const HistoryItem& item,
     FrameLoadType type,
     uint64_t record,
-    int64_t traversed_item_sequence_number) {
+    int64_t traversed_item_sequence_number,
+    std::optional<size_t> traversed_index) {
   const url::Origin origin = url::Origin::Create(item.url);
   Navigation::EntryArrays arrays;
   arrays.type = type;
@@ -264,10 +265,8 @@ Navigation::EntryArrays SessionHistory::DidCommitNavigation(
   // FrameNavigationEntry in place, or, if a new entry pruned it meanwhile,
   // takes the current entry's place, as Chrome 157 ends.
   if (type == FrameLoadType::kBackForward) {
-    if (const std::optional<size_t> index =
-            IndexOfItem(traversed_item_sequence_number)) {
-      current_ = *index;
-    }
+    MoveToTraversedEntry(/*frame_id=*/0, traversed_item_sequence_number,
+                         traversed_index);
   }
   // The new document has no frames yet, so the entry has its root alone.
   Entry entry = MakeEntry(base::MakeRefCounted<FrameNavigationEntry>(
@@ -285,7 +284,8 @@ Navigation::EntryArrays SessionHistory::DidCommitNavigation(
 }
 
 Navigation::EntryArrays SessionHistory::DidRestoreDocument(
-    scoped_refptr<FrameNavigationEntry> entry) {
+    scoped_refptr<FrameNavigationEntry> entry,
+    std::optional<size_t> traversed_index) {
   const HistoryItem item = entry->item();
   const url::Origin origin = entry->origin();
   // What it came from, before the current entry moves.
@@ -296,8 +296,12 @@ Navigation::EntryArrays SessionHistory::DidRestoreDocument(
     arrays.previous =
         ToApiEntry(old.root.entry->item(), item.document_sequence_number);
   }
-  if (const std::optional<size_t> index =
-          IndexOfItem(item.item_sequence_number)) {
+  if (traversed_index && *traversed_index < entries_.size() &&
+      entries_[*traversed_index].root.entry->item().item_sequence_number ==
+          item.item_sequence_number) {
+    current_ = *traversed_index;
+  } else if (const std::optional<size_t> index =
+                 IndexOfItem(item.item_sequence_number)) {
     current_ = *index;
   } else {
     // The document comes back after the entry that a listener pushed, whose
@@ -354,6 +358,7 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     const url::Origin& origin,
     FrameLoadType type,
     uint64_t record,
+    int64_t traversed_item_sequence_number,
     std::optional<size_t> traversed_index) {
   Navigation::EntryArrays arrays;
   arrays.type = type;
@@ -364,7 +369,8 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
         ToApiEntry(old->entry->item(), item.document_sequence_number);
   }
   if (type == FrameLoadType::kBackForward) {
-    MoveToTraversedEntry(frame_id, item.item_sequence_number, traversed_index);
+    MoveToTraversedEntry(frame_id, traversed_item_sequence_number,
+                         traversed_index);
   }
   auto entry = base::MakeRefCounted<FrameNavigationEntry>(
       std::string(), item, origin, record, /*same_document_entry=*/false);
@@ -425,6 +431,27 @@ void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
   if (Node* const node = FindNode(entries_[current_].root, frame_id)) {
     node->entry->set_item(item);
   }
+}
+
+void SessionHistory::SetCurrentIndex(size_t index) {
+  CHECK_LT(index, entries_.size());
+  current_ = index;
+}
+
+void SessionHistory::RemoveCurrentFrameNode(uint64_t frame_id) {
+  const auto remove = [frame_id](Node& node, const auto& self) -> bool {
+    for (auto it = node.children.begin(); it != node.children.end(); ++it) {
+      if (it->frame_id == frame_id) {
+        node.children.erase(it);
+        return true;
+      }
+      if (self(*it, self)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  remove(entries_[current_].root, remove);
 }
 
 std::set<uint64_t> SessionHistory::RecordsHeld() const {

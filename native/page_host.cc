@@ -4073,7 +4073,11 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     if (const auto old = contexts_.find(replaced); old != contexts_.end()) {
       context.frame_credentialless = old->second.frame_credentialless;
       context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
+      context.frame = old->second.frame;
       ForgetContexts(ContextsUnder(replaced));
+    } else {
+      // A new frame's first document.
+      context.frame = ++last_frame_;
     }
     AddContext(committed.document, std::move(context));
     PushDeferredConsole(std::move(deferred_console), deferred_dropped);
@@ -4429,12 +4433,25 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   const bool top_level = context.parent == kNoDocument;
   const auto found = records_.find(traversal.record);
   if (found == records_.end()) {
+    // One that the bound let go of, though the Page holds it, goes nowhere,
+    // with no request.
+    if (evicted_records_.contains(traversal.record)) {
+      PageResponseEnded ended;
+      ended.number = traversal.number;
+      ended.net_error = net::ERR_ABORTED;
+      channel_->Send(EncodeResponseEnded(ended));
+      if (top_level) {
+        PushNavigated(traversal.url, 0, net::ERR_ABORTED);
+      }
+      return;
+    }
     Refuse("a traversal to a document that the library has no record of");
     return;
   }
-  // Only a navigation of the same frame's, under the same parent, as the
-  // record of each document that its frame showed is.
-  if (found->second.parent != context.parent) {
+  // Only a navigation of the same frame's, as the record of each document
+  // that its frame showed is.
+  if (found->second.frame != context.frame ||
+      found->second.parent != context.parent) {
     Refuse("a traversal to a document of another frame");
     return;
   }
@@ -4506,7 +4523,10 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       top_level ? PageRequestKind::kNavigation : PageRequestKind::kIframe);
   RequestOptions options = navigation.options;
   *options.fetch = record.fetch;
-  if (traversal.same_document_entry) {
+  if (traversal.same_document_entry && record.origin.opaque()) {
+    options.fetch->initiator.reset();
+    options.fetch->opaque_initiator = record.origin;
+  } else if (traversal.same_document_entry) {
     options.fetch->initiator = record.url;
     options.fetch->opaque_initiator.reset();
   }
@@ -4577,9 +4597,16 @@ void PageHost::KeepRecord(uint64_t document,
   if (!record) {
     return;
   }
+  const Context& context = contexts_.at(document);
+  record->frame = context.frame;
+  record->origin = context.origin;
   records_.insert_or_assign(document, *std::move(record));
   if (records_.size() > kMaxNavigationRecords) {
+    evicted_records_.insert(records_.begin()->first);
     records_.erase(records_.begin());
+    if (evicted_records_.size() > kMaxNavigationRecords) {
+      evicted_records_.erase(evicted_records_.begin());
+    }
   }
 }
 

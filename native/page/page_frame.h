@@ -235,6 +235,10 @@ class PageFrame final : public NavigationClient, public Frame {
   void CollectTraversalRecords(std::set<uint64_t>& records) const;
   // Cancels the traversals of this frame and of its frames that wait.
   void CancelFrameTraversals();
+  // Gives this frame, and each frame above it, an entry in the current entry
+  // where it has none yet, from its document's current item, such as the
+  // about:blank of a frame that holds a frame.
+  void EnsureHistoryNode();
   // The index that Chrome's controller counts a renderer's traversal from.
   size_t CurrentEntryIndex() const;
   // The tab's session history, which the top-level frame keeps entries in,
@@ -242,12 +246,13 @@ class PageFrame final : public NavigationClient, public Frame {
   // frames have entries of their own.
   SessionHistory& history() const;
   PageFrame& Top();
-  // A traversal to `entry`, of another document: the document's
-  // beforeunload, then its navigate event for an entry of its origin, which
-  // the page can neither cancel nor intercept, then the Session repeats the
-  // navigation that the entry holds, and its response takes the document's
-  // place with the entry's own state. Returns whether the Session was asked.
-  bool BeginTraversal(const FrameNavigationEntry& entry);
+  // A traversal to `entry`, of entry `index`, of another document: the
+  // document's beforeunload, then its navigate event for an entry of its
+  // origin, which the page can neither cancel nor intercept, then the Session
+  // repeats the navigation that the entry holds, and its response takes the
+  // document's place with the entry's own state. Returns whether the Session
+  // was asked.
+  bool BeginTraversal(const FrameNavigationEntry& entry, size_t index);
   // Tells the Session of the records that no entry holds any more, nor the
   // document `live_document`.
   void ReleaseRecords(uint64_t live_document);
@@ -691,8 +696,10 @@ class PageFrame final : public NavigationClient, public Frame {
   std::optional<size_t> pending_traversal_index_;
   int waiting_traversals_ = 0;
   // The entry that the traversal whose navigate event runs goes to, until it
-  // commits.
+  // commits, and the one that each document's commit of the traversal that
+  // runs goes to, for the top-level frame and its frames alike.
   std::optional<size_t> committing_traversal_index_;
+  std::optional<size_t> traversal_target_index_;
   // How the old document leaves, as its last events run.
   Leaving leaving_ = Leaving::kNo;
   // Whether the document that leaves asked something once the cache had it.
