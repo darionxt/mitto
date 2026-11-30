@@ -247,8 +247,9 @@ def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
 
     with _open_page(session, parent) as page:
         states = _frame_states(page)
-    assert [(s[0], s[-1]) for s in states] == [("loading:", "complete:r,a,b")] * 5
-    assert all(len(s) == 2 or s[1] == "loading:r,a,b" for s in states)
+    seen = (["loading:", "complete:r,a,b"], ["loading:", "loading:r,a,b", "complete:r,a,b"])
+    assert len(states) == 5
+    assert all(s in seen for s in states), states
 
 
 def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_script_and_what_follows(
