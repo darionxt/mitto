@@ -407,7 +407,7 @@ std::optional<SanitizerConfiguration> Sanitizer::ConfigurationFrom(
 
 Sanitizer::Sanitizer(SanitizerConfiguration configuration)
     : configuration_(std::move(configuration)) {
-  DCHECK(configuration_.IsValid());
+  DCHECK(configuration_.IsValidForModifiers());
 }
 
 Sanitizer::~Sanitizer() = default;

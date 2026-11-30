@@ -312,6 +312,16 @@
     parserPolicy({createParserOptions: (got) => { same = got.sanitizer === sanitizer; }}).createParserOptions({sanitizer});
     return same;
   });
+  run("createParserOptions input sanitizer after setDataAttributes", () => {
+    const sanitizer = new Sanitizer({});
+    sanitizer.setDataAttributes(true);
+    let seen;
+    parserPolicy({createParserOptions: (got) => {
+      const config = got.sanitizer.get();
+      seen = [got.sanitizer !== sanitizer, config.dataAttributes, "removeAttributes" in config].join();
+    }}).createParserOptions({sanitizer});
+    return seen;
+  });
   run("createParserOptions args", () => seenBy({}, 1, "a", null));
   run("createParserOptions bad config", () => parserPolicy({createParserOptions: () => ({})})
       .createParserOptions({sanitizer: {elements: ["a"], removeElements: ["b"]}}));

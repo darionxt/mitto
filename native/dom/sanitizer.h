@@ -119,6 +119,7 @@ class SanitizerConfiguration {
   bool IsValidForModifiers() const;
   bool IsValid(bool check_data_attributes) const;
 
+  friend class Sanitizer;
   friend class SanitizerBuiltins;
 
   enum class BoolWithAbsence { kAbsent, kTrue, kFalse };
@@ -155,6 +156,9 @@ class Sanitizer final : public bindings::ScriptWrappable {
       Mode mode,
       bindings::ExceptionState& exception_state);
 
+  // A Sanitizer of `configuration`: a new one's, which From() checked in
+  // full, or a copy of another Sanitizer's, which its modifiers may have left
+  // valid for modifiers alone, as Blink's Clone() copies it.
   explicit Sanitizer(SanitizerConfiguration configuration);
   ~Sanitizer() override;
 

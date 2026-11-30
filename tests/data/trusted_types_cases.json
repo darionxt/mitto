@@ -71,6 +71,7 @@
   "createParserOptions input empty config": "string:[true,{\"runScripts\":false,\"sanitizer\":\"Sanitizer removing:0\"}] []",
   "createParserOptions input preset": "boolean:true",
   "createParserOptions input sanitizer copy": "boolean:false",
+  "createParserOptions input sanitizer after setDataAttributes": "string:true,true,true",
   "createParserOptions args": "string:[true,{\"runScripts\":false}] [1,\"a\",null]",
   "createParserOptions bad config": "threw TypeError: Failed to execute 'createParserOptions' on 'TrustedTypePolicy': Invalid Sanitizer configuration.",
   "createParserOptions bad preset": "threw TypeError: Failed to execute 'createParserOptions' on 'TrustedTypePolicy': Failed to read the 'sanitizer' property from 'SetHTMLUnsafeOptions': The provided value 'bogus' is not a valid enum value of type SanitizerPresets.",
