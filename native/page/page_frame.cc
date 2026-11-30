@@ -618,10 +618,13 @@ void PageFrame::CommitReplacement(std::u16string source,
       old_entry ? old_entry->referrer_policy() : PageReferrerPolicy::kDocument;
   // CancelProvisionalLoaderForNewNavigation(): the document stops loading,
   // and the javascript: URLs that wait go with it, as Blink aborts it before
-  // it commits a javascript: URL's result. Its readystatechange listener may
-  // take the frame or the document away.
+  // it commits a javascript: URL's result, whose URL and entry it took
+  // before. What its readystatechange listener does to its URL and entries
+  // goes nowhere, as Chrome's browser commits the result at that URL after
+  // it, and the listener may take the frame or the document away.
   if (reason == PageReplacementReason::kJavaScriptUrlResult) {
     {
+      const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
       const v8::Context::Scope old_scope(context());
       old_document->Abort();
     }
@@ -710,6 +713,11 @@ void PageFrame::CommitReplacement(std::u16string source,
     window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
     AttachWindow(connection, committed);
   }
+  // A navigation to a blob: URL that waits commits in the result's place, as
+  // the Session has it.
+  if (blob_navigation_document_ == committed.replaces) {
+    blob_navigation_document_ = window_->DocumentId();
+  }
   const v8::Context::Scope context_scope(context());
   // DocumentInit::CreateDocument() of the result's MIME type.
   const bool html = mime_type == u"text/html";
@@ -753,17 +761,13 @@ void PageFrame::CommitReplacement(std::u16string source,
   // document may have changed, as Blink's DocumentInit has it for the cloned
   // navigation, which has no owner document, and as the Session has it.
   document->SetCookieUrl(url);
-  // Its storage is its origin's, for one of an HTTP or HTTPS origin, also an
-  // about:blank's or a srcdoc's that inherits one, and so is its
-  // document.cookie at an HTTP or HTTPS URL, while one at another, a blob:
-  // URL or an about:blank or srcdoc that a javascript: URL's result takes
-  // the place of, has no cookies, nor have the about:blank documents of its
-  // frames, which take its cookie URL.
-  if (url.SchemeIsHTTPOrHTTPS() && !origin.opaque()) {
+  // Its storage and document.cookie are its origin's, for one of an HTTP or
+  // HTTPS origin, also an about:blank's or a srcdoc's that inherits one,
+  // whose cookie URL, of another scheme, matches no cookies, nor does a
+  // blob: URL's, so that only a document.open() that gives it another's
+  // gives it cookies, as Blink's cookie jar asks for the current one.
+  if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieJar(&runner_->cookie_jar());
-    GiveStorage(*document);
-  } else if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
-    document->SetCookieUrlOfNoCookies();
     GiveStorage(*document);
   }
   if (cookie_store) {
@@ -857,9 +861,25 @@ void PageFrame::SendFrameAttributes(bool downloads_sandboxed) {
                             downloads_sandboxed));
 }
 
+bool PageFrame::WaitsForJavaScriptUrls(base::OnceClosure again) {
+  if (!window_ || !window_->HasDocument() ||
+      !window_->GetDocument().HasPendingJavaScriptUrls()) {
+    return false;
+  }
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kNetworking)
+      ->PostTask(FROM_HERE, std::move(again));
+  return true;
+}
+
 void PageFrame::CommitWithoutNetwork(uint64_t number) {
   if (!pending_local_navigation_ ||
       pending_local_navigation_->number != number || !window_) {
+    return;
+  }
+  if (WaitsForJavaScriptUrls(base::BindOnce(&PageFrame::CommitWithoutNetwork,
+                                            weak_factory_.GetWeakPtr(),
+                                            number))) {
     return;
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
@@ -1630,6 +1650,10 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
 void PageFrame::AnswerLocalUrl(uint64_t number) {
   if (!pending_local_url_answer_ ||
       pending_local_url_answer_->number != number) {
+    return;
+  }
+  if (WaitsForJavaScriptUrls(base::BindOnce(
+          &PageFrame::AnswerLocalUrl, weak_factory_.GetWeakPtr(), number))) {
     return;
   }
   const std::unique_ptr<LocalUrlAnswer> answer =

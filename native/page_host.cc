@@ -3785,8 +3785,10 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // blocked, whichever commits in place of that frame's document.
   std::vector<std::string> deferred_console;
   size_t deferred_dropped = 0;
+  // A replacement leaves it for the error page that commits after it.
   if (const auto blocked = error_page_console_.find(committed.replaces);
-      blocked != error_page_console_.end()) {
+      blocked != error_page_console_.end() &&
+      committed.source != PageDocumentSource::kReplacement) {
     if (committed.source == PageDocumentSource::kErrorPage) {
       deferred_console = std::move(blocked->second);
     }
@@ -4177,7 +4179,17 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         found != no_store_watches_.end()) {
       watched_cookie_changed = found->second.cookie_changed;
     }
+    // A restore that the Page has been asked for, and a navigation to
+    // about:blank or to a blob: URL that waits, go on in its place, as a
+    // frame's do.
+    std::optional<PendingRestore> restore = std::move(pending_restore_);
+    auto started = about_blank_navigations_.extract(replaced);
     ReplaceTopLevelDocument(committed.document, std::move(context));
+    pending_restore_ = std::move(restore);
+    if (started) {
+      started.key() = committed.document;
+      about_blank_navigations_.insert(std::move(started));
+    }
     CopyRecord(replaced, committed.document);
     if (watched_cookie_changed) {
       WatchNoStoreCookies(committed.document, url);

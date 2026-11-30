@@ -539,6 +539,57 @@
       ],
       true,
       false
+    ],
+    "abortListener": [
+      [
+        "complete"
+      ],
+      [
+        "about:srcdoc",
+        "ORIGIN",
+        "<p>aborted</p>",
+        "UTF-8",
+        "complete",
+        false,
+        1
+      ],
+      [
+        [
+          "about:srcdoc"
+        ],
+        0,
+        9
+      ]
+    ],
+    "blobInFlight": [
+      "BLOB",
+      "<p>from the blob</p>",
+      3,
+      2
+    ],
+    "aboutBlankInFlight": [
+      [
+        "about:blank",
+        "ORIGIN",
+        "",
+        "UTF-8",
+        "complete",
+        false,
+        3
+      ],
+      [
+        [
+          "ORIGIN/child?js-blank",
+          "about:blank"
+        ],
+        1,
+        11
+      ]
+    ],
+    "openedResult": [
+      "",
+      true,
+      "PAGE"
     ]
   }
 }

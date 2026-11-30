@@ -4,9 +4,11 @@
 // are not strings, a link that targets a frame, a fragment and a reload after
 // one, document.open() before the script runs, one that an unload listener
 // asks for, a parent whose load waits for the result, a navigation that waits
-// for its response meanwhile, what the old document hears, a second URL that
-// the first one's script asks for, an entry that pushState made, the result's
-// cookies, its pagereveal event and a credentialless frame's result. It runs in a
+// for its response meanwhile, to about:blank or to a blob: URL too, what the
+// old document hears, also as the result aborts it, a second URL that the
+// first one's script asks for, an entry that pushState made, the result's
+// cookies, also once its parent opens it, its pagereveal event and a
+// credentialless frame's result. It runs in a
 // top-level page at an HTTP origin, on the server of tests/test_page_frames.py,
 // and gives a promise of what each case saw, which that test compares with
 // what Chrome 157 gave for it, with the page's origin and URL taken out.
@@ -547,6 +549,74 @@
     await loads(element, 1);
     await settle(300);
     const seen = [state(element), element.contentWindow.credentialless, window.credentialless];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('abortListener', async () => {
+    // A srcdoc asks for a javascript: URL while a slow script holds its parse, and its readystatechange listener
+    // changes its URL as the result aborts it.
+    window.abortHeard = [];
+    const element = counted(null);
+    element.srcdoc = '<script>document.addEventListener("readystatechange", () => {' +
+      ' parent.abortHeard.push(document.readyState); history.replaceState(null, "", "#replaced"); });' +
+      ' location.href = "javascript:\'<p>aborted</p>\'";<\/script><script src="/hold.js"><\/script><p>after</p>';
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(600);
+    const seen = [window.abortHeard, state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('blobInFlight', async () => {
+    // A navigation of the frame to a blob: URL, then a javascript: URL.
+    const element = counted('/child?js-blob');
+    document.body.append(element);
+    await loads(element, 1);
+    const url = URL.createObjectURL(new Blob(['<p>from the blob</p>'], {type: 'text/html'}));
+    const w = element.contentWindow;
+    w.location.href = url;
+    w.location.href = 'javascript:"<p>while blob</p>"';
+    await loads(element, 3, 2000);
+    await settle(300);
+    const d = element.contentDocument;
+    const seen = [d.URL === url ? 'BLOB' : named(d.URL), d.body.innerHTML, element.loads,
+      element.contentWindow.navigation.entries().length];
+    URL.revokeObjectURL(url);
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('aboutBlankInFlight', async () => {
+    // A navigation of the frame to about:blank, then a javascript: URL.
+    const element = counted('/child?js-blank');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    w.location.href = 'about:blank';
+    w.location.href = 'javascript:"<p>while blank</p>"';
+    await loads(element, 3, 2000);
+    await settle(300);
+    const seen = [state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('openedResult', async () => {
+    // The parent opens a new frame's result, which takes the parent's cookies then.
+    document.cookie = 'jsopen=1';
+    const element = counted('javascript:"<p>to open</p>"');
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(200);
+    const d = element.contentDocument;
+    const before = d.cookie;
+    d.open();
+    d.write('<p>opened</p>');
+    d.close();
+    const seen = [before, d.cookie.includes('jsopen'), named(d.URL)];
+    document.cookie = 'jsopen=; max-age=0';
     element.remove();
     return seen;
   });

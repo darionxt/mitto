@@ -639,6 +639,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // Gives the loader of the data: or blob: URL's navigation numbered
   // `number`, if it still waits, its response.
   void AnswerLocalUrl(uint64_t number);
+  // Whether the frame's document has javascript: URLs that wait, whose task
+  // Blink runs before a commit that Chrome's browser sends can come, in which
+  // case `again` goes after that task, on its queue.
+  bool WaitsForJavaScriptUrls(base::OnceClosure again);
   // Has the parent check whether all of its frames have loaded, once this
   // frame no longer loads.
   void LetParentCheckCompleted();
