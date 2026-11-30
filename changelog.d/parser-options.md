@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has Trusted Types' `createParserOptions()` and `TrustedHTMLParserOptions` as Chrome 157 does, where they were Known Gaps: a policy's callback vets the options of the unsafe HTML-setting methods, with a Sanitizer of their own ([runtime.md](docs/runtime.md#trusted-types)). The methods that take its result come later.

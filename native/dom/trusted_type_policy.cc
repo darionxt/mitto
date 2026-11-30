@@ -7,6 +7,7 @@
 #include "mitto/dom/trusted_type_policy.h"
 
 #include <utility>
+#include <variant>
 
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
@@ -14,7 +15,10 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_trusted_type_policy.h"
+#include "mitto/dom/sanitizer.h"
+#include "mitto/dom/sanitizer_builtins.h"
 #include "mitto/dom/trusted_html.h"
+#include "mitto/dom/trusted_html_parser_options.h"
 #include "mitto/dom/trusted_script.h"
 #include "mitto/dom/trusted_script_url.h"
 #include "mitto/dom/window.h"
@@ -22,9 +26,66 @@
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
+#include "v8/include/v8-object.h"
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
+
+namespace {
+
+// The configuration of the Sanitizer that `options` name, as Blink's
+// createParserOptionsInternal() makes one: a copy of a Sanitizer's, a
+// SanitizerConfig's in unsafe mode, which throws Blink's TypeError if it is
+// not valid, or the built-in default for "default". False once it threw.
+bool SanitizerOf(const bindings::SetHTMLUnsafeOptions& options,
+                 std::optional<SanitizerConfiguration>& configuration,
+                 bindings::ExceptionState& exception_state) {
+  if (!options.sanitizer) {
+    return true;
+  }
+  const bindings::SanitizerOrSanitizerConfigOrSanitizerPresets& init =
+      *options.sanitizer;
+  if (Sanitizer* const* const sanitizer = std::get_if<Sanitizer*>(&init)) {
+    configuration = (*sanitizer)->configuration();
+    return true;
+  }
+  if (const auto* const config =
+          std::get_if<bindings::SanitizerConfig>(&init)) {
+    configuration = Sanitizer::ConfigurationFrom(
+        config, SanitizerConfiguration::Mode::kUnsafe, exception_state);
+    return configuration.has_value();
+  }
+  // The only preset, "default", which the bindings checked.
+  configuration = SanitizerBuiltins::DefaultSafe();
+  return true;
+}
+
+// The SetHTMLUnsafeOptions that the createParserOptions callback gets, as
+// Blink's dictionary makes it in `context`: runScripts, and a Sanitizer of the
+// configuration, if any.
+v8::Local<v8::Value> ParserOptionsInput(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> context,
+    bool run_scripts,
+    const std::optional<SanitizerConfiguration>& sanitizer) {
+  const v8::Local<v8::Object> object = v8::Object::New(isolate);
+  object
+      ->CreateDataProperty(context,
+                           bindings::ToV8String(isolate, u"runScripts"),
+                           v8::Boolean::New(isolate, run_scripts))
+      .Check();
+  if (sanitizer) {
+    object
+        ->CreateDataProperty(
+            context, bindings::ToV8String(isolate, u"sanitizer"),
+            bindings::ToV8(
+                isolate, bindings::MakeGarbageCollected<Sanitizer>(*sanitizer)))
+        .Check();
+  }
+  return object;
+}
+
+}  // namespace
 
 TrustedTypePolicy::Callback::Callback() = default;
 
@@ -46,7 +107,8 @@ TrustedTypePolicy::TrustedTypePolicy(
     : name_(std::move(name)),
       create_html_(isolate, options.create_html),
       create_script_(isolate, options.create_script),
-      create_script_url_(isolate, options.create_script_url) {}
+      create_script_url_(isolate, options.create_script_url),
+      create_parser_options_(isolate, options.create_parser_options) {}
 
 TrustedTypePolicy::~TrustedTypePolicy() = default;
 
@@ -58,6 +120,7 @@ void TrustedTypePolicy::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(create_html_.function);
   visitor->Trace(create_script_.function);
   visitor->Trace(create_script_url_.function);
+  visitor->Trace(create_parser_options_.function);
   bindings::ScriptWrappable::Trace(visitor);
 }
 
@@ -104,23 +167,74 @@ TrustedScriptURL* TrustedTypePolicy::CreateScriptURL(
   return bindings::MakeGarbageCollected<TrustedScriptURL>(value->value_or(u""));
 }
 
-std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
+TrustedHTMLParserOptions* TrustedTypePolicy::CreateParserOptions(
+    const bindings::SetHTMLUnsafeOptions& input,
+    const std::vector<v8::Local<v8::Value>>& args,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = exception_state.GetIsolate();
+  if (!HasCallback(create_parser_options_, "createParserOptions",
+                   exception_state)) {
+    return nullptr;
+  }
+  std::optional<SanitizerConfiguration> input_sanitizer;
+  if (!SanitizerOf(input, input_sanitizer, exception_state)) {
+    return nullptr;
+  }
+  v8::Local<v8::Value> out;
+  if (!Call(
+          create_parser_options_,
+          [&](v8::Local<v8::Context> context) {
+            return ParserOptionsInput(isolate, context, input.run_scripts,
+                                      input_sanitizer);
+          },
+          args,
+          [&out](v8::Local<v8::Value> result) {
+            out = result;
+            return true;
+          },
+          exception_state)) {
+    return nullptr;
+  }
+  // The callback gives any; what is not null or undefined converts here, in
+  // the operation's context, as Blink's SetHTMLUnsafeOptions::Create().
+  if (out->IsNullOrUndefined()) {
+    return bindings::MakeGarbageCollected<TrustedHTMLParserOptions>(
+        std::nullopt, false);
+  }
+  bindings::SetHTMLUnsafeOptions options;
+  if (!bindings::FromV8(isolate, out, exception_state, &options)) {
+    return nullptr;
+  }
+  std::optional<SanitizerConfiguration> sanitizer;
+  if (!SanitizerOf(options, sanitizer, exception_state)) {
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<TrustedHTMLParserOptions>(
+      std::move(sanitizer), options.run_scripts);
+}
+
+bool TrustedTypePolicy::HasCallback(
     const Callback& callback,
     std::string_view member,
-    std::string_view callback_name,
-    const std::u16string& input,
+    bindings::ExceptionState& exception_state) const {
+  if (!callback.function.IsEmpty()) {
+    return true;
+  }
+  exception_state.ThrowTypeError(
+      base::StrCat({"Policy ", base::UTF16ToUTF8(name_),
+                    "'s TrustedTypePolicyOptions did not specify a '", member,
+                    "' member."}));
+  return false;
+}
+
+bool TrustedTypePolicy::Call(
+    const Callback& callback,
+    base::FunctionRef<v8::Local<v8::Value>(v8::Local<v8::Context>)> make_input,
     const std::vector<v8::Local<v8::Value>>& args,
-    bool usv,
+    base::FunctionRef<bool(v8::Local<v8::Value>)> take_result,
     bindings::ExceptionState& exception_state) const {
   // https://w3c.github.io/trusted-types/dist/spec/#get-trusted-type-policy-value-algorithm
   v8::Isolate* const isolate = exception_state.GetIsolate();
-  if (callback.function.IsEmpty()) {
-    exception_state.ThrowTypeError(
-        base::StrCat({"Policy ", base::UTF16ToUTF8(name_),
-                      "'s TrustedTypePolicyOptions did not specify a '", member,
-                      "' member."}));
-    return std::nullopt;
-  }
   // Blink's TryRethrowScope: what the call throws goes to the caller.
   const bindings::TryRethrowScope rethrow(isolate, exception_state);
   const v8::Local<v8::Function> function = callback.function.Get(isolate);
@@ -131,7 +245,7 @@ std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
   // The generated callback's IsCallbackFunctionRunnable() check.
   if (!callback.realms.IsRunnable()) {
     ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
-    return std::nullopt;
+    return false;
   }
   // CallbackInvokeHelper: the realm that gave the callback is the backup
   // incumbent, and the call runs in the callback's relevant realm, with the
@@ -148,7 +262,7 @@ std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
   const v8::Context::Scope relevant_scope(relevant);
   std::vector<v8::Local<v8::Value>> arguments;
   arguments.reserve(args.size() + 1);
-  arguments.push_back(bindings::ToV8String(isolate, input));
+  arguments.push_back(make_input(relevant));
   arguments.insert(arguments.end(), args.begin(), args.end());
   v8::Local<v8::Value> result;
   {
@@ -160,30 +274,61 @@ std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
              ->Call(relevant, v8::Undefined(isolate),
                     static_cast<int>(arguments.size()), arguments.data())
              .ToLocal(&result)) {
-      return std::nullopt;
+      return false;
     }
   }
-  // Web IDL: null and undefined convert to null, anything else to a string.
-  if (result->IsNullOrUndefined()) {
-    return std::optional<std::u16string>();
-  }
-  std::u16string string;
-  v8::TryCatch conversion(isolate);
-  const bool converted =
-      usv ? bindings::FromV8USVString(isolate, result, &string)
-          : bindings::FromV8String(isolate, result, &string);
-  if (!converted) {
-    // Blink's generated callback converts its result in the callback's own
-    // context, which goes in front of what that throws.
-    if (conversion.HasCaught() && conversion.Exception()->IsObject()) {
-      bindings::ApplyContextToException(
-          isolate, conversion.Exception().As<v8::Object>(),
-          v8::ExceptionContext::kOperation, callback_name, "invoke");
-    }
-    conversion.ReThrow();
+  return take_result(result);
+}
+
+std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
+    const Callback& callback,
+    std::string_view member,
+    std::string_view callback_name,
+    const std::u16string& input,
+    const std::vector<v8::Local<v8::Value>>& args,
+    bool usv,
+    bindings::ExceptionState& exception_state) const {
+  v8::Isolate* const isolate = exception_state.GetIsolate();
+  if (!HasCallback(callback, member, exception_state)) {
     return std::nullopt;
   }
-  return std::optional<std::u16string>(std::move(string));
+  std::optional<std::u16string> value;
+  const bool called = Call(
+      callback,
+      [&](v8::Local<v8::Context>) {
+        return bindings::ToV8String(isolate, input).As<v8::Value>();
+      },
+      args,
+      [&](v8::Local<v8::Value> result) {
+        // Web IDL: null and undefined convert to null, anything else to a
+        // string.
+        if (result->IsNullOrUndefined()) {
+          return true;
+        }
+        std::u16string string;
+        v8::TryCatch conversion(isolate);
+        const bool converted =
+            usv ? bindings::FromV8USVString(isolate, result, &string)
+                : bindings::FromV8String(isolate, result, &string);
+        if (!converted) {
+          // Blink's generated callback converts its result in the callback's
+          // own context, which goes in front of what that throws.
+          if (conversion.HasCaught() && conversion.Exception()->IsObject()) {
+            bindings::ApplyContextToException(
+                isolate, conversion.Exception().As<v8::Object>(),
+                v8::ExceptionContext::kOperation, callback_name, "invoke");
+          }
+          conversion.ReThrow();
+          return false;
+        }
+        value = std::move(string);
+        return true;
+      },
+      exception_state);
+  if (!called) {
+    return std::nullopt;
+  }
+  return value;
 }
 
 }  // namespace mitto
