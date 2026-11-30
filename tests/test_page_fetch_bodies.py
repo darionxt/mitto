@@ -139,10 +139,13 @@ BODIES = {
         " f.set('z', '5'); return JSON.stringify([...f])",
         'value: [["x","4"],["y","2"],["z","5"]]',
     ),
+    # The File's lastModified is the unclamped time, in whole milliseconds, while Date.now() is clamped as gin's
+    # TimeClamper does: within its 5 microseconds of the next millisecond, it may give that one. So `before` may be a
+    # millisecond ahead, about one run in 350 in Chrome 157 as in a Page, and the check allows for it.
     "a Blob in a FormData": (
         "const f = new FormData(); const b = new Blob(['xy'], { type: 'Text/Plain' }); const before = Date.now();"
         " f.append('b', b); f.append('n', b, 'named.txt'); const v = f.get('b'); const n = f.get('n');"
-        " return [v instanceof File, v === b, v.name, v.type, v.size, v.lastModified >= before, await v.text(),"
+        " return [v instanceof File, v === b, v.name, v.type, v.size, v.lastModified >= before - 1, await v.text(),"
         " n.name, typeof f.getAll('b')[0]].join()",
         "value: true,false,blob,text/plain,2,true,xy,named.txt,object",
     ),

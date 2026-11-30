@@ -26,6 +26,7 @@
 #include "mitto/dom/scheduler.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/trusted_type_policy_factory.h"
 #include "mitto/dom/worker_location.h"
 #include "mitto/dom/worker_navigator.h"
 #include "mitto/encoding/content_type.h"
@@ -62,6 +63,7 @@ void WorkerGlobalScope::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
   visitor->Trace(caches_);
+  visitor->Trace(trusted_types_);
   visitor->Trace(indexed_db_);
   visitor->Trace(modulator_);
 }
@@ -78,6 +80,14 @@ mitto::Scheduler* WorkerGlobalScope::Scheduler() {
     scheduler_ = bindings::MakeGarbageCollected<mitto::Scheduler>(this);
   }
   return scheduler_.Get();
+}
+
+TrustedTypePolicyFactory* WorkerGlobalScope::TrustedTypes() {
+  if (!trusted_types_) {
+    trusted_types_ =
+        bindings::MakeGarbageCollected<TrustedTypePolicyFactory>(*this);
+  }
+  return trusted_types_.Get();
 }
 
 mitto::CacheStorage* WorkerGlobalScope::Caches(

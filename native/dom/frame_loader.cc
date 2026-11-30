@@ -22,6 +22,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
@@ -36,6 +37,7 @@
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
 #include "mitto/dom/pop_state_event.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
@@ -542,6 +544,16 @@ void StartNavigation(Window& window,
   if (url.possibly_invalid_spec().size() > url::kMaxURLChars) {
     return;
   }
+  // FrameLoadRequest::SetFrameType(): a blob: URL names its Blob now, before
+  // any listener can revoke it, as PublicURLManager::ResolveAsBlobURLToken()
+  // asks the browser, which holds a frame's navigation, not the top-level
+  // frame's, to the initiator's storage partition.
+  std::optional<BlobUrlRegistry::Entry> blob_url_entry;
+  if (url.SchemeIsBlob()) {
+    blob_url_entry = frame && frame->Parent()
+                         ? PublicUrlManager::Resolve(origin_window, url)
+                         : BlobUrlRegistry::Get().ResolveEntry(url);
+  }
   // The navigate event, which may cancel the navigation, or intercept it,
   // which makes it one within the document, committed already. It fires only
   // where the window that starts the navigation can reach the frame's, as
@@ -625,6 +637,8 @@ void StartNavigation(Window& window,
       origin_window.GetDocument().EmbedderPolicyIsolates();
   navigation.initiator_isolated_by_document_policy =
       origin_window.IsolatedByDocumentPolicy();
+  navigation.blob_url_resolved = url.SchemeIsBlob();
+  navigation.blob_url_entry = std::move(blob_url_entry);
   client->BeginNavigation(navigation);
 }
 

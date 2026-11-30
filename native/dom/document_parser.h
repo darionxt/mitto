@@ -122,6 +122,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   //
   // Whether the parser was made by document.open().
   bool WasCreatedByScript() const { return created_by_script_; }
+  // kForceSynchronousParsing for a response's parser, as Blink parses the
+  // result of an XSLT transform: what its client gives is parsed at once,
+  // with no yield.
+  void SetForceSynchronousParsing() { force_synchronous_ = true; }
   // The HTML Standard's insertion point is defined: while a script that the
   // parser reached runs, and in a script-created parser until its input
   // ends.
@@ -177,9 +181,13 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   class InsertionPointRecord;
 
   // HTMLDocumentParserState's.
-  bool IsSynchronous() const { return created_by_script_; }
+  bool IsSynchronous() const {
+    return created_by_script_ || force_synchronous_;
+  }
+  // A synchronous parser always completes what it can, as a mode other than
+  // kAllowDeferredParsing has it, so its end never waits for a task.
   bool ShouldComplete() const {
-    return should_complete_ > 0 || created_by_script_;
+    return should_complete_ > 0 || IsSynchronous();
   }
   bool ShouldEndIfDelayed() const { return end_if_delayed_forbidden_ == 0; }
   bool InPumpSession() const { return pump_session_nesting_level_ > 0; }
@@ -246,6 +254,7 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // it is attached; null for a script-created parser.
   raw_ptr<Client> client_;
   const bool created_by_script_;
+  bool force_synchronous_ = false;
   // What the tree builder refers to, which this traces, so that the document
   // that holds this can go to the collector.
   cppgc::Member<HtmlTreeBuilderReferences> references_;
@@ -256,6 +265,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // The XML parser's tree builder, which takes the place of the tokenizer
   // and the HTML tree builder for an XML document.
   std::unique_ptr<XmlReader> xml_;
+  // XMLDocumentParser's original_source_for_transform_: what the XML reader
+  // was given until its first element, and all after an xml-stylesheet
+  // processing instruction of XSLT before that (document_xslt.h).
+  std::u16string original_source_for_transform_;
   // The preload scanner of the markup, from its first piece on, and that of
   // what writes gave while the parser waits, until the parser goes on, as
   // Blink's HTMLDocumentParser keeps them; and the requests that they found,

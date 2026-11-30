@@ -422,6 +422,79 @@ def test_a_union_loses_the_interfaces_that_have_no_class() -> None:
     )
 
 
+def test_a_trusted_type_beside_a_string_gives_its_data_to_the_strings_conversion() -> None:
+    # Element's innerHTML: (TrustedHTML or [LegacyNullToEmptyString] DOMString). With TrustedHTML's class, the union
+    # still converts as its string does, after an object of the trusted type gives its data, as Blink's union takes it.
+    types = TypeMapper(frozenset({"Node", "TrustedHTML", "TrustedScript"}), frozenset())
+    html = IdlType(TypeKind.INTERFACE, "TrustedHTML")
+    script = IdlType(TypeKind.INTERFACE, "TrustedScript")
+    string = IdlType(TypeKind.STRING, "DOMString", extended_attributes=_extended("LegacyNullToEmptyString"))
+    node = IdlType(TypeKind.INTERFACE, "Node")
+    union = IdlType(TypeKind.UNION, "x", members=(html, string))
+
+    assert types.reduce(union) == string
+    assert types.argument_type(union, "a") == "const std::u16string&"
+    lines = "\n".join(types.from_v8(union, "info[0]", "value", Site(fail="return;"), "a"))
+    assert "if (mitto::TrustedHTML* const trusted = V8TrustedHTML::ToWrappable(isolate, info[0])) {" in lines
+    assert lines.index("trusted->Data()") < lines.index("FromV8StringNullToEmpty(isolate, trusted_or_value")
+    assert "TrustedHTML" in types.used_interfaces
+    # ParentNode's append(): (Node or DOMString or TrustedScript) keeps Node, and TrustedScript gives its data.
+    nodes = IdlType(TypeKind.UNION, "y", members=(node, string, script))
+    assert types.reduce(nodes).members == (node, string)
+    assert types.trusted_members_beside_a_string(nodes) == ["TrustedScript"]
+    # In a union nested in one with a string too, as Web IDL flattens it: one string, and each unwrap once.
+    nested = IdlType(TypeKind.UNION, "w", members=(IdlType(TypeKind.UNION, "v", members=(html, script)), string))
+    assert types.reduce(nested) == string
+    nested_lines = "\n".join(types.from_v8(nested, "info[0]", "value", Site(fail="return;"), "a"))
+    assert nested_lines.count("V8TrustedHTML::ToWrappable") == 1
+    assert nested_lines.count("V8TrustedScript::ToWrappable") == 1
+    # A trusted type with no string beside it stays, as an interface with a class does.
+    assert types.trusted_members_beside_a_string(IdlType(TypeKind.UNION, "z", members=(node, html))) == []
+    assert types.reduce(IdlType(TypeKind.UNION, "z", members=(node, html))).members == (node, html)
+
+
+def test_an_overload_of_trusted_types_folds_into_the_one_of_a_string() -> None:
+    # Element's setAttribute(name, DOMString value) and setAttribute(name, TrustedType value): one overload, whose
+    # value converts as a trusted type beside a string does.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    trusted_type = IdlType(
+        TypeKind.UNION,
+        "TrustedHTML or TrustedScript or TrustedScriptURL",
+        members=tuple(
+            IdlType(TypeKind.INTERFACE, name) for name in ("TrustedHTML", "TrustedScript", "TrustedScriptURL")
+        ),
+    )
+
+    def overload(value: IdlType) -> Operation:
+        arguments = (Argument("name", string, False, False, None), Argument("value", value, False, False, None))
+        return Operation("setAttribute", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+
+    folded = cpp_writer._fold_trusted_overloads([overload(string), overload(trusted_type)])  # pyright: ignore[reportPrivateUsage]
+
+    assert len(folded) == 1
+    value = folded[0].arguments[1].idl_type
+    assert value.kind is TypeKind.UNION
+    assert [member.name for member in value.members] == [
+        "TrustedHTML",
+        "TrustedScript",
+        "TrustedScriptURL",
+        "DOMString",
+    ]
+    types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"}), frozenset())
+    assert types.argument_type(value, "a") == "const std::u16string&"
+    assert types.trusted_members_beside_a_string(value) == ["TrustedHTML", "TrustedScript", "TrustedScriptURL"]
+    # Overloads that differ elsewhere too stay apart.
+    other = Operation(
+        "setAttribute",
+        (Argument("value", trusted_type, False, False, None),),
+        UNDEFINED,
+        False,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    assert len(cpp_writer._fold_trusted_overloads([overload(string), other])) == 2  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_union_converts_a_number_to_its_floating_point_member() -> None:
     types = TypeMapper(frozenset(), frozenset({"Options"}))
     string = IdlType(TypeKind.STRING, "DOMString")
@@ -855,6 +928,36 @@ def test_an_enforce_range_integer_and_an_item_of_a_sequence_convert_as_blinks_do
     assert types.argument_type(start, "a") == "int64_t"
     clamped = "\n".join(types.from_v8(start, "info[0]", "start", Site(fail="return;", argument_index=0), "a"))
     assert "if (!FromV8ClampedInteger(isolate, info[0], &start)) {" in clamped
+
+
+def test_a_class_of_a_code_like_interface_marks_its_instances_where_its_feature_is_on() -> None:
+    # TrustedScript's [IsCodeLike], as bind_gen and a table install it: only under TrustedTypesUseCodeLike.
+    window = _interface(
+        name="Window",
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Window", "TrustedScript"),
+        exposed=(
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+            ExposedConstruct("Window", "interface", "TrustedScript", ALWAYS),
+        ),
+    )
+    script = _interface(name="TrustedScript", extended_attributes=_extended("IsCodeLike"))
+    definitions = Definitions({"Window": window, "TrustedScript": script}, {}, {}, {}, frozenset())
+
+    source = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+            ImplementedInterface("TrustedScript", "mitto/dom/trusted_script.h"),
+        ],
+    )["v8_trusted_script.cc"]
+
+    template = " ".join(source.split("void InstallInterfaceTemplate")[1].split())
+    assert (
+        "if (features.IsEnabled(RuntimeFeature::kTrustedTypesUseCodeLike)) { instance_template->SetCodeLike(); }"
+        in template
+    )
 
 
 def test_the_cpp_types_of_what_text_encoder_and_text_decoder_take_and_give() -> None:

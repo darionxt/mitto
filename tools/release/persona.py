@@ -49,7 +49,12 @@ _ADDED_BY_NET = frozenset(
 
 # Lines whose place the Persona keeps, and whose value the native core sets from the request. A Persona's own case gives
 # the value of Sec-Fetch-Site that goes without an Initiator.
-_PLACEHOLDERS = {"content-type": "<content-type>", "origin": "<origin>"}
+_PLACEHOLDERS = {
+    "content-type": "<content-type>",
+    "origin": "<origin>",
+    "ping-to": "<ping-to>",
+    "ping-from": "<ping-from>",
+}
 _CONTENT_TYPE = "content-type"
 _SEC_FETCH_SITE = "sec-fetch-site"
 _USER_AGENT = "user-agent"
@@ -75,10 +80,13 @@ class _BodySource:
     Attributes:
         case: The Recording Case of a body. The lines that it has beyond the kind's own case are those only a body adds.
         content_types: The Content-Type of each kind of body.
+        lines: The names, in lower case, of the lines that only a body adds, for a kind whose every Recording Case has
+            a body, so that no case shows what a request without one lacks. None to work them out from `case`.
     """
 
     case: str
     content_types: Mapping[str, str]
+    lines: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +189,13 @@ _KINDS = {
         hints="client_hints_script",
         own="xslt_processing_instruction",
     ),
+    # A hyperlink's ping always has a body, PING as text/ping, and says where its link goes, which a caller gives.
+    "ping": _KindSource(
+        credentials_mode="include",
+        lines="ping",
+        hints="client_hints_fetch_post",
+        body=_BodySource("ping", dict.fromkeys(_SUBRESOURCE_CONTENT_TYPES, "text/ping"), lines=(_CONTENT_TYPE,)),
+    ),
 }
 
 KIND_CASES = {kind: source.own or kind for kind, source in _KINDS.items()}
@@ -201,6 +216,8 @@ _RECORDED_CONTENT_TYPES = {
     "beacon_text": ("beacon", "text"),
     "beacon_text_cross_site": ("beacon", "text"),
     "beacon_form_data": ("beacon", "multipart"),
+    "ping": ("ping", "text"),
+    "ping_cross_site": ("ping", "text"),
 }
 
 
@@ -321,13 +338,20 @@ def _kind_data(found: _Requests, kind: str, source: _KindSource) -> dict[str, Js
         "headers": [_line(line, values) for line in lines],
     }
     if source.body is not None:
-        body_names = {_name(line) for line in found.lines(source.body.case)}
-        body_names -= {_name(line) for line in own} | _NOT_ONLY_WITH_A_BODY
+        body_names = _body_names(found, source.body, own)
         data["body"] = {
             "lines": [line.partition(":")[0] for line in lines if _name(line) in body_names],
             "content_types": dict(source.body.content_types),
         }
     return data
+
+
+def _body_names(found: _Requests, body: _BodySource, own: list[str]) -> set[str]:
+    """Return the names of the lines that only a body adds to a kind whose own case's lines are `own`."""
+    if body.lines is not None:
+        return set(body.lines)
+    names = {_name(line) for line in found.lines(body.case)}
+    return names - {_name(line) for line in own} - _NOT_ONLY_WITH_A_BODY
 
 
 def _with_hints(lines: list[str], hinted: list[str], case: str) -> list[str]:

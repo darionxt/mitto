@@ -135,6 +135,8 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "fetch_no_cors": ("cross-site", "no-cors", "empty"),
     "navigation_location": ("same-origin", *_NAVIGATE),
     "navigation_click": ("same-origin", *_NAVIGATE),
+    "ping": ("same-origin", *_BEACON),
+    "ping_cross_site": ("cross-site", *_BEACON),
     "navigation_meta_refresh": ("same-origin", *_NAVIGATE),
     "redirect_location_1": ("same-origin", *_NAVIGATE),
     "redirect_location_2": ("cross-site", *_NAVIGATE),
@@ -388,6 +390,18 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
     assert request_of(form, "navigation_form_cross_site")["body"] == "name=mitto&a+b%26c=d+e%26f%2Bg"
     assert headers_of(form, "navigation_form_cross_site")["origin"] == "<origin>"
     assert headers_of(form, "navigation_history_back")["cookie"] == "mitto=1"
+    # The link's pings, which say where it goes, and where it was followed from only to the page's origin.
+    clicked_from = method_and_target(form, "navigation_location")[1]
+    for case in ("ping", "ping_cross_site"):
+        assert method_and_target(form, case)[0] == "POST", case
+        assert request_of(form, case)["body"] == "PING", case
+        headers = headers_of(form, case)
+        assert headers["content-type"] == "text/ping", case
+        assert headers["cache-control"] == "max-age=0", case
+        assert headers["ping-to"].endswith(method_and_target(form, "navigation_click")[1]), case
+        assert "referer" not in headers, case
+    assert headers_of(form, "ping")["ping-from"].endswith(clicked_from)
+    assert "ping-from" not in headers_of(form, "ping_cross_site")
 
 
 def header_names(form: dict[str, Json], case: str) -> list[str]:

@@ -77,6 +77,7 @@ namespace mitto {
 
 class Document;
 class Window;
+struct FetchResponseHead;
 
 // A style sheet that a synchronous load gave: its text, decoded as XML is,
 // and the URL its response came from, after any redirects.
@@ -93,6 +94,15 @@ Window* ExecutionContextWindowOf(const Document& document);
 // KURL(base, relative): `relative` resolved against `base`, or as it is where
 // `base` is no URL.
 GURL ResolveAgainst(const GURL& base, std::string_view relative);
+// BaseFetchContext::CanRequest() for mode same-origin: a URL of another origin
+// than `window`'s document's is refused, with the console error of
+// PrintAccessDeniedMessage(). A data: URL would be allowed, but the Session
+// takes none.
+bool CanRequestInModeSameOrigin(Window& window, const GURL& url);
+// XSLStyleSheetResource's text: `body`, decoded as XML content is, with the
+// charset of `head`'s Content-Type over what the content declares.
+std::u16string DecodeXslStyleSheet(const FetchResponseHead& head,
+                                   const std::string& body);
 
 // XSLStyleSheetResource::FetchSynchronously(): `url` asked for as a style sheet
 // of XSLT, the Request Kind xslt, for `document`, whose window's fetcher asks,

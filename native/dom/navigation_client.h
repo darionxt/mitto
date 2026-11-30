@@ -10,8 +10,10 @@
 #ifndef MITTO_DOM_NAVIGATION_CLIENT_H_
 #define MITTO_DOM_NAVIGATION_CLIENT_H_
 
+#include <optional>
 #include <string>
 
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame_loader.h"
 #include "url/gurl.h"
@@ -66,6 +68,12 @@ struct NavigationRequest {
   // isolation policy, which it takes too, isolates it.
   bool initiator_embedder_policy_isolates = false;
   bool initiator_isolated_by_document_policy = false;
+  // For a blob: URL, whether what it names was resolved as the navigation
+  // started, before its navigate and beforeunload listeners ran, as Blink's
+  // FrameLoadRequest::SetFrameType() resolves its BlobURLToken, and what it
+  // named then, if anything, which a revoke after that leaves to it.
+  bool blob_url_resolved = false;
+  std::optional<BlobUrlRegistry::Entry> blob_url_entry;
 };
 
 struct HistoryItem;

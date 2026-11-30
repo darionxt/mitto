@@ -55,6 +55,7 @@
 #include "mitto/dom/storage.h"
 #include "mitto/dom/storage_key.h"
 #include "mitto/dom/style_media.h"
+#include "mitto/dom/trusted_type_policy_factory.h"
 #include "mitto/dom/viewport.h"
 #include "mitto/dom/visual_viewport.h"
 #include "url/gurl.h"
@@ -161,6 +162,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scheduler_);
   visitor->Trace(cookie_store_);
   visitor->Trace(caches_);
+  visitor->Trace(trusted_types_);
   visitor->Trace(indexed_db_);
   visitor->Trace(local_storage_);
   visitor->Trace(session_storage_);
@@ -436,6 +438,14 @@ mitto::CookieStore* Window::CookieStore() {
     cookie_store_ = bindings::MakeGarbageCollected<mitto::CookieStore>(this);
   }
   return cookie_store_.Get();
+}
+
+TrustedTypePolicyFactory* Window::TrustedTypes() {
+  if (!trusted_types_) {
+    trusted_types_ =
+        bindings::MakeGarbageCollected<TrustedTypePolicyFactory>(*this);
+  }
+  return trusted_types_.Get();
 }
 
 mitto::CacheStorage* Window::Caches(bindings::ExceptionState& exception_state) {
