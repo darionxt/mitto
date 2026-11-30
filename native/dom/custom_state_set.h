@@ -57,6 +57,9 @@ class CustomStateSet final : public bindings::ScriptWrappable {
   const cppgc::Member<Element> element_;
   std::vector<std::u16string> list_;
   WeakHeapVector<IterationSource> iterators_;
+  // How many iterators the set holds before the ones that the collector took
+  // go, which doubles as they do.
+  size_t compact_iterators_at_ = 16;
 };
 
 }  // namespace mitto

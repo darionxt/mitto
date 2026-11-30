@@ -1266,6 +1266,9 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       return nullptr;
     }
   }
+  // A declarative root that this takes over keeps whether it is available to
+  // element internals, as Blink sets that only for a new root.
+  const bool new_root = !shadow_root_;
   ShadowRoot& shadow_root = AttachShadowRootInternal(
       mode, init.delegates_focus.value_or(false),
       init.slot_assignment == u"manual" ? SlotAssignmentMode::kManual
@@ -1275,12 +1278,14 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       init.reference_target.value_or(std::nullopt));
   // A second attachShadow() fails, as for a root that it attached.
   shadow_root.SetIsDeclarativeShadowRoot(false);
-  // The steps' 7: a root that an undefined or failed element takes is not
-  // ElementInternals.shadowRoot's.
-  shadow_root.SetAvailableToElementInternals(
-      custom_element_state_ == CustomElementState::kUncustomized ||
-      custom_element_state_ == CustomElementState::kCustom ||
-      custom_element_state_ == CustomElementState::kPreCustomized);
+  // The steps' 7: a new root that an undefined or failed element takes is
+  // not ElementInternals.shadowRoot's.
+  if (new_root) {
+    shadow_root.SetAvailableToElementInternals(
+        custom_element_state_ == CustomElementState::kUncustomized ||
+        custom_element_state_ == CustomElementState::kCustom ||
+        custom_element_state_ == CustomElementState::kPreCustomized);
+  }
   return &shadow_root;
 }
 

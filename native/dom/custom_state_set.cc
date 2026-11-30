@@ -101,9 +101,12 @@ void CustomStateSet::ClearForBinding() {
 bindings::PairIterationSource* CustomStateSet::CreateIterationSource() {
   IterationSource* const source =
       bindings::MakeGarbageCollected<IterationSource>(*this);
-  // The iterators that the collector took leave nulls, which go as the set
-  // makes one.
-  iterators_.EraseIf([](const IterationSource* other) { return !other; });
+  // The iterators that the collector took leave nulls, which go once the set
+  // has made twice as many as were left the last time.
+  if (iterators_.size() >= compact_iterators_at_) {
+    iterators_.EraseIf([](const IterationSource* other) { return !other; });
+    compact_iterators_at_ = std::max<size_t>(16, iterators_.size() * 2);
+  }
   iterators_.push_back(source);
   return source;
 }

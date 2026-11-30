@@ -133,6 +133,17 @@
     const internals = element.attachInternals();
     return show(internals.shadowRoot) + " " + (internals.shadowRoot && internals.shadowRoot.firstChild.textContent);
   });
+  await run("shadowRoot of a declarative root taken over before the upgrade", () => {
+    const name = fresh();
+    const div = document.createElement("div");
+    div.setHTMLUnsafe(`<${name}><template shadowrootmode=open><p>in</p></template></${name}>`);
+    const element = div.firstChild;
+    const root = element.attachShadow({mode: "open"});
+    let internals;
+    customElements.define(name, class extends HTMLElement { constructor() { super(); internals = this.attachInternals(); } });
+    customElements.upgrade(element);
+    return (internals.shadowRoot === root) + " " + root.childNodes.length;
+  });
   await run("shadowRoot of a clone", () => {
     const name = fresh();
     const element = document.createElement(name);

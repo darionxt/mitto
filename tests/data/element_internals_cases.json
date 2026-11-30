@@ -15,6 +15,7 @@
     "shadowRoot attached before the upgrade": "string:null",
     "shadowRoot attached after": "boolean:true",
     "shadowRoot of a declarative root": "string:[object ShadowRoot] in",
+    "shadowRoot of a declarative root taken over before the upgrade": "string:true 0",
     "shadowRoot of a clone": "string:null null",
     "states initial": "string:true true 0 false [object CustomStateSet] [object CustomStateSet]",
     "states add has delete": "string:b,a,,--x\ty | true,false | a,,--x\ty | 3 true",
