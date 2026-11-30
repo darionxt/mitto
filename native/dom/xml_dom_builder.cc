@@ -16,6 +16,8 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_template_element.h"
@@ -306,7 +308,6 @@ void XmlDomBuilder::StartElement(
   // the steps of HTMLConstructionSite::CreateElement(): document.open() and
   // write() throw, the microtasks run, and the reactions queued go in an
   // element queue of their own, which runs once the element is in place.
-  Document& node_document = current_node_->GetDocument();
   CustomElementDefinition* definition = nullptr;
   std::optional<ThrowOnDynamicMarkupInsertionCountIncrementer>
       throw_on_insertion;
@@ -321,31 +322,68 @@ void XmlDomBuilder::StartElement(
     }
   }
   const cppgc::Persistent<CustomElementDefinition> held_definition(definition);
+  // The parent's document after the checkpoint, whose observers may have
+  // moved the parent.
+  Document& node_document = current_node_->GetDocument();
+  const std::optional<std::u16string> element_prefix =
+      prefix && !prefix->empty() ? prefix : std::optional<std::u16string>();
+
+  // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
+  // the parser's, already started where its scripts never run, and its text
+  // begins where the reader is.
+  const auto make_parser_script = [&](Element& created) {
+    if (IsHtmlScript(created)) {
+      auto& script = static_cast<HTMLScriptElement&>(created);
+      script.SetCreatedByParser(node_document);
+      if (scripts_already_started_) {
+        script.SetAlreadyStarted();
+      }
+      script.SetStartPosition(position.line, position.column);
+    } else if (IsSvgScript(created)) {
+      auto& script = static_cast<SVGScriptElement&>(created);
+      script.SetCreatedByParser(node_document);
+      if (scripts_already_started_) {
+        script.SetAlreadyStarted();
+      }
+      script.SetStartPosition(position.line, position.column);
+    }
+  };
 
   Element* element = nullptr;
-  if (definition) {
-    element = definition->CreateElement(
-        node_document,
-        QualifiedName{.prefix = prefix && !prefix->empty()
-                                    ? prefix
-                                    : std::optional<std::u16string>(),
-                      .local_name = local_name,
-                      .namespace_uri = adjusted_uri},
-        /*asynchronous=*/false);
+  bool made_parser_script = false;
+  if (definition && !definition->IsAutonomous()) {
+    // A customized built-in element, which its constructor upgrades, has the
+    // parser's flags before then, as Blink's CreateRawElement() gives them,
+    // the rest as CustomElementDefinition::CreateElement() makes one.
+    HTMLElement* const built_in = CreateHTMLElement(node_document, local_name);
+    if (element_prefix) {
+      built_in->SetPrefixForCreateElementNS(element_prefix);
+    }
+    built_in->SetCustomElementState(CustomElementState::kUndefined);
+    built_in->SetIsValue(definition->GetName());
+    make_parser_script(*built_in);
+    made_parser_script = true;
+    definition->Upgrade(*built_in);
+    element = built_in;
+  } else if (definition) {
+    element =
+        definition->CreateElement(node_document,
+                                  QualifiedName{.prefix = element_prefix,
+                                                .local_name = local_name,
+                                                .namespace_uri = adjusted_uri},
+                                  /*asynchronous=*/false);
   } else if (prefix_without_namespace) {
     // A prefix with no namespace is part of the local name.
     element = node_document.CreateElement(std::nullopt, std::nullopt,
                                           *prefix + u":" + local_name,
                                           std::nullopt, registry);
   } else {
-    element = node_document.CreateElement(
-        adjusted_uri,
-        prefix && !prefix->empty() ? prefix : std::optional<std::u16string>(),
-        local_name, is, registry);
+    element = node_document.CreateElement(adjusted_uri, element_prefix,
+                                          local_name, is, registry);
   }
   const cppgc::Persistent<Element> held(element);
-  // A constructor may have stopped the parse, as a removal of its document
-  // does.
+  // A constructor may have stopped the parse, as a removal of its document's
+  // frame detaches the parser.
   if (stopped_) {
     return;
   }
@@ -365,29 +403,11 @@ void XmlDomBuilder::StartElement(
     ancestor_resetting_namespace_ = element;
     references_->Keep(element);
   }
-  // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
-  // the parser's, already started where its scripts never run, and its text
-  // begins where the reader is.
-  if (IsHtmlScript(*element)) {
-    auto* const script = static_cast<HTMLScriptElement*>(element);
-    script->SetCreatedByParser(node_document);
-    if (scripts_already_started_) {
-      script->SetAlreadyStarted();
-    }
-    script->SetStartPosition(position.line, position.column);
-  } else if (IsSvgScript(*element)) {
-    auto* const script = static_cast<SVGScriptElement*>(element);
-    script->SetCreatedByParser(node_document);
-    if (scripts_already_started_) {
-      script->SetAlreadyStarted();
-    }
-    script->SetStartPosition(position.line, position.column);
+  if (!made_parser_script) {
+    make_parser_script(*element);
   }
-  // A constructor may have put the element somewhere: it leaves there
-  // first, as Blink's ParserAppendChild() takes it.
-  while (Node* const parent = element->ParentNode()) {
-    parent->ParserRemoveChild(*element);
-  }
+  // A constructor may have put the element somewhere, which it leaves as
+  // ParserAppendChild() takes it.
   current_node_->ParserAppendChild(element, /*from_parser=*/true);
   if (stopped_) {
     return;

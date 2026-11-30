@@ -408,6 +408,10 @@ void DocumentParser::Detach() {
   insertion_scanner_.reset();
   queued_preloads_.clear();
   document_ = nullptr;
+  // An XML reader that a pump on the stack uses builds nothing more.
+  if (xml_) {
+    xml_->Detach();
+  }
   // The tokenizer and the tree builder go now, unless a pump or a script that
   // is still on the stack uses them, in which case they go with the parser.
   if (!InPumpSession() && !IsExecutingScript() && !tree_->HasInsertionPoint()) {

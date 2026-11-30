@@ -1,9 +1,11 @@
 {
  "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
  "cases": {
-  "log": "constructor x-made attributes=0 parent=none children=0 records=2 | write in constructor: InvalidStateError | microtask of  | attributeChanged first a null 1 | connected first parent=body children=0 | constructor x-made attributes=0 parent=none children=0 records=5 | write in constructor: InvalidStateError | microtask of  | connected second parent=body children=0 | constructor p is=x-para parent=none | x-moves put itself in elsewhere",
-  "states": "first: defined=true parent=body registry=global | second: defined=true parent=body registry=global | para: defined=true parent=body registry=global | mover: defined=false parent=body registry=global | noreg: defined=false parent=body registry=null",
+  "log": "constructor x-made attributes=0 parent=none children=0 records=3 | write in constructor: InvalidStateError | microtask of  | attributeChanged first a null 1 | connected first parent=body children=0 | constructor x-made attributes=0 parent=none children=0 records=6 | write in constructor: InvalidStateError | microtask of  | connected second parent=body children=0 | constructor p is=x-para parent=none | x-moving-para put itself in holder | x-moves put itself in elsewhere",
+  "states": "first: defined=true parent=body registry=global | second: defined=true parent=body registry=global | para: defined=true parent=body registry=global | moving-para: defined=true parent=body registry=global | mover: defined=false parent=body registry=global | noreg: defined=false parent=body registry=null",
   "elsewhere": 1,
+  "holder": 0,
+  "sameMovingPara": true,
   "movers": 2
  }
 }
