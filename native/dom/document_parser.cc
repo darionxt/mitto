@@ -165,6 +165,20 @@ void DocumentParser::DidReceiveData() {
     while (!IsStopped() && IsPaused() && client_->FeedParser()) {
     }
   }
+  // XMLDocumentParser::Append(): the XML parser parses each piece as it
+  // comes, and so does its end, which may run its scripts and end the parse.
+  // While it waits for a script, what came is its pending source, which it
+  // parses once the script has run; within a pump or a script that it runs,
+  // what came waits for the pump on the stack, or the one after the script.
+  if (xml_) {
+    if (!IsStopped() && !IsPaused() && !InPumpSession() &&
+        !IsExecutingScript()) {
+      const HeldParser protect(this);
+      const ScopedCounter should_complete(should_complete_);
+      PumpTokenizerIfPossible();
+    }
+    return;
+  }
   // A parser forced to be synchronous takes it at once.
   if (force_synchronous_ && !InPumpSession()) {
     PumpTokenizerIfPossible();
@@ -601,7 +615,8 @@ void DocumentParser::ResumeParsingAfterPause() {
     return;
   }
   insertion_scanner_.reset();
-  if (!IsSynchronous() && !ShouldComplete() && !InPumpSession()) {
+  // XMLDocumentParser::ResumeParsing() goes on at once.
+  if (!xml_ && !IsSynchronous() && !ShouldComplete() && !InPumpSession()) {
     SchedulePumpTokenizer();
     return;
   }
@@ -811,6 +826,14 @@ void DocumentParser::PendingScriptFinished() {
   if (IsDetached()) {
     return;
   }
+  // XMLParserScriptRunner::PendingScriptFinished(): the XML parser runs the
+  // script that it waits for once it is ready, in that task, and goes on
+  // (XMLDocumentParser::NotifyScriptExecuted()).
+  if (xml_) {
+    const HeldParser protect(this);
+    NotifyScriptLoaded();
+    return;
+  }
   // The script that the parser waits for is ready: the parser goes on from a
   // task of a very high priority, as Blink posts NotifyScriptLoaded().
   PostTask(TaskType::kInternalContinueScriptLoading,
@@ -827,7 +850,7 @@ void DocumentParser::NotifyScriptLoaded() {
     return;
   }
   ExecuteParsingBlockingScripts();
-  // The parser goes on from a later task.
+  // The HTML parser goes on from a later task, the XML parser at once.
   if (!IsPaused()) {
     ResumeParsingAfterPause();
   }

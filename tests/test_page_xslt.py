@@ -1136,9 +1136,8 @@ def test_a_frames_transform_commits_a_new_window_in_the_frame_when_the_sheet_loa
     # in a new window of the frame's WindowProxy, whose time origin is the commit's, with the source's referrer, and the
     # frame's element hears one load. Chrome's source document is complete by then, and a Page's stays interactive, a
     # Known Gap, and has a window left, as any document that its frame left has (Chrome's defaultView is null). The
-    # parent looks once the source's parse has ended: before that, Chrome's parent sees it loading with the processing
-    # instruction already in it, as Blink's XML parser parses each piece of the body as it comes, and a Page's may see
-    # it loading and empty, as its XML parser takes the first piece from a task, a Known Gap.
+    # parent looks once the source's parse has ended: before that, it may see the source loading with the processing
+    # instruction already in it, as Blink's XML parser and a Page's parse each piece of the body as it comes.
     server.serve("/doc.xml", "application/xml", _source(b"slow.xsl"))
     server.serve("/slow.xsl", "application/xml", _HTML_SHEET)
     server.delays["/slow.xsl"] = 1.5
