@@ -393,19 +393,35 @@ void CustomElementRegistry::Initialize(
     }
   }
   // Each element of the root's tree, in tree order, which neither giving a
-  // registry nor queuing an upgrade changes.
+  // registry nor queuing an upgrade changes. The tree's registry, which an
+  // element has unless it keeps its own, is found once.
+  CustomElementRegistry* const tree_registry =
+      custom_element::RegistryOfTree(*root);
   for (Node* node = root; node; node = node->NextInTree(root)) {
     if (!node->IsElementNode()) {
       continue;
     }
     auto& element = static_cast<Element&>(*node);
-    if (!element.CustomElementRegistry()) {
-      element.SetCustomElementRegistry(RegistryAssignment::kExplicit, this);
+    CustomElementRegistry* registry =
+        element.KeepsCustomElementRegistry() &&
+                element.GetDocument().ScopedCustomElementRegistryUsed()
+            ? element.CustomElementRegistry()
+            : tree_registry;
+    if (!registry) {
+      // Element::SetCustomElementRegistry(), with the tree's registry known:
+      // the element needs not keep the tree's.
+      if (tree_registry == this) {
+        element.ForgetCustomElementRegistry();
+      } else {
+        element.SetCustomElementRegistry(RegistryAssignment::kExplicit, this,
+                                         /*always_retain=*/true);
+      }
+      registry = this;
       if (!IsGlobalRegistry()) {
         AssociatedWith(element.GetDocument());
       }
     }
-    if (element.CustomElementRegistry() != this) {
+    if (registry != this) {
       continue;
     }
     if (element.GetCustomElementState() == CustomElementState::kUndefined) {

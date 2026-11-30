@@ -399,6 +399,18 @@ mitto::CustomElementRegistry* Document::CustomElementRegistry() const {
   return WindowCustomElementRegistry();
 }
 
+void Document::SetWindow(Window* window) {
+  if (!window && window_ && !custom_element_registry_ &&
+      !waiting_for_custom_element_registry_) {
+    if (mitto::CustomElementRegistry* const registry =
+            window_->ExistingCustomElements()) {
+      SetCustomElementRegistry(registry);
+    }
+  }
+  window_ = window;
+  creator_ = nullptr;
+}
+
 mitto::CustomElementRegistry* Document::WindowCustomElementRegistry() const {
   return window_ ? window_->CustomElements() : nullptr;
 }
@@ -1254,14 +1266,14 @@ Element* Document::CreateElementNS(
                       base::UTF16ToUTF8(qualified_name), "')."}));
     return nullptr;
   }
-  // Blink then checks the whole name.
-  if (!IsValidElementLocalName(qualified_name)) {
-    ThrowInvalidTagName(qualified_name, exception_state);
-    return nullptr;
-  }
+  // Blink flattens the options, then checks the whole name.
   const std::optional<CreateElementOptions> flattened =
       FlattenCreateElementOptions(*this, options, exception_state);
   if (!flattened) {
+    return nullptr;
+  }
+  if (!IsValidElementLocalName(qualified_name)) {
+    ThrowInvalidTagName(qualified_name, exception_state);
     return nullptr;
   }
   if (name->namespace_uri == html_names::kXhtmlNamespace) {

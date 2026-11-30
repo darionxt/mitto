@@ -126,6 +126,10 @@
     const a = scoped("a");
     return tryCall(() => document.createElement("div", {customElementRegistry: a, is: "x-y"}));
   });
+  await run("createElementNS options before the whole name", () => {
+    return [tryCall(() => document.createElementNS("urn:x", "1:div", {is: "x-y", customElementRegistry: customElements})),
+            tryCall(() => document.createElementNS("urn:x", "1:div", {customElementRegistry: customElements}))].join(" ; ");
+  });
   await run("createElement global registry of another document", () => {
     const other = document.implementation.createHTMLDocument("");
     return [tryCall(() => other.createElement("div", {customElementRegistry: customElements})),

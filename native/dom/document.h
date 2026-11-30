@@ -470,11 +470,10 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
-  // The window whose document this is, which defaultView gives.
-  void SetWindow(Window* window) {
-    window_ = window;
-    creator_ = nullptr;
-  }
+  // The window whose document this is, which defaultView gives. A document
+  // that its window leaves keeps the window's registry, as Blink's
+  // Document::Shutdown() keeps it.
+  void SetWindow(Window* window);
   // The window of the execution context that a document of no window is made
   // in, which by default is that of the script that makes it.
   void SetCreator(Window* window) { creator_ = window; }

@@ -11,6 +11,7 @@
   "createElement built-in with a scoped registry": "string:a a",
   "createElement with a null registry": "string:null undefined false",
   "createElement registry and is": "string:threw NotSupportedError: Failed to execute 'createElement' on 'Document': The custom element registry and \"is\" option can't be set at the same time.",
+  "createElementNS options before the whole name": "string:threw NotSupportedError: Failed to execute 'createElementNS' on 'Document': The custom element registry and \"is\" option can't be set at the same time. ; threw InvalidCharacterError: Failed to execute 'createElementNS' on 'Document': The tag name provided ('1:div') is not a valid name.",
   "createElement global registry of another document": "string:threw NotSupportedError: Failed to execute 'createElement' on 'Document': The registry provided is a global registry from another document ; threw NotSupportedError: Failed to execute 'createElementNS' on 'Document': The registry provided is a global registry from another document ; a",
   "constructor reads its registry": "string:a",
   "constructor throws in a scoped registry": "string:[object HTMLUnknownElement] a false ; errors: Error: Uncaught Error: no",
