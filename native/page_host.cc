@@ -4142,6 +4142,11 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     AddContext(committed.document, std::move(context));
     PushDeferredConsole(std::move(deferred_console), deferred_dropped);
     KeepRecord(committed.document, std::move(record));
+    // A replacement takes the record of the document that it replaces, as
+    // the top-level one's below.
+    if (committed.source == PageDocumentSource::kReplacement) {
+      MoveRecord(replaced, committed.document);
+    }
     return;
   }
   const GURL url = context.url;
@@ -4150,20 +4155,13 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // of that navigation, and its watch of the cookies of a no-store response,
   // and with no navigation that the caller hears of.
   if (committed.source == PageDocumentSource::kReplacement) {
-    std::optional<NavigationRecord> kept_record;
-    if (const auto found = records_.find(replaced); found != records_.end()) {
-      kept_record = std::move(found->second);
-      records_.erase(found);
-    }
     std::optional<bool> watched_cookie_changed;
     if (const auto found = no_store_watches_.find(replaced);
         found != no_store_watches_.end()) {
       watched_cookie_changed = found->second.cookie_changed;
     }
     ReplaceTopLevelDocument(committed.document, std::move(context));
-    if (kept_record) {
-      records_.insert_or_assign(committed.document, std::move(*kept_record));
-    }
+    MoveRecord(replaced, committed.document);
     if (watched_cookie_changed) {
       WatchNoStoreCookies(committed.document, url);
       no_store_watches_.at(committed.document).cookie_changed =
@@ -4697,6 +4695,16 @@ void PageHost::KeepRecord(uint64_t document,
     if (evicted_records_.size() > kMaxNavigationRecords) {
       evicted_records_.erase(evicted_records_.begin());
     }
+  }
+}
+
+void PageHost::MoveRecord(uint64_t from, uint64_t to) {
+  if (const auto found = records_.find(from); found != records_.end()) {
+    NavigationRecord moved = std::move(found->second);
+    records_.erase(found);
+    records_.insert_or_assign(to, std::move(moved));
+  } else if (evicted_records_.erase(from)) {
+    evicted_records_.insert(to);
   }
 }
 

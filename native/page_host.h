@@ -1028,6 +1028,9 @@ class PageHost final : public PageChannel::Delegate {
   // session history may go back to, until the Page releases it, the oldest
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // Gives document `to` the record of document `from`, or the bound's
+  // eviction of it, as a replacement takes its place.
+  void MoveRecord(uint64_t from, uint64_t to);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
   struct CookieStoreListener {

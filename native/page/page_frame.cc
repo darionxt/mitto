@@ -654,8 +654,23 @@ void PageFrame::CommitXsltResult(
                              url, FrameLoadType::kReplaceCurrentItem,
                              HistoryNavigationType::kDifferentDocument);
   if (parent_) {
+    // The frame's entry takes the result, with the record of the document
+    // that it replaces where it had one, which the Session moved to the
+    // result.
+    const FrameNavigationEntry* const old_entry =
+        history().CurrentFrameEntry(id_);
+    const uint64_t record = old_entry && old_entry->record() != kNoDocument
+                                ? window_->DocumentId()
+                                : kNoDocument;
+    parent_->EnsureHistoryNode();
+    Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
+        id_, HistoryParentId(), item, origin,
+        FrameLoadType::kReplaceCurrentItem, record,
+        /*traversed_item_sequence_number=*/0, std::nullopt);
     window_->SetCurrentHistoryItem(item);
-    window_->Navigation()->InitializeForNewWindow(Navigation::EntryArrays());
+    window_->Navigation()->InitializeForNewWindow(std::move(arrays));
+    Top().ReleaseRecords(record);
+    Top().NotifyNavigationApiOfDisposedEntries();
   } else {
     Navigation::EntryArrays arrays = history().DidCommitNavigation(
         item, FrameLoadType::kReplaceCurrentItem, window_->DocumentId(),
