@@ -3116,7 +3116,6 @@ mitto_bindings_interfaces = [
   {
     name = "TrustedTypePolicyFactory"
     file = "trusted_type_policy_factory"
-    made_by_known_gaps = true
   },
   {
     name = "URL"
@@ -3176,6 +3175,7 @@ mitto_bindings_interfaces = [
     file = "window"
     implemented = [
       "window",
+      "trustedTypes",
       "caches",
       "indexedDB",
       "webkitRequestFileSystem",
@@ -3305,6 +3305,7 @@ mitto_bindings_interfaces = [
       "navigator",
       "origin",
       "isSecureContext",
+      "trustedTypes",
       "crossOriginIsolated",
       "performance",
       "crypto",

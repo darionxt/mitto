@@ -36,18 +36,16 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class ExecutionContext;
 class TrustedHTML;
 class TrustedScript;
 class TrustedTypePolicy;
 
 class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
  public:
-  static TrustedTypePolicyFactory* Create();
-  // The one a Known Gap gives, whose wrapper is of `info`.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
-  TrustedTypePolicyFactory();
+  // The factory of `owner`, a window or a worker, as Blink's is its
+  // ExecutionContextClient.
+  explicit TrustedTypePolicyFactory(ExecutionContext& owner);
   ~TrustedTypePolicyFactory() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -69,7 +67,11 @@ class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
       const std::u16string& property,
       const std::optional<std::u16string>& element_ns) const;
   // Blink's three-deep object, {element: {attributes|properties: {name:
-  // type}}}, made in the receiver's realm, or null for a namespace.
+  // type}}}, made in the current realm, as Blink's v8::Object::New() makes
+  // it, or null for a namespace. Its entries go through the objects'
+  // prototypes, as Blink's Has(), Get() and Set() do, and what a page's
+  // accessor there throws goes to the caller, where Blink's checks end the
+  // renderer.
   v8::Local<v8::Value> GetTypeMapping(
       const std::optional<std::u16string>& ns) const;
   bool IsHTML(v8::Local<v8::Value> checked_object) const;
@@ -82,6 +84,8 @@ class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
       const std::optional<std::u16string>& attr_ns) const;
 
  private:
+  // Weak, as Blink's ExecutionContextClient holds it.
+  const cppgc::WeakMember<ExecutionContext> owner_;
   cppgc::Member<TrustedTypePolicy> default_policy_;
   cppgc::Member<TrustedHTML> empty_html_;
   cppgc::Member<TrustedScript> empty_script_;

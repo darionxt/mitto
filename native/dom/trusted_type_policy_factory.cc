@@ -12,7 +12,6 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_trusted_html.h"
@@ -466,19 +465,8 @@ bool IsInstance(v8::Local<v8::Value> value,
 
 }  // namespace
 
-// static
-TrustedTypePolicyFactory* TrustedTypePolicyFactory::Create() {
-  return bindings::MakeGarbageCollected<TrustedTypePolicyFactory>();
-}
-
-// static
-bindings::ScriptWrappable* TrustedTypePolicyFactory::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<TrustedTypePolicyFactory>(
-      info, bindings::V8TrustedTypePolicyFactory::kWrapperTypeInfo);
-}
-
-TrustedTypePolicyFactory::TrustedTypePolicyFactory() = default;
+TrustedTypePolicyFactory::TrustedTypePolicyFactory(ExecutionContext& owner)
+    : owner_(&owner) {}
 TrustedTypePolicyFactory::~TrustedTypePolicyFactory() = default;
 
 const bindings::WrapperTypeInfo* TrustedTypePolicyFactory::GetWrapperTypeInfo()
@@ -487,6 +475,7 @@ const bindings::WrapperTypeInfo* TrustedTypePolicyFactory::GetWrapperTypeInfo()
 }
 
 void TrustedTypePolicyFactory::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(owner_);
   visitor->Trace(default_policy_);
   visitor->Trace(empty_html_);
   visitor->Trace(empty_script_);
@@ -499,10 +488,9 @@ TrustedTypePolicy* TrustedTypePolicyFactory::CreatePolicy(
     bindings::ExceptionState& exception_state) {
   v8::Isolate* const isolate = exception_state.GetIsolate();
   // Blink's factory is its window's or worker's ExecutionContextClient, which
-  // has none once that context is destroyed, as a removed frame's window is.
-  const ExecutionContext* const context = ExecutionContext::From(
-      isolate, bindings::ReceiverRealmScope::CreationContext(isolate));
-  if (!context || !context->HasContext()) {
+  // has none once that context is destroyed, as a removed frame's window is,
+  // whichever realm reached it.
+  if (!owner_ || !owner_->HasContext()) {
     exception_state.ThrowDOMException("InvalidStateError",
                                       "The document is detached.");
     return nullptr;
@@ -567,41 +555,60 @@ v8::Local<v8::Value> TrustedTypePolicyFactory::GetTypeMapping(
   if (ns && !ns->empty()) {
     return v8::Null(isolate);
   }
-  const v8::Local<v8::Context> context =
-      bindings::ReceiverRealmScope::CreationContext(isolate);
-  const v8::Context::Scope context_scope(context);
+  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
   const v8::Local<v8::Object> top = v8::Object::New(isolate);
-  // PopulateTypeMapping(): each entry in order, under its element's local
-  // name, whatever its namespace, and "*" for any element.
+  // EnsureAttributeAndPropertiesDict() and PopulateTypeMapping(): each entry
+  // in order, under its element's local name, whatever its namespace, and "*"
+  // for any element, through ordinary Has(), Get() and Set(). Where one
+  // throws, false, with the exception for the caller.
   const auto add = [&](std::u16string_view element, const char* kind,
                        std::u16string_view name, const char16_t* type) {
     const v8::Local<v8::String> element_key =
         bindings::ToV8String(isolate, element);
     const v8::Local<v8::String> kind_key =
         bindings::ToV8StringFromUtf8(isolate, kind);
-    if (!top->Has(context, element_key).FromJust()) {
-      top->Set(context, element_key, v8::Object::New(isolate)).Check();
-    }
-    const v8::Local<v8::Object> middle =
-        top->Get(context, element_key).ToLocalChecked().As<v8::Object>();
-    if (!middle->Has(context, kind_key).FromJust()) {
-      middle->Set(context, kind_key, v8::Object::New(isolate)).Check();
-    }
-    middle->Get(context, kind_key)
-        .ToLocalChecked()
-        .As<v8::Object>()
-        ->Set(context, bindings::ToV8String(isolate, name),
-              bindings::ToV8String(isolate, type))
-        .Check();
+    const auto get_object = [&](v8::Local<v8::Object> holder,
+                                v8::Local<v8::String> key,
+                                v8::Local<v8::Object>* result) {
+      v8::Local<v8::Value> value;
+      return holder->Get(context, key).ToLocal(&value) &&
+             value->ToObject(context).ToLocal(result);
+    };
+    const auto ensure = [&](v8::Local<v8::Object> holder,
+                            v8::Local<v8::String> key) {
+      bool has = false;
+      return holder->Has(context, key).To(&has) &&
+             (has ||
+              !holder->Set(context, key, v8::Object::New(isolate)).IsNothing());
+    };
+    // EnsureAttributeAndPropertiesDict(), then PopulateTypeMapping(), which
+    // reads the element's object again.
+    v8::Local<v8::Object> middle;
+    v8::Local<v8::Object> again;
+    v8::Local<v8::Object> bottom;
+    return ensure(top, element_key) &&
+           get_object(top, element_key, &middle) &&
+           ensure(middle, kind_key) && get_object(top, element_key, &again) &&
+           get_object(again, kind_key, &bottom) &&
+           !bottom
+                ->Set(context, bindings::ToV8String(isolate, name),
+                      bindings::ToV8String(isolate, type))
+                .IsNothing();
   };
   for (const AttributeType& entry : kAttributeTypes) {
-    add(entry.element, "attributes", entry.attribute, entry.type);
+    if (!add(entry.element, "attributes", entry.attribute, entry.type)) {
+      return {};
+    }
   }
   for (const std::u16string_view name : kEventHandlers) {
-    add(u"*", "attributes", name, kTrustedScript);
+    if (!add(u"*", "attributes", name, kTrustedScript)) {
+      return {};
+    }
   }
   for (const PropertyType& entry : kPropertyTypes) {
-    add(entry.element, "properties", entry.property, entry.type);
+    if (!add(entry.element, "properties", entry.property, entry.type)) {
+      return {};
+    }
   }
   return top;
 }

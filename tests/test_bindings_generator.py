@@ -442,6 +442,12 @@ def test_a_trusted_type_beside_a_string_gives_its_data_to_the_strings_conversion
     nodes = IdlType(TypeKind.UNION, "y", members=(node, string, script))
     assert types.reduce(nodes).members == (node, string)
     assert types.trusted_members_beside_a_string(nodes) == ["TrustedScript"]
+    # In a union nested in one with a string too, as Web IDL flattens it: one string, and each unwrap once.
+    nested = IdlType(TypeKind.UNION, "w", members=(IdlType(TypeKind.UNION, "v", members=(html, script)), string))
+    assert types.reduce(nested) == string
+    nested_lines = "\n".join(types.from_v8(nested, "info[0]", "value", Site(fail="return;"), "a"))
+    assert nested_lines.count("V8TrustedHTML::ToWrappable") == 1
+    assert nested_lines.count("V8TrustedScript::ToWrappable") == 1
     # A trusted type with no string beside it stays, as an interface with a class does.
     assert types.trusted_members_beside_a_string(IdlType(TypeKind.UNION, "z", members=(node, html))) == []
     assert types.reduce(IdlType(TypeKind.UNION, "z", members=(node, html))).members == (node, html)

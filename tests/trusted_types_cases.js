@@ -158,6 +158,16 @@
   run("getTypeMapping namespaces", () => [trustedTypes.getTypeMapping("urn:x"), JSON.stringify(trustedTypes.getTypeMapping("").embed),
                                           trustedTypes.getTypeMapping(undefined) !== null].map(String).join(" | "));
   run("getTypeMapping is new each time", () => trustedTypes.getTypeMapping() === trustedTypes.getTypeMapping());
+  run("getTypeMapping through an inherited property", () => {
+    const shared = {};
+    Object.defineProperty(Object.prototype, "embed", {value: shared, configurable: true, writable: true});
+    try {
+      const m = trustedTypes.getTypeMapping();
+      return [Object.keys(m).join(), Object.prototype.hasOwnProperty.call(m, "embed"), JSON.stringify(shared)].join(" | ");
+    } finally {
+      delete Object.prototype.embed;
+    }
+  });
 
   // Sinks take a trusted type's data, whatever its toString() says.
   const tricked = (object) => {

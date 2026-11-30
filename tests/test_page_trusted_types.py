@@ -81,13 +81,26 @@ def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) ->
     assert sorted(page_cases) == sorted(_CHROME_CASES)
 
 
-# A removed frame's trustedTypes makes no policy, and a worker's evaluates a TrustedScript, as Chrome for Testing
-# 157.0.8103.79 gave for the same script.
+# A removed frame's trustedTypes makes no policy, even one read through another window's getter; a borrowed
+# getTypeMapping() makes its object in the caller's realm; a policy's callback has the realm that gave it as its
+# incumbent, which a bound postMessage() names as the source; and a worker's policies evaluate a TrustedScript, as
+# Chrome for Testing 157.0.8103.79 gave for the same script.
 _FRAME_AND_WORKER = """(async () => {
   const frame = document.createElement("iframe");
   document.body.append(frame);
-  const factory = frame.contentWindow.trustedTypes;
-  const before = factory.createPolicy("a").name;
+  const other = frame.contentWindow;
+  const getter = Object.getOwnPropertyDescriptor(window, "trustedTypes").get;
+  const factory = getter.call(other);
+  const before = [factory.createPolicy("a").name, factory === other.trustedTypes].join();
+  const borrowed = trustedTypes.getTypeMapping.call(other.trustedTypes);
+  const mapping = [Object.getPrototypeOf(borrowed) === Object.prototype,
+                   Object.getPrototypeOf(borrowed.script) === Object.prototype].join();
+  const policy = other.eval('trustedTypes.createPolicy("inc", {createHTML: parent.postMessage.bind(parent)})');
+  const message = new Promise((resolve) => {
+    window.onmessage = (e) => resolve(e.source === other ? "iframe" : e.source === window ? "parent" : String(e.source));
+  });
+  policy.createHTML("hi", "*");
+  const incumbent = await message;
   frame.remove();
   let detached;
   try { factory.createPolicy("b"); detached = "no throw"; } catch (e) { detached = e.name + ": " + e.message; }
@@ -100,10 +113,12 @@ _FRAME_AND_WORKER = """(async () => {
     worker.onerror = (e) => resolve("error " + e.message);
   });
   worker.terminate();
-  return JSON.stringify([before, detached, fromWorker]);
+  return JSON.stringify([before, mapping, incumbent, detached, fromWorker]);
 })()"""
 _FRAME_AND_WORKER_CHROME = [
-    "a",
+    "a,true",
+    "true,true",
+    "iframe",
     "InvalidStateError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': The document is detached.",
     [2, "", True, "function", True],
 ]
@@ -135,7 +150,7 @@ def page_url() -> Iterator[str]:
         server.server_close()
 
 
-def test_a_removed_frames_factory_and_a_workers_policies(native_library: Any, page_url: str) -> None:
+def test_frames_and_workers_policies(native_library: Any, page_url: str) -> None:
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
@@ -147,3 +162,28 @@ def test_a_removed_frames_factory_and_a_workers_policies(native_library: Any, pa
         result = page.evaluate(_FRAME_AND_WORKER)
 
     assert json.loads(result) == _FRAME_AND_WORKER_CHROME
+
+
+def test_a_throwing_accessor_reaches_get_type_mapping_s_caller(program: Path) -> None:
+    # Blink's PopulateTypeMapping() goes through the objects' prototypes and checks each step, so a page's throwing
+    # accessor there ends Chrome's renderer, which no record holds; a Page throws the accessor's error instead.
+    script = """(() => {
+      Object.defineProperty(Object.prototype, "embed", {get() { throw new RangeError("accessor"); }, configurable: true});
+      try {
+        trustedTypes.getTypeMapping();
+        return "no throw";
+      } catch (e) {
+        return e.name + ": " + e.message;
+      } finally {
+        delete Object.prototype.embed;
+      }
+    })()"""
+    result = subprocess.run(
+        [program, f"--html={_PAGE}", script],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+
+    assert (result.returncode, result.stdout.strip(), result.stderr) == (0, "RangeError: accessor", "")

@@ -207,18 +207,22 @@ class TypeMapper:
         if idl_type.kind is not TypeKind.UNION:
             return idl_type
         beside_a_string = any(member.kind is TypeKind.STRING for member in flat_members(idl_type))
-        members: list[IdlType] = []
+        flattened: list[IdlType] = []
         for member in idl_type.members:
             flat = self.reduce(member)
-            if flat.kind is TypeKind.UNION:
-                members += flat.members
-            elif flat.kind is TypeKind.INTERFACE and flat.name not in self._implemented:
-                continue
-            elif flat.kind is TypeKind.INTERFACE and beside_a_string and flat.name in TRUSTED_STRING_TYPES:
-                # Converts to its data first (trusted_members_beside_a_string()).
-                continue
-            else:
-                members.append(flat)
+            flattened += flat.members if flat.kind is TypeKind.UNION else [flat]
+        members = [
+            member
+            for member in flattened
+            if not (
+                member.kind is TypeKind.INTERFACE
+                and (
+                    member.name not in self._implemented
+                    # Converts to its data first (trusted_members_beside_a_string()), in a union nested in this one too.
+                    or (beside_a_string and member.name in TRUSTED_STRING_TYPES)
+                )
+            )
+        ]
         if len(members) == 1:
             only = members[0]
             return dataclasses.replace(only, nullable=only.nullable or idl_type.nullable)

@@ -38,6 +38,7 @@
   "getTypeMapping": "string:embed,iframe,object,script,* | {\"attributes\":{\"src\":\"TrustedScriptURL\",\"href\":\"TrustedScriptURL\"},\"properties\":{\"innerText\":\"TrustedScript\",\"src\":\"TrustedScriptURL\",\"text\":\"TrustedScript\",\"textContent\":\"TrustedScript\",\"href\":\"TrustedScriptURL\"}} | {\"innerHTML\":\"TrustedHTML\",\"outerHTML\":\"TrustedHTML\"} | 364 | TrustedScript | true",
   "getTypeMapping namespaces": "string:null | {\"attributes\":{\"src\":\"TrustedScriptURL\"},\"properties\":{\"src\":\"TrustedScriptURL\"}} | true",
   "getTypeMapping is new each time": "boolean:false",
+  "getTypeMapping through an inherited property": "string:iframe,object,script,* | false | {\"attributes\":{\"src\":\"TrustedScriptURL\"},\"properties\":{\"src\":\"TrustedScriptURL\"}}",
   "innerHTML": "string:<b>data</b>",
   "innerHTML with a script": "string:<i>toString</i>",
   "insertAdjacentHTML": "string:<u>u</u>",

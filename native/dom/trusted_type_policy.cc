@@ -17,6 +17,7 @@
 #include "mitto/dom/trusted_html.h"
 #include "mitto/dom/trusted_script.h"
 #include "mitto/dom/trusted_script_url.h"
+#include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -132,8 +133,19 @@ std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
     ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
     return std::nullopt;
   }
-  // CallbackInvokeHelper: the call runs in the callback's relevant realm,
-  // with the input and the other arguments made there, and no `this`.
+  // CallbackInvokeHelper: the realm that gave the callback is the backup
+  // incumbent, and the call runs in the callback's relevant realm, with the
+  // input and the other arguments made there, and no `this`.
+  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+  if (ExecutionContext* const incumbent = callback.realms.incumbent();
+      incumbent && incumbent->IsWindow()) {
+    v8::Local<v8::Context> incumbent_context;
+    if (static_cast<Window*>(incumbent)
+            ->ContextOfGlobalProxy(isolate)
+            .ToLocal(&incumbent_context)) {
+      incumbent_scope.emplace(incumbent_context);
+    }
+  }
   const v8::Context::Scope relevant_scope(relevant);
   std::vector<v8::Local<v8::Value>> arguments;
   arguments.reserve(args.size() + 1);
