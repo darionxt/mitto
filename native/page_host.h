@@ -994,6 +994,8 @@ class PageHost final : public PageChannel::Delegate {
   // how many bytes they hold.
   struct NavigationRecord {
     NavigationRecord();
+    NavigationRecord(const NavigationRecord&);
+    NavigationRecord& operator=(const NavigationRecord&);
     NavigationRecord(NavigationRecord&&);
     NavigationRecord& operator=(NavigationRecord&&);
     ~NavigationRecord();
@@ -1030,8 +1032,10 @@ class PageHost final : public PageChannel::Delegate {
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
   // Gives document `to` the record of document `from`, or the bound's
-  // eviction of it, as a replacement takes its place.
-  void MoveRecord(uint64_t from, uint64_t to);
+  // eviction of it, as a replacement takes its place, while `from` keeps it
+  // for the entries that the replaced document made before, until the Page
+  // releases it.
+  void CopyRecord(uint64_t from, uint64_t to);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
   struct CookieStoreListener {

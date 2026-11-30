@@ -335,51 +335,58 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate);
-  v8::Local<v8::String> code;
-  v8::Local<v8::Script> script;
-  // ClassicScript::CreateUnspecifiedScript(): no URL of its own, and its
-  // errors, a SyntaxError among them, go to the window as they are.
-  v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate),
-                                                /*muted_errors=*/false, 0, 0);
-  if (source.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
-      v8::String::NewFromTwoByte(
-          isolate, reinterpret_cast<const uint16_t*>(source.data()),
-          v8::NewStringType::kNormal, base::checked_cast<int>(source.size()))
-          .ToLocal(&code) &&
-      v8::Script::Compile(context, code, &origin).ToLocal(&script)) {
+  std::optional<std::u16string> value;
+  {
+    // RunScriptAndReturnValue(): the script's microtasks run as it ends,
+    // before anything looks at what it did.
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    const v8::TryCatch try_catch(isolate);
+    v8::Local<v8::String> code;
+    v8::Local<v8::Script> script;
+    // ClassicScript::CreateUnspecifiedScript(): no URL of its own, and its
+    // errors, a SyntaxError among them, go to the window as they are.
+    v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate),
+                                                  /*muted_errors=*/false, 0, 0);
     v8::Local<v8::Value> result;
-    if (script->Run(context).ToLocal(&result) && result->IsString()) {
-      Frame* const frame = window.GetFrame();
-      if (frame && window.HasDocument() && &window.GetDocument() == &document &&
-          !(navigation && !had_navigation &&
-            navigation->HasProvisionalNavigation())) {
-        const v8::Local<v8::String> text = result.As<v8::String>();
-        std::u16string value(text->Length(), u'\0');
-        text->WriteV2(isolate, 0, text->Length(),
-                      reinterpret_cast<uint16_t*>(value.data()));
-        // FillStaticResponse() takes the string as UTF-8, a lone surrogate
-        // replaced, as kStrictReplacingErrors has it.
-        value = base::UTF8ToUTF16(base::UTF16ToUTF8(value));
-        ReportScriptException(isolate, try_catch);
-        frame->CommitJavaScriptUrlResult(std::move(value));
-        return;
-      }
+    if (source.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
+        v8::String::NewFromTwoByte(
+            isolate, reinterpret_cast<const uint16_t*>(source.data()),
+            v8::NewStringType::kNormal, base::checked_cast<int>(source.size()))
+            .ToLocal(&code) &&
+        v8::Script::Compile(context, code, &origin).ToLocal(&script) &&
+        script->Run(context).ToLocal(&result) && result->IsString()) {
+      const v8::Local<v8::String> text = result.As<v8::String>();
+      std::u16string string(text->Length(), u'\0');
+      text->WriteV2(isolate, 0, text->Length(),
+                    reinterpret_cast<uint16_t*>(string.data()));
+      // FillStaticResponse() takes the string as UTF-8, a lone surrogate
+      // replaced, as kStrictReplacingErrors has it.
+      value = base::UTF8ToUTF16(base::UTF16ToUTF8(string));
     }
+    ReportScriptException(isolate, try_catch);
   }
-  ReportScriptException(isolate, try_catch);
+  if (!value) {
+    return;
+  }
+  Frame* const frame = window.GetFrame();
+  if (frame && window.HasDocument() && &window.GetDocument() == &document &&
+      !(navigation && !had_navigation &&
+        navigation->HasProvisionalNavigation())) {
+    frame->CommitJavaScriptUrlResult(*std::move(value));
+  }
 }
 
 // Document::ExecuteJavaScriptUrls(): the javascript: URLs that wait run in
 // turn, until one takes the frame or its document away, and the document then
 // checks whether it has loaded.
-void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document) {
+void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document,
+                           uint64_t task) {
   if (!document) {
     return;
   }
-  for (std::u16string& source : document->TakePendingJavaScriptUrls()) {
+  // A task that a cancel left behind finds nothing, as Blink cancels it.
+  for (std::u16string& source : document->TakePendingJavaScriptUrls(task)) {
     ExecuteJavaScriptUrl(*document, std::move(source));
     Window* const window = document->DefaultView();
     if (!window || !window->GetFrame() || !window->HasDocument() ||
@@ -408,11 +415,12 @@ void ProcessJavaScriptUrl(Window& window, const GURL& url) {
     document.SetLoadEventProgress(
         Document::LoadEventProgress::kLoadEventNotRun);
   }
-  if (document.AddPendingJavaScriptUrl(std::u16string(decoded.view()))) {
+  if (const std::optional<uint64_t> task =
+          document.AddPendingJavaScriptUrl(std::u16string(decoded.view()))) {
     window.GetTasks()->PostTask(
         TaskType::kNetworking,
         base::BindOnce(&ExecuteJavaScriptUrls,
-                       cppgc::WeakPersistent<Document>(&document)));
+                       cppgc::WeakPersistent<Document>(&document), *task));
   }
 }
 

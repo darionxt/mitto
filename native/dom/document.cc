@@ -1970,10 +1970,9 @@ void Document::CancelParsing() {
   if (load_event_progress_ < LoadEventProgress::kLoadEventCompleted) {
     load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   }
-  // CancelPendingJavaScriptUrls(): a navigation that starts, which aborts
-  // the document, takes the place of the javascript: URLs that wait, as does
-  // window.stop().
-  pending_javascript_urls_.clear();
+  // A navigation that starts, which aborts the document, takes the place of
+  // the javascript: URLs that wait, as does window.stop().
+  CancelPendingJavaScriptUrls();
 }
 
 void Document::FinishedParsing() {
@@ -2131,7 +2130,7 @@ void Document::CheckCompleted() {
   // async and in-order scripts, and the frames under the document's that
   // still load (AllDescendantsAreComplete()).
   if (parsing_state_ != ParsingState::kFinishedParsing ||
-      IsDelayingLoadEvent() ||
+      IsDelayingLoadEvent() || HasPendingJavaScriptUrls() ||
       load_event_progress_ == LoadEventProgress::kLoadEventInProgress ||
       !AllDescendantsAreComplete()) {
     return;
@@ -2357,9 +2356,8 @@ void Document::Open() {
     CancelParsing();
     navigation->StopAllLoaders();
   }
-  // CancelPendingJavaScriptUrls(): the javascript: URLs that wait run no
-  // more.
-  pending_javascript_urls_.clear();
+  // The javascript: URLs that wait run no more.
+  CancelPendingJavaScriptUrls();
   // Every listener of the document's nodes and its window goes, then a
   // script-created parser loads the document anew.
   RemoveAllEventListenersRecursively();
@@ -2371,13 +2369,27 @@ void Document::Open() {
   opened_ = true;
 }
 
-bool Document::AddPendingJavaScriptUrl(std::u16string source) {
+std::optional<uint64_t> Document::AddPendingJavaScriptUrl(
+    std::u16string source) {
   pending_javascript_urls_.push_back(std::move(source));
-  return pending_javascript_urls_.size() == 1;
+  if (javascript_url_task_posted_) {
+    return std::nullopt;
+  }
+  javascript_url_task_posted_ = true;
+  return ++javascript_url_task_;
 }
 
-std::vector<std::u16string> Document::TakePendingJavaScriptUrls() {
+std::vector<std::u16string> Document::TakePendingJavaScriptUrls(uint64_t task) {
+  if (!javascript_url_task_posted_ || task != javascript_url_task_) {
+    return {};
+  }
+  javascript_url_task_posted_ = false;
   return std::exchange(pending_javascript_urls_, {});
+}
+
+void Document::CancelPendingJavaScriptUrls() {
+  pending_javascript_urls_.clear();
+  javascript_url_task_posted_ = false;
 }
 
 void Document::Close(bindings::ExceptionState& exception_state) {

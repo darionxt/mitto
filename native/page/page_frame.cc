@@ -602,6 +602,13 @@ void PageFrame::CommitReplacement(std::u16string source,
   committed.sandboxed_origin = IsOriginSandboxed(sandbox);
   committed.downloads_sandboxed = WithholdsDownloads(sandbox);
   committed.credentialless = credentialless;
+  // Whether a traversal to the document's entries repeats a navigation of the
+  // Session, which the result keeps, though it has no loader of its own.
+  const FrameNavigationEntry* const old_entry =
+      parent_ ? history().CurrentFrameEntry(id_) : nullptr;
+  const bool has_record = parent_
+                              ? old_entry && old_entry->record() != kNoDocument
+                              : current_ || replacement_has_record_;
   // The old document's loader may be on the stack, as its parse ended in the
   // DOMContentLoaded that started the transform, so it goes from a later
   // task, as Blink keeps it as previous_document_loader_for_xslt_.
@@ -614,8 +621,11 @@ void PageFrame::CommitReplacement(std::u16string source,
   };
   {
     // DetachDocument(): the old document stops loading and unloads, and its
-    // frames go, while nothing that runs starts a navigation of this frame.
+    // frames go, while nothing that runs starts a navigation of this frame,
+    // and what its listeners do to its URL and entries goes nowhere, as
+    // Chrome's browser ignores a document that it is replacing.
     const FrameNavigationDisabler navigation_disabler(*this);
+    const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
     {
       const v8::Context::Scope old_scope(context());
       if (old_loader) {
@@ -693,6 +703,16 @@ void PageFrame::CommitReplacement(std::u16string source,
   TimeLocalCommit(document_load_timing(), url, base::UTF16ToUTF8(source).size(),
                   /*reload=*/false);
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
+  // HTMLDocument's constructor: a srcdoc document stays in no-quirks mode,
+  // whatever its doctype.
+  if (url.IsAboutSrcdoc()) {
+    document->LockCompatibilityMode();
+  }
+  // The static response's decoder takes a UTF-8 byte order mark away.
+  if (reason == PageReplacementReason::kJavaScriptUrlResult &&
+      !source.empty() && source.front() == u'\uFEFF') {
+    source.erase(0, 1);
+  }
   document->SetOrigin(origin);
   document->SetSandboxFlags(sandbox);
   document->SetCredentialless(credentialless);
@@ -709,11 +729,16 @@ void PageFrame::CommitReplacement(std::u16string source,
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
   document->SetCookieUrl(cookie_url);
+  // Its storage is its origin's, for one of an HTTP or HTTPS origin, also an
+  // about:blank's or a srcdoc's that inherits one, and so is its
+  // document.cookie at an HTTP or HTTPS URL, while one at another, a blob:
+  // URL or an about:blank or srcdoc that a javascript: URL's result takes
+  // the place of, has no cookies, as Blink's cloned document has no cookie
+  // URL of its owner.
   if (url.SchemeIsHTTPOrHTTPS() && !origin.opaque()) {
     document->SetCookieJar(&runner_->cookie_jar());
     GiveStorage(*document);
-  } else if (url.SchemeIsBlob() && !origin.opaque() &&
-             origin.GetURL().SchemeIsHTTPOrHTTPS()) {
+  } else if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieUrlOfNoCookies();
     GiveStorage(*document);
   }
@@ -735,13 +760,9 @@ void PageFrame::CommitReplacement(std::u16string source,
                              HistoryNavigationType::kDifferentDocument);
   if (parent_) {
     // The frame's entry takes the result, with the record of the document
-    // that it replaces where it had one, which the Session moved to the
-    // result.
-    const FrameNavigationEntry* const old_entry =
-        history().CurrentFrameEntry(id_);
-    const uint64_t record = old_entry && old_entry->record() != kNoDocument
-                                ? window_->DocumentId()
-                                : kNoDocument;
+    // that it replaces where it had one, which the Session gave the result
+    // too.
+    const uint64_t record = has_record ? window_->DocumentId() : kNoDocument;
     parent_->EnsureHistoryNode();
     Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
         id_, HistoryParentId(), item, origin,
@@ -761,6 +782,7 @@ void PageFrame::CommitReplacement(std::u16string source,
     window_->Navigation()->InitializeForNewWindow(std::move(arrays));
     ReleaseRecords(window_->DocumentId());
   }
+  replacement_has_record_ = has_record;
   // The Session hears of its load as of any document's that a loader made,
   // and the top-level one's favicon loads then, as the browser's driver
   // fetches it.
@@ -926,6 +948,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     window_->SetDocument(document);
   }
   current_.reset();
+  replacement_has_record_ = false;
   const v8::Context::Scope context_scope(context());
   document->SetLoadTiming(&document_load_timing());
   TimeLocalCommit(document_load_timing(), url,
@@ -1723,7 +1746,8 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   // The document whose navigation the entry repeats, none for one that no
   // navigation's response made, such as the tab's initial about:blank, whose
   // entries no traversal goes to.
-  const uint64_t document = current_ ? window_->DocumentId() : kNoDocument;
+  const uint64_t document =
+      current_ || replacement_has_record_ ? window_->DocumentId() : kNoDocument;
   // The document's policy, Chrome's own where it has none, as the referrer of
   // a same-document commit goes with it.
   const FetchReferrerPolicy policy = window_->GetDocument().GetReferrerPolicy();
@@ -2537,6 +2561,7 @@ Document* PageFrame::CommitNavigation(
     StoreDocument(std::exchange(current_, std::move(committing)));
   } else {
     current_ = std::move(committing);
+    replacement_has_record_ = false;
   }
   // A page of another browsing instance than the one it leaves, as
   // RenderFrameHostManager::ShouldProactivelySwapBrowsingInstance() swaps
@@ -2692,6 +2717,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   name_ = std::move(stored->name);
   SetOpener(stored->opened_itself ? this : nullptr);
   current_ = std::move(stored->loader);
+  replacement_has_record_ = false;
   browsing_instance_ = stored->browsing_instance;
   MemoryInfo::SetProcessLockedToSite(true);
   const v8::Local<v8::Context> context = this->context();

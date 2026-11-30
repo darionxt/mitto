@@ -788,11 +788,12 @@ class Document : public Node {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
   // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:
-  // URLs that wait for the task that runs them, which document.open()
-  // cancels. Adding returns whether the list was empty, so that the caller
-  // posts that task.
-  bool AddPendingJavaScriptUrl(std::u16string source);
-  std::vector<std::u16string> TakePendingJavaScriptUrls();
+  // URLs that wait for the task that runs them, which document.open() and
+  // CancelParsing() cancel, with that task. Adding returns the number of the
+  // task that the caller posts, where none waits for the list yet, and the
+  // task takes the list only while it is the one that the list waits for.
+  std::optional<uint64_t> AddPendingJavaScriptUrl(std::u16string source);
+  std::vector<std::u16string> TakePendingJavaScriptUrls(uint64_t task);
   bool HasPendingJavaScriptUrls() const {
     return !pending_javascript_urls_.empty();
   }
@@ -1125,6 +1126,11 @@ class Document : public Node {
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
   std::vector<std::u16string> pending_javascript_urls_;
+  // The task that the list waits for, if any, and the last task's number.
+  bool javascript_url_task_posted_ = false;
+  uint64_t javascript_url_task_ = 0;
+  // CancelPendingJavaScriptUrls(): the list goes, with its task.
+  void CancelPendingJavaScriptUrls();
   // The HTML Standard's counters of dynamic markup insertion.
   int ignore_destructive_write_count_ = 0;
   int ignore_opens_during_unload_count_ = 0;

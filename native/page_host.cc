@@ -3730,6 +3730,9 @@ void PageHost::EndWithSession() {
 }
 
 PageHost::NavigationRecord::NavigationRecord() = default;
+PageHost::NavigationRecord::NavigationRecord(const NavigationRecord&) = default;
+PageHost::NavigationRecord& PageHost::NavigationRecord::operator=(
+    const NavigationRecord&) = default;
 PageHost::NavigationRecord::NavigationRecord(NavigationRecord&&) = default;
 PageHost::NavigationRecord& PageHost::NavigationRecord::operator=(
     NavigationRecord&&) = default;
@@ -4147,18 +4150,19 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     AddContext(committed.document, std::move(context));
     PushDeferredConsole(std::move(deferred_console), deferred_dropped);
     KeepRecord(committed.document, std::move(record));
-    // A replacement takes the record of the document that it replaces, as
-    // the top-level one's below.
+    // A replacement takes a copy of the record of the document that it
+    // replaces, as the top-level one's below.
     if (committed.source == PageDocumentSource::kReplacement) {
-      MoveRecord(replaced, committed.document);
+      CopyRecord(replaced, committed.document);
     }
     return;
   }
   const GURL url = context.url;
-  // A replacement goes where the document that it replaces went, with that
-  // document's record, which a traversal to their entry repeats, the status
-  // of that navigation, and its watch of the cookies of a no-store response,
-  // and with no navigation that the caller hears of.
+  // A replacement goes where the document that it replaces went, with a copy
+  // of that document's record, which a traversal to their entry repeats,
+  // while the entries that the replaced document made before keep its own,
+  // the status of that navigation, and its watch of the cookies of a no-store
+  // response, and with no navigation that the caller hears of.
   if (committed.source == PageDocumentSource::kReplacement) {
     std::optional<bool> watched_cookie_changed;
     if (const auto found = no_store_watches_.find(replaced);
@@ -4166,7 +4170,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       watched_cookie_changed = found->second.cookie_changed;
     }
     ReplaceTopLevelDocument(committed.document, std::move(context));
-    MoveRecord(replaced, committed.document);
+    CopyRecord(replaced, committed.document);
     if (watched_cookie_changed) {
       WatchNoStoreCookies(committed.document, url);
       no_store_watches_.at(committed.document).cookie_changed =
@@ -4700,12 +4704,10 @@ void PageHost::KeepRecord(uint64_t document,
   }
 }
 
-void PageHost::MoveRecord(uint64_t from, uint64_t to) {
+void PageHost::CopyRecord(uint64_t from, uint64_t to) {
   if (const auto found = records_.find(from); found != records_.end()) {
-    NavigationRecord moved = std::move(found->second);
-    records_.erase(found);
-    records_.insert_or_assign(to, std::move(moved));
-  } else if (evicted_records_.erase(from)) {
+    KeepRecord(to, found->second);
+  } else if (evicted_records_.contains(from)) {
     evicted_records_.insert(to);
   }
 }

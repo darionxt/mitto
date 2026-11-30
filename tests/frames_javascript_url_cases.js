@@ -212,6 +212,121 @@
     return seen;
   });
 
+  await caseOf('pagehide', async () => {
+    // What the old document's pagehide listener does to its URL goes nowhere as the result takes its place.
+    const element = counted('/child?js-pagehide');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.addEventListener('pagehide', () => {
+      element.contentWindow.history.replaceState(null, '', '/child?js-pagehide-replaced');
+    });
+    element.contentWindow.location.href = 'javascript:"<p>after pagehide</p>"';
+    await loads(element, 2);
+    await settle(200);
+    const seen = [state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('earlierEntry', async () => {
+    // An entry that the old document made before the result keeps the old document's navigation, which a traversal
+    // to it repeats.
+    const element = counted('/child?js-earlier-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.history.pushState(null, '', '/child?js-earlier-b');
+    element.contentWindow.location.href = 'javascript:"<p>replaced</p>"';
+    await loads(element, 2);
+    await settle(200);
+    const seen = {result: state(element)};
+    element.contentWindow.location.href = '/child?js-earlier-c';
+    await loads(element, 3);
+    history.go(-2);
+    await loads(element, 4);
+    await settle(200);
+    seen.back = state(element);
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('laterEntry', async () => {
+    // An entry that the result makes repeats the old document's navigation at its own URL on a traversal to it.
+    const element = counted('/child?js-later-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = 'javascript:"<p>replaced</p>"';
+    await loads(element, 2);
+    await settle(200);
+    element.contentWindow.history.pushState(null, '', '/child?js-later-b');
+    element.contentWindow.location.href = '/child?js-later-c';
+    await loads(element, 3);
+    history.back();
+    await loads(element, 4);
+    await settle(200);
+    const seen = state(element);
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('microtasks', async () => {
+    // The URL's script's microtasks run before the result commits, and the result's scripts after.
+    window.jsOrder = [];
+    const element = counted('/child?js-microtasks');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = 'javascript:Promise.resolve().then(() => parent.jsOrder.push("microtask")),' +
+      ' parent.jsOrder.push("script"), "<script>parent.jsOrder.push(\'result\')<\\/script>"';
+    await loads(element, 2);
+    await settle(200);
+    const seen = [window.jsOrder, state(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('ownLocation', async () => {
+    // A srcdoc's script sets its own location to a javascript: URL as it parses: its load waits for the result, which
+    // stays in no-quirks mode.
+    window.ownLoads = [];
+    const element = counted(null);
+    element.srcdoc = '<script>addEventListener("load", () => parent.ownLoads.push("old"));' +
+      ' location.href = "javascript:\'<p>own</p>\'";<\/script>';
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(300);
+    const seen = [state(element), element.contentDocument.compatMode, window.ownLoads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('storage', async () => {
+    // A new frame's result keeps the cookies and storage of the origin that it inherits.
+    const element = counted('javascript:"<script>' +
+      'try { document.cookie = \'jsurl=1\'; parent.jsCookie = document.cookie.includes(\'jsurl=1\'); }' +
+      ' catch (e) { parent.jsCookie = e.name; }' +
+      ' try { localStorage.setItem(\'jsurl\', \'1\'); parent.jsStorage = localStorage.getItem(\'jsurl\'); }' +
+      ' catch (e) { parent.jsStorage = e.name; }<\/script>"');
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(200);
+    const seen = [window.jsCookie, window.jsStorage];
+    document.cookie = 'jsurl=; max-age=0';
+    localStorage.removeItem('jsurl');
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('byteOrderMark', async () => {
+    // A result that starts with a byte order mark loses it, as a response's decoder takes it away.
+    const element = counted('javascript:"\\uFEFF<!doctype html><p>marked</p>"');
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(200);
+    const d = element.contentDocument;
+    const seen = [d.compatMode, d.childNodes.length, d.firstChild.nodeType, d.body.innerHTML];
+    element.remove();
+    return seen;
+  });
+
   await caseOf('parentWaits', async () => {
     // A frame's load waits for the result of its own frame's javascript: src.
     const element = counted(null);

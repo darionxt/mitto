@@ -788,6 +788,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // failed gives the history, which the Session keeps while the error page
   // commits, whatever the old document's listeners do to the history.
   std::optional<uint64_t> failed_traversal_record_;
+  // Whether the document that a replacement committed, which has no loader,
+  // repeats a navigation of the Session for its entries, as the document
+  // that it replaced did.
+  bool replacement_has_record_ = false;
   // The records that the Session keeps for the history.
   std::set<uint64_t> held_records_;
   // The documents that the back/forward cache keeps, the newest first, and

@@ -201,6 +201,92 @@
         2
       ]
     ],
+    "pagehide": [
+      [
+        "ORIGIN/child?js-pagehide",
+        "ORIGIN",
+        "<p>after pagehide</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      [
+        [
+          "ORIGIN/child?js-pagehide"
+        ],
+        0,
+        3
+      ]
+    ],
+    "earlierEntry": {
+      "result": [
+        "ORIGIN/child?js-earlier-b",
+        "ORIGIN",
+        "<p>replaced</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      "back": [
+        "ORIGIN/child?js-earlier-a",
+        "ORIGIN",
+        "<p id=\"c\">/child?js-earlier-a</p>",
+        "windows-1252",
+        "complete",
+        false,
+        4
+      ]
+    },
+    "laterEntry": [
+      "ORIGIN/child?js-later-b",
+      "ORIGIN",
+      "<p id=\"c\">/child?js-later-b</p>",
+      "windows-1252",
+      "complete",
+      false,
+      4
+    ],
+    "microtasks": [
+      [
+        "script",
+        "microtask",
+        "result"
+      ],
+      [
+        "ORIGIN/child?js-microtasks",
+        "ORIGIN",
+        "",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ]
+    ],
+    "ownLocation": [
+      [
+        "about:srcdoc",
+        "ORIGIN",
+        "<p>own</p>",
+        "UTF-8",
+        "complete",
+        false,
+        1
+      ],
+      "CSS1Compat",
+      []
+    ],
+    "storage": [
+      false,
+      "1"
+    ],
+    "byteOrderMark": [
+      "CSS1Compat",
+      2,
+      10,
+      "<p>marked</p>"
+    ],
     "parentWaits": [
       "<p>inner</p>",
       1
