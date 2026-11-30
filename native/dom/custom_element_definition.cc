@@ -41,6 +41,7 @@
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-persistent-handle.h"
 #include "v8/include/v8-primitive.h"
@@ -652,6 +653,11 @@ Element* CustomElementDefinition::CallConstructor(v8::Isolate* isolate) {
   }
   const v8::Context::Scope context_scope(context);
   const IncumbentScope incumbent(isolate, incumbent_window_.Get());
+  // The microtasks that the constructor queues run once it returns, if no
+  // script is running, as Blink's V8ScriptRunner::CallAsConstructor() runs
+  // them.
+  const v8::MicrotasksScope microtasks_scope(
+      context, v8::MicrotasksScope::kRunMicrotasks);
   v8::Local<v8::Object> result;
   if (!constructor->NewInstance(context, 0, nullptr).ToLocal(&result)) {
     return nullptr;
@@ -719,6 +725,11 @@ void CustomElementDefinition::RunCallback(
   const v8::Context::Scope context_scope(context);
   const IncumbentScope incumbent(isolate, incumbent_window_.Get());
   const v8::TryCatch try_catch(isolate);
+  // The HTML Standard's clean up after running a callback: its microtasks run
+  // once it returns, if no script is running, as Blink's
+  // V8ScriptRunner::CallFunction() runs them.
+  const v8::MicrotasksScope microtasks_scope(
+      context, v8::MicrotasksScope::kRunMicrotasks);
   if (function
           ->Call(context, element.ToV8(isolate),
                  static_cast<int>(arguments.size()), arguments.data())
