@@ -1098,7 +1098,8 @@ class _InterfaceWriter:
         """For two overloads that take the same arguments but one, which is a string in one and a callback function, as
         setTimeout() has, a dictionary, as CookieStore's get() has, a sequence, as PresentationRequest's constructor
         has, or an interface, as FormData's append() has, in the other, or a sequence in one and a dictionary in the
-        other, as MessagePort's postMessage() has, or two interfaces, as URL's createObjectURL() has: the
+        other, as MessagePort's postMessage() has, or an interface in one and a dictionary in the other, as
+        setHTMLUnsafe() has, or two interfaces, as URL's createObjectURL() has: the
         statements before the test of Web IDL's overload resolution that chooses the other overload for the value given
         there, the test, the statements after the overload it chooses, and the two overloads, the one that the test
         chooses first. With `count`, only the first `count` arguments of each are compared, for a call given that
@@ -1165,6 +1166,31 @@ class _InterfaceWriter:
                 return None
             self.types.used_interfaces.add(interface_type.name)
             chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"
+        elif kinds == {TypeKind.INTERFACE, TypeKind.DICTIONARY}:
+            # An object of an interface that has a class chooses it, as setHTMLUnsafe() takes a
+            # TrustedHTMLParserOptions, undefined, null and any other object the dictionary, and nothing else either,
+            # which fails overload resolution, as bind_gen's dispatcher tests them. An optional interface argument,
+            # which undefined would choose, is not handled.
+            interface_argument = next(
+                overload.arguments[index]
+                for overload in overloads
+                if self.types.reduce(overload.arguments[index].idl_type).kind is TypeKind.INTERFACE
+            )
+            interface_type = self.types.reduce(interface_argument.idl_type)
+            if (
+                interface_argument.is_optional
+                or interface_type.nullable
+                or not self.types.has_class(interface_type.name)
+            ):
+                return None
+            self.types.used_interfaces.add(interface_type.name)
+            chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"
+            after = [
+                f"if (!info[{index}]->IsNullOrUndefined() && !info[{index}]->IsObject()) {{",
+                '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                "  return;",
+                "}",
+            ]
         elif kinds == {TypeKind.INTERFACE}:
             # Two interfaces that have classes, as URL's createObjectURL() takes a Blob or a MediaSource: an object of
             # the first chooses the first, one of the second the second, and anything else, null among it, fails
@@ -1312,15 +1338,36 @@ class _InterfaceWriter:
         by_count = self._dispatch_by_count(overloads, where, call, deferred_receiver)
         if by_count is not None:
             return by_count
-        # Web IDL's overload resolution, for overloads that differ in how many arguments they take: the one that takes
-        # the most of those given.
-        counts = [len(overload.arguments) for overload in overloads]
-        if len(set(counts)) != len(counts) or any(
+        # Web IDL's overload resolution, for overloads with no optional arguments: those that take the most of the
+        # arguments given, and of two that take as many, as setHTMLUnsafe()'s with options do, the one that the type at
+        # their distinguishing argument chooses.
+        if any(
             argument.is_optional or argument.is_variadic for overload in overloads for argument in overload.arguments
         ):
             raise UnhandledError(f"{where}: the C++ writer does not handle these overloads of {name}()")
-        ordered = sorted(overloads, key=lambda overload: len(overload.arguments), reverse=True)
-        fewest = len(ordered[-1].arguments)
+        by_length: dict[int, list[Operation]] = {}
+        for overload in overloads:
+            by_length.setdefault(len(overload.arguments), []).append(overload)
+        calls_by_length: dict[int, list[str]] = {}
+        for length, takers in by_length.items():
+            if len(takers) == 1:
+                calls_by_length[length] = call(takers[0], where, False)
+                continue
+            by_type = self._overloads_by_type(takers, where)
+            if by_type is None:
+                raise UnhandledError(f"{where}: the C++ writer does not handle these overloads of {name}()")
+            before, test, after, chosen_overload, other_overload = by_type
+            calls_by_length[length] = [
+                *before,
+                f"if ({test}) {{",
+                *_indent(call(chosen_overload, where, False)),
+                "  return;",
+                "}",
+                *after,
+                *call(other_overload, where, False),
+            ]
+        lengths = sorted(calls_by_length, reverse=True)
+        fewest = lengths[-1]
         if fewest:
             body += [
                 f"if (info.Length() < {fewest}) {{",
@@ -1329,11 +1376,11 @@ class _InterfaceWriter:
                 "}",
             ]
         body += deferred_receiver
-        for overload in ordered[:-1]:
-            body += [f"if (info.Length() >= {len(overload.arguments)}) {{"]
-            body += _indent(call(overload, where, False))
+        for length in lengths[:-1]:
+            body += [f"if (info.Length() >= {length}) {{"]
+            body += _indent(calls_by_length[length])
             body += ["  return;", "}"]
-        body += call(ordered[-1], where, False)
+        body += calls_by_length[fewest]
         return body
 
     def _dispatch_by_count(

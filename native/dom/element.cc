@@ -1498,6 +1498,13 @@ void Element::SetHTMLUnsafe(const std::u16string& html,
                   exception_state);
 }
 
+void Element::SetHTMLUnsafe(const std::u16string& html,
+                            TrustedHTMLParserOptions* options,
+                            bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
+                  exception_state);
+}
+
 void Element::SetHTML(const std::u16string& html,
                       const bindings::SetHTMLOptions& options,
                       bindings::ExceptionState& exception_state) {
