@@ -90,6 +90,7 @@
   "bad config": "threw TypeError: Failed to execute 'appendHTML' on 'Element': Invalid Sanitizer configuration.",
   "bad options": "threw TypeError: Failed to execute 'appendHTMLUnsafe' on 'Element': The provided value is not of type '(SetHTMLUnsafeOptions or TrustedHTMLParserOptions)'.",
   "mutation records": "[[2,1],[1,0]]",
+  "shadow root registry": "[[true,true],[true,true]]",
   "members": "[\"function\",\"function\",\"function\",\"undefined\",\"undefined\",\"undefined\",\"undefined\",1,1]"
  }
 }

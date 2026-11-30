@@ -4,9 +4,10 @@
 // tests/data/positional_html_cases.json: appendHTML() and prependHTML() of an
 // element, a template and a shadow root, beforeHTML(), afterHTML() and
 // replaceWithHTML() of an element and of character data, with each parent that
-// Blink takes or refuses, their unsafe forms with their options, and the
-// records that observers see. Its value is the record as JSON, each case's
-// value or error by name.
+// Blink takes or refuses, their unsafe forms with their options, the custom
+// element registry that a shadow root's markup takes, and the records that
+// observers see. Its value is the record as JSON, each case's value or error by
+// name.
 
 (() => {
   const show = (value) => {
@@ -135,6 +136,18 @@
     d.firstChild.replaceWithHTML("<b>1</b><i>2</i>");
     d.appendHTML("<u>3</u>");
     return o.takeRecords().map((r) => [r.addedNodes.length, r.removedNodes.length]);
+  });
+  run("shadow root registry", () => {
+    const registry = new CustomElementRegistry();
+    class Scoped extends HTMLElement {}
+    registry.define("x-pos", Scoped);
+    const h = document.createElement("div");
+    document.body.append(h);
+    const r = h.attachShadow({mode: "open", customElementRegistry: registry});
+    r.appendHTMLUnsafe("<x-pos></x-pos>");
+    r.firstChild.afterHTMLUnsafe("<x-pos></x-pos>");
+    h.remove();
+    return [...r.children].map((e) => [e instanceof Scoped, e.customElementRegistry === registry]);
   });
   run("members", () => [typeof Element.prototype.appendHTML, typeof ShadowRoot.prototype.appendHTML,
                         typeof CharacterData.prototype.beforeHTML, typeof Text.prototype.appendHTML,
