@@ -4090,6 +4090,11 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context = old;
       context.url_before_open.reset();
       context.response_urls.clear();
+      // Its cookie URL is its own URL, which a navigation within the old
+      // document may have changed, as Blink's DocumentInit has it for the
+      // cloned navigation, so an about:blank's or a srcdoc's result, and the
+      // about:blank documents of its frames, have no cookies.
+      context.cookie_url = GURL(committed.url);
       replaced = committed.replaces;
       break;
     }
@@ -4142,6 +4147,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.frame_credentialless = old->second.frame_credentialless;
       context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
       context.frame = old->second.frame;
+      if (committed.source == PageDocumentSource::kReplacement) {
+        RetargetFrameNavigations(replaced, committed.document);
+      }
       ForgetContexts(ContextsUnder(replaced));
     } else {
       // A new frame's first document.
@@ -4781,6 +4789,22 @@ std::set<uint64_t> PageHost::ContextsUnder(uint64_t id) const {
     }
   }
   return under;
+}
+
+void PageHost::RetargetFrameNavigations(uint64_t from, uint64_t to) {
+  for (auto& [number, response] : frame_navigation_responses_) {
+    if (response.target == from) {
+      response.target = to;
+    }
+  }
+  if (auto started = about_blank_navigations_.extract(from)) {
+    started.key() = to;
+    about_blank_navigations_.insert(std::move(started));
+  }
+  if (auto console = error_page_console_.extract(from)) {
+    console.key() = to;
+    error_page_console_.insert(std::move(console));
+  }
 }
 
 void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {

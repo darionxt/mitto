@@ -558,6 +558,11 @@ class PageHost final : public PageChannel::Delegate {
   // Context `id` and each context under it: the documents of its frames, the
   // workers it started, and theirs.
   std::set<uint64_t> ContextsUnder(uint64_t id) const;
+  // The navigations of the frame of document `from` that wait to commit, to
+  // a response, to about:blank or to an error page, go on in the place of
+  // document `to`, the replacement that took `from`'s place, as Chrome's
+  // browser keeps the frame's navigation, which commits after the result.
+  void RetargetFrameNavigations(uint64_t from, uint64_t to);
   // Forgets `ids`, which go, with what waits for them, and lets their
   // keepalive requests go on without them.
   void ForgetContexts(const std::set<uint64_t>& ids);

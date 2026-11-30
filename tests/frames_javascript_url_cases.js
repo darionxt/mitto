@@ -3,7 +3,10 @@
 // in the same entry: a frame's src, a loaded frame's location, results that
 // are not strings, a link that targets a frame, a fragment and a reload after
 // one, document.open() before the script runs, one that an unload listener
-// asks for, and a parent whose load waits for the result. It runs in a
+// asks for, a parent whose load waits for the result, a navigation that waits
+// for its response meanwhile, what the old document hears, a second URL that
+// the first one's script asks for, an entry that pushState made, the result's
+// cookies, its pagereveal event and a credentialless frame's result. It runs in a
 // top-level page at an HTTP origin, on the server of tests/test_page_frames.py,
 // and gives a promise of what each case saw, which that test compares with
 // what Chrome 157 gave for it, with the page's origin and URL taken out.
@@ -337,6 +340,213 @@
     await loads(element, 1);
     await settle(300);
     const seen = [window.innerAtLoad === undefined ? 'no load' : window.innerAtLoad, element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('inFlight', async () => {
+    // A navigation of the frame that waits for its response, then a javascript: URL whose result comes first.
+    const element = counted('/child?js-inflight');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    w.location.href = '/slow?js-inflight';
+    w.location.href = 'javascript:"<p>while slow</p>"';
+    const seen = {};
+    await settle(100);
+    seen.early = [state(element), entries(element)];
+    await loads(element, 3, 2000);
+    await settle(300);
+    seen.late = [state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('inFlightSrc', async () => {
+    // The parent sets the frame's src to a slow URL, then the frame's location to a javascript: URL.
+    const element = counted('/child?js-inflight-src');
+    document.body.append(element);
+    await loads(element, 1);
+    element.src = '/slow?js-inflight-src';
+    element.contentWindow.location.href = 'javascript:"<p>while slow src</p>"';
+    const seen = {};
+    await settle(100);
+    seen.early = state(element);
+    await loads(element, 3, 2000);
+    await settle(300);
+    seen.late = [state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('inFlightSelf', async () => {
+    // The frame's own script starts a slow navigation of it, then asks for a javascript: URL.
+    const element = counted('/child?js-inflight-self');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.Function(
+      'location.href = "/slow?js-inflight-self"; location.href = "javascript:\'<p>while slow self</p>\'";')();
+    const seen = {};
+    await settle(100);
+    seen.early = state(element);
+    await loads(element, 3, 2000);
+    await settle(300);
+    seen.late = [state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('initialEvents', async () => {
+    // What the initial about:blank's window and document hear as a result takes the document's place.
+    const element = counted(null);
+    document.body.append(element);
+    const w = element.contentWindow;
+    const old = w.document;
+    const heard = [];
+    const body = () => (w.document === old ? 'old' : (w.document.body ? w.document.body.innerHTML : 'new'));
+    for (const type of ['load', 'pagehide', 'unload', 'pageshow', 'DOMContentLoaded', 'beforeunload']) {
+      w.addEventListener(type, (e) => heard.push([type, body(), e.persisted === undefined ? null : e.persisted]));
+    }
+    old.addEventListener('readystatechange', () => heard.push(['readystatechange', old.readyState]));
+    old.addEventListener('visibilitychange', () => heard.push(['visibilitychange', old.visibilityState]));
+    w.location.href = 'javascript:"<p>events</p>"';
+    heard.push(['sync', old.readyState]);
+    await loads(element, 2);
+    await settle(300);
+    return [heard, state(element), w === element.contentWindow];
+  });
+
+  await caseOf('loadedEvents', async () => {
+    // What a loaded document's window hears as a result takes its place.
+    const element = counted('/child?js-loaded-events');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const heard = [];
+    for (const type of ['load', 'pagehide', 'unload', 'pageshow', 'beforeunload']) {
+      w.addEventListener(type, (e) => heard.push([type, e.persisted === undefined ? null : e.persisted]));
+    }
+    w.document.addEventListener('readystatechange', () => heard.push(['readystatechange', w.document.readyState]));
+    w.location.href = 'javascript:"<p>loaded events</p>"';
+    await loads(element, 2);
+    await settle(300);
+    return [heard, state(element), w === element.contentWindow];
+  });
+
+  await caseOf('queuedSecond', async () => {
+    // The URL's script of an initial about:blank asks for a second javascript: URL, then gives a result.
+    window.secondRan = 0;
+    const element = counted(null);
+    document.body.append(element);
+    element.contentWindow.location.href =
+      'javascript:location.href = "javascript:parent.secondRan = 1, \'<p>second</p>\'", "<p>first</p>"';
+    await loads(element, 2);
+    await settle(500);
+    const seen = [state(element), window.secondRan];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('queuedSecondLoaded', async () => {
+    // The same in a loaded document.
+    window.secondRan = 0;
+    const element = counted('/child?js-queued');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href =
+      'javascript:location.href = "javascript:parent.secondRan = 1, \'<p>second</p>\'", "<p>first</p>"';
+    await loads(element, 2);
+    await settle(500);
+    const seen = [state(element), window.secondRan];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('pushedBackOnce', async () => {
+    // An entry that pushState made, which the result takes: a traversal back to it from a later document.
+    const element = counted('/child?js-pushed-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.history.pushState(null, '', '/child?js-pushed-b');
+    element.contentWindow.location.href = 'javascript:"<p>replaced</p>"';
+    await loads(element, 2);
+    await settle(200);
+    const seen = {result: [state(element), entries(element)]};
+    element.contentWindow.location.href = '/child?js-pushed-c';
+    await loads(element, 3);
+    history.back();
+    await loads(element, 4);
+    await settle(200);
+    seen.back = [state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('cookiePath', async () => {
+    // A result after pushState reads the cookies of its URL's path.
+    document.cookie = 'jsdir=1; path=/dir';
+    const element = counted('/child?js-cookie');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const seen = [w.document.cookie.includes('jsdir')];
+    w.history.pushState(null, '', '/dir/child?js-cookie');
+    seen.push(w.document.cookie.includes('jsdir'));
+    w.location.href = 'javascript:"<p>cookies</p>"';
+    await loads(element, 2);
+    await settle(200);
+    seen.push(element.contentDocument.cookie.includes('jsdir'));
+    seen.push(state(element));
+    document.cookie = 'jsdir=; path=/dir; max-age=0';
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('innerCookie', async () => {
+    // A frame of a new frame's result reads and writes cookies as its about:blank inherits them.
+    window.innerCookie = 'none';
+    const element = counted('javascript:"<iframe></iframe><script>' +
+      'const d = document.querySelector(\'iframe\').contentDocument;' +
+      ' try { d.cookie = \'jsinner=1\'; parent.innerCookie = [d.cookie, document.cookie]; }' +
+      ' catch (e) { parent.innerCookie = e.name; }<\/script>"');
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(200);
+    const seen = [window.innerCookie, document.cookie.includes('jsinner')];
+    document.cookie = 'jsinner=; max-age=0';
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('pagereveal', async () => {
+    // A result's pagereveal listener hears the event.
+    window.revealed = [];
+    const script = '<script>addEventListener(\'pagereveal\', () => parent.revealed.push(document.body.textContent))<\/script>';
+    const element = counted('/child?js-reveal');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = `javascript:"<p>loaded</p>${script}"`;
+    await loads(element, 2);
+    await settle(500);
+    const fresh = counted(`javascript:"<p>fresh</p>${script}"`);
+    document.body.append(fresh);
+    await loads(fresh, 1);
+    await settle(500);
+    const seen = [window.revealed];
+    element.remove();
+    fresh.remove();
+    return seen;
+  });
+
+  await caseOf('credentialless', async () => {
+    // A credentialless frame's javascript: src.
+    const element = counted(null);
+    element.credentialless = true;
+    element.src = 'javascript:"<p>credentialless</p>"';
+    document.body.append(element);
+    await loads(element, 1);
+    await settle(300);
+    const seen = [state(element), element.contentWindow.credentialless, window.credentialless];
     element.remove();
     return seen;
   });

@@ -385,16 +385,23 @@ void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document,
   if (!document) {
     return;
   }
-  // A task that a cancel left behind finds nothing, as Blink cancels it.
-  for (std::u16string& source : document->TakePendingJavaScriptUrls(task)) {
-    ExecuteJavaScriptUrl(*document, std::move(source));
+  // A task that a cancel left behind finds nothing, as Blink cancels it, and
+  // none runs once the document is no longer its frame's, as Blink's loop
+  // stops once the document has lost its frame.
+  const auto current = [&document] {
     Window* const window = document->DefaultView();
-    if (!window || !window->GetFrame() || !window->HasDocument() ||
-        &window->GetDocument() != document.Get()) {
+    return window && window->GetFrame() && window->HasDocument() &&
+           &window->GetDocument() == document.Get();
+  };
+  for (std::u16string& source : document->TakePendingJavaScriptUrls(task)) {
+    if (!current()) {
       return;
     }
+    ExecuteJavaScriptUrl(*document, std::move(source));
   }
-  document->CheckCompleted();
+  if (current()) {
+    document->CheckCompleted();
+  }
 }
 
 // Document::ProcessJavaScriptUrl(): the script of `url` runs from a task of

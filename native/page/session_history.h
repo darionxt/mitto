@@ -203,6 +203,14 @@ class SessionHistory final {
       std::optional<size_t> traversed_index = std::nullopt);
   // The current entry's item changed in place.
   void UpdateCurrentItem(const HistoryItem& item);
+  // The current entry's frame entry of frame `frame_id`, 0 for the top-level
+  // frame, whose document a replacement took the place of, stays one that a
+  // navigation within the document of its record made, with that document's
+  // `referrer_policy` then, as the replaced document's entry was: Chrome's
+  // browser hears of the replacement as a commit at the entry's URL, which a
+  // traversal to it loads again.
+  void KeepSameDocumentEntry(uint64_t frame_id,
+                             PageReferrerPolicy referrer_policy);
 
   // A child frame, of ID `frame_id`, under the frame of ID `parent_id`, 0 for
   // the top-level frame, committed a new document of `item` and `origin`,

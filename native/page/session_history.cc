@@ -368,6 +368,17 @@ void SessionHistory::UpdateCurrentItem(const HistoryItem& item) {
   entries_[current_].root.entry->set_item(item);
 }
 
+void SessionHistory::KeepSameDocumentEntry(uint64_t frame_id,
+                                           PageReferrerPolicy referrer_policy) {
+  Node* const node = FindNode(entries_[current_].root, frame_id);
+  if (!node || !node->entry) {
+    return;
+  }
+  FrameNavigationEntry& entry = *node->entry;
+  entry.Update(entry.item(), entry.origin(), entry.record(),
+               /*same_document_entry=*/true, referrer_policy);
+}
+
 Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     uint64_t frame_id,
     uint64_t parent_id,

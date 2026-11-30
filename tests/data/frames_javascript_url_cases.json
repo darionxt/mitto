@@ -290,6 +290,255 @@
     "parentWaits": [
       "<p>inner</p>",
       1
+    ],
+    "inFlight": {
+      "early": [
+        [
+          "ORIGIN/child?js-inflight",
+          "ORIGIN",
+          "<p>while slow</p>",
+          "UTF-8",
+          "complete",
+          false,
+          2
+        ],
+        [
+          [
+            "ORIGIN/child?js-inflight"
+          ],
+          0,
+          5
+        ]
+      ],
+      "late": [
+        [
+          "ORIGIN/slow?js-inflight",
+          "ORIGIN",
+          "<p id=\"c\">/slow?js-inflight</p>",
+          "windows-1252",
+          "complete",
+          false,
+          3
+        ],
+        [
+          [
+            "ORIGIN/child?js-inflight",
+            "ORIGIN/slow?js-inflight"
+          ],
+          1,
+          5
+        ]
+      ]
+    },
+    "inFlightSrc": {
+      "early": [
+        "ORIGIN/child?js-inflight-src",
+        "ORIGIN",
+        "<p>while slow src</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      "late": [
+        [
+          "ORIGIN/slow?js-inflight-src",
+          "ORIGIN",
+          "<p id=\"c\">/slow?js-inflight-src</p>",
+          "windows-1252",
+          "complete",
+          false,
+          3
+        ],
+        [
+          [
+            "ORIGIN/child?js-inflight-src",
+            "ORIGIN/slow?js-inflight-src"
+          ],
+          1,
+          6
+        ]
+      ]
+    },
+    "inFlightSelf": {
+      "early": [
+        "ORIGIN/child?js-inflight-self",
+        "ORIGIN",
+        "<p>while slow self</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      "late": [
+        [
+          "ORIGIN/slow?js-inflight-self",
+          "ORIGIN",
+          "<p id=\"c\">/slow?js-inflight-self</p>",
+          "windows-1252",
+          "complete",
+          false,
+          3
+        ],
+        [
+          [
+            "ORIGIN/child?js-inflight-self",
+            "ORIGIN/slow?js-inflight-self"
+          ],
+          1,
+          7
+        ]
+      ]
+    },
+    "initialEvents": [
+      [
+        [
+          "sync",
+          "complete"
+        ],
+        [
+          "pagehide",
+          "old",
+          false
+        ],
+        [
+          "visibilitychange",
+          "hidden"
+        ]
+      ],
+      [
+        "about:blank",
+        "ORIGIN",
+        "<p>events</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      true
+    ],
+    "loadedEvents": [
+      [
+        [
+          "pagehide",
+          false
+        ]
+      ],
+      [
+        "ORIGIN/child?js-loaded-events",
+        "ORIGIN",
+        "<p>loaded events</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      true
+    ],
+    "queuedSecond": [
+      [
+        "about:blank",
+        "ORIGIN",
+        "<p>first</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      0
+    ],
+    "queuedSecondLoaded": [
+      [
+        "ORIGIN/child?js-queued",
+        "ORIGIN",
+        "<p>first</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      0
+    ],
+    "pushedBackOnce": {
+      "result": [
+        [
+          "ORIGIN/child?js-pushed-b",
+          "ORIGIN",
+          "<p>replaced</p>",
+          "UTF-8",
+          "complete",
+          false,
+          2
+        ],
+        [
+          [
+            "ORIGIN/child?js-pushed-a",
+            "ORIGIN/child?js-pushed-b"
+          ],
+          1,
+          8
+        ]
+      ],
+      "back": [
+        [
+          "ORIGIN/child?js-pushed-b",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-pushed-b</p>",
+          "windows-1252",
+          "complete",
+          false,
+          4
+        ],
+        [
+          [
+            "ORIGIN/child?js-pushed-a",
+            "ORIGIN/child?js-pushed-b",
+            "ORIGIN/child?js-pushed-c"
+          ],
+          1,
+          9
+        ]
+      ]
+    },
+    "cookiePath": [
+      false,
+      false,
+      true,
+      [
+        "ORIGIN/dir/child?js-cookie",
+        "ORIGIN",
+        "<p>cookies</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ]
+    ],
+    "innerCookie": [
+      [
+        "",
+        ""
+      ],
+      false
+    ],
+    "pagereveal": [
+      [
+        "loadedaddEventListener('pagereveal', () => parent.revealed.push(document.body.textContent))",
+        "freshaddEventListener('pagereveal', () => parent.revealed.push(document.body.textContent))"
+      ]
+    ],
+    "credentialless": [
+      [
+        "about:blank",
+        "ORIGIN",
+        "<p>credentialless</p>",
+        "UTF-8",
+        "complete",
+        false,
+        1
+      ],
+      true,
+      false
     ]
   }
 }
