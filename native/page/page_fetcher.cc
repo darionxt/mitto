@@ -361,14 +361,23 @@ void PageFetcher::Stop() {
   keepalive_bytes_ = 0;
 }
 
-void PageFetcher::StopForWindow() {
+std::vector<uint64_t> PageFetcher::OpenRequests() const {
+  std::vector<uint64_t> numbers;
+  numbers.reserve(open_.size());
+  for (const auto& [number, request] : open_) {
+    numbers.push_back(number);
+  }
+  return numbers;
+}
+
+void PageFetcher::StopForWindow(const std::vector<uint64_t>& numbers) {
   std::vector<std::unique_ptr<Request>> stopped;
-  for (auto it = open_.begin(); it != open_.end();) {
-    Request& request = *it->second;
-    if (request.deferred()) {
-      ++it;
+  for (const uint64_t number : numbers) {
+    const auto it = open_.find(number);
+    if (it == open_.end() || it->second->deferred()) {
       continue;
     }
+    Request& request = *it->second;
     // A keepalive request goes on in the Session, as Chrome's browser takes
     // it over, while its loader in the renderer, which
     // ShouldBeKeptAliveWhenDetached() does not keep, fails, and lets the
@@ -376,13 +385,13 @@ void PageFetcher::StopForWindow() {
     if (request.keepalive()) {
       keepalive_bytes_ -= request.keepalive_bytes();
       request.set_keepalive_bytes(0);
-      requests_->LetGo(it->first);
+      requests_->Detach(number);
     } else {
-      requests_->Cancel(it->first);
+      requests_->Cancel(number);
     }
     request.Stop();
     stopped.push_back(std::move(it->second));
-    it = open_.erase(it);
+    open_.erase(it);
   }
   // Each client hears it once none of them is open, as one may run a script,
   // and the requests go from a later task, once what their clients run has

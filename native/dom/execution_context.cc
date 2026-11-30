@@ -354,9 +354,17 @@ void ExecutionContext::RemoveStopLoadingCallback(uint64_t id) {
   stop_loading_callbacks_.erase(id);
 }
 
-void ExecutionContext::StopLoadingForWindow() {
+std::map<uint64_t, base::OnceClosure>
+ExecutionContext::TakeStopLoadingCallbacks() {
+  return std::exchange(stop_loading_callbacks_, {});
+}
+
+void ExecutionContext::RunStopLoadingForWindow(
+    std::map<uint64_t, base::OnceClosure> callbacks) {
   const base::AutoReset<bool> stopping(&stopping_for_window_, true);
-  StopLoading();
+  for (auto& [id, callback] : callbacks) {
+    std::move(callback).Run();
+  }
 }
 
 void ExecutionContext::StopLoading() {

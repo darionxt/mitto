@@ -405,6 +405,28 @@ void PageRequests::SendLoaded(uint64_t document) {
   sender_->SendFromContext(document, EncodeLoaded(document));
 }
 
+void PageRequests::Detach(uint64_t number) {
+  const auto found = open_.find(number);
+  if (found == open_.end() || !found->second.client) {
+    return;
+  }
+  Open& open = found->second;
+  if (open.timed) {
+    if (!open.timed->worker_script) {
+      AddResourceTiming(*open.timed, base::TimeTicks::Now(), nullptr);
+    }
+    open.timed.reset();
+  }
+  open.client = nullptr;
+  open.drains = true;
+  // What came that its client had not taken takes credit now.
+  if (open.untaken > 0) {
+    const size_t untaken = std::exchange(open.untaken, 0);
+    SendCredit(number, untaken);
+  }
+  DeliverHeld(number);
+}
+
 void PageRequests::LetGo(uint64_t number) {
   const auto found = open_.find(number);
   if (found == open_.end()) {
@@ -818,7 +840,11 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
     return;
   }
   if (!open->client) {
-    // Cancelled: the Session needs no credit for what it sent meanwhile.
+    // Cancelled: the Session needs no credit for what it sent meanwhile,
+    // but a request that goes on without its client reads on.
+    if (open->drains && !held) {
+      SendCredit(body.number, body.bytes.size());
+    }
     return;
   }
   if (open->timed) {

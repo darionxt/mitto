@@ -48,13 +48,14 @@ _RECORD_EVENTS = """
 @dataclass
 class _Route:
     """What the server answers for one path: a status, header lines and a body. With `hold`, it answers once it is set,
-    and with `hold_body`, it sends the body once that is set."""
+    with `hold_body`, it sends the body once that is set, and it sets `written` once it has written the body."""
 
     body: bytes = b""
     status: int = 200
     headers: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     hold: threading.Event | None = None
     hold_body: threading.Event | None = None
+    written: threading.Event | None = None
 
 
 class _Server:
@@ -87,6 +88,8 @@ class _Server:
                     route.hold_body.wait(_TIMEOUT_SECONDS)
                 if route.status not in (204, 205):
                     self.wfile.write(route.body)
+                if route.written is not None:
+                    route.written.set()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -375,6 +378,46 @@ def test_window_stop_ends_the_navigation_that_waits_and_keeps_the_document(
         held.set()
         assert page.evaluate("[document.title, history.length]") == ["First", 1]
         assert page.url == url
+
+
+def test_a_page_that_stops_its_own_load_opens_with_no_load_event_and_no_favicon(
+    session: mitto.Session, server: _Server
+) -> None:
+    url = server.page("/", "<p>before</p><script>window.stop()</script><p>after</p>")
+
+    # The page's load event never runs, and the Page opens all the same, as Chrome's browser hears that the page
+    # stopped loading, which asks for no favicon.
+    with _open_page(session, url) as page:
+        assert page.evaluate("[document.readyState, document.querySelectorAll('p').length]") == ["complete", 1]
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))")
+    assert [path for path, _ in server.requests] == ["/"]
+
+
+def test_window_stop_rejects_a_keepalive_fetch_whose_request_reads_its_body_to_its_end(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    written = threading.Event()
+    server.routes["/big"] = _Route(
+        b"x" * (32 * 1024 * 1024),
+        headers=[("Content-Type", "application/octet-stream")],
+        hold_body=held,
+        written=written,
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "window.result = fetch('/big', {keepalive: true}).then((r) => r.arrayBuffer()).then(() => 'read', (e) => e.name); 0"
+        )
+        assert server.wait_for("/big")
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))")
+        # The fetch rejects, as Blink's loader of it fails, while its request goes on in the Session, which reads its
+        # body to its end, as Chrome's browser keeps a keepalive request.
+        page.evaluate("window.stop()")
+        assert page.evaluate("window.result") == "TypeError"
+        held.set()
+        assert written.wait(20)
 
 
 def test_window_stop_cancels_the_loads_that_wait_for_their_turn(session: mitto.Session, server: _Server) -> None:

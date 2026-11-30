@@ -263,6 +263,45 @@
         "after complete"
       ],
       1
+    ],
+    "localXhrStopsItself": [
+      [
+        [
+          "readystatechange",
+          1
+        ],
+        [
+          "readystatechange",
+          2
+        ],
+        "stopped",
+        [
+          "readystatechange",
+          4
+        ],
+        [
+          "abort",
+          4,
+          0
+        ],
+        [
+          "loadend",
+          4,
+          0
+        ]
+      ],
+      4
+    ],
+    "startedOnError": [
+      2,
+      [
+        "text true",
+        "text true"
+      ]
+    ],
+    "keepaliveTiming": [
+      1,
+      1
     ]
   }
 }

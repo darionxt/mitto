@@ -7,7 +7,10 @@
 // document.open() after a stop, a stop with nothing to stop, a frame whose
 // src is about:blank with a fragment, a frame of another site, a keepalive
 // fetch(), XMLHttpRequests of a data: and a blob: URL, a traversal whose
-// response waits, and a parent whose load waits only for the frame that stops. It runs in a top-level page at an HTTP
+// response waits, a parent whose load waits only for the frame that stops, an
+// XMLHttpRequest that stops its window as its response comes, fetches that an
+// EventSource's error listener starts as the stop runs, and the timing of a
+// keepalive fetch(). It runs in a top-level page at an HTTP
 // origin, on the server of tests/test_page_frames.py, and gives a promise of
 // what each case saw, which that test compares with what Chrome 157 gave for
 // it, with the page's origin and URL taken out.
@@ -410,6 +413,72 @@
     window.stopHeard.push('after ' + d.readyState);
     await settle(600);
     const seen = [window.stopHeard.slice(), element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('localXhrStopsItself', async () => {
+    // An XMLHttpRequest of a data: URL whose readystatechange listener stops the window as its response comes.
+    const element = counted('/child?stop-local-self');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const heard = [];
+    const request = new w.XMLHttpRequest();
+    request.addEventListener('readystatechange', () => {
+      heard.push(['readystatechange', request.readyState]);
+      if (request.readyState === 2) {
+        w.stop();
+        heard.push('stopped');
+      }
+    });
+    for (const type of ['abort', 'error', 'load', 'loadend']) {
+      request.addEventListener(type, () => heard.push([type, request.readyState, request.status]));
+    }
+    request.open('GET', 'data:text/plain,data%20body');
+    request.send();
+    await settle(400);
+    const seen = [heard, request.readyState];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('startedOnError', async () => {
+    // An EventSource whose error listener, which the stop runs, starts a fetch() of a data: URL and one of the
+    // server.
+    const element = counted('/child?stop-started');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const results = [];
+    const source = new w.EventSource('/events?stop-started');
+    source.addEventListener('error', () => {
+      for (const url of ['data:text/plain,started', '/child?stop-started-later']) {
+        results.push(w.fetch(url).then((r) => r.text()).then((t) => `text ${t.length > 0}`,
+          (e) => `rejected ${e.name}`));
+      }
+    }, {once: true});
+    await settle(50);
+    w.stop();
+    const seen = await Promise.race([Promise.all(results), settle(1500).then(() => 'pending')]);
+    source.close();
+    element.remove();
+    return [results.length, seen];
+  });
+
+  await caseOf('keepaliveTiming', async () => {
+    // The Performance Timeline's entry of a keepalive fetch() that the stop rejects.
+    const element = counted('/child?stop-ka-timing');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const url = new URL('/slow?stop-ka-timing', location.href).href;
+    w.fetch(url, {keepalive: true}).catch(() => {});
+    await settle(50);
+    w.stop();
+    const now = w.performance.getEntriesByName(url).length;
+    await settle(800);
+    const seen = [now, w.performance.getEntriesByName(url).length];
     element.remove();
     return seen;
   });

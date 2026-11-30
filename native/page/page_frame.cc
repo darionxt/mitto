@@ -2519,8 +2519,19 @@ void PageFrame::StopForWindow() {
     const v8::Context::Scope context_scope(context());
     // The parse stops, with no DOMContentLoaded, load or pageshow after it,
     // and the javascript: URLs that wait go; its readystatechange listener
-    // may take the frame away.
+    // may take the frame away. The top-level document whose load event has
+    // not run then never runs it, which the Session hears of as its load, so
+    // that the caller waits no more, as Chrome's browser hears that the page
+    // stopped loading, with no favicon.
+    const bool load_waits = window_->GetDocument().GetLoadEventProgress() ==
+                            Document::LoadEventProgress::kLoadEventNotRun;
     window_->GetDocument().CancelParsing();
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    if (load_waits && !parent_) {
+      runner_->requests().SendLoaded(window_->DocumentId());
+    }
     if (!self || detaching_ || !window_) {
       return;
     }
@@ -2528,10 +2539,16 @@ void PageFrame::StopForWindow() {
     if (!self || detaching_ || !window_) {
       return;
     }
-    // DocumentLoader::StopLoading(): the document's fetches fail, its
-    // resources' first, those that wait for their turn among them, so that
-    // none starts as the others end, then the rest, and those that the Page
-    // answers itself, and the loader stops reading its body.
+    // DocumentLoader::StopLoading(): the document's fetches fail, those of
+    // now alone, so that one that a client starts as it hears of the stop
+    // goes on, whatever its URL: its resources' first, those that wait for
+    // their turn among them, so that none starts as the others end, then the
+    // rest, and those that the Page answers itself, and the loader stops
+    // reading its body.
+    std::map<uint64_t, base::OnceClosure> local_fetches =
+        window_->TakeStopLoadingCallbacks();
+    const std::vector<uint64_t> requests =
+        fetcher_ ? fetcher_->OpenRequests() : std::vector<uint64_t>();
     if (ResourceFetcher* const resources =
             window_->GetDocument().ExistingFetcher()) {
       resources->StopFetching();
@@ -2540,12 +2557,12 @@ void PageFrame::StopForWindow() {
       return;
     }
     if (fetcher_) {
-      fetcher_->StopForWindow();
+      fetcher_->StopForWindow(requests);
     }
     if (!self || detaching_ || !window_) {
       return;
     }
-    window_->StopLoadingForWindow();
+    window_->RunStopLoadingForWindow(std::move(local_fetches));
     if (!self || detaching_ || !window_) {
       return;
     }
