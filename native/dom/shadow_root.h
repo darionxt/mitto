@@ -33,6 +33,7 @@ class CustomElementRegistry;
 class Element;
 class FirstSlotCache;
 class SlotNameMap;
+struct HtmlSettingOptions;
 
 enum class ShadowRootMode { kOpen, kClosed };
 enum class SlotAssignmentMode { kNamed, kManual };
@@ -65,10 +66,18 @@ class ShadowRoot final : public DocumentFragment {
   std::u16string InnerHTML() const;
   void SetInnerHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
-  // setHTMLUnsafe() without options: the markup replaces the children, as a
-  // fragment of the host that attaches declarative shadow roots.
+  // setHTMLUnsafe() and setHTML(): the markup replaces the children, as a
+  // fragment of the host in HTML that attaches declarative shadow roots,
+  // sanitized as Element's are, with no shortcut for empty markup, as Blink's
+  // ShadowRoot::SetInnerHTMLInternal() has none.
   void SetHTMLUnsafe(const std::u16string& html,
                      bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const std::u16string& html,
+                     const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTML(const std::u16string& html,
+               const bindings::SetHTMLOptions& options,
+               bindings::ExceptionState& exception_state);
   // The markup of its children, with the shadow roots inside them that the
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
@@ -155,6 +164,12 @@ class ShadowRoot final : public DocumentFragment {
   void DidMoveToNewDocument(Document& old_document) override;
 
  private:
+  // Blink's ShadowRoot::SetInnerHTMLInternal() of setHTML() (`safe`) and
+  // setHTMLUnsafe().
+  void SetHTMLInternal(const std::u16string& html,
+                       bool safe,
+                       const HtmlSettingOptions& options,
+                       bindings::ExceptionState& exception_state);
   // The collector's weak callback: drops the kept attributes that it found
   // dead.
   void ProcessDetachedAttrs(const cppgc::LivenessBroker& broker);

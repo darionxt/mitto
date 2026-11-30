@@ -1,3 +1,33 @@
+/*
+ * Copyright (C) 2010 Google, Inc. All Rights Reserved.
+ * Copyright (C) 2011, 2014 Apple Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY GOOGLE INC. ``AS IS'' AND ANY
+ * EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+ * PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL GOOGLE INC. OR
+ * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+ * OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 // The tree construction stage of the HTML Standard's parser, on the HTML
 // tokenizer, as Blink's HTMLTreeBuilder and HTMLConstructionSite have it:
 // https://html.spec.whatwg.org/multipage/parsing.html#tree-construction
@@ -6,11 +36,14 @@
 // elements with the adoption agency algorithm, framesets, and SVG and MathML
 // elements, templates with their contents, and parses fragments for any
 // context element, with the scripting flag on or off, processing instructions,
-// declarative shadow roots, and the patching of `<template for>`.
+// declarative shadow roots, and the patching of `<template for>`. A parse with
+// a sanitizer sanitizes each node as it inserts it, as Blink's
+// StreamingSanitizer does.
 //
 // Upstream: third_party/blink/renderer/core/html/parser/html_tree_builder.h
 // Upstream: third_party/blink/renderer/core/html/parser/html_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_construction_site.cc
+// Upstream: third_party/blink/renderer/core/html/parser/fragment_parser.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_element_stack.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_formatting_element_list.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_parser_options.cc
@@ -42,6 +75,7 @@ class Element;
 class HtmlTokenizer;
 struct HtmlToken;
 class HtmlTreeBuilder;
+struct StreamingSanitizer;
 
 // What Blink's HTMLParserOptions holds of a parse.
 struct HtmlParserOptions {
@@ -65,6 +99,10 @@ struct HtmlParserOptions {
   // context's (FragmentParserOptions()), or that of the shadow root whose
   // children it parses. What holds the context holds it.
   raw_ptr<CustomElementRegistry> fragment_registry = nullptr;
+  // The sanitizer of setHTML() and of the HTML-setting methods' options that
+  // name one, which the builder asks about each node as it inserts it, as
+  // Blink's HTMLConstructionSite does, or none. It outlives the parse.
+  raw_ptr<const StreamingSanitizer> sanitizer = nullptr;
 };
 
 // What a tree builder refers to: its document and every node that it holds,
@@ -177,7 +215,9 @@ enum class FragmentScripts { kAlreadyStarted, kRunnable };
 // namespace, which innerHTML, outerHTML and insertAdjacentHTML() use: the nodes
 // that `markup` makes, with no parent. The options are
 // FragmentParserOptions(context), unless given, and the scripts already
-// started, unless `scripts` says otherwise.
+// started, unless `scripts` says otherwise. A parse with a sanitizer goes into
+// the template document of the context's document, as Blink's
+// ForceInertTemplate has it.
 NodeVector ParseHtmlFragment(Element& context, std::u16string_view markup);
 NodeVector ParseHtmlFragment(
     Element& context,

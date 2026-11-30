@@ -137,6 +137,9 @@ std::optional<RequestContext> ParseRequestContext(const base::Value& value) {
   if (value.is_string() && value.GetString() == "ping") {
     return RequestContext::kPing;
   }
+  if (value.is_string() && value.GetString() == "event-source") {
+    return RequestContext::kEventSource;
+  }
   return std::nullopt;
 }
 

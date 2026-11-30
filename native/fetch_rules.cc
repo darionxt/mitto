@@ -85,6 +85,10 @@ constexpr auto kHTTPHeaderMapInsertionOrder = std::to_array<std::string_view>({
 // was followed from.
 constexpr char kPingToHeader[] = "Ping-To";
 constexpr char kPingFromHeader[] = "Ping-From";
+// The line of an EventSource's request that says the last event's ID.
+constexpr char kLastEventIdHeader[] = "Last-Event-ID";
+// The line of an EventSource's request that Blink holds in its HTTPHeaderMap.
+constexpr auto kEventSourceLines = std::to_array<std::string_view>({"accept"});
 
 // A hyperlink's own lines, which Blink sets on its ResourceRequest in this
 // order, and so holds in its HTTPHeaderMap.
@@ -314,6 +318,16 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   }
 
   ConfigurePingFrom(request);
+  if (params_.request_context == RequestContext::kEventSource) {
+    // EventSource::Connect(): cache mode no-store, whose flags //net's
+    // network transaction sends Pragma: no-cache and Cache-Control: no-cache
+    // for, ahead of everything else.
+    request.SetLoadFlags(request.load_flags() | net::LOAD_DISABLE_CACHE |
+                         net::LOAD_BYPASS_CACHE);
+    if (!IsFixed(kLastEventIdHeader)) {
+      request.RemoveRequestHeaderByName(kLastEventIdHeader);
+    }
+  }
   ConfigureClientHints(request);
 
   // SetFetchMetadataHeaders() adds nothing for a URL that is not potentially
@@ -421,9 +435,14 @@ std::vector<std::string> FetchRules::ScriptHeadersInMap(
   // PingLoader::SendLinkAuditPing() sets a ping's own lines in this order,
   // before the hints and User-Agent go in, whoever gives their values.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
-  if (params_.request_context == RequestContext::kPing) {
+  // EventSource::Connect() sets its Accept the same way.
+  // Upstream: third_party/blink/renderer/modules/eventsource/event_source.cc
+  if (params_.request_context != RequestContext::kOther) {
     const net::HttpRequestHeaders& headers = request.extra_request_headers();
-    for (std::string_view name : kPingLines) {
+    for (std::string_view name :
+         params_.request_context == RequestContext::kPing
+             ? base::span<const std::string_view>(kPingLines)
+             : base::span<const std::string_view>(kEventSourceLines)) {
       if (headers.HasHeader(name)) {
         names.emplace_back(name);
       }
@@ -828,6 +847,12 @@ net::HttpRequestHeaders FetchRules::HeadersForCors(
   net::HttpRequestHeaders before_url_loader = headers;
   if (!own_accept_signature_) {
     before_url_loader.RemoveHeader(kAcceptSignatureHeader);
+  }
+  // An EventSource's Last-Event-ID is one of the lines that CORS takes no
+  // notice of, which goes beside the others, as its preflight policy
+  // prevents a preflight for what Blink sets.
+  if (params_.request_context == RequestContext::kEventSource) {
+    before_url_loader.RemoveHeader(kLastEventIdHeader);
   }
   return before_url_loader;
 }

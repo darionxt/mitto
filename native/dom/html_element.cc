@@ -28,6 +28,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/toggle_event.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -714,7 +715,11 @@ bool HTMLElement::IsPopoverReady(PopoverTriggerAction action,
                 "Not supported on elements that are not popovers.");
     return false;
   }
-  if (!GetDocument().DefaultView()) {
+  // Document::IsActive(): a document of a window whose context the Page still
+  // runs, as the back/forward cache and a Page that runs a script keep it;
+  // a document that its frame left is not, nor is one of no window.
+  const Window* const window = GetDocument().DefaultView();
+  if (!window || !window->HasContext()) {
     maybe_throw(
         "InvalidStateError",
         "Invalid for popovers within documents that are not fully active.");

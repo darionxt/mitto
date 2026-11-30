@@ -88,6 +88,8 @@ class CachedAttrAssociatedElements final
   v8::TracedReference<v8::Array> array;
 };
 
+struct HtmlSettingOptions;
+
 class Element : public Node {
  public:
   struct Attribute {
@@ -182,12 +184,22 @@ class Element : public Node {
                            bindings::ExceptionState& exception_state);
   // The shadow root that a page may read: an open one.
   ShadowRoot* OpenShadowRoot() const;
-  // The HTML Standard's setHTMLUnsafe() without options, which #380's
-  // Sanitizer leaves alone: the markup replaces the children, as a fragment of
-  // this element that attaches declarative shadow roots, as Blink's
-  // SetHTMLUnsafeWithoutTrustedTypes() parses it.
+  // The HTML Standard's setHTMLUnsafe() and setHTML(), as Blink's
+  // SetInnerHTMLInternal() runs them: the markup replaces the children, as a
+  // fragment of this element in HTML whatever the document, which attaches
+  // declarative shadow roots, sanitized as the options say
+  // (fragment_parser.h): setHTML() always, by the "default" preset unless they
+  // name a Sanitizer, with removeUnsafe(), and setHTMLUnsafe() only by a
+  // Sanitizer that they name. Empty markup clears the children, as innerHTML's
+  // does, before any Sanitizer.
   void SetHTMLUnsafe(const std::u16string& html,
                      bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const std::u16string& html,
+                     const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTML(const std::u16string& html,
+               const bindings::SetHTMLOptions& options,
+               bindings::ExceptionState& exception_state);
   void SetOuterHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
   Element* Closest(const std::u16string& selectors,
@@ -407,18 +419,6 @@ class Element : public Node {
       bool clonable,
       const std::optional<std::u16string>& reference_target,
       bool waiting_for_scoped_registry);
-  // Parses `html` as a fragment for `context`, attaching its declarative
-  // shadow roots, and returns its nodes, with no parent: what setHTMLUnsafe()
-  // parses.
-  NodeVector ParseFragmentWithShadowRoots(
-      const std::u16string& html,
-      Element& context,
-      bindings::ExceptionState& exception_state);
-  NodeVector ParseFragmentWithShadowRoots(
-      const std::u16string& html,
-      Element& context,
-      mitto::CustomElementRegistry* registry,
-      bindings::ExceptionState& exception_state);
   // Gives `copy`, a copy of this element, a copy of its shadow root and of
   // the shadow root's tree if the shadow root is clonable, as Blink's
   // Element::Clone() does.
@@ -613,6 +613,11 @@ class Element : public Node {
   // Replaces the children, or a template's contents, with `nodes`, which have
   // no parent, in one record, as Blink's ReplaceChildrenWithFragment().
   void ReplaceChildrenWithNodes(const NodeVector& nodes);
+  // Blink's SetInnerHTMLInternal() of setHTML() (`safe`) and setHTMLUnsafe().
+  void SetHTMLInternal(const std::u16string& html,
+                       bool safe,
+                       const HtmlSettingOptions& options,
+                       bindings::ExceptionState& exception_state);
 
   // HTMLElement::OnNonceAttrChanged(), for an element of any namespace that
   // has the mixin.

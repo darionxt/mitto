@@ -277,7 +277,7 @@ namespace {
 // 155 leaves the Supported Window, and a CSS module, which M9's CSSOM makes,
 // send a JavaScript module's lines, Known Gaps; a classic script; an image;
 // a style sheet; a font; a favicon; a prefetch; an XMLHttpRequest; a style
-// sheet of XSLT; a beacon; a hyperlink's ping; or a fetch.
+// sheet of XSLT; a beacon; a hyperlink's ping; an EventSource's; or a fetch.
 PageRequestKind KindOf(const FetchRequestData& data) {
   if (data.is_beacon) {
     return PageRequestKind::kBeacon;
@@ -316,6 +316,8 @@ PageRequestKind KindOf(const FetchRequestData& data) {
       return PageRequestKind::kXhr;
     case FetchDestination::kXslt:
       return PageRequestKind::kXslt;
+    case FetchDestination::kEventSource:
+      return PageRequestKind::kEventSource;
     case FetchDestination::kJson:
     case FetchDestination::kText:
     case FetchDestination::kWorker:

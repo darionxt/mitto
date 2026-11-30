@@ -173,6 +173,8 @@ PARTS = (
     Part("#380", "HTML-setting methods and the Sanitizer", ("sanitizer-api/",)),
     # Nor is xml/xslt/, which joined with XSLT.
     Part("#400", "XSLT", ("xml/xslt/",)),
+    # Nor is eventsource/, which joined with EventSource.
+    Part("#504", "Hyperlink auditing and EventSource", ("eventsource/",)),
 )
 """The parts of M8 that web-platform-tests cover. A test belongs to at most one."""
 

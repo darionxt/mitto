@@ -90,12 +90,26 @@ void DocumentXslt::ApplyXslTransform(Document& document,
     return;
   }
   // CreateDocumentFromSource() with a frame: text/plain is parsed as XHTML,
-  // with the text in a <pre>.
+  // with the text in a <pre>. Whether the source prepared for XSLT's removal
+  // is read before its document goes, and the banner of the deprecation goes
+  // in the result once the frame has committed it.
   if (mime_type == u"text/plain") {
     mime_type = u"application/xhtml+xml";
     result = TextAsXhtmlDocument(std::move(result));
   }
+  // CreateDocumentFromSource(): what the banner needs of the source, before
+  // the commit takes it away. A CAP alert always gets its own banner, so its
+  // source is not looked through.
+  const bool source_is_cap_alert = document.IsCapAlert();
+  const bool source_has_polyfill_script =
+      !source_is_cap_alert && SourceHasPolyfillScript(document);
   frame->CommitXsltResult(std::move(result), mime_type, encoding);
+  Window* const result_window = frame->DomWindow();
+  if (result_window && result_window->HasDocument() &&
+      result_window->GetDocument().IsXsltResult()) {
+    InjectXsltWarningBanner(result_window->GetDocument(), source_is_cap_alert,
+                            source_has_polyfill_script);
+  }
 }
 
 }  // namespace mitto
