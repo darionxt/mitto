@@ -347,6 +347,24 @@
     return result;
   });
 
+  await run("script parsed into an element of a scoped registry", () => {
+    const a = scoped("a");
+    const container = document.createElement("div", {customElementRegistry: a});
+    container.innerHTML = "<script><\/script><p></p>";
+    const [script, p] = container.children;
+    return [registryOf(script), registryOf(p)].join(" ");
+  });
+  await run("template contents of a scoped registry adopted", () => {
+    const a = scoped("a");
+    const template = document.createElement("template");
+    template.innerHTML = "<span></span>";
+    a.initialize(template.content);
+    const before = registryOf(template.content.firstChild);
+    const other = document.implementation.createHTMLDocument("");
+    other.adoptNode(template);
+    return [before, registryOf(template.content.firstChild)].join(" ");
+  });
+
   // What part G left to this part.
   await run("attachInternals after a move into a null root", () => {
     const name = fresh();

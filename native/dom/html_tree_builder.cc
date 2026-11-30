@@ -1007,10 +1007,18 @@ class HtmlTreeBuilder {
 
   // Blink's "create an element for the token". The attributes of a foreign
   // element that "adjust foreign attributes" names go in their namespaces.
+  // `document_registry` takes the registry of the document of the current
+  // node, Blink's DefaultRegistry(), as its InsertScriptElement() and
+  // InsertHTMLHtmlStartTagBeforeHTML() do, in place of the intended
+  // parent's.
   Element* CreateElement(const HtmlToken& token,
-                         const char16_t* namespace_uri) {
+                         const char16_t* namespace_uri,
+                         bool document_registry = false) {
     const bool foreign = namespace_uri != html_names::kXhtmlNamespace;
-    CustomElementRegistry* const registry = RegistryForToken(token);
+    CustomElementRegistry* const registry =
+        document_registry
+            ? OwnerDocumentForCurrentNode().CustomElementRegistry()
+            : RegistryForToken(token);
     if (!foreign && !IsFragment()) {
       if (CustomElementDefinition* const definition =
               DefinitionForToken(token, registry)) {
@@ -1383,7 +1391,8 @@ class HtmlTreeBuilder {
   void InsertHTMLHtmlElement(const HtmlToken& token) {
     HtmlToken html = token;
     html.name = u"html";
-    Element* const element = CreateElement(html, html_names::kXhtmlNamespace);
+    Element* const element = CreateElement(html, html_names::kXhtmlNamespace,
+                                           /*document_registry=*/true);
     document_->ParserAppendChild(element);
     Push(element);
   }
@@ -2259,8 +2268,8 @@ class HtmlTreeBuilder {
     const HtmlTokenizer::ZeroBasedPosition position =
         tokenizer_->TextPosition();
     mode_ = Mode::kText;
-    auto* const script = static_cast<HTMLScriptElement*>(
-        CreateElement(token, html_names::kXhtmlNamespace));
+    auto* const script = static_cast<HTMLScriptElement*>(CreateElement(
+        token, html_names::kXhtmlNamespace, /*document_registry=*/true));
     if (scripts_parser_inserted_) {
       script->SetCreatedByParser(*document_);
       if (IsFragment()) {

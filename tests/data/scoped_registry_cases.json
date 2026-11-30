@@ -32,6 +32,8 @@
   "customelementregistry attribute": "string:null undefined null null",
   "declarative root waiting for a registry": "string:null null undefined false | a a a",
   "innerHTML of an element of a scoped registry": "string:a a",
+  "script parsed into an element of a scoped registry": "string:global a",
+  "template contents of a scoped registry adopted": "string:a a",
   "attachInternals after a move into a null root": "string:global [object ElementInternals]",
   "fragment customized built-in in a null root": "string:0 false null"
  }

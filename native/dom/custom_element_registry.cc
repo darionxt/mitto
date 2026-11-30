@@ -548,16 +548,23 @@ CustomElementRegistry::CollectCandidates(const std::u16string& name,
       documents.emplace_back(document);
     }
   }
+  // Each document's candidates, sorted once each.
+  std::map<const Document*, std::vector<cppgc::Persistent<Element>>>
+      by_document;
+  for (const cppgc::Persistent<Element>& element : matching) {
+    by_document[&element->GetDocument()].push_back(element);
+  }
   std::vector<cppgc::Persistent<Element>> sorted;
   for (const cppgc::Persistent<Document>& document : documents) {
     // Blink's GetFrame(): the window has it, as its current document.
     const Window* const window = document->DefaultView();
-    if (!window || !window->HasContext() || !window->HasDocument() ||
-        &window->GetDocument() != document.Get()) {
+    const auto group = by_document.find(document.Get());
+    if (group == by_document.end() || !window || !window->HasContext() ||
+        !window->HasDocument() || &window->GetDocument() != document.Get()) {
       continue;
     }
     for (cppgc::Persistent<Element>& element :
-         SortUpgrades(*document, matching)) {
+         SortUpgrades(*document, group->second)) {
       sorted.push_back(std::move(element));
     }
   }

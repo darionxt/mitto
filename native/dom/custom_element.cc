@@ -8,6 +8,8 @@
 #include "mitto/dom/custom_element.h"
 
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "mitto/bindings/exception_messages.h"
 #include "mitto/bindings/exception_state.h"
@@ -188,6 +190,17 @@ TreeScopeMove::TreeScopeMove(Node& root,
     return;
   }
   handle_ = true;
+  // The registry of the tree that `root` leaves, which its elements have
+  // unless they keep their own, found once rather than from each of them.
+  const auto registry_in = [](const Element& element,
+                              CustomElementRegistry* tree_registry) {
+    return element.KeepsCustomElementRegistry() &&
+                   element.GetDocument().ScopedCustomElementRegistryUsed()
+               ? element.CustomElementRegistry()
+               : tree_registry;
+  };
+  CustomElementRegistry* const old_tree_registry =
+      RegistryOfTree(parent ? *parent : root);
   // Blink's WillMoveTreeToNewDocument(): before a move to another document,
   // each element whose registry is the old document's keeps it, shadow trees
   // too, whose elements the move then leaves as they are.
@@ -195,17 +208,28 @@ TreeScopeMove::TreeScopeMove(Node& root,
       old_document_->ScopedCustomElementRegistryUsed()) {
     CustomElementRegistry* const old_registry =
         old_document_->CustomElementRegistry();
-    NodeVector nodes;
-    root.CollectShadowIncludingInclusiveDescendants(nodes);
-    for (const cppgc::Persistent<Node>& node : nodes) {
-      if (!node->IsElementNode()) {
-        continue;
-      }
-      auto& element = static_cast<Element&>(*node);
-      CustomElementRegistry* const registry = element.CustomElementRegistry();
-      if (registry && registry == old_registry) {
-        element.SetCustomElementRegistry(RegistryAssignment::kExplicit,
-                                         registry, /*always_retain=*/true);
+    std::vector<std::pair<cppgc::Persistent<Node>,
+                          cppgc::Persistent<CustomElementRegistry>>>
+        trees = {{&root, old_tree_registry}};
+    while (!trees.empty()) {
+      const cppgc::Persistent<Node> tree_root = trees.back().first;
+      CustomElementRegistry* const tree_registry = trees.back().second.Get();
+      trees.pop_back();
+      for (Node* node = tree_root.Get(); node;
+           node = node->NextInTree(tree_root.Get())) {
+        if (!node->IsElementNode()) {
+          continue;
+        }
+        auto& element = static_cast<Element&>(*node);
+        CustomElementRegistry* const registry =
+            registry_in(element, tree_registry);
+        if (registry && registry == old_registry) {
+          element.SetCustomElementRegistry(RegistryAssignment::kExplicit,
+                                           registry, /*always_retain=*/true);
+        }
+        if (ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+          trees.emplace_back(shadow_root, shadow_root->CustomElementRegistry());
+        }
       }
     }
   }
@@ -216,7 +240,7 @@ TreeScopeMove::TreeScopeMove(Node& root,
   for (Node* node = &root; node; node = node->NextInTree(&root)) {
     if (node->IsElementNode()) {
       auto& element = static_cast<Element&>(*node);
-      elements_.push_back({&element, element.CustomElementRegistry()});
+      elements_.push_back({&element, registry_in(element, old_tree_registry)});
     }
   }
 }

@@ -2,6 +2,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_template_element.h"
+#include "mitto/dom/custom_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 
@@ -50,9 +51,14 @@ void HTMLTemplateElement::CloningSteps(Node& copy, bool deep) const {
 void HTMLTemplateElement::DidMoveToNewDocument(Document& old_document) {
   HTMLElement::DidMoveToNewDocument(old_document);
   // The HTML Standard's adopting steps: the contents move to the template
-  // document of the new document.
+  // document of the new document, their custom element registries as an
+  // adoption moves them, as Blink's AdoptIfNeeded() does.
   if (content_) {
-    content_->SetTreeDocument(GetDocument().EnsureTemplateDocument());
+    Document& template_document = GetDocument().EnsureTemplateDocument();
+    custom_element::TreeScopeMove registries(*content_, template_document,
+                                             /*new_tree=*/nullptr);
+    content_->SetTreeDocument(template_document);
+    registries.Finish();
   }
 }
 

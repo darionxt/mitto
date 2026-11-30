@@ -670,10 +670,14 @@ void Element::RemovedFrom(Node& insertion_point) {
   }
   // It keeps the registry that it had in the tree it leaves, which it takes
   // with it wherever it goes, as Blink's Element::RemovedFrom() keeps it.
+  // Its tree is now its shadow tree, if a host took it out with it, or else
+  // one of its document, whose registry it had, which needs no walk up.
   if (!keeps_custom_element_registry_ &&
       GetDocument().ScopedCustomElementRegistryUsed() &&
       (insertion_point.IsConnected() || insertion_point.IsInShadowTree())) {
-    custom_element_registry_ = CustomElementRegistry();
+    custom_element_registry_ = IsNotifyingShadowTree()
+                                   ? custom_element::RegistryOfTree(*this)
+                                   : GetDocument().CustomElementRegistry();
     keeps_custom_element_registry_ = true;
   }
   // Element::RemovedFrom(): one that leaves a document's tree takes them
