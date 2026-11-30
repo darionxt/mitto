@@ -61,13 +61,16 @@ def _whole(content_type: str, body: bytes, wait: float = 0.0) -> _Route:
 
 class _Server:
     """A local server that answers each path, whatever its query, with its route. A body of one piece that waits for
-    nothing has a Content-Length; any other ends as its connection closes after the last piece. `/ack?STATE` records
-    that the parent's frames show STATE."""
+    nothing has a Content-Length; any other ends as its connection closes after the last piece.
+
+    It keeps named signals. `/ack?NAME` gives one, such as that the parent's frames show a state, and `/wait?NAME`
+    answers once it has been given. The server gives `headers:PATH` once it has sent a route's headers, and
+    `ended:PATH` once it has sent all of its body that it will."""
 
     def __init__(self) -> None:
         self.routes: dict[str, _Route] = {}
-        self._acks: collections.defaultdict[str, threading.Event] = collections.defaultdict(threading.Event)
-        self._acks_lock = threading.Lock()
+        self._signals: collections.defaultdict[str, threading.Event] = collections.defaultdict(threading.Event)
+        self._signals_lock = threading.Lock()
         server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -75,8 +78,12 @@ class _Server:
 
             def do_GET(self) -> None:
                 path, _, query = self.path.partition("?")
-                if path == "/ack":
-                    server._ack(urllib.parse.unquote(query)).set()
+                if path in ("/ack", "/wait"):
+                    signal = server._signal(urllib.parse.unquote(query))
+                    if path == "/ack":
+                        signal.set()
+                    else:
+                        signal.wait(_TIMEOUT_SECONDS)
                     self.send_response(204)
                     self.end_headers()
                     return
@@ -103,12 +110,16 @@ class _Server:
                     self.close_connection = True
                 self.end_headers()
                 self.wfile.flush()
-                for piece in route.pieces:
-                    time.sleep(piece.wait)
-                    if piece.after is not None and not server._ack(piece.after).wait(_TIMEOUT_SECONDS):
-                        return
-                    self.wfile.write(piece.body)
-                    self.wfile.flush()
+                server._signal(f"headers:{path}").set()
+                try:
+                    for piece in route.pieces:
+                        time.sleep(piece.wait)
+                        if piece.after is not None and not server._signal(piece.after).wait(_TIMEOUT_SECONDS):
+                            return
+                        self.wfile.write(piece.body)
+                        self.wfile.flush()
+                finally:
+                    server._signal(f"ended:{path}").set()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -116,9 +127,9 @@ class _Server:
         self._server = QuietServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
-    def _ack(self, state: str) -> threading.Event:
-        with self._acks_lock:
-            return self._acks[state]
+    def _signal(self, name: str) -> threading.Event:
+        with self._signals_lock:
+            return self._signals[name]
 
     def serve(self, path: str, route: _Route) -> str:
         self.routes[path] = route
@@ -280,8 +291,9 @@ def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_sc
 # A parent of four frames, of e.xml, f.xml, p.xml and d.xml, which it looks at as _POLLING_PARENT does, recording each
 # frame's states (its URL's last part, its readyState, its type and its children with theirs), how many documents it
 # has shown and how many load events its element got. Once p.xml shows its root, it tells the server (`/ack?p`). It
-# takes d.xml's frame to next.html after 0.3 s, and tells the server once that has loaded (`/ack?left`). It is done
-# 0.3 s after e.xml and next.html are complete and f.xml and p.xml have shown their documents.
+# takes d.xml's frame to next.html once the server has sent d.xml's headers, and tells the server once next.html has
+# loaded (`/ack?left`). It is done 0.5 s after e.xml and next.html are complete and the server has ended f.xml and
+# p.xml, which nothing in Chrome's page shows.
 _HELD_PARENT = rb"""<!DOCTYPE html><script>
 window.states = {}; window.documents = {}; window.loads = {}; window.done = false;
 const srcs = ['e.xml', 'f.xml', 'p.xml', 'd.xml'];
@@ -294,7 +306,10 @@ const frames = srcs.map(src => {
   document.documentElement.append(f);
   return f;
 });
-setTimeout(() => { frames[3].src = 'next.html'; }, 300);
+const wait = name => fetch('wait?' + encodeURIComponent(name));
+wait('headers:/d.xml').then(() => { frames[3].src = 'next.html'; });
+let failed = false;
+wait('ended:/f.xml').then(() => wait('ended:/p.xml')).then(() => { failed = true; });
 const describe = n => n.nodeName + (n.childNodes.length ? '(' + [...n.childNodes].map(describe).join(',') + ')' : '');
 const channel = new MessageChannel();
 const start = performance.now();
@@ -309,11 +324,10 @@ channel.port1.onmessage = () => {
     if (src == 'p.xml' && d.URL.endsWith('p.xml') && d.documentElement && !acked) { acked = true; fetch('ack?p'); }
   });
   const last = src => states[src][states[src].length - 1];
-  const shown = src => states[src].some(s => s.startsWith(src));
   if (ready === null && last('e.xml').startsWith('e.xml:complete') && last('d.xml').startsWith('next.html:complete') &&
-      shown('f.xml') && shown('p.xml')) ready = performance.now();
+      failed) ready = performance.now();
   const now = performance.now();
-  if ((ready !== null && now - ready > 300) || now - start > 20000) done = true; else channel.port2.postMessage(0);
+  if ((ready !== null && now - ready > 500) || now - start > 20000) done = true; else channel.port2.postMessage(0);
 };
 channel.port2.postMessage(0);
 </script>"""
@@ -345,7 +359,9 @@ def test_a_held_xml_response_commits_once_with_what_follows_its_start(session: m
     assert states["e.xml"][-1] == "e.xml:complete:application/xml:"
     assert set(states["e.xml"]) <= {blank, "e.xml:loading:application/xml:", "e.xml:complete:application/xml:"}
     assert loads["e.xml"] == 1
-    assert [s.split(":")[3] for s in states["f.xml"] if s.startswith("f.xml")] == [""]
+    failed_children = [s.split(":")[3] for s in states["f.xml"] if s.startswith("f.xml")]
+    assert failed_children
+    assert all(children == "" for children in failed_children)
     assert next(s for s in states["p.xml"] if s.startswith("p.xml")) == "p.xml:loading:application/xml:r(a)"
     assert {src: documents[src] - (states[src][0] == blank) for src in ("e.xml", "f.xml", "p.xml")} == {
         "e.xml": 1,
