@@ -238,9 +238,11 @@ def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
     session: mitto.Session, server: _Server
 ) -> None:
     # Chrome sniffs no application/xhtml+xml response, so it commits a frame's at its headers: the parent sees the
-    # document loading and empty for the 0.5 s until its body comes, then complete, at times with the body parsed but
-    # not yet ended between.
-    server.serve("/l.xhtml", _Route("application/xhtml+xml", (_Piece(b"<r " + _XHTML + b"><a/><b/></r>", wait=0.5),)))
+    # document loading and empty until its body comes, which it does once the parent has seen every frame so, then
+    # complete, at times with the body parsed but not yet ended between.
+    server.serve(
+        "/l.xhtml", _Route("application/xhtml+xml", (_Piece(b"<r " + _XHTML + b"><a/><b/></r>", after="loading:"),))
+    )
     parent = server.serve("/late.html", _polling_parent(5, "l.xhtml", _TREE))
 
     with _open_page(session, parent) as page:
@@ -252,10 +254,11 @@ def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
 def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_script_and_what_follows(
     session: mitto.Session, server: _Server
 ) -> None:
-    # The script that a frame's XHTML document waits for comes 0.5 s after the document's whole body. Chrome runs it
-    # once it has come, then parses the rest of the document, ends it and fires its load, all in that task: the parent
-    # sees the document loading without the script's work or the element after it, then complete with both.
-    server.serve("/ran.js", _whole("text/javascript", b"window.ran = true;", wait=0.5))
+    # The script that a frame's XHTML document waits for comes once the parent has seen every frame's document loading
+    # without it. Chrome runs it once it has come, then parses the rest of the document, ends it and fires its load, all
+    # in that task: the parent sees the document loading without the script's work or the element after it, then
+    # complete with both.
+    server.serve("/ran.js", _Route("text/javascript", (_Piece(b"window.ran = true;", after="loading:false:false"),)))
     markup = b"<html " + _XHTML + b'><head><script src="ran.js"></script></head><body><p id="after"/></body></html>'
     server.serve("/s.xhtml", _whole("application/xhtml+xml", markup))
     parent = server.serve(
@@ -273,10 +276,13 @@ document.addEventListener('readystatechange', () => log.push('rs:' + document.re
 document.addEventListener('DOMContentLoaded', () => log.push('dcl'));
 window.addEventListener('load', () => log.push('load'));
 </script>"""
-# A script that posts a timer's task and a message's, and queues a microtask.
+# A script that posts a timer's task and a message's, and queues a microtask, and tells the server once both tasks have
+# run (`/ack?posted:PATH`, with its document's path).
 _ORDER_SCRIPT = b"""log.push('ext ' + document.readyState);
-setTimeout(() => log.push('timeout'), 0);
-const c = new MessageChannel(); c.port1.onmessage = () => log.push('message'); c.port2.postMessage(0);
+let posted = 0;
+const ran = name => { log.push(name); if (++posted == 2) fetch('ack?posted:' + location.pathname); };
+setTimeout(() => ran('timeout'), 0);
+const c = new MessageChannel(); c.port1.onmessage = () => ran('message'); c.port2.postMessage(0);
 Promise.resolve().then(() => log.push('microtask'));"""
 _AFTER = b"<script>log.push('after ' + document.readyState)</script>"
 
@@ -301,14 +307,16 @@ def test_an_xml_documents_parser_goes_on_and_ends_in_the_task_where_its_script_c
     # The script comes 0.5 s after the whole document. In XHTML, Chrome runs it, then the script after it, then ends
     # the parse and fires load, before the tasks that the script posted. Its HTML parser goes on from later tasks, so
     # those tasks run first there. A script that comes before the rest of the body runs once it has, and the tasks it
-    # posted run before that rest.
+    # posted run before that rest, which comes once they have.
     server.serve("/o.js", _whole("text/javascript", _ORDER_SCRIPT, wait=0.5))
     server.serve("/o2.js", _whole("text/javascript", _ORDER_SCRIPT, wait=0.2))
     head, rest = _order_document("o.js")
     xhtml = server.serve("/order.xhtml", _whole("application/xhtml+xml", head + rest))
     html = server.serve("/order.html", _whole("text/html", b"<!DOCTYPE html>" + head + rest))
     head, rest = _order_document("o2.js")
-    split = server.serve("/split.xhtml", _Route("application/xhtml+xml", (_Piece(head), _Piece(rest, wait=1.0))))
+    split = server.serve(
+        "/split.xhtml", _Route("application/xhtml+xml", (_Piece(head), _Piece(rest, after="posted:/split.xhtml")))
+    )
     end = ["rs:interactive", "dcl", "rs:complete", "load"]
 
     with _open_page(session, xhtml) as page:
