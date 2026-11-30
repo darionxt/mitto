@@ -5,8 +5,10 @@
 // The HTML Standard's CustomElementRegistry, the window's customElements,
 // which document.customElementRegistry gives too, as Blink's: its
 // definitions by name and by constructor, define(), get(), getName(),
-// whenDefined() and upgrade(). A registry that new CustomElementRegistry()
-// makes is scoped, of the window that made it.
+// whenDefined(), upgrade() and initialize(). A registry that new
+// CustomElementRegistry() makes is scoped, of the window that made it, and
+// the elements, shadow roots and documents that keep it look their
+// definitions up in it (element.h).
 //
 // Upstream: third_party/blink/renderer/core/html/custom/custom_element_registry.cc
 
@@ -45,10 +47,9 @@ class CustomElementRegistry final : public bindings::ScriptWrappable {
  public:
   // A window's registry, as Blink's global custom element registry.
   static CustomElementRegistry* Create(Window& owner);
-  // The one a Known Gap gives, whose wrapper is of `info`, which new
-  // CustomElementRegistry() makes: a scoped registry, of the current window.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
+  // new CustomElementRegistry(): a scoped registry, of the current window,
+  // whose document has used one then.
+  static CustomElementRegistry* Create();
 
   CustomElementRegistry(bool is_global, Window* owner);
   ~CustomElementRegistry() override;
@@ -71,6 +72,10 @@ class CustomElementRegistry final : public bindings::ScriptWrappable {
   v8::Local<v8::Promise> WhenDefined(const std::u16string& name,
                                      bindings::ExceptionState& exception_state);
   void Upgrade(Node* root);
+  // Blink's initialize(): gives `root`, a document or shadow root of none,
+  // and the elements of its tree that have none, this registry, and tries
+  // to upgrade those of its tree that have it.
+  void Initialize(Node* root, bindings::ExceptionState& exception_state);
 
   // What the DOM uses.
   // Blink's DefinitionFor(): the definition of the name, `name` being the is
@@ -84,6 +89,10 @@ class CustomElementRegistry final : public bindings::ScriptWrappable {
   // waits for one of its name, which upgrades it if it is still in the
   // window's document then.
   void AddCandidate(Element& element);
+  // Blink's AssociatedWith(): `document` joins the documents in whose trees
+  // a definition finds this registry's candidates, as the window's
+  // document does.
+  void AssociatedWith(Document& document);
 
  private:
   // The elements that wait for a definition of `name`, held weakly.
@@ -100,7 +109,8 @@ class CustomElementRegistry final : public bindings::ScriptWrappable {
 
   // Blink's CollectCandidates(): takes the candidates of `name`, and gives
   // those that a definition of `name` and `local_name` of this registry
-  // takes, in shadow-including tree order of the window's document.
+  // takes, in shadow-including tree order of each document associated with
+  // it that is its window's current one, in turn.
   std::vector<cppgc::Persistent<Element>> CollectCandidates(
       const std::u16string& name,
       const std::u16string& local_name);
@@ -123,6 +133,8 @@ class CustomElementRegistry final : public bindings::ScriptWrappable {
   std::map<std::u16string, size_t> when_defined_index_;
   // Blink's element_definition_is_running_: a define() reads properties.
   bool element_definition_is_running_ = false;
+  // Blink's associated documents, held weakly, each once.
+  WeakHeapVector<Document> associated_documents_;
 };
 
 }  // namespace mitto

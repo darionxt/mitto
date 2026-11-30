@@ -263,7 +263,9 @@ class Document : public Node {
     return IsFeatureEnabledOrReport("picture-in-picture");
   }
   Element* FullscreenElement() const { return nullptr; }
-  // The window's custom elements, and none for a document of no window.
+  // Its custom element registry, as Blink's TreeScope::customElementRegistry()
+  // gives a document's: one that initialize() or the loss of its window gave
+  // it, or else its window's, and none for a document of no window.
   mitto::CustomElementRegistry* CustomElementRegistry() const;
   // When the response says it last changed, or else now, in the local time of
   // the Page's time zone.
@@ -468,11 +470,10 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
-  // The window whose document this is, which defaultView gives.
-  void SetWindow(Window* window) {
-    window_ = window;
-    creator_ = nullptr;
-  }
+  // The window whose document this is, which defaultView gives. A document
+  // that its window leaves keeps the window's registry, as Blink's
+  // Document::Shutdown() keeps it.
+  void SetWindow(Window* window);
   // The window of the execution context that a document of no window is made
   // in, which by default is that of the script that makes it.
   void SetCreator(Window* window) { creator_ = window; }
@@ -558,6 +559,34 @@ class Document : public Node {
                          const std::optional<std::u16string>& prefix,
                          const std::u16string& local_name,
                          const std::optional<std::u16string>& is);
+  // The same with the registry that the definition is looked up in and that
+  // the element keeps, null for none, which the element then waits for, as
+  // Blink's CreateElement() with a registry. The others take the document's
+  // registry, Blink's DefaultRegistry().
+  Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
+                         const std::optional<std::u16string>& prefix,
+                         const std::u16string& local_name,
+                         const std::optional<std::u16string>& is,
+                         mitto::CustomElementRegistry* registry);
+
+  // Scoped custom element registries (custom_element_registry.h).
+  // Its window's registry, which a tree that inherits its registry has.
+  mitto::CustomElementRegistry* WindowCustomElementRegistry() const;
+  // Gives it `registry`, or with null, none while it waits for a scoped one,
+  // as initialize() does through Blink's TreeScope::SetCustomElementRegistry().
+  void SetCustomElementRegistry(mitto::CustomElementRegistry* registry);
+  // The DOM Standard's effective global custom element registry: its
+  // registry if that is a window's, and else null.
+  mitto::CustomElementRegistry* EffectiveGlobalCustomElementRegistry() const;
+  // Whether a scoped registry has been used with it, before which no element
+  // of it keeps a registry of its own, as Blink's
+  // ScopedCustomElementRegistryUsed().
+  bool ScopedCustomElementRegistryUsed() const {
+    return scoped_custom_element_registry_used_;
+  }
+  void SetScopedCustomElementRegistryUsed() {
+    scoped_custom_element_registry_used_ = true;
+  }
   // The document that owns the contents of this document's template
   // elements: a new document of the same kind with no window, made the first
   // time one asks, and the document itself for such a document, as Blink's
@@ -1041,6 +1070,11 @@ class Document : public Node {
   bool has_xml_declaration_ = false;
   bool allow_declarative_shadow_roots_ = true;
   bool saw_elements_in_known_namespaces_ = false;
+  // The registry that SetCustomElementRegistry() gave, and whether it gave
+  // none, as Blink's TreeScope keeps them.
+  cppgc::Member<mitto::CustomElementRegistry> custom_element_registry_;
+  bool waiting_for_custom_element_registry_ = false;
+  bool scoped_custom_element_registry_used_ = false;
   base::OnceClosure run_before_load_event_;
   // How many times each named item was added and not yet removed, and the
   // named items in the order in which they came.

@@ -93,7 +93,8 @@ ElementInternals* HTMLElement::AttachInternals(
         "Unable to attach ElementInternals to a customized built-in element.");
     return nullptr;
   }
-  CustomElementRegistry* const registry = custom_element::RegistryOf(*this);
+  mitto::CustomElementRegistry* const registry =
+      custom_element::RegistryOf(*this);
   CustomElementDefinition* const definition =
       registry ? registry->DefinitionForName(LocalName()) : nullptr;
   if (!definition) {
