@@ -23,8 +23,12 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/comment.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_reactions.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
+#include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_link_element.h"
@@ -42,6 +46,7 @@
 #include "mitto/html/html_tokenizer.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 
 namespace mitto {
 
@@ -1002,9 +1007,15 @@ class HtmlTreeBuilder {
   // element that "adjust foreign attributes" names go in their namespaces.
   Element* CreateElement(const HtmlToken& token,
                          const char16_t* namespace_uri) {
+    const bool foreign = namespace_uri != html_names::kXhtmlNamespace;
+    if (!foreign && !IsFragment()) {
+      if (CustomElementDefinition* const definition =
+              DefinitionForToken(token)) {
+        return CreateDefinedElement(token, *definition);
+      }
+    }
     Element* const element = OwnerDocumentForCurrentNode().CreateElement(
         namespace_uri, std::nullopt, token.name);
-    const bool foreign = namespace_uri != html_names::kXhtmlNamespace;
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
     // style elements that the parser makes hold scripts back.
     if (!foreign && token.name == u"link") {
@@ -1026,6 +1037,62 @@ class HtmlTreeBuilder {
     }
     references_->Keep(element);
     return element;
+  }
+
+  // HTMLConstructionSite::LookUpCustomElementDefinition(): the definition
+  // that the registry of the document of the current node has for the
+  // token's name and is attribute. A template's contents are in a document
+  // of no window, which has none.
+  CustomElementDefinition* DefinitionForToken(const HtmlToken& token) {
+    CustomElementRegistry* const registry =
+        OwnerDocumentForCurrentNode().CustomElementRegistry();
+    if (!registry) {
+      return nullptr;
+    }
+    std::optional<std::u16string> is;
+    for (const HtmlAttribute& attribute : token.attributes) {
+      if (attribute.name == u"is") {
+        is = attribute.value;
+        break;
+      }
+    }
+    return registry->DefinitionFor(is ? *is : token.name, token.name);
+  }
+
+  // The steps that "will execute script" gives "create an element for the
+  // token", which a document's parser takes for a defined name, as Blink's
+  // HTMLConstructionSite::CreateElement() does: with document.open() and
+  // write() throwing, a microtask checkpoint if no script runs, and an element
+  // queue of its own, the constructor runs now, and the token's attributes go
+  // on with setAttribute(), as the constructor may have set some, which
+  // queues attributeChangedCallback for those observed. The queue's reactions
+  // run as the steps end.
+  Element* CreateDefinedElement(const HtmlToken& token,
+                                CustomElementDefinition& definition) {
+    Document& document = OwnerDocumentForCurrentNode();
+    const ThrowOnDynamicMarkupInsertionCountIncrementer throw_on_insertion(
+        document);
+    // Blink takes the script nesting level for the JavaScript execution
+    // context stack.
+    const DocumentParser* const parser = references_->document().Parser();
+    if (!parser || !parser->IsExecutingScript()) {
+      v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
+    }
+    cppgc::Persistent<Element> element;
+    {
+      const CEReactionsScope reactions(v8::Isolate::GetCurrent());
+      element = definition.CreateElement(
+          document,
+          QualifiedName{
+              .local_name = token.name,
+              .namespace_uri = std::u16string(html_names::kXhtmlNamespace)},
+          /*asynchronous=*/false);
+      for (const HtmlAttribute& attribute : token.attributes) {
+        element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+      }
+    }
+    references_->Keep(element.Get());
+    return element.Get();
   }
 
   // Lets go of the elements that the builder no longer refers to, once they
@@ -1107,6 +1174,11 @@ class HtmlTreeBuilder {
 
   void Insert(InsertionLocation location, Node* child) {
     AdjustForTemplate(location);
+    // Blink's Insert(): an element queue of its own around the insertion, as
+    // "insert a foreign element" pushes one, so that a custom element's
+    // callbacks, of leaving where a script put it too, run before the parser
+    // goes on.
+    const CEReactionsScope reactions(v8::Isolate::GetCurrent());
     DetachFromParent(*child);
     if (location.next_child &&
         location.next_child->ParentNode() == location.parent.Get()) {

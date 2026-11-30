@@ -163,10 +163,13 @@ FILE_API = {
         " JSON.stringify(await readAll(s))",
         'value: ["hé"]',
     ),
+    # lastModified is the unclamped time in whole milliseconds, while Date.now() is clamped as gin's TimeClamper does,
+    # which within 5 microseconds of the next millisecond may give that one: `before` may be a millisecond ahead,
+    # about one run in 350 in Chrome 157 as in a Page, though `after` never falls behind.
     "a file": (
         "const before = Date.now(); const f = new File(['ab', new Blob(['c'])], 'n.txt', { type: 'A/B' }); const after"
         " = Date.now();"
-        " return [f.name, f.size, f.type, f.lastModified >= before && f.lastModified <= after, f.webkitRelativePath"
+        " return [f.name, f.size, f.type, f.lastModified >= before - 1 && f.lastModified <= after, f.webkitRelativePath"
         " === '',"
         " Object.prototype.toString.call(f.lastModifiedDate), f.lastModifiedDate.getTime() === f.lastModified, f"
         " instanceof Blob,"
