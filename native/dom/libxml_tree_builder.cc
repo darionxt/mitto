@@ -591,6 +591,14 @@ MarkupPosition LibxmlTreeBuilder::TextPosition() const {
   return events_.empty() ? ContextPosition() : position_;
 }
 
+bool LibxmlTreeBuilder::SawFirstElement() const {
+  return builder_.saw_first_element();
+}
+
+bool LibxmlTreeBuilder::SawXslTransform() const {
+  return builder_.saw_xsl_transform();
+}
+
 Element* LibxmlTreeBuilder::Pump() {
   ended_script_ = nullptr;
   while (!events_.empty()) {

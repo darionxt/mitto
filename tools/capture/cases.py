@@ -209,6 +209,10 @@ _FETCH_CREDENTIALS_INCLUDE = _case("fetch_credentials_include")
 _FETCH_NO_CORS = _case("fetch_no_cors")
 _NAVIGATION_LOCATION = _case("navigation_location")
 _NAVIGATION_CLICK = _case("navigation_click")
+# The pings of the link that the page clicks: one of the page's origin, which says where it was followed from, and one
+# of another site, which does not.
+_PING = _case("ping")
+_PING_CROSS_SITE = _case("ping_cross_site")
 _NAVIGATION_META_REFRESH = _case("navigation_meta_refresh")
 _REDIRECT_LOCATION = tuple(_case(f"redirect_location_{hop}") for hop in range(1, 3))
 _FRAME_SAME_ORIGIN = _case("frame_same_origin")
@@ -398,6 +402,8 @@ DOCUMENT_CASES = (
     _FETCH_NO_CORS,
     _NAVIGATION_LOCATION,
     _NAVIGATION_CLICK,
+    _PING,
+    _PING_CROSS_SITE,
     _NAVIGATION_META_REFRESH,
     *_REDIRECT_LOCATION,
     _FRAME_SAME_ORIGIN,
@@ -1033,9 +1039,11 @@ _XSLT_FRAME_SOURCE = f"""<?xml version="1.0"?>
 <?xml-stylesheet type="text/xsl" href="{_XSLT_PROCESSING_INSTRUCTION.path}"?>
 <mitto/>
 """.encode()
+# Its result names an icon of its own, so that a Page that replays the frame's document at the top level asks the
+# network for no favicon, as the frame did not.
 _XSLT_PROCESSING_INSTRUCTION_SOURCE = _xsl(
-    '<xsl:output method="html"/><xsl:template match="/"><html><body><p>Transformed.</p>'
-    '<script>parent.postMessage("transformed", "*");</script></body></html></xsl:template>'
+    '<xsl:output method="html"/><xsl:template match="/"><html><head><link rel="icon" href="data:,"/></head><body>'
+    '<p>Transformed.</p><script>parent.postMessage("transformed", "*");</script></body></html></xsl:template>'
 )
 
 # The page of the frames goes on once the frame of the other site has heard from its own frame and the XML document's
@@ -1291,9 +1299,12 @@ def _document_responses(
         _FETCH_CREDENTIALS_INCLUDE.path: _with_credentials(page),
         _FETCH_NO_CORS.path: text,
         _NAVIGATION_LOCATION.path: _page(
-            f'<p><a id="link" href="{_NAVIGATION_CLICK.path}">The page clicks this link.</a></p>',
+            f'<p><a id="link" href="{_NAVIGATION_CLICK.path}" ping="{_PING.path} {cross_site}{_PING_CROSS_SITE.path}">'
+            "The page clicks this link.</a></p>",
             script='\n  addEventListener("load", () => document.getElementById("link").click());\n',
         ),
+        _PING.path: text,
+        _PING_CROSS_SITE.path: text,
         _NAVIGATION_CLICK.path: _case_response(
             _HTML,
             _document(

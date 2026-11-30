@@ -533,6 +533,9 @@ class PageHost final : public PageChannel::Delegate {
   void OnDocumentRestored(uint64_t document);
   // The stored document `document` goes.
   void OnDocumentEvicted(uint64_t document);
+  // Watches the cookies of `url`, a no-store response's, for changes, which
+  // keep the back/forward cache from restoring `document`.
+  void WatchNoStoreCookies(uint64_t document, const GURL& url);
   // Top-level document `id`, of `context`, takes the place of the one before
   // it and of everything under it, whose messages all came before this.
   void ReplaceTopLevelDocument(uint64_t id, Context context);

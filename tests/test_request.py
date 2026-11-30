@@ -1,5 +1,6 @@
 """Tests of building a request. They need no native library and no connection, so they run on every machine."""
 
+import io
 import re
 from typing import Any
 from urllib.parse import parse_qsl
@@ -26,12 +27,16 @@ ENGINE_PERSONA = load_persona(WINDOWS_PERSONAS["157"]).with_machine(MACHINE)
 QUERY_TEXT = re.compile(r"[A-Za-z0-9*\-._+%&=]*")
 
 
+# A ping is always Chrome's POST of PING, with a Ping-To, which tests of its own cover.
+GENERIC_KINDS = [kind for kind in RequestKind if kind is not RequestKind.PING]
+
+
 def _persona_id(persona: Persona) -> str:
     return persona.release
 
 
 @pytest.mark.parametrize("persona", PERSONAS, ids=_persona_id)
-@pytest.mark.parametrize("kind", RequestKind)
+@pytest.mark.parametrize("kind", GENERIC_KINDS)
 def test_a_request_of_a_kind_is_what_the_persona_sends_for_that_kind(persona: Persona, kind: RequestKind) -> None:
     assert build_request(persona, "GET", URL, kind=kind) == {
         "url": URL,
@@ -44,7 +49,7 @@ def test_a_request_of_a_kind_is_what_the_persona_sends_for_that_kind(persona: Pe
     }
 
 
-@pytest.mark.parametrize("kind", RequestKind)
+@pytest.mark.parametrize("kind", GENERIC_KINDS)
 def test_a_kind_can_be_written_as_text(kind: RequestKind) -> None:
     assert build_request(ENGINE_PERSONA, "GET", URL, kind=kind.value) == build_request(
         ENGINE_PERSONA, "GET", URL, kind=kind
@@ -159,7 +164,7 @@ def test_no_params_leave_the_url_alone(params: dict[str, str] | list[tuple[str, 
 
 
 @pytest.mark.parametrize("persona", PERSONAS, ids=_persona_id)
-@pytest.mark.parametrize("kind", RequestKind)
+@pytest.mark.parametrize("kind", GENERIC_KINDS)
 def test_a_header_replaces_the_personas_line_in_place(persona: Persona, kind: RequestKind) -> None:
     lines = persona.request_defaults(kind)["headers"]
 
@@ -171,7 +176,7 @@ def test_a_header_replaces_the_personas_line_in_place(persona: Persona, kind: Re
 
 
 @pytest.mark.parametrize("persona", PERSONAS, ids=_persona_id)
-@pytest.mark.parametrize("kind", RequestKind)
+@pytest.mark.parametrize("kind", GENERIC_KINDS)
 def test_none_removes_a_personas_line(persona: Persona, kind: RequestKind) -> None:
     lines = persona.request_defaults(kind)["headers"]
 
@@ -182,7 +187,7 @@ def test_none_removes_a_personas_line(persona: Persona, kind: RequestKind) -> No
 
 
 @pytest.mark.parametrize("persona", PERSONAS, ids=_persona_id)
-@pytest.mark.parametrize("kind", RequestKind)
+@pytest.mark.parametrize("kind", GENERIC_KINDS)
 def test_other_names_follow_the_personas_lines_in_the_order_given(persona: Persona, kind: RequestKind) -> None:
     lines = persona.request_defaults(kind)["headers"]
 
@@ -692,3 +697,66 @@ def test_a_navigation_takes_its_own_credentials_mode() -> None:
 def test_a_credentials_mode_or_a_mode_that_is_not_text_is_refused(argument: str) -> None:
     with pytest.raises(TypeError, match=argument):
         build_request(ENGINE_PERSONA, "GET", URL, kind="fetch", **{argument: 1})  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.parametrize("persona", PERSONAS, ids=_persona_id)
+def test_a_ping_is_a_post_of_ping_as_text_ping_that_says_where_its_link_goes(persona: Persona) -> None:
+    built = build_request(persona, "post", URL, kind="ping", headers={"ping-to": "https://a.test/next"})
+
+    assert built["method"] == "POST"
+    assert built["body"] == b"PING"
+    headers = dict(built["headers"])
+    assert headers["Content-Type"] == "text/ping"
+    assert headers["Cache-Control"] == "max-age=0"
+    assert headers["Ping-To"] == "https://a.test/next"
+    assert "ping-to" in built["fetch"].fixed_headers
+    assert built["fetch"].request_context == "ping"
+
+
+@pytest.mark.parametrize(
+    ("method", "options", "message"),
+    [
+        ("GET", {"headers": {"Ping-To": "https://a.test/"}}, "a ping is a POST, not GET"),
+        ("POST", {"headers": {"Ping-To": "https://a.test/"}, "data": "PING"}, "takes no data, json or files"),
+        ("POST", {"headers": {"Ping-To": "https://a.test/"}, "json": {}}, "takes no data, json or files"),
+        ("POST", {}, "headers needs a Ping-To"),
+        ("POST", {"headers": {"Ping-To": None}}, "headers needs a Ping-To"),
+        ("POST", {"headers": {"Ping-To": "https://a.test/"}, "mode": "cors"}, "a ping goes in mode no-cors"),
+    ],
+)
+def test_a_ping_that_chrome_never_sends_is_refused(method: str, options: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        build_request(ENGINE_PERSONA, method, URL, kind="ping", **options)
+
+
+def test_a_pings_headers_are_checked_as_any_requests() -> None:
+    with pytest.raises(TypeError, match="headers has to be a mapping of names to text or None, not list"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=["Ping-To"])  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError, match="a name in headers has to be text, not int"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers={1: "https://a.test/"})  # pyright: ignore[reportArgumentType]
+
+
+class _FileNotToTouch(io.BytesIO):
+    """A file whose reads, seeks and tells all fail, as a refused request must not look at its body."""
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        raise AssertionError("read")
+
+    def seek(self, offset: int, whence: int = 0, /) -> int:
+        raise AssertionError("seek")
+
+    def tell(self) -> int:
+        raise AssertionError("tell")
+
+
+def test_a_refused_ping_leaves_a_callers_files_and_file_as_they_were() -> None:
+    files = iter([("f", b"one")])
+    file = _FileNotToTouch(b"two")
+    ping_to = {"Ping-To": "https://a.test/"}
+
+    with pytest.raises(ValueError, match="takes no data, json or files"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=ping_to, files=files)
+    with pytest.raises(ValueError, match="takes no data, json or files"):
+        build_request(ENGINE_PERSONA, "POST", URL, kind="ping", headers=ping_to, data=file)
+
+    assert list(files) == [("f", b"one")]

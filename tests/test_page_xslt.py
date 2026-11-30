@@ -9,6 +9,7 @@ native library with the Page program beside it, as CI's native job installs it o
 import collections
 import http.server
 import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -46,14 +47,15 @@ const describe = d => d === null ? null : [d.constructor.name, d.contentType, d.
 
 
 class _Server:
-    """A local server that answers each path with a Content-Type and a body, and counts what it was asked for, with the
-    headers of the last request to each path, by their names in lower case."""
+    """A local server that answers each path with a Content-Type and a body, after any delay of its own, and counts what
+    it was asked for, with the headers of the last request to each path, by their names in lower case."""
 
     def __init__(self) -> None:
         self.routes: dict[str, tuple[str, bytes]] = {}
         self.hits: collections.Counter[str] = collections.Counter()
         self.headers: dict[str, dict[str, str]] = {}
         self.extra_headers: dict[str, tuple[tuple[str, str], ...]] = {}
+        self.delays: dict[str, float] = {}
         server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -62,6 +64,7 @@ class _Server:
             def do_GET(self) -> None:
                 server.hits[self.path] += 1
                 server.headers[self.path] = {name.lower(): value for name, value in self.headers.items()}
+                time.sleep(server.delays.get(self.path, 0))
                 content_type, body = server.routes.get(self.path, ("text/plain", b"not here"))
                 self.send_response(200 if self.path in server.routes else 404)
                 self.send_header("Content-Type", content_type)
@@ -933,3 +936,255 @@ def test_xslts_parses_load_external_dtds_and_entities_as_document_does(
     }
     headers = server.headers["/r.dtd"]
     assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == ("*/*", "same-origin", "empty")
+
+
+# The transform of a frame's XML document by its xml-stylesheet processing instruction, as Chrome for Testing 157 gave
+# each in a tab of its own. Each source has an XHTML script with src under its root element, which keeps Chrome's
+# deprecation banner away (SourceHasPolyfillScript()), and which never runs, as the parser stops before it.
+_XHTML_SCRIPT_WITH_SRC = b'<script xmlns="http://www.w3.org/1999/xhtml" src="poly.js"/>'
+
+
+def _source(href: bytes, *, before_root: bool = True, polyfill: bool = True) -> bytes:
+    pi = b'<?xml-stylesheet type="text/xsl" href="' + href + b'"?>\n'
+    root = b"<r>" + (_XHTML_SCRIPT_WITH_SRC if polyfill else b"") + b"<i>caf\xc3\xa9</i></r>"
+    return b'<?xml version="1.0" encoding="UTF-8"?>\n' + (pi + root if before_root else root + b"\n" + pi)
+
+
+# A result whose script logs its document's events.
+_EVENT_LOG = (
+    b"window.log=[];document.addEventListener('readystatechange',()=>log.push('rs:'+document.readyState));"
+    b"document.addEventListener('DOMContentLoaded',()=>log.push('dcl'));addEventListener('load',()=>log.push('load'));"
+    b"addEventListener('pageshow',e=>log.push('pageshow:'+e.persisted));log.push('script:'+document.readyState);"
+)
+_HTML_SHEET = _sheet(
+    b'<xsl:output method="html"/><xsl:template match="/"><html><head><title>T</title><script>'
+    + _EVENT_LOG
+    + b'</script></head><body><p id="v"><xsl:value-of select="r/i"/></p></body></html></xsl:template>'
+)
+
+_RESULT = r"""
+const d = document;
+return {
+  type: d.constructor.name, contentType: d.contentType, charset: d.characterSet, compat: d.compatMode,
+  doctype: d.doctype && [d.doctype.name, d.doctype.publicId], url: d.URL, referrer: d.referrer, ready: d.readyState,
+  children: [...d.childNodes].map(n => n.nodeType + ':' + n.nodeName), body: d.body && d.body.innerHTML,
+  head: d.head && [...d.head.children].map(e => e.nodeName), log: window.log, poly: window.polyRan,
+  history: history.length, entries: navigation.entries().length, cookie: d.cookie,
+  nav: performance.getEntriesByType('navigation').map(e => e.type),
+};
+"""
+
+
+def test_an_xml_stylesheet_transforms_its_document_into_a_new_one_at_its_url(session: mitto.Session, server: _Server):
+    # The sheet loads as RequestKind.XSLT, and the result takes the document's place at its URL and origin, with its
+    # cookies, its own events and the history as it was: the one entry of the Page, as Chrome's tab, which started at
+    # about:blank, kept its two.
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl"), ("Set-Cookie", "c=1; Path=/"))
+    server.serve("/s.xsl", "application/xml", _HTML_SHEET)
+    with _open_page(session, url) as page:
+        assert page.evaluate(f"(() => {{ {_RESULT} }})()") == {
+            "type": "HTMLDocument",
+            "contentType": "text/html",
+            "charset": "UTF-8",
+            "compat": "BackCompat",
+            "doctype": None,
+            "url": url,
+            "referrer": "",
+            "ready": "complete",
+            "children": ["1:HTML"],
+            "body": '<p id="v">café</p>\n',
+            "head": ["META", "TITLE", "SCRIPT"],
+            "log": ["script:loading", "rs:interactive", "dcl", "rs:complete", "load", "pageshow:false"],
+            "history": 1,
+            "entries": 1,
+            "cookie": "c=1",
+            "nav": ["navigate"],
+        }
+        assert page.evaluate("document.querySelector('meta').outerHTML") == '<meta charset="UTF-8">'
+        assert _messages(page) == [("warning", _DEPRECATION)]
+    assert (server.hits["/doc.xml"], server.hits["/s.xsl"], server.hits["/poly.js"]) == (1, 1, 0)
+    headers = server.headers["/s.xsl"]
+    assert (headers["accept"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == (
+        "text/css,*/*;q=0.1",
+        "same-origin",
+        "xslt",
+    )
+
+
+@pytest.mark.parametrize(
+    ("output", "template", "expected"),
+    [
+        (
+            b'<xsl:output method="xml"/>',
+            b'<out a="1"><xsl:value-of select="r/i"/></out>',
+            ["XMLDocument", "application/xml", "UTF-8", ["1:out"], '<out a="1">café</out>'],
+        ),
+        (
+            b'<xsl:output method="text"/>',
+            b'text: <xsl:value-of select="r/i"/>',
+            [
+                "XMLDocument",
+                "application/xhtml+xml",
+                "UTF-8",
+                ["10:html", "1:html"],
+                '<html xmlns="http://www.w3.org/1999/xhtml">\n<head><title></title></head>\n<body>\n'
+                "<pre>text: café</pre>\n</body>\n</html>",
+            ],
+        ),
+        (
+            b'<xsl:output method="html" encoding="windows-1252"/>',
+            b'<html><body><p><xsl:value-of select="r/i"/></p></body></html>',
+            [
+                "HTMLDocument",
+                "text/html",
+                "windows-1252",
+                ["1:HTML"],
+                "<html><head></head><body><p>café</p></body></html>",
+            ],
+        ),
+        (
+            b'<xsl:output method="xml" encoding="iso-8859-1"/>',
+            b'<out><xsl:value-of select="r/i"/></out>',
+            ["XMLDocument", "application/xml", "windows-1252", ["1:out"], "<out>café</out>"],
+        ),
+    ],
+    ids=["xml", "text", "html_windows_1252", "xml_latin1"],
+)
+def test_the_result_is_a_document_of_its_method_in_its_encoding(
+    session: mitto.Session, server: _Server, output: bytes, template: bytes, expected: list[Any]
+):
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl"))
+    server.serve(
+        "/s.xsl", "application/xml", _sheet(output + b'<xsl:template match="/">' + template + b"</xsl:template>")
+    )
+    with _open_page(session, url) as page:
+        assert (
+            page.evaluate(
+                "const d = document; [d.constructor.name, d.contentType, d.characterSet,"
+                " [...d.childNodes].map(n => n.nodeType + ':' + n.nodeName), d.documentElement.outerHTML]"
+            )
+            == expected
+        )
+
+
+@pytest.mark.parametrize(
+    ("href", "sheet", "children", "asked", "console"),
+    [
+        # A sheet that does not load, by its status too, leaves the document, which stopped at the processing
+        # instruction, but tries the transform all the same.
+        (b"nope.xsl", None, ["7:xml-stylesheet"], {"/nope.xsl": 1}, ["deprecation"]),
+        # One of another origin is refused before anything is asked, with Chrome's console error.
+        (b"http://localhost:PORT/s.xsl", _HTML_SHEET, ["7:xml-stylesheet"], {"/s.xsl": 0}, ["refused", "deprecation"]),
+        # One that names an element of the document loads nothing, and no transform compiles it.
+        (b"#s", None, ["7:xml-stylesheet"], {}, ["deprecation"]),
+        # One that runs into an error makes an empty result, which takes the document's place.
+        (
+            b"bad.xsl",
+            _sheet(b'<xsl:template match="/"><xsl:bogus/></xsl:template>'),
+            [],
+            {"/bad.xsl": 1},
+            ["deprecation"],
+        ),
+    ],
+    ids=["status", "other_origin", "embedded", "error"],
+)
+def test_a_transform_that_fails_or_makes_nothing(
+    session: mitto.Session,
+    server: _Server,
+    href: bytes,
+    sheet: bytes | None,
+    children: list[str],
+    asked: dict[str, int],
+    console: list[str],
+):
+    url = server.serve("/doc.xml", "application/xml", _source(href.replace(b"PORT", str(server.port).encode())))
+    if sheet is not None:
+        server.serve("/" + href.decode().rsplit("/", 1)[-1], "application/xml", sheet)
+    refused = (
+        "error",
+        f"Unsafe attempt to load URL http://localhost:{server.port}/s.xsl from frame with URL {url}. Domains, protocols "
+        "and ports must match.\n",
+    )
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "const d = document; [d.constructor.name, d.contentType, d.readyState,"
+            " [...d.childNodes].map(n => n.nodeType + ':' + n.nodeName)]"
+        ) == ["XMLDocument", "application/xml", "complete", children]
+        assert _messages(page) == [refused if kind == "refused" else ("warning", _DEPRECATION) for kind in console]
+    assert {path: server.hits[path] for path in asked} == asked
+
+
+def test_an_xml_stylesheet_after_the_root_element_transforms_nothing(session: mitto.Session, server: _Server):
+    # The parser goes on, and a document with no element of a known namespace gets the XML tree viewer, which takes the
+    # processing instruction away from the document's children. Its sheet's load starts as it goes in, as in Chrome, and
+    # its leaving lets the load go soon, which may or may not reach the server first.
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", before_root=False, polyfill=False))
+    server.serve("/s.xsl", "application/xml", _HTML_SHEET)
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "[[...document.childNodes].map(n => n.nodeType + ':' + n.nodeName),"
+            " document.body.innerHTML.startsWith("
+            '\'<div xmlns="http://www.w3.org/1999/xhtml" id="webkit-xml-viewer-source-xml"><r xmlns="">\')]'
+        ) == [["1:html"], True]
+        assert _messages(page) == []
+
+
+def test_a_frames_transform_commits_a_new_window_in_the_frame_when_the_sheet_loads(
+    session: mitto.Session, server: _Server
+):
+    # The parent sees the source, which stopped at the processing instruction, while the sheet loads, then the result
+    # in a new window of the frame's WindowProxy, whose time origin is the commit's, with the source's referrer, and the
+    # frame's element hears one load. Chrome's source document is complete by then, and a Page's stays interactive, a
+    # Known Gap, and has a window left, as any document that its frame left has (Chrome's defaultView is null).
+    server.serve("/doc.xml", "application/xml", _source(b"slow.xsl"))
+    server.serve("/slow.xsl", "application/xml", _HTML_SHEET)
+    server.delays["/slow.xsl"] = 1.5
+    parent = server.serve(
+        "/frame.html",
+        "text/html",
+        b"""<!DOCTYPE html><title>parent</title><script>
+window.seen = []; window.loads = 0;
+const f = document.createElement('iframe');
+f.onload = () => { loads++; };
+f.src = 'doc.xml';
+document.documentElement.append(f);
+const tick = setInterval(() => {
+  const d = f.contentDocument;
+  if (d && d.URL.endsWith('doc.xml') && d.contentType == 'application/xml' && !f.contentWindow.marker) {
+    f.contentWindow.marker = 1;
+    window.firstOrigin = f.contentWindow.performance.timeOrigin;
+    window.firstWindow = f.contentWindow;
+    window.firstDocument = d;
+    seen.push([d.readyState, [...d.childNodes].map(n => n.nodeName).join(',')]);
+  }
+}, 5);
+</script>""",
+    )
+    with _open_page(session, parent) as page:
+        assert page.evaluate(
+            r"""(async () => {
+              await new Promise(resolve => setTimeout(resolve, 2500));
+              const f = document.querySelector('iframe');
+              const w = f.contentWindow, d = f.contentDocument;
+              return {loads, seen, marker: w.marker === undefined, sameProxy: w === firstWindow,
+                later: w.performance.timeOrigin - firstOrigin >= 1000,
+                oldChildren: [...firstDocument.childNodes].map(n => n.nodeName),
+                referrer: d.referrer, type: d.constructor.name,
+                body: d.body.innerHTML, log: w.log, history: history.length,
+                navType: w.performance.getEntriesByType('navigation').map(e => e.type)};
+            })()"""
+        ) == {
+            "loads": 1,
+            "seen": [["interactive", "xml-stylesheet"]],
+            "marker": True,
+            "sameProxy": True,
+            "later": True,
+            "oldChildren": ["xml-stylesheet"],
+            "referrer": parent,
+            "type": "HTMLDocument",
+            "body": '<p id="v">café</p>\n',
+            "log": ["script:loading", "rs:interactive", "dcl", "rs:complete", "load", "pageshow:false"],
+            "history": 1,
+            "navType": ["navigate"],
+        }
+        assert _messages(page) == [("warning", _DEPRECATION)]

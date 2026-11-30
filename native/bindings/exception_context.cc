@@ -23,6 +23,8 @@ std::string ToUtf8(v8::Isolate* isolate, v8::Local<v8::String> text) {
   return std::string(UNSAFE_BUFFERS(std::string_view(*utf8, utf8.length())));
 }
 
+}  // namespace
+
 // Blink's ApplyContextToException(): a DOMException gets the context in its
 // message, and any other object in its own `message` property.
 void ApplyContextToException(v8::Isolate* isolate,
@@ -51,6 +53,8 @@ void ApplyContextToException(v8::Isolate* isolate,
   std::ignore = exception->CreateDataProperty(
       context, message_key, ToV8StringFromUtf8(isolate, updated));
 }
+
+namespace {
 
 void OnExceptionPropagation(v8::ExceptionPropagationMessage message) {
   v8::Isolate* const isolate = message.GetIsolate();

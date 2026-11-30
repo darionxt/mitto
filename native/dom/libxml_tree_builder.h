@@ -75,6 +75,8 @@ class LibxmlTreeBuilder final : public XmlReader {
 
   // Where libxml2 was when it read what plays back now, zero-based.
   MarkupPosition TextPosition() const override;
+  bool SawFirstElement() const override;
+  bool SawXslTransform() const override;
 
   // XMLDocumentParser::ParseDocumentFragment(): `source` as the children of
   // `fragment`, whose context is `context_element`, which may be null.

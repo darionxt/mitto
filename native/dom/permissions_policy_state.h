@@ -82,6 +82,7 @@ class PermissionsPolicyState {
                          bool unload_deprecated,
                          bool is_headerless,
                          ParsedPolicy declared);
+  PermissionsPolicyState(const PermissionsPolicyState&);
   ~PermissionsPolicyState();
 
   // IsFeatureEnabled() and IsFeatureEnabledForOrigin().

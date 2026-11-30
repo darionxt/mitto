@@ -942,6 +942,8 @@ class FetchParams:
             A name that the headers do not hold stays out of them.
         header_order: "fetch" or "xhr", for the order in which Blink sends the headers of a page's fetch() or XMLHttpRequest
             once `fixed_headers` names some of them, or None for the order they are in.
+        request_context: "ping", for the rules of a hyperlink's ping: the order of its own lines, Ping-From from the
+            Initiator, and no Referer; or None for none.
     """
 
     mode: str
@@ -951,6 +953,7 @@ class FetchParams:
     initiator: str | None = None
     fixed_headers: tuple[str, ...] = ()
     header_order: str | None = None
+    request_context: str | None = None
 
     def to_option(self) -> dict[str, object]:
         """Return the "fetch" option of mitto_request_start().
@@ -970,6 +973,8 @@ class FetchParams:
             option["initiator"] = self.initiator
         if self.header_order is not None:
             option["header_order"] = self.header_order
+        if self.request_context is not None:
+            option["request_context"] = self.request_context
         return option
 
 

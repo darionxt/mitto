@@ -51,6 +51,11 @@ class XmlReader {
   virtual void End() = 0;
   // Where the reader is, zero-based.
   virtual MarkupPosition TextPosition() const = 0;
+  // Whether the tree has its first element, and whether it stopped at an
+  // xml-stylesheet processing instruction of XSLT before that, whose transform
+  // reads the document's source as it comes (document_xslt.h).
+  virtual bool SawFirstElement() const = 0;
+  virtual bool SawXslTransform() const = 0;
 };
 
 class XmlDomBuilder {
@@ -91,6 +96,8 @@ class XmlDomBuilder {
   Document& document() const;
   bool IsStopped() const { return stopped_; }
   bool saw_error() const { return saw_error_; }
+  bool saw_first_element() const { return saw_first_element_; }
+  bool saw_xsl_transform() const { return saw_xsl_transform_; }
   bool parsing_fragment() const { return fragment_; }
 
   // An error at a zero-based position. A fatal one stops the parse.
@@ -162,7 +169,8 @@ class XmlDomBuilder {
   std::map<std::u16string, std::u16string> prefix_to_namespace_;
   bool saw_error_ = false;
   bool saw_css_ = false;
-  bool saw_xsl_ = false;
+  bool saw_first_element_ = false;
+  bool saw_xsl_transform_ = false;
   bool stopped_ = false;
 };
 

@@ -81,6 +81,8 @@ _REQUEST_OF: dict[str, tuple[str, tuple[tuple[str, str], ...], bytes]] = {
     ),
     "fetch_post_json_cross_site": ("POST", (("Content-Type", "application/json"),), b'{"json":"body"}'),
     "navigation_history_back": ("GET", (("Cookie", "mitto=1"),), b""),
+    "ping": ("POST", (("Content-Type", "text/ping"),), b"PING"),
+    "ping_cross_site": ("POST", (("Content-Type", "text/ping"),), b"PING"),
 }
 
 

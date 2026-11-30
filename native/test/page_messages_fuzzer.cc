@@ -83,15 +83,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kRequest:
           CHECK_NE(frame->request.number, mitto::kNavigationRequest);
-          // Only a navigation has a navigation's flags, only a fetch or a
-          // beacon outlives its document, and only a frame's navigation names
-          // a target.
+          // Only a navigation has a navigation's flags, only a fetch, a beacon
+          // or a ping outlives its document, and only a frame's navigation
+          // names a target.
           CHECK((!frame->request.user_activation && !frame->request.reload) ||
                 frame->request.kind == mitto::PageRequestKind::kNavigation ||
                 frame->request.kind == mitto::PageRequestKind::kIframe);
           CHECK(!frame->request.keepalive ||
                 frame->request.kind == mitto::PageRequestKind::kFetch ||
-                frame->request.kind == mitto::PageRequestKind::kBeacon);
+                frame->request.kind == mitto::PageRequestKind::kBeacon ||
+                frame->request.kind == mitto::PageRequestKind::kPing);
           CHECK((frame->request.target != 0) ==
                 (frame->request.kind == mitto::PageRequestKind::kIframe));
           CHECK(!frame->request.no_referrer || frame->request.referrer.empty());
@@ -116,8 +117,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                     mitto::PageCacheMode::kOnlyIfCached ||
                 frame->request.mode == mitto::PageRequestMode::kSameOrigin);
           CHECK(base::IsStringUTF8AllowingNoncharacters(frame->request.url));
-          CHECK(base::IsStringUTF8AllowingNoncharacters(
-              frame->request.referrer));
+          CHECK(
+              base::IsStringUTF8AllowingNoncharacters(frame->request.referrer));
           CHECK(mitto::IsHttpToken(frame->request.method));
           CHECK(!mitto::IsForbiddenMethod(frame->request.method));
           // Only a kind whose fetch has integrity metadata carries expected
@@ -269,6 +270,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             case mitto::PageDocumentSource::kBlob:
               CHECK_GT(payload.size(), 34u);
               CHECK_EQ(committed.url.size(), payload.size() - 34u);
+              break;
+            // A replacement names the document that it replaces, its reason,
+            // the one there is, and its URL.
+            case mitto::PageDocumentSource::kReplacement:
+              CHECK_GT(payload.size(), 27u);
+              CHECK_EQ(payload[26], 1);
+              CHECK_EQ(committed.url.size(), payload.size() - 27u);
               break;
           }
           break;

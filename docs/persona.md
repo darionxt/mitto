@@ -34,7 +34,7 @@ Each Persona is one file, `src/mitto/personas/NAME.json`, which [`src/mitto/_per
 | `page_features.disable_blink_features` | Those that it turns off |
 | `page_features.v8_flags` | V8's flags that it sets, after the Engine Release's |
 
-In `headers`, `<content-type>` stands for what the body says of itself or what a caller gives, and `<machine>` for the value that the Session's [Machine](#a-machine-of-its-own) gives a hint that follows the machine. `<origin>` is never sent, because the native core writes that line's value or removes the line. `Sec-Fetch-Mode` and `Sec-Fetch-Dest` say what the request is for, which the native core also needs on a later hop, and `Sec-Fetch-User` says that the user started it. `headers` also holds each [client hint](#client-hints) that a server can ask for, which the native core removes until one has.
+In `headers`, `<content-type>` stands for what the body says of itself or what a caller gives, `<ping-to>` for the URL that a ping's link goes to, which a caller gives and a Page names, and without which the native core removes the line, `<ping-from>` for the URL of a ping's page, which the native core writes or removes, and `<machine>` for the value that the Session's [Machine](#a-machine-of-its-own) gives a hint that follows the machine. `<origin>` is never sent, because the native core writes that line's value or removes the line. `Sec-Fetch-Mode` and `Sec-Fetch-Dest` say what the request is for, which the native core also needs on a later hop, and `Sec-Fetch-User` says that the user started it. `headers` also holds each [client hint](#client-hints) that a server can ask for, which the native core removes until one has.
 
 ## What comes from where
 
@@ -91,6 +91,7 @@ From the page and the URL of each hop, the native core sets these, in code porte
 | `Origin` on a font or a module | The page's origin, wherever it goes, because Blink sets it for an element in cors mode, in its place among Blink's lines. `//net` and the CORS rules of a `fetch` change it on a redirect, as for a `fetch` |
 | `Origin` on an `xhr` or a `beacon` | As on a `fetch`: the page's origin for another origin or for a method but `GET` and `HEAD`, so a beacon's `POST` sends it to its own origin too |
 | `Sec-Fetch-Storage-Access` | `active` with `credentials_mode` of `include`, for a URL that is not of the same site as the page. So a cross-site `script`, `image`, `style`, `beacon`, `favicon` or `iframe` sends it, and a `fetch()`, an `xhr`, a font or a module does not. A navigation becomes the first party, so it does not either |
+| `Ping-From` and `Referer` on a `ping` | `Ping-From` is the page's URL, from an `http:` page or to a URL of the page's origin, as Blink's `PingLoader` sends it, and nothing otherwise, and a ping sends no `Referer`, as its policy is never. A ping's own lines, `Content-Type`, `Cache-Control`, a caller's `Ping-To` and `Ping-From`, go in the order of Blink's `HTTPHeaderMap` with the hints and `User-Agent` always, as Blink sets them on the request |
 | `accept-signature` | Only for a page's request whose integrity metadata names Ed25519 public keys of 32 bytes, such as a `fetch()`'s, a script's or a sheet's: a member for each key, after `Sec-Fetch-Dest`, as Chrome's network service writes it ([Signatures](runtime.md#signatures)). A caller's request sends none |
 | Mode `same-origin`, which a `worker` has | The request fails with `ERR_FAILED` before it goes to another origin than the page's, at its start or at a redirect, as Chrome's `CorsURLLoader` fails it |
 | `sec-ch-*` and `Sec-Fetch-*` | Only for a URL that is potentially trustworthy, so not over plain HTTP to a host that is not local. A redirect to such a URL takes them away. A redirect from one adds `Sec-Fetch-*` on any kind, and `sec-ch-*` only on a navigation |
@@ -214,6 +215,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `module_json` | `module_json` | None | `client_hints_script` |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
 | `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |
+| `ping` | `ping`, with `<ping-to>` and `<ping-from>` for the values of `Ping-To` and `Ping-From` | `ping`, whose `text/ping` goes with the body `PING` that the Session makes | `client_hints_fetch_post` |
 
 A `User-Agent` that comes after `Referer` in a Baseline is `//net`'s, as on a worker's script, so the kind has no line for it.
 
