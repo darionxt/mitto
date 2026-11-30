@@ -16,6 +16,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/pending_script.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/window.h"
@@ -247,7 +248,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   // destination worker, its creator's, whose outside settings fetch it.
   if (request.url.SchemeIsBlob() && context && context->HasContext()) {
     std::optional<BlobUrlRegistry::Entry> entry =
-        BlobUrlRegistry::Get().ResolveEntry(request.url);
+        PublicUrlManager::Resolve(*context, request.url);
     const url::Origin& settings_origin =
         request.destination == FetchDestination::kWorker
             ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()

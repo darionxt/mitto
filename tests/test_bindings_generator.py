@@ -2470,6 +2470,34 @@ def test_the_writer_refuses_an_x_slash_n_entry_it_cannot_follow(
         _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=(entry,)))
 
 
+def test_a_member_with_ce_reactions_runs_its_reactions_once_its_call_returns() -> None:
+    # bind_gen's CEReactionsScope begins the callback of an operation and of an attribute's setter with [CEReactions],
+    # and only theirs.
+    interface = _interface(
+        attributes=(_attribute("open", "CEReactions", readonly=False),),
+        operation_groups=(_operation("go", "CEReactions"), _operation("stay")),
+    )
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    scope = "CEReactionsScope ce_reactions_scope(isolate);"
+    assert '#include "mitto/dom/custom_element_reactions.h"' in source
+    for callback in ("GoOperationCallback", "OpenAttributeSetCallback"):
+        body = source.split(f"void {callback}(", 1)[1]
+        assert body.split("\n")[2].strip() == scope
+    assert scope not in source.split("void StayOperationCallback(", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_an_html_constructor_asks_the_dom() -> None:
+    # V8HTMLConstructor::HtmlConstructor(): the DOM's custom elements answer [HTMLConstructor] (interface_table.h).
+    interface = _interface(constructor_group=_operation("constructor", "HTMLConstructor"))
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "RunHTMLConstructor(info, V8Thing::kWrapperTypeInfo);" in source
+    assert '"Illegal constructor"' not in source.split("void ConstructorCallback(", 1)[1].split("\n}\n", 1)[0]
+
+
 def test_the_writer_refuses_x_slash_n_when_another_overload_takes_as_few_arguments() -> None:
     # x(DOMString) beside x(DOMString, optional boolean): a call with one argument may choose either, so a count alone
     # cannot send it to the right one.

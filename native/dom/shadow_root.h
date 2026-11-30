@@ -16,6 +16,11 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/document_fragment.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+
+namespace cppgc {
+class LivenessBroker;
+}  // namespace cppgc
 
 namespace mitto {
 
@@ -23,6 +28,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Attr;
 class CustomElementRegistry;
 class Element;
 class FirstSlotCache;
@@ -113,13 +119,27 @@ class ShadowRoot final : public DocumentFragment {
   FirstSlotCache& EnsureFirstSlotCache();
   void ClearFirstSlotCache();
 
+  // Keeps `attr`, which has no element and this root's tree scope (attr.h),
+  // so that it moves with this root to another document, as a node of Blink
+  // takes its document from its tree scope, until RemoveDetachedAttr() or
+  // its death, since the root holds it weakly.
+  void AddDetachedAttr(Attr& attr);
+  // `attr` has left this root's tree scope.
+  void RemoveDetachedAttr(Attr& attr);
+
   // Node's.
   bool IsShadowRoot() const override;
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
+  // Node's: the attributes kept go to the document too.
+  void DidMoveToNewDocument(Document& old_document) override;
 
  private:
+  // The collector's weak callback: drops the kept attributes that it found
+  // dead.
+  void ProcessDetachedAttrs(const cppgc::LivenessBroker& broker);
+
   const ShadowRootMode mode_;
   const SlotAssignmentMode slotting_;
   bool delegates_focus_ = false;
@@ -131,6 +151,8 @@ class ShadowRoot final : public DocumentFragment {
   cppgc::Member<mitto::CustomElementRegistry> registry_;
   cppgc::Member<SlotNameMap> slot_name_map_;
   cppgc::Member<FirstSlotCache> first_slot_cache_;
+  // Those of AddDetachedAttr(), untraced, so held weakly.
+  absl::flat_hash_set<Attr*> detached_attrs_;
 };
 
 }  // namespace mitto

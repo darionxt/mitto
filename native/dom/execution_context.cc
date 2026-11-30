@@ -20,6 +20,7 @@
 #include "mitto/bindings/v8_window.h"
 #include "mitto/bindings/v8_worker_global_scope.h"
 #include "mitto/dom/abort_signal.h"
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/body_stream_buffer.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
@@ -342,6 +343,24 @@ void ExecutionContext::RemoveContextDestroyedCallback(uint64_t id) {
   context_destroyed_callbacks_.erase(id);
 }
 
+uint64_t ExecutionContext::AddStopLoadingCallback(base::OnceClosure callback) {
+  const uint64_t id = ++next_stop_loading_callback_;
+  stop_loading_callbacks_.emplace(id, std::move(callback));
+  return id;
+}
+
+void ExecutionContext::RemoveStopLoadingCallback(uint64_t id) {
+  stop_loading_callbacks_.erase(id);
+}
+
+void ExecutionContext::StopLoading() {
+  std::map<uint64_t, base::OnceClosure> callbacks;
+  callbacks.swap(stop_loading_callbacks_);
+  for (auto& [id, callback] : callbacks) {
+    std::move(callback).Run();
+  }
+}
+
 uint64_t ExecutionContext::AddSignalTimer(base::OnceClosure cancel) {
   const uint64_t id = ++next_signal_timer_;
   signal_timers_.emplace(id, std::move(cancel));
@@ -420,7 +439,10 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     exception_state.ThrowTypeError("The global scope is shutting down.");
     return v8::Local<v8::Promise>();
   }
-  Request* const request = Request::Create(input, init, exception_state);
+  // A blob: URL resolves in this context's partition, as Blink gives fetch()
+  // its receiver's ScriptState, though a script error and the promise are of
+  // the realm of the fetch() that was called, as the bindings leave them.
+  Request* const request = Request::Create(input, init, *this, exception_state);
   if (!request) {
     return v8::Local<v8::Promise>();
   }
@@ -473,10 +495,13 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   // A data: or a blob: URL, which Chrome answers without its network service,
   // as Blink's FetchManager::Loader::PerformSchemeFetch() fetches it.
   if (url.SchemeIs(url::kDataScheme) || url.SchemeIs(url::kBlobScheme)) {
+    // SecurityOrigin::CanReadContent() as the fetch starts: a blob:null URL's
+    // origin is that of the context that made it while the renderer maps it,
+    // so not once revoked, while the blob may be gone or of another partition
+    // and fail at the browser's loader.
     const bool readable = url.SchemeIs(url::kDataScheme) ||
-                          request->blob_url_origin()
-                              .value_or(url::Origin::Create(url))
-                              .IsSameOriginWith(GetSecurityOrigin());
+                          BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(
+                              GetSecurityOrigin());
     // FetchLoaderBase::Start(): a blob: URL of another origin is a network
     // error at once in mode same-origin, and in mode cors, whose scheme does
     // not support the Fetch API, so an abort after fetch() returns changes

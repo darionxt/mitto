@@ -106,15 +106,17 @@ void IllegalConstructor(const v8::FunctionCallbackInfo<v8::Value>& info) {
   ThrowTypeError(info.GetIsolate(), "Illegal constructor");
 }
 
-// V8HTMLConstructor::HtmlConstructor() with no custom element defined for
-// new.target.
+// The constructor of an interface with a table and [HTMLConstructor], whose
+// data is its WrapperTypeInfo.
 void HTMLConstructor(const v8::FunctionCallbackInfo<v8::Value>& info) {
   v8::Isolate* const isolate = info.GetIsolate();
   if (!info.IsConstructCall()) {
     ThrowTypeError(isolate, ExceptionMessages::ConstructorCalledAsFunction());
     return;
   }
-  ThrowTypeError(isolate, "Illegal constructor");
+  RunHTMLConstructor(
+      info, *static_cast<const WrapperTypeInfo*>(
+                info.Data().As<v8::External>()->Value(kWrapperTypeInfoTag)));
 }
 
 // The templates that a table's targets name.
@@ -195,8 +197,10 @@ void InstallConstructorOf(v8::Isolate* isolate,
     return;
   }
   if (table.constructor == ConstructorKind::kHTMLConstructor) {
-    InstallConstructor(interface_template, &HTMLConstructor,
-                       table.constructor_length);
+    InstallConstructor(
+        interface_template, &HTMLConstructor, table.constructor_length,
+        v8::External::New(isolate, const_cast<WrapperTypeInfo*>(&info),
+                          kWrapperTypeInfoTag));
     return;
   }
   InstallConstructor(
@@ -267,6 +271,17 @@ void InstallInterface(v8::Isolate* isolate,
 }
 
 }  // namespace
+
+void RunHTMLConstructor(const v8::FunctionCallbackInfo<v8::Value>& info,
+                        const WrapperTypeInfo& wrapper_type_info) {
+  v8::Isolate* const isolate = info.GetIsolate();
+  if (const auto html_constructor =
+          PerIsolateData::From(isolate)->object_hooks().html_constructor) {
+    html_constructor(info, wrapper_type_info);
+    return;
+  }
+  ThrowTypeError(isolate, "Illegal constructor");
+}
 
 v8::Local<v8::External> DataOfMember(v8::Isolate* isolate,
                                      const MemberInfo& member) {

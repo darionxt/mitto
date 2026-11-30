@@ -15,6 +15,7 @@
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -315,10 +316,16 @@ Resource* ResourceFetcher::CachedResource(const GURL& url) const {
 // static
 bool ResourceFetcher::IsRevokedBlob(const Resource& resource) {
   // A blob: URL that a context revoked, which Blink's revokeObjectURL()
-  // drops from the memory cache that every document of the renderer shares:
-  // only a preload, which Blink keeps apart, still has it.
-  return resource.Url().SchemeIsBlob() && !resource.IsUnusedPreload() &&
-         !BlobUrlRegistry::Get().ResolveEntry(resource.Url());
+  // drops from the memory cache that every document of the renderer shares,
+  // even from another partition, where the browser keeps the blob: only a
+  // preload, which Blink keeps apart, still has it.
+  if (!resource.Url().SchemeIsBlob() || resource.IsUnusedPreload()) {
+    return false;
+  }
+  const std::optional<BlobUrlRegistry::Entry> entry =
+      BlobUrlRegistry::Get().ResolveEntry(resource.Url());
+  return !entry ||
+         entry->revokes_from_other_partitions != resource.BlobUrlRevokes();
 }
 
 void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
@@ -534,6 +541,12 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
   resource->SetFetcher(this);
+  // The memory cache let a revoked blob: URL's resources go, so a new one of
+  // the URL, which a revoke from another partition lets load again, does not
+  // keep them.
+  if (params.url.SchemeIsBlob()) {
+    resources_.EraseIf([](Resource* cached) { return IsRevokedBlob(*cached); });
+  }
   resources_.push_back(resource);
   if (params.url.SchemeIs(url::kDataScheme)) {
     // CreateResourceForStaticData(): parsed and loaded now, with no
@@ -619,7 +632,11 @@ void ResourceFetcher::StartLoad(Resource& resource,
   // Blink resolves it then.
   std::optional<BlobUrlRegistry::Entry> blob;
   if (params.url.SchemeIsBlob()) {
-    blob = BlobUrlRegistry::Get().ResolveEntry(params.url);
+    if (const std::optional<BlobUrlRegistry::Entry> entry =
+            BlobUrlRegistry::Get().ResolveEntry(params.url)) {
+      resource.SetBlobUrlRevokes(entry->revokes_from_other_partitions);
+    }
+    blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
   scheduler_.Request(
       id,

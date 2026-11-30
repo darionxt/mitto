@@ -9,6 +9,8 @@
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
 
+#include <stdint.h>
+
 #include <optional>
 #include <string>
 #include <vector>
@@ -168,6 +170,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // takes it.
   bool InMemoryCache() const { return in_memory_cache_; }
   void RemoveFromMemoryCache() { in_memory_cache_ = false; }
+  // For a blob: URL, how many revokes from another partition it had had as
+  // the load started (BlobUrlRegistry::Entry::revokes_from_other_partitions).
+  uint32_t BlobUrlRevokes() const { return blob_url_revokes_; }
+  void SetBlobUrlRevokes(uint32_t revokes) { blob_url_revokes_ = revokes; }
 
   void AddClient(ResourceClient* client);
   // Removes one of `client`. A load that loses its last client is cancelled
@@ -215,6 +221,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
   bool in_memory_cache_ = true;
+  uint32_t blob_url_revokes_ = 0;
   bool blocked_ = false;
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;

@@ -15,6 +15,9 @@
 #include "mitto/bindings/v8_element.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_reactions.h"
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
@@ -176,6 +179,50 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(shadow_root_);
+  visitor->Trace(custom_element_definition_);
+  visitor->Trace(reaction_queue_);
+  visitor->Trace(upgrade_candidate_of_);
+}
+
+CustomElementRegistry* Element::UpgradeCandidateOf() const {
+  return upgrade_candidate_of_.Get();
+}
+
+void Element::SetUpgradeCandidateOf(CustomElementRegistry* registry) {
+  upgrade_candidate_of_ = registry;
+}
+
+void Element::SetIsValue(const std::u16string& is_value) {
+  is_value_ = is_value;
+  if (custom_element_state_ == CustomElementState::kUncustomized &&
+      IsHTMLElement()) {
+    custom_element_state_ = CustomElementState::kUndefined;
+  }
+}
+
+CustomElementDefinition* Element::GetCustomElementDefinition() const {
+  return custom_element_definition_.Get();
+}
+
+void Element::SetCustomElementDefinition(CustomElementDefinition* definition) {
+  custom_element_definition_ = definition;
+  custom_element_state_ = CustomElementState::kCustom;
+}
+
+CustomElementReactionQueue* Element::GetReactionQueue() const {
+  return reaction_queue_.Get();
+}
+
+CustomElementReactionQueue& Element::EnsureReactionQueue() {
+  if (!reaction_queue_) {
+    reaction_queue_ =
+        bindings::MakeGarbageCollected<CustomElementReactionQueue>();
+  }
+  return *reaction_queue_;
+}
+
+void Element::ClearReactionQueue() {
+  reaction_queue_ = nullptr;
 }
 
 bool Element::IsHTMLElement() const {
@@ -234,9 +281,14 @@ std::optional<size_t> Element::FindAttributeIndex(
 void Element::AppendAttributeInternal(const QualifiedName& name,
                                       const std::u16string& value,
                                       bool record) {
-  // Blink's WillModifyAttribute(): a record for observers, before the change.
+  // Blink's WillModifyAttribute(): a record for observers, and a custom
+  // element's attributeChangedCallback, before the change.
   if (record) {
     EnqueueAttributeMutation(*this, name, std::nullopt);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(*this, name, std::nullopt,
+                                                      value);
+    }
   }
   // It counts a new name before the change, and DidAddAttribute() a new ID
   // after it, for an element of a document tree, not of a shadow tree.
@@ -266,11 +318,16 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
 void Element::SetAttributeValueInternal(size_t index,
                                         const std::u16string& value,
                                         bool record) {
-  // Blink's WillModifyAttribute(): a record for observers, before the change,
-  // also when the value stays the same.
+  // Blink's WillModifyAttribute(): a record for observers, and a custom
+  // element's attributeChangedCallback, before the change, also when the
+  // value stays the same.
   if (record) {
     EnqueueAttributeMutation(*this, attributes_[index].name,
                              attributes_[index].value);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(
+          *this, attributes_[index].name, attributes_[index].value, value);
+    }
   }
   // A name counts before the change, and DidModifyAttribute() an ID after it,
   // before the hook.
@@ -300,6 +357,11 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   if (record) {
     EnqueueAttributeMutation(*this, attributes_[index].name,
                              attributes_[index].value);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(
+          *this, attributes_[index].name, attributes_[index].value,
+          std::nullopt);
+    }
   }
   // A name goes before the change, and DidRemoveAttribute() takes an ID away
   // after it, before the hook.
@@ -509,6 +571,31 @@ Element::NamedItemType Element::GetNamedItemType() const {
 Node::InsertionNotificationRequest Element::InsertedInto(
     Node& insertion_point) {
   Node::InsertedInto(insertion_point);
+  // An undefined element that is connected now tries its upgrade, whose
+  // reaction runs once the insertion's call returns. No script runs until
+  // then, so its place before the IDs changes nothing. It is connected if the
+  // insertion point is, and in the insertion point's tree unless it is in a
+  // shadow tree that moves with its host, so that neither needs a walk up
+  // from it, as Blink's flags and tree scopes need none.
+  // A custom element queues connectedCallback, or connectedMoveCallback in a
+  // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
+  // first, so that an element that queues nothing takes no walk.
+  if ((custom_element_state_ == CustomElementState::kCustom ||
+       custom_element_state_ == CustomElementState::kUndefined) &&
+      insertion_point.IsConnected()) {
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      if (GetDocument().StatePreservingAtomicMoveInProgress()) {
+        custom_element::EnqueueConnectedMoveCallback(*this);
+      } else {
+        custom_element::EnqueueConnectedCallback(*this);
+      }
+    } else if (custom_element_state_ == CustomElementState::kUndefined) {
+      custom_element::TryToUpgrade(
+          *this, IsNotifyingShadowTree()
+                     ? custom_element::RegistryOf(*this)
+                     : custom_element::RegistryOfTree(insertion_point));
+    }
+  }
   // Blink's Element::InsertedInto(): an element that goes into a document's
   // tree adds its ID and then its name, copied, as what the document does
   // with them may change the attributes. One of a shadow tree adds neither
@@ -529,6 +616,13 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
+  // A custom element that leaves a document queues disconnectedCallback, but
+  // in a moveBefore(), which queues its callback on insertion.
+  if (custom_element_state_ == CustomElementState::kCustom &&
+      !GetDocument().StatePreservingAtomicMoveInProgress() &&
+      insertion_point.IsConnected()) {
+    custom_element::EnqueueDisconnectedCallback(*this);
+  }
   // Element::RemovedFrom(): one that leaves a document's tree takes them
   // away from the document it is still in. One of a shadow tree that its
   // host took out with it was in no document tree.
@@ -1148,6 +1242,12 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
         "NotSupportedError", "This element does not support attachShadow");
     return nullptr;
   }
+  if (ShadowDisabledByDefinition()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "attachShadow() is disabled by disabledFeatures static field.");
+    return nullptr;
+  }
   const ShadowRootMode mode =
       init.mode == u"open" ? ShadowRootMode::kOpen : ShadowRootMode::kClosed;
   if (shadow_root_) {
@@ -1192,6 +1292,8 @@ bool Element::AttachDeclarativeShadowRoot(
   const bool open = base::EqualsCaseInsensitiveASCII(mode_string, u"open");
   if (!CanAttachShadowRoot()) {
     error = "This element does not support attachShadow";
+  } else if (ShadowDisabledByDefinition()) {
+    error = "attachShadow() is disabled by disabledFeatures static field.";
   } else if (!open &&
              !base::EqualsCaseInsensitiveASCII(mode_string, u"closed")) {
     error =
@@ -1225,6 +1327,21 @@ bool Element::AttachDeclarativeShadowRoot(
 
 ShadowRoot* Element::OpenShadowRoot() const {
   return shadow_root_ && shadow_root_->IsOpen() ? shadow_root_.Get() : nullptr;
+}
+
+bool Element::ShadowDisabledByDefinition() const {
+  // ErrorMessageForAttachShadow(): an element that may be custom whose
+  // registry's definition of its name disables shadow roots.
+  if (custom_element_state_ == CustomElementState::kUncustomized ||
+      (!is_value_ && !IsValidCustomElementName(LocalName()))) {
+    return false;
+  }
+  CustomElementRegistry* const registry = custom_element::RegistryOf(*this);
+  CustomElementDefinition* const definition =
+      registry
+          ? registry->DefinitionForName(is_value_ ? *is_value_ : LocalName())
+          : nullptr;
+  return definition && definition->DisableShadow();
 }
 
 bool Element::CanAttachShadowRoot() const {
@@ -1557,10 +1674,16 @@ int32_t Element::DefaultTabIndex() const {
 }
 
 Node* Element::CloneWithoutChildren(Document& document) const {
-  Element* const copy = document.CreateElement(
-      tag_name_.namespace_uri, tag_name_.prefix, tag_name_.local_name);
+  // An HTML element's is value goes into its creation, which looks its
+  // definition up with it, as Blink's CloneWithoutAttributesAndChildren()
+  // gives it.
+  Element* const copy =
+      document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
+                             tag_name_.local_name, is_value_);
   copy->attributes_ = attributes_;
-  copy->is_value_ = is_value_;
+  if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
+    copy->SetIsValue(*is_value_);
+  }
   // Element::CloneAttributesFrom() copies a nonce that is set.
   if (nonce_) {
     copy->nonce_ = nonce_;
@@ -1609,6 +1732,11 @@ void Element::HideNonce() {
 void Element::DidMoveToNewDocument(Document& old_document) {
   for (Attr* const attr : attr_nodes_.ToVector()) {
     attr->SetTreeDocument(GetDocument());
+  }
+  // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
+  // adoptedCallback.
+  if (custom_element_state_ == CustomElementState::kCustom) {
+    custom_element::EnqueueAdoptedCallback(*this, old_document, GetDocument());
   }
 }
 

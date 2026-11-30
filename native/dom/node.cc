@@ -1445,7 +1445,40 @@ void Node::DidInsertNodes(const NodeVector& children,
   }
 }
 
+bool Node::CheckParserAcceptChild(const Node& child) const {
+  if (!IsDocumentNode()) {
+    return true;
+  }
+  // Document::CanAcceptChild() of an appended child, which comes after every
+  // child the document has: any comment or processing instruction, an
+  // element unless the document has one, and a doctype unless it has a
+  // doctype or an element, without counting its children for each, as a
+  // long run of them would.
+  const Document& document = static_cast<const Document&>(*this);
+  switch (child.GetNodeType()) {
+    case kCommentNode:
+    case kProcessingInstructionNode:
+      return true;
+    case kElementNode:
+      return !document.DocumentElement();
+    case kDocumentTypeNode:
+      return !document.Doctype() && !document.DocumentElement();
+    default:
+      return false;
+  }
+}
+
 void Node::ParserAppendChild(Node* child, bool from_parser) {
+  if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
+  // Blink's check after the child leaves its parent, as parser insertions
+  // skip the DOM's: a custom element's constructor, which a document's parser
+  // runs, may have made the child hold this node, through a shadow root's
+  // host too, and then it goes nowhere.
+  if (child->IsHostIncludingInclusiveAncestorOf(*this)) {
+    return;
+  }
   LinkChild(*child, nullptr);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
@@ -1455,6 +1488,16 @@ void Node::ParserAppendChild(Node* child, bool from_parser) {
 }
 
 void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
+  if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
+  // Blink's check after the child leaves its parent, as parser insertions
+  // skip the DOM's: a custom element's constructor, which a document's parser
+  // runs, may have made the child hold this node, through a shadow root's
+  // host too, and then it goes nowhere.
+  if (child->IsHostIncludingInclusiveAncestorOf(*this)) {
+    return;
+  }
   LinkChild(*child, &next);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;

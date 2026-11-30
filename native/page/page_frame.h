@@ -145,6 +145,12 @@ class PageFrame final : public NavigationClient, public Frame {
   void DidOpenDocument(const Window& opener) override;
   bool HasProvisionalNavigation() const override;
   void StopAllLoaders() override;
+  // As the frame goes: its fetches that end then fail
+  // (PageFetcher::StopFetching()), and its window's that the Page answers
+  // itself (ExecutionContext::StopLoading()), and its frames' first in the
+  // subtree's.
+  void StopFetching();
+  void StopFetchingSubtree();
 
   // What a loader of the frame calls.
   //

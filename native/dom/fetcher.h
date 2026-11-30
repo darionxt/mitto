@@ -317,6 +317,11 @@ class FetchClient {
   // then, as FetchLaterManager::ContextDestroyed() processes each loader
   // before any script runs again.
   virtual void OnDocumentGone() {}
+  // Whether the client ends with ERR_ABORTED once its document's frame goes
+  // and stops its loading while the context still runs, as fetch() does when
+  // Blink's Frame::Detach() stops the document's fetcher. Any other client
+  // waits for the context to go.
+  virtual bool EndsAsFrameGoes() const;
   // For an XMLHttpRequest with a body: `position` of its `size` bytes have
   // gone.
   virtual void OnUploadProgress(uint64_t position, uint64_t size) {}

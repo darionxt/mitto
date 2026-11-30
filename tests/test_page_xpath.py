@@ -4,7 +4,8 @@ tests/xpath_cases.js runs in the Page program on the markup of _PAGE, which is t
 a new profile, and each part of its record is compared with Chrome's in tests/data/xpath_cases.json: expressions over
 HTML, XML and XHTML documents with HTML's rules for names, every axis and node test, predicates, operators and the
 conversions between values, every result type with its iterator and snapshot forms and what invalidates an iterator,
-the namespace resolver and what it reports, the interfaces, and the errors and messages of each.
+the namespace resolver and what it reports, the interfaces, the functions and the tree scopes that id() looks in, and
+the errors and messages of each.
 
 The tests of the cases run where MITTO_PAGE_PROGRAM names the Page program, as tests/test_page_document.py does. A
 resolver of a frame's window needs frames, so its test opens a Page through a Session on a local server, with the Page

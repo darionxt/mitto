@@ -70,7 +70,9 @@ __all__ = ["WRITTEN", "ImplementedInterface", "write_bindings"]
 #   anything reaches the object, as the navigator does its connection, which is all that Blink's pending activity adds
 #   for most classes that have it. Blink also keeps a MediaQueryList with change listeners alive while nothing reaches
 #   it, which only a WeakRef or FinalizationRegistry can see; a class with it says in its header what it keeps.
-# - CEReactions: the Runtime has no custom elements, so there are no reactions to run around a call.
+# - CEReactions: a CEReactionsScope begins the callback of an operation, an attribute's setter or a named or indexed
+#   property's setter or deleter, as bind_gen's does, so that the custom element reactions that the call queues run
+#   once it returns (custom_element_reactions.h).
 # - CachedAccessor and CachedAttribute: a page sees the same value either way; caching only saves calls.
 # - CrossOrigin: the receiver of a member that a caller of another origin may reach goes unchecked (_receiver_check()).
 # - NewObject: the class returns a new object, which Blink only checks.
@@ -474,6 +476,8 @@ class _InterfaceWriter:
         self.v8_class = f"V8{interface.name}"
         self.callbacks: list[str] = []
         self.callback_names: set[str] = set()
+        # Whether a callback begins with a CEReactionsScope, whose header the source then includes.
+        self.uses_ce_reactions = False
 
     def where(self, member: str) -> str:
         return f"{self.interface.name}.{member}"
@@ -495,6 +499,13 @@ class _InterfaceWriter:
             "}",
             *realm,
         ]
+
+    def _ce_reactions_scope(self, ce_reactions: bool) -> list[str]:
+        """[CEReactions]: the scope that runs the custom element reactions that the call queues once it returns."""
+        if not ce_reactions:
+            return []
+        self.uses_ce_reactions = True
+        return ["CEReactionsScope ce_reactions_scope(isolate);"]
 
     def _lenient_receiver(self) -> list[str]:
         """[LegacyLenientThis]: with no signature, a receiver of another kind gets undefined and no error."""
@@ -975,7 +986,11 @@ class _InterfaceWriter:
         if attribute.is_readonly:
             raise UnhandledError(f"{where}: the C++ writer does not handle setters of read-only attributes")
         site = Site(fail="return;")
-        body = [*self._receiver(), self._exception_state()]
+        body = [
+            *self._ce_reactions_scope("CEReactions" in extended),
+            *self._receiver(),
+            self._exception_state(),
+        ]
         if reflected is not None and checks_setter_arguments(attribute, self._is_element()):
             body += [
                 "if (info.Length() < 1) {",
@@ -1143,7 +1158,9 @@ class _InterfaceWriter:
             if self.returns_promise(group):
                 return self._missing_promise(name, group.name, has_receiver=not group.is_static)
             return self._missing(name, has_receiver=not group.is_static)
-        body: list[str] = []
+        body: list[str] = self._ce_reactions_scope(
+            any("CEReactions" in overload.extended_attributes for overload in group.overloads)
+        )
         overloads = self._reachable_overloads(group)
         if counts:
             overloads, forward = self._named_overloads(group, overloads, counts, where)
@@ -1336,8 +1353,8 @@ class _InterfaceWriter:
             raise UnhandledError(f"{where}: no overload of the constructor can be called")
         if len(overloads) == 1 and "HTMLConstructor" in overloads[0].extended_attributes:
             _check_written(where, overloads[0].extended_attributes)
-            # V8HTMLConstructor::HtmlConstructor(): with no custom element defined for new.target, it throws.
-            body.append('ThrowTypeError(isolate, "Illegal constructor");')
+            # V8HTMLConstructor::HtmlConstructor(), which the DOM's custom elements answer (interface_table.h).
+            body.append(f"RunHTMLConstructor(info, {self.v8_class}::kWrapperTypeInfo);")
             return self._add_callback(name, body)
         body.append(self._exception_state())
         if len(overloads) == 1:
@@ -1630,11 +1647,13 @@ class _InterfaceWriter:
         passed = ["name", "property_value"]
         if "RaisesException" in operation.extended_attributes:
             passed.append("exception_state")
+        scope = self._ce_reactions_scope("CEReactions" in operation.extended_attributes)
         self.callbacks.append(
             "\n".join(
                 [
                     "void NamedPropertySetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                         const std::u16string& name, v8::Local<v8::Value> value) {",
+                    *_indent(scope),
                     "  ExceptionState exception_state(isolate);",
                     *_indent(conversion),
                     f"  HolderOf(isolate, holder)->{self._special_method(special)}({', '.join(passed)});",
@@ -1656,11 +1675,13 @@ class _InterfaceWriter:
         passed = ["index", "property_value"]
         if "RaisesException" in operation.extended_attributes:
             passed.append("exception_state")
+        scope = self._ce_reactions_scope("CEReactions" in operation.extended_attributes)
         self.callbacks.append(
             "\n".join(
                 [
                     "void IndexedPropertySetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                           uint32_t index, v8::Local<v8::Value> value) {",
+                    *_indent(scope),
                     "  ExceptionState exception_state(isolate);",
                     *_indent(conversion),
                     f"  HolderOf(isolate, holder)->{self._special_method(special)}({', '.join(passed)});",
@@ -1688,11 +1709,13 @@ class _InterfaceWriter:
             if raises
             else [f"  return {call}(name);"]
         )
+        scope = self._ce_reactions_scope("CEReactions" in special.operation.extended_attributes)
         self.callbacks.append(
             "\n".join(
                 [
                     "bool NamedPropertyDeleter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                          const std::u16string& name) {",
+                    *_indent(scope),
                     *body,
                     "}",
                 ]
@@ -2110,6 +2133,8 @@ class _InterfaceWriter:
             "mitto/bindings/v8_conversions.h",
             self.implemented.header,
         }
+        if self.uses_ce_reactions:
+            includes.add("mitto/dom/custom_element_reactions.h")
         includes |= {header_of(name) for name in self.types.used_interfaces}
         includes |= {self.class_header(name) for name in self.types.used_interfaces}
         if interface.parent is not None:
