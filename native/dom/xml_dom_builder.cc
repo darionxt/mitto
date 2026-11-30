@@ -16,8 +16,6 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/html_element.h"
-#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_template_element.h"
@@ -294,12 +292,18 @@ void XmlDomBuilder::StartElement(
   }
   // The element's registry is its parent element's, or the document's, and
   // none for one with a customelementregistry attribute.
+  // Before a scoped registry is used with the document, no element keeps
+  // one, so the parent's is the document's, as HTMLConstructionSite takes
+  // it, with no walk up from each parent.
   CustomElementRegistry* registry = nullptr;
   if (!no_registry) {
-    registry = current_node_->IsElementNode()
+    Document& parent_document = current_node_->GetDocument();
+    registry = current_node_->IsElementNode() &&
+                       (parent_document.ScopedCustomElementRegistryUsed() ||
+                        &parent_document != &document())
                    ? static_cast<Element*>(current_node_.get())
                          ->CustomElementRegistry()
-                   : current_node_->GetDocument().CustomElementRegistry();
+                   : parent_document.CustomElementRegistry();
   }
   const bool prefix_without_namespace =
       prefix && !prefix->empty() && !adjusted_uri;
@@ -329,19 +333,19 @@ void XmlDomBuilder::StartElement(
       prefix && !prefix->empty() ? prefix : std::optional<std::u16string>();
 
   // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
-  // the parser's, already started where its scripts never run, and its text
-  // begins where the reader is.
+  // the parser's, of the parser's document, already started where its
+  // scripts never run, and its text begins where the reader is.
   const auto make_parser_script = [&](Element& created) {
     if (IsHtmlScript(created)) {
       auto& script = static_cast<HTMLScriptElement&>(created);
-      script.SetCreatedByParser(node_document);
+      script.SetCreatedByParser(document());
       if (scripts_already_started_) {
         script.SetAlreadyStarted();
       }
       script.SetStartPosition(position.line, position.column);
     } else if (IsSvgScript(created)) {
       auto& script = static_cast<SVGScriptElement&>(created);
-      script.SetCreatedByParser(node_document);
+      script.SetCreatedByParser(document());
       if (scripts_already_started_) {
         script.SetAlreadyStarted();
       }
@@ -354,11 +358,10 @@ void XmlDomBuilder::StartElement(
   if (definition && !definition->IsAutonomous()) {
     // A customized built-in element, which its constructor upgrades, has the
     // parser's flags before then, as Blink's CreateRawElement() gives them,
-    // the rest as CustomElementDefinition::CreateElement() makes one.
-    HTMLElement* const built_in = CreateHTMLElement(node_document, local_name);
-    if (element_prefix) {
-      built_in->SetPrefixForCreateElementNS(element_prefix);
-    }
+    // the rest as CustomElementDefinition::CreateElement() makes one. The
+    // document makes it, as it counts the elements of known namespaces.
+    Element* const built_in =
+        node_document.CreateElement(adjusted_uri, element_prefix, local_name);
     built_in->SetCustomElementState(CustomElementState::kUndefined);
     built_in->SetIsValue(definition->GetName());
     make_parser_script(*built_in);
