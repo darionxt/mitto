@@ -464,6 +464,40 @@ def test_frames_in_the_session_history_are_chrome_s(page_url: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
+def test_a_traversal_to_a_record_past_the_bound_goes_nowhere(page_url: str) -> None:
+    # More frames' documents than the Session keeps the records of, 100, all in one entry, and more than it used to
+    # keep the marks of their eviction: the top-level document's record went first, while its entry holds it still, and
+    # history.back() to that entry goes nowhere, where the Page used to end.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert (
+            page.evaluate(
+                """(async () => {
+              const loads = [];
+              for (let i = 0; i < 205; i++) {
+                const element = document.createElement('iframe');
+                loads.push(new Promise(resolve => element.addEventListener('load', resolve, {once: true})));
+                element.src = '/child?bound-' + i;
+                document.body.append(element);
+              }
+              await Promise.all(loads);
+              return history.length;
+            })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+            == 1
+        )
+        page.evaluate("location.href = '/child?away'")
+        page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        assert page.evaluate(
+            """(async () => {
+              history.back();
+              await new Promise(resolve => setTimeout(resolve, 500));
+              return [location.search, history.length, navigation.currentEntry.index];
+            })()"""
+        ) == ["?away", 2, 1]
+
+
+@pytest.mark.usefixtures("page_program")
 def test_frames_that_navigate_to_blob_urls_are_chrome_s(page_url: str) -> None:
     # tests/frames_blob_cases.js against tests/data/frames_blob_cases.json, as Chrome for Testing 157 gave it on a
     # server that answers as answer() does.

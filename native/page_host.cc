@@ -141,8 +141,8 @@ bool CanChangeToUrlForHistoryApi(const GURL& url,
 }
 
 // How many documents' navigations the library keeps for traversals: past
-// this, the oldest go. The session history holds 50 entries, and the Page
-// releases what none holds.
+// this, the oldest go. The session history holds 50 entries, each with a
+// record for each of its frames, and the Page releases what none holds.
 constexpr size_t kMaxNavigationRecords = 100;
 
 // How many documents the Page's back/forward cache keeps, as Chrome's
@@ -4692,9 +4692,6 @@ void PageHost::KeepRecord(uint64_t document,
   if (records_.size() > kMaxNavigationRecords) {
     evicted_records_.insert(records_.begin()->first);
     records_.erase(records_.begin());
-    if (evicted_records_.size() > kMaxNavigationRecords) {
-      evicted_records_.erase(evicted_records_.begin());
-    }
   }
 }
 
@@ -4711,6 +4708,7 @@ void PageHost::MoveRecord(uint64_t from, uint64_t to) {
 void PageHost::OnRecordsReleased(const std::vector<uint64_t>& records) {
   for (const uint64_t record : records) {
     records_.erase(record);
+    evicted_records_.erase(record);
   }
 }
 

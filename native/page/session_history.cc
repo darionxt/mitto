@@ -1,6 +1,8 @@
 #include "mitto/page/session_history.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <utility>
 
 #include "base/check.h"
@@ -470,31 +472,58 @@ std::set<uint64_t> SessionHistory::RecordsHeld() const {
   return records;
 }
 
-std::vector<std::u16string> SessionHistory::TakeRemovedKeys() {
+std::map<uint64_t, std::vector<std::u16string>>
+SessionHistory::TakeRemovedKeys() {
   return std::exchange(removed_keys_, {});
 }
 
 void SessionHistory::PushEntry(Entry entry) {
+  // RemovedEntriesTracker: the keys of each frame's entries that go, which
+  // the documents that show them hear of unless an entry left has them.
+  std::map<uint64_t, std::set<std::u16string>> gone;
+  const auto collect = [&gone](const Node& node, const auto& self) -> void {
+    if (node.entry && !node.entry->item().navigation_api_key.empty()) {
+      gone[node.frame_id].insert(node.entry->item().navigation_api_key);
+    }
+    for (const Node& child : node.children) {
+      self(child, self);
+    }
+  };
+  for (size_t index = current_ + 1; index < entries_.size(); ++index) {
+    collect(entries_[index].root, collect);
+  }
   entries_.resize(current_ + 1);
   // PruneOldestSkippableEntryIfFull(): the oldest goes, as each entry before
   // one that a Page's script added is skippable, the Page having no user
   // activation.
   if (entries_.size() >= kMaxEntries) {
-    const std::u16string key =
-        entries_.front().root.entry->item().navigation_api_key;
+    collect(entries_.front().root, collect);
     entries_.erase(entries_.begin());
-    const bool kept =
-        key == entry.root.entry->item().navigation_api_key ||
-        std::any_of(entries_.begin(), entries_.end(),
-                    [&key](const Entry& other) {
-                      return other.root.entry->item().navigation_api_key == key;
-                    });
-    if (!kept) {
-      removed_keys_.push_back(key);
-    }
   }
   entries_.push_back(std::move(entry));
   current_ = entries_.size() - 1;
+  if (gone.empty()) {
+    return;
+  }
+  std::set<std::u16string> kept;
+  const auto keep = [&kept](const Node& node, const auto& self) -> void {
+    if (node.entry) {
+      kept.insert(node.entry->item().navigation_api_key);
+    }
+    for (const Node& child : node.children) {
+      self(child, self);
+    }
+  };
+  for (const Entry& left : entries_) {
+    keep(left.root, keep);
+  }
+  for (const auto& [frame_id, keys] : gone) {
+    for (const std::u16string& key : keys) {
+      if (!kept.contains(key)) {
+        removed_keys_[frame_id].push_back(key);
+      }
+    }
+  }
 }
 
 void SessionHistory::FillApiEntries(size_t index,

@@ -1660,17 +1660,22 @@ void PageFrame::DidOpenDocument(const Window& opener) {
 }
 
 void PageFrame::NotifyNavigationApiOfDisposedEntries() {
-  std::vector<std::u16string> keys = history().TakeRemovedKeys();
-  if (keys.empty()) {
-    return;
+  // Each frame hears of the keys of its own entries, in the order of the
+  // frames' IDs, from a later task, as RemovedEntriesTracker tells each
+  // frame's renderer.
+  for (auto& [frame_id, keys] : history().TakeRemovedKeys()) {
+    PageFrame* const frame = frame_id == 0 ? this : FindFrame(frame_id);
+    if (!frame || !frame->window_) {
+      continue;
+    }
+    frame->PostHistoryTask(base::BindOnce(
+        [](std::vector<std::u16string> keys) {
+          Window::Current()
+              .Navigation()
+              ->DisposeEntriesForSessionHistoryRemoval(keys);
+        },
+        std::move(keys)));
   }
-  // From a later task, as Chrome's browser tells the renderer.
-  PostHistoryTask(base::BindOnce(
-      [](std::vector<std::u16string> keys) {
-        Window::Current().Navigation()->DisposeEntriesForSessionHistoryRemoval(
-            keys);
-      },
-      std::move(keys)));
 }
 
 void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {

@@ -213,8 +213,9 @@ class PageFrame final : public NavigationClient, public Frame {
                  base::WeakPtr<PageFrame> asker);
   // Ends the traverseTo() of `key` in the frame's window, from a later task.
   void CancelTraverseTo(std::u16string key);
-  // NotifyNavigationApiOfDisposedEntries(): the document hears of the
-  // entries that the session history dropped.
+  // NotifyNavigationApiOfDisposedEntries(): each frame's document hears of
+  // the entries of its frame that the session history dropped. Called on the
+  // top-level frame.
   void NotifyNavigationApiOfDisposedEntries();
   // NavigateToExistingPendingEntry() for the top-level frame: a traversal to
   // entry `index`, of the top-level frame if its entry differs, within its

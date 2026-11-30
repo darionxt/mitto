@@ -1016,8 +1016,9 @@ class PageHost final : public PageChannel::Delegate {
     url::Origin origin;
   };
   std::map<uint64_t, NavigationRecord> records_;
-  // The records that the bound took the place of, the newest of them, whose
-  // traversals go nowhere, as the Page may still hold them.
+  // The records that the bound took the place of, whose traversals go
+  // nowhere, until the Page releases them, as an entry may still hold them,
+  // such as one of a page of more frames than the bound.
   std::set<uint64_t> evicted_records_;
   // The last frame identity that a frame's first document took.
   uint64_t last_frame_ = 0;

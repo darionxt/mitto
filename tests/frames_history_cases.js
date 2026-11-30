@@ -213,5 +213,48 @@
     return seen;
   });
 
+  await caseOf('disposed', async () => {
+    // A frame's new entry prunes the entries ahead, whose Navigation API entries leave each document that showed them,
+    // with a dispose event: the page's, after two pushState() and a back(), and a sibling frame's, after its back().
+    // It runs last, as it leaves the page at a fragment of its own.
+    const start = history.length;
+    const page = () => [navigation.entries().map((e) => new URL(e.url).hash), navigation.currentEntry.index,
+      navigation.canGoForward];
+    const disposed = [];
+    const watchAhead = (navigation, name) => {
+      const ahead = navigation.entries()[navigation.currentEntry.index + 1];
+      if (ahead) {
+        ahead.addEventListener('dispose', () => disposed.push(name));
+      }
+    };
+    const first = counted('/child?disposed-a');
+    const second = counted('/child?disposed-x');
+    document.body.append(first, second);
+    await Promise.all([loads(first, 1), loads(second, 1)]);
+    history.pushState(null, '', '#disposed-1');
+    history.pushState(null, '', '#disposed-2');
+    const popped = new Promise((resolve) => addEventListener('popstate', resolve, {once: true}));
+    history.back();
+    await Promise.race([popped, settle(2000)]);
+    watchAhead(navigation, 'page');
+    const seen = {pushed: [history.length - start, page()]};
+    first.contentWindow.location.href = '/child?disposed-b';
+    await loads(first, 2);
+    await settle(200);
+    seen.pageAhead = [history.length - start, page(), entries(first), disposed.slice()];
+    history.back();
+    await traversed(first, 3);
+    watchAhead(first.contentWindow.navigation, 'first');
+    seen.back = [history.length - start, at(first), entries(first), first.contentWindow.navigation.canGoForward];
+    second.contentWindow.location.href = '/child?disposed-y';
+    await loads(second, 2);
+    await settle(200);
+    seen.siblingAhead = [history.length - start, at(first), entries(first),
+      first.contentWindow.navigation.canGoForward, entries(second), page(), disposed.slice()];
+    first.remove();
+    second.remove();
+    return seen;
+  });
+
   return record;
 })()

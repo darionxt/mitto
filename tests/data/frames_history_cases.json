@@ -276,6 +276,83 @@
         ],
         9
       ]
+    },
+    "disposed": {
+      "pushed": [
+        2,
+        [
+          [
+            "",
+            "#disposed-1",
+            "#disposed-2"
+          ],
+          1,
+          true
+        ]
+      ],
+      "pageAhead": [
+        2,
+        [
+          [
+            "",
+            "#disposed-1"
+          ],
+          1,
+          false
+        ],
+        [
+          [
+            "?disposed-a",
+            "?disposed-b"
+          ],
+          1
+        ],
+        [
+          "page"
+        ]
+      ],
+      "back": [
+        2,
+        "?disposed-a",
+        [
+          [
+            "?disposed-a",
+            "?disposed-b"
+          ],
+          0
+        ],
+        true
+      ],
+      "siblingAhead": [
+        2,
+        "?disposed-a",
+        [
+          [
+            "?disposed-a"
+          ],
+          0
+        ],
+        false,
+        [
+          [
+            "?disposed-x",
+            "?disposed-y"
+          ],
+          1
+        ],
+        [
+          [
+            "",
+            "#disposed-1"
+          ],
+          1,
+          false
+        ],
+        [
+          "page",
+          "first"
+        ]
+      ]
     }
   }
 }

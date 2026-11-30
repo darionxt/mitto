@@ -26,6 +26,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -232,10 +233,12 @@ class SessionHistory final {
   // entry, as Chrome's controller removes a removed frame's entry from its
   // last committed one, while other entries keep theirs.
   void RemoveCurrentFrameNode(uint64_t frame_id);
-  // The Navigation API keys of the entries dropped past kMaxEntries since the
-  // last call, which no entry has any more, for the documents that still show
-  // them, as RemovedEntriesTracker collects them.
-  std::vector<std::u16string> TakeRemovedKeys();
+  // The Navigation API keys of the entries that new entries pruned since the
+  // last call, those ahead of the current one and the oldest past
+  // kMaxEntries, which no entry has any more, by the ID of the frame whose
+  // entries they were, 0 for the top-level frame, for the documents that
+  // still show them, as RemovedEntriesTracker collects them.
+  std::map<uint64_t, std::vector<std::u16string>> TakeRemovedKeys();
   // The records that the entries hold.
   std::set<uint64_t> RecordsHeld() const;
 
@@ -300,7 +303,7 @@ class SessionHistory final {
   std::vector<Entry> entries_;
   size_t current_ = 0;
   uint64_t last_entry_id_ = 0;
-  std::vector<std::u16string> removed_keys_;
+  std::map<uint64_t, std::vector<std::u16string>> removed_keys_;
 };
 
 }  // namespace mitto
