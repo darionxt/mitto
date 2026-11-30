@@ -4274,7 +4274,10 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   if (kind == PageLocalNavigationKind::kBlobUrlNotFound) {
     // Chrome's browser fails a blob: URL that names no Blob of the
     // initiator's with ERR_FILE_NOT_FOUND, and the top-level frame keeps its
-    // document, as for any navigation that fails without a response.
+    // document, as for any navigation that fails without a response, while a
+    // frame commits an error page of its own, without what was deferred to
+    // the console of an error page that waited.
+    error_page_console_.erase(document);
     if (top_level) {
       PageEvent started;
       started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;

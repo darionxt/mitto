@@ -1,0 +1,228 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "document": {
+      "loads": 1,
+      "reach": [
+        "blob:ORIGIN/UUID",
+        "complete",
+        "B"
+      ],
+      "urlIsTheBlobs": true,
+      "sameWindow": true,
+      "marker": "initial window",
+      "ran": 1,
+      "origin": true,
+      "protocol": "blob:",
+      "referrerIsParent": true,
+      "contentType": "text/html",
+      "characterSet": "windows-1252",
+      "compatMode": "CSS1Compat",
+      "cookieAtParse": "",
+      "cookieThen": "",
+      "storageAtParse": "kept",
+      "historyLength": 1,
+      "entry": [
+        true,
+        "navigate",
+        "navigation",
+        "",
+        474,
+        174,
+        174,
+        200
+      ],
+      "body": "<p>b</p>"
+    },
+    "fragment": [
+      true,
+      "#b2",
+      [
+        "blob:ORIGIN/UUID#b2",
+        "complete",
+        ""
+      ]
+    ],
+    "revokedAfterStart": {
+      "inserted": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "first"
+        ]
+      ],
+      "changed": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "second"
+        ]
+      ]
+    },
+    "revokedByListeners": {
+      "navigate": [
+        "loaded",
+        1,
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "navigate"
+        ]
+      ],
+      "beforeunload": [
+        "loaded",
+        1,
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "beforeunload"
+        ]
+      ]
+    },
+    "namesNoBlob": {
+      "revoked": [
+        "loaded",
+        true,
+        "no document"
+      ],
+      "otherOrigin": [
+        "0 loads",
+        false,
+        [
+          "about:blank",
+          "complete",
+          ""
+        ]
+      ]
+    },
+    "reload": {
+      "kept": [
+        "loaded",
+        1,
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "R"
+        ]
+      ],
+      "revoked": [
+        "loaded",
+        "unreachable",
+        "no document"
+      ]
+    },
+    "sandboxed": {
+      "none allowed": [
+        "loaded",
+        "unreachable",
+        "no document"
+      ],
+      "allow-scripts": [
+        "loaded",
+        "unreachable",
+        "no document"
+      ],
+      "allow-scripts allow-same-origin": [
+        "loaded",
+        1,
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "S"
+        ]
+      ]
+    },
+    "credentialless": {
+      "toPage": [
+        "loaded",
+        "no document"
+      ],
+      "toOwn": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "own"
+        ],
+        true
+      ],
+      "byPage": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "by page"
+        ],
+        true
+      ]
+    },
+    "navigatesItself": {
+      "own": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "own"
+        ]
+      ],
+      "byParent": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "made"
+        ],
+        true
+      ]
+    },
+    "downloads": {
+      "octet": [
+        "0 loads",
+        [
+          "about:blank",
+          "complete",
+          ""
+        ]
+      ],
+      "noType": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          ""
+        ]
+      ]
+    },
+    "parentLoadWaits": [
+      [
+        "blob:ORIGIN/UUID",
+        "complete",
+        "inner"
+      ],
+      true
+    ],
+    "replaced": {
+      "first": [
+        "loaded",
+        [
+          "ORIGIN/child?after-blob",
+          "complete",
+          "child"
+        ]
+      ],
+      "second": [
+        "loaded",
+        [
+          "blob:ORIGIN/UUID",
+          "complete",
+          "last"
+        ],
+        true,
+        2
+      ]
+    }
+  }
+}
