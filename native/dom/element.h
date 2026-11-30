@@ -89,6 +89,7 @@ class CachedAttrAssociatedElements final
 };
 
 struct HtmlSettingOptions;
+class TrustedHTMLParserOptions;
 
 class Element : public Node {
  public:
@@ -196,6 +197,9 @@ class Element : public Node {
                      bindings::ExceptionState& exception_state);
   void SetHTMLUnsafe(const std::u16string& html,
                      const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const std::u16string& html,
+                     TrustedHTMLParserOptions* options,
                      bindings::ExceptionState& exception_state);
   void SetHTML(const std::u16string& html,
                const bindings::SetHTMLOptions& options,

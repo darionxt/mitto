@@ -3115,6 +3115,10 @@ mitto_bindings_interfaces = [
     missing = [ "fromLiteral" ]
   },
   {
+    name = "TrustedHTMLParserOptions"
+    file = "trusted_html_parser_options"
+  },
+  {
     name = "TrustedScript"
     file = "trusted_script"
 
@@ -3133,9 +3137,6 @@ mitto_bindings_interfaces = [
   {
     name = "TrustedTypePolicy"
     file = "trusted_type_policy"
-
-    # createParserOptions() takes a Sanitizer, which #380's later PR brings.
-    missing = [ "createParserOptions" ]
   },
   {
     name = "TrustedTypePolicyFactory"

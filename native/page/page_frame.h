@@ -231,7 +231,8 @@ class PageFrame final : public NavigationClient, public Frame {
   // document whose navigation the Session made. Returns whether it started;
   // an entry of a document that the Page made itself, such as a srcdoc's,
   // starts nothing, a Known Gap.
-  bool BeginFrameTraversal(const FrameNavigationEntry& entry, size_t index);
+  bool BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                           size_t index);
   // Starts the traversals of the frames of `frames` to their entries, of
   // entry `index`. Returns whether any started.
   bool BeginFrameTraversals(
@@ -575,6 +576,14 @@ class PageFrame final : public NavigationClient, public Frame {
     // and whether it replaces the frame's entry in the session history.
     bool reload = false;
     bool replace = false;
+    // For Chrome's error page, the URL that failed, which Chrome's commit
+    // carries.
+    GURL failed_url;
+    // For Chrome's error page of a traversal whose request failed, the
+    // frame's entry that the traversal went to, and the index of the
+    // session history's entry.
+    scoped_refptr<FrameNavigationEntry> traversed_entry;
+    std::optional<size_t> traversed_index;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -583,7 +592,13 @@ class PageFrame final : public NavigationClient, public Frame {
   // `sandbox` and `container_policy` has failed: the latest one that asked the
   // network or went to a data: URL, or a local one that the parent's embedder
   // policy blocks.
-  void CommitErrorPageSoon(SandboxFlags sandbox, ParsedPolicy container_policy);
+  // A traversal's, to `traversed_entry` of the entry at `traversed_index`,
+  // commits in that entry.
+  void CommitErrorPageSoon(
+      SandboxFlags sandbox,
+      ParsedPolicy container_policy,
+      scoped_refptr<FrameNavigationEntry> traversed_entry = nullptr,
+      std::optional<size_t> traversed_index = std::nullopt);
   // NavigationRequest::CheckResponseAdherenceToCoep(): whether the frame's
   // parent has an embedder policy that is compatible with cross-origin
   // isolation and a document that the frame makes without the network would
@@ -749,6 +764,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // for a child frame's the index of the session history's entry.
   std::optional<HistoryItem> traversal_item_;
   std::optional<size_t> traversal_index_;
+  // A child frame's traversal's frame entry, of the item of traversal_item_
+  // while it waits.
+  scoped_refptr<FrameNavigationEntry> traversal_entry_;
   // The record of the document whose navigation the traversal that waits
   // repeats, which the Session keeps until it ends.
   std::optional<uint64_t> traversal_record_;
@@ -756,6 +774,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // or the document that a restore puts in place of one whose events run,
   // which the Session keeps whatever their listeners do.
   std::optional<uint64_t> pinned_record_;
+  // The record of the frame entry that the error page of a traversal that
+  // failed gives the history, which the Session keeps while the error page
+  // commits, whatever the old document's listeners do to the history.
+  std::optional<uint64_t> failed_traversal_record_;
   // The records that the Session keeps for the history.
   std::set<uint64_t> held_records_;
   // The documents that the back/forward cache keeps, the newest first, and

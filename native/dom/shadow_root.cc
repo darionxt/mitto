@@ -130,6 +130,13 @@ void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
                   exception_state);
 }
 
+void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+                               TrustedHTMLParserOptions* options,
+                               bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
+                  exception_state);
+}
+
 void ShadowRoot::SetHTML(const std::u16string& html,
                          const bindings::SetHTMLOptions& options,
                          bindings::ExceptionState& exception_state) {
