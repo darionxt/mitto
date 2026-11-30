@@ -24,15 +24,19 @@ on:
       - tests/data/declarative_shadow_dom_cases.json
       - tests/data/document_encodings.json
       - tests/data/page_cases.json
+      - tests/data/parse_html_cases.json
       - tests/data/sanitizer_cases.json
+      - tests/data/set_html_cases.json
       - tests/data/shadow_dom_cases.json
       - tests/data/shadow_event_cases.json
       - tests/data/slot_cases.json
       - tests/data/trusted_types_cases.json
       - tests/declarative_shadow_dom_cases.js
       - tests/page_cases.js
+      - tests/parse_html_cases.js
       - tests/page_protocol.py
       - tests/sanitizer_cases.js
+      - tests/set_html_cases.js
       - tests/shadow_dom_cases.js
       - tests/shadow_event_cases.js
       - tests/slot_cases.js
