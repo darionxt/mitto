@@ -281,9 +281,14 @@ std::optional<size_t> Element::FindAttributeIndex(
 void Element::AppendAttributeInternal(const QualifiedName& name,
                                       const std::u16string& value,
                                       bool record) {
-  // Blink's WillModifyAttribute(): a record for observers, before the change.
+  // Blink's WillModifyAttribute(): a record for observers, and a custom
+  // element's attributeChangedCallback, before the change.
   if (record) {
     EnqueueAttributeMutation(*this, name, std::nullopt);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(*this, name, std::nullopt,
+                                                      value);
+    }
   }
   // It counts a new name before the change, and DidAddAttribute() a new ID
   // after it, for an element of a document tree, not of a shadow tree.
@@ -313,11 +318,16 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
 void Element::SetAttributeValueInternal(size_t index,
                                         const std::u16string& value,
                                         bool record) {
-  // Blink's WillModifyAttribute(): a record for observers, before the change,
-  // also when the value stays the same.
+  // Blink's WillModifyAttribute(): a record for observers, and a custom
+  // element's attributeChangedCallback, before the change, also when the
+  // value stays the same.
   if (record) {
     EnqueueAttributeMutation(*this, attributes_[index].name,
                              attributes_[index].value);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(
+          *this, attributes_[index].name, attributes_[index].value, value);
+    }
   }
   // A name counts before the change, and DidModifyAttribute() an ID after it,
   // before the hook.
@@ -347,6 +357,11 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   if (record) {
     EnqueueAttributeMutation(*this, attributes_[index].name,
                              attributes_[index].value);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(
+          *this, attributes_[index].name, attributes_[index].value,
+          std::nullopt);
+    }
   }
   // A name goes before the change, and DidRemoveAttribute() takes an ID away
   // after it, before the hook.
@@ -562,12 +577,24 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // insertion point is, and in the insertion point's tree unless it is in a
   // shadow tree that moves with its host, so that neither needs a walk up
   // from it, as Blink's flags and tree scopes need none.
-  if (custom_element_state_ == CustomElementState::kUndefined &&
+  // A custom element queues connectedCallback, or connectedMoveCallback in a
+  // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
+  // first, so that an element that queues nothing takes no walk.
+  if ((custom_element_state_ == CustomElementState::kCustom ||
+       custom_element_state_ == CustomElementState::kUndefined) &&
       insertion_point.IsConnected()) {
-    custom_element::TryToUpgrade(
-        *this, IsNotifyingShadowTree()
-                   ? custom_element::RegistryOf(*this)
-                   : custom_element::RegistryOfTree(insertion_point));
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      if (GetDocument().StatePreservingAtomicMoveInProgress()) {
+        custom_element::EnqueueConnectedMoveCallback(*this);
+      } else {
+        custom_element::EnqueueConnectedCallback(*this);
+      }
+    } else if (custom_element_state_ == CustomElementState::kUndefined) {
+      custom_element::TryToUpgrade(
+          *this, IsNotifyingShadowTree()
+                     ? custom_element::RegistryOf(*this)
+                     : custom_element::RegistryOfTree(insertion_point));
+    }
   }
   // Blink's Element::InsertedInto(): an element that goes into a document's
   // tree adds its ID and then its name, copied, as what the document does
@@ -589,6 +616,13 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
+  // A custom element that leaves a document queues disconnectedCallback, but
+  // in a moveBefore(), which queues its callback on insertion.
+  if (custom_element_state_ == CustomElementState::kCustom &&
+      !GetDocument().StatePreservingAtomicMoveInProgress() &&
+      insertion_point.IsConnected()) {
+    custom_element::EnqueueDisconnectedCallback(*this);
+  }
   // Element::RemovedFrom(): one that leaves a document's tree takes them
   // away from the document it is still in. One of a shadow tree that its
   // host took out with it was in no document tree.
@@ -1698,6 +1732,11 @@ void Element::HideNonce() {
 void Element::DidMoveToNewDocument(Document& old_document) {
   for (Attr* const attr : attr_nodes_.ToVector()) {
     attr->SetTreeDocument(GetDocument());
+  }
+  // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
+  // adoptedCallback.
+  if (custom_element_state_ == CustomElementState::kCustom) {
+    custom_element::EnqueueAdoptedCallback(*this, old_document, GetDocument());
   }
 }
 

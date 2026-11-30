@@ -61,6 +61,24 @@ void TryToUpgrade(Element& element, CustomElementRegistry* registry);
 // for each of them.
 CustomElementRegistry* RegistryOfTree(const Node& node);
 
+// The callbacks that changes of the DOM queue for a custom element, as
+// Blink's CustomElement::Enqueue...Callback() queue them: each only if the
+// element's definition has that callback, and for attributeChangedCallback,
+// observes that attribute. A move with moveBefore() that the definition has
+// no connectedMoveCallback for queues disconnectedCallback and then
+// connectedCallback.
+void EnqueueConnectedCallback(Element& element);
+void EnqueueConnectedMoveCallback(Element& element);
+void EnqueueDisconnectedCallback(Element& element);
+void EnqueueAdoptedCallback(Element& element,
+                            Document& old_document,
+                            Document& new_document);
+void EnqueueAttributeChangedCallback(
+    Element& element,
+    const QualifiedName& name,
+    const std::optional<std::u16string>& old_value,
+    const std::optional<std::u16string>& new_value);
+
 // V8HTMLConstructor::HtmlConstructor(): the HTMLElement() call of the
 // constructor of an element of `wrapper_type_info`'s interface, which takes
 // the element that an upgrade or createElement() waits for, or makes one,
