@@ -2329,7 +2329,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     number = next(
         (member for member in union.members if member.kind in (TypeKind.FLOATING_POINT, TypeKind.INTEGER)), None
     )
-    string = next((member for member in union.members if member.kind is TypeKind.STRING), None)
+    string = next((member for member in union.members if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION)), None)
     convert_dictionary = [
         f"  {dictionary.name if dictionary else ''} dictionary;",
         "  if (!FromV8(isolate, value, exception_state, &dictionary)) {",
@@ -2429,7 +2429,19 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
         converted = types.from_v8(number, "value", "number", Site(fail="return false;"), f"union {union.syntax}")
         convert_number = [*_indent(converted), "  *result = number;", "  return true;"]
         source += ["  if (value->IsNumber()) {", *_indent(convert_number), "  }"]
-    if string is not None:
+    if string is not None and string.kind is TypeKind.ENUMERATION:
+        # bind_gen's union.py converts to the enumeration with its own Create(), whose TypeError names it.
+        values = ", ".join(f'u"{item}"' for item in types.enumeration_values(string, f"union {union.syntax}"))
+        source += [
+            f"  static constexpr std::u16string_view kEnumerationValues[] = {{{values}}};",
+            "  std::u16string string;",
+            f'  if (!FromV8Enumeration(isolate, value, kEnumerationValues, "{string.name}", &string)) {{',
+            "    return false;",
+            "  }",
+            "  *result = std::move(string);",
+            "  return true;",
+        ]
+    elif string is not None:
         cpp_string, convert = {
             "ByteString": ("std::string", "FromV8ByteString"),
             "USVString": ("std::u16string", "FromV8USVString"),
@@ -2627,7 +2639,9 @@ def _write_dictionary(
         test = condition_test(member.condition, member_where)
         if test is None:
             continue
-        field = member_name(member.name)
+        # Named after its [ImplementedAs], as Blink's is, so that SanitizerElementNamespace's member "namespace" has
+        # a field that is no C++ keyword.
+        field = member_name(member.extended_attributes.value_of("ImplementedAs") or member.name)
         has_class = types.can_hold_a_value(member.idl_type)
         if has_class:
             cpp_type = types.value_type(member.idl_type, member_where)

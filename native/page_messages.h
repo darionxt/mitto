@@ -937,6 +937,18 @@ enum class PageDocumentSource : uint8_t {
   // the origin of the URL, which the document that started its navigation
   // has.
   kBlob = 6,
+  // A document that takes the place of its frame's current document at the
+  // same URL, in a new window of the same origin, with no navigation, for the
+  // reason that a byte after the replaced document's ID gives.
+  kReplacement = 7,
+};
+
+// Why a document of source 7 takes the place of its frame's.
+enum class PageReplacementReason : uint8_t {
+  // The result of the XSLT transform that an xml-stylesheet processing
+  // instruction of the replaced document asked for, as Blink commits it with
+  // CommitReason::kXSLT.
+  kXsltResult = 1,
 };
 
 // What a navigation of type 72 is.
@@ -986,7 +998,8 @@ inline constexpr char kErrorPageUrl[] = "chrome-error://chromewebdata/";
 // that it replaces, and for a srcdoc document or an error page the document
 // that it replaces, each a 64-bit number, and for a data: or blob: URL's
 // document the initiator and the document that it replaces, then the URL, the
-// rest of the payload.
+// rest of the payload, and for a replacement the document that it replaces, a
+// byte for why, and the URL, the rest of the payload.
 struct PageDocumentCommitted {
   uint64_t document = kNoDocument;
   PageDocumentSource source = PageDocumentSource::kInitialEmpty;
@@ -998,10 +1011,12 @@ struct PageDocumentCommitted {
   // For kAboutBlank, kDataUrl and kBlob: the document that started its
   // navigation.
   uint64_t initiator = kNoDocument;
-  // For kAboutBlank, kSrcdoc, kErrorPage, kDataUrl and kBlob: the frame's
-  // document that it takes the place of.
+  // For kAboutBlank, kSrcdoc, kErrorPage, kDataUrl, kBlob and kReplacement:
+  // the frame's document that it takes the place of.
   uint64_t replaces = kNoDocument;
-  // For kDataUrl and kBlob: the URL.
+  // For kReplacement: why it takes that document's place.
+  PageReplacementReason reason = PageReplacementReason::kXsltResult;
+  // For kDataUrl, kBlob and kReplacement: the URL.
   std::string url;
   // Whether a sandbox makes its origin opaque, as it does that of every
   // document under it.

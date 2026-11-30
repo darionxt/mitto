@@ -12,6 +12,7 @@
 #include <stddef.h>
 
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -79,6 +80,16 @@ class Frame {
   // credentialless or no longer is, which holds from the frame's next
   // navigation on.
   virtual void DidChangeCredentialless() = 0;
+  // XSLTProcessor::CreateDocumentFromSource() with a frame: `source`, the
+  // result of the transform that the frame's document's xml-stylesheet
+  // processing instruction asked for, of `mime_type` and in the encoding
+  // that xsl:output named, if any, commits as a new document in place of the
+  // frame's, at its URL, in a new window of its origin, as Blink's
+  // FrameLoader::CommitNavigation() commits it with CommitReason::kXSLT.
+  virtual void CommitXsltResult(
+      std::u16string source,
+      const std::u16string& mime_type,
+      const std::optional<std::u16string>& encoding) = 0;
 
   // The frame's window in the process of `viewer`'s documents, another than
   // its own document's, the same for as long as a message holds it.

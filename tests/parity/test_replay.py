@@ -97,7 +97,7 @@ def test_only_cases_of_documents_wait_for_a_page_and_each_names_a_later_issue_of
     waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if replay.made_by_a_page is not None}
 
     assert set(waiting) <= {case.name for case in DOCUMENT_CASES}
-    assert set(waiting.values()) <= {285, 291, 400}
+    assert set(waiting.values()) <= {285, 291}
 
 
 def test_a_page_replays_its_own_navigations_its_traversal_its_workers_requests_and_what_its_markup_asks_for() -> None:
@@ -125,6 +125,7 @@ def test_a_page_replays_its_own_navigations_its_traversal_its_workers_requests_a
         "xslt_import",
         "xslt_include",
         "xslt_document",
+        "xslt_processing_instruction",
         "ping",
         "ping_cross_site",
         "event_source",
@@ -146,6 +147,7 @@ def test_a_page_replays_its_own_navigations_its_traversal_its_workers_requests_a
         "xslt_import",
         "xslt_include",
         "xslt_document",
+        "xslt_processing_instruction",
         "ping",
         "ping_cross_site",
         "event_source",

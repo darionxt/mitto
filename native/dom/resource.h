@@ -45,6 +45,9 @@ enum class ResourceType {
   kRaw,
   // What a link with rel prefetch asks for.
   kLinkPrefetch,
+  // An XSLT style sheet that an xml-stylesheet processing instruction asks
+  // for, of the Request Kind xslt.
+  kXSLStyleSheet,
 };
 
 // Blink's ResourceStatus.
