@@ -17,6 +17,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/sanitizer_builtins.h"
+#include "mitto/dom/trusted_html_parser_options.h"
 
 namespace mitto {
 
@@ -28,6 +29,9 @@ std::optional<SanitizerConfiguration> ConfigurationFromOptions(
     const HtmlSettingOptions& options,
     SanitizerConfiguration::Mode mode,
     bindings::ExceptionState& exception_state) {
+  if (options.vetted_sanitizer) {
+    return options.vetted_sanitizer;
+  }
   if (!options.sanitizer_init) {
     return Sanitizer::ConfigurationFrom(nullptr, mode, exception_state);
   }
@@ -66,6 +70,10 @@ HtmlSettingOptions::HtmlSettingOptions(const bindings::SetHTMLOptions& options)
 HtmlSettingOptions::HtmlSettingOptions(
     const bindings::SetHTMLUnsafeOptions& options)
     : run_scripts(options.run_scripts), sanitizer_init(options.sanitizer) {}
+
+HtmlSettingOptions::HtmlSettingOptions(const TrustedHTMLParserOptions& options)
+    : run_scripts(options.RunScripts()),
+      vetted_sanitizer(options.EffectiveSanitizer()) {}
 
 HtmlSettingOptions::HtmlSettingOptions(const HtmlSettingOptions&) = default;
 HtmlSettingOptions& HtmlSettingOptions::operator=(const HtmlSettingOptions&) =

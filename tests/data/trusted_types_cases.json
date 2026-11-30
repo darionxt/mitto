@@ -83,6 +83,25 @@
   "createParserOptions callback gives a bad preset": "threw TypeError: Failed to execute 'createParserOptions' on 'TrustedTypePolicy': Failed to read the 'sanitizer' property from 'SetHTMLUnsafeOptions': The provided value 'x' is not a valid enum value of type SanitizerPresets.",
   "createParserOptions callback gives a Sanitizer": "boolean:true",
   "createParserOptions callback not callable": "threw TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Failed to read the 'createParserOptions' property from 'TrustedTypePolicyOptions': The given value is not a function.",
-  "createParserOptions default policy": "string:threw TypeError: Failed to execute 'createParserOptions' on 'TrustedTypePolicy': Policy default's TrustedTypePolicyOptions did not specify a 'createParserOptions' member."
+  "createParserOptions default policy": "string:threw TypeError: Failed to execute 'createParserOptions' on 'TrustedTypePolicy': Policy default's TrustedTypePolicyOptions did not specify a 'createParserOptions' member.",
+  "setHTMLUnsafe options number": "threw TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': Overload resolution failed.",
+  "setHTMLUnsafe options string": "threw TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': Overload resolution failed.",
+  "setHTMLUnsafe options null": "string:<b>1</b><script></script>",
+  "setHTMLUnsafe options undefined": "string:<b>1</b><script></script>",
+  "setHTMLUnsafe options boolean": "threw TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': Overload resolution failed.",
+  "setHTMLUnsafe options symbol": "threw TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': Overload resolution failed.",
+  "setHTMLUnsafe options shadow root number": "threw TypeError: Failed to execute 'setHTMLUnsafe' on 'ShadowRoot': Overload resolution failed.",
+  "setHTMLUnsafe options plain object": "string:<b>1</b>",
+  "setHTMLUnsafe options other wrapper": "string:<b>1</b><i>2</i>",
+  "setHTMLUnsafe parser options sanitizer": "string:<b>1</b>",
+  "setHTMLUnsafe parser options none": "string:<b onclick=\"x()\">1</b><script></script>",
+  "setHTMLUnsafe parser options from null": "string:<b>1</b><script></script>",
+  "setHTMLUnsafe parser options runScripts": "number:1",
+  "setHTMLUnsafe parser options no runScripts": "undefined",
+  "setHTMLUnsafe parser options keep their copy": "string:<b>1</b><i>2</i>",
+  "setHTMLUnsafe parser options keep the callback's copy": "string:<b>1</b><i>2</i>",
+  "setHTMLUnsafe parser options empty config keeps scripts": "string:<script>x</script><b onclick=\"y\">1</b>",
+  "setHTMLUnsafe parser options shadow root": "string:<i>2</i>",
+  "setHTMLUnsafe lengths": "string:1,1"
  }
 }

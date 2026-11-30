@@ -6,8 +6,8 @@
 // TrustedScript and TrustedScriptURL, emptyHTML and emptyScript,
 // getPropertyType(), getTypeMapping(), the sinks that take a trusted type's
 // data, eval() of a TrustedScript, and createParserOptions() with the
-// TrustedHTMLParserOptions it makes. Its value is the record as JSON, each
-// case's value or error by name.
+// TrustedHTMLParserOptions it makes, which setHTMLUnsafe() takes. Its value is
+// the record as JSON, each case's value or error by name.
 
 (() => {
   const show = (value) => {
@@ -346,6 +346,95 @@
     const p = trustedTypes.defaultPolicy;
     return tryIt(() => p.createParserOptions());
   });
+
+
+  // setHTMLUnsafe() with a TrustedHTMLParserOptions, and the overload
+  // resolution between it and SetHTMLUnsafeOptions.
+  const vetting = trustedTypes.createPolicy("vetting", {createParserOptions: (input) => input});
+  const fresh = () => document.createElement("div");
+  for (const [label, value] of [["number", 1], ["string", "s"], ["null", null], ["undefined", undefined],
+                                ["boolean", true], ["symbol", Symbol("x")]]) {
+    run("setHTMLUnsafe options " + label, () => {
+      const div = fresh();
+      div.setHTMLUnsafe("<b>1</b><script><\/script>", value);
+      return div.innerHTML;
+    });
+  }
+  run("setHTMLUnsafe options shadow root number", () => {
+    const root = fresh().attachShadow({mode: "open"});
+    root.setHTMLUnsafe("<b>1</b>", 1);
+    return root.innerHTML;
+  });
+  run("setHTMLUnsafe options plain object", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", {sanitizer: {elements: ["b"]}});
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe options other wrapper", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", new Sanitizer({elements: ["b"]}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options sanitizer", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", vetting.createParserOptions({sanitizer: {elements: ["b"]}}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options none", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b onclick='x()'>1</b><script><\/script>", vetting.createParserOptions());
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options from null", () => {
+    const empty = trustedTypes.createPolicy("vetting-null", {createParserOptions: () => null});
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><script><\/script>", empty.createParserOptions({sanitizer: {elements: ["b"]}}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options runScripts", () => {
+    delete window.ranVetted;
+    const div = fresh();
+    document.body.append(div);
+    div.setHTMLUnsafe("<script>window.ranVetted = 1<\/script>", vetting.createParserOptions({runScripts: true}));
+    div.remove();
+    return window.ranVetted;
+  });
+  run("setHTMLUnsafe parser options no runScripts", () => {
+    delete window.ranVetted;
+    const div = fresh();
+    document.body.append(div);
+    div.setHTMLUnsafe("<script>window.ranVetted = 1<\/script>", vetting.createParserOptions({runScripts: false}));
+    div.remove();
+    return window.ranVetted;
+  });
+  run("setHTMLUnsafe parser options keep their copy", () => {
+    const sanitizer = new Sanitizer({elements: ["b", "i"]});
+    const options = vetting.createParserOptions({sanitizer});
+    sanitizer.removeElement("b");
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", options);
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options keep the callback's copy", () => {
+    let kept;
+    const keeping = trustedTypes.createPolicy("vetting-keep", {createParserOptions: (input) => { kept = input.sanitizer; return input; }});
+    const options = keeping.createParserOptions({sanitizer: {elements: ["b", "i"]}});
+    kept.removeElement("b");
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", options);
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options empty config keeps scripts", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<script>x<\/script><b onclick='y'>1</b>", vetting.createParserOptions({sanitizer: {}}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options shadow root", () => {
+    const root = fresh().attachShadow({mode: "open"});
+    root.setHTMLUnsafe("<b>1</b><i>2</i>", vetting.createParserOptions({sanitizer: {elements: ["i"]}}));
+    return root.innerHTML;
+  });
+  run("setHTMLUnsafe lengths", () => [Element.prototype.setHTMLUnsafe.length, ShadowRoot.prototype.setHTMLUnsafe.length].join());
 
   return JSON.stringify(cases);
 })()

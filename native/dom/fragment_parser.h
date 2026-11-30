@@ -31,6 +31,7 @@ class ExceptionState;
 }  // namespace bindings
 
 class Element;
+class TrustedHTMLParserOptions;
 
 // The options of the HTML-setting methods, as Blink's parser takes them:
 // whether the scripts run, which SetHTMLCanRunScripts, on for stable, lets
@@ -39,15 +40,23 @@ struct HtmlSettingOptions {
   HtmlSettingOptions();
   explicit HtmlSettingOptions(const bindings::SetHTMLOptions& options);
   explicit HtmlSettingOptions(const bindings::SetHTMLUnsafeOptions& options);
+  // Blink's FragmentParserOptions(TrustedHTMLParserOptions*): what a policy's
+  // createParserOptions() vetted.
+  explicit HtmlSettingOptions(const TrustedHTMLParserOptions& options);
   HtmlSettingOptions(const HtmlSettingOptions&);
   HtmlSettingOptions& operator=(const HtmlSettingOptions&);
   ~HtmlSettingOptions();
 
-  bool WillSanitize() const { return sanitizer_init.has_value(); }
+  bool WillSanitize() const {
+    return sanitizer_init.has_value() || vetted_sanitizer.has_value();
+  }
 
   bool run_scripts = false;
   std::optional<bindings::SanitizerOrSanitizerConfigOrSanitizerPresets>
       sanitizer_init;
+  // The configuration of a TrustedHTMLParserOptions' Sanitizer, if it names
+  // one.
+  std::optional<SanitizerConfiguration> vetted_sanitizer;
 };
 
 // Blink's SanitizerAPI::CreateStreamingSanitizer(): none for an unsafe method
