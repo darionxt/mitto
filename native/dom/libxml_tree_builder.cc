@@ -599,6 +599,10 @@ bool LibxmlTreeBuilder::SawXslTransform() const {
   return builder_.saw_xsl_transform();
 }
 
+void LibxmlTreeBuilder::Detach() {
+  builder_.Detach();
+}
+
 Element* LibxmlTreeBuilder::Pump() {
   ended_script_ = nullptr;
   while (!events_.empty()) {

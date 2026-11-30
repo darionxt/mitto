@@ -71,6 +71,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/sanitizer.h"
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/shadow_root.h"
@@ -2526,7 +2527,8 @@ void Document::Close() {
   CheckCompleted();
 }
 
-void Document::SetContent(const std::u16string& content) {
+void Document::SetContent(const std::u16string& content,
+                          const StreamingSanitizer* sanitizer) {
   // Only once the document is ready for it.
   if (parser_ && parser_->IsParsing() && parser_->IsExecutingScript()) {
     return;
@@ -2534,11 +2536,16 @@ void Document::SetContent(const std::u16string& content) {
   if (ignore_opens_during_unload_count_) {
     return;
   }
+  content_sanitizer_ = sanitizer;
   Open();
   if (const cppgc::Persistent<DocumentParser> parser = parser_.Get()) {
     parser->Insert(content);
   }
   Close();
+  if (sanitizer) {
+    sanitizer->DidParseDocument(*this);
+  }
+  content_sanitizer_ = nullptr;
 }
 
 void Document::Write(const std::vector<std::u16string>& text,

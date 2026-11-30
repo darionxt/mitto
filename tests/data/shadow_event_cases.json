@@ -1,5 +1,5 @@
 {
- "chrome": "157.0.8103.79, Chrome for Testing, headless on macOS, over HTTP from 127.0.0.1",
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
  "cases": {
   "event in open tree, composed false": "string:deep>deep/2[deep,inside,root(host)] inside>deep/3[deep,inside,root(host)] root(host)>deep/3[deep,inside,root(host)] | after:null/null/0/null[] true",
   "event in closed tree, composed false": "string:deep>deep/2[deep,inside,root(host)] inside>deep/3[deep,inside,root(host)] root(host)>deep/3[deep,inside,root(host)] | after:null/null/0/null[] true",
@@ -64,6 +64,17 @@
   "ToggleEvent source is target": "string:a1>a1/2^a1[a1,a,root(host)] a>a1/3^a1[a1,a,root(host)] root(host)>a1/3^a1[a1,a,root(host)] | after:null/null/0/null^host[] true",
   "ToggleEvent not composed, source outside": "string:a1>a1/2^outside a>a1/3^outside root(host)>a1/3^outside | after:null/null/0/null^outside[] true",
   "ToggleEvent source read outside dispatch": "string:host",
+  "CommandEvent traced source in same tree": "string:a1>a1/2^a[a1,a,root(host)] a>a1/3^a[a1,a,root(host)] root(host)>a1/3^a[a1,a,root(host)] | after:null/null/0/null^host[] true",
+  "CommandEvent traced source outside": "string:a1>a1/2^outside[a1,a,root(host),host,container,BODY,HTML,#document,window] a>a1/3^outside[a1,a,root(host),host,container,BODY,HTML,#document,window] root(host)>a1/3^outside[a1,a,root(host),host,container,BODY,HTML,#document,window] host>host/2^outside[host,container,BODY,HTML,#document,window] container>host/3^outside[host,container,BODY,HTML,#document,window] #document>host/3^outside[host,container,BODY,HTML,#document,window] window>host/3^outside[host,container,BODY,HTML,#document,window] | after:host/host/0/null^outside[] true",
+  "CommandEvent traced target outside": "string:outside>outside/2^host[outside,container,BODY,HTML,#document,window] container>outside/3^host[outside,container,BODY,HTML,#document,window] #document>outside/3^host[outside,container,BODY,HTML,#document,window] window>outside/3^host[outside,container,BODY,HTML,#document,window] | after:outside/outside/0/null^host[] true",
+  "CommandEvent traced source in inner tree": "string:a1>a1/2^b[a1,a,root(host)] a>a1/3^b[a1,a,root(host)] root(host)>a1/3^b[a1,a,root(host)] | after:null/null/0/null^host[] true",
+  "CommandEvent source read outside dispatch": "string:host",
+  "InterestEvent traced source in same tree": "string:a1>a1/2^a[a1,a,root(host)] a>a1/3^a[a1,a,root(host)] root(host)>a1/3^a[a1,a,root(host)] | after:null/null/0/null^host[] true",
+  "InterestEvent traced source outside": "string:a1>a1/2^outside[a1,a,root(host),host,container,BODY,HTML,#document,window] a>a1/3^outside[a1,a,root(host),host,container,BODY,HTML,#document,window] root(host)>a1/3^outside[a1,a,root(host),host,container,BODY,HTML,#document,window] host>host/2^outside[host,container,BODY,HTML,#document,window] container>host/3^outside[host,container,BODY,HTML,#document,window] #document>host/3^outside[host,container,BODY,HTML,#document,window] window>host/3^outside[host,container,BODY,HTML,#document,window] | after:host/host/0/null^outside[] true",
+  "InterestEvent traced target outside": "string:outside>outside/2^host[outside,container,BODY,HTML,#document,window] container>outside/3^host[outside,container,BODY,HTML,#document,window] #document>outside/3^host[outside,container,BODY,HTML,#document,window] window>outside/3^host[outside,container,BODY,HTML,#document,window] | after:outside/outside/0/null^host[] true",
+  "InterestEvent traced source in inner tree": "string:a1>a1/2^b[a1,a,root(host)] a>a1/3^b[a1,a,root(host)] root(host)>a1/3^b[a1,a,root(host)] | after:null/null/0/null^host[] true",
+  "InterestEvent source read outside dispatch": "string:host",
+  "CommandEvent members": "string:--y BODY \"\" null false 1 1",
   "CommandEvent source in same tree": "string:a1>a1 a>a1 root(host)>a1",
   "SubmitEvent submitter in same tree": "string:a1>a1 a>a1 root(host)>a1"
  }

@@ -254,7 +254,7 @@
     return trace(c, "a1", new WheelEvent("x", {bubbles: true, relatedTarget: nodes(c).a}));
   });
 
-  // Sources, which ToggleEvent retargets, and which shape the path as related targets do.
+  // Sources, which ToggleEvent, CommandEvent and InterestEvent retarget, and which shape the path as related targets do.
   const SOURCES = '<div id=host shadow=closed><template><div id=a><b id=a1></b></div><div id=b shadow=open><template><i id=b1></i></template></div></template></div><p id=outside></p>';
   for (const [name, target, source] of [
     ["source in same tree", "a1", "a"],
@@ -277,6 +277,30 @@
     const c = build(SOURCES);
     const e = new ToggleEvent("x", {source: nodes(c).a1});
     return label(e.source);
+  });
+  // CommandEvent and InterestEvent retarget their sources as ToggleEvent does.
+  for (const Interface of ["CommandEvent", "InterestEvent"]) {
+    for (const [name, target, source] of [
+      ["source in same tree", "a1", "a"],
+      ["source outside", "a1", "outside"],
+      ["target outside", "outside", "a1"],
+      ["source in inner tree", "a1", "b1"],
+    ]) {
+      run(`${Interface} traced ${name}`, () => {
+        const c = build(SOURCES);
+        return trace(c, target, new window[Interface]("x", {bubbles: true, composed: true, source: nodes(c)[source]}), {paths: true});
+      });
+    }
+    run(`${Interface} source read outside dispatch`, () => {
+      const c = build(SOURCES);
+      return label(new window[Interface]("x", {source: nodes(c).a1}).source);
+    });
+  }
+  run("CommandEvent members", () => {
+    const e = new CommandEvent("x", {command: "--y", source: document.body});
+    const d = new CommandEvent("x");
+    return [e.command, label(e.source), JSON.stringify(d.command), label(d.source),
+            "command" in InterestEvent.prototype, CommandEvent.length, InterestEvent.length].join(" ");
   });
   run("CommandEvent source in same tree", () => {
     const c = build(SOURCES);
