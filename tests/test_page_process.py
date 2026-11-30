@@ -266,6 +266,24 @@ def _fetch_request(
     )
 
 
+# The lines of a hyperlink's ping that the Page names.
+_PING_LINES = "Content-Type: text/ping\nPing-To: http://127.0.0.1:1/next\n"
+
+
+def _ping_request(
+    *,
+    flags: int = 40,
+    lines: str = _PING_LINES,
+    document: int = 1,
+    fixed: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
+) -> str:
+    """The Python expression of a hyperlink's ping, with no body yet, keepalive with no referrer unless `flags` says
+    otherwise, which a fake Page program sends."""
+    return _fetch_request(
+        1, "http://127.0.0.1:1/ping", method="POST", lines=lines, kind=18, document=document, flags=flags, fixed=fixed
+    )
+
+
 _BLOB_UUID = "0b5ee7a1-9c1c-4c1f-8f35-0d7a5f9c2e11"
 
 
@@ -483,6 +501,39 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/a.js', kind=1, flags=8)})",
             "the library refused a message from the Page: keepalive on a request that is not a fetch",
             id="script-kept-alive",
+        ),
+        pytest.param(
+            "ping-not-kept-alive",
+            f"{_HELLO}\nsend(8, ({_ping_request(flags=32)})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping that is not a keepalive POST of PING as text/ping with "
+            "no referrer and the line Ping-To",
+            id="ping-not-kept-alive",
+        ),
+        pytest.param(
+            "ping-with-another-line",
+            f"{_HELLO}\nsend(8, ({_ping_request(lines=_PING_LINES + 'X-A: 1' + chr(10))})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping that is not a keepalive POST of PING as text/ping with "
+            "no referrer and the line Ping-To",
+            id="ping-with-another-line",
+        ),
+        pytest.param(
+            "ping-of-another-body",
+            f"{_HELLO}\nsend(8, ({_ping_request()})[:-1] + b'\\x01PONG')",
+            "the library refused a message from the Page: a ping that is not a keepalive POST of PING as text/ping with "
+            "no referrer and the line Ping-To",
+            id="ping-of-another-body",
+        ),
+        pytest.param(
+            "ping-in-mode-cors",
+            f"{_HELLO}\nsend(8, ({_ping_request(fixed=(4, 0, 0, 0, 0))})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping with a mode or credentials mode of its own",
+            id="ping-in-mode-cors",
+        ),
+        pytest.param(
+            "ping-of-a-worker",
+            f"{_HELLO}\n{_DATA_WORKER}\nsend(8, ({_ping_request(document=2)})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping that a worker sends",
+            id="ping-of-a-worker",
         ),
         pytest.param(
             "deferred-without-keepalive",

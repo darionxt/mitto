@@ -67,6 +67,11 @@ class CookieHandler(http.server.BaseHTTPRequestHandler):
         lines.append(b"Content-Length: " + str(len(body)).encode())
         self.wfile.write(b"\r\n".join(lines) + b"\r\n\r\n" + body)
 
+    def do_POST(self) -> None:
+        # A POST, such as a ping, gets the same answer once its body is read.
+        self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.do_GET()
+
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
@@ -262,7 +267,12 @@ def test_each_kind_of_request_sends_cookies(servers: Servers) -> None:
         session.get(setting(servers.https(), "a=1"))
 
         for kind in mitto.RequestKind:
-            assert session.get(servers.https(), kind=kind).content == b"a=1"
+            if kind is mitto.RequestKind.PING:
+                # A ping is always Chrome's POST of PING, which says where its link goes.
+                response = session.post(servers.https(), kind=kind, headers={"Ping-To": "https://a.test/next"})
+            else:
+                response = session.get(servers.https(), kind=kind)
+            assert response.content == b"a=1"
 
 
 @pytest.mark.usefixtures("native_library")

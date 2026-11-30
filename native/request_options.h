@@ -44,6 +44,17 @@ enum class HeaderOrder {
   kXhr,
 };
 
+// What Blink's request context says of a request whose kind has rules of its
+// own beside its lines.
+enum class RequestContext {
+  kOther,
+  // A hyperlink's ping, which has no referrer and says where it was followed
+  // from, and whose own lines, Content-Type, Cache-Control, Ping-To and
+  // Ping-From, Blink holds in its HTTPHeaderMap, so that the map always orders
+  // them.
+  kPing,
+};
+
 // What a page's request says of itself, in the terms of Chrome's
 // network::ResourceRequest. See mitto_request_start().
 struct FetchParams {
@@ -140,6 +151,7 @@ struct FetchParams {
   // a preflight. A caller's line of mode no-cors that needs one is no script's.
   bool script_headers_of_a_page = false;
   HeaderOrder header_order = HeaderOrder::kGiven;
+  RequestContext request_context = RequestContext::kOther;
 };
 
 // What a request is started with, besides its URL and headers.

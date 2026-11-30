@@ -180,8 +180,11 @@ constexpr auto kRequestKindNames =
         {"module_json", PageRequestKind::kModuleJson},
         {"prefetch", PageRequestKind::kPrefetch},
         {"xslt", PageRequestKind::kXslt},
+        {"ping", PageRequestKind::kPing},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
+// The line of a hyperlink's ping that says where the link was followed from.
+constexpr std::string_view kPingFromHeader = "Ping-From";
 constexpr std::string_view kSecFetchMode = "Sec-Fetch-Mode";
 constexpr std::string_view kHeadersKey = "headers";
 constexpr std::string_view kOptionsKey = "options";
@@ -1830,6 +1833,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     Refuse("a navigation that a worker starts");
     return;
   }
+  // Only a document's links ping.
+  if (context.is_worker && asked.kind == PageRequestKind::kPing) {
+    Refuse("a ping that a worker sends");
+    return;
+  }
   uint64_t frame_parent = kNoDocument;
   // IsDocumentToCommitAnonymous(): a frame's navigation makes a credentialless
   // document where its frame's element is credentialless as it starts, or its
@@ -2063,6 +2071,21 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     headers.SetHeader(name, value);
     options.fetch->fixed_headers.insert(base::ToLowerASCII(name));
     options.fetch->script_headers.push_back(base::ToLowerASCII(name));
+  }
+  // PingLoader::SendLinkAuditPing(): a ping says where the link was followed
+  // from, the window's URL, only from an http: window or to a URL of an origin
+  // that the window can reach. The library knows that URL, as the document's,
+  // or what a navigation within it or document.open() gave it, so the Page
+  // never names it.
+  // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+  if (asked.kind == PageRequestKind::kPing) {
+    if (context.url.SchemeIs(url::kHttpScheme) ||
+        context.origin.IsSameOriginWith(url)) {
+      headers.SetHeader(kPingFromHeader, context.url.spec());
+    } else {
+      headers.RemoveHeader(kPingFromHeader);
+    }
+    options.fetch->fixed_headers.insert(base::ToLowerASCII(kPingFromHeader));
   }
   // One keepalive request too many, or too large, fails as in Chrome. A
   // deferred one counts once it goes, as its FetchLaterLoader waits apart.
