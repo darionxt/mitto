@@ -115,6 +115,15 @@ class ShadowRoot final : public DocumentFragment {
   // Whether the parser attached it, which lets one attachShadow() of the
   // same mode take it over, emptied, as Blink's IsDeclarativeShadowRoot().
   bool IsDeclarativeShadowRoot() const { return is_declarative_; }
+  // Whether ElementInternals.shadowRoot gives it: a root that attachShadow()
+  // attached to an element that was undefined or failed then is not, as
+  // Blink's IsAvailableToElementInternals() says.
+  bool IsAvailableToElementInternals() const {
+    return available_to_element_internals_;
+  }
+  void SetAvailableToElementInternals(bool available) {
+    available_to_element_internals_ = available;
+  }
   void SetIsDeclarativeShadowRoot(bool is_declarative) {
     is_declarative_ = is_declarative;
   }
@@ -160,6 +169,7 @@ class ShadowRoot final : public DocumentFragment {
   bool delegates_focus_ = false;
   bool serializable_ = false;
   bool clonable_ = false;
+  bool available_to_element_internals_ = false;
   bool is_declarative_ = false;
   std::optional<std::u16string> reference_target_;
   RegistryAssignment assignment_ = RegistryAssignment::kInherit;

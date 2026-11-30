@@ -1064,13 +1064,26 @@ class HtmlTreeBuilder {
           SanitizerName{.local_name = token.name,
                         .namespace_uri = std::u16string(namespace_uri)};
     }
+    // Whether the token's is attribute counts: always without a sanitizer,
+    // and with one only where it keeps the attribute, as Blink's
+    // sanitizer_allows_is_attribute has it.
+    const bool is_allowed =
+        !sanitizer_name ||
+        sanitizer_->configuration.AllowIsAttribute(*sanitizer_name);
+    // An HTML element's is value goes into its creation, which looks its
+    // definition up with it, as Blink's HTMLConstructionSite does, so that a
+    // fragment's customized built-in element gets its upgrade reaction. An
+    // element that the sanitizer does not keep is made in the template
+    // document, where no definition takes it.
     Document& document = OwnerDocumentForCurrentNode();
     Element* const element =
         (sanitizer_name &&
                  !sanitizer_->configuration.IsElementAllowed(*sanitizer_name)
              ? document.EnsureTemplateDocument()
              : document)
-            .CreateElement(namespace_uri, std::nullopt, token.name);
+            .CreateElement(
+                namespace_uri, std::nullopt, token.name,
+                foreign || !is_allowed ? std::nullopt : IsAttributeOf(token));
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
     // style elements that the parser makes hold scripts back.
     if (!foreign && token.name == u"link") {
@@ -1086,14 +1099,25 @@ class HtmlTreeBuilder {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
     }
-    // The token's is attribute gives the element its is value.
-    if (const std::u16string* const is = element->FindAttribute(u"is");
-        is && (!sanitizer_name ||
-               sanitizer_->configuration.AllowIsAttribute(*sanitizer_name))) {
-      element->SetIsValue(*is);
+    // The token's is attribute gives a foreign element its is value, where
+    // the sanitizer keeps it.
+    if (foreign && is_allowed) {
+      if (const std::u16string* const is = element->FindAttribute(u"is")) {
+        element->SetIsValue(*is);
+      }
     }
     references_->Keep(element);
     return element;
+  }
+
+  // The value of the token's is attribute, or nothing.
+  static std::optional<std::u16string> IsAttributeOf(const HtmlToken& token) {
+    for (const HtmlAttribute& attribute : token.attributes) {
+      if (attribute.name == u"is") {
+        return attribute.value;
+      }
+    }
+    return std::nullopt;
   }
 
   // HTMLConstructionSite::LookUpCustomElementDefinition(): the definition
@@ -1106,13 +1130,7 @@ class HtmlTreeBuilder {
     if (!registry) {
       return nullptr;
     }
-    std::optional<std::u16string> is;
-    for (const HtmlAttribute& attribute : token.attributes) {
-      if (attribute.name == u"is") {
-        is = attribute.value;
-        break;
-      }
-    }
+    const std::optional<std::u16string> is = IsAttributeOf(token);
     return registry->DefinitionFor(is ? *is : token.name, token.name);
   }
 
