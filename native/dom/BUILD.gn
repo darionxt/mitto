@@ -5,6 +5,17 @@
 import("//build/config/sanitizers/sanitizers.gni")
 import("//mitto/bindings/generated_files.gni")
 
+# The Sanitizer API's built-in configurations, from Blink's copies of them.
+action("sanitizer_builtin_tables") {
+  script = "make_sanitizer_builtins.py"
+  inputs = [
+    "sanitizer_builtins_default.json",
+    "sanitizer_builtins_baseline.json",
+  ]
+  outputs = [ "$target_gen_dir/sanitizer_builtin_tables.h" ]
+  args = rebase_path(inputs + outputs, root_build_dir)
+}
+
 source_set("dom") {
   sources = [
     "abort_controller.cc",
@@ -621,6 +632,10 @@ source_set("dom") {
     "response.h",
     "sandbox_flags.cc",
     "sandbox_flags.h",
+    "sanitizer.cc",
+    "sanitizer.h",
+    "sanitizer_builtins.cc",
+    "sanitizer_builtins.h",
     "scheduler.cc",
     "scheduler.h",
     "scheduler_task_context.cc",
@@ -850,12 +865,14 @@ source_set("dom") {
   foreach(file, mitto_bindings_generated_dom_files) {
     sources += [ "$root_gen_dir/mitto/bindings/$file" ]
   }
+  sources += get_target_outputs(":sanitizer_builtin_tables")
   public_deps = [
     "//mitto:page_channel",
     "//mitto/bindings",
     "//mitto/css:parser",
   ]
   deps = [
+    ":sanitizer_builtin_tables",
     "//base",
     "//base/third_party/double_conversion",
     "//crypto",

@@ -553,10 +553,14 @@ class TypeMapper:
             TypeKind.SEQUENCE,
             TypeKind.RECORD,
             TypeKind.BUFFER_SOURCE,
+            TypeKind.ENUMERATION,
         )
         for member in idl_type.members:
             if member.kind not in handled or member.nullable or member.extended_attributes.entries:
                 raise self._refuse(idl_type, where, "a union")
+            if member.kind is TypeKind.ENUMERATION:
+                # Checks that the database has its strings.
+                self.enumeration_values(member, where)
             if member.kind is TypeKind.BUFFER_SOURCE and member.name not in _SPAN_MEMBERS:
                 # Of the buffer sources, those of BufferSource.
                 raise self._refuse(idl_type, where, "a union")
@@ -566,12 +570,15 @@ class TypeMapper:
                 # Checks that its elements convert.
                 self.value_type(member, where)
         # Interfaces with a class can be any number. Of the others, Web IDL's conversion takes the first that fits, so
-        # the writer allows one of each, and one numeric type, an integer or a floating point one.
+        # the writer allows one of each, one numeric type, an integer or a floating point one, and one string type, a
+        # string or an enumeration, which Web IDL counts among its string types.
         kinds = [
             (member.kind, member.name)
             if member.kind is TypeKind.BUFFER_SOURCE
             else TypeKind.FLOATING_POINT
             if member.kind is TypeKind.INTEGER
+            else TypeKind.STRING
+            if member.kind is TypeKind.ENUMERATION
             else member.kind
             for member in idl_type.members
             if member.kind is not TypeKind.INTERFACE
@@ -595,7 +602,8 @@ class TypeMapper:
             return _INTEGERS[member.name]
         if member.kind is TypeKind.STRING and member.name == "ByteString":
             return "std::string"
-        if member.kind is TypeKind.STRING:
+        if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION):
+            # An enumeration's value is one of its strings, as a page wrote it.
             return "std::u16string"
         if member.kind is TypeKind.INTERFACE:
             return f"mitto::{member.name}*"
@@ -999,10 +1007,15 @@ class TypeMapper:
             # A boolean default of a union with a boolean member, such as importNode()'s options = false.
             self._register_union(idl_type, where)
             return f"{union_name(idl_type)}({literal})"
-        string = next((member for member in idl_type.members if member.kind is TypeKind.STRING), None)
+        string = next(
+            (member for member in idl_type.members if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION)), None
+        )
         if kind is TypeKind.UNION and literal.startswith('"') and string is not None:
-            # A string default of a union with a string member, such as URLSearchParams' init = "".
+            # A string default of a union with a string member, such as URLSearchParams' init = "", or with an
+            # enumeration, which must have it, such as SetHTMLOptions' sanitizer = "default".
             self._register_union(idl_type, where)
+            if string.kind is TypeKind.ENUMERATION and literal.strip('"') not in self.enumeration_values(string, where):
+                raise self._refuse(idl_type, where, f"the default {literal}")
             if string.name == "ByteString":
                 return f"{union_name(idl_type)}(std::string({literal}))"
             return f"{union_name(idl_type)}(std::u16string(u{literal}))"
