@@ -436,6 +436,43 @@
           ]
         ]
       ]
+    },
+    "childTraverse": {
+      "back": [
+        "?child-a",
+        [
+          [
+            "?child-a",
+            "?child-b"
+          ],
+          0
+        ],
+        [
+          [
+            "traverse",
+            false,
+            "?child-a",
+            "InvalidStateError: Failed to execute 'intercept' on 'NavigateEvent': intercept() may only be called with a precommitHandler when thenavigate event is cancelable.",
+            false
+          ]
+        ]
+      ],
+      "intercepted": [
+        "?child-b",
+        [
+          [
+            "?child-a",
+            "?child-b"
+          ],
+          1
+        ],
+        [
+          [
+            "traverse",
+            false
+          ]
+        ]
+      ]
     }
   }
 }

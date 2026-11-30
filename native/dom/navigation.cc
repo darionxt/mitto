@@ -21,6 +21,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/error_event.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation_activation.h"
@@ -852,7 +853,12 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
       !(traverse && params.cross_document) &&
       CanChangeToUrlForHistoryApi(
           params.url, window_->GetDocument().GetOrigin(), document_url);
-  fields.cancelable = !(traverse && params.cross_document);
+  // One within the document may be canceled only in the top-level frame, as
+  // Blink's should_allow_traversal_cancellation has it, and so held back by a
+  // precommit handler only there.
+  fields.cancelable =
+      !traverse || (!params.cross_document && window_->GetFrame() &&
+                    !window_->GetFrame()->Parent());
   fields.hash_change = params.fragment && params.url != document_url &&
                        EqualIgnoringFragment(params.url, document_url);
   // Only an element that the window's document may reach, as a link of another

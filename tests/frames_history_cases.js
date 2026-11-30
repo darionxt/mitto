@@ -333,5 +333,42 @@
     return seen;
   });
 
+  await caseOf('childTraverse', async () => {
+    // A frame's traversal within its document, whose navigate event a frame may neither cancel nor hold back with a
+    // precommit handler, as only the top-level frame's may be, while it may still intercept it without one.
+    const element = counted('/child?child-a');
+    document.body.append(element);
+    await loads(element, 1);
+    const frame = element.contentWindow;
+    frame.history.pushState(null, '', '/child?child-b');
+    const events = [];
+    const listener = (e) => {
+      const seen = [e.navigationType, e.cancelable, new URL(e.destination.url).search];
+      try {
+        e.intercept({precommitHandler: () => Promise.resolve()});
+        seen.push('held');
+      } catch (error) {
+        seen.push(`${error.name}: ${error.message}`);
+      }
+      e.preventDefault();
+      seen.push(e.defaultPrevented);
+      events.push(seen);
+    };
+    frame.navigation.addEventListener('navigate', listener);
+    history.back();
+    await settle(500);
+    const result = {back: [at(element), entries(element), events.splice(0)]};
+    frame.navigation.removeEventListener('navigate', listener);
+    frame.navigation.addEventListener('navigate', (e) => {
+      events.push([e.navigationType, e.cancelable]);
+      e.intercept();
+    }, {once: true});
+    history.forward();
+    await settle(500);
+    result.intercepted = [at(element), entries(element), events.splice(0)];
+    element.remove();
+    return result;
+  });
+
   return record;
 })()
