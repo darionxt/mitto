@@ -20,6 +20,8 @@
 
 namespace mitto {
 
+class ElementInternals;
+
 class HTMLElement : public Element {
  public:
   static HTMLElement* Create(Document& document,
@@ -142,6 +144,16 @@ class HTMLElement : public Element {
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
 
+  // attachInternals(), with Blink's checks: a custom element of its local
+  // name's definition, which allows them, gets its ElementInternals once,
+  // from its constructor or later. The options are of a feature that is off,
+  // ElementInternalsBehaviors, and change nothing.
+  ElementInternals* AttachInternals(
+      const std::optional<bindings::AttachInternalsOptions>& options,
+      bindings::ExceptionState& exception_state);
+  // The internals that attachInternals() gave, or null.
+  ElementInternals* GetElementInternals() const { return internals_.Get(); }
+
   void Trace(cppgc::Visitor* visitor) const override;
 
  protected:
@@ -175,6 +187,7 @@ class HTMLElement : public Element {
   void UpdatePopoverAttribute(const std::u16string* value);
 
   cppgc::Member<PopoverData> popover_data_;
+  cppgc::Member<ElementInternals> internals_;
 };
 
 }  // namespace mitto

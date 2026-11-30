@@ -220,6 +220,25 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "CustomStateSet"
+    file = "custom_state_set"
+    implemented = [
+      "add",
+      "setlike",
+    ]
+  },
+  {
+    # Its members of form-associated custom elements stay Known Gaps, with
+    # forms (#281), as do its ARIA attributes of elements. Its reflected ARIA
+    # strings are its own.
+    name = "ElementInternals"
+    file = "element_internals"
+    implemented = [
+      "shadowRoot",
+      "states",
+    ]
+  },
+  {
     name = "CredentialsContainer"
     file = "credentials_container"
     implemented = [ "get" ]
@@ -823,6 +842,7 @@ mitto_bindings_interfaces = [
       "showPopover",
       "hidePopover",
       "writingSuggestions",
+      "attachInternals",
     ]
   },
   {
@@ -2923,6 +2943,10 @@ mitto_bindings_interfaces = [
       "viewBox",
       "preserveAspectRatio",
     ]
+  },
+  {
+    name = "Sanitizer"
+    file = "sanitizer"
   },
   {
     name = "Scheduler"
