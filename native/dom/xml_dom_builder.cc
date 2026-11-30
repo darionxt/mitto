@@ -1,5 +1,6 @@
 #include "mitto/dom/xml_dom_builder.h"
 
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -8,6 +9,9 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/cdata_section.h"
 #include "mitto/dom/comment.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_reactions.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
@@ -21,8 +25,10 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/xml_tree_viewer.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 
 namespace mitto {
 
@@ -270,18 +276,87 @@ void XmlDomBuilder::StartElement(
     prefixed_attributes.push_back({std::move(*parsed), attribute.value});
   }
 
+  // The token's is attribute, and whether it has a customelementregistry
+  // attribute, both of no namespace.
+  std::optional<std::u16string> is;
+  bool no_registry = false;
+  for (const Element::Attribute& attribute : prefixed_attributes) {
+    if (attribute.name.namespace_uri || attribute.name.prefix) {
+      continue;
+    }
+    if (attribute.name.local_name == u"is") {
+      is = attribute.value;
+    } else if (attribute.name.local_name == u"customelementregistry") {
+      no_registry = true;
+    }
+  }
+  // The element's registry is its parent element's, or the document's, and
+  // none for one with a customelementregistry attribute.
+  CustomElementRegistry* registry = nullptr;
+  if (!no_registry) {
+    registry = current_node_->IsElementNode()
+                   ? static_cast<Element*>(current_node_.get())
+                         ->CustomElementRegistry()
+                   : current_node_->GetDocument().CustomElementRegistry();
+  }
+  const bool prefix_without_namespace =
+      prefix && !prefix->empty() && !adjusted_uri;
+
+  // A document's parser constructs a defined element as it makes it, with
+  // the steps of HTMLConstructionSite::CreateElement(): document.open() and
+  // write() throw, the microtasks run, and the reactions queued go in an
+  // element queue of their own, which runs once the element is in place.
   Document& node_document = current_node_->GetDocument();
+  CustomElementDefinition* definition = nullptr;
+  std::optional<ThrowOnDynamicMarkupInsertionCountIncrementer>
+      throw_on_insertion;
+  std::optional<CEReactionsScope> reactions;
+  if (!fragment_ && registry && !prefix_without_namespace &&
+      adjusted_uri == html_names::kXhtmlNamespace) {
+    definition = registry->DefinitionFor(is ? *is : local_name, local_name);
+    if (definition) {
+      throw_on_insertion.emplace(document());
+      v8::MicrotasksScope::PerformCheckpoint(isolate);
+      reactions.emplace(isolate);
+    }
+  }
+  const cppgc::Persistent<CustomElementDefinition> held_definition(definition);
+
   Element* element = nullptr;
-  if (prefix && !prefix->empty() && !adjusted_uri) {
+  if (definition) {
+    element = definition->CreateElement(
+        node_document,
+        QualifiedName{.prefix = prefix && !prefix->empty()
+                                    ? prefix
+                                    : std::optional<std::u16string>(),
+                      .local_name = local_name,
+                      .namespace_uri = adjusted_uri},
+        /*asynchronous=*/false);
+  } else if (prefix_without_namespace) {
     // A prefix with no namespace is part of the local name.
     element = node_document.CreateElement(std::nullopt, std::nullopt,
-                                          *prefix + u":" + local_name);
+                                          *prefix + u":" + local_name,
+                                          std::nullopt, registry);
   } else {
     element = node_document.CreateElement(
         adjusted_uri,
         prefix && !prefix->empty() ? prefix : std::optional<std::u16string>(),
-        local_name);
+        local_name, is, registry);
   }
+  const cppgc::Persistent<Element> held(element);
+  // A constructor may have stopped the parse, as a removal of its document
+  // does.
+  if (stopped_) {
+    return;
+  }
+  // The is value of an element of another namespace, which Blink's
+  // CreateUncustomizedOrUndefinedElement() gives any element.
+  if (is && !element->IsValue() &&
+      element->TagQName().namespace_uri != html_names::kXhtmlNamespace) {
+    element->SetIsValue(*is);
+  }
+  // The attributes go on after a constructor, which may have set some, one
+  // by one, so that observed ones queue attributeChangedCallback.
   for (const Element::Attribute& attribute : prefixed_attributes) {
     element->SetAttributeWithoutValidation(attribute.name, attribute.value);
   }
@@ -307,6 +382,11 @@ void XmlDomBuilder::StartElement(
       script->SetAlreadyStarted();
     }
     script->SetStartPosition(position.line, position.column);
+  }
+  // A constructor may have put the element somewhere: it leaves there
+  // first, as Blink's ParserAppendChild() takes it.
+  while (Node* const parent = element->ParentNode()) {
+    parent->ParserRemoveChild(*element);
   }
   current_node_->ParserAppendChild(element, /*from_parser=*/true);
   if (stopped_) {
