@@ -24,6 +24,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -1531,28 +1532,6 @@ NodeVector Element::ParseFragment(const std::u16string& html,
   return ParseHtmlFragment(context, html, options);
 }
 
-NodeVector Element::ParseFragmentWithShadowRoots(
-    const std::u16string& html,
-    Element& context,
-    bindings::ExceptionState& exception_state) {
-  return ParseFragmentWithShadowRoots(
-      html, context, FragmentParserOptions(context).fragment_registry,
-      exception_state);
-}
-
-NodeVector Element::ParseFragmentWithShadowRoots(
-    const std::u16string& html,
-    Element& context,
-    mitto::CustomElementRegistry* registry,
-    bindings::ExceptionState& exception_state) {
-  // As HTML in any document, with ForceHtml, and its declarative shadow
-  // roots attached.
-  HtmlParserOptions options = FragmentParserOptions(context);
-  options.include_shadow_roots = true;
-  options.fragment_registry = registry;
-  return ParseHtmlFragment(context, html, options);
-}
-
 namespace {
 
 // Blink's HasNonInBodyInsertionMode(): whether the element's children are
@@ -1589,14 +1568,49 @@ void Element::SetInnerHTML(const std::u16string& html,
 
 void Element::SetHTMLUnsafe(const std::u16string& html,
                             bindings::ExceptionState& exception_state) {
-  // The same shortcut for empty markup as innerHTML's.
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
+}
+
+void Element::SetHTMLUnsafe(const std::u16string& html,
+                            const bindings::SetHTMLUnsafeOptions& options,
+                            bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void Element::SetHTMLUnsafe(const std::u16string& html,
+                            TrustedHTMLParserOptions* options,
+                            bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
+                  exception_state);
+}
+
+void Element::SetHTML(const std::u16string& html,
+                      const bindings::SetHTMLOptions& options,
+                      bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/true, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void Element::SetHTMLInternal(const std::u16string& html,
+                              bool safe,
+                              const HtmlSettingOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  // The same shortcut for empty markup as innerHTML's, before the options
+  // make any Sanitizer.
   if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
     const ChildListMutationScope mutation(*this);
     RemoveChildren();
     return;
   }
-  ReplaceChildrenWithNodes(
-      ParseFragmentWithShadowRoots(html, *this, exception_state));
+  const std::optional<NodeVector> nodes =
+      ParseFragmentForHTMLMethod(*this, html,
+                                 safe ? SanitizerConfiguration::Mode::kSafe
+                                      : SanitizerConfiguration::Mode::kUnsafe,
+                                 options, exception_state);
+  if (nodes) {
+    ReplaceChildrenWithNodes(*nodes);
+  }
 }
 
 void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {

@@ -6,8 +6,8 @@
 // trustedTypes.createPolicy() makes, with the callbacks of its
 // TrustedTypePolicyOptions, whose create*() make a TrustedHTML, TrustedScript
 // or TrustedScriptURL of what the callback gives for the input, the empty
-// string for null or undefined. createParserOptions() takes a Sanitizer, which
-// a later change brings, and is a Known Gap until then.
+// string for null or undefined, and whose createParserOptions() makes a
+// TrustedHTMLParserOptions of the options that its callback gives.
 //
 // Each callback is called as Blink's generated callback functions call one: in
 // its own realm, with no `this`, after checking that its realm and the realm
@@ -24,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/function_ref.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
@@ -39,6 +40,7 @@ class ExceptionState;
 }  // namespace bindings
 
 class TrustedHTML;
+class TrustedHTMLParserOptions;
 class TrustedScript;
 class TrustedScriptURL;
 
@@ -66,6 +68,14 @@ class TrustedTypePolicy final : public bindings::ScriptWrappable {
       const std::u16string& input,
       const std::vector<v8::Local<v8::Value>>& args,
       bindings::ExceptionState& exception_state);
+  // Blink's createParserOptions(): the callback gets a copy of `input`, with
+  // a Sanitizer of its own, and what it gives converts back as
+  // SetHTMLUnsafeOptions, whose Sanitizer the result keeps a copy of; null or
+  // undefined gives options that name none.
+  TrustedHTMLParserOptions* CreateParserOptions(
+      const bindings::SetHTMLUnsafeOptions& input,
+      const std::vector<v8::Local<v8::Value>>& args,
+      bindings::ExceptionState& exception_state);
 
  private:
   // A callback of the options, and the realms that it came from.
@@ -78,6 +88,23 @@ class TrustedTypePolicy final : public bindings::ScriptWrappable {
     v8::TracedReference<v8::Function> function;
     CallbackRealms realms;
   };
+
+  // Whether `callback`, the options' member named `member`, was given; one
+  // that was not throws Blink's TypeError.
+  bool HasCallback(const Callback& callback,
+                   std::string_view member,
+                   bindings::ExceptionState& exception_state) const;
+
+  // Blink's generated Invoke() of a callback that was given: calls it with
+  // the argument that `make_input` makes in the callback's relevant realm
+  // and `args`, and hands `take_result` what it gave, in that realm. False
+  // once it or `take_result` threw.
+  bool Call(const Callback& callback,
+            base::FunctionRef<v8::Local<v8::Value>(v8::Local<v8::Context>)>
+                make_input,
+            const std::vector<v8::Local<v8::Value>>& args,
+            base::FunctionRef<bool(v8::Local<v8::Value>)> take_result,
+            bindings::ExceptionState& exception_state) const;
 
   // Blink's create*Internal(): what `callback`, the options' member named
   // `member`, of the callback type `callback_name`, gives for `input` and
@@ -97,6 +124,7 @@ class TrustedTypePolicy final : public bindings::ScriptWrappable {
   Callback create_html_;
   Callback create_script_;
   Callback create_script_url_;
+  Callback create_parser_options_;
 };
 
 }  // namespace mitto
