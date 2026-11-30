@@ -2936,6 +2936,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Sanitizer"
+    file = "sanitizer"
+  },
+  {
     name = "Scheduler"
     file = "scheduler"
 
