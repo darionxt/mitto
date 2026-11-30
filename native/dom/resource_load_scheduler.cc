@@ -57,7 +57,17 @@ void ResourceLoadScheduler::LoosenThrottlingPolicy() {
   MaybeRun();
 }
 
+void ResourceLoadScheduler::SetHeld(bool held) {
+  held_ = held;
+  if (!held_) {
+    MaybeRun();
+  }
+}
+
 void ResourceLoadScheduler::MaybeRun() {
+  if (held_) {
+    return;
+  }
   ClientId id = kInvalidClientId;
   while (GetNextPendingRequest(id)) {
     const auto it = pending_.find(id);

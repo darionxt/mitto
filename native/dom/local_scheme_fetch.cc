@@ -225,7 +225,10 @@ void LocalSchemeFetch::OnContextDestroyed() {
 
 void LocalSchemeFetch::OnStopLoading() {
   stop_loading_callback_ = 0;
-  if (!client_->EndsAsFrameGoes()) {
+  // window.stop() ends any, an XMLHttpRequest's among them.
+  ExecutionContext* const context = context_.Get();
+  if (!client_->EndsAsFrameGoes() &&
+      !(context && context->StoppingForWindow())) {
     return;
   }
   if (calling_client_) {

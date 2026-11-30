@@ -377,6 +377,36 @@ def test_window_stop_ends_the_navigation_that_waits_and_keeps_the_document(
         assert page.url == url
 
 
+def test_window_stop_cancels_the_loads_that_wait_for_their_turn(session: mitto.Session, server: _Server) -> None:
+    held = threading.Event()
+    for i in range(6):
+        server.routes[f"/image-{i}"] = _Route(b"", headers=[("Content-Type", "image/png")], hold=held)
+    server.routes["/blocker.js"] = _Route(b"", headers=[("Content-Type", "text/javascript")], hold=held)
+    # A frame's document with images before its body, some of which wait for their turn while the scheduler is tight,
+    # and a script that holds its parser in the head.
+    server.page(
+        "/loading",
+        "<script>for (let i = 0; i < 6; i++) new Image().src = `/image-${i}`;</script><script src=/blocker.js></script>",
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "const frame = document.createElement('iframe'); frame.src = '/loading'; document.body.append(frame)"
+        )
+        assert server.wait_for("/blocker.js")
+        assert server.wait_for("/image-0")
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))")
+        running = [path for path in server.paths() if path.startswith("/image-")]
+        assert len(running) < 6
+        page.evaluate("frames[0].stop()")
+        # The loads that waited were cancelled with the others, as Blink's ResourceFetcher::StopFetching() cancels
+        # every loader, so none starts as the cancelled ones end.
+        held.set()
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 500))")
+        assert [path for path in server.paths() if path.startswith("/image-")] == running
+
+
 def test_a_navigation_that_starts_while_the_document_loads_stops_its_parser(
     session: mitto.Session, server: _Server
 ) -> None:

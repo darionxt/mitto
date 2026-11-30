@@ -309,6 +309,12 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   uint64_t AddStopLoadingCallback(base::OnceClosure callback);
   void RemoveStopLoadingCallback(uint64_t id);
   void StopLoading();
+  // StopLoading() as window.stop() runs it, while the document goes on: each
+  // `callback` runs with StoppingForWindow() true, which ends every fetch that
+  // the Page answers itself, as Blink's ResourceFetcher::StopFetching()
+  // cancels its loaders.
+  void StopLoadingForWindow();
+  bool StoppingForWindow() const { return stopping_for_window_; }
 
   // What starts the context's dedicated workers. Without one, as in the Page
   // program given a script, a worker's script never comes.
@@ -437,6 +443,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // In the order they were added.
   std::map<uint64_t, base::OnceClosure> context_destroyed_callbacks_;
   std::map<uint64_t, base::OnceClosure> stop_loading_callbacks_;
+  bool stopping_for_window_ = false;
   uint64_t next_signal_timer_ = 0;
   uint64_t next_context_destroyed_callback_ = 0;
   uint64_t next_stop_loading_callback_ = 0;

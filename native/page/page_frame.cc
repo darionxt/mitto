@@ -47,6 +47,7 @@
 #include "mitto/dom/page_reveal_event.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/storage_bucket_host.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -2496,10 +2497,14 @@ void PageFrame::StopForWindow() {
     return;
   }
   const FrameNavigationDisabler navigation_disabler(*this);
-  // Each child's first.
+  // Each child's first, of those in this frame's process, as Blink reaches
+  // only its local frames, and not what is under a remote one.
+  const RendererProcess process = window_->Process();
   std::vector<base::WeakPtr<PageFrame>> children;
   for (const std::unique_ptr<PageFrame>& child : children_) {
-    children.push_back(child->weak_factory_.GetWeakPtr());
+    if (child->window_ && IsInSameProcess(child->window_->Process(), process)) {
+      children.push_back(child->weak_factory_.GetWeakPtr());
+    }
   }
   for (const base::WeakPtr<PageFrame>& child : children) {
     if (child) {
@@ -2523,24 +2528,42 @@ void PageFrame::StopForWindow() {
     if (!self || detaching_ || !window_) {
       return;
     }
-    // DocumentLoader::StopLoading(): the document's fetches fail, but the
-    // keepalive ones, and the loader stops reading its body.
+    // DocumentLoader::StopLoading(): the document's fetches fail, its
+    // resources' first, those that wait for their turn among them, so that
+    // none starts as the others end, then the rest, and those that the Page
+    // answers itself, and the loader stops reading its body.
+    if (ResourceFetcher* const resources =
+            window_->GetDocument().ExistingFetcher()) {
+      resources->StopFetching();
+    }
+    if (!self || detaching_ || !window_) {
+      return;
+    }
     if (fetcher_) {
       fetcher_->StopForWindow();
     }
     if (!self || detaching_ || !window_) {
       return;
     }
-    window_->StopLoading();
+    window_->StopLoadingForWindow();
+    if (!self || detaching_ || !window_) {
+      return;
+    }
   }
   if (current_) {
     current_->StopLoading();
   }
-  // CancelClientNavigation(): the navigation that waits ends with
-  // ERR_ABORTED, a local one with no document.
-  CancelProvisionalNavigation();
-  // DidFinishNavigation(): the parent checks whether it has loaded.
-  CheckParentLoadSoon();
+  // CancelClientNavigation(): the navigation that the frame started and that
+  // waits ends with ERR_ABORTED, a local one with no document, while a
+  // traversal, which Chrome's browser drives, goes on.
+  const bool traverses =
+      traversal_item_.has_value() ||
+      (pending_local_navigation_ && pending_local_navigation_->traversed_entry);
+  if (!traverses) {
+    CancelProvisionalNavigation();
+  }
+  // DidFinishNavigation(): the parent checks at once whether it has loaded.
+  LetParentCheckCompleted();
 }
 
 void PageFrame::StopAllLoaders() {

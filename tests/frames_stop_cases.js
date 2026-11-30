@@ -4,8 +4,10 @@
 // stops, one whose load waits for an image, an XMLHttpRequest, a fetch() and an
 // EventSource that wait, the Navigation API's navigations, to another document
 // and intercepted, a javascript: URL and an about:blank that wait, a
-// document.open() after a stop, a stop with nothing to stop, and a frame whose
-// src is about:blank with a fragment. It runs in a top-level page at an HTTP
+// document.open() after a stop, a stop with nothing to stop, a frame whose
+// src is about:blank with a fragment, a frame of another site, a keepalive
+// fetch(), XMLHttpRequests of a data: and a blob: URL, a traversal whose
+// response waits, and a parent whose load waits only for the frame that stops. It runs in a top-level page at an HTTP
 // origin, on the server of tests/test_page_frames.py, and gives a promise of
 // what each case saw, which that test compares with what Chrome 157 gave for
 // it, with the page's origin and URL taken out.
@@ -306,6 +308,108 @@
     const sync = element.loads;
     await settle(500);
     const seen = [sync, element.loads, named(element.contentWindow.location.href), element.contentDocument.readyState];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('remoteChild', async () => {
+    // A frame of another site under the frame, whose navigation the frame's stop() leaves, as it is in another process.
+    const element = counted('/child?stop-remote-outer');
+    document.body.append(element);
+    await loads(element, 1);
+    const other = `http://localhost:${location.port}`;
+    const d = element.contentDocument;
+    const inner = d.createElement('iframe');
+    inner.loads = 0;
+    inner.addEventListener('load', () => ++inner.loads);
+    inner.src = `${other}/child?stop-remote-inner`;
+    d.body.append(inner);
+    await loads(inner, 1);
+    inner.src = `${other}/slow?stop-remote-next`;
+    element.contentWindow.stop();
+    await loads(inner, 2, 1500);
+    await settle(200);
+    const seen = inner.loads;
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('keepaliveFetch', async () => {
+    // A keepalive fetch() that waits for its response.
+    const element = counted('/child?stop-keepalive');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const fetched = w.fetch('/slow?stop-keepalive', {keepalive: true}).then((r) => r.text()).then(
+      (t) => `text ${t.length > 0}`, (e) => `rejected ${e.name}: ${e.message}`);
+    w.stop();
+    const seen = await Promise.race([fetched, settle(1500).then(() => 'pending')]);
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('localXhr', async () => {
+    // XMLHttpRequests of a data: and a blob: URL that wait.
+    const element = counted('/child?stop-local');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const blob = URL.createObjectURL(new w.Blob(['blob body']));
+    const seen = [];
+    for (const url of ['data:text/plain,data%20body', blob]) {
+      const heard = [];
+      const request = new w.XMLHttpRequest();
+      for (const type of ['abort', 'error', 'load', 'loadend']) {
+        request.addEventListener(type, () => heard.push([type, request.readyState, request.status]));
+      }
+      request.open('GET', url);
+      request.send();
+      w.stop();
+      await settle(300);
+      seen.push([url === blob ? 'BLOB' : url, heard, request.responseText]);
+    }
+    URL.revokeObjectURL(blob);
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('traversal', async () => {
+    // A traversal of the frame back to an entry whose response waits.
+    const element = counted('/slow?stop-trav-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = '/child?stop-trav-b';
+    await loads(element, 2);
+    await settle(100);
+    element.contentWindow.history.back();
+    await settle(80);
+    element.contentWindow.stop();
+    await loads(element, 3, 1500);
+    await settle(200);
+    const seen = [named(element.contentWindow.location.href), element.loads, entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('parentCompletes', async () => {
+    // A frame whose load waits only for its frame's navigation, which that frame's stop() ends: whether the frame has
+    // loaded as the stop returns.
+    window.stopHeard = [];
+    const element = counted(null);
+    element.srcdoc = '<script>addEventListener("load", () => parent.stopHeard.push("outer load"));<\/script>' +
+      '<iframe src="/slow?stop-parent-inner"></iframe>';
+    document.body.append(element);
+    const start = Date.now();
+    while (Date.now() - start < 2000 && !(element.contentDocument && element.contentDocument.URL === 'about:srcdoc' &&
+      element.contentDocument.querySelector('iframe'))) {
+      await settle(5);
+    }
+    const d = element.contentDocument;
+    window.stopHeard.push('before ' + d.readyState);
+    d.querySelector('iframe').contentWindow.stop();
+    window.stopHeard.push('after ' + d.readyState);
+    await settle(600);
+    const seen = [window.stopHeard.slice(), element.loads];
     element.remove();
     return seen;
   });

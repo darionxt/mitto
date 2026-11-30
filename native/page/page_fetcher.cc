@@ -2,9 +2,13 @@
 
 #include <utility>
 
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/functional/function_ref.h"
+#include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
+#include "base/task/sequenced_task_runner.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
@@ -358,22 +362,37 @@ void PageFetcher::Stop() {
 }
 
 void PageFetcher::StopForWindow() {
-  std::vector<FetchClient*> clients;
+  std::vector<std::unique_ptr<Request>> stopped;
   for (auto it = open_.begin(); it != open_.end();) {
     Request& request = *it->second;
-    if (request.keepalive() || request.deferred()) {
+    if (request.deferred()) {
       ++it;
       continue;
     }
-    requests_->Cancel(it->first);
+    // A keepalive request goes on in the Session, as Chrome's browser takes
+    // it over, while its loader in the renderer, which
+    // ShouldBeKeptAliveWhenDetached() does not keep, fails, and lets the
+    // keepalive quota go.
+    if (request.keepalive()) {
+      keepalive_bytes_ -= request.keepalive_bytes();
+      request.set_keepalive_bytes(0);
+      requests_->LetGo(it->first);
+    } else {
+      requests_->Cancel(it->first);
+    }
     request.Stop();
-    clients.push_back(&request.client());
-    stopped_.push_back(std::move(it->second));
+    stopped.push_back(std::move(it->second));
     it = open_.erase(it);
   }
-  // Each client hears it once none of them is open, as one may run a script.
-  for (FetchClient* const client : clients) {
-    client->OnResponseEnded(kNetErrorAborted);
+  // Each client hears it once none of them is open, as one may run a script,
+  // and the requests go from a later task, once what their clients run has
+  // returned, as the document goes on.
+  for (const std::unique_ptr<Request>& request : stopped) {
+    request->client().OnResponseEnded(kNetErrorAborted);
+  }
+  if (!stopped.empty()) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::DoNothingWithBoundArgs(std::move(stopped)));
   }
 }
 

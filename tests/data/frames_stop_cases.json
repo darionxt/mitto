@@ -207,6 +207,62 @@
       0,
       "about:blank#foo",
       "complete"
+    ],
+    "remoteChild": 2,
+    "keepaliveFetch": "rejected TypeError: Failed to fetch",
+    "localXhr": [
+      [
+        "data:text/plain,data%20body",
+        [
+          [
+            "abort",
+            4,
+            0
+          ],
+          [
+            "loadend",
+            4,
+            0
+          ]
+        ],
+        ""
+      ],
+      [
+        "BLOB",
+        [
+          [
+            "abort",
+            4,
+            0
+          ],
+          [
+            "loadend",
+            4,
+            0
+          ]
+        ],
+        ""
+      ]
+    ],
+    "traversal": [
+      "ORIGIN/slow?stop-trav-a",
+      3,
+      [
+        [
+          "ORIGIN/slow?stop-trav-a",
+          "ORIGIN/child?stop-trav-b"
+        ],
+        0,
+        4
+      ]
+    ],
+    "parentCompletes": [
+      [
+        "before interactive",
+        "outer load",
+        "after complete"
+      ],
+      1
     ]
   }
 }

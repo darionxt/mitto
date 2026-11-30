@@ -717,6 +717,20 @@ void ResourceFetcher::ScheduleCancel(Resource& resource) {
           cppgc::Persistent<Resource>(&resource)));
 }
 
+void ResourceFetcher::StopFetching() {
+  std::vector<cppgc::Persistent<Resource>> loading;
+  for (Resource* const resource : resources_.ToVector()) {
+    if (resource->IsLoading()) {
+      loading.emplace_back(resource);
+    }
+  }
+  scheduler_.SetHeld(true);
+  for (const cppgc::Persistent<Resource>& resource : loading) {
+    CancelLoad(*resource);
+  }
+  scheduler_.SetHeld(false);
+}
+
 void ResourceFetcher::CancelLoad(Resource& resource) {
   base::OnceClosure cancel = resource.TakeCancelLoad();
   if (!cancel) {
