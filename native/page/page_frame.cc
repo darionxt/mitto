@@ -493,6 +493,7 @@ void PageFrame::CommitErrorPageSoon(SandboxFlags sandbox,
   navigation.url = GURL(kErrorPageUrl);
   // In the session history as the navigation that failed would have gone.
   navigation.replace = provisional_request_.replace;
+  navigation.reload = provisional_request_.reload;
   navigation.committed.source = PageDocumentSource::kErrorPage;
   navigation.sandbox = sandbox;
   navigation.container_policy = std::move(container_policy);

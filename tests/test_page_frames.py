@@ -104,6 +104,10 @@ _ECHOED = (
 )
 
 
+# The paths of /once... that the frames' server has answered.
+_ANSWERED_ONCE: set[str] = set()
+
+
 def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], bytes]:
     """The status, headers and body with which the frames' server answers a GET of `path`.
 
@@ -113,7 +117,8 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     that comes after 300 ms; /framed a page whose markup holds an iframe of /framed-child; /opened a page whose script
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
     document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
-    own go into top.order; /xml an XML document with a document type; anything else the top-level page.
+    own go into top.order; /xml an XML document with a document type; /once... the document of /child... for its first
+    request and no response for each later one; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -145,7 +150,11 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
             "<iframe src=/slow?inner onload=\"top.order.push('inner ' + this.contentDocument.readyState)\"></iframe>"
         )
         return 200, html_type, body.encode()
-    if path.startswith(("/slow", "/child", "/dir/")):
+    if path.startswith("/once"):
+        if path in _ANSWERED_ONCE:
+            return 0, {}, b""
+        _ANSWERED_ONCE.add(path)
+    if path.startswith(("/slow", "/child", "/dir/", "/once")):
         if path.startswith("/slow"):
             time.sleep(0.3)
         return 200, html_type, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()

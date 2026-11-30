@@ -370,5 +370,26 @@
     return result;
   });
 
+  await caseOf('reloadFailed', async () => {
+    // A frame's reload whose request fails commits Chrome's error page in place of the frame's entry, which leaves the
+    // page's entry ahead. It runs last.
+    const start = history.length;
+    const element = counted(`/once?reload-${Date.now()}-${Math.random()}`);
+    document.body.append(element);
+    await loads(element, 1);
+    history.pushState(null, '', '#reload-1');
+    const popped = new Promise((resolve) => addEventListener('popstate', resolve, {once: true}));
+    history.back();
+    await Promise.race([popped, settle(2000)]);
+    const page = () => [history.length - start, location.hash, navigation.canGoForward];
+    const seen = {before: [page(), element.contentDocument !== null]};
+    element.contentWindow.location.reload();
+    await loads(element, 2);
+    await settle(200);
+    seen.failed = [page(), element.contentDocument !== null, element.loads];
+    element.remove();
+    return seen;
+  });
+
   return record;
 })()
