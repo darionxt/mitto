@@ -13,6 +13,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_context.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_trusted_type_policy.h"
 #include "mitto/dom/sanitizer.h"
@@ -67,7 +68,7 @@ v8::Local<v8::Value> ParserOptionsInput(
     v8::Isolate* isolate,
     v8::Local<v8::Context> context,
     bool run_scripts,
-    const std::optional<SanitizerConfiguration>& sanitizer) {
+    std::optional<SanitizerConfiguration> sanitizer) {
   const v8::Local<v8::Object> object = v8::Object::New(isolate);
   object
       ->CreateDataProperty(context,
@@ -78,8 +79,8 @@ v8::Local<v8::Value> ParserOptionsInput(
     object
         ->CreateDataProperty(
             context, bindings::ToV8String(isolate, u"sanitizer"),
-            bindings::ToV8(
-                isolate, bindings::MakeGarbageCollected<Sanitizer>(*sanitizer)))
+            bindings::ToV8(isolate, bindings::MakeGarbageCollected<Sanitizer>(
+                                        *std::move(sanitizer))))
         .Check();
   }
   return object;
@@ -185,7 +186,7 @@ TrustedHTMLParserOptions* TrustedTypePolicy::CreateParserOptions(
           create_parser_options_,
           [&](v8::Local<v8::Context> context) {
             return ParserOptionsInput(isolate, context, input.run_scripts,
-                                      input_sanitizer);
+                                      std::move(input_sanitizer));
           },
           args,
           [&out](v8::Local<v8::Value> result) {
@@ -260,6 +261,9 @@ bool TrustedTypePolicy::Call(
     }
   }
   const v8::Context::Scope relevant_scope(relevant);
+  // What the arguments make, a wrapper among them, is the callback's realm's,
+  // not the realm of the receiver of the operation that called it.
+  const bindings::ReceiverRealmScope callback_realm(isolate);
   std::vector<v8::Local<v8::Value>> arguments;
   arguments.reserve(args.size() + 1);
   arguments.push_back(make_input(relevant));
