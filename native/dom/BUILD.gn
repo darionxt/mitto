@@ -230,6 +230,8 @@ source_set("dom") {
     "form_data_bytes_consumer.h",
     "form_data_encoder.cc",
     "form_data_encoder.h",
+    "fragment_parser.cc",
+    "fragment_parser.h",
     "frame.cc",
     "frame.h",
     "frame_loader.cc",
