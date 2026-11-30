@@ -319,14 +319,19 @@ void CommitFragmentFromBrowser(cppgc::WeakPersistent<Document> document,
   }
 }
 
-// Runs the script of a javascript: URL in the current window, from its task,
-// as Blink's ScriptController::ExecuteJavaScriptURL() does: the URL's text
-// after the scheme, its escapes decoded as UTF-8, run as a classic script.
-// A string that it gives would take the document's place: a Known Gap.
-void ExecuteJavaScriptUrl(std::u16string source) {
-  if (!Window::Current().CanExecuteScripts(/*about_to_execute=*/true)) {
+// Runs the script of a javascript: URL of `document` in the current window,
+// from its task, as Blink's ScriptController::ExecuteJavaScriptURL() does: the
+// URL's text after the scheme, its escapes decoded as UTF-8, run as a classic
+// script. A string that it gives takes the document's place, unless the script
+// took the frame or its document away, or started a navigation of the frame.
+void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
+  Window& window = Window::Current();
+  if (!window.CanExecuteScripts(/*about_to_execute=*/true)) {
     return;
   }
+  const NavigationClient* const navigation = window.GetNavigationClient();
+  const bool had_navigation =
+      navigation && navigation->HasProvisionalNavigation();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
@@ -345,26 +350,70 @@ void ExecuteJavaScriptUrl(std::u16string source) {
           v8::NewStringType::kNormal, base::checked_cast<int>(source.size()))
           .ToLocal(&code) &&
       v8::Script::Compile(context, code, &origin).ToLocal(&script)) {
-    std::ignore = script->Run(context);
+    v8::Local<v8::Value> result;
+    if (script->Run(context).ToLocal(&result) && result->IsString()) {
+      Frame* const frame = window.GetFrame();
+      if (frame && window.HasDocument() && &window.GetDocument() == &document &&
+          !(navigation && !had_navigation &&
+            navigation->HasProvisionalNavigation())) {
+        const v8::Local<v8::String> text = result.As<v8::String>();
+        std::u16string value(text->Length(), u'\0');
+        text->WriteV2(isolate, 0, text->Length(),
+                      reinterpret_cast<uint16_t*>(value.data()));
+        // FillStaticResponse() takes the string as UTF-8, a lone surrogate
+        // replaced, as kStrictReplacingErrors has it.
+        value = base::UTF8ToUTF16(base::UTF16ToUTF8(value));
+        ReportScriptException(isolate, try_catch);
+        frame->CommitJavaScriptUrlResult(std::move(value));
+        return;
+      }
+    }
   }
   ReportScriptException(isolate, try_catch);
 }
 
+// Document::ExecuteJavaScriptUrls(): the javascript: URLs that wait run in
+// turn, until one takes the frame or its document away, and the document then
+// checks whether it has loaded.
+void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document) {
+  if (!document) {
+    return;
+  }
+  for (std::u16string& source : document->TakePendingJavaScriptUrls()) {
+    ExecuteJavaScriptUrl(*document, std::move(source));
+    Window* const window = document->DefaultView();
+    if (!window || !window->GetFrame() || !window->HasDocument() ||
+        &window->GetDocument() != document.Get()) {
+      return;
+    }
+  }
+  document->CheckCompleted();
+}
+
 // Document::ProcessJavaScriptUrl(): the script of `url` runs from a task of
-// the networking task source.
+// the networking task source, with any other that waits. The initial
+// about:blank's load event waits for it, and its frame loads meanwhile.
 void ProcessJavaScriptUrl(Window& window, const GURL& url) {
   if (!window.GetTasks()) {
     return;
   }
+  Document& document = window.GetDocument();
   const std::string_view spec = url.spec();
   const std::string_view after_scheme =
       spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1);
   url::RawCanonOutputW<1024> decoded;
   url::DecodeUrlEscapeSequences(
       after_scheme, url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
-  window.GetTasks()->PostTask(
-      TaskType::kNetworking,
-      base::BindOnce(&ExecuteJavaScriptUrl, std::u16string(decoded.view())));
+  if (document.IsInitialEmptyDocument()) {
+    document.SetLoadEventProgress(
+        Document::LoadEventProgress::kLoadEventNotRun);
+  }
+  if (document.AddPendingJavaScriptUrl(std::u16string(decoded.view()))) {
+    window.GetTasks()->PostTask(
+        TaskType::kNetworking,
+        base::BindOnce(&ExecuteJavaScriptUrls,
+                       cppgc::WeakPersistent<Document>(&document)));
+  }
 }
 
 }  // namespace

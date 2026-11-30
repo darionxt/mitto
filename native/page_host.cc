@@ -4057,9 +4057,10 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     case PageDocumentSource::kReplacement: {
       // A document that takes the place of its frame's current document at
-      // the same URL, in a new window of the same origin, with no navigation:
-      // the result of an xml-stylesheet transform, which Blink commits from a
-      // static response with the navigation's parameters of the document
+      // the same URL, of the same origin, with no navigation: the result of
+      // an xml-stylesheet transform, or the string of a javascript: URL's
+      // script, which Blink commits from a static response with the
+      // navigation's parameters of the document
       // that it replaces (CreateWebNavigationParamsToCloneDocument()), and
       // that document's origin, policy container and permissions policy, and
       // which Chrome's browser hears of as no navigation

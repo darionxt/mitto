@@ -134,6 +134,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void CommitXsltResult(std::u16string source,
                         const std::u16string& mime_type,
                         const std::optional<std::u16string>& encoding) override;
+  void CommitJavaScriptUrlResult(std::u16string result) override;
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
@@ -588,6 +589,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
   void CommitWithoutNetworkSoon(LocalNavigation navigation);
+  // FrameLoader::CommitNavigation() of a document that takes the place of
+  // the frame's at its URL, of its origin, with no navigation, for `reason`:
+  // `source` of `mime_type`, in `encoding` where it says one, in a new window
+  // of the origin, or in the window of the initial about:blank that a
+  // javascript: URL's result takes the place of.
+  void CommitReplacement(std::u16string source,
+                         const std::u16string& mime_type,
+                         const std::optional<std::u16string>& encoding,
+                         PageReplacementReason reason);
   // The same with Chrome's error page, as a navigation that started under
   // `sandbox` and `container_policy` has failed: the latest one that asked the
   // network or went to a data: URL, or a local one that the parent's embedder

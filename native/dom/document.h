@@ -588,6 +588,7 @@ class Document : public Node {
   // takes from its creator or from the navigation's initiator, and a srcdoc
   // document from its parent, as Blink's fallback base URL is.
   void SetAboutBaseUrl(GURL url);
+  const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
   // as a frame's about:blank takes its creator's.
@@ -785,6 +786,15 @@ class Document : public Node {
   }
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
+  }
+  // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:
+  // URLs that wait for the task that runs them, which document.open()
+  // cancels. Adding returns whether the list was empty, so that the caller
+  // posts that task.
+  bool AddPendingJavaScriptUrl(std::u16string source);
+  std::vector<std::u16string> TakePendingJavaScriptUrls();
+  bool HasPendingJavaScriptUrls() const {
+    return !pending_javascript_urls_.empty();
   }
   // Blink's IsFrameSet(): an HTML document whose body is a frameset.
   bool IsFrameSet() const;
@@ -1114,6 +1124,7 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  std::vector<std::u16string> pending_javascript_urls_;
   // The HTML Standard's counters of dynamic markup insertion.
   int ignore_destructive_write_count_ = 0;
   int ignore_opens_during_unload_count_ = 0;

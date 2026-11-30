@@ -1970,6 +1970,10 @@ void Document::CancelParsing() {
   if (load_event_progress_ < LoadEventProgress::kLoadEventCompleted) {
     load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   }
+  // CancelPendingJavaScriptUrls(): a navigation that starts, which aborts
+  // the document, takes the place of the javascript: URLs that wait, as does
+  // window.stop().
+  pending_javascript_urls_.clear();
 }
 
 void Document::FinishedParsing() {
@@ -2341,9 +2345,8 @@ void Document::Open() {
   // A navigation that a document started and that waits for its response,
   // or a refresh due now, stops, with the document's loading, as
   // FrameLoader::StopAllLoaders() has it, unless an unload event is being
-  // dispatched. Canceling javascript:
-  // URLs and form submissions, and the unload of child frames, come with the
-  // forms and frames that a page cannot have yet.
+  // dispatched. Canceling form submissions, and the unload of child frames,
+  // come with the forms and frames that a page cannot have yet.
   NavigationClient* const navigation =
       window_ ? window_->GetNavigationClient() : nullptr;
   if (navigation &&
@@ -2354,6 +2357,9 @@ void Document::Open() {
     CancelParsing();
     navigation->StopAllLoaders();
   }
+  // CancelPendingJavaScriptUrls(): the javascript: URLs that wait run no
+  // more.
+  pending_javascript_urls_.clear();
   // Every listener of the document's nodes and its window goes, then a
   // script-created parser loads the document anew.
   RemoveAllEventListenersRecursively();
@@ -2363,6 +2369,15 @@ void Document::Open() {
   // load until its own.
   initial_empty_ = false;
   opened_ = true;
+}
+
+bool Document::AddPendingJavaScriptUrl(std::u16string source) {
+  pending_javascript_urls_.push_back(std::move(source));
+  return pending_javascript_urls_.size() == 1;
+}
+
+std::vector<std::u16string> Document::TakePendingJavaScriptUrls() {
+  return std::exchange(pending_javascript_urls_, {});
 }
 
 void Document::Close(bindings::ExceptionState& exception_state) {

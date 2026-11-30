@@ -62,6 +62,8 @@ _DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
 _DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
 _BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
 _BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
+_JAVASCRIPT_URL_CASES = (_TESTS / "frames_javascript_url_cases.js").read_text()
+_JAVASCRIPT_URL_AS_CHROME = json.loads((_TESTS / "data" / "frames_javascript_url_cases.json").read_text())
 _HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
 _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
@@ -509,6 +511,19 @@ def test_a_traversal_to_a_record_past_the_bound_goes_nowhere(page_url: str) -> N
               return [location.search, history.length, navigation.currentEntry.index];
             })()"""
         ) == ["?away", 2, 1]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_that_navigate_to_javascript_urls_are_chrome_s(page_url: str) -> None:
+    # tests/frames_javascript_url_cases.js against tests/data/frames_javascript_url_cases.json, as Chrome for Testing
+    # 157 gave it on a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_JAVASCRIPT_URL_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _JAVASCRIPT_URL_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
 
 
 @pytest.mark.usefixtures("page_program")

@@ -1,0 +1,209 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "src": [
+      [
+        "about:blank",
+        "ORIGIN",
+        "<p id=\"r\">from src</p><script>parent.srcRan = 1</script>",
+        "UTF-8",
+        "complete",
+        true,
+        1
+      ],
+      true,
+      0,
+      1
+    ],
+    "location": {
+      "before": [
+        [
+          "ORIGIN/child?js-location",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-location</p>",
+          "windows-1252",
+          "complete",
+          true,
+          1
+        ],
+        [
+          [
+            "ORIGIN/child?js-location"
+          ],
+          0,
+          1
+        ]
+      ],
+      "sync": [
+        "ORIGIN/child?js-location",
+        "ORIGIN",
+        "<p id=\"c\">/child?js-location</p>",
+        "windows-1252",
+        "complete",
+        true,
+        1
+      ],
+      "after": [
+        [
+          "ORIGIN/child?js-location",
+          "ORIGIN",
+          "<p>from location</p>",
+          "UTF-8",
+          "complete",
+          false,
+          2
+        ],
+        [
+          [
+            "ORIGIN/child?js-location"
+          ],
+          0,
+          1
+        ],
+        true,
+        "PAGE",
+        [
+          "navigate"
+        ]
+      ]
+    },
+    "notStrings": [
+      [
+        "javascript:1",
+        [
+          "ORIGIN/child?js-not",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-not</p>",
+          "windows-1252",
+          "complete",
+          false,
+          1
+        ]
+      ],
+      [
+        "javascript:undefined",
+        [
+          "ORIGIN/child?js-not",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-not</p>",
+          "windows-1252",
+          "complete",
+          false,
+          1
+        ]
+      ],
+      [
+        "javascript:null",
+        [
+          "ORIGIN/child?js-not",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-not</p>",
+          "windows-1252",
+          "complete",
+          false,
+          1
+        ]
+      ],
+      [
+        "javascript:new String(\"x\")",
+        [
+          "ORIGIN/child?js-not",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-not</p>",
+          "windows-1252",
+          "complete",
+          false,
+          1
+        ]
+      ],
+      [
+        "javascript:({toString() { return \"y\"; }})",
+        [
+          "ORIGIN/child?js-not",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-not</p>",
+          "windows-1252",
+          "complete",
+          false,
+          1
+        ]
+      ],
+      [
+        "javascript:void(0)",
+        [
+          "ORIGIN/child?js-not",
+          "ORIGIN",
+          "<p id=\"c\">/child?js-not</p>",
+          "windows-1252",
+          "complete",
+          false,
+          1
+        ]
+      ]
+    ],
+    "target": [
+      "ORIGIN/child?js-target",
+      "ORIGIN",
+      "<b>from a link</b>",
+      "UTF-8",
+      "complete",
+      false,
+      2
+    ],
+    "fragmentThenReload": {
+      "result": [
+        "ORIGIN/child?js-reload#frag",
+        "ORIGIN",
+        "<p>before the fragment</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      "reloaded": [
+        "ORIGIN/child?js-reload#frag",
+        "ORIGIN",
+        "<p id=\"c\">/child?js-reload</p>",
+        "windows-1252",
+        "complete",
+        false,
+        3
+      ]
+    },
+    "documentOpen": [
+      "PAGE",
+      "ORIGIN",
+      "<p>opened</p>",
+      "windows-1252",
+      "complete",
+      false,
+      2
+    ],
+    "unload": [
+      "ORIGIN/child?js-unload",
+      "ORIGIN",
+      "<p>from src</p>",
+      "UTF-8",
+      "complete",
+      false,
+      2
+    ],
+    "linkClickedAfterOnclick": [
+      [],
+      [
+        "ORIGIN/child?js-href",
+        "ORIGIN",
+        "<p id=\"c\">/child?js-href</p>",
+        "windows-1252",
+        "complete",
+        false,
+        2
+      ]
+    ],
+    "parentWaits": [
+      "<p>inner</p>",
+      1
+    ]
+  }
+}
