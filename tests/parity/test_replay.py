@@ -126,6 +126,8 @@ def test_a_page_replays_its_own_navigations_its_traversal_its_workers_requests_a
         "xslt_include",
         "xslt_document",
         "xslt_processing_instruction",
+        "ping",
+        "ping_cross_site",
         *markup,
     }
     assert all(REPLAYS[name].page is not None and REPLAYS[name].made_by_a_page is None for name in through)
@@ -141,6 +143,8 @@ def test_a_page_replays_its_own_navigations_its_traversal_its_workers_requests_a
         "xslt_include",
         "xslt_document",
         "xslt_processing_instruction",
+        "ping",
+        "ping_cross_site",
         *markup,
     }
     # The pages after the start page navigate on, which the replays of what its script asks for wait out.
@@ -153,6 +157,8 @@ def test_a_page_replays_its_own_navigations_its_traversal_its_workers_requests_a
         "xslt_import",
         "xslt_include",
         "xslt_document",
+        "ping",
+        "ping_cross_site",
     }
     # Only the traversal clicks a page's links, where the person recording did.
     assert {name for name in through if REPLAYS[name].clicks} == {"navigation_history_back"}

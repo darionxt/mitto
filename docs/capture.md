@@ -134,6 +134,7 @@ The runs at `documents/` record what a document requests beside the main Request
 | `fetch_credentials_omit`, `fetch_credentials_same_origin`, `fetch_credentials_include` | `fetch()` with each `credentials` mode, to the other origin of the site, which has just set a cookie for each of these paths. A cookie of the same site is no third-party cookie, so Chrome's choice about those does not decide what goes |
 | `fetch_no_cors` | `fetch()` with `mode: "no-cors"` to another site |
 | `navigation_location`, `navigation_click`, `navigation_meta_refresh` | A navigation that the page starts through `location`, a link's `click()` and `<meta http-equiv="refresh">`, each from the page before |
+| `ping`, `ping_cross_site` | The pings of the link that `navigation_click` follows, whose `ping` attribute names a URL of the page's origin and one of another site: each a `POST` of `PING` as `text/ping` with `Ping-To`, before the navigation, and the first with `Ping-From` too, as Chrome says where the link was followed from only to the page's origin from an HTTPS page |
 | `redirect_location_1`, `redirect_location_2` | One through `location`, whose hop goes to another site |
 | `frame_same_origin`, `frame_same_site`, `frame_cross_site` | The navigation of a frame at each origin |
 | `frame_script`, `frame_image`, `frame_fetch` | What the frame of the other site asks for: a script and an image of its markup, and a `fetch()` |

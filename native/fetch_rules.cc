@@ -81,6 +81,20 @@ constexpr auto kHTTPHeaderMapInsertionOrder = std::to_array<std::string_view>({
     "user-agent",
 });
 
+// The lines of a hyperlink's ping that say where the link goes and where it
+// was followed from.
+constexpr char kPingToHeader[] = "Ping-To";
+constexpr char kPingFromHeader[] = "Ping-From";
+
+// A hyperlink's own lines, which Blink sets on its ResourceRequest in this
+// order, and so holds in its HTTPHeaderMap.
+constexpr auto kPingLines = std::to_array<std::string_view>({
+    "content-type",
+    "cache-control",
+    "ping-to",
+    "ping-from",
+});
+
 // Whether Blink holds a line of this name in its HTTPHeaderMap. Origin is
 // there only where Blink sets it.
 bool IsInHTTPHeaderMap(std::string_view name, bool origin_in_map) {
@@ -243,9 +257,12 @@ void FetchRules::ConfigureSiteAndReferrer(net::URLRequest& request) {
   SetRequestCredentials(request, url);
 
   if (!IsFixed(net::HttpRequestHeaders::kReferer)) {
-    // Blink's SecurityPolicy::GenerateReferrer(), and //net from there on.
+    // Blink's SecurityPolicy::GenerateReferrer(), and //net from there on. A
+    // ping has a policy of its own, never, as PingLoader gives it.
     const net::ReferrerPolicy policy =
-        params_.referrer_policy.value_or(kDefaultReferrerPolicy);
+        params_.request_context == RequestContext::kPing
+            ? net::ReferrerPolicy::NO_REFERRER
+            : params_.referrer_policy.value_or(kDefaultReferrerPolicy);
     request.set_referrer_policy(policy);
     request.SetReferrer(
         params_.no_referrer_source
@@ -296,6 +313,7 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
     }
   }
 
+  ConfigurePingFrom(request);
   ConfigureClientHints(request);
 
   // SetFetchMetadataHeaders() adds nothing for a URL that is not potentially
@@ -312,6 +330,32 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   own_accept_signature_ =
       request.extra_request_headers().HasHeader(kAcceptSignatureHeader);
   MaybeSetAcceptSignatureHeader(request, params_.expected_public_keys);
+}
+
+void FetchRules::ConfigurePingFrom(net::URLRequest& request) const {
+  // PingLoader::SendLinkAuditPing(): a ping says where its link was followed
+  // from, its page's URL, only from an http: page or to a URL of its page's
+  // origin. A caller's line, or a Page's, which knows its document's URL
+  // better than the Initiator says it, stays as given.
+  // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+  if (params_.request_context != RequestContext::kPing) {
+    return;
+  }
+  // Ping-To goes only where a caller or a Page gives it.
+  if (!IsFixed(kPingToHeader)) {
+    request.RemoveRequestHeaderByName(kPingToHeader);
+  }
+  if (IsFixed(kPingFromHeader) ||
+      !request.extra_request_headers().HasHeader(kPingFromHeader)) {
+    return;
+  }
+  if (page_.SchemeIs(url::kHttpScheme) ||
+      (initiator_ && initiator_->IsSameOriginWith(request.url()))) {
+    request.SetExtraRequestHeaderByName(kPingFromHeader, page_.spec(),
+                                        /*overwrite=*/true);
+  } else {
+    request.RemoveRequestHeaderByName(kPingFromHeader);
+  }
 }
 
 void FetchRules::ConfigureClientHints(net::URLRequest& request) {
@@ -374,6 +418,18 @@ void FetchRules::ConfigureClientHints(net::URLRequest& request) {
 std::vector<std::string> FetchRules::ScriptHeadersInMap(
     const net::URLRequest& request) const {
   std::vector<std::string> names;
+  // PingLoader::SendLinkAuditPing() sets a ping's own lines in this order,
+  // before the hints and User-Agent go in, whoever gives their values.
+  // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+  if (params_.request_context == RequestContext::kPing) {
+    const net::HttpRequestHeaders& headers = request.extra_request_headers();
+    for (std::string_view name : kPingLines) {
+      if (headers.HasHeader(name)) {
+        names.emplace_back(name);
+      }
+    }
+    return names;
+  }
   if (params_.header_order == HeaderOrder::kGiven) {
     return names;
   }

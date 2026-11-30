@@ -861,6 +861,54 @@
         "Accept-Language: en-US,en;q=0.9"
       ]
     },
+    "ping": {
+      "request_line": "POST /case/ping HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Content-Length: 4",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Cache-Control: max-age=0",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Ping-To: <origin>/case/navigation-click",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Content-Type: text/ping",
+        "Ping-From: <origin>/case/navigation-location",
+        "Accept: */*",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: empty",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "PING"
+    },
+    "ping_cross_site": {
+      "request_line": "POST /case/ping-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Content-Length: 4",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Cache-Control: max-age=0",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "Content-Type: text/ping",
+        "sec-ch-ua-mobile: ?0",
+        "Ping-To: <origin>/case/navigation-click",
+        "Accept: */*",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: empty",
+        "Sec-Fetch-Storage-Access: active",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "PING"
+    },
     "navigation_meta_refresh": {
       "request_line": "GET /case/navigation-meta-refresh HTTP/1.1",
       "headers": [

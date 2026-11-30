@@ -82,9 +82,9 @@ _NOT_FROM_THE_PERSONA = {
     "sec-fetch-storage-access",
 }
 
-# The native core gives this line its value, from the Initiator, and the Parity Checks show that value. The line still has
-# to be in its place here.
-_VALUE_FROM_THE_NATIVE_CORE = "sec-fetch-site"
+# The native core gives these lines their values, from the Initiator, or a caller or a Page gives them, as a ping's Ping-To,
+# and the Parity Checks show those values. The lines still have to be in their places here.
+_VALUES_FROM_ELSEWHERE = frozenset({"sec-fetch-site", "ping-to", "ping-from"})
 
 # What the native core leaves of the Persona's lines, for a GET that a kind makes without a body or an Initiator.
 _NOT_ON_A_GET = "Origin"
@@ -184,7 +184,11 @@ def _without_user_agent_after_referer(lines: list[tuple[str, str]]) -> list[tupl
 @pytest.mark.parametrize("baseline", NEW_KIND_BASELINES, ids=_name)
 def test_the_lines_of_a_kind_of_a_page_are_those_of_its_baseline_in_their_order(baseline: Baseline) -> None:
     replay = REPLAYS[baseline.case]
-    built = build_request(PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), **replay.body)
+    # A ping is built as Chrome's, with its body and a Ping-To.
+    headers = {"Ping-To": _ANY_URL} if _kind(baseline) is RequestKind.PING else None
+    built = build_request(
+        PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), headers=headers, **replay.body
+    )
     lines = [
         (name, value)
         for name, value in until_a_server_asks(built["headers"])
@@ -301,7 +305,7 @@ def _from_the_persona(lines: list[tuple[str, str]]) -> list[tuple[str, str]]:
         lower_name = name.lower()
         if lower_name in _NOT_FROM_THE_PERSONA or lower_name.startswith(":"):
             continue
-        found.append((lower_name, "" if lower_name == _VALUE_FROM_THE_NATIVE_CORE else value))
+        found.append((lower_name, "" if lower_name in _VALUES_FROM_ELSEWHERE else value))
     return found
 
 

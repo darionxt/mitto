@@ -460,6 +460,9 @@ class CallbackRealms {
   // since, of those that it knew.
   bool IsRunnable() const;
   ExecutionContext* relevant() const { return relevant_.Get(); }
+  // The incumbent realm's, which Blink's CallbackInvokeHelper backs up as the
+  // incumbent of what the callback calls.
+  ExecutionContext* incumbent() const { return incumbent_.Get(); }
 
  private:
   // Weak, so that a timer that a removed frame's script gave keeps no window

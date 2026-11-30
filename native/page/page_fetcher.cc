@@ -277,10 +277,13 @@ namespace {
 // 155 leaves the Supported Window, and a CSS module, which M9's CSSOM makes,
 // send a JavaScript module's lines, Known Gaps; a classic script; an image;
 // a style sheet; a font; a favicon; a prefetch; an XMLHttpRequest; a style
-// sheet of XSLT; or a fetch.
+// sheet of XSLT; a beacon; a hyperlink's ping; or a fetch.
 PageRequestKind KindOf(const FetchRequestData& data) {
   if (data.is_beacon) {
     return PageRequestKind::kBeacon;
+  }
+  if (data.is_ping) {
+    return PageRequestKind::kPing;
   }
   // What a module worker's top-level graph imports is of destination worker,
   // which the Session sends from the worker's creator.

@@ -297,6 +297,24 @@ def _document_replays() -> dict[str, Replay]:
         # Chrome's run never opened. Each later page navigates on its own too: a click, a refresh, location.
         "navigation_location": Replay(RequestKind.NAVIGATION, page=start, through_page=True),
         "navigation_click": Replay(RequestKind.NAVIGATION, page=_PATHS["navigation_location"], through_page=True),
+        # The link that the page clicks pings both before it navigates, and the page goes on as Chrome's did.
+        "ping": Replay(
+            RequestKind.PING,
+            _POST,
+            page=_PATHS["navigation_location"],
+            through_page=True,
+            until=_PATHS["ping"],
+            settles=True,
+        ),
+        "ping_cross_site": Replay(
+            RequestKind.PING,
+            _POST,
+            host=CROSS_SITE_HOST,
+            page=_PATHS["navigation_location"],
+            through_page=True,
+            until=_PATHS["ping_cross_site"],
+            settles=True,
+        ),
         "navigation_meta_refresh": Replay(RequestKind.NAVIGATION, page=_PATHS["navigation_click"], through_page=True),
         "redirect_location_1": Replay(
             RequestKind.NAVIGATION,

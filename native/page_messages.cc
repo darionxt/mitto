@@ -233,8 +233,17 @@ std::string EncodeDocumentFrame(PageMessage type,
 bool IsRequestKind(uint8_t kind) {
   return (kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
           kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch)) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kXslt);
+         kind == static_cast<uint8_t>(PageRequestKind::kXslt) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kPing);
 }
+
+// What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
+// its method, its body, its type, and how the line that says where the link
+// goes starts.
+constexpr std::string_view kPingMethod = "POST";
+constexpr std::string_view kPingBody = "PING";
+constexpr std::string_view kPingContentTypeLine = "Content-Type: text/ping\n";
+constexpr std::string_view kPingToLinePrefix = "Ping-To: ";
 
 // The flags of a request, which take every bit of their byte: a new flag needs
 // a byte of its own. 1 was a fetch of mode same-origin, which the mode says
@@ -889,6 +898,26 @@ std::optional<std::string> CheckHeaderLines(std::string_view lines) {
   return std::nullopt;
 }
 
+// Why a hyperlink's ping is not what PingLoader::SendLinkAuditPing() makes:
+// a keepalive POST of "PING" as text/ping with no referrer, whose other line,
+// Ping-To, names where the link goes. The Session adds the rest, and works out
+// Ping-From itself.
+std::optional<std::string> CheckPing(const PageRequest& request) {
+  std::string_view headers = request.headers;
+  const bool typed = headers.starts_with(kPingContentTypeLine);
+  if (typed) {
+    headers.remove_prefix(kPingContentTypeLine.size());
+  }
+  if (request.method != kPingMethod || request.body != kPingBody ||
+      request.reports_upload || !request.keepalive || !request.no_referrer ||
+      !typed || !headers.starts_with(kPingToLinePrefix) ||
+      !headers.ends_with('\n') || headers.find('\n') != headers.size() - 1) {
+    return "a ping that is not a keepalive POST of PING as text/ping with no "
+           "referrer and the line Ping-To";
+  }
+  return std::nullopt;
+}
+
 // Whether a request of `kind` may be in `mode` with `credentials`, which 0
 // leaves to the kind, as the Page's elements and scripts can ask.
 std::optional<std::string> CheckRequestModes(const PageRequest& request) {
@@ -947,6 +976,15 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
       if (!is_default_mode && mode != PageRequestMode::kNoCors &&
           mode != PageRequestMode::kCors) {
         return "a request in a mode that its kind never has";
+      }
+      return std::nullopt;
+    // A hyperlink's ping goes in mode no-cors with credentials, its kind's
+    // own.
+    case PageRequestKind::kPing:
+      if ((!is_default_mode && mode != PageRequestMode::kNoCors) ||
+          (credentials != PageCredentialsMode::kKindDefault &&
+           credentials != PageCredentialsMode::kInclude)) {
+        return "a ping with a mode or credentials mode of its own";
       }
       return std::nullopt;
     // A style sheet of XSLT goes in mode same-origin with credentials, its
@@ -1045,9 +1083,15 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   const bool navigates = request.kind == PageRequestKind::kNavigation ||
                          request.kind == PageRequestKind::kIframe;
+  if (request.kind == PageRequestKind::kPing) {
+    if (std::optional<std::string> why = CheckPing(request)) {
+      return base::unexpected(*why);
+    }
+  }
   const bool fetched_by_an_element = request.kind != PageRequestKind::kFetch &&
                                      request.kind != PageRequestKind::kXhr &&
-                                     request.kind != PageRequestKind::kBeacon;
+                                     request.kind != PageRequestKind::kBeacon &&
+                                     request.kind != PageRequestKind::kPing;
   if (fetched_by_an_element &&
       (request.method != "GET" || !request.headers.empty() || request.body)) {
     return base::unexpected(
@@ -1067,7 +1111,8 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
         "a request that is not a navigation with a navigation's flags");
   }
   if (request.keepalive && request.kind != PageRequestKind::kFetch &&
-      request.kind != PageRequestKind::kBeacon) {
+      request.kind != PageRequestKind::kBeacon &&
+      request.kind != PageRequestKind::kPing) {
     return base::unexpected("keepalive on a request that is not a fetch");
   }
   if (request.deferred &&

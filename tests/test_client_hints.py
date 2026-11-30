@@ -48,6 +48,8 @@ TIMEOUT_SECONDS = 30.0
 
 # A worker's script comes from the browser, which sends it none.
 KINDS_WITH_HINTS = [kind for kind in mitto.RequestKind if kind is not mitto.RequestKind.WORKER]
+# What a ping, always Chrome's POST of PING, says of where its link goes.
+PING_TO = {"Ping-To": "https://a.test/next"}
 SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 
 SENT_BY_DEFAULT = ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"]
@@ -220,6 +222,13 @@ def chain(first: str, *rest: str) -> str:
     return url
 
 
+def send(session: mitto.Session, url: str, kind: mitto.RequestKind, initiator: str | None = None) -> mitto.Response:
+    """Send a request of `kind`: a ping as the POST that Chrome sends, any other kind as a GET."""
+    if kind is mitto.RequestKind.PING:
+        return session.post(url, kind=kind, initiator=initiator, headers=PING_TO)
+    return session.get(url, kind=kind, initiator=initiator)
+
+
 def asks(servers: Servers, session: mitto.Session, host: str = HOST, hints: str = ASKED_FOR) -> str:
     """Have a page at `host` ask for `hints`, and return that page."""
     page = servers.https(host, "/page", accept_ch=hints)
@@ -233,7 +242,7 @@ def asks(servers: Servers, session: mitto.Session, host: str = HOST, hints: str 
 @pytest.mark.parametrize("kind", KINDS_WITH_HINTS)
 def test_a_server_that_has_not_asked_gets_only_what_goes_by_default(servers: Servers, kind: mitto.RequestKind) -> None:
     with new_session() as session:
-        session.get(servers.https(), kind=kind)
+        send(session, servers.https(), kind)
 
     assert sorted(servers.received[0].hints) == SENT_BY_DEFAULT
 
@@ -1077,7 +1086,7 @@ def test_a_session_with_no_machine_sends_the_values_of_the_machine_drawn_for_it(
 ) -> None:
     with new_session() as session:
         page = asks(servers, session, hints=EVERY_HINT)
-        session.get(servers.https(), kind=kind, initiator=page)
+        send(session, servers.https(), kind, initiator=page)
         machine = session.machine
 
     assert machine.seed is not None
