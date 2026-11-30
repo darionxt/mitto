@@ -181,6 +181,7 @@ constexpr auto kRequestKindNames =
         {"prefetch", PageRequestKind::kPrefetch},
         {"xslt", PageRequestKind::kXslt},
         {"ping", PageRequestKind::kPing},
+        {"event_source", PageRequestKind::kEventSource},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
@@ -2003,9 +2004,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     }
   }
   // Blink's TrimLWSAndCRLF(), for values that a combination leaves with a space
-  // at their end.
-  for (auto& [name, value] : lines) {
-    value = std::string(net::HttpUtil::TrimLWS(value));
+  // at their end. An EventSource's last event ID goes as its bytes, as Blink
+  // puts it among the lines that CORS takes no notice of.
+  if (asked.kind != PageRequestKind::kEventSource) {
+    for (auto& [name, value] : lines) {
+      value = std::string(net::HttpUtil::TrimLWS(value));
+    }
   }
   // The script's lines take the places of the Persona's lines of their names,
   // and the rest follow, until FetchRules puts a fetch()'s in the order of

@@ -53,6 +53,12 @@ enum class RequestContext {
   // Ping-From, Blink holds in its HTTPHeaderMap, so that the map always orders
   // them.
   kPing,
+  // An EventSource's request, of cache mode no-store, which never waits for a
+  // preflight, whose Accept Blink holds in its HTTPHeaderMap, and whose
+  // Last-Event-ID goes only where a caller or a Page gives it, after the
+  // lines that come with the request, as the network service sends a line
+  // that CORS takes no notice of.
+  kEventSource,
 };
 
 // What a page's request says of itself, in the terms of Chrome's

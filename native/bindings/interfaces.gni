@@ -589,6 +589,17 @@ mitto_bindings_interfaces = [
     implemented = [ "maplike" ]
   },
   {
+    name = "EventSource"
+    file = "event_source"
+
+    # The bindings run its event handler attributes.
+    missing = [
+      "onopen",
+      "onmessage",
+      "onerror",
+    ]
+  },
+  {
     name = "EventTarget"
     file = "event_target"
 

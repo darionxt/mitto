@@ -62,6 +62,8 @@
 #include <libxslt/xsltutils.h>
 #include <stdint.h>
 
+#include <array>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -74,21 +76,27 @@
 #include "base/strings/string_view_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_element.h"
 #include "mitto/bindings/v8_xslt_processor.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_document.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/xml_document.h"
 #include "mitto/dom/xml_document_parser_scope.h"
+#include "mitto/dom/xml_dom_builder.h"
 #include "mitto/dom/xsl_style_sheet.h"
 #include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/dom/xslt_extensions.h"
@@ -97,8 +105,13 @@
 #include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
+#include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
 
 namespace mitto {
 
@@ -371,12 +384,305 @@ DocumentFragment* CreateFragmentForTransformToFragment(
   return fragment;
 }
 
-// The window of `document`'s execution context, as Blink's
-// GetExecutionContext() gives it: for a window's document, the window while
-// the document is its window's, and none once another document has taken its
-// place or its frame has gone, as Blink's Document::Shutdown() leaves it with
-// none; and for a document of no window, the window that made it.
+// The deprecation banner that Chrome 157 puts in a transform's result, as
+// Blink's InjectXSLTWarningBanner() makes it, in English, the locale of every
+// Persona. It lives in the result's own DOM, so everything is styled inline.
+constexpr char16_t kBannerStyle[] =
+    u"background-color: #d9534f; color: white; padding: 12px 44px; font-size: "
+    u"16px; font-weight: bold; text-align: center; font-family: sans-serif; "
+    u"line-height: normal; bottom: auto; width: auto; border: none;";
+constexpr char16_t kLinkStyle[] = u"color: white; text-decoration: underline;";
+constexpr char16_t kCloseButtonStyle[] =
+    u"position: absolute; top: 6px; right: 8px; background: transparent; "
+    u"border: none; color: inherit; font: inherit; font-size: 20px; "
+    u"line-height: 1; padding: 4px 8px; cursor: pointer;";
+constexpr char16_t kDismissLabelStyle[] =
+    u"display: block; margin-top: 8px; font-size: 14px; font-weight: normal; "
+    u"cursor: pointer;";
+constexpr char16_t kDismissCheckboxStyle[] =
+    u"vertical-align: middle; margin-right: 6px;";
+// IDS_XSLT_DEPRECATION_BANNER_TEXT and the texts of its two links.
+constexpr char16_t kBannerText[] =
+    u"This site uses XSLT; that functionality is being $1. When that happens, "
+    u"this page will likely no longer display correctly. You might be able to "
+    u"$2 that allows you to continue viewing it. Otherwise, you should contact "
+    u"the maintainer of the site for further information.";
+constexpr char16_t kRemovalLinkText[] = u"removed from this browser very soon";
+constexpr char16_t kExtensionLinkText[] = u"install a browser extension";
+// IDS_XSLT_DEPRECATION_BANNER_CAP_ALERT_TEXT, its removal link's text and
+// IDS_XSLT_DEPRECATION_BANNER_CAP_ALERT_HUB_TEXT, whose link is the site's
+// name, which is not translated.
+constexpr char16_t kCapAlertText[] =
+    u"This CAP alert uses technology called XSLT; that functionality is being "
+    u"$1. When that happens, this alert will be shown as raw XML data. You "
+    u"might be able to $2 that allows you to continue viewing it.";
+constexpr char16_t kCapAlertRemovalLinkText[] = u"removed from this browser";
+constexpr char16_t kCapAlertHubText[] = u"See $1 for more details.";
+constexpr char16_t kNeverShowAgainText[] = u"Never show this warning";
+
+struct BannerLink {
+  const char16_t* href;
+  const char16_t* text;
+};
+
+Element* CreateHtmlElement(Document& document, const std::u16string& name) {
+  return document.CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                name);
+}
+
+void AppendToNode(Node& parent, Node* child) {
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  parent.AppendChild(child, exception_state);
+}
+
+// CreateBannerLink().
+Element* CreateBannerLink(Document& document, const BannerLink& link) {
+  Element* const element = CreateHtmlElement(document, u"a");
+  element->SetAttributeWithoutValidation(u"href", link.href);
+  element->SetAttributeWithoutValidation(u"target", u"_blank");
+  element->SetAttributeWithoutValidation(u"rel", u"noopener noreferrer");
+  element->SetAttributeWithoutValidation(u"style", kLinkStyle);
+  AppendToNode(*element, document.CreateTextNode(link.text));
+  return element;
+}
+
+// AppendLocalizedBannerText(): `message` with its "$1" and "$2" made links
+// to `links`.
+void AppendLocalizedBannerText(Document& document,
+                               Node& container,
+                               std::u16string_view message,
+                               base::span<const BannerLink> links) {
+  static constexpr std::array<std::u16string_view, 2> kPlaceholders = {u"$1",
+                                                                       u"$2"};
+  CHECK_LE(links.size(), kPlaceholders.size());
+  size_t text_start = 0;
+  while (true) {
+    size_t position = std::u16string_view::npos;
+    size_t link_index = 0;
+    for (size_t i = 0; i < links.size(); ++i) {
+      const size_t found = message.find(kPlaceholders[i], text_start);
+      if (found < position) {
+        position = found;
+        link_index = i;
+      }
+    }
+    if (position == std::u16string_view::npos) {
+      break;
+    }
+    if (position > text_start) {
+      AppendToNode(container,
+                   document.CreateTextNode(std::u16string(
+                       message.substr(text_start, position - text_start))));
+    }
+    AppendToNode(container, CreateBannerLink(document, links[link_index]));
+    text_start = position + 2;
+  }
+  if (text_start < message.size()) {
+    AppendToNode(container, document.CreateTextNode(
+                                std::u16string(message.substr(text_start))));
+  }
+}
+
+// BannerCloseListener: the close button's own listener, which removes the
+// banner for any click, a page's too, as the button's onclick does for a
+// clone, which keeps the attribute and not the listener. A trusted click with
+// the box checked would also keep the banner from every site, which no click
+// of a page's is, so the box's BannerCheckboxListener, which counts trusted
+// clicks alone, has nothing to count.
+void AddBannerCloseListener(Element& close_button, Element& banner) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  v8::Local<v8::Function> listener;
+  if (!v8::Function::New(
+           isolate->GetCurrentContext(),
+           [](const v8::FunctionCallbackInfo<v8::Value>& info) {
+             v8::Isolate* const isolate = info.GetIsolate();
+             Element* const banner = bindings::ToWrappableOf<Element>(
+                 isolate, bindings::V8Element::kWrapperTypeInfo, info.Data());
+             if (banner) {
+               bindings::ExceptionState exception_state(isolate);
+               banner->Remove(exception_state);
+             }
+           },
+           bindings::ToV8(isolate, &banner), 1)
+           .ToLocal(&listener)) {
+    return;
+  }
+  close_button.AddEventListener(u"click", listener, std::nullopt);
+}
+
+// AppendDismissControls(): the "Never show this warning" checkbox and the
+// close button.
+void AppendDismissControls(Document& document,
+                           Node& container,
+                           Element& banner) {
+  Element* const checkbox = CreateHtmlElement(document, u"input");
+  checkbox->SetAttributeWithoutValidation(u"type", u"checkbox");
+  checkbox->SetAttributeWithoutValidation(u"style", kDismissCheckboxStyle);
+  Element* const label = CreateHtmlElement(document, u"label");
+  label->SetAttributeWithoutValidation(u"style", kDismissLabelStyle);
+  AppendToNode(*label, checkbox);
+  AppendToNode(*label, document.CreateTextNode(kNeverShowAgainText));
+  AppendToNode(container, label);
+  Element* const close_button = CreateHtmlElement(document, u"button");
+  close_button->SetAttributeWithoutValidation(u"type", u"button");
+  close_button->SetAttributeWithoutValidation(u"style", kCloseButtonStyle);
+  close_button->SetAttributeWithoutValidation(u"aria-label", u"Close");
+  close_button->SetAttributeWithoutValidation(u"title", u"Close");
+  close_button->SetAttributeWithoutValidation(
+      u"onclick", u"this.getRootNode().host.remove();");
+  // U+00D7 MULTIPLICATION SIGN.
+  AppendToNode(*close_button, document.CreateTextNode(u"\u00D7"));
+  AddBannerCloseListener(*close_button, banner);
+  AppendToNode(container, close_button);
+}
+
+// IsXhtmlScriptWithSrc().
+bool IsXhtmlScriptWithSrc(xmlNodePtr node) {
+  return node->type == XML_ELEMENT_NODE &&
+         xmlStrEqual(node->name, BAD_CAST "script") && node->ns &&
+         xmlStrEqual(node->ns->href, BAD_CAST "http://www.w3.org/1999/xhtml") &&
+         xmlHasNsProp(node, BAD_CAST "src", nullptr);
+}
+
+// ContextHasPolyfillGlobal(): whether the result's window has a global
+// createXSLTTransformModule that is neither undefined nor null, as an XSLT
+// polyfill defines. A window that its frame left has no script state, so
+// nothing of it is read.
+bool ContextHasPolyfillGlobal(Window& window) {
+  if (!window.GetFrame()) {
+    return false;
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!window.ContextOfGlobalProxy(isolate).ToLocal(&context)) {
+    return false;
+  }
+  const v8::Context::Scope context_scope(context);
+  const v8::TryCatch try_catch(isolate);
+  v8::Local<v8::Value> value;
+  if (!context->Global()
+           ->Get(context, v8::String::NewFromUtf8Literal(
+                              isolate, "createXSLTTransformModule"))
+           .ToLocal(&value)) {
+    return false;
+  }
+  return !value->IsUndefined() && !value->IsNull();
+}
+
+// Whether `source`'s root element is an `alert` of the Common Alerting
+// Protocol's namespace, as Blink's TransformToString() looks for one.
+bool IsCapAlert(xmlDocPtr source) {
+  xmlNodePtr const root = xmlDocGetRootElement(source);
+  if (!root || !root->name || !xmlStrEqual(root->name, BAD_CAST "alert")) {
+    return false;
+  }
+  return IsCapAlertNamespace(
+      root->ns && root->ns->href
+          ? base::UTF8ToUTF16(reinterpret_cast<const char*>(root->ns->href))
+          : std::u16string());
+}
+
 }  // namespace
+
+bool SourceHasPolyfillScript(Document& source_document) {
+  TransformSource* const transform_source =
+      source_document.GetTransformSource();
+  xmlDocPtr const source =
+      transform_source ? transform_source->PlatformSource() : nullptr;
+  xmlNodePtr const root = source ? xmlDocGetRootElement(source) : nullptr;
+  if (!root) {
+    return false;
+  }
+  for (xmlNodePtr child = root->children; child; child = child->next) {
+    if (IsXhtmlScriptWithSrc(child)) {
+      return true;
+    }
+    for (xmlNodePtr grandchild = child->children; grandchild;
+         grandchild = grandchild->next) {
+      if (IsXhtmlScriptWithSrc(grandchild)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void InjectXsltWarningBanner(Document& document,
+                             bool source_is_cap_alert,
+                             bool source_has_polyfill_script) {
+  Window* const window = document.DefaultView();
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  if (!window || !features ||
+      !features->IsEnabled(
+          bindings::RuntimeFeature::kGenerateXSLTWarningBanner) ||
+      source_has_polyfill_script || ContextHasPolyfillGlobal(*window)) {
+    return;
+  }
+  // CreateAndAppendBanner(): first in the body, or else in the document's
+  // element, as a manual popover that shows at once, with an open shadow root
+  // that holds what it says.
+  Element* const target = document.Body()
+                              ? static_cast<Element*>(document.Body())
+                              : document.DocumentElement();
+  if (!target) {
+    return;
+  }
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!window->ContextOfGlobalProxy(isolate).ToLocal(&context)) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context);
+  auto* const banner = static_cast<HTMLElement*>(
+      CreateHtmlElement(document, u"xslt-warning-banner"));
+  banner->SetAttributeWithoutValidation(u"style", kBannerStyle);
+  banner->SetAttributeWithoutValidation(u"popover", u"manual");
+  ShadowRoot& shadow_root = banner->AttachShadowRootInternal(
+      ShadowRootMode::kOpen, /*delegates_focus=*/false,
+      SlotAssignmentMode::kNamed, RegistryAssignment::kInherit,
+      /*registry=*/nullptr, /*serializable=*/false, /*clonable=*/true,
+      /*reference_target=*/std::nullopt);
+  static constexpr BannerLink kExtensionLink = {
+      u"https://chromewebstore.google.com/search/XSLT%20Polyfill",
+      kExtensionLinkText};
+  static constexpr char16_t kRemovalUrl[] =
+      u"https://chromestatus.com/feature/4709671889534976";
+  // A CAP alert's own text, with a sentence that links to alert-hub, as
+  // EnableXSLTForCAPAlerts has it.
+  if (source_is_cap_alert &&
+      features->IsEnabled(bindings::RuntimeFeature::kEnableXSLTForCAPAlerts)) {
+    const std::array<BannerLink, 2> links = {{
+        {kRemovalUrl, kCapAlertRemovalLinkText},
+        kExtensionLink,
+    }};
+    const std::array<BannerLink, 1> alert_hub_links = {{
+        {u"https://www.alert-hub.org/chrome-xsl-deprecation", u"alert-hub"},
+    }};
+    AppendLocalizedBannerText(document, shadow_root, kCapAlertText, links);
+    AppendToNode(shadow_root, document.CreateTextNode(u" "));
+    AppendLocalizedBannerText(document, shadow_root, kCapAlertHubText,
+                              alert_hub_links);
+  } else {
+    const std::array<BannerLink, 2> links = {{
+        {kRemovalUrl, kRemovalLinkText},
+        kExtensionLink,
+    }};
+    AppendLocalizedBannerText(document, shadow_root, kBannerText, links);
+  }
+  AppendDismissControls(document, shadow_root, *banner);
+  {
+    bindings::ExceptionState exception_state(isolate);
+    target->InsertBefore(banner, target->FirstChild(), exception_state);
+  }
+  // A document that its frame left, as a script of the result may have taken
+  // it away by now, or does while the banner shows, is not fully active, and
+  // shows no popover.
+  banner->ShowPopoverInternal(/*invoker=*/nullptr,
+                              /*exception_state=*/nullptr);
+}
 
 bool ApplyXslt(xsltStylesheetPtr sheet,
                xmlDocPtr source,
@@ -628,7 +934,16 @@ bool XSLTProcessor::TransformToString(Node& source,
   bool success = false;
   TransformSource* const transform_source =
       source_is_document ? owner_document.GetTransformSource() : nullptr;
+  // Where the XML parser stopped at the processing instruction, it never saw
+  // the root element, so this is where the document becomes a CAP alert,
+  // which it then stays.
+  const auto note_cap_alert = [&owner_document](xmlDocPtr source_doc) {
+    if (IsCapAlert(source_doc)) {
+      owner_document.SetIsCapAlert();
+    }
+  };
   if (transform_source && transform_source->PlatformSource()) {
+    note_cap_alert(transform_source->PlatformSource());
     success = ApplyXslt(sheet, transform_source->PlatformSource(), parameters_,
                         mime_type, result, encoding);
   } else if (xmlDocPtr const source_doc = XmlDocPtrForString(
@@ -636,6 +951,7 @@ bool XSLTProcessor::TransformToString(Node& source,
                  source_is_document
                      ? base::UTF16ToUTF8(owner_document.UrlForBinding())
                      : std::string())) {
+    note_cap_alert(source_doc);
     success =
         ApplyXslt(sheet, source_doc, parameters_, mime_type, result, encoding);
     xmlFreeDoc(source_doc);

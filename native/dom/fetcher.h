@@ -45,6 +45,9 @@ enum class FetchDestination {
   kXhr,
   // A style sheet of XSLT, of the Request Kind xslt.
   kXslt,
+  // Not the Fetch Standard's: an EventSource's, whose destination is empty,
+  // of the Request Kind event_source.
+  kEventSource,
 };
 
 // The Fetch Standard's request mode, of those that a page's requests have.

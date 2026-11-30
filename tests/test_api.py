@@ -278,10 +278,15 @@ def on_the_wire(server: AnyMethodServer, persona_name: str, kind: RequestKind) -
         for name, value in until_a_server_asks(defaults["headers"])
         if name != "Origin" or keeps_origin or is_ping
     ]
+    # An EventSource's cache mode is no-store, whose lines //net sends first, and its Last-Event-ID goes only where a
+    # caller gives it.
+    lines = [(name, value) for name, value in lines if name != "Last-Event-ID"]
+    no_store = [("Pragma", "no-cache"), ("Cache-Control", "no-cache")] if kind == RequestKind.EVENT_SOURCE else []
     return [
         ("Host", server.authority),
         ("Connection", "keep-alive"),
         *([("Content-Length", "4")] if is_ping else []),
+        *no_store,
         *lines,
         *([("Referer", server.url)] if kind not in {RequestKind.NAVIGATION, RequestKind.PING} else []),
         *([("User-Agent", persona.user_agent)] if kind == RequestKind.WORKER else []),

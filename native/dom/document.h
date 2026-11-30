@@ -810,6 +810,11 @@ class Document : public Node {
   // such a transform, which no transform of its own then replaces.
   bool IsXsltResult() const { return is_xslt_result_; }
   void SetIsXsltResult() { is_xslt_result_ = true; }
+  // IsCAPAlert(): whether its parser's first element, or the root element of
+  // a tree that a transform of it read, was an `alert` of the Common Alerting
+  // Protocol's namespace, which XSLT's deprecation banner tells apart.
+  bool IsCapAlert() const { return is_cap_alert_; }
+  void SetIsCapAlert() { is_cap_alert_ = true; }
   // Node::RemoveAllEventListenersRecursively() and the window's, as
   // document.open() erases them and LocalDOMWindow::FrameDestroyed() as its
   // frame goes or navigates to another window.
@@ -1072,6 +1077,7 @@ class Document : public Node {
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;
   std::unique_ptr<TransformSource> transform_source_;
   bool is_xslt_result_ = false;
+  bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
   cppgc::Member<Document> template_document_;

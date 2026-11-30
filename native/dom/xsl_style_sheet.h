@@ -39,9 +39,9 @@
 #include <libxslt/xsltInternals.h>
 
 #include <string>
-#include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "mitto/dom/heap_vector.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -109,7 +109,9 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   const cppgc::Member<Node> owner_node_;
   const std::string original_url_;
   const GURL final_url_;
-  std::vector<cppgc::Member<XSLStyleSheet>> children_;
+  // Its imports and includes, on the heap as Blink's HeapVector holds them,
+  // where the collector can trace them while the main thread adds one.
+  HeapVector<XSLStyleSheet> children_;
   // Whether libxslt has been given it: a root sheet from the start, a child
   // once libxslt has asked for it.
   bool processed_ = true;
