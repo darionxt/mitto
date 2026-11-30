@@ -1275,6 +1275,12 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       init.reference_target.value_or(std::nullopt));
   // A second attachShadow() fails, as for a root that it attached.
   shadow_root.SetIsDeclarativeShadowRoot(false);
+  // The steps' 7: a root that an undefined or failed element takes is not
+  // ElementInternals.shadowRoot's.
+  shadow_root.SetAvailableToElementInternals(
+      custom_element_state_ == CustomElementState::kUncustomized ||
+      custom_element_state_ == CustomElementState::kCustom ||
+      custom_element_state_ == CustomElementState::kPreCustomized);
   return &shadow_root;
 }
 
@@ -1322,6 +1328,7 @@ bool Element::AttachDeclarativeShadowRoot(
       open ? ShadowRootMode::kOpen : ShadowRootMode::kClosed, delegates_focus,
       slotting, assignment, registry, serializable, clonable, reference_target);
   shadow_root.SetIsDeclarativeShadowRoot(true);
+  shadow_root.SetAvailableToElementInternals(true);
   return true;
 }
 
@@ -1415,6 +1422,8 @@ void Element::CloneShadowRootInto(Element& copy) const {
       shadow_root_->Serializable(),
       /*clonable=*/true, shadow_root_->ReferenceTarget());
   copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
+  copy_root.SetAvailableToElementInternals(
+      shadow_root_->IsAvailableToElementInternals());
   for (Node* child = shadow_root_->FirstChild(); child;
        child = child->NextSibling()) {
     child->CloneInto(copy.GetDocument(), true, &copy_root);

@@ -1,0 +1,33 @@
+{
+  "chrome": "157.0.8103.79, Chrome for Testing, headless on macOS, over HTTP from 127.0.0.1",
+  "cases": {
+    "attach on a built-in": "threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.",
+    "attach on an undefined element": "threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.",
+    "attach on a customized built-in": "threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to a customized built-in element.",
+    "attach with an is value": "[object ElementInternals]",
+    "attach disabled": "threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': ElementInternals is disabled by disabledFeature static field.",
+    "attach twice": "threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': ElementInternals for the specified element was already attached.",
+    "attach before upgrade": "string:threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': The attachInternals() function cannot be called prior to the execution of the custom element constructor. ; [object ElementInternals]",
+    "attach in the constructor": "string:[object ElementInternals] true ; threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': ElementInternals for the specified element was already attached.",
+    "attach after a failed upgrade": "string:[object ElementInternals] ; errors: Error: Uncaught Error: no",
+    "attach in a template's document": "string:threw NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.",
+    "shadowRoot": "string:null true",
+    "shadowRoot attached before the upgrade": "string:null",
+    "shadowRoot attached after": "boolean:true",
+    "shadowRoot of a declarative root": "string:[object ShadowRoot] in",
+    "shadowRoot of a clone": "string:null null",
+    "states initial": "string:true true 0 false [object CustomStateSet] [object CustomStateSet]",
+    "states add has delete": "string:b,a,,--x\ty | true,false | a,,--x\ty | 3 true",
+    "states clear": "string:undefined 0",
+    "states iteration live": "string:two,three,four,true",
+    "states entries keys forEach": "string:[[\"a\",\"a\"],[\"b\",\"b\"]] | [\"a\",\"b\"] | a=a true this | b=b true this",
+    "states members": "string:undefined function function function true 1",
+    "states of another element": "string:false false",
+    ":state matching": "string:false true false false true true false",
+    ":state parsing": "string::state()=threw SyntaxError: Failed to execute 'matches' on 'Element': ':state()' is not a valid selector. | :state(a b)=threw SyntaxError: Failed to execute 'matches' on 'Element': ':state(a b)' is not a valid selector. | :state(1)=threw SyntaxError: Failed to execute 'matches' on 'Element': ':state(1)' is not a valid selector. | :state(--a)=boolean:false | :state( a )=boolean:false | :state(\\31 a)=boolean:false | :--a=threw SyntaxError: Failed to execute 'matches' on 'Element': ':--a' is not a valid selector. | ::state(a)=threw SyntaxError: Failed to execute 'matches' on 'Element': '::state(a)' is not a valid selector.",
+    ":state in a shadow tree": "string:true false false",
+    ":state of a built-in": "boolean:false",
+    "fragment customized built-ins": "string:built-in,autonomous true true true false true",
+    "aria reflection": "string:button null  null"
+  }
+}

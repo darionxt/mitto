@@ -2243,6 +2243,48 @@ def test_a_read_only_maplike_with_behaviour_reads_the_classs_entries() -> None:
     assert "info.GetReturnValue().Set(v8::False(isolate));" in source
 
 
+def test_a_setlike_with_delete_and_clear_calls_the_class_and_iterates_live() -> None:
+    # CustomStateSet's setlike<DOMString>, which defines add() itself.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    value = Argument("value", string, False, False, None)
+    callback = Argument("callback", IdlType(TypeKind.CALLBACK_FUNCTION, "ForEachIteratorCallback"), False, False, None)
+    this_arg = Argument("thisArg", IdlType(TypeKind.ANY, "any"), True, False, None)
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    setlike = CollectionLike(
+        "setlike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("forEach", (callback, this_arg), UNDEFINED),
+            group("has", (value,), BOOLEAN),
+            group("delete", (value,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "values",
+        iterator="SyncIterator_Thing",
+        value_type=string,
+    )
+
+    source = _bindings_of(
+        _interface(collection=setlike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setlike",))
+    )
+
+    assert '#include "mitto/bindings/pair_iterable.h"' in source
+    assert "static_cast<uint32_t>(impl->size())" in source
+    assert "info.GetReturnValue().Set(impl->Has(arg1_value));" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_value));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert "impl->CreateIterationSource()->ForEach(isolate, arg1_callback, info[1], info.This());" in source
+    assert "SetlikeValues" not in source
+
+
 def test_a_value_async_iterable_with_behaviour_takes_its_source_from_the_class() -> None:
     # ReadableStream's async_iterable<any>(optional ReadableStreamIteratorOptions options = {}).
     options = Argument("options", IdlType(TypeKind.ANY, "any"), True, False, None)

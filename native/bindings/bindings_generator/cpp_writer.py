@@ -654,7 +654,7 @@ class _InterfaceWriter:
             return attribute.name not in self.implemented.missing
         return self.implemented.has_behaviour(attribute.name, accessor)
 
-    # A read-only maplike or setlike declaration with behaviour.
+    # A read-only maplike or setlike declaration with behaviour, or a setlike with delete() and clear().
 
     def _collection_with_behaviour(self) -> CollectionLike | None:
         """The interface's maplike or setlike declaration, when its class names it: the writer writes its members, which
@@ -678,10 +678,64 @@ class _InterfaceWriter:
         if collection.kind not in (self.implemented.implemented or ()):
             return None
         if collection.kind not in ("maplike", "setlike") or collection.value_type is None:
-            raise UnhandledError(f"{where}: the C++ writer handles the behaviour of read-only maplike and setlike only")
-        if any(group.name in ("set", "add", "delete", "clear") for group in collection.operation_groups):
-            raise UnhandledError(f"{where}: the C++ writer handles the behaviour of read-only maplike and setlike only")
+            raise UnhandledError(
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+            )
+        # A setlike that defines add() itself, as CustomStateSet does, may have the delete() and clear() that it adds.
+        writable = ("set", "add") if collection.kind == "setlike" else ("set", "add", "delete", "clear")
+        if any(group.name in writable for group in collection.operation_groups):
+            raise UnhandledError(
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+            )
         return collection
+
+    @staticmethod
+    def _is_writable_setlike(collection: CollectionLike) -> bool:
+        """Whether it is a setlike with delete() and clear(), whose items change while a page iterates them."""
+        return collection.kind == "setlike" and any(
+            group.name in ("delete", "clear") for group in collection.operation_groups
+        )
+
+    def _writable_setlike_member(
+        self, collection: CollectionLike, name: str, member: Attribute | OperationGroup
+    ) -> str:
+        """The callback of one member of a setlike with delete() and clear(), as bind_gen's: size and has() read the
+        class's size() and Has(), delete() and clear() call its DeleteForBinding() and ClearForBinding(), and
+        entries(), keys(), values() and forEach() go over the class's CreateIterationSource(), which gives each value
+        as its own key and sees the changes made meanwhile, as Blink's setlike iterators do."""
+        where = f"{collection.kind} of {self.interface.name}"
+        body = self._receiver()
+        if isinstance(member, Attribute):
+            size = self.types.to_v8(member.idl_type, "static_cast<uint32_t>(impl->size())")
+            return self._add_callback(name, [*body, f"info.GetReturnValue().Set({size});"])
+        if member.name in ("entries", "keys", "values"):
+            kind = {"entries": "kKeyValue", "keys": "kKey", "values": "kValue"}[member.name]
+            assert collection.iterator is not None
+            body += [
+                "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
+                "v8::Local<v8::Value> iterator;",
+                f"if (NewPairIterator(context, V8{collection.iterator}::kWrapperTypeInfo,",
+                f"                    impl->CreateIterationSource(), PairIterationKind::{kind})",
+                "        .ToLocal(&iterator)) {",
+                "  info.GetReturnValue().Set(iterator);",
+                "}",
+            ]
+            return self._add_callback(name, body)
+        operation = member.only_overload(f"{where}: {member.name}()")
+        body.append(self._exception_state())
+        conversions, passed = self._arguments(operation.arguments[:1], f"operation {self.where(member.name)}")
+        body += conversions
+        if member.name == "forEach":
+            body.append(f"impl->CreateIterationSource()->ForEach(isolate, {passed[0]}, info[1], info.This());")
+        elif member.name == "has":
+            body.append(f"info.GetReturnValue().Set(impl->Has({passed[0]}));")
+        elif member.name == "delete":
+            body.append(f"info.GetReturnValue().Set(impl->DeleteForBinding({passed[0]}));")
+        elif member.name == "clear":
+            body.append("impl->ClearForBinding();")
+        else:
+            raise UnhandledError(f"{where}: the C++ writer does not handle {member.name}()")
+        return self._add_callback(name, body)
 
     def _collection_items(self, collection: CollectionLike, where: str) -> tuple[str, list[str], str, str]:
         """The loop over the class's items, the statements that start it, and the V8 values of each item's key and
@@ -750,7 +804,7 @@ class _InterfaceWriter:
         return self._add_callback(name, body)
 
     def _collection_member(self, collection: CollectionLike, name: str, member: Attribute | OperationGroup) -> str:
-        """The callback of one member of a read-only maplike or setlike declaration with behaviour, or of a value async
+        """The callback of one member of a maplike or setlike declaration with behaviour, or of a value async
         iterable's or a pair iterable's."""
         where = f"{collection.kind} of {self.interface.name}"
         if collection.kind == "async iterable":
@@ -759,6 +813,8 @@ class _InterfaceWriter:
         if collection.kind == "iterable":
             assert isinstance(member, OperationGroup)
             return self._pair_iterable_member(collection, name, member)
+        if self._is_writable_setlike(collection):
+            return self._writable_setlike_member(collection, name, member)
         loop, _, key, value = self._collection_items(collection, where)
         if isinstance(member, Attribute):
             # size
@@ -2151,7 +2207,7 @@ class _InterfaceWriter:
             includes.add(f"mitto/bindings/{TABLES_HEADER}")
             if collection.kind == "async iterable":
                 includes.add("mitto/bindings/async_iterable.h")
-            elif collection.kind == "iterable":
+            elif collection.kind == "iterable" or self._is_writable_setlike(collection):
                 includes.add("mitto/bindings/pair_iterable.h")
         source = [
             _BANNER,
