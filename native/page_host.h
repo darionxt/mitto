@@ -883,6 +883,10 @@ class PageHost final : public PageChannel::Delegate {
     bool sandboxes_origin = false;
     std::vector<std::string> console_errors;
     size_t dropped_console_errors = 0;
+    // What the navigation's last hop asked with, and its Referer, which the
+    // record of the frame's document keeps for a traversal to repeat.
+    FetchParams fetch;
+    std::string referrer;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a
@@ -996,11 +1000,18 @@ class PageHost final : public PageChannel::Delegate {
     // Whether document.open() gave the document about:blank, or a traversal
     // took it there, so that an entry of its may be at it.
     bool had_about_blank = false;
+    // The parent of a frame's document, which a traversal that repeats its
+    // navigation in a frame has to be under: kNoDocument for a top-level one.
+    uint64_t parent = kNoDocument;
   };
   std::map<uint64_t, NavigationRecord> records_;
   // Whether an entry of the top-level document `context` may be at about:blank:
   // a document of its origin whose record the Page still holds had it.
   bool MayHaveAboutBlankEntry(const Context& context) const;
+  // Keeps `record`, if any, as the record of document `document`, which the
+  // session history may go back to, until the Page releases it, the oldest
+  // first past a bound.
+  void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
   struct CookieStoreListener {

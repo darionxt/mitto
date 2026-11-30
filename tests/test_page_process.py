@@ -296,6 +296,12 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="unknown-message",
         ),
         pytest.param(
+            "traversal-with-no-record",
+            f"{_HELLO}\nsend(280, struct.pack('<QQQQBB', 1, 1, 5, 0, 0, 0) + b'http://127.0.0.1:1/')",
+            "the library refused a message from the Page: a traversal to a document that the library has no record of",
+            id="traversal-with-no-record",
+        ),
+        pytest.param(
             "before-hello",
             "send(5, struct.pack('<QB', 1, 0) + b'2')",
             "the library refused a message from the Page: message type 5 came before the hello",

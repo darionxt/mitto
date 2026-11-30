@@ -232,9 +232,7 @@ const bindings::WrapperTypeInfo* Navigation::GetWrapperTypeInfo() const {
 void Navigation::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    visitor->Trace(entry);
-  }
+  entries_.Trace(visitor);
   visitor->Trace(activation_);
   visitor->Trace(transition_);
   visitor->Trace(ongoing_navigate_event_);
@@ -279,22 +277,22 @@ void Navigation::MakeEntries() {
                                           entry.state);
   };
   for (const ApiEntry& entry : arrays.back) {
-    entries_.emplace_back(make(entry));
+    entries_.push_back(make(entry));
   }
   current_index_ = static_cast<int64_t>(entries_.size());
-  entries_.emplace_back(MakeEntryFromItem(*window_->CurrentHistoryItem()));
+  entries_.push_back(MakeEntryFromItem(*window_->CurrentHistoryItem()));
   for (const ApiEntry& entry : arrays.forward) {
-    entries_.emplace_back(make(entry));
+    entries_.push_back(make(entry));
   }
   // UpdateActivation(): the entry it came from is the one of the previous
   // entry's key and ID among the entries, the new one itself for a reload,
   // and otherwise one of its own, which a replace leaves detached.
   NavigationHistoryEntry* from = nullptr;
   if (arrays.previous) {
-    for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
+    for (NavigationHistoryEntry* const entry : entries_.ToVector()) {
       if (entry->key() == arrays.previous->key &&
           entry->id() == arrays.previous->id) {
-        from = entry.Get();
+        from = entry;
         break;
       }
     }
@@ -303,7 +301,7 @@ void Navigation::MakeEntries() {
     }
   }
   activation_ = NavigationActivation::Create(
-      entries_[static_cast<size_t>(current_index_)].Get(),
+      entries_[static_cast<size_t>(current_index_)],
       NavigationTypeOf(arrays.type), from);
 }
 
@@ -336,7 +334,7 @@ NavigationHistoryEntry* Navigation::CurrentEntry() {
   if (HasEntriesAndEventsDisabled() || current_index_ < 0) {
     return nullptr;
   }
-  return entries_[static_cast<size_t>(current_index_)].Get();
+  return entries_[static_cast<size_t>(current_index_)];
 }
 
 NavigationActivation* Navigation::Activation() {
@@ -361,15 +359,12 @@ std::vector<NavigationHistoryEntry*> Navigation::Entries() {
   if (HasEntriesAndEventsDisabled()) {
     return entries;
   }
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    entries.push_back(entry.Get());
-  }
-  return entries;
+  return entries_.ToVector();
 }
 
 int64_t Navigation::GetIndexFor(const NavigationHistoryEntry* entry) const {
   for (size_t i = 0; i < entries_.size(); ++i) {
-    if (entries_[i].Get() == entry) {
+    if (entries_[i] == entry) {
       return static_cast<int64_t>(i);
     }
   }
@@ -649,7 +644,7 @@ void Navigation::UpdateCurrentEntry(
 NavigationHistoryEntry* Navigation::GetEntryForRestore(const ApiEntry& entry) {
   if (const int64_t index = IndexOfKey(entry.key); index >= 0) {
     NavigationHistoryEntry* const existing =
-        entries_[static_cast<size_t>(index)].Get();
+        entries_[static_cast<size_t>(index)];
     if (existing->id() == entry.id) {
       return existing;
     }
@@ -689,12 +684,12 @@ void Navigation::SetEntriesForRestore(const EntryArrays& arrays) {
   // had their dispose events.
   std::vector<cppgc::Persistent<NavigationHistoryEntry>> old_entries;
   old_entries.reserve(entries_.size());
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    old_entries.emplace_back(entry.Get());
+  for (NavigationHistoryEntry* const entry : entries_.ToVector()) {
+    old_entries.emplace_back(entry);
   }
   entries_.clear();
   for (const cppgc::Persistent<NavigationHistoryEntry>& entry : entries) {
-    entries_.emplace_back(entry.Get());
+    entries_.push_back(entry.Get());
   }
   current_index_ = static_cast<int64_t>(arrays.back.size());
   // The entry it came from is one of the new ones, if it is among them, so
@@ -710,8 +705,7 @@ void Navigation::SetEntriesForRestore(const EntryArrays& arrays) {
   std::vector<cppgc::Persistent<NavigationHistoryEntry>> disposed;
   for (const cppgc::Persistent<NavigationHistoryEntry>& entry : old_entries) {
     const int64_t index = IndexOfKey(entry->key());
-    if (index < 0 ||
-        entries_[static_cast<size_t>(index)].Get() != entry.Get()) {
+    if (index < 0 || entries_[static_cast<size_t>(index)] != entry.Get()) {
       disposed.emplace_back(entry.Get());
     }
   }
@@ -742,19 +736,17 @@ void Navigation::DisposeEntriesForSessionHistoryRemoval(
   }
   MakeEntries();
   NavigationHistoryEntry* const current = CurrentEntry();
-  std::vector<cppgc::Member<NavigationHistoryEntry>> kept;
   // Held until each has had its dispose event, as nothing else may hold
   // them.
   std::vector<cppgc::Persistent<NavigationHistoryEntry>> disposed;
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    if (entry.Get() != current &&
+  entries_.EraseIf([&](NavigationHistoryEntry* entry) {
+    if (entry != current &&
         std::find(keys.begin(), keys.end(), entry->key()) != keys.end()) {
-      disposed.push_back(entry.Get());
-    } else {
-      kept.push_back(entry);
+      disposed.push_back(entry);
+      return true;
     }
-  }
-  entries_ = std::move(kept);
+    return false;
+  });
   current_index_ = current ? GetIndexFor(current) : -1;
   for (const cppgc::Persistent<NavigationHistoryEntry>& entry : disposed) {
     bindings::EventInit init;
@@ -808,7 +800,7 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
   if (traverse) {
     const int64_t index = IndexOfKey(key);
     if (index != -1) {
-      destination_entry = entries_[static_cast<size_t>(index)].Get();
+      destination_entry = entries_[static_cast<size_t>(index)];
     } else if (!params.cross_document) {
       TraverseCancelled(key, TraverseCancelledReason::kAbortedBeforeCommit);
       return DispatchResult::kAbort;
@@ -917,13 +909,15 @@ void Navigation::UpdateForNavigation(const HistoryItem& item,
     ++current_index_;
     for (size_t i = static_cast<size_t>(current_index_); i < entries_.size();
          ++i) {
-      disposed.push_back(entries_[i].Get());
+      disposed.push_back(entries_[i]);
     }
-    entries_.resize(static_cast<size_t>(current_index_));
-    entries_.emplace_back(MakeEntryFromItem(item));
+    while (entries_.size() > static_cast<size_t>(current_index_)) {
+      entries_.pop_back();
+    }
+    entries_.push_back(MakeEntryFromItem(item));
   } else if (type == FrameLoadType::kReplaceCurrentItem) {
     disposed.push_back(old_current);
-    entries_[static_cast<size_t>(current_index_)] = MakeEntryFromItem(item);
+    entries_.set(static_cast<size_t>(current_index_), MakeEntryFromItem(item));
   }
   NavigationHistoryEntry* const current = CurrentEntry();
   if (ongoing_tracker_) {

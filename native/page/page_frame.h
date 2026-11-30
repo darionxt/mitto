@@ -191,26 +191,50 @@ class PageFrame final : public NavigationClient, public Frame {
   // Has the history go to entry `index` from a later task, as Chrome's
   // browser takes the renderer's message: the entry it is when asked, which
   // a navigation that commits meanwhile does not change, and whose traversal
-  // a later go() counts from until the history moves.
-  void QueueTraversal(size_t index, std::optional<std::u16string> key);
+  // a later go() counts from until the history moves. A traversal that goes
+  // nowhere ends the traverseTo() of `key` in the window of `asker`, the frame
+  // that asked.
+  void QueueTraversal(size_t index,
+                      std::optional<std::u16string> key,
+                      base::WeakPtr<PageFrame> asker);
   // Runs `task` from a later task of the DOM manipulation task source, in the
   // frame's window of that time, as Chrome's browser answers the frame,
   // unless the frame has gone.
   void PostHistoryTask(base::OnceClosure task);
   void RunInCurrentWindow(base::OnceClosure task);
-  // The task of a traversal to the entry of item `item_sequence_number`,
-  // which goes nowhere if a new entry has pruned it since, and cancels the
-  // traverseTo() of `key` then.
-  void GoToItem(int64_t item_sequence_number,
-                std::optional<std::u16string> key);
+  // The task of a traversal to the entry of ID `entry_id`, which goes nowhere
+  // if a new entry has pruned it since, and cancels the traverseTo() of `key`
+  // then.
+  void GoToEntry(uint64_t entry_id,
+                 std::optional<std::u16string> key,
+                 base::WeakPtr<PageFrame> asker);
+  // Ends the traverseTo() of `key` in the frame's window, from a later task.
+  void CancelTraverseTo(std::u16string key);
   // NotifyNavigationApiOfDisposedEntries(): the document hears of the
   // entries that the session history dropped.
   void NotifyNavigationApiOfDisposedEntries();
   // NavigateToExistingPendingEntry() for the top-level frame: a traversal to
-  // entry `index`, within the document if it is of the document's. Returns
-  // whether it went there or to the document's navigate event, which may
-  // cancel it.
+  // entry `index`, of the top-level frame if its entry differs, within its
+  // document if it is of the document's, or else of each frame whose entry
+  // differs, which a frame that is gone leaves to a traversal within the
+  // top-level document. Returns whether it went there or to a document's
+  // navigate event, which may cancel it.
   bool GoToIndex(size_t index);
+  // A traversal of this child frame to `entry`, of entry `index`: within the
+  // document for one of the document's, else as BeginTraversal() for another
+  // document whose navigation the Session made. Returns whether it started;
+  // an entry of a document that the Page made itself, such as a srcdoc's,
+  // starts nothing, a Known Gap.
+  bool BeginFrameTraversal(const FrameNavigationEntry& entry, size_t index);
+  // The frame of ID `id` among this one and those under it, or null.
+  PageFrame* FindFrame(uint64_t id);
+  // The ID by which the session history knows the frame's parent: 0 for the
+  // top-level frame, whose entry is the root.
+  uint64_t HistoryParentId() const;
+  // Adds the records that the traversals of this frame and its frames keep.
+  void CollectTraversalRecords(std::set<uint64_t>& records) const;
+  // Cancels the traversals of this frame and of its frames that wait.
+  void CancelFrameTraversals();
   // The index that Chrome's controller counts a renderer's traversal from.
   size_t CurrentEntryIndex() const;
   // The tab's session history, which the top-level frame keeps entries in,
@@ -522,8 +546,10 @@ class PageFrame final : public NavigationClient, public Frame {
     bool credentialless = false;
     // A srcdoc's markup.
     std::u16string body;
-    // Whether it reloads the frame's document, as location.reload() does.
+    // Whether it reloads the frame's document, as location.reload() does,
+    // and whether it replaces the frame's entry in the session history.
     bool reload = false;
+    bool replace = false;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -672,8 +698,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // Whether the document that leaves asked something once the cache had it.
   bool left_page_evicted_ = false;
   NavigationRateLimiter navigation_rate_limiter_;
-  // The entry that the navigation that waits goes to, for a traversal.
+  // The entry that the navigation that waits goes to, for a traversal, and
+  // for a child frame's the index of the session history's entry.
   std::optional<HistoryItem> traversal_item_;
+  std::optional<size_t> traversal_index_;
   // The record of the document whose navigation the traversal that waits
   // repeats, which the Session keeps until it ends.
   std::optional<uint64_t> traversal_record_;

@@ -10,7 +10,8 @@ through the Session, tests/frames_place_cases.js for a frame's viewport, its anc
 API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active,
 tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame,
 tests/frames_downloads_cases.js, on a DownloadsServer, for frames whose sandbox withholds downloads, and
-tests/frames_blob_cases.js for frames that navigate to blob: URLs, with their UUIDs taken out. The other tests check
+tests/frames_blob_cases.js for frames that navigate to blob: URLs, with their UUIDs taken out, and
+tests/frames_history_cases.js for frames in the session history. The other tests check
 what a frame reports, what the Session hears of a frame's document, and what frames do as they go or move, where the
 expected values are what the same Chrome gave for the same scripts.
 """
@@ -61,6 +62,8 @@ _DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
 _DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
 _BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
 _BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
+_HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
+_HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -440,6 +443,20 @@ def test_frames_that_navigate_through_the_session_are_chrome_s(page_url: str) ->
         record = page.evaluate(_NAVIGATION_CASES, timeout=_TIMEOUT_SECONDS)
     origin = page_url.rstrip("/")
     as_chrome = json.loads(json.dumps(_NAVIGATION_AS_CHROME["record"]).replace("ORIGIN", origin))
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_in_the_session_history_are_chrome_s(page_url: str) -> None:
+    # tests/frames_history_cases.js against tests/data/frames_history_cases.json, as Chrome for Testing 157 gave it on
+    # a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        # Each case waits for a traversal that does not come for up to 2 seconds.
+        record = page.evaluate(_HISTORY_CASES, timeout=2 * _TIMEOUT_SECONDS)
+    as_chrome = _HISTORY_AS_CHROME["record"]
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():

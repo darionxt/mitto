@@ -29,6 +29,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -250,7 +251,9 @@ class Navigation final : public EventTarget {
   cppgc::Member<Window> window_;
   std::optional<EntryArrays> arrays_;
   bool made_ = false;
-  std::vector<cppgc::Member<NavigationHistoryEntry>> entries_;
+  // In the heap, where the collector sees each that a navigation adds while
+  // it marks, which a std::vector's buffer would hide from it.
+  HeapVector<NavigationHistoryEntry> entries_;
   int64_t current_index_ = -1;
   cppgc::Member<NavigationActivation> activation_;
   cppgc::Member<NavigationTransition> transition_;

@@ -1,0 +1,281 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "entries": {
+      "inserted": 0,
+      "first": [
+        0,
+        "?a",
+        [
+          [
+            "?a"
+          ],
+          0
+        ]
+      ],
+      "second": [
+        1,
+        "?b",
+        [
+          [
+            "?a",
+            "?b"
+          ],
+          1
+        ]
+      ],
+      "third": [
+        2,
+        "?c",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          2
+        ]
+      ],
+      "back": [
+        2,
+        "?b",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          1
+        ],
+        ""
+      ],
+      "frameBack": [
+        2,
+        "?a",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          0
+        ]
+      ],
+      "forward": [
+        2,
+        "?b",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          1
+        ]
+      ],
+      "go": [
+        2,
+        "?c",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          2
+        ],
+        7
+      ]
+    },
+    "replaced": {
+      "blank": 0,
+      "first": 0,
+      "replaced": [
+        0,
+        "?replaced"
+      ],
+      "sameUrl": [
+        0,
+        "?replaced"
+      ],
+      "srcdoc": 1,
+      "beforeLoad": [
+        1,
+        "?before-load",
+        [
+          [
+            "?replaced",
+            "?before-load"
+          ],
+          1
+        ]
+      ]
+    },
+    "withinDocument": {
+      "added": [
+        2,
+        "?doc#three",
+        [
+          [
+            "?doc",
+            "?doc#one",
+            "?doc#three"
+          ],
+          2
+        ],
+        {
+          "n": 3
+        }
+      ],
+      "back": [
+        2,
+        "?doc#one",
+        null
+      ],
+      "backAgain": [
+        2,
+        "?doc",
+        null,
+        [
+          [
+            "?doc",
+            "?doc#one",
+            "?doc#three"
+          ],
+          0
+        ]
+      ],
+      "forward": [
+        2,
+        "?doc#three",
+        {
+          "n": 3
+        },
+        [
+          "popstate null",
+          "hashchange #one",
+          "popstate null",
+          "hashchange #one",
+          "popstate null",
+          "hashchange ",
+          "popstate {\"n\":3}",
+          "hashchange #three"
+        ],
+        1
+      ]
+    },
+    "nested": {
+      "inserted": 0,
+      "navigated": [
+        1,
+        "?inner-b",
+        [
+          [
+            "?inner-a",
+            "?inner-b"
+          ],
+          1
+        ]
+      ],
+      "back": [
+        1,
+        "?outer",
+        "?inner-a",
+        1,
+        [
+          [
+            "?inner-a",
+            "?inner-b"
+          ],
+          0
+        ]
+      ]
+    },
+    "twoFrames": {
+      "navigated": [
+        1,
+        "?first-b",
+        "?second-b"
+      ],
+      "back": [
+        "?first-b",
+        "?second-a"
+      ],
+      "backAgain": [
+        "?first-a",
+        "?second-a",
+        [
+          [
+            "?first-a",
+            "?first-b"
+          ],
+          0
+        ],
+        [
+          [
+            "?second-a",
+            "?second-b"
+          ],
+          0
+        ]
+      ],
+      "go": [
+        1,
+        "?first-b",
+        "?second-b",
+        4,
+        4
+      ]
+    },
+    "navigationApi": {
+      "navigated": [
+        2,
+        [
+          [
+            "?api-a",
+            "?api-b",
+            "?api-c"
+          ],
+          2
+        ]
+      ],
+      "back": [
+        2,
+        "?api-b",
+        [
+          [
+            "?api-a",
+            "?api-b",
+            "?api-c"
+          ],
+          1
+        ]
+      ],
+      "traverseTo": [
+        2,
+        "?api-a",
+        [
+          [
+            "?api-a",
+            "?api-b",
+            "?api-c"
+          ],
+          0
+        ]
+      ],
+      "pruned": [
+        1,
+        "?api-d",
+        [
+          [
+            "?api-a",
+            "?api-d"
+          ],
+          1
+        ],
+        9
+      ]
+    }
+  }
+}

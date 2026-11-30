@@ -2647,6 +2647,8 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
     frame->second.dropped_console_errors =
         ancestors_check.dropped_document_errors;
     frame->second.url = GURL(event.url);
+    frame->second.fetch = request.navigation_fetch();
+    frame->second.referrer = event.referrer;
     frame->second.coep = coep;
     // A frame's document takes its own response's document isolation policy,
     // never its parent's.
@@ -3833,6 +3835,13 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           Refuse("a frame's document under another parent than its frame's");
           return;
         }
+        // A traversal of the frame may repeat its navigation, as for a
+        // top-level document.
+        record.emplace();
+        record->fetch = std::move(found->second.fetch);
+        record->url = found->second.url;
+        record->referrer = std::move(found->second.referrer);
+        record->parent = committed.parent;
         context.url = std::move(found->second.url);
         context.coep = found->second.coep;
         context.dip = found->second.dip;
@@ -4068,18 +4077,12 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     AddContext(committed.document, std::move(context));
     PushDeferredConsole(std::move(deferred_console), deferred_dropped);
+    KeepRecord(committed.document, std::move(record));
     return;
   }
   const GURL url = context.url;
   ReplaceTopLevelDocument(committed.document, std::move(context));
-  // The records of the documents that the session history may go back to
-  // stay, until the Page releases them, the oldest first past a bound.
-  if (record) {
-    records_.insert_or_assign(committed.document, std::move(*record));
-    if (records_.size() > kMaxNavigationRecords) {
-      records_.erase(records_.begin());
-    }
-  }
+  KeepRecord(committed.document, std::move(record));
   top_level_status_ = navigated_status.value_or(0);
   // A document of a no-store response is watched for changes to its URL's
   // cookies, which keep the back/forward cache from restoring it, from now:
@@ -4420,14 +4423,23 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
                          " requests at once"}));
     return;
   }
+  // The document that the traversal leaves: the top-level one, or a frame's,
+  // whose frame a traversal of the joint session history navigates.
   const Context& context = contexts_.at(document);
-  if (context.is_worker || context.parent != kNoDocument) {
-    Refuse("a traversal that the top-level document does not leave");
-    return;
-  }
+  const bool top_level = context.parent == kNoDocument;
   const auto found = records_.find(traversal.record);
   if (found == records_.end()) {
     Refuse("a traversal to a document that the library has no record of");
+    return;
+  }
+  // Only a navigation of the same frame's, under the same parent, as the
+  // record of each document that its frame showed is.
+  if (found->second.parent != context.parent) {
+    Refuse("a traversal to a document of another frame");
+    return;
+  }
+  if (!top_level && traversal.stored_document != kNoDocument) {
+    Refuse("a frame's traversal to a stored document");
     return;
   }
   // An entry of the navigation goes with the policy of its own request, which
@@ -4445,10 +4457,13 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   const NavigationRecord& record = found->second;
   const GURL url(traversal.url);
-  PageEvent started;
-  started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
-  started.url = traversal.url;
-  Push(std::move(started));
+  // The caller hears of the top-level frame's navigations, not a frame's.
+  if (top_level) {
+    PageEvent started;
+    started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
+    started.url = traversal.url;
+    Push(std::move(started));
+  }
   // Only to a URL that the library saw the document take: its navigation's,
   // or one that a navigation within it gave it, which the library may have
   // let go of since, and then the traversal goes nowhere, with no request.
@@ -4461,7 +4476,9 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     ended.number = traversal.number;
     ended.net_error = net::ERR_ABORTED;
     channel_->Send(EncodeResponseEnded(ended));
-    PushNavigated(traversal.url, 0, net::ERR_ABORTED);
+    if (top_level) {
+      PushNavigated(traversal.url, 0, net::ERR_ABORTED);
+    }
     return;
   }
   // BackForwardCacheImpl::GetOrEvictEntry(): the entry that a stored
@@ -4485,8 +4502,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // entry's own Initiator, referrer and user activation, whichever document
   // asks. An entry that a navigation within the document made has the
   // document's origin as its Initiator, and the document's Referer.
-  const PageRequestTemplate& navigation =
-      options_.requests.at(PageRequestKind::kNavigation);
+  const PageRequestTemplate& navigation = options_.requests.at(
+      top_level ? PageRequestKind::kNavigation : PageRequestKind::kIframe);
   RequestOptions options = navigation.options;
   *options.fetch = record.fetch;
   if (traversal.same_document_entry) {
@@ -4507,9 +4524,63 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     options.fetch->referrer_source = GURL(record.referrer);
   }
   options.skip_cache_validation = true;
-  StartRequest(traversal.number, document, context.origin, url,
-               navigation.headers, std::move(options), std::nullopt, nullptr,
-               FetchChecks{.is_navigation = true, .top_level = true});
+  if (top_level) {
+    StartRequest(traversal.number, document, context.origin, url,
+                 navigation.headers, std::move(options), std::nullopt, nullptr,
+                 FetchChecks{.is_navigation = true, .top_level = true});
+    return;
+  }
+  // A frame's is held to what the frame and its parent are now, as Chrome's
+  // browser makes a history navigation of a frame with the frame's current
+  // policy: its credentialless, its sandbox's downloads, its ancestors and
+  // its parent's embedder policy, as OnRequest() holds the frame's
+  // navigations, and its response commits in the frame's place.
+  const uint64_t parent = context.parent;
+  const bool credentialless =
+      context.frame_credentialless || contexts_.at(parent).credentialless;
+  if (credentialless) {
+    options.fetch->nonce = CredentiallessNonce(TopDocumentOf(parent));
+  } else {
+    options.fetch->nonce.reset();
+  }
+  std::vector<GURL> frame_ancestor_urls;
+  for (uint64_t ancestor = parent; ancestor != kNoDocument;
+       ancestor = contexts_.at(ancestor).parent) {
+    frame_ancestor_urls.push_back(contexts_.at(ancestor).url);
+  }
+  std::optional<CrossOriginEmbedderPolicy> parent_embedder_policy;
+  url::Origin parent_origin;
+  if (!credentialless) {
+    parent_embedder_policy = contexts_.at(parent).coep;
+    parent_origin = contexts_.at(parent).origin;
+  }
+  error_page_console_.erase(document);
+  frame_navigation_responses_[traversal.number] = {
+      .parent = parent, .target = document, .credentialless = credentialless};
+  StartRequest(
+      traversal.number, document, context.origin, url, navigation.headers,
+      std::move(options), std::nullopt, nullptr,
+      FetchChecks{
+          .is_navigation = true,
+          .downloads_withheld = context.frame_downloads_sandboxed ||
+                                contexts_.at(parent).downloads_sandboxed,
+          .embedder_policy = contexts_.at(parent).coep,
+          .document_isolation_policy = contexts_.at(parent).dip,
+          .frame_ancestor_urls = std::move(frame_ancestor_urls),
+          .parent_embedder_policy = std::move(parent_embedder_policy),
+          .parent_origin = std::move(parent_origin),
+          .parent_committed_url = contexts_.at(parent).LastCommittedUrl()});
+}
+
+void PageHost::KeepRecord(uint64_t document,
+                          std::optional<NavigationRecord> record) {
+  if (!record) {
+    return;
+  }
+  records_.insert_or_assign(document, *std::move(record));
+  if (records_.size() > kMaxNavigationRecords) {
+    records_.erase(records_.begin());
+  }
 }
 
 void PageHost::OnRecordsReleased(const std::vector<uint64_t>& records) {
