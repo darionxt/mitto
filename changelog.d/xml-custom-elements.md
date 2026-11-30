@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has an XML document's parser construct a defined custom element as it makes it, as Chrome 157 does, where it left the element to an upgrade, and give each element the registry of its parent element or none for one with a `customelementregistry` attribute ([runtime.md](docs/runtime.md#custom-elements)).

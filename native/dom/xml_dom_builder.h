@@ -60,6 +60,11 @@ class XmlReader {
   // reads the document's source as it comes (document_xslt.h).
   virtual bool SawFirstElement() const = 0;
   virtual bool SawXslTransform() const = 0;
+  // The parser detached, as a custom element's constructor that removes the
+  // document's frame detaches it: nothing more is built, with no block of
+  // errors, as Blink's XMLDocumentParser, which is the document's parser,
+  // stops.
+  virtual void Detach() = 0;
 };
 
 class XmlDomBuilder {
@@ -111,6 +116,8 @@ class XmlDomBuilder {
   // StopParsing(): the block of the errors goes in, if there were any, and
   // nothing more is built.
   void StopParsing();
+  // The parser detached: nothing more is built.
+  void Detach() { stopped_ = true; }
 
   void StartDocument(const std::optional<std::u16string>& version,
                      const std::optional<std::u16string>& encoding,

@@ -1494,6 +1494,11 @@ void Node::ParserAppendChild(Node* child, bool from_parser) {
   if (!CheckParserAcceptChild(*child)) {
     return;
   }
+  // A child that a constructor put elsewhere leaves there first, as Blink's
+  // ParserAppendChild() takes it, once the parent accepts it.
+  while (Node* const parent = child->ParentNode()) {
+    parent->ParserRemoveChild(*child);
+  }
   // Blink's check after the child leaves its parent, as parser insertions
   // skip the DOM's: a custom element's constructor, which a document's parser
   // runs, may have made the child hold this node, through a shadow root's

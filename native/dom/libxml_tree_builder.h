@@ -77,6 +77,7 @@ class LibxmlTreeBuilder final : public XmlReader {
   MarkupPosition TextPosition() const override;
   bool SawFirstElement() const override;
   bool SawXslTransform() const override;
+  void Detach() override;
 
   // XMLDocumentParser::ParseDocumentFragment(): `source` as the children of
   // `fragment`, whose context is `context_element`, which may be null.
