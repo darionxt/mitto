@@ -35,6 +35,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class CustomElementRegistry;
 class Document;
 class Element;
 class Event;
@@ -275,12 +276,19 @@ class Node : public EventTarget {
       const Node* next,
       bindings::ExceptionState& exception_state) const;
 
-  // A copy of this node, in `document`, with its children if `deep`.
-  Node* Clone(Document& document, bool deep) const;
+  // A copy of this node, in `document`, with its children if `deep`. A copy
+  // of an element of no custom element registry takes `fallback_registry`,
+  // and a copy of a document a scoped one, as Blink's Clone() does.
+  Node* Clone(Document& document,
+              bool deep,
+              CustomElementRegistry* fallback_registry = nullptr) const;
   // The same, appended to `parent` before its children are copied into it,
   // as Blink's Clone() with an append_to does, so that the insertion steps
   // of each copy, slots' among them, run in Blink's order.
-  Node* CloneInto(Document& document, bool deep, Node* parent) const;
+  Node* CloneInto(Document& document,
+                  bool deep,
+                  Node* parent,
+                  CustomElementRegistry* fallback_registry = nullptr) const;
 
   // EventTarget:
   Node* ToNode() override;

@@ -33,6 +33,8 @@ class CustomElementRegistry;
 class Element;
 class FirstSlotCache;
 class SlotNameMap;
+struct HtmlSettingOptions;
+class TrustedHTMLParserOptions;
 
 enum class ShadowRootMode { kOpen, kClosed };
 enum class SlotAssignmentMode { kNamed, kManual };
@@ -65,10 +67,21 @@ class ShadowRoot final : public DocumentFragment {
   std::u16string InnerHTML() const;
   void SetInnerHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
-  // setHTMLUnsafe() without options: the markup replaces the children, as a
-  // fragment of the host that attaches declarative shadow roots.
+  // setHTMLUnsafe() and setHTML(): the markup replaces the children, as a
+  // fragment of the host in HTML that attaches declarative shadow roots,
+  // sanitized as Element's are, with no shortcut for empty markup, as Blink's
+  // ShadowRoot::SetInnerHTMLInternal() has none.
   void SetHTMLUnsafe(const std::u16string& html,
                      bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const std::u16string& html,
+                     const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const std::u16string& html,
+                     TrustedHTMLParserOptions* options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTML(const std::u16string& html,
+               const bindings::SetHTMLOptions& options,
+               bindings::ExceptionState& exception_state);
   // The markup of its children, with the shadow roots inside them that the
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
@@ -79,7 +92,7 @@ class ShadowRoot final : public DocumentFragment {
   Element* FullscreenElement() const { return nullptr; }
   // The registry of its custom elements: the one it was given, its document's
   // window's, or null while it waits for a scoped one, as Blink's
-  // customElementRegistry().
+  // TreeScope::customElementRegistry().
   mitto::CustomElementRegistry* CustomElementRegistry() const;
   // `registry` is the one given, for kExplicit only.
   void SetCustomElementRegistry(RegistryAssignment assignment,
@@ -92,6 +105,16 @@ class ShadowRoot final : public DocumentFragment {
   static RegistryAssignment Resolve(mitto::CustomElementRegistry* registry,
                                     RegistryAssignment fallback) {
     return registry ? RegistryAssignment::kExplicit : fallback;
+  }
+  // The DOM Standard's "keep custom element registry null", which a
+  // declarative root that waits for a scoped registry has: adoption into
+  // another document leaves its registry null, as Blink's
+  // ShouldKeepCustomElementRegistryNull().
+  bool ShouldKeepCustomElementRegistryNull() const {
+    return keep_custom_element_registry_null_;
+  }
+  void SetKeepCustomElementRegistryNull(bool keep) {
+    keep_custom_element_registry_null_ = keep;
   }
 
   // What the DOM uses.
@@ -106,6 +129,15 @@ class ShadowRoot final : public DocumentFragment {
   // Whether the parser attached it, which lets one attachShadow() of the
   // same mode take it over, emptied, as Blink's IsDeclarativeShadowRoot().
   bool IsDeclarativeShadowRoot() const { return is_declarative_; }
+  // Whether ElementInternals.shadowRoot gives it: a root that attachShadow()
+  // attached to an element that was undefined or failed then is not, as
+  // Blink's IsAvailableToElementInternals() says.
+  bool IsAvailableToElementInternals() const {
+    return available_to_element_internals_;
+  }
+  void SetAvailableToElementInternals(bool available) {
+    available_to_element_internals_ = available;
+  }
   void SetIsDeclarativeShadowRoot(bool is_declarative) {
     is_declarative_ = is_declarative;
   }
@@ -136,6 +168,12 @@ class ShadowRoot final : public DocumentFragment {
   void DidMoveToNewDocument(Document& old_document) override;
 
  private:
+  // Blink's ShadowRoot::SetInnerHTMLInternal() of setHTML() (`safe`) and
+  // setHTMLUnsafe().
+  void SetHTMLInternal(const std::u16string& html,
+                       bool safe,
+                       const HtmlSettingOptions& options,
+                       bindings::ExceptionState& exception_state);
   // The collector's weak callback: drops the kept attributes that it found
   // dead.
   void ProcessDetachedAttrs(const cppgc::LivenessBroker& broker);
@@ -145,7 +183,9 @@ class ShadowRoot final : public DocumentFragment {
   bool delegates_focus_ = false;
   bool serializable_ = false;
   bool clonable_ = false;
+  bool available_to_element_internals_ = false;
   bool is_declarative_ = false;
+  bool keep_custom_element_registry_null_ = false;
   std::optional<std::u16string> reference_target_;
   RegistryAssignment assignment_ = RegistryAssignment::kInherit;
   cppgc::Member<mitto::CustomElementRegistry> registry_;

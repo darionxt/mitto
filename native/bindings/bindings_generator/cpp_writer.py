@@ -657,7 +657,7 @@ class _InterfaceWriter:
             return attribute.name not in self.implemented.missing
         return self.implemented.has_behaviour(attribute.name, accessor)
 
-    # A read-only maplike or setlike declaration with behaviour.
+    # A read-only maplike or setlike declaration with behaviour, or a setlike with delete() and clear().
 
     def _collection_with_behaviour(self) -> CollectionLike | None:
         """The interface's maplike or setlike declaration, when its class names it: the writer writes its members, which
@@ -681,10 +681,64 @@ class _InterfaceWriter:
         if collection.kind not in (self.implemented.implemented or ()):
             return None
         if collection.kind not in ("maplike", "setlike") or collection.value_type is None:
-            raise UnhandledError(f"{where}: the C++ writer handles the behaviour of read-only maplike and setlike only")
-        if any(group.name in ("set", "add", "delete", "clear") for group in collection.operation_groups):
-            raise UnhandledError(f"{where}: the C++ writer handles the behaviour of read-only maplike and setlike only")
+            raise UnhandledError(
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+            )
+        # A setlike that defines add() itself, as CustomStateSet does, may have the delete() and clear() that it adds.
+        writable = ("set", "add") if collection.kind == "setlike" else ("set", "add", "delete", "clear")
+        if any(group.name in writable for group in collection.operation_groups):
+            raise UnhandledError(
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+            )
         return collection
+
+    @staticmethod
+    def _is_writable_setlike(collection: CollectionLike) -> bool:
+        """Whether it is a setlike with delete() and clear(), whose items change while a page iterates them."""
+        return collection.kind == "setlike" and any(
+            group.name in ("delete", "clear") for group in collection.operation_groups
+        )
+
+    def _writable_setlike_member(
+        self, collection: CollectionLike, name: str, member: Attribute | OperationGroup
+    ) -> str:
+        """The callback of one member of a setlike with delete() and clear(), as bind_gen's: size and has() read the
+        class's size() and Has(), delete() and clear() call its DeleteForBinding() and ClearForBinding(), and
+        entries(), keys(), values() and forEach() go over the class's CreateIterationSource(), which gives each value
+        as its own key and sees the changes made meanwhile, as Blink's setlike iterators do."""
+        where = f"{collection.kind} of {self.interface.name}"
+        body = self._receiver()
+        if isinstance(member, Attribute):
+            size = self.types.to_v8(member.idl_type, "static_cast<uint32_t>(impl->size())")
+            return self._add_callback(name, [*body, f"info.GetReturnValue().Set({size});"])
+        if member.name in ("entries", "keys", "values"):
+            kind = {"entries": "kKeyValue", "keys": "kKey", "values": "kValue"}[member.name]
+            assert collection.iterator is not None
+            body += [
+                "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
+                "v8::Local<v8::Value> iterator;",
+                f"if (NewPairIterator(context, V8{collection.iterator}::kWrapperTypeInfo,",
+                f"                    impl->CreateIterationSource(), PairIterationKind::{kind})",
+                "        .ToLocal(&iterator)) {",
+                "  info.GetReturnValue().Set(iterator);",
+                "}",
+            ]
+            return self._add_callback(name, body)
+        operation = member.only_overload(f"{where}: {member.name}()")
+        body.append(self._exception_state())
+        conversions, passed = self._arguments(operation.arguments[:1], f"operation {self.where(member.name)}")
+        body += conversions
+        if member.name == "forEach":
+            body.append(f"impl->CreateIterationSource()->ForEach(isolate, {passed[0]}, info[1], info.This());")
+        elif member.name == "has":
+            body.append(f"info.GetReturnValue().Set(impl->Has({passed[0]}));")
+        elif member.name == "delete":
+            body.append(f"info.GetReturnValue().Set(impl->DeleteForBinding({passed[0]}));")
+        elif member.name == "clear":
+            body.append("impl->ClearForBinding();")
+        else:
+            raise UnhandledError(f"{where}: the C++ writer does not handle {member.name}()")
+        return self._add_callback(name, body)
 
     def _collection_items(self, collection: CollectionLike, where: str) -> tuple[str, list[str], str, str]:
         """The loop over the class's items, the statements that start it, and the V8 values of each item's key and
@@ -753,7 +807,7 @@ class _InterfaceWriter:
         return self._add_callback(name, body)
 
     def _collection_member(self, collection: CollectionLike, name: str, member: Attribute | OperationGroup) -> str:
-        """The callback of one member of a read-only maplike or setlike declaration with behaviour, or of a value async
+        """The callback of one member of a maplike or setlike declaration with behaviour, or of a value async
         iterable's or a pair iterable's."""
         where = f"{collection.kind} of {self.interface.name}"
         if collection.kind == "async iterable":
@@ -762,6 +816,8 @@ class _InterfaceWriter:
         if collection.kind == "iterable":
             assert isinstance(member, OperationGroup)
             return self._pair_iterable_member(collection, name, member)
+        if self._is_writable_setlike(collection):
+            return self._writable_setlike_member(collection, name, member)
         loop, _, key, value = self._collection_items(collection, where)
         if isinstance(member, Attribute):
             # size
@@ -1042,7 +1098,8 @@ class _InterfaceWriter:
         """For two overloads that take the same arguments but one, which is a string in one and a callback function, as
         setTimeout() has, a dictionary, as CookieStore's get() has, a sequence, as PresentationRequest's constructor
         has, or an interface, as FormData's append() has, in the other, or a sequence in one and a dictionary in the
-        other, as MessagePort's postMessage() has, or two interfaces, as URL's createObjectURL() has: the
+        other, as MessagePort's postMessage() has, or an interface in one and a dictionary in the other, as
+        setHTMLUnsafe() has, or two interfaces, as URL's createObjectURL() has: the
         statements before the test of Web IDL's overload resolution that chooses the other overload for the value given
         there, the test, the statements after the overload it chooses, and the two overloads, the one that the test
         chooses first. With `count`, only the first `count` arguments of each are compared, for a call given that
@@ -1109,6 +1166,31 @@ class _InterfaceWriter:
                 return None
             self.types.used_interfaces.add(interface_type.name)
             chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"
+        elif kinds == {TypeKind.INTERFACE, TypeKind.DICTIONARY}:
+            # An object of an interface that has a class chooses it, as setHTMLUnsafe() takes a
+            # TrustedHTMLParserOptions, undefined, null and any other object the dictionary, and nothing else either,
+            # which fails overload resolution, as bind_gen's dispatcher tests them. An optional interface argument,
+            # which undefined would choose, is not handled.
+            interface_argument = next(
+                overload.arguments[index]
+                for overload in overloads
+                if self.types.reduce(overload.arguments[index].idl_type).kind is TypeKind.INTERFACE
+            )
+            interface_type = self.types.reduce(interface_argument.idl_type)
+            if (
+                interface_argument.is_optional
+                or interface_type.nullable
+                or not self.types.has_class(interface_type.name)
+            ):
+                return None
+            self.types.used_interfaces.add(interface_type.name)
+            chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"
+            after = [
+                f"if (!info[{index}]->IsNullOrUndefined() && !info[{index}]->IsObject()) {{",
+                '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                "  return;",
+                "}",
+            ]
         elif kinds == {TypeKind.INTERFACE}:
             # Two interfaces that have classes, as URL's createObjectURL() takes a Blob or a MediaSource: an object of
             # the first chooses the first, one of the second the second, and anything else, null among it, fails
@@ -1256,15 +1338,36 @@ class _InterfaceWriter:
         by_count = self._dispatch_by_count(overloads, where, call, deferred_receiver)
         if by_count is not None:
             return by_count
-        # Web IDL's overload resolution, for overloads that differ in how many arguments they take: the one that takes
-        # the most of those given.
-        counts = [len(overload.arguments) for overload in overloads]
-        if len(set(counts)) != len(counts) or any(
+        # Web IDL's overload resolution, for overloads with no optional arguments: those that take the most of the
+        # arguments given, and of two that take as many, as setHTMLUnsafe()'s with options do, the one that the type at
+        # their distinguishing argument chooses.
+        if any(
             argument.is_optional or argument.is_variadic for overload in overloads for argument in overload.arguments
         ):
             raise UnhandledError(f"{where}: the C++ writer does not handle these overloads of {name}()")
-        ordered = sorted(overloads, key=lambda overload: len(overload.arguments), reverse=True)
-        fewest = len(ordered[-1].arguments)
+        by_length: dict[int, list[Operation]] = {}
+        for overload in overloads:
+            by_length.setdefault(len(overload.arguments), []).append(overload)
+        calls_by_length: dict[int, list[str]] = {}
+        for length, takers in by_length.items():
+            if len(takers) == 1:
+                calls_by_length[length] = call(takers[0], where, False)
+                continue
+            by_type = self._overloads_by_type(takers, where)
+            if by_type is None:
+                raise UnhandledError(f"{where}: the C++ writer does not handle these overloads of {name}()")
+            before, test, after, chosen_overload, other_overload = by_type
+            calls_by_length[length] = [
+                *before,
+                f"if ({test}) {{",
+                *_indent(call(chosen_overload, where, False)),
+                "  return;",
+                "}",
+                *after,
+                *call(other_overload, where, False),
+            ]
+        lengths = sorted(calls_by_length, reverse=True)
+        fewest = lengths[-1]
         if fewest:
             body += [
                 f"if (info.Length() < {fewest}) {{",
@@ -1273,11 +1376,11 @@ class _InterfaceWriter:
                 "}",
             ]
         body += deferred_receiver
-        for overload in ordered[:-1]:
-            body += [f"if (info.Length() >= {len(overload.arguments)}) {{"]
-            body += _indent(call(overload, where, False))
+        for length in lengths[:-1]:
+            body += [f"if (info.Length() >= {length}) {{"]
+            body += _indent(calls_by_length[length])
             body += ["  return;", "}"]
-        body += call(ordered[-1], where, False)
+        body += calls_by_length[fewest]
         return body
 
     def _dispatch_by_count(
@@ -2163,7 +2266,7 @@ class _InterfaceWriter:
             includes.add(f"mitto/bindings/{TABLES_HEADER}")
             if collection.kind == "async iterable":
                 includes.add("mitto/bindings/async_iterable.h")
-            elif collection.kind == "iterable":
+            elif collection.kind == "iterable" or self._is_writable_setlike(collection):
                 includes.add("mitto/bindings/pair_iterable.h")
         source = [
             _BANNER,
@@ -2329,7 +2432,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     number = next(
         (member for member in union.members if member.kind in (TypeKind.FLOATING_POINT, TypeKind.INTEGER)), None
     )
-    string = next((member for member in union.members if member.kind is TypeKind.STRING), None)
+    string = next((member for member in union.members if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION)), None)
     convert_dictionary = [
         f"  {dictionary.name if dictionary else ''} dictionary;",
         "  if (!FromV8(isolate, value, exception_state, &dictionary)) {",
@@ -2429,7 +2532,19 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
         converted = types.from_v8(number, "value", "number", Site(fail="return false;"), f"union {union.syntax}")
         convert_number = [*_indent(converted), "  *result = number;", "  return true;"]
         source += ["  if (value->IsNumber()) {", *_indent(convert_number), "  }"]
-    if string is not None:
+    if string is not None and string.kind is TypeKind.ENUMERATION:
+        # bind_gen's union.py converts to the enumeration with its own Create(), whose TypeError names it.
+        values = ", ".join(f'u"{item}"' for item in types.enumeration_values(string, f"union {union.syntax}"))
+        source += [
+            f"  static constexpr std::u16string_view kEnumerationValues[] = {{{values}}};",
+            "  std::u16string string;",
+            f'  if (!FromV8Enumeration(isolate, value, kEnumerationValues, "{string.name}", &string)) {{',
+            "    return false;",
+            "  }",
+            "  *result = std::move(string);",
+            "  return true;",
+        ]
+    elif string is not None:
         cpp_string, convert = {
             "ByteString": ("std::string", "FromV8ByteString"),
             "USVString": ("std::u16string", "FromV8USVString"),
@@ -2627,7 +2742,9 @@ def _write_dictionary(
         test = condition_test(member.condition, member_where)
         if test is None:
             continue
-        field = member_name(member.name)
+        # Named after its [ImplementedAs], as Blink's is, so that SanitizerElementNamespace's member "namespace" has
+        # a field that is no C++ keyword.
+        field = member_name(member.extended_attributes.value_of("ImplementedAs") or member.name)
         has_class = types.can_hold_a_value(member.idl_type)
         if has_class:
             cpp_type = types.value_type(member.idl_type, member_where)

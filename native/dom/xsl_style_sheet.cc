@@ -67,9 +67,7 @@ XSLStyleSheet::~XSLStyleSheet() {
 
 void XSLStyleSheet::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(owner_node_);
-  for (const cppgc::Member<XSLStyleSheet>& child : children_) {
-    visitor->Trace(child);
-  }
+  children_.Trace(visitor);
   visitor->Trace(parent_style_sheet_);
   visitor->Trace(owner_document_);
 }
@@ -199,15 +197,15 @@ void XSLStyleSheet::LoadChildSheet(const std::string& href) {
   }
   XSLStyleSheet* const child = bindings::MakeGarbageCollected<XSLStyleSheet>(
       this, url.possibly_invalid_spec(), std::move(loaded->url));
-  children_.emplace_back(child);
+  children_.push_back(child);
   child->ParseString(loaded->text);
 }
 
 xmlDocPtr XSLStyleSheet::LocateStylesheetSubResource(xmlDocPtr parent_doc,
                                                      const xmlChar* uri) {
   const bool matched_parent = parent_doc == GetDocument();
-  for (const cppgc::Member<XSLStyleSheet>& child_member : children_) {
-    XSLStyleSheet* const child = child_member.Get();
+  for (size_t i = 0; i < children_.size(); ++i) {
+    XSLStyleSheet* const child = children_[i];
     if (matched_parent) {
       if (child->processed_) {
         // libxslt has it already.
@@ -268,8 +266,8 @@ xsltStylesheetPtr XSLStyleSheet::CompileStyleSheet() {
 void XSLStyleSheet::ClearDocuments() {
   // libxslt owns them now.
   stylesheet_doc_ = nullptr;
-  for (const cppgc::Member<XSLStyleSheet>& child : children_) {
-    child->ClearDocuments();
+  for (size_t i = 0; i < children_.size(); ++i) {
+    children_[i]->ClearDocuments();
   }
 }
 

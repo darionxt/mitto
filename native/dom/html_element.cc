@@ -15,7 +15,11 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/event_target.h"
@@ -24,6 +28,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/toggle_event.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -76,6 +81,50 @@ void HTMLElement::DidCloneAttributes() {
 void HTMLElement::Trace(cppgc::Visitor* visitor) const {
   Element::Trace(visitor);
   visitor->Trace(popover_data_);
+  visitor->Trace(internals_);
+}
+
+ElementInternals* HTMLElement::AttachInternals(
+    const std::optional<bindings::AttachInternalsOptions>& options,
+    bindings::ExceptionState& exception_state) {
+  if (IsValue()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "Unable to attach ElementInternals to a customized built-in element.");
+    return nullptr;
+  }
+  mitto::CustomElementRegistry* const registry =
+      custom_element::RegistryOf(*this);
+  CustomElementDefinition* const definition =
+      registry ? registry->DefinitionForName(LocalName()) : nullptr;
+  if (!definition) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "Unable to attach ElementInternals to non-custom elements.");
+    return nullptr;
+  }
+  if (definition->DisableInternals()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "ElementInternals is disabled by disabledFeature static field.");
+    return nullptr;
+  }
+  if (internals_) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "ElementInternals for the specified element was already attached.");
+    return nullptr;
+  }
+  if (GetCustomElementState() != CustomElementState::kCustom &&
+      GetCustomElementState() != CustomElementState::kPreCustomized) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The attachInternals() function cannot be called prior to the "
+        "execution of the custom element constructor.");
+    return nullptr;
+  }
+  internals_ = bindings::MakeGarbageCollected<ElementInternals>(*this);
+  return internals_.Get();
 }
 
 void HTMLElement::ParseEventHandlerAttribute(const QualifiedName& name,
@@ -666,7 +715,11 @@ bool HTMLElement::IsPopoverReady(PopoverTriggerAction action,
                 "Not supported on elements that are not popovers.");
     return false;
   }
-  if (!GetDocument().DefaultView()) {
+  // Document::IsActive(): a document of a window whose context the Page still
+  // runs, as the back/forward cache and a Page that runs a script keep it;
+  // a document that its frame left is not, nor is one of no window.
+  const Window* const window = GetDocument().DefaultView();
+  if (!window || !window->HasContext()) {
     maybe_throw(
         "InvalidStateError",
         "Invalid for popovers within documents that are not fully active.");

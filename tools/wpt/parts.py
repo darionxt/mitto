@@ -169,8 +169,12 @@ PARTS = (
     Part("#379", "Streams", ("streams/", "compression/", "encoding/streams/")),
     # domxpath/ is no directory of #260's either: it joined with XPath.
     Part("#382", "XPath", ("domxpath/",)),
+    # Nor is sanitizer-api/, which joined with the HTML-setting methods and the Sanitizer.
+    Part("#380", "HTML-setting methods and the Sanitizer", ("sanitizer-api/",)),
     # Nor is xml/xslt/, which joined with XSLT.
     Part("#400", "XSLT", ("xml/xslt/",)),
+    # Nor is eventsource/, which joined with EventSource.
+    Part("#504", "Hyperlink auditing and EventSource", ("eventsource/",)),
 )
 """The parts of M8 that web-platform-tests cover. A test belongs to at most one."""
 

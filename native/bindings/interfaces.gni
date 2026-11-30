@@ -12,9 +12,9 @@
 #   Known Gap. "get x" names the getter of attribute x alone. "x/N" names the
 #   overload of operation x that takes N arguments alone, which the class
 #   has, while a call with more arguments goes to the Known Gap, for x's other
-#   overloads, which must all take more: so setHTMLUnsafe() without options has
-#   its behaviour, and its forms with options stay Known Gaps until #380, which
-#   then names the whole member. The generator writes a reflected attribute of
+#   overloads, which must all take more: so parseHTMLUnsafe() without options
+#   has its behaviour, and its forms with options stay Known Gaps until #380,
+#   which then names the whole member. The generator writes a reflected attribute of
 #   a string, a boolean, a long, an unsigned long or a URL itself, so it needs
 #   no name. "indexed getter" and "named getter" name those operations. An
 #   indexed or named property operation that is a Known Gap is not installed
@@ -206,17 +206,26 @@ mitto_bindings_interfaces = [
     missing = [ "subtle" ]
   },
   {
-    # new CustomElementRegistry() and initialize() are scoped registries,
-    # part H of #276.
     name = "CustomElementRegistry"
     file = "custom_element_registry"
-    made_by_known_gaps = true
+  },
+  {
+    name = "CustomStateSet"
+    file = "custom_state_set"
     implemented = [
-      "define",
-      "get",
-      "getName",
-      "whenDefined",
-      "upgrade",
+      "add",
+      "setlike",
+    ]
+  },
+  {
+    # Its members of form-associated custom elements stay Known Gaps, with
+    # forms (#281), as do its ARIA attributes of elements. Its reflected ARIA
+    # strings are its own.
+    name = "ElementInternals"
+    file = "element_internals"
+    implemented = [
+      "shadowRoot",
+      "states",
     ]
   },
   {
@@ -536,10 +545,10 @@ mitto_bindings_interfaces = [
       "ariaLabelledByElements",
       "attachShadow",
       "shadowRoot",
+      "customElementRegistry",
       "assignedSlot",
-
-      # Without options; the forms with options are #380's.
-      "setHTMLUnsafe/1",
+      "setHTMLUnsafe",
+      "setHTML",
     ]
   },
   {
@@ -568,6 +577,17 @@ mitto_bindings_interfaces = [
     file = "event_counts"
     made_by_known_gaps = true
     implemented = [ "maplike" ]
+  },
+  {
+    name = "EventSource"
+    file = "event_source"
+
+    # The bindings run its event handler attributes.
+    missing = [
+      "onopen",
+      "onmessage",
+      "onerror",
+    ]
   },
   {
     name = "EventTarget"
@@ -823,6 +843,7 @@ mitto_bindings_interfaces = [
       "showPopover",
       "hidePopover",
       "writingSuggestions",
+      "attachInternals",
     ]
   },
   {
@@ -2925,6 +2946,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Sanitizer"
+    file = "sanitizer"
+  },
+  {
     name = "Scheduler"
     file = "scheduler"
 
@@ -2969,9 +2994,8 @@ mitto_bindings_interfaces = [
       "activeElement",
       "get fullscreenElement",
       "customElementRegistry",
-
-      # Without options; the forms with options are #380's.
-      "setHTMLUnsafe/1",
+      "setHTMLUnsafe",
+      "setHTML",
     ]
   },
   {
@@ -3091,6 +3115,10 @@ mitto_bindings_interfaces = [
     missing = [ "fromLiteral" ]
   },
   {
+    name = "TrustedHTMLParserOptions"
+    file = "trusted_html_parser_options"
+  },
+  {
     name = "TrustedScript"
     file = "trusted_script"
 
@@ -3109,9 +3137,6 @@ mitto_bindings_interfaces = [
   {
     name = "TrustedTypePolicy"
     file = "trusted_type_policy"
-
-    # createParserOptions() takes a Sanitizer, which #380's later PR brings.
-    missing = [ "createParserOptions" ]
   },
   {
     name = "TrustedTypePolicyFactory"

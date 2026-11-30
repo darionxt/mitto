@@ -602,6 +602,66 @@ def test_a_dictionary_with_a_required_member_takes_no_undefined_or_null() -> Non
     assert "value->IsNullOrUndefined()" in "\n".join(optional_source)
 
 
+def test_a_union_converts_a_string_to_its_enumeration_member() -> None:
+    # Sanitizer's constructor: (SanitizerConfig or SanitizerPresets), whose enumeration Web IDL counts as a string type.
+    types = TypeMapper(frozenset(), frozenset({"SanitizerConfig"}), {"SanitizerPresets": ("default",)})
+    dictionary = IdlType(TypeKind.DICTIONARY, "SanitizerConfig")
+    enumeration = IdlType(TypeKind.ENUMERATION, "SanitizerPresets")
+    union = IdlType(TypeKind.UNION, "(SanitizerConfig or SanitizerPresets)", members=(dictionary, enumeration))
+
+    assert types.argument_type(union, "a") == "const SanitizerConfigOrSanitizerPresets&"
+    assert types.union_alternative(enumeration) == "std::u16string"
+    header, source = cpp_writer._write_union("SanitizerConfigOrSanitizerPresets", union, types)  # pyright: ignore[reportPrivateUsage]
+    text = "\n".join(source)
+
+    assert "using SanitizerConfigOrSanitizerPresets = std::variant<SanitizerConfig, std::u16string>;" in header
+    # An object is the dictionary; anything else converts to the enumeration, with the TypeError that names it.
+    assert text.index("if (value->IsObject()) {") < text.index("FromV8Enumeration(")
+    assert 'static constexpr std::u16string_view kEnumerationValues[] = {u"default"};' in text
+    assert 'FromV8Enumeration(isolate, value, kEnumerationValues, "SanitizerPresets", &string)' in text
+    # One string type at most: a string and an enumeration are not distinguishable.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    with pytest.raises(UnhandledError, match="a union"):
+        types.value_type(dataclasses.replace(union, members=(string, enumeration)), "b")
+
+
+def test_a_union_with_an_enumeration_takes_one_of_its_strings_for_its_default() -> None:
+    # SetHTMLOptions' sanitizer = "default".
+    types = TypeMapper(frozenset(), frozenset({"SanitizerConfig"}), {"SanitizerPresets": ("default",)})
+    union = IdlType(
+        TypeKind.UNION,
+        "(SanitizerConfig or SanitizerPresets)",
+        members=(IdlType(TypeKind.DICTIONARY, "SanitizerConfig"), IdlType(TypeKind.ENUMERATION, "SanitizerPresets")),
+    )
+
+    assert types.default_value(union, '"default"', "a") == (
+        'SanitizerConfigOrSanitizerPresets(std::u16string(u"default"))'
+    )
+    with pytest.raises(UnhandledError, match="the default"):
+        types.default_value(union, '"bogus"', "b")
+
+
+def test_a_dictionary_member_is_named_after_its_implemented_as() -> None:
+    # SanitizerElementNamespace's [ImplementedAs=namespaceURI] DOMString? _namespace, whose name is a C++ keyword.
+    types = TypeMapper(frozenset(), frozenset())
+    member = DictionaryMember(
+        "namespace",
+        IdlType(TypeKind.STRING, "DOMString", nullable=True),
+        False,
+        '"http://www.w3.org/1999/xhtml"',
+        ExtendedAttributes((("ImplementedAs", ("namespaceURI",)),)),
+        ALWAYS,
+    )
+    dictionary = Dictionary("SanitizerElementNamespace", None, (member,), ExtendedAttributes())
+
+    header, source = cpp_writer._write_dictionary(dictionary, types)  # pyright: ignore[reportPrivateUsage]
+
+    assert 'std::optional<std::u16string> namespace_uri = u"http://www.w3.org/1999/xhtml";' in "\n".join(header)
+    assert "dictionary->namespace_uri" in "\n".join(source)
+    # A page still writes the member's own name.
+    assert '"namespace"' in "\n".join(source)
+
+
 def test_a_buffer_source_in_a_dictionary_converts_as_blinks_union_of_a_buffer_and_a_view() -> None:
     # WebAuthn's challenge: BufferSource, which a dictionary member holds as the union it is.
     types = TypeMapper(frozenset(), frozenset())
@@ -1499,6 +1559,143 @@ def test_overloads_of_a_sequence_and_a_dictionary_choose_neither_for_a_primitive
     assert body.index("IsIterableObject") < body.index("Overload resolution failed.") < body.index("Options arg2")
 
 
+def test_overloads_of_an_interface_and_a_dictionary_choose_the_interface_for_its_objects() -> None:
+    # Element's setHTMLUnsafe(html, TrustedHTMLParserOptions options) and setHTMLUnsafe(html, optional
+    # SetHTMLUnsafeOptions options = {}): a Vetted takes the first, undefined, null and any other object the second, and
+    # a primitive fails.
+    group, dictionaries = _post_message_overloads(
+        Argument("vetted", IdlType(TypeKind.INTERFACE, "Vetted"), False, False, None)
+    )
+    thing = _interface(operation_groups=(group,))
+    vetted = _interface(name="Vetted", tag=3, max_subclass_tag=3)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions({"Thing": thing, "Vetted": vetted, "Window": window}, dictionaries, {}, {}, frozenset())
+    files = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("postMessage",)),
+            ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+
+    body = files["v8_thing.cc"][files["v8_thing.cc"].index("void PostMessageOperationCallback") :]
+    assert "if (V8Vetted::ToWrappable(isolate, info[1])) {" in body
+    assert "if (!info[1]->IsNullOrUndefined() && !info[1]->IsObject()) {" in body
+    assert body.index("V8Vetted::ToWrappable") < body.index("Overload resolution failed.") < body.index("Options arg2")
+
+
+def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -> None:
+    # set(html, optional Vetted value) and set(html, Options options), whose dictionary is required: only the first
+    # takes one argument, and undefined at the second would choose it too, which the writer does not handle, so it
+    # refuses rather than send undefined to the dictionary.
+    html = Argument("html", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    vetted = Argument("value", IdlType(TypeKind.INTERFACE, "Vetted"), True, False, None)
+    options = Argument("options", IdlType(TypeKind.DICTIONARY, "Options"), False, False, None)
+    group = OperationGroup(
+        "set",
+        tuple(
+            Operation("set", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+            for arguments in ((html, vetted), (html, options))
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    flag = DictionaryMember("flag", BOOLEAN, True, None, ExtendedAttributes(), ALWAYS)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions(
+        {
+            "Thing": _interface(operation_groups=(group,)),
+            "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3),
+            "Window": window,
+        },
+        {"Options": Dictionary("Options", None, (flag,), ExtendedAttributes())},
+        {},
+        {},
+        frozenset(),
+    )
+
+    with pytest.raises(UnhandledError, match="does not handle these overloads"):
+        write_bindings(
+            definitions,
+            [],
+            [
+                ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
+                ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+                ImplementedInterface("Window", "mitto/dom/window.h"),
+            ],
+        )
+
+
+def test_overloads_by_count_choose_by_type_between_two_that_take_as_many() -> None:
+    # Element's setHTMLUnsafe(html), setHTMLUnsafe(html, SetHTMLUnsafeOptions options) and setHTMLUnsafe(html,
+    # TrustedHTMLParserOptions options): one argument takes the first, and two the type at the second chooses between
+    # the others, a primitive failing.
+    html = Argument("html", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    options = Argument("options", IdlType(TypeKind.DICTIONARY, "Options"), False, False, None)
+    vetted = Argument("options", IdlType(TypeKind.INTERFACE, "Vetted"), False, False, None)
+    group = OperationGroup(
+        "set",
+        tuple(
+            Operation("set", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+            for arguments in ((html,), (html, options), (html, vetted))
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    flag = DictionaryMember("flag", BOOLEAN, False, "false", ExtendedAttributes(), ALWAYS)
+    thing = _interface(operation_groups=(group,))
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions(
+        {"Thing": thing, "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3), "Window": window},
+        {"Options": Dictionary("Options", None, (flag,), ExtendedAttributes())},
+        {},
+        {},
+        frozenset(),
+    )
+    files = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
+            ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+
+    body = files["v8_thing.cc"][files["v8_thing.cc"].index("void SetOperationCallback") :]
+    assert "if (info.Length() < 1) {" in body
+    assert body.index("if (info.Length() >= 2) {") < body.index("V8Vetted::ToWrappable(isolate, info[1])")
+    assert body.index("V8Vetted::ToWrappable") < body.index("Overload resolution failed.") < body.index("Options arg2")
+    assert body.count("impl->Set(") == 3
+
+
 def test_overloads_of_two_interfaces_choose_by_the_object_and_fail_for_anything_else() -> None:
     # URL's createObjectURL(Blob blob) and createObjectURL(MediaSource source), both of which have classes.
     string = IdlType(TypeKind.STRING, "DOMString")
@@ -2344,6 +2541,48 @@ def test_a_read_only_maplike_with_behaviour_reads_the_classs_entries() -> None:
     assert "->Call(context, info[1], 3, arguments).IsEmpty()" in source
     assert "info.GetReturnValue().Set(v8::Undefined(isolate));" in source
     assert "info.GetReturnValue().Set(v8::False(isolate));" in source
+
+
+def test_a_setlike_with_delete_and_clear_calls_the_class_and_iterates_live() -> None:
+    # CustomStateSet's setlike<DOMString>, which defines add() itself.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    value = Argument("value", string, False, False, None)
+    callback = Argument("callback", IdlType(TypeKind.CALLBACK_FUNCTION, "ForEachIteratorCallback"), False, False, None)
+    this_arg = Argument("thisArg", IdlType(TypeKind.ANY, "any"), True, False, None)
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    setlike = CollectionLike(
+        "setlike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("forEach", (callback, this_arg), UNDEFINED),
+            group("has", (value,), BOOLEAN),
+            group("delete", (value,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "values",
+        iterator="SyncIterator_Thing",
+        value_type=string,
+    )
+
+    source = _bindings_of(
+        _interface(collection=setlike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setlike",))
+    )
+
+    assert '#include "mitto/bindings/pair_iterable.h"' in source
+    assert "static_cast<uint32_t>(impl->size())" in source
+    assert "info.GetReturnValue().Set(impl->Has(arg1_value));" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_value));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert "impl->CreateIterationSource()->ForEach(isolate, arg1_callback, info[1], info.This());" in source
+    assert "SetlikeValues" not in source
 
 
 def test_a_value_async_iterable_with_behaviour_takes_its_source_from_the_class() -> None:

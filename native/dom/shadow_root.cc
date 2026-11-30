@@ -10,6 +10,7 @@
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -103,10 +104,10 @@ std::u16string ShadowRoot::InnerHTML() const {
 void ShadowRoot::SetInnerHTML(const std::u16string& html,
                               bindings::ExceptionState& exception_state) {
   // Blink's SetInnerHTMLInternal(): the markup parses as a fragment of the
-  // host, with no declarative shadow roots, and takes the children's place
-  // in one record.
-  const NodeVector nodes =
-      Host()->ParseFragment(html, *Host(), exception_state);
+  // host, with no declarative shadow roots, whose elements take this root's
+  // registry, and takes the children's place in one record.
+  const NodeVector nodes = Host()->ParseFragment(
+      html, *Host(), CustomElementRegistry(), exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -119,11 +120,47 @@ void ShadowRoot::SetInnerHTML(const std::u16string& html,
 
 void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
                                bindings::ExceptionState& exception_state) {
-  const NodeVector nodes =
-      Host()->ParseFragmentWithShadowRoots(html, *Host(), exception_state);
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
+}
+
+void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+                               const bindings::SetHTMLUnsafeOptions& options,
+                               bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+                               TrustedHTMLParserOptions* options,
+                               bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
+                  exception_state);
+}
+
+void ShadowRoot::SetHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/true, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void ShadowRoot::SetHTMLInternal(const std::u16string& html,
+                                 bool safe,
+                                 const HtmlSettingOptions& options,
+                                 bindings::ExceptionState& exception_state) {
+  // FragmentParserConfig::ForContainer(): the markup's elements take this
+  // root's registry.
+  const std::optional<NodeVector> nodes =
+      ParseFragmentForHTMLMethod(*Host(), CustomElementRegistry(), html,
+                                 safe ? SanitizerConfiguration::Mode::kSafe
+                                      : SanitizerConfiguration::Mode::kUnsafe,
+                                 options, exception_state);
+  if (!nodes) {
+    return;
+  }
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  for (const cppgc::Persistent<Node>& node : nodes) {
+  for (const cppgc::Persistent<Node>& node : *nodes) {
     ParserAppendChild(node.Get());
   }
 }
@@ -139,7 +176,7 @@ mitto::CustomElementRegistry* ShadowRoot::CustomElementRegistry() const {
     case RegistryAssignment::kExplicit:
       return registry_.Get();
     case RegistryAssignment::kInherit:
-      return GetDocument().CustomElementRegistry();
+      return GetDocument().WindowCustomElementRegistry();
     case RegistryAssignment::kWait:
       return nullptr;
   }
@@ -150,8 +187,21 @@ void ShadowRoot::SetCustomElementRegistry(
     RegistryAssignment assignment,
     mitto::CustomElementRegistry* registry) {
   CHECK_EQ(assignment == RegistryAssignment::kExplicit, registry != nullptr);
+  // Blink's TreeScope::SetCustomElementRegistry(): a scoped registry, once
+  // given, stays, only a window's may be replaced, and an inherited one
+  // changes nothing. The registry given joins the root's document's.
+  if (assignment_ == RegistryAssignment::kExplicit &&
+      !registry_->IsGlobalRegistry()) {
+    return;
+  }
+  if (assignment == RegistryAssignment::kInherit) {
+    return;
+  }
   assignment_ = assignment;
   registry_ = registry;
+  if (registry) {
+    registry->AssociatedWith(GetDocument());
+  }
 }
 
 bool ShadowRoot::IsShadowRoot() const {

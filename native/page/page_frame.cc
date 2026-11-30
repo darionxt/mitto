@@ -8,6 +8,7 @@
 #include "base/check.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/location.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
@@ -19,7 +20,9 @@
 #include "base/timer/timer.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/abort_signal.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/cache_storage_host.h"
@@ -38,6 +41,7 @@
 #include "mitto/dom/indexed_db_host.h"
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/mutation_observer.h"
+#include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/page_reveal_event.h"
@@ -89,6 +93,11 @@ constexpr base::TimeDelta kDuplicateWindow = base::Milliseconds(3000);
 // the number, the record and the stored document, each a 64-bit number, a byte
 // of flags and one of the referrer policy.
 constexpr size_t kTraversalOverhead = 4 * 8 + 2;
+
+// What a replacement's message (70, source 7) holds beside its URL: the
+// document, its parent and the document that it replaces, each a 64-bit
+// number, and a byte each for its source, its flags and its reason.
+constexpr size_t kReplacementOverhead = 3 * 8 + 3;
 
 // How many pages BackForwardCacheImpl keeps, its "cache_size", and how long,
 // kDefaultTimeToLiveInBackForwardCacheInSeconds, or for a page of a no-store
@@ -193,9 +202,32 @@ void TimeLocalCommit(DocumentLoadTiming& timing,
   timing.navigation = std::move(navigation);
 }
 
+// Runs a closure once its signal aborts.
+class ClosureAbortAlgorithm final : public AbortSignal::Algorithm {
+ public:
+  explicit ClosureAbortAlgorithm(base::OnceClosure closure)
+      : closure_(std::move(closure)) {}
+
+  void Run() override {
+    if (closure_) {
+      std::move(closure_).Run();
+    }
+  }
+
+ private:
+  base::OnceClosure closure_;
+};
+
 }  // namespace
 
 PageFrame::LocalUrlAnswer::LocalUrlAnswer() = default;
+PageFrame::DeferredFrameTraversals::DeferredFrameTraversals() = default;
+PageFrame::DeferredFrameTraversals::DeferredFrameTraversals(
+    DeferredFrameTraversals&&) = default;
+PageFrame::DeferredFrameTraversals&
+PageFrame::DeferredFrameTraversals::operator=(DeferredFrameTraversals&&) =
+    default;
+PageFrame::DeferredFrameTraversals::~DeferredFrameTraversals() = default;
 PageFrame::LocalUrlAnswer::~LocalUrlAnswer() = default;
 
 PageFrame::LocalNavigation::LocalNavigation() = default;
@@ -398,7 +430,12 @@ bool PageFrame::IsLoading() const {
     return false;
   }
   const Document& document = window_->GetDocument();
-  return !document.IsInitialEmptyDocument() && !document.LoadEventFinished();
+  // Also while a javascript: URL waits, as Blink's frame has started its
+  // progress, which holds back the parent's load even for the initial
+  // about:blank.
+  return document.HasPendingJavaScriptUrls() ||
+         (document.IsInitialEmptyDocument() ? document.LoadEventStillNeeded()
+                                            : !document.LoadEventFinished());
 }
 
 Frame* PageFrame::CreateChildFrame(HTMLFrameOwnerElement& owner,
@@ -458,12 +495,21 @@ void PageFrame::CommitWithoutNetworkSoon(LocalNavigation navigation) {
                                            weak_factory_.GetWeakPtr(), number));
 }
 
-void PageFrame::CommitErrorPageSoon(SandboxFlags sandbox,
-                                    ParsedPolicy container_policy) {
+void PageFrame::CommitErrorPageSoon(
+    SandboxFlags sandbox,
+    ParsedPolicy container_policy,
+    scoped_refptr<FrameNavigationEntry> traversed_entry,
+    std::optional<size_t> traversed_index) {
   // ComputePoliciesForError() gives it default policies, which are not
   // credentialless.
   LocalNavigation navigation;
   navigation.url = GURL(kErrorPageUrl);
+  // In the session history as the navigation that failed would have gone.
+  navigation.replace = provisional_request_.replace;
+  navigation.reload = provisional_request_.reload;
+  navigation.failed_url = provisional_request_.url;
+  navigation.traversed_entry = std::move(traversed_entry);
+  navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
   navigation.sandbox = sandbox;
   navigation.container_policy = std::move(container_policy);
@@ -501,6 +547,19 @@ void PageFrame::CommitXsltResult(
     std::u16string source,
     const std::u16string& mime_type,
     const std::optional<std::u16string>& encoding) {
+  CommitReplacement(std::move(source), mime_type, encoding,
+                    PageReplacementReason::kXsltResult);
+}
+
+void PageFrame::CommitJavaScriptUrlResult(std::u16string result) {
+  CommitReplacement(std::move(result), u"text/html", u"UTF-8",
+                    PageReplacementReason::kJavaScriptUrlResult);
+}
+
+void PageFrame::CommitReplacement(std::u16string source,
+                                  const std::u16string& mime_type,
+                                  const std::optional<std::u16string>& encoding,
+                                  PageReplacementReason reason) {
   if (!window_ || detaching_ || going_) {
     return;
   }
@@ -509,11 +568,20 @@ void PageFrame::CommitXsltResult(
   const cppgc::Persistent<Document> old_document = &window_->GetDocument();
   // What the result takes of the document that it replaces, as Blink's
   // CreateWebNavigationParamsToCloneDocument() and CommitNavigation() take it
-  // for CommitReason::kXSLT: its URL, its referrer, its origin and its window's
-  // isolation, and its policy container, sandbox and permissions policy. The
-  // Session hears of a replacement, as Chrome's browser hears of no
-  // navigation.
+  // for CommitReason::kXSLT and kJavascriptUrl: its URL, its referrer, its
+  // origin and its window's isolation, and its policy container, sandbox and
+  // permissions policy. The Session hears of a replacement, as Chrome's
+  // browser hears of no navigation. The initial about:blank keeps its window,
+  // as ShouldReuseDOMWindow() keeps it for a document of its origin.
+  const bool reuse_window =
+      reason == PageReplacementReason::kJavaScriptUrlResult &&
+      old_document->IsInitialEmptyDocument();
   const GURL url(old_document->UrlForBinding());
+  // A URL too long for the message, which a navigation within the document
+  // left to the Page alone and no Chrome would have, takes no result.
+  if (url.spec().size() > kMaxPayloadSize - kReplacementOverhead) {
+    return;
+  }
   const url::Origin origin = old_document->GetOrigin();
   const SandboxFlags sandbox = old_document->GetSandboxFlags();
   const bool credentialless = old_document->IsCredentialless();
@@ -526,7 +594,7 @@ void PageFrame::CommitXsltResult(
   const bool embedder_policy_isolates = old_document->EmbedderPolicyIsolates();
   const bool header_csp =
       old_document->HasHeaderDeliveredContentSecurityPolicy();
-  const GURL cookie_url = old_document->CookieUrl();
+  const GURL about_base_url = old_document->AboutBaseUrl();
   const bool agent_isolated = window_->AgentCrossOriginIsolated();
   const bool isolated = window_->CrossOriginIsolatedCapability();
   const bool isolated_by_dip = window_->IsolatedByDocumentPolicy();
@@ -537,12 +605,44 @@ void PageFrame::CommitXsltResult(
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
   PageDocumentCommitted committed;
   committed.source = PageDocumentSource::kReplacement;
-  committed.reason = PageReplacementReason::kXsltResult;
+  committed.reason = reason;
   committed.replaces = window_->DocumentId();
   committed.url = url.spec();
   committed.sandboxed_origin = IsOriginSandboxed(sandbox);
   committed.downloads_sandboxed = WithholdsDownloads(sandbox);
-  committed.credentialless = credentialless;
+  // The partition that the Session holds the document to, which a frame's
+  // initial about:blank takes from its parent, whatever its element says.
+  committed.credentialless = credentialless_partition;
+  // Whether a traversal to the document's entries repeats a navigation of the
+  // Session, which the result keeps, though it has no loader of its own.
+  const FrameNavigationEntry* const old_entry =
+      parent_ ? history().CurrentFrameEntry(id_) : &history().CurrentRoot();
+  const bool has_record = parent_
+                              ? old_entry && old_entry->record() != kNoDocument
+                              : current_ || replacement_has_record_;
+  // Whether a navigation within that document made its entry, which the
+  // result's entry stays, with that document's policy then.
+  const bool same_document_entry =
+      has_record && old_entry && old_entry->same_document_entry();
+  const PageReferrerPolicy entry_referrer_policy =
+      old_entry ? old_entry->referrer_policy() : PageReferrerPolicy::kDocument;
+  // CancelProvisionalLoaderForNewNavigation(): the document stops loading,
+  // and the javascript: URLs that wait go with it, as Blink aborts it before
+  // it commits a javascript: URL's result, whose URL and entry it took
+  // before. What its readystatechange listener does to its URL and entries
+  // goes nowhere, as Chrome's browser commits the result at that URL after
+  // it, and the listener may take the frame or the document away.
+  if (reason == PageReplacementReason::kJavaScriptUrlResult) {
+    {
+      const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
+      const v8::Context::Scope old_scope(context());
+      old_document->Abort();
+    }
+    if (detaching_ || !window_ || !window_->HasDocument() ||
+        &window_->GetDocument() != old_document.Get()) {
+      return;
+    }
+  }
   // The old document's loader may be on the stack, as its parse ended in the
   // DOMContentLoaded that started the transform, so it goes from a later
   // task, as Blink keeps it as previous_document_loader_for_xslt_.
@@ -555,8 +655,15 @@ void PageFrame::CommitXsltResult(
   };
   {
     // DetachDocument(): the old document stops loading and unloads, and its
-    // frames go, while nothing that runs starts a navigation of this frame.
+    // frames go, while nothing that runs starts a navigation of this frame,
+    // and what its listeners do to its URL and entries goes nowhere, as
+    // Chrome's browser ignores a document that it is replacing.
     const FrameNavigationDisabler navigation_disabler(*this);
+    const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
+    // The old document opens nothing while its frames unload too, as Blink's
+    // FrameLoader::DetachDocument() keeps its counter up for them.
+    const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
+        *old_document);
     {
       const v8::Context::Scope old_scope(context());
       if (old_loader) {
@@ -575,48 +682,80 @@ void PageFrame::CommitXsltResult(
     }
   }
   let_loader_go();
-  if (!parent_) {
-    runner_->TopLevelContextGoes();
+  CookieStore* const cookie_store =
+      reuse_window ? window_->GetCookieStoreIfExists() : nullptr;
+  if (reuse_window) {
+    const v8::Context::Scope context_scope(context());
+    if (cookie_store) {
+      cookie_store->DocumentWillChange();
+    }
+    EndOldDocumentInWindow();
+    window_->SetDocumentId(SendDocumentCommitted(committed));
+    // A reused window keeps its time origin, while the new document's timing
+    // starts again from the commit.
+    document_load_timing().Restart(base::TimeTicks::Now());
+  } else {
+    if (!parent_) {
+      runner_->TopLevelContextGoes();
+    }
+    // A new window, whose time origin is now, as Blink's new document loader
+    // starts its timing at the commit, which the frame's WindowProxy takes.
+    const v8::Local<v8::Object> global_proxy = context()->Global();
+    DetachWindow();
+    context()->DetachGlobal();
+    // The old window's fetch, task or callback may be what started the
+    // replacement, a sheet's response or a javascript: URL's task among them,
+    // so what ran them goes from a later task, where a navigation's next
+    // window takes their place at once.
+    {
+      const scoped_refptr<base::SequencedTaskRunner> later =
+          base::SequencedTaskRunner::GetCurrentDefault();
+      later->DeleteSoon(FROM_HERE, std::move(timers_));
+      later->DeleteSoon(FROM_HERE, std::move(idle_tasks_));
+      later->DeleteSoon(FROM_HERE, std::move(animation_frames_));
+      later->DeleteSoon(FROM_HERE, std::move(fetcher_));
+      later->DeleteSoon(FROM_HERE, std::move(window_tasks_));
+      later->DeleteSoon(FROM_HERE, std::move(worker_starter_));
+    }
+    const v8::Local<v8::Context> new_context =
+        NewContext(base::TimeTicks::Now(), origin, secure_context, isolated,
+                   isolated_by_dip, global_proxy);
+    context_.Reset(isolate, new_context);
+    window_ = bindings::V8Window::ToWrappable(isolate, new_context->Global());
+    window_->BindToContext(isolate, new_context);
+    window_->SetAgentCrossOriginIsolated(agent_isolated);
+    window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
+    AttachWindow(connection, committed);
   }
-  // A new window, whose time origin is now, as Blink's new document loader
-  // starts its timing at the commit, which the frame's WindowProxy takes.
-  const v8::Local<v8::Object> global_proxy = context()->Global();
-  DetachWindow();
-  context()->DetachGlobal();
-  // The old window's fetch, task or callback may be what started the
-  // transform, its sheet's response among them, so what ran them goes from a
-  // later task, where a navigation's next window takes their place at once.
-  {
-    const scoped_refptr<base::SequencedTaskRunner> later =
-        base::SequencedTaskRunner::GetCurrentDefault();
-    later->DeleteSoon(FROM_HERE, std::move(timers_));
-    later->DeleteSoon(FROM_HERE, std::move(idle_tasks_));
-    later->DeleteSoon(FROM_HERE, std::move(animation_frames_));
-    later->DeleteSoon(FROM_HERE, std::move(fetcher_));
-    later->DeleteSoon(FROM_HERE, std::move(window_tasks_));
-    later->DeleteSoon(FROM_HERE, std::move(worker_starter_));
+  // A navigation to a blob: URL that waits commits in the result's place, as
+  // the Session has it.
+  if (blob_navigation_document_ == committed.replaces) {
+    blob_navigation_document_ = window_->DocumentId();
   }
-  const v8::Local<v8::Context> new_context =
-      NewContext(base::TimeTicks::Now(), origin, secure_context, isolated,
-                 isolated_by_dip, global_proxy);
-  context_.Reset(isolate, new_context);
-  window_ = bindings::V8Window::ToWrappable(isolate, new_context->Global());
-  window_->BindToContext(isolate, new_context);
-  window_->SetAgentCrossOriginIsolated(agent_isolated);
-  window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
-  AttachWindow(connection, committed);
-  const v8::Context::Scope context_scope(new_context);
+  const v8::Context::Scope context_scope(context());
   // DocumentInit::CreateDocument() of the result's MIME type.
   const bool html = mime_type == u"text/html";
   Document* const document =
       html ? Document::CreateHTML()
            : static_cast<Document*>(XMLDocument::Create(mime_type));
-  document->SetIsXsltResult();
+  if (reason == PageReplacementReason::kXsltResult) {
+    document->SetIsXsltResult();
+  }
   window_->SetDocument(document);
   document->SetLoadTiming(&document_load_timing());
   TimeLocalCommit(document_load_timing(), url, base::UTF16ToUTF8(source).size(),
                   /*reload=*/false);
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
+  // HTMLDocument's constructor: a srcdoc document stays in no-quirks mode,
+  // whatever its doctype.
+  if (url.IsAboutSrcdoc()) {
+    document->LockCompatibilityMode();
+  }
+  // The static response's decoder takes a UTF-8 byte order mark away.
+  if (reason == PageReplacementReason::kJavaScriptUrlResult &&
+      !source.empty() && source.front() == u'\uFEFF') {
+    source.erase(0, 1);
+  }
   document->SetOrigin(origin);
   document->SetSandboxFlags(sandbox);
   document->SetCredentialless(credentialless);
@@ -629,14 +768,24 @@ void PageFrame::CommitXsltResult(
   document->SetReferrerPolicy(referrer_policy);
   document->SetEmbedderPolicyIsolates(embedder_policy_isolates);
   document->SetHasHeaderDeliveredContentSecurityPolicy(header_csp);
-  document->SetCookieUrl(cookie_url);
-  if (url.SchemeIsHTTPOrHTTPS() && !origin.opaque()) {
+  // A srcdoc's or an about:blank's base URL stays its creator's, as the
+  // cloned navigation's fallback base URL does.
+  document->SetAboutBaseUrl(about_base_url);
+  // Its cookie URL is the URL it commits at, which a navigation within the old
+  // document may have changed, as Blink's DocumentInit has it for the cloned
+  // navigation, which has no owner document, and as the Session has it.
+  document->SetCookieUrl(url);
+  // Its storage and document.cookie are its origin's, for one of an HTTP or
+  // HTTPS origin, also an about:blank's or a srcdoc's that inherits one,
+  // whose cookie URL, of another scheme, matches no cookies, nor does a
+  // blob: URL's, so that only a document.open() that gives it another's
+  // gives it cookies, as Blink's cookie jar asks for the current one.
+  if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieJar(&runner_->cookie_jar());
     GiveStorage(*document);
-  } else if (url.SchemeIsBlob() && !origin.opaque() &&
-             origin.GetURL().SchemeIsHTTPOrHTTPS()) {
-    document->SetCookieUrlOfNoCookies();
-    GiveStorage(*document);
+  }
+  if (cookie_store) {
+    cookie_store->DocumentChanged();
   }
   // The result is in UTF-8 as it goes to the parser, and its document says the
   // encoding that xsl:output named, as Blink's DocumentLoader reports it.
@@ -646,23 +795,46 @@ void PageFrame::CommitXsltResult(
                         /*detected_heuristically=*/false,
                         /*saw_decoding_error=*/false);
   // The result replaces the document's entry, as kReplaceCurrentItem at the
-  // same URL keeps its key, its sequence numbers and its state.
-  const HistoryItem item =
+  // same URL keeps its key, its sequence numbers and its state, and whether
+  // the referrer policy, which the result keeps, hides its URL from other
+  // documents' Navigation API.
+  HistoryItem item =
       HistoryItem::ForCommit(old_history_item ? &*old_history_item : nullptr,
                              url, FrameLoadType::kReplaceCurrentItem,
                              HistoryNavigationType::kDifferentDocument);
+  item.protect_url_in_navigation_api =
+      old_history_item && old_history_item->protect_url_in_navigation_api;
   if (parent_) {
+    // The frame's entry takes the result, with the record of the document
+    // that it replaces where it had one, which the Session gave the result
+    // too.
+    const uint64_t record = has_record ? window_->DocumentId() : kNoDocument;
+    parent_->EnsureHistoryNode();
+    Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
+        id_, HistoryParentId(), item, origin,
+        FrameLoadType::kReplaceCurrentItem, record,
+        /*traversed_item_sequence_number=*/0, std::nullopt,
+        /*from_initial_empty_document=*/reuse_window, url);
+    if (same_document_entry) {
+      history().KeepSameDocumentEntry(id_, entry_referrer_policy);
+    }
     window_->SetCurrentHistoryItem(item);
-    window_->Navigation()->InitializeForNewWindow(Navigation::EntryArrays());
+    window_->Navigation()->InitializeForNewWindow(std::move(arrays));
+    Top().ReleaseRecords(record);
+    Top().NotifyNavigationApiOfDisposedEntries();
   } else {
     Navigation::EntryArrays arrays = history().DidCommitNavigation(
         item, FrameLoadType::kReplaceCurrentItem, window_->DocumentId(),
         /*traversed_item_sequence_number=*/0);
+    if (same_document_entry) {
+      history().KeepSameDocumentEntry(/*frame_id=*/0, entry_referrer_policy);
+    }
     history().TakeRemovedKeys();
     window_->SetCurrentHistoryItem(item);
     window_->Navigation()->InitializeForNewWindow(std::move(arrays));
     ReleaseRecords(window_->DocumentId());
   }
+  replacement_has_record_ = has_record;
   // The Session hears of its load as of any document's that a loader made,
   // and the top-level one's favicon loads then, as the browser's driver
   // fetches it.
@@ -677,6 +849,12 @@ void PageFrame::CommitXsltResult(
       base::Unretained(&runner_.get()),
       cppgc::WeakPersistent<Document>(document), window_->DocumentId(),
       !parent_));
+  // Document::EnqueuePageRevealEvent(): pagereveal at the window, at the
+  // first rendering opportunity once the document is ready to render, as the
+  // DocumentLoader that Blink's commit of the result makes enqueues it.
+  window_->DeferLifecycleUpdates();
+  window_->EnqueueAnimationFrameEvent(*window_,
+                                      *PageRevealEvent::CreateTrusted());
   // FillStaticResponse(): the result goes to the parser at once, which reads
   // it whole, as kForceSynchronousParsing has it.
   local_body_ = std::make_unique<TextBody>(*document, std::move(source));
@@ -701,13 +879,34 @@ void PageFrame::SendFrameAttributes(bool downloads_sandboxed) {
                             downloads_sandboxed));
 }
 
+bool PageFrame::WaitsForJavaScriptUrls(base::OnceClosure again) {
+  if (!window_ || !window_->HasDocument() ||
+      !window_->GetDocument().HasPendingJavaScriptUrls()) {
+    return false;
+  }
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kNetworking)
+      ->PostTask(FROM_HERE, std::move(again));
+  return true;
+}
+
 void PageFrame::CommitWithoutNetwork(uint64_t number) {
   if (!pending_local_navigation_ ||
       pending_local_navigation_->number != number || !window_) {
     return;
   }
+  if (WaitsForJavaScriptUrls(base::BindOnce(&PageFrame::CommitWithoutNetwork,
+                                            weak_factory_.GetWeakPtr(),
+                                            number))) {
+    return;
+  }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
   pending_local_navigation_.reset();
+  const base::AutoReset<std::optional<uint64_t>> failed_traversal_record(
+      &failed_traversal_record_,
+      navigation.traversed_entry
+          ? std::optional<uint64_t>(navigation.traversed_entry->record())
+          : std::nullopt);
   CancelOwnerLazyLoad();
   v8::Isolate* const isolate = runner_->isolate();
   const v8::HandleScope handle_scope(isolate);
@@ -715,6 +914,11 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   PageDocumentCommitted& committed = navigation.committed;
   const url::Origin& origin = navigation.origin;
   Document& old_document = window_->GetDocument();
+  // Chrome's browser takes the synchronous about:blank as the initial one
+  // until document.open() runs.
+  const bool old_document_was_initial =
+      old_document.IsInitialOrSynchronousAboutBlank() &&
+      !old_document.WasOpened();
   committed.replaces = window_->DocumentId();
   // The entry that a reload's activation comes from, as it was before the old
   // document's pagehide listeners ran.
@@ -818,6 +1022,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     window_->SetDocument(document);
   }
   current_.reset();
+  replacement_has_record_ = false;
   const v8::Context::Scope context_scope(context());
   document->SetLoadTiming(&document_load_timing());
   TimeLocalCommit(document_load_timing(), url,
@@ -853,21 +1058,20 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   if (cookie_store) {
     cookie_store->DocumentChanged();
   }
-  // A child frame's document has an entry of its own, which none of the
-  // session history's is until frames have entries there. A reload within
-  // the document's origin, of a frame that has loaded more than its initial
-  // about:blank, keeps the entry's ID, its Navigation API state as the
-  // pagehide listeners left it, and at the same URL but for the fragment its
-  // document sequence, as SetHistoryItemStateForCommit() has it, with a new
-  // key, which the opaque origin of a URL such as about:srcdoc keeps from it,
-  // and its activation comes from the old entry as it was before them, as
+  // The frame's entry in the session history, a new one, or in place of the
+  // current one for a replace or a reload, with the frame's first. A reload
+  // within the document's origin, of a frame that has loaded more than its
+  // initial about:blank, keeps the entry's ID, its Navigation API state as
+  // the pagehide listeners left it, and at the same URL but for the fragment
+  // its document sequence, as SetHistoryItemStateForCommit() has it, with a
+  // new key, which the opaque origin of a URL such as about:srcdoc keeps from
+  // it, and its activation comes from the old entry as it was before them, as
   // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
   // again for a window that its initial about:blank left to it, as a
   // response's document has them.
   HistoryItem item = HistoryItem::Create(url);
-  Navigation::EntryArrays arrays;
+  std::optional<Navigation::ApiEntry> reloaded_from;
   if (navigation.reload) {
-    arrays.type = FrameLoadType::kReload;
     if (old_history_item && from_item &&
         !old_document_was_initial_or_synchronous &&
         old_origin.IsSameOriginWith(origin)) {
@@ -883,11 +1087,30 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       previous.url = base::UTF8ToUTF16(from_item->url.spec());
       previous.document_sequence = from_item->document_sequence_number;
       previous.state = from_item->navigation_api_state;
-      arrays.previous = std::move(previous);
+      reloaded_from = std::move(previous);
     }
+  }
+  parent_->EnsureHistoryNode();
+  // The error page of a traversal that failed goes to the traversal's entry,
+  // whose frame's entry stays, as Chrome's keeps the URL that failed.
+  Navigation::EntryArrays arrays =
+      navigation.traversed_entry
+          ? history().DidFailFrameTraversal(id_, navigation.traversed_entry,
+                                            navigation.traversed_index)
+          : history().DidCommitFrameNavigation(
+                id_, HistoryParentId(), item, origin,
+                navigation.reload    ? FrameLoadType::kReload
+                : navigation.replace ? FrameLoadType::kReplaceCurrentItem
+                                     : FrameLoadType::kStandard,
+                /*record=*/0, /*traversed_item_sequence_number=*/0,
+                std::nullopt, old_document_was_initial,
+                navigation.failed_url.is_valid() ? navigation.failed_url : url);
+  if (navigation.reload) {
+    arrays.previous = std::move(reloaded_from);
   }
   window_->SetCurrentHistoryItem(std::move(item));
   window_->Navigation()->InitializeForNewWindow(std::move(arrays));
+  Top().NotifyNavigationApiOfDisposedEntries();
   TellOfLocalUrl(url);
   // The body, the srcdoc or nothing, goes to the parser as a response's would.
   local_body_ =
@@ -945,7 +1168,16 @@ void PageFrame::Detach() {
   if (HTMLFrameOwnerElement* const owner = owner_.Get()) {
     owner->ClearContentFrame();
   }
+  // A frame that goes on its own, as a script removes its element, leaves
+  // the current entry, as FrameTreeNode::MaybeRemoveFromLastCommittedEntry()
+  // removes a frame that a script made, while those of a document that goes
+  // stay in the entry that it leaves, whose frames go in Chrome once the next
+  // document has committed. A frame that the parser made goes from the entry
+  // too, which Chrome keeps, a Known Gap.
   PageFrame& parent = *parent_;
+  if (!parent.detaching_ && !parent.detaching_children_) {
+    history().RemoveCurrentFrameNode(id_);
+  }
   parent.RemoveChild(*this);
   CheckParentLoadSoon();
 }
@@ -1157,6 +1389,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
                                     response_sandboxed_ &&
                                     request.initiator == window_->DocumentId();
     navigation.reload = request.reload;
+    navigation.replace = request.replace;
     // Its document's referrer is what the initiator's outgoing referrer gives
     // a navigation to its URL under the initiator's referrer policy, as
     // Chrome's browser takes it from the navigation's request.
@@ -1437,6 +1670,10 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
       pending_local_url_answer_->number != number) {
     return;
   }
+  if (WaitsForJavaScriptUrls(base::BindOnce(
+          &PageFrame::AnswerLocalUrl, weak_factory_.GetWeakPtr(), number))) {
+    return;
+  }
   const std::unique_ptr<LocalUrlAnswer> answer =
       std::move(pending_local_url_answer_);
   // The navigation that waits is this one, which no newer one has taken the
@@ -1466,8 +1703,8 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     data = ParseDataUrl(request.url);
     if (!data) {
       EndLocalNavigation();
-      forget_request();
       CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+      forget_request();
       return;
     }
   }
@@ -1489,8 +1726,8 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
   if (IsBlockedByEmbedderPolicy(request.initiator_embedder_policy_isolates,
                                 provisional_credentialless_)) {
     EndLocalNavigation();
-    forget_request();
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+    forget_request();
     return;
   }
   // The Blob's bytes, which only a document that commits needs.
@@ -1561,37 +1798,68 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   }
   // The traversal has committed, as Chrome's controller drops its pending
   // entry once it hears of the commit, so what its popstate listeners and
-  // their microtasks ask counts from the entry it went to.
+  // their microtasks ask counts from the entry it went to. A child frame's
+  // goes through the top-level frame, which another frame's may follow in
+  // the same traversal.
   committing_traversal_index_.reset();
-  // A child frame's commits stay its own until frames have entries of their
-  // own.
-  if (!parent_) {
-    // The document whose navigation the entry repeats, none for one that no
-    // navigation's response made, such as the tab's initial about:blank,
-    // whose entries no traversal goes to.
-    const uint64_t document = current_ ? window_->DocumentId() : kNoDocument;
-    // The document's policy, Chrome's own where it has none, as the referrer
-    // of a same-document commit goes with it.
-    const FetchReferrerPolicy policy =
-        window_->GetDocument().GetReferrerPolicy();
+  std::optional<size_t> traversed_index = Top().traversal_target_index_;
+  // A traversal whose commit an intercepted navigate event held back goes to
+  // the entry that it was for, and the frames' traversals that wait for it
+  // follow from a later task, as Chrome's controller lets them go once it
+  // hears of the commit.
+  bool deferred_frames_follow = false;
+  if (!parent_ && deferred_frame_traversals_) {
+    if (type == FrameLoadType::kBackForward &&
+        deferred_frame_traversals_->item_sequence_number ==
+            item.item_sequence_number) {
+      deferred_frames_follow = true;
+      if (!traversed_index) {
+        traversed_index =
+            history().IndexOfId(deferred_frame_traversals_->entry_id);
+      }
+    } else {
+      DropDeferredFrameTraversals(std::nullopt);
+    }
+  }
+  // The document whose navigation the entry repeats, none for one that no
+  // navigation's response made, such as the tab's initial about:blank, whose
+  // entries no traversal goes to.
+  const uint64_t document =
+      current_ || replacement_has_record_ ? window_->DocumentId() : kNoDocument;
+  // The document's policy, Chrome's own where it has none, as the referrer of
+  // a same-document commit goes with it.
+  const FetchReferrerPolicy policy = window_->GetDocument().GetReferrerPolicy();
+  const PageReferrerPolicy referrer_policy =
+      policy == FetchReferrerPolicy::kDefault
+          ? PageReferrerPolicy::kStrictOriginWhenCrossOrigin
+          : ToPageReferrerPolicy(policy);
+  if (parent_) {
+    parent_->EnsureHistoryNode();
+    history().DidCommitFrameSameDocumentNavigation(
+        id_, HistoryParentId(), item, window_->GetDocument().GetOrigin(), type,
+        document, referrer_policy, traversed_index);
+  } else {
     history().DidCommitSameDocumentNavigation(
         item, window_->GetDocument().GetOrigin(), type, document,
-        policy == FetchReferrerPolicy::kDefault
-            ? PageReferrerPolicy::kStrictOriginWhenCrossOrigin
-            : ToPageReferrerPolicy(policy));
-    ReleaseRecords(document);
-    // A new entry discards the pending one, which a later go() no longer
-    // counts from, as Chrome's controller discards it.
-    if (type == FrameLoadType::kStandard) {
-      pending_traversal_index_.reset();
-    }
-    NotifyNavigationApiOfDisposedEntries();
+        referrer_policy, traversed_index);
   }
+  Top().ReleaseRecords(document);
+  // A new entry discards the pending one, which a later go() no longer counts
+  // from, as Chrome's controller discards it.
+  if (type == FrameLoadType::kStandard) {
+    Top().pending_traversal_index_.reset();
+  }
+  Top().NotifyNavigationApiOfDisposedEntries();
   const std::string& spec = item.url.spec();
   // A URL too long for a frame stays the Page's, which no Chrome would have.
   if (spec.size() <= kMaxPayloadSize - 8) {
     runner_->send().Run(
         EncodeSameDocumentNavigation(window_->DocumentId(), spec));
+  }
+  if (deferred_frames_follow) {
+    PostHistoryTask(base::BindOnce(&PageFrame::RunDeferredFrameTraversals,
+                                   weak_factory_.GetWeakPtr(),
+                                   item.item_sequence_number));
   }
 }
 
@@ -1616,21 +1884,31 @@ void PageFrame::DidOpenDocument(const Window& opener) {
 }
 
 void PageFrame::NotifyNavigationApiOfDisposedEntries() {
-  std::vector<std::u16string> keys = history().TakeRemovedKeys();
-  if (keys.empty()) {
-    return;
+  // Each frame hears of the keys of its own entries, in the order of the
+  // frames' IDs, from a later task, as RemovedEntriesTracker tells each
+  // frame's renderer.
+  for (auto& [frame_id, keys] : history().TakeRemovedKeys()) {
+    PageFrame* const frame = frame_id == 0 ? this : FindFrame(frame_id);
+    if (!frame || !frame->window_) {
+      continue;
+    }
+    frame->PostHistoryTask(base::BindOnce(
+        [](std::vector<std::u16string> keys) {
+          Window::Current()
+              .Navigation()
+              ->DisposeEntriesForSessionHistoryRemoval(keys);
+        },
+        std::move(keys)));
   }
-  // From a later task, as Chrome's browser tells the renderer.
-  PostHistoryTask(base::BindOnce(
-      [](std::vector<std::u16string> keys) {
-        Window::Current().Navigation()->DisposeEntriesForSessionHistoryRemoval(
-            keys);
-      },
-      std::move(keys)));
 }
 
 void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {
-  if (!parent_ && leaving_ != Leaving::kUnloads) {
+  if (leaving_ == Leaving::kUnloads) {
+    return;
+  }
+  if (parent_) {
+    history().UpdateCurrentFrameItem(id_, item);
+  } else {
     history().UpdateCurrentItem(item);
   }
 }
@@ -1643,7 +1921,11 @@ HistoryCounts PageFrame::GetHistoryCounts() const {
 
 size_t PageFrame::CurrentEntryIndex() const {
   // GetCurrentEntryIndex(): the pending entry, which a traversal that waits,
-  // or one whose navigate event runs, goes to, or else the current one.
+  // or one whose navigate event runs, goes to, or else the current one, of
+  // the joint session history, which the top-level frame keeps.
+  if (parent_) {
+    return const_cast<PageFrame*>(this)->Top().CurrentEntryIndex();
+  }
   if (pending_traversal_index_) {
     return *pending_traversal_index_;
   }
@@ -1688,7 +1970,7 @@ void PageFrame::NavigateBackForward(int offset) {
   if (TraversalWaits()) {
     return;
   }
-  QueueTraversal(static_cast<size_t>(index), std::nullopt);
+  QueueTraversal(static_cast<size_t>(index), std::nullopt, nullptr);
 }
 
 void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
@@ -1698,9 +1980,10 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
       Top().leaving_ == Leaving::kStays || Top().TraversalWaits()) {
     return;
   }
-  // A child frame's entries are none of the session history's yet.
+  // A child frame's key is among its own entries.
   const std::optional<size_t> index =
-      parent_ ? std::nullopt : history().IndexOfKey(key, CurrentEntryIndex());
+      parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex())
+              : history().IndexOfKey(key, CurrentEntryIndex());
   if (!index) {
     PostHistoryTask(base::BindOnce(
         [](std::u16string key) {
@@ -1710,18 +1993,19 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
         key));
     return;
   }
-  QueueTraversal(*index, key);
+  Top().QueueTraversal(*index, key, weak_factory_.GetWeakPtr());
 }
 
 void PageFrame::QueueTraversal(size_t index,
-                               std::optional<std::u16string> key) {
+                               std::optional<std::u16string> key,
+                               base::WeakPtr<PageFrame> asker) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
   // Behind the tasks that the document has queued, hashchange among them, as
   // the browser's answer comes in Chrome.
-  PostHistoryTask(base::BindOnce(
-      &PageFrame::GoToItem, base::Unretained(this),
-      history().RootAt(index).item().item_sequence_number, std::move(key)));
+  PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
+                                 history().IdAt(index), std::move(key),
+                                 std::move(asker)));
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
@@ -1744,8 +2028,9 @@ void PageFrame::RunInCurrentWindow(base::OnceClosure task) {
   std::move(task).Run();
 }
 
-void PageFrame::GoToItem(int64_t item_sequence_number,
-                         std::optional<std::u16string> key) {
+void PageFrame::GoToEntry(uint64_t entry_id,
+                          std::optional<std::u16string> key,
+                          base::WeakPtr<PageFrame> asker) {
   if (--waiting_traversals_ == 0) {
     pending_traversal_index_.reset();
   }
@@ -1755,22 +2040,45 @@ void PageFrame::GoToItem(int64_t item_sequence_number,
   if (TraversalWaits()) {
     return;
   }
-  const std::optional<size_t> index =
-      history().IndexOfItem(item_sequence_number);
+  const std::optional<size_t> index = history().IndexOfId(entry_id);
   if (!index) {
-    if (key) {
-      Window::Current().Navigation()->TraverseCancelled(
-          *key, Navigation::TraverseCancelledReason::kAbortedBeforeCommit);
+    if (key && asker) {
+      asker->CancelTraverseTo(*key);
     }
     return;
   }
+  // It takes the place of a frame's traversal that waits, as Chrome's
+  // controller discards the pending entry that it was for.
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    child->CancelFrameTraversals();
+  }
+  DropDeferredFrameTraversals(std::nullopt);
   const base::AutoReset<std::optional<size_t>> committing(
       &committing_traversal_index_, *index);
-  if (!GoToIndex(*index) && key) {
-    // A traversal that went nowhere ends the traverseTo() that asked for it.
-    Window::Current().Navigation()->TraverseCancelled(
-        *key, Navigation::TraverseCancelledReason::kAbortedBeforeCommit);
+  const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
+                                                      *index);
+  // A traversal that went nowhere ends the traverseTo() that asked for it.
+  if (!GoToIndex(*index)) {
+    if (key && asker) {
+      asker->CancelTraverseTo(*key);
+    }
+    return;
   }
+  // Frames' traversals that wait for the top-level document's commit end it
+  // if they go nowhere.
+  if (deferred_frame_traversals_) {
+    deferred_frame_traversals_->key = std::move(key);
+    deferred_frame_traversals_->asker = std::move(asker);
+  }
+}
+
+void PageFrame::CancelTraverseTo(std::u16string key) {
+  if (detaching_ || context_.IsEmpty() || !window_) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context());
+  window_->Navigation()->TraverseCancelled(
+      key, Navigation::TraverseCancelledReason::kAbortedBeforeCommit);
 }
 
 bool PageFrame::GoToIndex(size_t index) {
@@ -1779,16 +2087,242 @@ bool PageFrame::GoToIndex(size_t index) {
   if (!current || !window.HasContext()) {
     return false;
   }
-  const HistoryItem target = history().RootAt(index).item();
-  if (target.document_sequence_number == current->document_sequence_number) {
-    // The document commits it, and the history hears of it then.
+  SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(index);
+  bool started = false;
+  if (frames.root) {
+    const HistoryItem target = history().RootAt(index).item();
+    if (target.document_sequence_number != current->document_sequence_number) {
+      return BeginTraversal(history().RootAt(index), index);
+    }
+    // The document commits it, and the history hears of it then, and the
+    // frames of the document that differ follow, as Chrome's controller holds
+    // their traversals until the top-level one commits
+    // (SubframeHistoryNavigationThrottle): a navigate listener that cancels
+    // it cancels the whole traversal.
+    if (!CommitSameDocumentHistoryNavigation(window, target)) {
+      return false;
+    }
+    // A navigate listener that intercepted it with precommit handlers holds
+    // the commit back, and the frames' traversals wait for it, or go nowhere
+    // once the navigation aborts, as a handler that rejects aborts it.
+    const HistoryItem* const now = window.CurrentHistoryItem();
+    if (!now || now->item_sequence_number != target.item_sequence_number) {
+      NavigateEvent* const event = window.Navigation()->OngoingNavigateEvent();
+      if (event && !event->Signal()->Aborted()) {
+        DeferredFrameTraversals deferred;
+        deferred.item_sequence_number = target.item_sequence_number;
+        deferred.entry_id = history().IdAt(index);
+        deferred.frames = std::move(frames.frames);
+        deferred_frame_traversals_ = std::move(deferred);
+        event->Signal()->AddAlgorithm(
+            bindings::MakeGarbageCollected<ClosureAbortAlgorithm>(
+                base::BindOnce(&PageFrame::DropDeferredFrameTraversals,
+                               weak_factory_.GetWeakPtr(),
+                               target.item_sequence_number)));
+      }
+      return true;
+    }
+    started = true;
+  }
+  // Each frame whose entry differs, as the controller navigates each, and
+  // where none does, such as for the entry of a frame that is gone, a
+  // traversal within the top-level document to its own entry, which moves
+  // the history there, as the controller schedules a redundant one.
+  if (BeginFrameTraversals(frames.frames, index)) {
+    started = true;
+  }
+  if (!started) {
+    history().SetCurrentIndex(index);
+  }
+  return true;
+}
+
+bool PageFrame::BeginFrameTraversals(
+    const std::vector<std::pair<uint64_t, scoped_refptr<FrameNavigationEntry>>>&
+        frames,
+    size_t index) {
+  bool started = false;
+  for (const auto& [frame_id, entry] : frames) {
+    PageFrame* const frame = FindFrame(frame_id);
+    if (frame && frame != this && frame->BeginFrameTraversal(entry, index)) {
+      started = true;
+    }
+  }
+  return started;
+}
+
+void PageFrame::RunDeferredFrameTraversals(int64_t item_sequence_number) {
+  if (!deferred_frame_traversals_ ||
+      deferred_frame_traversals_->item_sequence_number !=
+          item_sequence_number) {
+    return;
+  }
+  DeferredFrameTraversals deferred =
+      *std::exchange(deferred_frame_traversals_, std::nullopt);
+  const std::optional<size_t> index = history().IndexOfId(deferred.entry_id);
+  const base::AutoReset<std::optional<size_t>> committing(
+      &committing_traversal_index_, index);
+  const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
+                                                      index);
+  if ((!index || !BeginFrameTraversals(deferred.frames, *index)) &&
+      deferred.key && deferred.asker) {
+    deferred.asker->CancelTraverseTo(*deferred.key);
+  }
+}
+
+void PageFrame::DropDeferredFrameTraversals(
+    std::optional<int64_t> item_sequence_number) {
+  if (!deferred_frame_traversals_ ||
+      (item_sequence_number &&
+       deferred_frame_traversals_->item_sequence_number !=
+           *item_sequence_number)) {
+    return;
+  }
+  DeferredFrameTraversals dropped =
+      *std::exchange(deferred_frame_traversals_, std::nullopt);
+  if (dropped.key && dropped.asker) {
+    dropped.asker->CancelTraverseTo(*dropped.key);
+  }
+}
+
+bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                                    size_t index) {
+  if (detaching_ || !window_ || context_.IsEmpty()) {
+    return false;
+  }
+  const v8::Context::Scope context_scope(context());
+  Window& window = *window_;
+  Document& document = window.GetDocument();
+  // What the entry holds, before any listener can change the history.
+  const HistoryItem target = entry->item();
+  const HistoryItem* const current = window.CurrentHistoryItem();
+  if (current &&
+      target.document_sequence_number == current->document_sequence_number) {
     CommitSameDocumentHistoryNavigation(window, target);
     return true;
   }
-  return BeginTraversal(history().RootAt(index));
+  // Another document, whose navigation the Session made, repeated as the
+  // frame's, as Chrome's browser repeats the frame entry's.
+  PageTraversalRequest traversal;
+  traversal.record = entry->record();
+  traversal.same_document_entry = entry->same_document_entry();
+  traversal.referrer_policy = entry->referrer_policy();
+  traversal.url = target.url.spec();
+  if (traversal.record == kNoDocument || !target.url.SchemeIsHTTPOrHTTPS() ||
+      traversal.url.size() > kMaxPayloadSize - kTraversalOverhead ||
+      !IsNavigationAllowed() || IgnoresLeavingDocument() ||
+      leaving_ == Leaving::kStays ||
+      document.PageDismissalEventBeingDispatched()) {
+    return false;
+  }
+  {
+    // The Session keeps the record while the beforeunload listeners of the
+    // document and of its frames run, as Chrome's request holds its
+    // FrameNavigationEntry.
+    const base::AutoReset<std::optional<uint64_t>> pinned(&pinned_record_,
+                                                          traversal.record);
+    if (!DispatchBeforeUnloadEvents(window) || !window.HasContext() ||
+        detaching_) {
+      return false;
+    }
+  }
+  CancelProvisionalNavigation();
+  provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
+  provisional_request_ = NavigationRequest();
+  provisional_request_.url = target.url;
+  ++provisional_request_serial_;
+  provisional_start_ = base::TimeTicks::Now();
+  provisional_->SetNavigationStart(provisional_start_);
+  provisional_sandbox_ = PendingSandboxFlags();
+  provisional_container_policy_ = PendingContainerPolicy();
+  provisional_origin_sandboxed_ = IsOriginSandboxed(provisional_sandbox_);
+  provisional_credentialless_ = PendingCredentialless();
+  provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
+  traversal_item_ = target;
+  traversal_record_ = traversal.record;
+  traversal_index_ = index;
+  traversal_entry_ = std::move(entry);
+  if (WithholdsDownloads(provisional_sandbox_) != sent_downloads_sandboxed_) {
+    SendFrameAttributes(WithholdsDownloads(provisional_sandbox_));
+  }
+  provisional_->SetNumber(
+      runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
+  // the document's origin, which the page can neither cancel nor intercept.
+  if (window.HasContext() &&
+      document.GetOrigin().IsSameOriginWith(url::Origin::Create(target.url))) {
+    Navigation::NavigateParams params;
+    params.url = target.url;
+    params.load_type = FrameLoadType::kBackForward;
+    params.destination_item = &target;
+    params.cross_document = true;
+    window.Navigation()->DispatchNavigateEvent(params);
+  }
+  return true;
 }
 
-bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
+PageFrame* PageFrame::FindFrame(uint64_t id) {
+  if (id_ == id) {
+    return this;
+  }
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    if (PageFrame* const found = child->FindFrame(id)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+uint64_t PageFrame::HistoryParentId() const {
+  return parent_ && parent_->parent_ ? parent_->id_ : 0;
+}
+
+void PageFrame::EnsureHistoryNode() {
+  if (!parent_ || history().CurrentFrameEntry(id_) || !window_) {
+    return;
+  }
+  parent_->EnsureHistoryNode();
+  // The entry of a document that came without a navigation of the session
+  // history's, such as an about:blank that commits at once, as Chrome's
+  // controller takes one for a frame that holds a frame.
+  if (const HistoryItem* const item = window_->CurrentHistoryItem()) {
+    history().DidCommitFrameNavigation(
+        id_, HistoryParentId(), *item, window_->GetSecurityOrigin(),
+        FrameLoadType::kReplaceCurrentItem, /*record=*/kNoDocument,
+        /*traversed_item_sequence_number=*/0, std::nullopt,
+        /*from_initial_empty_document=*/false, item->url);
+  }
+}
+
+void PageFrame::CancelFrameTraversals() {
+  if (traversal_item_) {
+    CancelProvisionalNavigation();
+    CheckParentLoadSoon();
+  }
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    child->CancelFrameTraversals();
+  }
+}
+
+void PageFrame::CollectTraversalRecords(std::set<uint64_t>& records) const {
+  for (const std::optional<uint64_t>& record :
+       {traversal_record_, pinned_record_, failed_traversal_record_}) {
+    if (record) {
+      records.insert(*record);
+    }
+  }
+  // The error page of a traversal that failed, which the history may give
+  // the record to once it commits.
+  if (pending_local_navigation_ && pending_local_navigation_->traversed_entry) {
+    records.insert(pending_local_navigation_->traversed_entry->record());
+  }
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    child->CollectTraversalRecords(records);
+  }
+}
+
+bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
+                               size_t index) {
   // What the entry holds, before any listener can change the history.
   const HistoryItem target = entry.item();
   PageTraversalRequest traversal;
@@ -1855,6 +2389,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
       return false;
     }
     traversal_item_ = target;
+    traversal_index_ = index;
     traversal_record_ = traversal.record;
     traversal_browsing_instance_ = BrowsingInstanceOf(traversal.record);
     traversal_start_ = provisional_start_;
@@ -1875,6 +2410,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry) {
   provisional_start_ = base::TimeTicks::Now();
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
   traversal_item_ = target;
+  traversal_index_ = index;
   traversal_record_ = traversal.record;
   traversal_browsing_instance_ = BrowsingInstanceOf(traversal.record);
   traversal_start_ = provisional_start_;
@@ -1902,12 +2438,7 @@ void PageFrame::ReleaseRecords(uint64_t live_document) {
   if (live_document != kNoDocument) {
     held.insert(live_document);
   }
-  for (const std::optional<uint64_t>& record :
-       {traversal_record_, pinned_record_}) {
-    if (record) {
-      held.insert(*record);
-    }
-  }
+  CollectTraversalRecords(held);
   // A stored document's own, which no entry may hold though one restores it,
   // repeats its navigation for the entries that it makes once it is back.
   for (const std::unique_ptr<StoredDocument>& stored : stored_documents_) {
@@ -1976,6 +2507,7 @@ void PageFrame::CancelProvisionalNavigation() {
     provisional_.reset();
   }
   traversal_item_.reset();
+  traversal_index_.reset();
   traversal_record_.reset();
   EndRestore();
   CancelLocalNavigation();
@@ -2006,6 +2538,11 @@ Document* PageFrame::CommitNavigation(
   std::unique_ptr<DocumentLoader> committing = Take(loader);
   CancelOwnerLazyLoad();
   Document& old_document = Window::Current().GetDocument();
+  // Chrome's browser takes the synchronous about:blank as the initial one
+  // until document.open() runs.
+  const bool old_document_was_initial =
+      old_document.IsInitialOrSynchronousAboutBlank() &&
+      !old_document.WasOpened();
   // The loader of the Page's opening navigation, which the library started,
   // and not one of a data: URL, which the Page answered itself.
   const bool opening = !committing->answered_by_page() &&
@@ -2018,6 +2555,7 @@ Document* PageFrame::CommitNavigation(
   std::optional<HistoryItem> traversal_target;
   if (!opening) {
     traversal_target = std::exchange(traversal_item_, std::nullopt);
+    traversal_entry_.reset();
   }
   const bool traversal = traversal_target.has_value();
   if (traversal) {
@@ -2101,6 +2639,7 @@ Document* PageFrame::CommitNavigation(
     StoreDocument(std::exchange(current_, std::move(committing)));
   } else {
     current_ = std::move(committing);
+    replacement_has_record_ = false;
   }
   // A page of another browsing instance than the one it leaves, as
   // RenderFrameHostManager::ShouldProactivelySwapBrowsingInstance() swaps
@@ -2154,16 +2693,29 @@ Document* PageFrame::CommitNavigation(
   }
   Window& window = *document.DefaultView();
   if (parent_) {
-    // A child frame's document has an entry of its own, which none of the
-    // session history's is until frames have entries there, and entries of
-    // the Navigation API of its own, made again for a window that its
-    // initial about:blank left to it.
+    // A child frame's document has its frame's entry in the session history,
+    // which a traversal repeats the navigation of where the Session made it,
+    // and entries of the Navigation API of its own, made again for a window
+    // that its initial about:blank left to it.
+    const uint64_t record =
+        current_->answered_by_page() ? kNoDocument : window.DocumentId();
+    parent_->EnsureHistoryNode();
+    Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
+        id_, HistoryParentId(), item, document.GetOrigin(), type, record,
+        traversed_item_sequence_number,
+        std::exchange(traversal_index_, std::nullopt), old_document_was_initial,
+        url);
     window.SetCurrentHistoryItem(item);
-    window.Navigation()->InitializeForNewWindow(Navigation::EntryArrays());
+    window.Navigation()->InitializeForNewWindow(std::move(arrays));
+    Top().ReleaseRecords(record);
+    // A new entry may have dropped the oldest, which the top-level document
+    // hears of.
+    Top().NotifyNavigationApiOfDisposedEntries();
     return &document;
   }
   Navigation::EntryArrays arrays = history().DidCommitNavigation(
-      item, type, window.DocumentId(), traversed_item_sequence_number);
+      item, type, window.DocumentId(), traversed_item_sequence_number,
+      std::exchange(traversal_index_, std::nullopt));
   // The new document's entries come from the history as it is, without the
   // entries that it dropped, which no other document shows.
   history().TakeRemovedKeys();
@@ -2243,6 +2795,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   name_ = std::move(stored->name);
   SetOpener(stored->opened_itself ? this : nullptr);
   current_ = std::move(stored->loader);
+  replacement_has_record_ = false;
   browsing_instance_ = stored->browsing_instance;
   MemoryInfo::SetProcessLockedToSite(true);
   const v8::Local<v8::Context> context = this->context();
@@ -2258,8 +2811,8 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   SetStorageDocument(window.DocumentId());
   // The session history goes to the document's entry, and the Navigation API
   // takes the entries around it while the page is still frozen.
-  Navigation::EntryArrays arrays =
-      history().DidRestoreDocument(std::move(stored->entry));
+  Navigation::EntryArrays arrays = history().DidRestoreDocument(
+      std::move(stored->entry), std::exchange(traversal_index_, std::nullopt));
   traversal_record_.reset();
   pinned_record_.reset();
   window.Navigation()->SetEntriesForRestore(arrays);
@@ -2626,9 +3179,20 @@ void PageFrame::EndRestore() {
 
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
+  // The entry of the traversal that failed, which its error page takes.
+  scoped_refptr<FrameNavigationEntry> traversed_entry;
+  std::optional<size_t> traversed_index;
   if (provisional_.get() == &loader) {
+    if (traversal_item_ && traversal_entry_ &&
+        traversal_entry_->item().item_sequence_number ==
+            traversal_item_->item_sequence_number) {
+      traversed_entry = traversal_entry_;
+      traversed_index = traversal_index_;
+    }
+    traversal_entry_.reset();
     traversal_item_.reset();
     traversal_record_.reset();
+    traversal_index_.reset();
     EndRestore();
   }
   // The loader is on the stack below this, so it goes from a later task.
@@ -2640,7 +3204,8 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
   // another took the place of, ends with ERR_ABORTED, and the frame keeps
   // its document.
   if (parent_ && net_error != kNetErrorAborted && net_error != kNetOk) {
-    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_,
+                        std::move(traversed_entry), traversed_index);
     return;
   }
   LetParentCheckCompleted();

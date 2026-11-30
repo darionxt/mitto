@@ -26,6 +26,14 @@
 
 namespace mitto {
 
+bool IsCapAlertNamespace(std::u16string_view uri) {
+  static constexpr std::u16string_view kCapNamespace =
+      u"urn:oasis:names:tc:emergency:cap";
+  return uri == kCapNamespace ||
+         (uri.starts_with(kCapNamespace) &&
+          uri.substr(kCapNamespace.size()).starts_with(u':'));
+}
+
 namespace {
 
 // HTMLConstructionSite's limit is 512; Blink's XML parsers' is this.
@@ -190,7 +198,15 @@ void XmlDomBuilder::StartElement(
   if (stopped_ || !UpdateLeafTextNode()) {
     return;
   }
+  const bool is_first_element = !saw_first_element_;
   saw_first_element_ = true;
+  // A document whose first element is a CAP alert, for XSLT's banner. Every
+  // Persona has XSLT, so no processing instruction needs another look, as
+  // Blink's EnableXSLTForCAPAlerts gives one where XSLT is off.
+  if (!fragment_ && is_first_element && local_name == u"alert" &&
+      namespace_uri && IsCapAlertNamespace(*namespace_uri)) {
+    document().SetIsCapAlert();
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
 
   // The namespace declarations first, then the attributes, as Blink sets

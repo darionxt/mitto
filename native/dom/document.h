@@ -263,7 +263,9 @@ class Document : public Node {
     return IsFeatureEnabledOrReport("picture-in-picture");
   }
   Element* FullscreenElement() const { return nullptr; }
-  // The window's custom elements, and none for a document of no window.
+  // Its custom element registry, as Blink's TreeScope::customElementRegistry()
+  // gives a document's: one that initialize() or the loss of its window gave
+  // it, or else its window's, and none for a document of no window.
   mitto::CustomElementRegistry* CustomElementRegistry() const;
   // When the response says it last changed, or else now, in the local time of
   // the Page's time zone.
@@ -468,11 +470,10 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
-  // The window whose document this is, which defaultView gives.
-  void SetWindow(Window* window) {
-    window_ = window;
-    creator_ = nullptr;
-  }
+  // The window whose document this is, which defaultView gives. A document
+  // that its window leaves keeps the window's registry, as Blink's
+  // Document::Shutdown() keeps it.
+  void SetWindow(Window* window);
   // The window of the execution context that a document of no window is made
   // in, which by default is that of the script that makes it.
   void SetCreator(Window* window) { creator_ = window; }
@@ -558,6 +559,34 @@ class Document : public Node {
                          const std::optional<std::u16string>& prefix,
                          const std::u16string& local_name,
                          const std::optional<std::u16string>& is);
+  // The same with the registry that the definition is looked up in and that
+  // the element keeps, null for none, which the element then waits for, as
+  // Blink's CreateElement() with a registry. The others take the document's
+  // registry, Blink's DefaultRegistry().
+  Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
+                         const std::optional<std::u16string>& prefix,
+                         const std::u16string& local_name,
+                         const std::optional<std::u16string>& is,
+                         mitto::CustomElementRegistry* registry);
+
+  // Scoped custom element registries (custom_element_registry.h).
+  // Its window's registry, which a tree that inherits its registry has.
+  mitto::CustomElementRegistry* WindowCustomElementRegistry() const;
+  // Gives it `registry`, or with null, none while it waits for a scoped one,
+  // as initialize() does through Blink's TreeScope::SetCustomElementRegistry().
+  void SetCustomElementRegistry(mitto::CustomElementRegistry* registry);
+  // The DOM Standard's effective global custom element registry: its
+  // registry if that is a window's, and else null.
+  mitto::CustomElementRegistry* EffectiveGlobalCustomElementRegistry() const;
+  // Whether a scoped registry has been used with it, before which no element
+  // of it keeps a registry of its own, as Blink's
+  // ScopedCustomElementRegistryUsed().
+  bool ScopedCustomElementRegistryUsed() const {
+    return scoped_custom_element_registry_used_;
+  }
+  void SetScopedCustomElementRegistryUsed() {
+    scoped_custom_element_registry_used_ = true;
+  }
   // The document that owns the contents of this document's template
   // elements: a new document of the same kind with no window, made the first
   // time one asks, and the document itself for such a document, as Blink's
@@ -588,6 +617,7 @@ class Document : public Node {
   // takes from its creator or from the navigation's initiator, and a srcdoc
   // document from its parent, as Blink's fallback base URL is.
   void SetAboutBaseUrl(GURL url);
+  const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
   // as a frame's about:blank takes its creator's.
@@ -786,6 +816,16 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
+  // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:
+  // URLs that wait for the task that runs them, which document.open() and
+  // CancelParsing() cancel, with that task. Adding returns the number of the
+  // task that the caller posts, where none waits for the list yet, and the
+  // task takes the list only while it is the one that the list waits for.
+  std::optional<uint64_t> AddPendingJavaScriptUrl(std::u16string source);
+  std::vector<std::u16string> TakePendingJavaScriptUrls(uint64_t task);
+  bool HasPendingJavaScriptUrls() const {
+    return !pending_javascript_urls_.empty();
+  }
   // Blink's IsFrameSet(): an HTML document whose body is a frameset.
   bool IsFrameSet() const;
   // The load of the window's frame's element that a fragment navigation of
@@ -810,6 +850,11 @@ class Document : public Node {
   // such a transform, which no transform of its own then replaces.
   bool IsXsltResult() const { return is_xslt_result_; }
   void SetIsXsltResult() { is_xslt_result_ = true; }
+  // IsCAPAlert(): whether its parser's first element, or the root element of
+  // a tree that a transform of it read, was an `alert` of the Common Alerting
+  // Protocol's namespace, which XSLT's deprecation banner tells apart.
+  bool IsCapAlert() const { return is_cap_alert_; }
+  void SetIsCapAlert() { is_cap_alert_ = true; }
   // Node::RemoveAllEventListenersRecursively() and the window's, as
   // document.open() erases them and LocalDOMWindow::FrameDestroyed() as its
   // frame goes or navigates to another window.
@@ -825,6 +870,10 @@ class Document : public Node {
   void SetSynchronousAboutBlank() {
     initial_or_synchronous_about_blank_ = true;
   }
+  // Whether document.open() has opened it, which ends its frame's initial
+  // status in Chrome's browser (RenderFrameHostImpl's
+  // DidOpenDocumentInputStream()).
+  bool WasOpened() const { return opened_; }
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels
@@ -1021,6 +1070,11 @@ class Document : public Node {
   bool has_xml_declaration_ = false;
   bool allow_declarative_shadow_roots_ = true;
   bool saw_elements_in_known_namespaces_ = false;
+  // The registry that SetCustomElementRegistry() gave, and whether it gave
+  // none, as Blink's TreeScope keeps them.
+  cppgc::Member<mitto::CustomElementRegistry> custom_element_registry_;
+  bool waiting_for_custom_element_registry_ = false;
+  bool scoped_custom_element_registry_used_ = false;
   base::OnceClosure run_before_load_event_;
   // How many times each named item was added and not yet removed, and the
   // named items in the order in which they came.
@@ -1042,6 +1096,7 @@ class Document : public Node {
   std::u16string referrer_;
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
+  bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
   base::TimeTicks unload_event_start_;
@@ -1067,6 +1122,7 @@ class Document : public Node {
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;
   std::unique_ptr<TransformSource> transform_source_;
   bool is_xslt_result_ = false;
+  bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
   cppgc::Member<Document> template_document_;
@@ -1103,6 +1159,12 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  std::vector<std::u16string> pending_javascript_urls_;
+  // The task that the list waits for, if any, and the last task's number.
+  bool javascript_url_task_posted_ = false;
+  uint64_t javascript_url_task_ = 0;
+  // CancelPendingJavaScriptUrls(): the list goes, with its task.
+  void CancelPendingJavaScriptUrls();
   // The HTML Standard's counters of dynamic markup insertion.
   int ignore_destructive_write_count_ = 0;
   int ignore_opens_during_unload_count_ = 0;

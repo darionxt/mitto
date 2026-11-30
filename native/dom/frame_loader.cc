@@ -74,66 +74,6 @@ bool EqualIgnoringFragment(const GURL& a, const GURL& b) {
   return a.GetWithoutRef() == b.GetWithoutRef();
 }
 
-// FrameLoader::ShouldClose(): beforeunload at the window's document, then at
-// each document of its frames, the frames under them among them, in tree
-// order, as they were when it started, while no navigation of the window's
-// frame starts. A frame that a listener took away gets none. Whether the
-// navigation may go on.
-bool DispatchBeforeUnloadEvents(Window& window) {
-  Frame* const frame = window.GetFrame();
-  std::vector<Frame*> descendants;
-  std::optional<FrameNavigationDisabler> navigation_disabler;
-  if (frame) {
-    std::vector<Frame*> pending = {frame};
-    while (!pending.empty()) {
-      Frame* const parent = pending.back();
-      pending.pop_back();
-      if (parent != frame) {
-        descendants.push_back(parent);
-      }
-      for (size_t index = parent->ChildCount(); index > 0; --index) {
-        pending.push_back(parent->ChildAt(index - 1));
-      }
-    }
-    navigation_disabler.emplace(*frame);
-  }
-  // The window's document opens nothing while any of them runs its
-  // listeners, a frame's that reaches it included.
-  Document& document = window.GetDocument();
-  const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
-      document);
-  // A frame that went keeps its window for what still runs of it, which has
-  // lost its frame.
-  const auto remaining = [frame](Frame* descendant) -> Document* {
-    Window* const descendant_window = descendant->DomWindow();
-    if (!descendant_window || descendant_window->GetFrame() != descendant ||
-        !descendant->IsDescendantOf(*frame) ||
-        !descendant_window->HasDocument()) {
-      return nullptr;
-    }
-    return &descendant_window->GetDocument();
-  };
-  if (!document.DispatchBeforeUnloadEvent()) {
-    return false;
-  }
-  for (Frame* const descendant : descendants) {
-    Document* const descendant_document = remaining(descendant);
-    if (descendant_document &&
-        !descendant_document->DispatchBeforeUnloadEvent()) {
-      return false;
-    }
-  }
-  // Once none has kept the navigation from going on, each document that is
-  // left will unload, whether or not it has a body yet, as
-  // BeforeUnloadDoneWillUnload() has it.
-  document.BeforeUnloadDoneWillUnload();
-  for (Frame* const descendant : descendants) {
-    if (Document* const descendant_document = remaining(descendant)) {
-      descendant_document->BeforeUnloadDoneWillUnload();
-    }
-  }
-  return true;
-}
 
 // The frame of the window, which a navigation takes, stops waiting with the
 // navigation that loading=lazy deferred, as Blink's LocalFrame::Navigate() and
@@ -379,55 +319,180 @@ void CommitFragmentFromBrowser(cppgc::WeakPersistent<Document> document,
   }
 }
 
-// Runs the script of a javascript: URL in the current window, from its task,
-// as Blink's ScriptController::ExecuteJavaScriptURL() does: the URL's text
-// after the scheme, its escapes decoded as UTF-8, run as a classic script.
-// A string that it gives would take the document's place: a Known Gap.
-void ExecuteJavaScriptUrl(std::u16string source) {
-  if (!Window::Current().CanExecuteScripts(/*about_to_execute=*/true)) {
+// Runs the script of a javascript: URL of `document` in the current window,
+// from its task, as Blink's ScriptController::ExecuteJavaScriptURL() does: the
+// URL's text after the scheme, its escapes decoded as UTF-8, run as a classic
+// script. A string that it gives takes the document's place, unless the script
+// took the frame or its document away, or started a navigation of the frame.
+void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
+  Window& window = Window::Current();
+  if (!window.CanExecuteScripts(/*about_to_execute=*/true)) {
     return;
   }
+  const NavigationClient* const navigation = window.GetNavigationClient();
+  const bool had_navigation =
+      navigation && navigation->HasProvisionalNavigation();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate);
-  v8::Local<v8::String> code;
-  v8::Local<v8::Script> script;
-  // ClassicScript::CreateUnspecifiedScript(): no URL of its own, and its
-  // errors, a SyntaxError among them, go to the window as they are.
-  v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate),
-                                                /*muted_errors=*/false, 0, 0);
-  if (source.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
-      v8::String::NewFromTwoByte(
-          isolate, reinterpret_cast<const uint16_t*>(source.data()),
-          v8::NewStringType::kNormal, base::checked_cast<int>(source.size()))
-          .ToLocal(&code) &&
-      v8::Script::Compile(context, code, &origin).ToLocal(&script)) {
-    std::ignore = script->Run(context);
+  std::optional<std::u16string> value;
+  {
+    // RunScriptAndReturnValue(): the script's microtasks run as it ends,
+    // before anything looks at what it did.
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    const v8::TryCatch try_catch(isolate);
+    v8::Local<v8::String> code;
+    v8::Local<v8::Script> script;
+    // ClassicScript::CreateUnspecifiedScript(): no URL of its own, and its
+    // errors, a SyntaxError among them, go to the window as they are.
+    v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate),
+                                                  /*muted_errors=*/false, 0, 0);
+    v8::Local<v8::Value> result;
+    if (source.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
+        v8::String::NewFromTwoByte(
+            isolate, reinterpret_cast<const uint16_t*>(source.data()),
+            v8::NewStringType::kNormal, base::checked_cast<int>(source.size()))
+            .ToLocal(&code) &&
+        v8::Script::Compile(context, code, &origin).ToLocal(&script) &&
+        script->Run(context).ToLocal(&result) && result->IsString()) {
+      const v8::Local<v8::String> text = result.As<v8::String>();
+      std::u16string string(text->Length(), u'\0');
+      text->WriteV2(isolate, 0, text->Length(),
+                    reinterpret_cast<uint16_t*>(string.data()));
+      // FillStaticResponse() takes the string as UTF-8, a lone surrogate
+      // replaced, as kStrictReplacingErrors has it.
+      value = base::UTF8ToUTF16(base::UTF16ToUTF8(string));
+    }
+    ReportScriptException(isolate, try_catch);
   }
-  ReportScriptException(isolate, try_catch);
+  if (!value) {
+    return;
+  }
+  Frame* const frame = window.GetFrame();
+  if (frame && window.HasDocument() && &window.GetDocument() == &document &&
+      !(navigation && !had_navigation &&
+        navigation->HasProvisionalNavigation())) {
+    frame->CommitJavaScriptUrlResult(*std::move(value));
+  }
+}
+
+// Document::ExecuteJavaScriptUrls(): the javascript: URLs that wait run in
+// turn, until one takes the frame or its document away, and the document then
+// checks whether it has loaded.
+void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document,
+                           uint64_t task) {
+  if (!document) {
+    return;
+  }
+  // A task that a cancel left behind finds nothing, as Blink cancels it, and
+  // none runs once the document is no longer its frame's, as Blink's loop
+  // stops once the document has lost its frame.
+  const auto current = [&document] {
+    Window* const window = document->DefaultView();
+    return window && window->GetFrame() && window->HasDocument() &&
+           &window->GetDocument() == document.Get();
+  };
+  for (std::u16string& source : document->TakePendingJavaScriptUrls(task)) {
+    if (!current()) {
+      return;
+    }
+    ExecuteJavaScriptUrl(*document, std::move(source));
+  }
+  if (current()) {
+    document->CheckCompleted();
+  }
 }
 
 // Document::ProcessJavaScriptUrl(): the script of `url` runs from a task of
-// the networking task source.
+// the networking task source, with any other that waits. The initial
+// about:blank's load event waits for it, and its frame loads meanwhile.
 void ProcessJavaScriptUrl(Window& window, const GURL& url) {
   if (!window.GetTasks()) {
     return;
   }
+  Document& document = window.GetDocument();
   const std::string_view spec = url.spec();
   const std::string_view after_scheme =
       spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1);
   url::RawCanonOutputW<1024> decoded;
   url::DecodeUrlEscapeSequences(
       after_scheme, url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
-  window.GetTasks()->PostTask(
-      TaskType::kNetworking,
-      base::BindOnce(&ExecuteJavaScriptUrl, std::u16string(decoded.view())));
+  if (document.IsInitialEmptyDocument()) {
+    document.SetLoadEventProgress(
+        Document::LoadEventProgress::kLoadEventNotRun);
+  }
+  if (const std::optional<uint64_t> task =
+          document.AddPendingJavaScriptUrl(std::u16string(decoded.view()))) {
+    window.GetTasks()->PostTask(
+        TaskType::kNetworking,
+        base::BindOnce(&ExecuteJavaScriptUrls,
+                       cppgc::WeakPersistent<Document>(&document), *task));
+  }
 }
 
 }  // namespace
+
+// FrameLoader::ShouldClose(): beforeunload at the window's document, then at
+// each document of its frames, the frames under them among them, in tree
+// order, as they were when it started, while no navigation of the window's
+// frame starts. A frame that a listener took away gets none. Whether the
+// navigation may go on.
+bool DispatchBeforeUnloadEvents(Window& window) {
+  Frame* const frame = window.GetFrame();
+  std::vector<Frame*> descendants;
+  std::optional<FrameNavigationDisabler> navigation_disabler;
+  if (frame) {
+    std::vector<Frame*> pending = {frame};
+    while (!pending.empty()) {
+      Frame* const parent = pending.back();
+      pending.pop_back();
+      if (parent != frame) {
+        descendants.push_back(parent);
+      }
+      for (size_t index = parent->ChildCount(); index > 0; --index) {
+        pending.push_back(parent->ChildAt(index - 1));
+      }
+    }
+    navigation_disabler.emplace(*frame);
+  }
+  // The window's document opens nothing while any of them runs its
+  // listeners, a frame's that reaches it included.
+  Document& document = window.GetDocument();
+  const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
+      document);
+  // A frame that went keeps its window for what still runs of it, which has
+  // lost its frame.
+  const auto remaining = [frame](Frame* descendant) -> Document* {
+    Window* const descendant_window = descendant->DomWindow();
+    if (!descendant_window || descendant_window->GetFrame() != descendant ||
+        !descendant->IsDescendantOf(*frame) ||
+        !descendant_window->HasDocument()) {
+      return nullptr;
+    }
+    return &descendant_window->GetDocument();
+  };
+  if (!document.DispatchBeforeUnloadEvent()) {
+    return false;
+  }
+  for (Frame* const descendant : descendants) {
+    Document* const descendant_document = remaining(descendant);
+    if (descendant_document &&
+        !descendant_document->DispatchBeforeUnloadEvent()) {
+      return false;
+    }
+  }
+  // Once none has kept the navigation from going on, each document that is
+  // left will unload, whether or not it has a body yet, as
+  // BeforeUnloadDoneWillUnload() has it.
+  document.BeforeUnloadDoneWillUnload();
+  for (Frame* const descendant : descendants) {
+    if (Document* const descendant_document = remaining(descendant)) {
+      descendant_document->BeforeUnloadDoneWillUnload();
+    }
+  }
+  return true;
+}
 
 void Navigate(Window& window,
               const FrameLoadRequest& request,
