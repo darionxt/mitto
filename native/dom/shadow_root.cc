@@ -10,6 +10,7 @@
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -119,11 +120,38 @@ void ShadowRoot::SetInnerHTML(const std::u16string& html,
 
 void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
                                bindings::ExceptionState& exception_state) {
-  const NodeVector nodes =
-      Host()->ParseFragmentWithShadowRoots(html, *Host(), exception_state);
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
+}
+
+void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+                               const bindings::SetHTMLUnsafeOptions& options,
+                               bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void ShadowRoot::SetHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/true, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void ShadowRoot::SetHTMLInternal(const std::u16string& html,
+                                 bool safe,
+                                 const HtmlSettingOptions& options,
+                                 bindings::ExceptionState& exception_state) {
+  const std::optional<NodeVector> nodes =
+      ParseFragmentForHTMLMethod(*Host(), html,
+                                 safe ? SanitizerConfiguration::Mode::kSafe
+                                      : SanitizerConfiguration::Mode::kUnsafe,
+                                 options, exception_state);
+  if (!nodes) {
+    return;
+  }
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  for (const cppgc::Persistent<Node>& node : nodes) {
+  for (const cppgc::Persistent<Node>& node : *nodes) {
     ParserAppendChild(node.Get());
   }
 }
