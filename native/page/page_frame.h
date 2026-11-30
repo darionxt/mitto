@@ -130,6 +130,9 @@ class PageFrame final : public NavigationClient, public Frame {
   void Detach() override;
   NavigationRateLimiter& GetNavigationRateLimiter() override;
   void DidChangeCredentialless() override;
+  void CommitXsltResult(std::u16string source,
+                        const std::u16string& mime_type,
+                        const std::optional<std::u16string>& encoding) override;
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
@@ -532,8 +535,7 @@ class PageFrame final : public NavigationClient, public Frame {
   // `sandbox` and `container_policy` has failed: the latest one that asked the
   // network or went to a data: URL, or a local one that the parent's embedder
   // policy blocks.
-  void CommitErrorPageSoon(SandboxFlags sandbox,
-                           ParsedPolicy container_policy);
+  void CommitErrorPageSoon(SandboxFlags sandbox, ParsedPolicy container_policy);
   // NavigationRequest::CheckResponseAdherenceToCoep(): whether the frame's
   // parent has an embedder policy that is compatible with cross-origin
   // isolation and a document that the frame makes without the network would

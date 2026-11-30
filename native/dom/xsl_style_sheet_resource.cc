@@ -138,11 +138,9 @@ bool IsXmlExternalEntityMimeType(std::string_view mime_type) {
                                           "text/xml-external-parsed-entity");
 }
 
-// BaseFetchContext::CanRequest() for mode same-origin: a URL of another
-// origin than the document's is refused, with the console error of
-// PrintAccessDeniedMessage(). A data: URL would be allowed, but the Session
-// takes none.
-bool CanRequestSameOrigin(Window& window, const GURL& url) {
+}  // namespace
+
+bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
   if (url::Origin::Create(url).IsSameOriginWith(window.GetSecurityOrigin())) {
     return true;
   }
@@ -155,7 +153,21 @@ bool CanRequestSameOrigin(Window& window, const GURL& url) {
   return false;
 }
 
-}  // namespace
+std::u16string DecodeXslStyleSheet(const FetchResponseHead& head,
+                                   const std::string& body) {
+  TextResourceDecoder decoder(TextResourceDecoderOptions(
+      TextResourceDecoderOptions::ContentType::kXml, "UTF-8"));
+  const std::string charset =
+      GetMimeTypeAndCharset(HeaderField(head.headers, "content-type")).charset;
+  if (!charset.empty()) {
+    decoder.SetEncoding(
+        CanonicalTextEncodingName(charset),
+        TextResourceDecoder::EncodingSource::kEncodingFromHttpHeader);
+  }
+  std::u16string text = decoder.Decode(base::as_byte_span(body));
+  text += decoder.Flush();
+  return text;
+}
 
 Window* ExecutionContextWindowOf(const Document& document) {
   Window* const window = document.DefaultView();
@@ -176,7 +188,7 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
     Document& document,
     const GURL& url) {
   Window* const window = FetchingWindowOf(document);
-  if (!window || !url.is_valid() || !CanRequestSameOrigin(*window, url)) {
+  if (!window || !url.is_valid() || !CanRequestInModeSameOrigin(*window, url)) {
     return std::nullopt;
   }
   FetchRequestData request;
@@ -193,22 +205,8 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
       collector.body().empty()) {
     return std::nullopt;
   }
-  // XSLStyleSheetResource's decoder, of XML content, with the response's
-  // charset over what the content declares.
-  TextResourceDecoder decoder(TextResourceDecoderOptions(
-      TextResourceDecoderOptions::ContentType::kXml, "UTF-8"));
-  const std::string charset =
-      GetMimeTypeAndCharset(
-          HeaderField(collector.head().headers, "content-type"))
-          .charset;
-  if (!charset.empty()) {
-    decoder.SetEncoding(
-        CanonicalTextEncodingName(charset),
-        TextResourceDecoder::EncodingSource::kEncodingFromHttpHeader);
-  }
   LoadedXslStyleSheet sheet;
-  sheet.text = decoder.Decode(base::as_byte_span(collector.body()));
-  sheet.text += decoder.Flush();
+  sheet.text = DecodeXslStyleSheet(collector.head(), collector.body());
   sheet.url = GURL(collector.head().url);
   return sheet;
 }
@@ -216,7 +214,7 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
 std::optional<std::string> FetchRawSynchronously(Document& document,
                                                  const GURL& url) {
   Window* const window = FetchingWindowOf(document);
-  if (!window || !url.is_valid() || !CanRequestSameOrigin(*window, url)) {
+  if (!window || !url.is_valid() || !CanRequestInModeSameOrigin(*window, url)) {
     return std::nullopt;
   }
   Collector collector;
@@ -236,7 +234,7 @@ std::optional<std::string> FetchXmlExternalResourceSynchronously(
   // nothing.
   Window* const context = ExecutionContextWindowOf(document);
   if (!context || !url.is_valid() || IsDtdNeverAsked(url) ||
-      !CanRequestSameOrigin(*context, url)) {
+      !CanRequestInModeSameOrigin(*context, url)) {
     return std::nullopt;
   }
   Window* const window = FetchingWindowOf(document);
@@ -264,7 +262,7 @@ std::optional<std::string> FetchXmlExternalResourceSynchronously(
   }
   // Again for where redirects took it.
   if (IsDtdNeverAsked(final_url) ||
-      !CanRequestSameOrigin(*context, final_url)) {
+      !CanRequestInModeSameOrigin(*context, final_url)) {
     return std::nullopt;
   }
   return collector.body();

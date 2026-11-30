@@ -162,20 +162,21 @@ void XmlDomBuilder::ProcessingInstruction(const std::u16string& target,
     return;
   }
   current_node_->ParserAppendChild(pi, /*from_parser=*/true);
-  // ProcessingInstruction::CheckStyleSheet(): a style sheet's processing
-  // instruction in the document of a frame is CSS, or XSLT for an XML type,
-  // either of which keeps the XML tree viewer away. Neither loads yet.
-  if (target == u"xml-stylesheet" && !fragment_ && document().DefaultView() &&
-      pi->ParentNode() == &document()) {
-    const std::u16string type = pi->GetAttribute(u"type").value_or(u"");
-    if (type.empty() || type == u"text/css") {
-      saw_css_ = true;
-    } else if (type == u"text/xml" || type == u"text/xsl" ||
-               type == u"application/xml" || type == u"application/xhtml+xml" ||
-               type == u"application/rss+xml" ||
-               type == u"application/atom+xml") {
-      saw_xsl_ = true;
-    }
+  // A style sheet's processing instruction in the document of a frame, as
+  // ProcessingInstruction::CheckStyleSheet() found it as it went in: one of
+  // CSS keeps the XML tree viewer away, and one of XSLT before the root
+  // element stops the parse, but in a transform's result, whose source the
+  // parser keeps for the transform. Neither keeps the viewer away after the
+  // root element, as Blink's saw_xsl_transform_ says.
+  if (fragment_) {
+    return;
+  }
+  if (pi->IsCSS()) {
+    saw_css_ = true;
+  }
+  saw_xsl_transform_ = !saw_first_element_ && pi->IsXSL();
+  if (saw_xsl_transform_ && !document().IsXsltResult()) {
+    StopParsing();
   }
 }
 
@@ -189,6 +190,7 @@ void XmlDomBuilder::StartElement(
   if (stopped_ || !UpdateLeafTextNode()) {
     return;
   }
+  saw_first_element_ = true;
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
 
   // The namespace declarations first, then the attributes, as Blink sets
@@ -376,7 +378,7 @@ void XmlDomBuilder::EndDocument() {
 void XmlDomBuilder::End() {
   // DoEnd(): a document that showed no error, no style sheet and no XSLT,
   // with no element that a known namespace styles, gets the XML tree viewer.
-  if (!fragment_ && !saw_error_ && !saw_css_ && !saw_xsl_ &&
+  if (!fragment_ && !saw_error_ && !saw_css_ && !saw_xsl_transform_ &&
       HasNoStyleInformation(document())) {
     TransformDocumentToXmlTreeView(document());
   }

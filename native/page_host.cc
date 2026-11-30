@@ -180,8 +180,11 @@ constexpr auto kRequestKindNames =
         {"module_json", PageRequestKind::kModuleJson},
         {"prefetch", PageRequestKind::kPrefetch},
         {"xslt", PageRequestKind::kXslt},
+        {"ping", PageRequestKind::kPing},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
+// The line of a hyperlink's ping that says where the link was followed from.
+constexpr std::string_view kPingFromHeader = "Ping-From";
 constexpr std::string_view kSecFetchMode = "Sec-Fetch-Mode";
 constexpr std::string_view kHeadersKey = "headers";
 constexpr std::string_view kOptionsKey = "options";
@@ -1830,6 +1833,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     Refuse("a navigation that a worker starts");
     return;
   }
+  // Only a document's links ping.
+  if (context.is_worker && asked.kind == PageRequestKind::kPing) {
+    Refuse("a ping that a worker sends");
+    return;
+  }
   uint64_t frame_parent = kNoDocument;
   // IsDocumentToCommitAnonymous(): a frame's navigation makes a credentialless
   // document where its frame's element is credentialless as it starts, or its
@@ -2063,6 +2071,21 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     headers.SetHeader(name, value);
     options.fetch->fixed_headers.insert(base::ToLowerASCII(name));
     options.fetch->script_headers.push_back(base::ToLowerASCII(name));
+  }
+  // PingLoader::SendLinkAuditPing(): a ping says where the link was followed
+  // from, the window's URL, only from an http: window or to a URL of an origin
+  // that the window can reach. The library knows that URL, as the document's,
+  // or what a navigation within it or document.open() gave it, so the Page
+  // never names it.
+  // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+  if (asked.kind == PageRequestKind::kPing) {
+    if (context.url.SchemeIs(url::kHttpScheme) ||
+        context.origin.IsSameOriginWith(url)) {
+      headers.SetHeader(kPingFromHeader, context.url.spec());
+    } else {
+      headers.RemoveHeader(kPingFromHeader);
+    }
+    options.fetch->fixed_headers.insert(base::ToLowerASCII(kPingFromHeader));
   }
   // One keepalive request too many, or too large, fails as in Chrome. A
   // deferred one counts once it goes, as its FetchLaterLoader waits apart.
@@ -3654,10 +3677,10 @@ void PageHost::DeliverBroadcast(const StorageKey& storage_key,
                             [&storage_key](const auto& entry) {
                               return entry.second.storage_key == storage_key;
                             }) &&
-       std::ranges::none_of(stored_documents_, [&storage_key](
-                                                   const auto& entry) {
-         return entry.second.context.storage_key == storage_key;
-       }))) {
+       std::ranges::none_of(
+           stored_documents_, [&storage_key](const auto& entry) {
+             return entry.second.context.storage_key == storage_key;
+           }))) {
     return;
   }
   PageBroadcast received = broadcast;
@@ -4019,11 +4042,48 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       replaced = committed.replaces;
       break;
     }
+    case PageDocumentSource::kReplacement: {
+      // A document that takes the place of its frame's current document at
+      // the same URL, in a new window of the same origin, with no navigation:
+      // the result of an xml-stylesheet transform, which Blink commits from a
+      // static response with the navigation's parameters of the document
+      // that it replaces (CreateWebNavigationParamsToCloneDocument()), and
+      // that document's origin, policy container and permissions policy, and
+      // which Chrome's browser hears of as no navigation
+      // (DidCommitDocumentReplacementNavigation()). So it has all of that
+      // document's state here, and the requests that it makes are new.
+      const auto replaces = contexts_.find(committed.replaces);
+      if (replaces == contexts_.end() || replaces->second.is_worker ||
+          replaces->second.parent != committed.parent) {
+        Refuse(
+            "a document that does not take the place of its frame's document");
+        return;
+      }
+      const Context& old = replaces->second;
+      if (GURL(committed.url) != old.url) {
+        Refuse("a replacement at another URL than its frame's document's");
+        return;
+      }
+      if (committed.sandboxed_origin != old.sandboxed_origin ||
+          committed.credentialless != old.credentialless ||
+          committed.downloads_sandboxed != old.downloads_sandboxed) {
+        Refuse("a replacement whose flags are not its frame's document's");
+        return;
+      }
+      context = old;
+      context.url_before_open.reset();
+      context.response_urls.clear();
+      replaced = committed.replaces;
+      break;
+    }
   }
   // NavigationRequest::GetOriginToCommit(): an opaque origin, made for the one
   // that the document would have, without allow-same-origin, which no document
   // under one that lacks it has.
-  if (committed.sandboxed_origin) {
+  // A replacement keeps the opaque origin of the document that it replaces,
+  // as Blink takes the previous one for it.
+  if (committed.source == PageDocumentSource::kReplacement) {
+  } else if (committed.sandboxed_origin) {
     if (top_level) {
       Refuse("a top-level document in a sandbox");
       return;
@@ -4071,6 +4131,32 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     return;
   }
   const GURL url = context.url;
+  // A replacement goes where the document that it replaces went, with that
+  // document's record, which a traversal to their entry repeats, the status
+  // of that navigation, and its watch of the cookies of a no-store response,
+  // and with no navigation that the caller hears of.
+  if (committed.source == PageDocumentSource::kReplacement) {
+    std::optional<NavigationRecord> kept_record;
+    if (const auto found = records_.find(replaced); found != records_.end()) {
+      kept_record = std::move(found->second);
+      records_.erase(found);
+    }
+    std::optional<bool> watched_cookie_changed;
+    if (const auto found = no_store_watches_.find(replaced);
+        found != no_store_watches_.end()) {
+      watched_cookie_changed = found->second.cookie_changed;
+    }
+    ReplaceTopLevelDocument(committed.document, std::move(context));
+    if (kept_record) {
+      records_.insert_or_assign(committed.document, std::move(*kept_record));
+    }
+    if (watched_cookie_changed) {
+      WatchNoStoreCookies(committed.document, url);
+      no_store_watches_.at(committed.document).cookie_changed =
+          *watched_cookie_changed;
+    }
+    return;
+  }
   ReplaceTopLevelDocument(committed.document, std::move(context));
   // The records of the documents that the session history may go back to
   // stay, until the Page releases them, the oldest first past a bound.
@@ -4085,19 +4171,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // cookies, which keep the back/forward cache from restoring it, from now:
   // its response's own have come by then, which Chrome's listener ignores.
   if (navigated_no_store && url.SchemeIsHTTPOrHTTPS()) {
-    NoStoreWatch& watch = no_store_watches_[committed.document];
-    watch.subscription =
-        network_->cookie_store().GetChangeDispatcher().AddCallbackForUrl(
-            url, std::nullopt,
-            base::BindRepeating(
-                [](PageHost* host, uint64_t document,
-                   const net::CookieChangeInfo& change) {
-                  if (const auto found = host->no_store_watches_.find(document);
-                      found != host->no_store_watches_.end()) {
-                    found->second.cookie_changed = true;
-                  }
-                },
-                base::Unretained(this), committed.document));
+    WatchNoStoreCookies(committed.document, url);
   }
   // The navigation's document has taken the place of the Page's, after every
   // message of the old one, its load among them.
@@ -4121,6 +4195,22 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     PushReport(std::move(event));
   }
   PushDeferredConsole(std::move(deferred_console), deferred_dropped);
+}
+
+void PageHost::WatchNoStoreCookies(uint64_t document, const GURL& url) {
+  NoStoreWatch& watch = no_store_watches_[document];
+  watch.subscription =
+      network_->cookie_store().GetChangeDispatcher().AddCallbackForUrl(
+          url, std::nullopt,
+          base::BindRepeating(
+              [](PageHost* host, uint64_t document,
+                 const net::CookieChangeInfo& change) {
+                if (const auto found = host->no_store_watches_.find(document);
+                    found != host->no_store_watches_.end()) {
+                  found->second.cookie_changed = true;
+                }
+              },
+              base::Unretained(this), document));
 }
 
 void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
