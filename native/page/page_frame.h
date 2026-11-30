@@ -31,6 +31,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -231,6 +232,20 @@ class PageFrame final : public NavigationClient, public Frame {
   // an entry of a document that the Page made itself, such as a srcdoc's,
   // starts nothing, a Known Gap.
   bool BeginFrameTraversal(const FrameNavigationEntry& entry, size_t index);
+  // Starts the traversals of the frames of `frames` to their entries, of
+  // entry `index`. Returns whether any started.
+  bool BeginFrameTraversals(
+      const std::vector<
+          std::pair<uint64_t, scoped_refptr<FrameNavigationEntry>>>& frames,
+      size_t index);
+  // Starts the frames' traversals that wait for the top-level document's
+  // commit of item `item_sequence_number`, if that is the item they wait for,
+  // and drops them otherwise.
+  void RunDeferredFrameTraversals(int64_t item_sequence_number);
+  // Drops the frames' traversals that wait, those for the top-level
+  // document's item `item_sequence_number` where given, and ends the
+  // traverseTo() that asked for them.
+  void DropDeferredFrameTraversals(std::optional<int64_t> item_sequence_number);
   // The frame of ID `id` among this one and those under it, or null.
   PageFrame* FindFrame(uint64_t id);
   // The ID by which the session history knows the frame's parent: 0 for the
@@ -704,6 +719,27 @@ class PageFrame final : public NavigationClient, public Frame {
   // runs goes to, for the top-level frame and its frames alike.
   std::optional<size_t> committing_traversal_index_;
   std::optional<size_t> traversal_target_index_;
+  // The frames' traversals of a traversal within the top-level document,
+  // which wait for the document to commit it while an intercepted navigate
+  // event's precommit handlers hold the commit back, and go nowhere if it
+  // never commits, as Chrome's SubframeHistoryNavigationThrottle holds them.
+  struct DeferredFrameTraversals {
+    DeferredFrameTraversals();
+    DeferredFrameTraversals(DeferredFrameTraversals&&);
+    DeferredFrameTraversals& operator=(DeferredFrameTraversals&&);
+    ~DeferredFrameTraversals();
+
+    // The top-level document's item that they wait for.
+    int64_t item_sequence_number = 0;
+    // The entry that the traversal goes to.
+    uint64_t entry_id = 0;
+    std::vector<std::pair<uint64_t, scoped_refptr<FrameNavigationEntry>>>
+        frames;
+    // The traverseTo() that asked for the traversal, if any.
+    std::optional<std::u16string> key;
+    base::WeakPtr<PageFrame> asker;
+  };
+  std::optional<DeferredFrameTraversals> deferred_frame_traversals_;
   // How the old document leaves, as its last events run.
   Leaving leaving_ = Leaving::kNo;
   // Whether the document that leaves asked something once the cache had it.

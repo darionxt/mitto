@@ -8,6 +8,7 @@
 #include "base/check.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/location.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
@@ -19,7 +20,9 @@
 #include "base/timer/timer.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/abort_signal.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/cache_storage_host.h"
@@ -38,6 +41,7 @@
 #include "mitto/dom/indexed_db_host.h"
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/mutation_observer.h"
+#include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/page_reveal_event.h"
@@ -193,9 +197,32 @@ void TimeLocalCommit(DocumentLoadTiming& timing,
   timing.navigation = std::move(navigation);
 }
 
+// Runs a closure once its signal aborts.
+class ClosureAbortAlgorithm final : public AbortSignal::Algorithm {
+ public:
+  explicit ClosureAbortAlgorithm(base::OnceClosure closure)
+      : closure_(std::move(closure)) {}
+
+  void Run() override {
+    if (closure_) {
+      std::move(closure_).Run();
+    }
+  }
+
+ private:
+  base::OnceClosure closure_;
+};
+
 }  // namespace
 
 PageFrame::LocalUrlAnswer::LocalUrlAnswer() = default;
+PageFrame::DeferredFrameTraversals::DeferredFrameTraversals() = default;
+PageFrame::DeferredFrameTraversals::DeferredFrameTraversals(
+    DeferredFrameTraversals&&) = default;
+PageFrame::DeferredFrameTraversals&
+PageFrame::DeferredFrameTraversals::operator=(DeferredFrameTraversals&&) =
+    default;
+PageFrame::DeferredFrameTraversals::~DeferredFrameTraversals() = default;
 PageFrame::LocalUrlAnswer::~LocalUrlAnswer() = default;
 
 PageFrame::LocalNavigation::LocalNavigation() = default;
@@ -1602,7 +1629,25 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   // goes through the top-level frame, which another frame's may follow in
   // the same traversal.
   committing_traversal_index_.reset();
-  const std::optional<size_t> traversed_index = Top().traversal_target_index_;
+  std::optional<size_t> traversed_index = Top().traversal_target_index_;
+  // A traversal whose commit an intercepted navigate event held back goes to
+  // the entry that it was for, and the frames' traversals that wait for it
+  // follow from a later task, as Chrome's controller lets them go once it
+  // hears of the commit.
+  bool deferred_frames_follow = false;
+  if (!parent_ && deferred_frame_traversals_) {
+    if (type == FrameLoadType::kBackForward &&
+        deferred_frame_traversals_->item_sequence_number ==
+            item.item_sequence_number) {
+      deferred_frames_follow = true;
+      if (!traversed_index) {
+        traversed_index =
+            history().IndexOfId(deferred_frame_traversals_->entry_id);
+      }
+    } else {
+      DropDeferredFrameTraversals(std::nullopt);
+    }
+  }
   // The document whose navigation the entry repeats, none for one that no
   // navigation's response made, such as the tab's initial about:blank, whose
   // entries no traversal goes to.
@@ -1636,6 +1681,11 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   if (spec.size() <= kMaxPayloadSize - 8) {
     runner_->send().Run(
         EncodeSameDocumentNavigation(window_->DocumentId(), spec));
+  }
+  if (deferred_frames_follow) {
+    PostHistoryTask(base::BindOnce(&PageFrame::RunDeferredFrameTraversals,
+                                   weak_factory_.GetWeakPtr(),
+                                   item.item_sequence_number));
   }
 }
 
@@ -1828,13 +1878,23 @@ void PageFrame::GoToEntry(uint64_t entry_id,
   for (const std::unique_ptr<PageFrame>& child : children_) {
     child->CancelFrameTraversals();
   }
+  DropDeferredFrameTraversals(std::nullopt);
   const base::AutoReset<std::optional<size_t>> committing(
       &committing_traversal_index_, *index);
   const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
                                                       *index);
   // A traversal that went nowhere ends the traverseTo() that asked for it.
-  if (!GoToIndex(*index) && key && asker) {
-    asker->CancelTraverseTo(*key);
+  if (!GoToIndex(*index)) {
+    if (key && asker) {
+      asker->CancelTraverseTo(*key);
+    }
+    return;
+  }
+  // Frames' traversals that wait for the top-level document's commit end it
+  // if they go nowhere.
+  if (deferred_frame_traversals_) {
+    deferred_frame_traversals_->key = std::move(key);
+    deferred_frame_traversals_->asker = std::move(asker);
   }
 }
 
@@ -1853,8 +1913,7 @@ bool PageFrame::GoToIndex(size_t index) {
   if (!current || !window.HasContext()) {
     return false;
   }
-  const SessionHistory::FramesToNavigate frames =
-      history().FramesToNavigateTo(index);
+  SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(index);
   bool started = false;
   if (frames.root) {
     const HistoryItem target = history().RootAt(index).item();
@@ -1869,22 +1928,87 @@ bool PageFrame::GoToIndex(size_t index) {
     if (!CommitSameDocumentHistoryNavigation(window, target)) {
       return false;
     }
+    // A navigate listener that intercepted it with precommit handlers holds
+    // the commit back, and the frames' traversals wait for it, or go nowhere
+    // once the navigation aborts, as a handler that rejects aborts it.
+    const HistoryItem* const now = window.CurrentHistoryItem();
+    if (!now || now->item_sequence_number != target.item_sequence_number) {
+      NavigateEvent* const event = window.Navigation()->OngoingNavigateEvent();
+      if (event && !event->Signal()->Aborted()) {
+        DeferredFrameTraversals deferred;
+        deferred.item_sequence_number = target.item_sequence_number;
+        deferred.entry_id = history().IdAt(index);
+        deferred.frames = std::move(frames.frames);
+        deferred_frame_traversals_ = std::move(deferred);
+        event->Signal()->AddAlgorithm(
+            bindings::MakeGarbageCollected<ClosureAbortAlgorithm>(
+                base::BindOnce(&PageFrame::DropDeferredFrameTraversals,
+                               weak_factory_.GetWeakPtr(),
+                               target.item_sequence_number)));
+      }
+      return true;
+    }
     started = true;
   }
   // Each frame whose entry differs, as the controller navigates each, and
   // where none does, such as for the entry of a frame that is gone, a
   // traversal within the top-level document to its own entry, which moves
   // the history there, as the controller schedules a redundant one.
-  for (const auto& [frame_id, entry] : frames.frames) {
-    PageFrame* const frame = FindFrame(frame_id);
-    if (frame && frame != this && frame->BeginFrameTraversal(*entry, index)) {
-      started = true;
-    }
+  if (BeginFrameTraversals(frames.frames, index)) {
+    started = true;
   }
   if (!started) {
     history().SetCurrentIndex(index);
   }
   return true;
+}
+
+bool PageFrame::BeginFrameTraversals(
+    const std::vector<std::pair<uint64_t, scoped_refptr<FrameNavigationEntry>>>&
+        frames,
+    size_t index) {
+  bool started = false;
+  for (const auto& [frame_id, entry] : frames) {
+    PageFrame* const frame = FindFrame(frame_id);
+    if (frame && frame != this && frame->BeginFrameTraversal(*entry, index)) {
+      started = true;
+    }
+  }
+  return started;
+}
+
+void PageFrame::RunDeferredFrameTraversals(int64_t item_sequence_number) {
+  if (!deferred_frame_traversals_ ||
+      deferred_frame_traversals_->item_sequence_number !=
+          item_sequence_number) {
+    return;
+  }
+  DeferredFrameTraversals deferred =
+      *std::exchange(deferred_frame_traversals_, std::nullopt);
+  const std::optional<size_t> index = history().IndexOfId(deferred.entry_id);
+  const base::AutoReset<std::optional<size_t>> committing(
+      &committing_traversal_index_, index);
+  const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
+                                                      index);
+  if ((!index || !BeginFrameTraversals(deferred.frames, *index)) &&
+      deferred.key && deferred.asker) {
+    deferred.asker->CancelTraverseTo(*deferred.key);
+  }
+}
+
+void PageFrame::DropDeferredFrameTraversals(
+    std::optional<int64_t> item_sequence_number) {
+  if (!deferred_frame_traversals_ ||
+      (item_sequence_number &&
+       deferred_frame_traversals_->item_sequence_number !=
+           *item_sequence_number)) {
+    return;
+  }
+  DeferredFrameTraversals dropped =
+      *std::exchange(deferred_frame_traversals_, std::nullopt);
+  if (dropped.key && dropped.asker) {
+    dropped.asker->CancelTraverseTo(*dropped.key);
+  }
 }
 
 bool PageFrame::BeginFrameTraversal(const FrameNavigationEntry& entry,

@@ -389,6 +389,53 @@
         3,
         1
       ]
+    },
+    "precommit": {
+      "rejected": [
+        0,
+        "#pre-1",
+        "?pre-b",
+        2,
+        2,
+        [
+          [
+            "reject",
+            "traverse",
+            "#disposed-1",
+            "?pre-b"
+          ],
+          [
+            "rejecting",
+            "#pre-1",
+            "?pre-b"
+          ],
+          [
+            "navigateerror",
+            "#pre-1",
+            "?pre-b"
+          ]
+        ]
+      ],
+      "resolved": [
+        0,
+        "#disposed-1",
+        "?pre-a",
+        3,
+        1,
+        [
+          [
+            "resolve",
+            "traverse",
+            "#disposed-1",
+            "?pre-b"
+          ],
+          [
+            "resolving",
+            "#pre-1",
+            "?pre-b"
+          ]
+        ]
+      ]
     }
   }
 }

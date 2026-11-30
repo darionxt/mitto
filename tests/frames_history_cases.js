@@ -216,7 +216,7 @@
   await caseOf('disposed', async () => {
     // A frame's new entry prunes the entries ahead, whose Navigation API entries leave each document that showed them,
     // with a dispose event: the page's, after two pushState() and a back(), and a sibling frame's, after its back().
-    // It and canceled run last, as each leaves the page at a fragment of its own.
+    // It and the cases after it run last, as each leaves the page at a fragment of its own.
     const start = history.length;
     const page = () => [navigation.entries().map((e) => new URL(e.url).hash), navigation.currentEntry.index,
       navigation.canGoForward];
@@ -283,6 +283,52 @@
     await traversed(element, 3);
     seen.traversed = [history.length - start, location.hash, at(element), element.loads,
       navigation.currentEntry.index];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('precommit', async () => {
+    // The same traversal, which the page's navigate listener intercepts with a precommit handler: the frame waits for
+    // the page's commit, and goes nowhere where the handler rejects. It runs last, at a fragment of its own.
+    const start = history.length;
+    const element = counted('/child?pre-a');
+    document.body.append(element);
+    await loads(element, 1);
+    history.pushState(null, '', '#pre-1');
+    element.contentWindow.location.href = '/child?pre-b';
+    await loads(element, 2);
+    const events = [];
+    let outcome = 'reject';
+    const intercept = (e) => {
+      const kind = outcome;
+      events.push([kind, e.navigationType, new URL(e.destination.url).hash, at(element)]);
+      e.intercept({
+        precommitHandler: () => new Promise((resolve, reject) => setTimeout(() => {
+          events.push([kind === 'reject' ? 'rejecting' : 'resolving', location.hash, at(element)]);
+          if (kind === 'reject') {
+            reject(new Error('held'));
+          } else {
+            resolve();
+          }
+        }, 300)),
+      });
+    };
+    const failed = () => events.push(['navigateerror', location.hash, at(element)]);
+    navigation.addEventListener('navigate', intercept);
+    navigation.addEventListener('navigateerror', failed);
+    history.go(-2);
+    await traversed(element, 3);
+    await settle(400);
+    const seen = {rejected: [history.length - start, location.hash, at(element), element.loads,
+      navigation.currentEntry.index, events.splice(0)]};
+    outcome = 'resolve';
+    history.go(-2);
+    await traversed(element, 3);
+    await settle(400);
+    seen.resolved = [history.length - start, location.hash, at(element), element.loads,
+      navigation.currentEntry.index, events.splice(0)];
+    navigation.removeEventListener('navigate', intercept);
+    navigation.removeEventListener('navigateerror', failed);
     element.remove();
     return seen;
   });
