@@ -30,6 +30,10 @@ class HtmlTreeBuilderReferences;
 class Node;
 class Text;
 
+// IsCAPAlertNamespace(): the Common Alerting Protocol's namespace, or one
+// under it.
+bool IsCapAlertNamespace(std::u16string_view uri);
+
 // What a document's parser asks of the tree builder of either XML reader.
 class XmlReader {
  public:
