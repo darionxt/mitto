@@ -34,6 +34,7 @@
 #include "mitto/dom/comment.h"
 #include "mitto/dom/cookie_jar.h"
 #include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/document_named_properties.h"
@@ -117,19 +118,44 @@ void ThrowInvalidTagName(const std::u16string& name,
                     "') is not a valid name."}));
 }
 
-// Gives `element` the is value of createElement()'s or createElementNS()'s
-// options. With no custom element definitions, that leaves an HTML element
-// undefined. A string in place of the options gives none, as Blink's
-// FlattenCreateElementOptions().
-// The is value that createElement()'s options give, if any.
-std::optional<std::u16string> IsValueOf(
-    const bindings::DOMStringOrElementCreationOptions& options) {
+// Blink's FlattenCreateElementOptions(): the registry and the is value that
+// createElement()'s or createElementNS()'s options give, the document's
+// registry by default, and a string in place of the options gives no is
+// value. Null for a throw, the registry and is value being given together or
+// a window's registry not the document's.
+struct CreateElementOptions {
+  raw_ptr<CustomElementRegistry> registry;
+  std::optional<std::u16string> is;
+};
+std::optional<CreateElementOptions> FlattenCreateElementOptions(
+    Document& document,
+    const bindings::DOMStringOrElementCreationOptions& options,
+    bindings::ExceptionState& exception_state) {
+  CreateElementOptions result{.registry = document.CustomElementRegistry()};
   const auto* const dictionary =
       std::get_if<bindings::ElementCreationOptions>(&options);
-  if (dictionary && dictionary->is) {
-    return *dictionary->is;
+  if (!dictionary) {
+    return result;
   }
-  return std::nullopt;
+  result.is = dictionary->is;
+  if (dictionary->custom_element_registry) {
+    if (result.is) {
+      exception_state.ThrowDOMException(
+          "NotSupportedError",
+          "The custom element registry and \"is\" option can't be set at the "
+          "same time.");
+      return std::nullopt;
+    }
+    result.registry = *dictionary->custom_element_registry;
+  }
+  if (result.registry && result.registry->IsGlobalRegistry() &&
+      result.registry != document.CustomElementRegistry()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The registry provided is a global registry from another document");
+    return std::nullopt;
+  }
+  return result;
 }
 
 // Blink's Document::CreateElement() with CreateElementFlags::
@@ -138,15 +164,17 @@ std::optional<std::u16string> IsValueOf(
 // (custom_element.h).
 Element* CreateHTMLElementForBinding(Document& document,
                                      const QualifiedName& name,
-                                     const std::optional<std::u16string>& is) {
+                                     const std::optional<std::u16string>& is,
+                                     CustomElementRegistry* registry) {
   if (is || IsValidCustomElementName(name.local_name)) {
     return custom_element::CreateElement(document, name, is,
-                                         /*asynchronous=*/false);
+                                         /*asynchronous=*/false, registry);
   }
   Element* const element = CreateHTMLElement(document, name.local_name);
   if (name.prefix) {
     element->SetPrefixForCreateElementNS(name.prefix);
   }
+  custom_element::SetRegistryOfCreatedElement(*element, registry);
   return element;
 }
 
@@ -240,6 +268,7 @@ const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
 void Document::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
   visitor->Trace(window_);
+  visitor->Trace(custom_element_registry_);
   visitor->Trace(creator_);
   visitor->Trace(css_target_);
   visitor->Trace(images_);
@@ -364,7 +393,29 @@ std::u16string Document::LastModified() const {
 }
 
 mitto::CustomElementRegistry* Document::CustomElementRegistry() const {
+  if (custom_element_registry_ || waiting_for_custom_element_registry_) {
+    return custom_element_registry_.Get();
+  }
+  return WindowCustomElementRegistry();
+}
+
+mitto::CustomElementRegistry* Document::WindowCustomElementRegistry() const {
   return window_ ? window_->CustomElements() : nullptr;
+}
+
+void Document::SetCustomElementRegistry(
+    mitto::CustomElementRegistry* registry) {
+  custom_element_registry_ = registry;
+  waiting_for_custom_element_registry_ = !registry;
+  if (registry) {
+    registry->AssociatedWith(*this);
+  }
+}
+
+mitto::CustomElementRegistry* Document::EffectiveGlobalCustomElementRegistry()
+    const {
+  mitto::CustomElementRegistry* const registry = CustomElementRegistry();
+  return registry && registry->IsGlobalRegistry() ? registry : nullptr;
 }
 
 HTMLCollection* Document::Collection(cppgc::Member<HTMLCollection>& cached,
@@ -1177,7 +1228,8 @@ Element* Document::CreateElementNS(
   }
   if (name->namespace_uri == html_names::kXhtmlNamespace) {
     saw_elements_in_known_namespaces_ = true;
-    return CreateHTMLElementForBinding(*this, *name, std::nullopt);
+    return CreateHTMLElementForBinding(*this, *name, std::nullopt,
+                                       CustomElementRegistry());
   }
   return CreateElement(name->namespace_uri, name->prefix, name->local_name);
 }
@@ -1207,15 +1259,21 @@ Element* Document::CreateElementNS(
     ThrowInvalidTagName(qualified_name, exception_state);
     return nullptr;
   }
-  const std::optional<std::u16string> is = IsValueOf(options);
+  const std::optional<CreateElementOptions> flattened =
+      FlattenCreateElementOptions(*this, options, exception_state);
+  if (!flattened) {
+    return nullptr;
+  }
   if (name->namespace_uri == html_names::kXhtmlNamespace) {
     saw_elements_in_known_namespaces_ = true;
-    return CreateHTMLElementForBinding(*this, *name, is);
+    return CreateHTMLElementForBinding(*this, *name, flattened->is,
+                                       flattened->registry);
   }
   Element* const element =
-      CreateElement(name->namespace_uri, name->prefix, name->local_name);
-  if (is) {
-    element->SetIsValue(*is);
+      CreateElement(name->namespace_uri, name->prefix, name->local_name,
+                    std::nullopt, flattened->registry);
+  if (flattened->is) {
+    element->SetIsValue(*flattened->is);
   }
   return element;
 }
@@ -1232,7 +1290,7 @@ Element* Document::CreateElementForBinding(
         *this,
         {.local_name = base::ToLowerASCII(local_name),
          .namespace_uri = html_names::kXhtmlNamespace},
-        std::nullopt);
+        std::nullopt, CustomElementRegistry());
   }
   // The DOM Standard's createElement(): an XHTML document's elements are of
   // the HTML namespace too, with their names as given.
@@ -1241,9 +1299,9 @@ Element* Document::CreateElementForBinding(
         *this,
         {.local_name = local_name,
          .namespace_uri = html_names::kXhtmlNamespace},
-        std::nullopt);
+        std::nullopt, CustomElementRegistry());
   }
-  return Element::Create(*this, std::nullopt, std::nullopt, local_name);
+  return CreateElement(std::nullopt, std::nullopt, local_name);
 }
 
 Element* Document::CreateElementForBinding(
@@ -1254,18 +1312,22 @@ Element* Document::CreateElementForBinding(
     ThrowInvalidTagName(local_name, exception_state);
     return nullptr;
   }
-  const std::optional<std::u16string> is = IsValueOf(options);
+  const std::optional<CreateElementOptions> flattened =
+      FlattenCreateElementOptions(*this, options, exception_state);
+  if (!flattened) {
+    return nullptr;
+  }
   if (is_html_ || content_type_ == u"application/xhtml+xml") {
     return CreateHTMLElementForBinding(
         *this,
         {.local_name = is_html_ ? base::ToLowerASCII(local_name) : local_name,
          .namespace_uri = html_names::kXhtmlNamespace},
-        is);
+        flattened->is, flattened->registry);
   }
-  Element* const element =
-      Element::Create(*this, std::nullopt, std::nullopt, local_name);
-  if (is) {
-    element->SetIsValue(*is);
+  Element* const element = CreateElement(std::nullopt, std::nullopt, local_name,
+                                         std::nullopt, flattened->registry);
+  if (flattened->is) {
+    element->SetIsValue(*flattened->is);
   }
   return element;
 }
@@ -1274,13 +1336,29 @@ Node* Document::ImportNode(Node* node,
                            const bindings::BooleanOrImportNodeOptions& options,
                            bindings::ExceptionState& exception_state) {
   // Blink's importNode(): a boolean says whether to copy the subtree, and
-  // options say so unless they ask for the node alone. A custom element
-  // registry, which the Runtime has none of, changes nothing.
+  // options say so unless they ask for the node alone, and may give the
+  // registry that the copies of elements of none take, by default the
+  // document's.
   bool deep = false;
+  mitto::CustomElementRegistry* registry = nullptr;
   if (const bool* subtree = std::get_if<bool>(&options)) {
     deep = *subtree;
   } else {
-    deep = !std::get<bindings::ImportNodeOptions>(options).self_only;
+    const auto& dictionary = std::get<bindings::ImportNodeOptions>(options);
+    deep = !dictionary.self_only;
+    if (dictionary.custom_element_registry) {
+      registry = *dictionary.custom_element_registry;
+      if (registry->IsGlobalRegistry() && registry != CustomElementRegistry()) {
+        exception_state.ThrowDOMException(
+            "NotSupportedError",
+            "The registry provided is a global registry from another "
+            "document.");
+        return nullptr;
+      }
+    }
+  }
+  if (!registry) {
+    registry = CustomElementRegistry();
   }
   if (node->IsDocumentNode()) {
     exception_state.ThrowDOMException(
@@ -1294,7 +1372,7 @@ Node* Document::ImportNode(Node* node,
         "The node provided is a shadow root, which may not be imported.");
     return nullptr;
   }
-  return node->Clone(*this, deep);
+  return node->Clone(*this, deep, registry);
 }
 
 Node* Document::AdoptNode(Node* node,
@@ -1327,7 +1405,9 @@ Node* Document::AdoptNode(Node* node,
       return nullptr;
     }
   }
+  custom_element::TreeScopeMove registries(*node, *this, /*new_tree=*/nullptr);
   node->SetTreeDocument(*this);
+  registries.Finish();
   return node;
 }
 
@@ -1598,6 +1678,16 @@ Element* Document::CreateElement(
     const std::optional<std::u16string>& prefix,
     const std::u16string& local_name,
     const std::optional<std::u16string>& is) {
+  return CreateElement(namespace_uri, prefix, local_name, is,
+                       CustomElementRegistry());
+}
+
+Element* Document::CreateElement(
+    const std::optional<std::u16string>& namespace_uri,
+    const std::optional<std::u16string>& prefix,
+    const std::u16string& local_name,
+    const std::optional<std::u16string>& is,
+    mitto::CustomElementRegistry* registry) {
   Element* element = nullptr;
   if (namespace_uri == html_names::kXhtmlNamespace &&
       (is || IsValidCustomElementName(local_name))) {
@@ -1608,7 +1698,7 @@ Element* Document::CreateElement(
                                          {.prefix = prefix,
                                           .local_name = local_name,
                                           .namespace_uri = namespace_uri},
-                                         is, /*asynchronous=*/true);
+                                         is, /*asynchronous=*/true, registry);
   }
   if (namespace_uri == html_names::kXhtmlNamespace) {
     element = CreateHTMLElement(*this, local_name);
@@ -1617,12 +1707,15 @@ Element* Document::CreateElement(
   } else if (namespace_uri == html_names::kMathMlNamespace) {
     element = MathMLElement::Create(*this, local_name);
   } else {
-    return Element::Create(*this, namespace_uri, prefix, local_name);
+    element = Element::Create(*this, namespace_uri, prefix, local_name);
+    custom_element::SetRegistryOfCreatedElement(*element, registry);
+    return element;
   }
   saw_elements_in_known_namespaces_ = true;
   if (prefix) {
     element->SetPrefixForCreateElementNS(prefix);
   }
+  custom_element::SetRegistryOfCreatedElement(*element, registry);
   return element;
 }
 

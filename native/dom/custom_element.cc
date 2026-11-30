@@ -47,27 +47,22 @@ void ThrowPlainError(v8::Isolate* isolate, std::string_view message) {
 }  // namespace
 
 CustomElementRegistry* RegistryOf(const Element& element) {
-  if (ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
-    return shadow_root->CustomElementRegistry();
-  }
-  return element.GetDocument().CustomElementRegistry();
+  return element.CustomElementRegistry();
 }
 
 Element* CreateElement(Document& document,
                        const QualifiedName& name,
                        const std::optional<std::u16string>& is,
-                       bool asynchronous) {
+                       bool asynchronous,
+                       CustomElementRegistry* registry) {
   const bool html = name.namespace_uri == html_names::kXhtmlNamespace;
-  if (html) {
+  if (html && registry) {
     // DefinitionFor() looks up an autonomous definition of the local name
     // first, whose element keeps no is value, then a customized built-in one
     // of the is value, as the DOM Standard's lookup does.
-    if (CustomElementRegistry* const registry =
-            document.CustomElementRegistry()) {
-      if (CustomElementDefinition* const definition = registry->DefinitionFor(
-              is ? *is : name.local_name, name.local_name)) {
-        return definition->CreateElement(document, name, asynchronous);
-      }
+    if (CustomElementDefinition* const definition = registry->DefinitionFor(
+            is ? *is : name.local_name, name.local_name)) {
+      return definition->CreateElement(document, name, asynchronous);
     }
   }
   // Blink's CreateUncustomizedOrUndefinedElement().
@@ -84,7 +79,14 @@ Element* CreateElement(Document& document,
   if (html && (custom_name || is)) {
     element->SetCustomElementState(CustomElementState::kUndefined);
   }
+  SetRegistryOfCreatedElement(*element, registry);
   return element;
+}
+
+void SetRegistryOfCreatedElement(Element& element,
+                                 CustomElementRegistry* registry) {
+  element.SetCustomElementRegistry(
+      ShadowRoot::Resolve(registry, RegistryAssignment::kWait), registry);
 }
 
 void TryToUpgrade(Element& element) {
@@ -160,7 +162,114 @@ void TryToUpgrade(Element& element, CustomElementRegistry* registry) {
           is ? *is : element.LocalName(), element.LocalName())) {
     definition->EnqueueUpgradeReaction(element);
   } else {
+    // The element's document joins the registry's, whose candidates in it a
+    // definition then finds.
+    registry->AssociatedWith(element.GetDocument());
     registry->AddCandidate(element);
+  }
+}
+
+TreeScopeMove::TreeScopeMove(Node& root,
+                             Document& new_document,
+                             const Node* new_tree)
+    : root_(&root),
+      old_document_(&root.GetDocument()),
+      new_document_(&new_document) {
+  if (!old_document_->ScopedCustomElementRegistryUsed() &&
+      !new_document.ScopedCustomElementRegistryUsed()) {
+    return;
+  }
+  // The trees of a document are the same unless one is a shadow tree:
+  // `root`'s, whose parent is the old tree's node, and the new one.
+  const Node* const parent = root.ParentNode();
+  const bool from_shadow_tree = parent && parent->IsInShadowTree();
+  const bool to_shadow_tree = new_tree && new_tree->IsInShadowTree();
+  if (old_document_ == new_document_ && !from_shadow_tree && !to_shadow_tree) {
+    return;
+  }
+  handle_ = true;
+  // Blink's WillMoveTreeToNewDocument(): before a move to another document,
+  // each element whose registry is the old document's keeps it, shadow trees
+  // too, whose elements the move then leaves as they are.
+  if (old_document_ != new_document_ &&
+      old_document_->ScopedCustomElementRegistryUsed()) {
+    CustomElementRegistry* const old_registry =
+        old_document_->CustomElementRegistry();
+    NodeVector nodes;
+    root.CollectShadowIncludingInclusiveDescendants(nodes);
+    for (const cppgc::Persistent<Node>& node : nodes) {
+      if (!node->IsElementNode()) {
+        continue;
+      }
+      auto& element = static_cast<Element&>(*node);
+      CustomElementRegistry* const registry = element.CustomElementRegistry();
+      if (registry && registry == old_registry) {
+        element.SetCustomElementRegistry(RegistryAssignment::kExplicit,
+                                         registry, /*always_retain=*/true);
+      }
+    }
+  }
+  new_tree_registry_ = new_tree ? RegistryOfTree(*new_tree)
+                                : new_document.CustomElementRegistry();
+  // Each element of `root`'s tree, not of the shadow trees that move with
+  // it, with its registry before the move.
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
+    if (node->IsElementNode()) {
+      auto& element = static_cast<Element&>(*node);
+      elements_.push_back({&element, element.CustomElementRegistry()});
+    }
+  }
+}
+
+TreeScopeMove::~TreeScopeMove() = default;
+
+void TreeScopeMove::Finish() {
+  if (!handle_) {
+    return;
+  }
+  const bool new_document = old_document_ != new_document_;
+  if (new_document && old_document_->ScopedCustomElementRegistryUsed()) {
+    new_document_->SetScopedCustomElementRegistryUsed();
+  }
+  for (const Entry& entry : elements_) {
+    CustomElementRegistry* const before = entry.registry_before.Get();
+    if (new_document) {
+      if (!before || before->IsGlobalRegistry()) {
+        CustomElementRegistry* const effective_global =
+            new_document_->EffectiveGlobalCustomElementRegistry();
+        entry.element->SetCustomElementRegistry(
+            ShadowRoot::Resolve(effective_global, RegistryAssignment::kWait),
+            effective_global, /*always_retain=*/true);
+      }
+    } else if (!entry.element->KeepsCustomElementRegistry() &&
+               before != new_tree_registry_) {
+      entry.element->SetCustomElementRegistry(
+          ShadowRoot::Resolve(before, RegistryAssignment::kWait), before,
+          /*always_retain=*/true);
+    }
+  }
+  if (!new_document) {
+    return;
+  }
+  // Blink's MoveShadowTreeToNewDocument(), for each shadow root that goes
+  // with it.
+  NodeVector nodes;
+  root_->CollectShadowIncludingInclusiveDescendants(nodes);
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    if (!node->IsShadowRoot()) {
+      continue;
+    }
+    auto& shadow_root = static_cast<ShadowRoot&>(*node);
+    CustomElementRegistry* registry = shadow_root.CustomElementRegistry();
+    if ((!registry && !shadow_root.ShouldKeepCustomElementRegistryNull()) ||
+        (registry && registry->IsGlobalRegistry())) {
+      registry = new_document_->EffectiveGlobalCustomElementRegistry();
+      shadow_root.SetCustomElementRegistry(
+          ShadowRoot::Resolve(registry, RegistryAssignment::kWait), registry);
+    }
+    if (registry) {
+      registry->AssociatedWith(*new_document_);
+    }
   }
 }
 

@@ -475,26 +475,44 @@ Element* CustomElementDefinition::CreateElement(Document& document,
     }
     return element;
   }
+  // The autonomous element keeps the registry, as Blink's
+  // CustomElementDefinition::CreateElement() gives it.
   if (asynchronous) {
     HTMLElement* const element = HTMLElement::Create(document, local_name_);
     if (tag_name.prefix) {
       element->SetPrefixForCreateElementNS(tag_name.prefix);
     }
     element->SetCustomElementState(CustomElementState::kUndefined);
+    element->SetCustomElementRegistry(RegistryAssignment::kExplicit,
+                                      registry_.Get());
     EnqueueUpgradeReaction(*element);
     return element;
+  }
+  // A scoped registry's element is made first, keeping the registry, which
+  // the constructor may read, and HTMLElement() takes it from the
+  // construction stack, as the window's registry does not find this
+  // definition.
+  std::optional<ConstructionStackScope> scoped_construction;
+  if (!registry_->IsGlobalRegistry()) {
+    HTMLElement* const element = CreateElementForConstructor(document);
+    element->SetCustomElementRegistry(RegistryAssignment::kExplicit,
+                                      registry_.Get());
+    scoped_construction.emplace(*this, *element);
   }
   // Blink's CreateAutonomousCustomElementSync(): the constructor makes it,
   // and what goes wrong gives a failed element instead, reported.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const auto failed = [&]() -> Element* {
-    // Blink's CreateFailedElement(), with the name that was asked for.
+    // Blink's CreateFailedElement(), with the name that was asked for, and
+    // the registry.
     HTMLUnknownElement* const element =
         HTMLUnknownElement::Create(document, local_name_);
     if (tag_name.prefix) {
       element->SetPrefixForCreateElementNS(tag_name.prefix);
     }
     element->SetCustomElementState(CustomElementState::kFailed);
+    element->SetCustomElementRegistry(RegistryAssignment::kExplicit,
+                                      registry_.Get());
     return element;
   };
   v8::Local<v8::Context> context;

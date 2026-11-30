@@ -476,7 +476,8 @@ class HtmlTreeBuilder {
         document_(&references.document()),
         tokenizer_(tokenizer),
         scripting_flag_(options.scripting_flag),
-        include_shadow_roots_(options.include_shadow_roots) {}
+        include_shadow_roots_(options.include_shadow_roots),
+        registry_(references.document().CustomElementRegistry()) {}
 
   // For a fragment whose context is `context`, as the standard's fragment
   // parsing algorithm sets the builder up. Blink's root is the fragment
@@ -491,6 +492,7 @@ class HtmlTreeBuilder {
         tokenizer_(tokenizer),
         scripting_flag_(options.scripting_flag),
         include_shadow_roots_(options.include_shadow_roots),
+        registry_(options.fragment_registry),
         fragment_context_(&context),
         context_entry_{&context, IsHtmlAnnotationXml(context)} {
     references_->Keep(&context);
@@ -1008,18 +1010,20 @@ class HtmlTreeBuilder {
   Element* CreateElement(const HtmlToken& token,
                          const char16_t* namespace_uri) {
     const bool foreign = namespace_uri != html_names::kXhtmlNamespace;
+    CustomElementRegistry* const registry = RegistryForToken(token);
     if (!foreign && !IsFragment()) {
       if (CustomElementDefinition* const definition =
-              DefinitionForToken(token)) {
+              DefinitionForToken(token, registry)) {
         return CreateDefinedElement(token, *definition);
       }
     }
     // An HTML element's is value goes into its creation, which looks its
-    // definition up with it, as Blink's HTMLConstructionSite does, so that a
-    // fragment's customized built-in element gets its upgrade reaction.
+    // definition up with it in the registry, which the element keeps, as
+    // Blink's HTMLConstructionSite does, so that a fragment's customized
+    // built-in element gets its upgrade reaction.
     Element* const element = OwnerDocumentForCurrentNode().CreateElement(
         namespace_uri, std::nullopt, token.name,
-        foreign ? std::nullopt : IsAttributeOf(token));
+        foreign ? std::nullopt : IsAttributeOf(token), registry);
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
     // style elements that the parser makes hold scripts back.
     if (!foreign && token.name == u"link") {
@@ -1055,13 +1059,62 @@ class HtmlTreeBuilder {
     return std::nullopt;
   }
 
+  // HTMLConstructionSite::CreateElement()'s "look up a custom element
+  // registry given intended parent": the parser's own (registry_), but for
+  // a parent that may have another, the parent's, a template's contents
+  // having none, but a declarative template's, its shadow root's; and none
+  // for a token with a customelementregistry attribute.
+  CustomElementRegistry* RegistryForToken(const HtmlToken& token) {
+    CustomElementRegistry* registry = registry_;
+    Document& document = OwnerDocumentForCurrentNode();
+    Node* const intended_parent = open_elements_.empty()
+                                      ? static_cast<Node*>(document_.get())
+                                      : &CurrentNode();
+    if (open_elements_.empty() ||
+        intended_parent != open_elements_.front().element.get()) {
+      if (IsTemplate(*intended_parent)) {
+        auto* const template_element = static_cast<Element*>(intended_parent);
+        // A patch, which is never buffered, keeps the parser's.
+        if (patches_.contains(template_element)) {
+        } else if (const auto target = shadow_targets_.find(template_element);
+                   target != shadow_targets_.end()) {
+          registry = target->second->CustomElementRegistry();
+        } else {
+          registry = nullptr;
+        }
+      } else if (document.IsTemplateDocument()) {
+        registry = nullptr;
+      } else if (IsFragment() || document.ScopedCustomElementRegistryUsed() ||
+                 &document != document_) {
+        if (intended_parent->IsElementNode()) {
+          registry =
+              static_cast<Element*>(intended_parent)->CustomElementRegistry();
+        } else if (intended_parent->IsShadowRoot()) {
+          registry = static_cast<ShadowRoot*>(intended_parent)
+                         ->CustomElementRegistry();
+        }
+      }
+    }
+    if (registry && HasCustomElementRegistryAttribute(token)) {
+      document.SetScopedCustomElementRegistryUsed();
+      registry = nullptr;
+    }
+    return registry;
+  }
+
+  static bool HasCustomElementRegistryAttribute(const HtmlToken& token) {
+    for (const HtmlAttribute& attribute : token.attributes) {
+      if (attribute.name == u"customelementregistry") {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // HTMLConstructionSite::LookUpCustomElementDefinition(): the definition
-  // that the registry of the document of the current node has for the
-  // token's name and is attribute. A template's contents are in a document
-  // of no window, which has none.
-  CustomElementDefinition* DefinitionForToken(const HtmlToken& token) {
-    CustomElementRegistry* const registry =
-        OwnerDocumentForCurrentNode().CustomElementRegistry();
+  // that `registry` has for the token's name and is attribute.
+  CustomElementDefinition* DefinitionForToken(const HtmlToken& token,
+                                              CustomElementRegistry* registry) {
     if (!registry) {
       return nullptr;
     }
@@ -2272,7 +2325,15 @@ class HtmlTreeBuilder {
         return;
       }
       frameset_ok_ = false;
-      MergeAttributes(*open_elements_[1].element, token);
+      Element& body = *open_elements_[1].element;
+      MergeAttributes(body, token);
+      // InsertHTMLBodyStartTagInBody(): a customelementregistry attribute
+      // leaves the body waiting for a scoped registry, as it would one that
+      // the token made.
+      if (HasCustomElementRegistryAttribute(token)) {
+        body.SetCustomElementRegistry(RegistryAssignment::kWait, nullptr);
+        document_->SetScopedCustomElementRegistryUsed();
+      }
       return;
     }
     if (name == u"frameset") {
@@ -3404,6 +3465,9 @@ class HtmlTreeBuilder {
   const raw_ref<HtmlTokenizer> tokenizer_;
   const bool scripting_flag_;
   const bool include_shadow_roots_;
+  // HTMLConstructionSite's custom element registry: the document's, or the
+  // fragment's. What holds the document or the fragment's context holds it.
+  const raw_ptr<CustomElementRegistry> registry_;
   const raw_ptr<Element> fragment_context_;
   // Whether the script elements it makes are the parser's.
   bool scripts_parser_inserted_ = true;
@@ -3584,6 +3648,11 @@ HtmlParserOptions FragmentParserOptions(const Element& context) {
           ? HtmlParserOptions()
           : HtmlParserOptions::ForDocument(context.GetDocument());
   options.include_shadow_roots = false;
+  // A template's fragment goes in a fragment of no window, of no registry,
+  // as Blink's CustomElementRegistryForInnerHTML() gives.
+  options.fragment_registry = context.HasHTMLTagName(u"template")
+                                  ? nullptr
+                                  : context.CustomElementRegistry();
   return options;
 }
 

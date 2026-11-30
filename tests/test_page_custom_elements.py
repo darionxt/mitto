@@ -1,11 +1,13 @@
 """Tests of custom elements in the Page program: define() and its checks, get(), getName(), whenDefined(), the upgrades
 that define(), an insertion and upgrade() start, createElement() and new for a defined name, :defined, the callbacks that
-changes of the DOM queue, the parser's construction of defined elements, and attachInternals() with ElementInternals.
+changes of the DOM queue, the parser's construction of defined elements, attachInternals() with ElementInternals, and
+scoped registries.
 
 tests/custom_element_cases.js defines custom elements, makes and moves elements of their names and reads what each case
 gives or throws, and what the window's error events report; tests/custom_element_reaction_cases.js does the same for the
 connected, disconnected, adopted, attribute changed and connected move callbacks, and tests/element_internals_cases.js
-for attachInternals(), ElementInternals, CustomStateSet, :state() and a fragment's customized built-in elements. The
+for attachInternals(), ElementInternals, CustomStateSet, :state() and a fragment's customized built-in elements, and
+tests/scoped_registry_cases.js for new CustomElementRegistry(), initialize() and the registries that elements keep. The
 records of what Chrome 157 gave for the same scripts are beside them in tests/data, taken from headless Chrome for
 Testing over HTTP, as tests/data/element_cases.json was. These run where MITTO_PAGE_PROGRAM names the Page program, as
 tests/test_page_elements.py does. What needs a frame or a page's own scripts, such as
@@ -37,6 +39,8 @@ _REACTION_CASES = _TESTS / "custom_element_reaction_cases.js"
 _REACTION_CHROME = _TESTS / "data" / "custom_element_reaction_cases.json"
 _INTERNALS_CASES = _TESTS / "element_internals_cases.js"
 _INTERNALS_CHROME = _TESTS / "data" / "element_internals_cases.json"
+_SCOPED_CASES = _TESTS / "scoped_registry_cases.js"
+_SCOPED_CHROME = _TESTS / "data" / "scoped_registry_cases.json"
 _PARSER_CASES = _TESTS / "custom_element_parser_cases.js"
 _PARSER_PAGE = _TESTS / "data" / "custom_element_parser_page.html"
 _PARSER_CHROME = _TESTS / "data" / "custom_element_parser_cases.json"
@@ -90,6 +94,12 @@ def page_internals_cases(program: Path) -> dict[str, str]:
 
 
 @pytest.fixture(scope="module")
+def page_scoped_cases(program: Path) -> dict[str, str]:
+    """Return what each case of scoped custom element registries gave in the Page program."""
+    return _run_cases(program, _SCOPED_CASES)
+
+
+@pytest.fixture(scope="module")
 def page_reaction_cases(program: Path) -> dict[str, str]:
     """Return what each case of the callbacks that changes of the DOM queue gave in the Page program."""
     return _run_cases(program, _REACTION_CASES)
@@ -104,6 +114,7 @@ def _chrome_cases(record_path: Path = _CHROME) -> dict[str, str]:
 _CHROME_CASES = _chrome_cases()
 _REACTION_CHROME_CASES = _chrome_cases(_REACTION_CHROME)
 _INTERNALS_CHROME_CASES = _chrome_cases(_INTERNALS_CHROME)
+_SCOPED_CHROME_CASES = _chrome_cases(_SCOPED_CHROME)
 
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
@@ -131,6 +142,15 @@ def test_an_internals_case_gives_what_chrome_gave(page_internals_cases: dict[str
 
 def test_the_page_runs_every_internals_case_that_chrome_ran(page_internals_cases: dict[str, str]) -> None:
     assert sorted(page_internals_cases) == sorted(_INTERNALS_CHROME_CASES)
+
+
+@pytest.mark.parametrize("name", list(_SCOPED_CHROME_CASES))
+def test_a_scoped_registry_case_gives_what_chrome_gave(page_scoped_cases: dict[str, str], name: str) -> None:
+    assert page_scoped_cases.get(name) == _SCOPED_CHROME_CASES[name]
+
+
+def test_the_page_runs_every_scoped_registry_case_that_chrome_ran(page_scoped_cases: dict[str, str]) -> None:
+    assert sorted(page_scoped_cases) == sorted(_SCOPED_CHROME_CASES)
 
 
 # A frame's methods called on the page's registry and the page's on the frame's elements: whenDefined()'s promise is of the

@@ -985,8 +985,12 @@ DocumentFragment* Range::CreateContextualFragment(
           std::u16string(html_names::kXhtmlNamespace), std::nullopt, u"body");
     }
   }
-  DocumentFragment* const fragment =
-      DocumentFragment::Create(element->GetDocument());
+  // ParseHTMLFragmentInternal() makes a template's fragment in the template
+  // document, which has no window, so its elements have no registry.
+  DocumentFragment* const fragment = DocumentFragment::Create(
+      element->HasHTMLTagName(u"template")
+          ? element->GetDocument().EnsureTemplateDocument()
+          : element->GetDocument());
   if (!element->GetDocument().IsHTMLDocument()) {
     // A document that is not HTML parses markup as XML, on libxml2, whose
     // fragments' scripts never run.

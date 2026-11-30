@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/node.h"
@@ -35,6 +36,7 @@
 
 namespace mitto {
 
+class CustomElementRegistry;
 class Document;
 class Element;
 class HtmlTokenizer;
@@ -57,6 +59,12 @@ struct HtmlParserOptions {
   // HTMLDocumentParser reads its DeclarativeShadowRootAllowState, and a
   // fragment's does only for setHTMLUnsafe() (FragmentParserOptions()).
   bool include_shadow_roots = true;
+  // A fragment's custom element registry, which its elements look their
+  // definitions up in and keep, unless what they go in has another, as
+  // Blink's FragmentParserConfig gives HTMLConstructionSite one: the
+  // context's (FragmentParserOptions()), or that of the shadow root whose
+  // children it parses. What holds the context holds it.
+  raw_ptr<CustomElementRegistry> fragment_registry = nullptr;
 };
 
 // What a tree builder refers to: its document and every node that it holds,

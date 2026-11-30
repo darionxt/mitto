@@ -65,8 +65,9 @@ bool ThrowIfValidName(const std::u16string& name,
 // Blink's CollectUpgradeCandidateInNode(): `root`, if an undefined element
 // of `registry`, its shadow tree, then its HTML element children, each in
 // turn; an element of another namespace is not looked into. It walks with a
-// stack of its own, which holds the registry of each node's tree, so that a
-// deep tree takes no native stack and no walk up from each element. What it
+// stack of its own, which holds the registry of each node's tree, which an
+// element has unless it keeps its own, so that a deep tree takes no native
+// stack and no walk up from each element. What it
 // holds stays in `root`'s tree, which the collector keeps whatever the
 // registries that it finds make.
 void CollectUpgradeCandidates(CustomElementRegistry& registry,
@@ -89,7 +90,9 @@ void CollectUpgradeCandidates(CustomElementRegistry& registry,
     if (node->IsElementNode()) {
       auto& element = static_cast<Element&>(*node);
       if (element.GetCustomElementState() == CustomElementState::kUndefined &&
-          tree_registry == &registry) {
+          (element.KeepsCustomElementRegistry()
+               ? element.CustomElementRegistry()
+               : tree_registry) == &registry) {
         out.emplace_back(&element);
       }
       if (ShadowRoot* const shadow_root = element.GetShadowRoot()) {
@@ -172,11 +175,13 @@ CustomElementRegistry* CustomElementRegistry::Create(Window& owner) {
 }
 
 // static
-bindings::ScriptWrappable* CustomElementRegistry::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<CustomElementRegistry>(
-      info, bindings::V8CustomElementRegistry::kWrapperTypeInfo,
-      /*is_global=*/false, &Window::Current());
+CustomElementRegistry* CustomElementRegistry::Create() {
+  Window& window = Window::Current();
+  if (window.HasDocument()) {
+    window.GetDocument().SetScopedCustomElementRegistryUsed();
+  }
+  return bindings::MakeGarbageCollected<CustomElementRegistry>(
+      /*is_global=*/false, &window);
 }
 
 CustomElementRegistry::CustomElementRegistry(bool is_global, Window* owner)
@@ -203,6 +208,7 @@ void CustomElementRegistry::Trace(cppgc::Visitor* visitor) const {
   definitions_.Trace(visitor);
   candidates_.Trace(visitor);
   when_defined_resolvers_.Trace(visitor);
+  associated_documents_.Trace(visitor);
   bindings::ScriptWrappable::Trace(visitor);
 }
 
@@ -358,6 +364,68 @@ void CustomElementRegistry::Upgrade(Node* root) {
   }
 }
 
+void CustomElementRegistry::Initialize(
+    Node* root,
+    bindings::ExceptionState& exception_state) {
+  // A window's registry initializes only its own document's nodes.
+  if (IsGlobalRegistry() &&
+      root->GetDocument().CustomElementRegistry() != this) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The registry provided is a global registry from another document");
+    return;
+  }
+  // The root's document, which may be another window's, has used a scoped
+  // registry.
+  if (!IsGlobalRegistry()) {
+    root->GetDocument().SetScopedCustomElementRegistryUsed();
+  }
+  if (root->IsDocumentNode()) {
+    auto* const document = static_cast<Document*>(root);
+    if (!document->CustomElementRegistry()) {
+      document->SetCustomElementRegistry(this);
+    }
+  } else if (root->IsShadowRoot()) {
+    auto* const shadow_root = static_cast<ShadowRoot*>(root);
+    if (!shadow_root->CustomElementRegistry()) {
+      shadow_root->SetCustomElementRegistry(RegistryAssignment::kExplicit,
+                                            this);
+    }
+  }
+  // Each element of the root's tree, in tree order, which neither giving a
+  // registry nor queuing an upgrade changes.
+  for (Node* node = root; node; node = node->NextInTree(root)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto& element = static_cast<Element&>(*node);
+    if (!element.CustomElementRegistry()) {
+      element.SetCustomElementRegistry(RegistryAssignment::kExplicit, this);
+      if (!IsGlobalRegistry()) {
+        AssociatedWith(element.GetDocument());
+      }
+    }
+    if (element.CustomElementRegistry() != this) {
+      continue;
+    }
+    if (element.GetCustomElementState() == CustomElementState::kUndefined) {
+      custom_element::TryToUpgrade(element, this);
+    }
+  }
+}
+
+void CustomElementRegistry::AssociatedWith(Document& document) {
+  for (size_t i = 0; i < associated_documents_.size(); ++i) {
+    if (associated_documents_[i] == &document) {
+      return;
+    }
+  }
+  // Documents that the collector took leave nulls, which go as the next one
+  // joins.
+  associated_documents_.EraseIf([](const Document* other) { return !other; });
+  associated_documents_.push_back(&document);
+}
+
 CustomElementDefinition* CustomElementRegistry::DefinitionFor(
     const std::u16string& name,
     const std::u16string& local_name) {
@@ -469,10 +537,31 @@ CustomElementRegistry::CollectCandidates(const std::u16string& name,
     }
     matching.emplace_back(element);
   }
-  if (!owner_ || !owner_->HasDocument() || matching.empty()) {
+  if (matching.empty()) {
     return {};
   }
-  return SortUpgrades(owner_->GetDocument(), matching);
+  // Those in each associated document that is its window's current one, in
+  // its tree order, document after document.
+  std::vector<cppgc::Persistent<Document>> documents;
+  for (size_t i = 0; i < associated_documents_.size(); ++i) {
+    if (Document* const document = associated_documents_[i]) {
+      documents.emplace_back(document);
+    }
+  }
+  std::vector<cppgc::Persistent<Element>> sorted;
+  for (const cppgc::Persistent<Document>& document : documents) {
+    // Blink's GetFrame(): the window has it, as its current document.
+    const Window* const window = document->DefaultView();
+    if (!window || !window->HasContext() || !window->HasDocument() ||
+        &window->GetDocument() != document.Get()) {
+      continue;
+    }
+    for (cppgc::Persistent<Element>& element :
+         SortUpgrades(*document, matching)) {
+      sorted.push_back(std::move(element));
+    }
+  }
+  return sorted;
 }
 
 }  // namespace mitto
