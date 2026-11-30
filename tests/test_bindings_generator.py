@@ -1594,12 +1594,24 @@ def test_overloads_of_an_interface_and_a_dictionary_choose_the_interface_for_its
 
 
 def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -> None:
-    # f(optional Vetted value) and f(Options options): undefined would choose the interface, which the writer does
-    # not handle, so it refuses rather than send undefined to the dictionary.
-    group, dictionaries = _post_message_overloads(
-        Argument("vetted", IdlType(TypeKind.INTERFACE, "Vetted"), True, False, None)
+    # set(html, optional Vetted value) and set(html, Options options), whose dictionary is required: only the first
+    # takes one argument, and undefined at the second would choose it too, which the writer does not handle, so it
+    # refuses rather than send undefined to the dictionary.
+    html = Argument("html", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    vetted = Argument("value", IdlType(TypeKind.INTERFACE, "Vetted"), True, False, None)
+    options = Argument("options", IdlType(TypeKind.DICTIONARY, "Options"), False, False, None)
+    group = OperationGroup(
+        "set",
+        tuple(
+            Operation("set", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+            for arguments in ((html, vetted), (html, options))
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
     )
-    thing = _interface(operation_groups=(group,))
+    flag = DictionaryMember("flag", BOOLEAN, True, None, ExtendedAttributes(), ALWAYS)
     window = _interface(
         name="Window",
         tag=2,
@@ -1609,8 +1621,12 @@ def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -
         exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
     )
     definitions = Definitions(
-        {"Thing": thing, "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3), "Window": window},
-        dictionaries,
+        {
+            "Thing": _interface(operation_groups=(group,)),
+            "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3),
+            "Window": window,
+        },
+        {"Options": Dictionary("Options", None, (flag,), ExtendedAttributes())},
         {},
         {},
         frozenset(),
@@ -1621,7 +1637,7 @@ def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -
             definitions,
             [],
             [
-                ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("postMessage",)),
+                ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
                 ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
                 ImplementedInterface("Window", "mitto/dom/window.h"),
             ],
