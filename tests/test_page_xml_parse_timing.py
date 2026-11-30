@@ -292,10 +292,10 @@ def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_sc
 # frame's states (its URL's last part, its readyState, its type and its children with theirs), how many documents it
 # has shown and how many load events its element got. Once p.xml shows its root, it tells the server (`/ack?p`). It
 # takes d.xml's frame to next.html once the server has sent d.xml's headers, and tells the server once next.html has
-# loaded (`/ack?left`). It is done 0.5 s after e.xml and next.html are complete and the server has ended f.xml and
-# p.xml, which nothing in Chrome's page shows.
+# loaded (`/ack?left`). It is done 0.5 s after e.xml and next.html are complete, f.xml and p.xml have shown their
+# documents and the server has ended them, which nothing in Chrome's page shows, or after 20 s, which times it out.
 _HELD_PARENT = rb"""<!DOCTYPE html><script>
-window.states = {}; window.documents = {}; window.loads = {}; window.done = false;
+window.states = {}; window.documents = {}; window.loads = {}; window.done = false; window.timedOut = false;
 const srcs = ['e.xml', 'f.xml', 'p.xml', 'd.xml'];
 const seen = {};
 const frames = srcs.map(src => {
@@ -324,10 +324,12 @@ channel.port1.onmessage = () => {
     if (src == 'p.xml' && d.URL.endsWith('p.xml') && d.documentElement && !acked) { acked = true; fetch('ack?p'); }
   });
   const last = src => states[src][states[src].length - 1];
+  const shown = src => states[src].some(s => s.startsWith(src));
   if (ready === null && last('e.xml').startsWith('e.xml:complete') && last('d.xml').startsWith('next.html:complete') &&
-      failed) ready = performance.now();
+      failed && shown('f.xml') && shown('p.xml')) ready = performance.now();
   const now = performance.now();
-  if ((ready !== null && now - ready > 500) || now - start > 20000) done = true; else channel.port2.postMessage(0);
+  timedOut = ready === null && now - start > 20000;
+  if ((ready !== null && now - ready > 500) || timedOut) done = true; else channel.port2.postMessage(0);
 };
 channel.port2.postMessage(0);
 </script>"""
@@ -352,9 +354,10 @@ def test_a_held_xml_response_commits_once_with_what_follows_its_start(session: m
     with _open_page(session, parent) as page:
         seen = page.evaluate(
             "(async () => { while (!window.done) await new Promise(r => setTimeout(r, 50));"
-            " return {states, documents, loads}; })()",
+            " return {states, documents, loads, timedOut}; })()",
             timeout=_TIMEOUT_SECONDS,
         )
+    assert not seen["timedOut"], seen
     states, documents, loads = seen["states"], seen["documents"], seen["loads"]
     assert states["e.xml"][-1] == "e.xml:complete:application/xml:"
     assert set(states["e.xml"]) <= {blank, "e.xml:loading:application/xml:", "e.xml:complete:application/xml:"}
