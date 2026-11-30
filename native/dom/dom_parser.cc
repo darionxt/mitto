@@ -3,7 +3,10 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_dom_parser.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_document.h"
+#include "mitto/dom/sanitizer.h"
+#include "mitto/dom/trusted_html_parser_options.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/xml_document.h"
 
@@ -50,18 +53,64 @@ Document* DOMParser::ParseFromString(
   return document;
 }
 
-// Document's, beside DOMParser's, which it follows.
-Document* Document::ParseHTMLUnsafe(const std::u16string& html,
-                                    bindings::ExceptionState& exception_state) {
-  // DocumentInit with no URL, so about:blank, and the current window as its
-  // execution context, which gives that window's origin, and no frame.
+namespace {
+
+// Blink's Document::parseHTMLInternal(), beside DOMParser's, which it
+// follows: with no URL, so at about:blank, and the current window as its
+// execution context, which gives that window's origin, and no frame.
+Document* ParseHTMLInternal(
+    const std::u16string& html,
+    const std::optional<StreamingSanitizer>& sanitizer) {
   Window& window = Window::Current();
   Document* const document = HTMLDocument::Create();
   document->SetCreator(&window);
   document->SetOrigin(window.GetDocument().GetOrigin());
   document->SetAllowDeclarativeShadowRoots(true);
-  document->SetContent(html);
+  document->SetContent(html, sanitizer ? &*sanitizer : nullptr);
   return document;
+}
+
+// Blink's parseHTMLUnsafe() and parseHTML(): the document of `html`, with the
+// sanitizer that `options` give in `mode`, if any. Nothing once that threw.
+Document* ParseHTMLWithOptions(const std::u16string& html,
+                               SanitizerConfiguration::Mode mode,
+                               const HtmlSettingOptions& options,
+                               bindings::ExceptionState& exception_state) {
+  const std::optional<StreamingSanitizer> sanitizer =
+      CreateStreamingSanitizer(mode, options, exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
+  return ParseHTMLInternal(html, sanitizer);
+}
+
+}  // namespace
+
+Document* Document::ParseHTMLUnsafe(const std::u16string& html,
+                                    bindings::ExceptionState& exception_state) {
+  return ParseHTMLInternal(html, std::nullopt);
+}
+
+Document* Document::ParseHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::ParseHTMLUnsafeOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
+                              HtmlSettingOptions(options), exception_state);
+}
+
+Document* Document::ParseHTMLUnsafe(const std::u16string& html,
+                                    TrustedHTMLParserOptions* options,
+                                    bindings::ExceptionState& exception_state) {
+  return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
+                              HtmlSettingOptions(*options), exception_state);
+}
+
+Document* Document::ParseHTML(const std::u16string& html,
+                              const bindings::SetHTMLOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kSafe,
+                              HtmlSettingOptions(options), exception_state);
 }
 
 }  // namespace mitto

@@ -71,6 +71,10 @@ HtmlSettingOptions::HtmlSettingOptions(
     const bindings::SetHTMLUnsafeOptions& options)
     : run_scripts(options.run_scripts), sanitizer_init(options.sanitizer) {}
 
+HtmlSettingOptions::HtmlSettingOptions(
+    const bindings::ParseHTMLUnsafeOptions& options)
+    : sanitizer_init(options.sanitizer) {}
+
 HtmlSettingOptions::HtmlSettingOptions(const TrustedHTMLParserOptions& options)
     : run_scripts(options.RunScripts()),
       vetted_sanitizer(options.EffectiveSanitizer()

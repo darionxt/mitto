@@ -1492,10 +1492,16 @@ class HtmlTreeBuilder {
     document_->WillInsertBody();
   }
 
+  // Blink's InsertHTMLHtmlElement(), which makes the root in the document
+  // itself, with the token's attributes, whatever a sanitizer says of it:
+  // the sanitizer's DidParseDocument() acts on it once the parse ends.
   void InsertHTMLHtmlElement(const HtmlToken& token) {
-    HtmlToken html = token;
-    html.name = u"html";
-    Element* const element = CreateElement(html, html_names::kXhtmlNamespace);
+    Element* const element = document_->CreateElement(
+        html_names::kXhtmlNamespace, std::nullopt, u"html");
+    for (const HtmlAttribute& attribute : token.attributes) {
+      element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+    }
+    references_->Keep(element);
     document_->ParserAppendChild(element);
     Push(element);
   }
@@ -3715,10 +3721,23 @@ HtmlParserOptions HtmlParserOptions::ForDocument(const Document& document) {
   return options;
 }
 
+namespace {
+
+// The options of a document's parser: the document's, with the sanitizer of
+// the SetContent() that opens it, as Blink's HTMLDocumentParser takes the
+// document's.
+HtmlParserOptions DocumentParserOptions(const Document& document) {
+  HtmlParserOptions options = HtmlParserOptions::ForDocument(document);
+  options.sanitizer = document.ContentSanitizer();
+  return options;
+}
+
+}  // namespace
+
 HtmlDocumentParser::HtmlDocumentParser(Document& document,
                                        HtmlTreeBuilderReferences* references)
     : HtmlDocumentParser(document,
-                         HtmlParserOptions::ForDocument(document),
+                         DocumentParserOptions(document),
                          references) {}
 
 HtmlDocumentParser::HtmlDocumentParser(Document& document,

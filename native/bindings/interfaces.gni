@@ -12,13 +12,12 @@
 #   Known Gap. "get x" names the getter of attribute x alone. "x/N" names the
 #   overload of operation x that takes N arguments alone, which the class
 #   has, while a call with more arguments goes to the Known Gap, for x's other
-#   overloads, which must all take more: so parseHTMLUnsafe() without options
-#   has its behaviour, and its forms with options stay Known Gaps until #380,
-#   which then names the whole member. The generator writes a reflected attribute of
-#   a string, a boolean, a long, an unsigned long or a URL itself, so it needs
-#   no name. "indexed getter" and "named getter" name those operations. An
-#   indexed or named property operation that is a Known Gap is not installed
-#   at all.
+#   overloads, which must all take more: so an operation's short form can
+#   have its behaviour while its longer forms stay Known Gaps. The generator
+#   writes a reflected attribute of a string, a boolean, a long, an unsigned
+#   long or a URL itself, so it needs no name. "indexed getter" and "named
+#   getter" name those operations. An indexed or named property operation that
+#   is a Known Gap is not installed at all.
 #
 # An event handler attribute that the class lacks is not a Known Gap: the
 # bindings give it Chrome's behaviour themselves.
@@ -449,9 +448,8 @@ mitto_bindings_interfaces = [
       "linkColor",
       "vlinkColor",
       "alinkColor",
-
-      # Without options; the forms with options are #380's.
-      "parseHTMLUnsafe/1",
+      "parseHTMLUnsafe",
+      "parseHTML",
     ]
   },
   {
