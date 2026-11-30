@@ -5,8 +5,9 @@
 // what each callback is given and what its result makes, TrustedHTML,
 // TrustedScript and TrustedScriptURL, emptyHTML and emptyScript,
 // getPropertyType(), getTypeMapping(), the sinks that take a trusted type's
-// data, and eval() of a TrustedScript. Its value is the record as JSON, each
-// case's value or error by name.
+// data, eval() of a TrustedScript, and createParserOptions() with the
+// TrustedHTMLParserOptions it makes, which setHTMLUnsafe() takes. Its value is
+// the record as JSON, each case's value or error by name.
 
 (() => {
   const show = (value) => {
@@ -259,6 +260,181 @@
     clearTimeout(id);
     return typeof id;
   });
+
+  // createParserOptions() and TrustedHTMLParserOptions.
+  let parserPolicies = 0;
+  const parserPolicy = (options) => trustedTypes.createPolicy("parser" + parserPolicies++, options);
+  // What the callback got: whether it is a plain object, and its members, a
+  // Sanitizer by the names of its elements.
+  const parserInput = (input) => {
+    if (input === null || typeof input !== "object") return String(input);
+    const members = {};
+    for (const key of Object.keys(input)) {
+      const value = input[key];
+      if (value instanceof Sanitizer) {
+        const config = value.get();
+        members[key] = config.elements ? "Sanitizer:" + config.elements.map((e) => e.name).join(" ")
+                                       : "Sanitizer removing:" + config.removeElements.length;
+      } else {
+        members[key] = value;
+      }
+    }
+    return JSON.stringify([Object.getPrototypeOf(input) === Object.prototype, members]);
+  };
+  const seenBy = (input, ...args) => {
+    let seen;
+    parserPolicy({createParserOptions: (got, ...rest) => { seen = [parserInput(got), JSON.stringify(rest)].join(" "); }})
+        .createParserOptions(input, ...args);
+    return seen;
+  };
+  run("parser options interface", () => [typeof TrustedHTMLParserOptions, TrustedHTMLParserOptions.length,
+                                         Object.getOwnPropertyNames(TrustedHTMLParserOptions.prototype).join(),
+                                         Object.getPrototypeOf(TrustedHTMLParserOptions.prototype) === Object.prototype].join());
+  run("parser options constructor", () => new TrustedHTMLParserOptions());
+  run("createParserOptions member", () => [typeof TrustedTypePolicy.prototype.createParserOptions,
+                                           TrustedTypePolicy.prototype.createParserOptions.length].join());
+  run("createParserOptions without callback", () => parserPolicy({createHTML: (s) => s}).createParserOptions());
+  run("createParserOptions without callback, bad input", () => parserPolicy({})
+      .createParserOptions({sanitizer: {elements: ["a"], removeElements: ["b"]}}));
+  run("createParserOptions result", () => {
+    const result = parserPolicy({createParserOptions: () => ({})}).createParserOptions();
+    return [Object.prototype.toString.call(result), result instanceof TrustedHTMLParserOptions,
+            Object.keys(result).length].join();
+  });
+  run("createParserOptions input default", () => seenBy());
+  run("createParserOptions input runScripts", () => seenBy({runScripts: true}));
+  run("createParserOptions input config", () => seenBy({sanitizer: {elements: ["b"]}}));
+  run("createParserOptions input empty config", () => seenBy({sanitizer: {}}));
+  run("createParserOptions input preset", () => seenBy({sanitizer: "default"}).length > 100);
+  run("createParserOptions input sanitizer copy", () => {
+    let same;
+    const sanitizer = new Sanitizer({elements: ["i"]});
+    parserPolicy({createParserOptions: (got) => { same = got.sanitizer === sanitizer; }}).createParserOptions({sanitizer});
+    return same;
+  });
+  run("createParserOptions input sanitizer after setDataAttributes", () => {
+    const sanitizer = new Sanitizer({});
+    sanitizer.setDataAttributes(true);
+    let seen;
+    parserPolicy({createParserOptions: (got) => {
+      const config = got.sanitizer.get();
+      seen = [got.sanitizer !== sanitizer, config.dataAttributes, "removeAttributes" in config].join();
+    }}).createParserOptions({sanitizer});
+    return seen;
+  });
+  run("createParserOptions args", () => seenBy({}, 1, "a", null));
+  run("createParserOptions bad config", () => parserPolicy({createParserOptions: () => ({})})
+      .createParserOptions({sanitizer: {elements: ["a"], removeElements: ["b"]}}));
+  run("createParserOptions bad preset", () => parserPolicy({createParserOptions: () => ({})})
+      .createParserOptions({sanitizer: "bogus"}));
+  run("createParserOptions input not an object", () => parserPolicy({createParserOptions: () => ({})})
+      .createParserOptions(1));
+  run("createParserOptions callback throws", () => parserPolicy({createParserOptions: () => { throw new RangeError("x"); }})
+      .createParserOptions());
+  run("createParserOptions callback gives null", () => parserPolicy({createParserOptions: () => null})
+      .createParserOptions() instanceof TrustedHTMLParserOptions);
+  run("createParserOptions callback gives a number", () => parserPolicy({createParserOptions: () => 1})
+      .createParserOptions());
+  run("createParserOptions callback gives a bad config", () => parserPolicy({createParserOptions: () =>
+      ({sanitizer: {elements: ["a"], removeElements: ["b"]}})}).createParserOptions());
+  run("createParserOptions callback gives a bad preset", () => parserPolicy({createParserOptions: () => ({sanitizer: "x"})})
+      .createParserOptions());
+  run("createParserOptions callback gives a Sanitizer", () => parserPolicy({createParserOptions: () =>
+      ({sanitizer: new Sanitizer({}), runScripts: 1})}).createParserOptions() instanceof TrustedHTMLParserOptions);
+  run("createParserOptions callback not callable", () => parserPolicy({createParserOptions: 1}));
+  run("createParserOptions default policy", () => {
+    const p = trustedTypes.defaultPolicy;
+    return tryIt(() => p.createParserOptions());
+  });
+
+
+  // setHTMLUnsafe() with a TrustedHTMLParserOptions, and the overload
+  // resolution between it and SetHTMLUnsafeOptions.
+  const vetting = trustedTypes.createPolicy("vetting", {createParserOptions: (input) => input});
+  const fresh = () => document.createElement("div");
+  for (const [label, value] of [["number", 1], ["string", "s"], ["null", null], ["undefined", undefined],
+                                ["boolean", true], ["symbol", Symbol("x")]]) {
+    run("setHTMLUnsafe options " + label, () => {
+      const div = fresh();
+      div.setHTMLUnsafe("<b>1</b><script><\/script>", value);
+      return div.innerHTML;
+    });
+  }
+  run("setHTMLUnsafe options shadow root number", () => {
+    const root = fresh().attachShadow({mode: "open"});
+    root.setHTMLUnsafe("<b>1</b>", 1);
+    return root.innerHTML;
+  });
+  run("setHTMLUnsafe options plain object", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", {sanitizer: {elements: ["b"]}});
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe options other wrapper", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", new Sanitizer({elements: ["b"]}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options sanitizer", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", vetting.createParserOptions({sanitizer: {elements: ["b"]}}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options none", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<b onclick='x()'>1</b><script><\/script>", vetting.createParserOptions());
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options from null", () => {
+    const empty = trustedTypes.createPolicy("vetting-null", {createParserOptions: () => null});
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><script><\/script>", empty.createParserOptions({sanitizer: {elements: ["b"]}}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options runScripts", () => {
+    delete window.ranVetted;
+    const div = fresh();
+    document.body.append(div);
+    div.setHTMLUnsafe("<script>window.ranVetted = 1<\/script>", vetting.createParserOptions({runScripts: true}));
+    div.remove();
+    return window.ranVetted;
+  });
+  run("setHTMLUnsafe parser options no runScripts", () => {
+    delete window.ranVetted;
+    const div = fresh();
+    document.body.append(div);
+    div.setHTMLUnsafe("<script>window.ranVetted = 1<\/script>", vetting.createParserOptions({runScripts: false}));
+    div.remove();
+    return window.ranVetted;
+  });
+  run("setHTMLUnsafe parser options keep their copy", () => {
+    const sanitizer = new Sanitizer({elements: ["b", "i"]});
+    const options = vetting.createParserOptions({sanitizer});
+    sanitizer.removeElement("b");
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", options);
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options keep the callback's copy", () => {
+    let kept;
+    const keeping = trustedTypes.createPolicy("vetting-keep", {createParserOptions: (input) => { kept = input.sanitizer; return input; }});
+    const options = keeping.createParserOptions({sanitizer: {elements: ["b", "i"]}});
+    kept.removeElement("b");
+    const div = fresh();
+    div.setHTMLUnsafe("<b>1</b><i>2</i>", options);
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options empty config keeps scripts", () => {
+    const div = fresh();
+    div.setHTMLUnsafe("<script>x<\/script><b onclick='y'>1</b>", vetting.createParserOptions({sanitizer: {}}));
+    return div.innerHTML;
+  });
+  run("setHTMLUnsafe parser options shadow root", () => {
+    const root = fresh().attachShadow({mode: "open"});
+    root.setHTMLUnsafe("<b>1</b><i>2</i>", vetting.createParserOptions({sanitizer: {elements: ["i"]}}));
+    return root.innerHTML;
+  });
+  run("setHTMLUnsafe lengths", () => [Element.prototype.setHTMLUnsafe.length, ShadowRoot.prototype.setHTMLUnsafe.length].join());
 
   return JSON.stringify(cases);
 })()
