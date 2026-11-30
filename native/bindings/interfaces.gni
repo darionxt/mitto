@@ -163,6 +163,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "CommandEvent"
+    file = "command_event"
+  },
+  {
     name = "Comment"
     file = "comment"
     implemented = []
@@ -1452,6 +1456,10 @@ mitto_bindings_interfaces = [
 
     # The capabilities of a device that a page may not capture.
     missing = [ "getCapabilities" ]
+  },
+  {
+    name = "InterestEvent"
+    file = "interest_event"
   },
   {
     name = "Keyboard"
