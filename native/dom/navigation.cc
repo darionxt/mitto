@@ -1,5 +1,7 @@
 #include "mitto/dom/navigation.h"
 
+#include <stddef.h>
+
 #include <algorithm>
 #include <tuple>
 #include <utility>
@@ -19,6 +21,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/error_event.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation_activation.h"
@@ -232,17 +235,13 @@ const bindings::WrapperTypeInfo* Navigation::GetWrapperTypeInfo() const {
 void Navigation::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    visitor->Trace(entry);
-  }
+  entries_.Trace(visitor);
   visitor->Trace(activation_);
   visitor->Trace(transition_);
   visitor->Trace(ongoing_navigate_event_);
   visitor->Trace(ongoing_tracker_);
   visitor->Trace(upcoming_tracker_);
-  for (const auto& [key, tracker] : upcoming_traverse_trackers_) {
-    visitor->Trace(tracker);
-  }
+  upcoming_traverse_trackers_.Trace(visitor);
 }
 
 bool Navigation::HasEntriesAndEventsDisabled() const {
@@ -279,22 +278,22 @@ void Navigation::MakeEntries() {
                                           entry.state);
   };
   for (const ApiEntry& entry : arrays.back) {
-    entries_.emplace_back(make(entry));
+    entries_.push_back(make(entry));
   }
   current_index_ = static_cast<int64_t>(entries_.size());
-  entries_.emplace_back(MakeEntryFromItem(*window_->CurrentHistoryItem()));
+  entries_.push_back(MakeEntryFromItem(*window_->CurrentHistoryItem()));
   for (const ApiEntry& entry : arrays.forward) {
-    entries_.emplace_back(make(entry));
+    entries_.push_back(make(entry));
   }
   // UpdateActivation(): the entry it came from is the one of the previous
   // entry's key and ID among the entries, the new one itself for a reload,
   // and otherwise one of its own, which a replace leaves detached.
   NavigationHistoryEntry* from = nullptr;
   if (arrays.previous) {
-    for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
+    for (NavigationHistoryEntry* const entry : entries_.ToVector()) {
       if (entry->key() == arrays.previous->key &&
           entry->id() == arrays.previous->id) {
-        from = entry.Get();
+        from = entry;
         break;
       }
     }
@@ -303,7 +302,7 @@ void Navigation::MakeEntries() {
     }
   }
   activation_ = NavigationActivation::Create(
-      entries_[static_cast<size_t>(current_index_)].Get(),
+      entries_[static_cast<size_t>(current_index_)],
       NavigationTypeOf(arrays.type), from);
 }
 
@@ -336,7 +335,7 @@ NavigationHistoryEntry* Navigation::CurrentEntry() {
   if (HasEntriesAndEventsDisabled() || current_index_ < 0) {
     return nullptr;
   }
-  return entries_[static_cast<size_t>(current_index_)].Get();
+  return entries_[static_cast<size_t>(current_index_)];
 }
 
 NavigationActivation* Navigation::Activation() {
@@ -361,15 +360,12 @@ std::vector<NavigationHistoryEntry*> Navigation::Entries() {
   if (HasEntriesAndEventsDisabled()) {
     return entries;
   }
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    entries.push_back(entry.Get());
-  }
-  return entries;
+  return entries_.ToVector();
 }
 
 int64_t Navigation::GetIndexFor(const NavigationHistoryEntry* entry) const {
   for (size_t i = 0; i < entries_.size(); ++i) {
-    if (entries_[i].Get() == entry) {
+    if (entries_[i] == entry) {
       return static_cast<int64_t>(i);
     }
   }
@@ -540,10 +536,28 @@ v8::Local<v8::Object> Navigation::EarlySuccessResult(
 
 NavigationApiMethodTracker* Navigation::UpcomingTraverseTracker(
     const std::u16string& key) const {
-  for (const auto& [tracker_key, tracker] : upcoming_traverse_trackers_) {
-    if (tracker_key == key) {
-      return tracker.Get();
+  for (size_t i = 0; i < upcoming_traverse_keys_.size(); ++i) {
+    if (upcoming_traverse_keys_[i] == key) {
+      return upcoming_traverse_trackers_[i];
     }
+  }
+  return nullptr;
+}
+
+NavigationApiMethodTracker* Navigation::TakeUpcomingTraverseTracker(
+    const std::u16string& key) {
+  for (size_t i = 0; i < upcoming_traverse_keys_.size(); ++i) {
+    if (upcoming_traverse_keys_[i] != key) {
+      continue;
+    }
+    NavigationApiMethodTracker* const tracker = upcoming_traverse_trackers_[i];
+    upcoming_traverse_keys_.erase(upcoming_traverse_keys_.begin() +
+                                  static_cast<ptrdiff_t>(i));
+    upcoming_traverse_trackers_.EraseIf(
+        [tracker](NavigationApiMethodTracker* item) {
+          return item == tracker;
+        });
+    return tracker;
   }
   return nullptr;
 }
@@ -581,7 +595,8 @@ v8::Local<v8::Object> Navigation::PerformTraversal(
       bindings::MakeGarbageCollected<NavigationApiMethodTracker>(
           options.info ? *options.info : v8::Undefined(isolate).As<v8::Value>(),
           nullptr);
-  upcoming_traverse_trackers_.emplace_back(key, tracker);
+  upcoming_traverse_keys_.push_back(key);
+  upcoming_traverse_trackers_.push_back(tracker);
   if (NavigationClient* const client = window_->GetNavigationClient()) {
     client->NavigateToNavigationApiKey(key);
   }
@@ -649,7 +664,7 @@ void Navigation::UpdateCurrentEntry(
 NavigationHistoryEntry* Navigation::GetEntryForRestore(const ApiEntry& entry) {
   if (const int64_t index = IndexOfKey(entry.key); index >= 0) {
     NavigationHistoryEntry* const existing =
-        entries_[static_cast<size_t>(index)].Get();
+        entries_[static_cast<size_t>(index)];
     if (existing->id() == entry.id) {
       return existing;
     }
@@ -672,6 +687,7 @@ void Navigation::SetEntriesForRestore(const EntryArrays& arrays) {
   }
   // Nor does a traversal that it asked for as it left wait for it, whose
   // promises never settle, so that it can ask for the same one again.
+  upcoming_traverse_keys_.clear();
   upcoming_traverse_trackers_.clear();
   NavigationHistoryEntry* const current = CurrentEntry();
   // Rooted until they are among the entries, as a collection that the next
@@ -689,12 +705,12 @@ void Navigation::SetEntriesForRestore(const EntryArrays& arrays) {
   // had their dispose events.
   std::vector<cppgc::Persistent<NavigationHistoryEntry>> old_entries;
   old_entries.reserve(entries_.size());
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    old_entries.emplace_back(entry.Get());
+  for (NavigationHistoryEntry* const entry : entries_.ToVector()) {
+    old_entries.emplace_back(entry);
   }
   entries_.clear();
   for (const cppgc::Persistent<NavigationHistoryEntry>& entry : entries) {
-    entries_.emplace_back(entry.Get());
+    entries_.push_back(entry.Get());
   }
   current_index_ = static_cast<int64_t>(arrays.back.size());
   // The entry it came from is one of the new ones, if it is among them, so
@@ -710,8 +726,7 @@ void Navigation::SetEntriesForRestore(const EntryArrays& arrays) {
   std::vector<cppgc::Persistent<NavigationHistoryEntry>> disposed;
   for (const cppgc::Persistent<NavigationHistoryEntry>& entry : old_entries) {
     const int64_t index = IndexOfKey(entry->key());
-    if (index < 0 ||
-        entries_[static_cast<size_t>(index)].Get() != entry.Get()) {
+    if (index < 0 || entries_[static_cast<size_t>(index)] != entry.Get()) {
       disposed.emplace_back(entry.Get());
     }
   }
@@ -742,19 +757,17 @@ void Navigation::DisposeEntriesForSessionHistoryRemoval(
   }
   MakeEntries();
   NavigationHistoryEntry* const current = CurrentEntry();
-  std::vector<cppgc::Member<NavigationHistoryEntry>> kept;
   // Held until each has had its dispose event, as nothing else may hold
   // them.
   std::vector<cppgc::Persistent<NavigationHistoryEntry>> disposed;
-  for (const cppgc::Member<NavigationHistoryEntry>& entry : entries_) {
-    if (entry.Get() != current &&
+  entries_.EraseIf([&](NavigationHistoryEntry* entry) {
+    if (entry != current &&
         std::find(keys.begin(), keys.end(), entry->key()) != keys.end()) {
-      disposed.push_back(entry.Get());
-    } else {
-      kept.push_back(entry);
+      disposed.push_back(entry);
+      return true;
     }
-  }
-  entries_ = std::move(kept);
+    return false;
+  });
   current_index_ = current ? GetIndexFor(current) : -1;
   for (const cppgc::Persistent<NavigationHistoryEntry>& entry : disposed) {
     bindings::EventInit init;
@@ -766,13 +779,8 @@ void Navigation::DisposeEntriesForSessionHistoryRemoval(
 
 void Navigation::TraverseCancelled(const std::u16string& key,
                                    TraverseCancelledReason reason) {
-  for (auto it = upcoming_traverse_trackers_.begin();
-       it != upcoming_traverse_trackers_.end(); ++it) {
-    if (it->first != key) {
-      continue;
-    }
-    NavigationApiMethodTracker* const tracker = it->second.Get();
-    upcoming_traverse_trackers_.erase(it);
+  if (NavigationApiMethodTracker* const tracker =
+          TakeUpcomingTraverseTracker(key)) {
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
     tracker->RejectFinished(
         reason == TraverseCancelledReason::kNotFound
@@ -808,7 +816,7 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
   if (traverse) {
     const int64_t index = IndexOfKey(key);
     if (index != -1) {
-      destination_entry = entries_[static_cast<size_t>(index)].Get();
+      destination_entry = entries_[static_cast<size_t>(index)];
     } else if (!params.cross_document) {
       TraverseCancelled(key, TraverseCancelledReason::kAbortedBeforeCommit);
       return DispatchResult::kAbort;
@@ -817,15 +825,7 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
   // PromoteUpcomingNavigationToOngoing(): a traversal's own tracker, by its
   // key, or the navigate() or reload() that waits.
   if (traverse) {
-    ongoing_tracker_ = nullptr;
-    for (auto it = upcoming_traverse_trackers_.begin();
-         it != upcoming_traverse_trackers_.end(); ++it) {
-      if (it->first == key) {
-        ongoing_tracker_ = it->second;
-        upcoming_traverse_trackers_.erase(it);
-        break;
-      }
-    }
+    ongoing_tracker_ = TakeUpcomingTraverseTracker(key);
   } else {
     ongoing_tracker_ = upcoming_tracker_;
     upcoming_tracker_ = nullptr;
@@ -853,7 +853,12 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
       !(traverse && params.cross_document) &&
       CanChangeToUrlForHistoryApi(
           params.url, window_->GetDocument().GetOrigin(), document_url);
-  fields.cancelable = !(traverse && params.cross_document);
+  // One within the document may be canceled only in the top-level frame, as
+  // Blink's should_allow_traversal_cancellation has it, and so held back by a
+  // precommit handler only there.
+  fields.cancelable =
+      !traverse || (!params.cross_document && window_->GetFrame() &&
+                    !window_->GetFrame()->Parent());
   fields.hash_change = params.fragment && params.url != document_url &&
                        EqualIgnoringFragment(params.url, document_url);
   // Only an element that the window's document may reach, as a link of another
@@ -917,13 +922,15 @@ void Navigation::UpdateForNavigation(const HistoryItem& item,
     ++current_index_;
     for (size_t i = static_cast<size_t>(current_index_); i < entries_.size();
          ++i) {
-      disposed.push_back(entries_[i].Get());
+      disposed.push_back(entries_[i]);
     }
-    entries_.resize(static_cast<size_t>(current_index_));
-    entries_.emplace_back(MakeEntryFromItem(item));
+    while (entries_.size() > static_cast<size_t>(current_index_)) {
+      entries_.pop_back();
+    }
+    entries_.push_back(MakeEntryFromItem(item));
   } else if (type == FrameLoadType::kReplaceCurrentItem) {
     disposed.push_back(old_current);
-    entries_[static_cast<size_t>(current_index_)] = MakeEntryFromItem(item);
+    entries_.set(static_cast<size_t>(current_index_), MakeEntryFromItem(item));
   }
   NavigationHistoryEntry* const current = CurrentEntry();
   if (ongoing_tracker_) {

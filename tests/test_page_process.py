@@ -314,6 +314,12 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="unknown-message",
         ),
         pytest.param(
+            "traversal-with-no-record",
+            f"{_HELLO}\nsend(280, struct.pack('<QQQQBB', 1, 1, 5, 0, 0, 0) + b'http://127.0.0.1:1/')",
+            "the library refused a message from the Page: a traversal to a document that the library has no record of",
+            id="traversal-with-no-record",
+        ),
+        pytest.param(
             "before-hello",
             "send(5, struct.pack('<QB', 1, 0) + b'2')",
             "the library refused a message from the Page: message type 5 came before the hello",
@@ -534,6 +540,34 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\n{_DATA_WORKER}\nsend(8, ({_ping_request(document=2)})[:-1] + b'\\x01PING')",
             "the library refused a message from the Page: a ping that a worker sends",
             id="ping-of-a-worker",
+        ),
+        pytest.param(
+            "event-source-with-another-line",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', lines='X-A: 1' + chr(10), kind=19)})",
+            "the library refused a message from the Page: an EventSource's request that is not a GET with no body "
+            "whose only line says the last event's ID",
+            id="event-source-with-another-line",
+        ),
+        pytest.param(
+            "event-source-posted",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=19)})",
+            "the library refused a message from the Page: an EventSource's request that is not a GET with no body "
+            "whose only line says the last event's ID",
+            id="event-source-posted",
+        ),
+        pytest.param(
+            "event-source-in-mode-no-cors",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=19, fixed=(3, 0, 0, 0, 0))})",
+            "the library refused a message from the Page: an EventSource's request in a mode or credentials mode that "
+            "its kind never has",
+            id="event-source-in-mode-no-cors",
+        ),
+        pytest.param(
+            "event-source-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=19, fixed=(0, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an EventSource's request in a mode or credentials mode that "
+            "its kind never has",
+            id="event-source-without-credentials",
         ),
         pytest.param(
             "deferred-without-keepalive",

@@ -10,7 +10,8 @@ through the Session, tests/frames_place_cases.js for a frame's viewport, its anc
 API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active,
 tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame,
 tests/frames_downloads_cases.js, on a DownloadsServer, for frames whose sandbox withholds downloads, and
-tests/frames_blob_cases.js for frames that navigate to blob: URLs, with their UUIDs taken out. The other tests check
+tests/frames_blob_cases.js for frames that navigate to blob: URLs, with their UUIDs taken out, and
+tests/frames_history_cases.js for frames in the session history. The other tests check
 what a frame reports, what the Session hears of a frame's document, and what frames do as they go or move, where the
 expected values are what the same Chrome gave for the same scripts.
 """
@@ -61,6 +62,8 @@ _DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
 _DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
 _BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
 _BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
+_HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
+_HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -101,6 +104,10 @@ _ECHOED = (
 )
 
 
+# The paths of /once... that the frames' server has answered.
+_ANSWERED_ONCE: set[str] = set()
+
+
 def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], bytes]:
     """The status, headers and body with which the frames' server answers a GET of `path`.
 
@@ -110,7 +117,8 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     that comes after 300 ms; /framed a page whose markup holds an iframe of /framed-child; /opened a page whose script
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
     document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
-    own go into top.order; /xml an XML document with a document type; anything else the top-level page.
+    own go into top.order; /xml an XML document with a document type; /once... the document of /child... for its first
+    request and no response for each later one; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -142,7 +150,11 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
             "<iframe src=/slow?inner onload=\"top.order.push('inner ' + this.contentDocument.readyState)\"></iframe>"
         )
         return 200, html_type, body.encode()
-    if path.startswith(("/slow", "/child", "/dir/")):
+    if path.startswith("/once"):
+        if path in _ANSWERED_ONCE:
+            return 0, {}, b""
+        _ANSWERED_ONCE.add(path)
+    if path.startswith(("/slow", "/child", "/dir/", "/once")):
         if path.startswith("/slow"):
             time.sleep(0.3)
         return 200, html_type, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
@@ -444,6 +456,54 @@ def test_frames_that_navigate_through_the_session_are_chrome_s(page_url: str) ->
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
         assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_in_the_session_history_are_chrome_s(page_url: str) -> None:
+    # tests/frames_history_cases.js against tests/data/frames_history_cases.json, as Chrome for Testing 157 gave it on
+    # a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        # Each case waits for a traversal that does not come for up to 2 seconds.
+        record = page.evaluate(_HISTORY_CASES, timeout=2 * _TIMEOUT_SECONDS)
+    as_chrome = _HISTORY_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_traversal_to_a_record_past_the_bound_goes_nowhere(page_url: str) -> None:
+    # More frames' documents than the Session keeps the records of, 100, all in one entry, and more than it used to
+    # keep the marks of their eviction: the top-level document's record went first, while its entry holds it still, and
+    # history.back() to that entry goes nowhere, where the Page used to end.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert (
+            page.evaluate(
+                """(async () => {
+              const loads = [];
+              for (let i = 0; i < 205; i++) {
+                const element = document.createElement('iframe');
+                loads.push(new Promise(resolve => element.addEventListener('load', resolve, {once: true})));
+                element.src = '/child?bound-' + i;
+                document.body.append(element);
+              }
+              await Promise.all(loads);
+              return history.length;
+            })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+            == 1
+        )
+        page.evaluate("location.href = '/child?away'")
+        page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        assert page.evaluate(
+            """(async () => {
+              history.back();
+              await new Promise(resolve => setTimeout(resolve, 500));
+              return [location.search, history.length, navigation.currentEntry.index];
+            })()"""
+        ) == ["?away", 2, 1]
 
 
 @pytest.mark.usefixtures("page_program")
