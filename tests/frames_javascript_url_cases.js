@@ -663,10 +663,12 @@
     element.contentWindow.location.href = 'javascript:"<p>protected</p>"';
     await loads(element, 2);
     await settle(200);
+    const replaced = element.contentDocument.body.innerHTML;
     element.contentWindow.location.href = '/child?js-protected-b';
     await loads(element, 3);
     await settle(200);
-    const seen = element.contentWindow.navigation.entries().map((e) => (e.url === null ? null : plain(e.url)));
+    const seen = [replaced,
+      element.contentWindow.navigation.entries().map((e) => (e.url === null ? null : plain(e.url)))];
     element.remove();
     return seen;
   });

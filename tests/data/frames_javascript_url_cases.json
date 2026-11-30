@@ -614,8 +614,11 @@
       ]
     ],
     "protectedEntry": [
-      null,
-      "ORIGIN/child?js-protected-b"
+      "<p>protected</p>",
+      [
+        null,
+        "ORIGIN/child?js-protected-b"
+      ]
     ]
   }
 }

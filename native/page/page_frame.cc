@@ -96,8 +96,8 @@ constexpr size_t kTraversalOverhead = 4 * 8 + 2;
 
 // What a replacement's message (70, source 7) holds beside its URL: the
 // document, its parent and the document that it replaces, each a 64-bit
-// number, its source, its flags and its reason, with room for a context's ID.
-constexpr size_t kReplacementOverhead = 4 * 8 + 3;
+// number, and a byte each for its source, its flags and its reason.
+constexpr size_t kReplacementOverhead = 3 * 8 + 3;
 
 // How many pages BackForwardCacheImpl keeps, its "cache_size", and how long,
 // kDefaultTimeToLiveInBackForwardCacheInSeconds, or for a page of a no-store
