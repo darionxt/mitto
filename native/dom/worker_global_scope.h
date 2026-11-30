@@ -44,6 +44,7 @@ class StorageBucketHost;
 class Crypto;
 class ImportedScriptLoader;
 class Scheduler;
+class TrustedTypePolicyFactory;
 class WorkerLocation;
 class WorkerNavigator;
 
@@ -63,6 +64,9 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   // Each made the first time.
   mitto::Crypto* Crypto();
   mitto::Scheduler* Scheduler();
+  // trustedTypes: the policy factory of this global, made the first time, as
+  // Blink's keeps one for its execution context.
+  TrustedTypePolicyFactory* TrustedTypes();
   // GlobalCacheStorage::caches(): the worker's CacheStorage, made the first
   // time, or null after throwing a SecurityError for a worker whose origin
   // may not reach caches.
@@ -173,6 +177,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CacheStorage> caches_;
+  cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;
   cppgc::Member<Modulator> modulator_;
   GURL url_;

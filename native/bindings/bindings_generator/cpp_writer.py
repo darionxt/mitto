@@ -28,7 +28,7 @@ import enum
 from collections.abc import Callable, Iterable
 
 from bindings_generator.cpp_names import file_name, function_name, member_name
-from bindings_generator.cpp_types import Site, TypeMapper, header_of, union_name
+from bindings_generator.cpp_types import TRUSTED_STRING_TYPES, Site, TypeMapper, flat_members, header_of, union_name
 from bindings_generator.errors import UnhandledError
 from bindings_generator.extended_attributes import KNOWN, Role
 from bindings_generator.install_plan import Phase, Property, plan_interface
@@ -109,6 +109,9 @@ WRITTEN = frozenset(
         "HTMLConstructor",
         # The iterator's table gives it return(), which the class's iteration source runs (async_iterable.h).
         "HasAsyncIteratorReturnAlgorithm",
+        # V8 takes an instance for code in eval() where TrustedTypesUseCodeLike is on, as a table's instance (template
+        # function).
+        "IsCodeLike",
         # The global object's install function installs the factory function, which the class's bindings write.
         "LegacyFactoryFunction",
         "LegacyFactoryFunction_RaisesException",
@@ -1019,17 +1022,19 @@ class _InterfaceWriter:
 
     def _reachable_overloads(self, group: OperationGroup) -> list[Operation]:
         """The overloads that a call can choose: not one that needs an object of an interface without a class."""
-        return [
-            overload
-            for overload in group.overloads
-            if all(
-                argument.is_optional
-                or argument.is_variadic
-                or argument.idl_type.nullable
-                or self.types.can_hold_a_value(argument.idl_type)
-                for argument in overload.arguments
-            )
-        ]
+        return _fold_trusted_overloads(
+            [
+                overload
+                for overload in group.overloads
+                if all(
+                    argument.is_optional
+                    or argument.is_variadic
+                    or argument.idl_type.nullable
+                    or self.types.can_hold_a_value(argument.idl_type)
+                    for argument in overload.arguments
+                )
+            ]
+        )
 
     def _overloads_by_type(
         self, overloads: list[Operation], where: str, count: int | None = None
@@ -1985,6 +1990,13 @@ class _InterfaceWriter:
             lines.append("  InstallNamedPropertiesObject(isolate, prototype_template, kNamedPropertiesObject);")
         elif self.indexed_and_named_properties():
             lines.append("  InstallIndexedAndNamedProperties(isolate, instance_template, kIndexedAndNamedProperties);")
+        if "IsCodeLike" in interface.extended_attributes:
+            # bind_gen marks the instance code-like only under TrustedTypesUseCodeLike, as a table's does.
+            lines += [
+                "  if (features.IsEnabled(RuntimeFeature::kTrustedTypesUseCodeLike)) {",
+                "    instance_template->SetCodeLike();",
+                "  }",
+            ]
         if interface.name == "HTMLAllCollection":
             # document.all: undetectable, and calling it calls item(), as a table installs it.
             item = next(property_ for property_ in template_properties if property_.name == "item")
@@ -2234,6 +2246,54 @@ def _dictionary_chain(name: str, dictionaries: dict[str, Dictionary]) -> list[Di
         chain.insert(0, dictionaries[current])
         current = dictionaries[current].parent
     return chain
+
+
+def _fold_trusted_overloads(overloads: list[Operation]) -> list[Operation]:
+    """The overloads with an overload that takes only trusted types at an argument folded into the one that takes a
+    string there, as Element's setAttribute(name, TrustedType value) into setAttribute(name, DOMString value).
+
+    Blink chooses the first for an object of a trusted type, which gives its data, and the second for anything else,
+    which converts to a string. So the string's argument becomes a union of both, which converts as
+    TypeMapper.from_v8() converts a trusted type beside a string, and the class takes a string either way.
+    """
+
+    def members_of(idl_type: IdlType) -> list[IdlType]:
+        return flat_members(idl_type) if idl_type.kind is TypeKind.UNION else [idl_type]
+
+    def trusted_only(idl_type: IdlType) -> bool:
+        return not idl_type.nullable and all(
+            member.kind is TypeKind.INTERFACE and member.name in TRUSTED_STRING_TYPES for member in members_of(idl_type)
+        )
+
+    def folded(string_overload: Operation, trusted: Operation) -> Operation | None:
+        """The string's overload with the trusted one folded in, or None if the two differ but at one argument."""
+        if len(string_overload.arguments) != len(trusted.arguments):
+            return None
+        pairs = list(zip(string_overload.arguments, trusted.arguments, strict=True))
+        differing = [index for index, (mine, theirs) in enumerate(pairs) if mine != theirs]
+        if len(differing) != 1:
+            return None
+        index = differing[0]
+        string, trusted_type = pairs[index][0].idl_type, pairs[index][1].idl_type
+        if string.kind is not TypeKind.STRING or not trusted_only(trusted_type):
+            return None
+        members = (*members_of(trusted_type), string)
+        union = IdlType(TypeKind.UNION, " or ".join(member.syntax for member in members), members=members)
+        arguments = list(string_overload.arguments)
+        arguments[index] = dataclasses.replace(arguments[index], idl_type=union)
+        return dataclasses.replace(string_overload, arguments=tuple(arguments))
+
+    result = list(overloads)
+    for trusted in overloads:
+        for position, other in enumerate(result):
+            if other is trusted:
+                continue
+            fold = folded(other, trusted)
+            if fold is not None:
+                result[position] = fold
+                result.remove(trusted)
+                break
+    return result
 
 
 def _union_name_in_idl(union: IdlType) -> str:

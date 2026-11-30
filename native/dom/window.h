@@ -81,6 +81,7 @@ struct RendererProcess;
 class Scheduler;
 class Screen;
 class StyleMedia;
+class TrustedTypePolicyFactory;
 class Viewport;
 class VisualViewport;
 
@@ -231,6 +232,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::CookieStore* GetCookieStoreIfExists() const {
     return cookie_store_.Get();
   }
+  // trustedTypes: the policy factory of this global, made the first time, as
+  // Blink's keeps one for its execution context.
+  TrustedTypePolicyFactory* TrustedTypes();
   // GlobalCacheStorage::caches(): the window's CacheStorage, made the first
   // time, or null after throwing a SecurityError for a document whose origin
   // may not reach caches.
@@ -450,6 +454,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;
   cppgc::Member<mitto::CacheStorage> caches_;
+  cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;
   bool agent_cross_origin_isolated_ = false;
   cppgc::Member<mitto::Storage> local_storage_;
