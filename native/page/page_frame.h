@@ -222,7 +222,8 @@ class PageFrame final : public NavigationClient, public Frame {
   // document if it is of the document's, or else of each frame whose entry
   // differs, which a frame that is gone leaves to a traversal within the
   // top-level document. Returns whether it went there or to a document's
-  // navigate event, which may cancel it.
+  // navigate event, which may cancel it, but false where the top-level
+  // document's canceled it, which cancels the frames' traversals too.
   bool GoToIndex(size_t index);
   // A traversal of this child frame to `entry`, of entry `index`: within the
   // document for one of the document's, else as BeginTraversal() for another

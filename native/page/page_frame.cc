@@ -1862,8 +1862,13 @@ bool PageFrame::GoToIndex(size_t index) {
       return BeginTraversal(history().RootAt(index), index);
     }
     // The document commits it, and the history hears of it then, and the
-    // frames of the document that differ follow.
-    CommitSameDocumentHistoryNavigation(window, target);
+    // frames of the document that differ follow, as Chrome's controller holds
+    // their traversals until the top-level one commits
+    // (SubframeHistoryNavigationThrottle): a navigate listener that cancels
+    // it cancels the whole traversal.
+    if (!CommitSameDocumentHistoryNavigation(window, target)) {
+      return false;
+    }
     started = true;
   }
   // Each frame whose entry differs, as the controller navigates each, and

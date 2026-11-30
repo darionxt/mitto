@@ -353,6 +353,42 @@
           "first"
         ]
       ]
+    },
+    "canceled": {
+      "navigated": [
+        2,
+        "#cancel-1",
+        "?cancel-b",
+        2
+      ],
+      "canceled": [
+        2,
+        "#cancel-1",
+        "?cancel-b",
+        2,
+        2,
+        [
+          [
+            "?cancel-a",
+            "?cancel-b"
+          ],
+          1
+        ],
+        [
+          [
+            "traverse",
+            true,
+            "#disposed-1"
+          ]
+        ]
+      ],
+      "traversed": [
+        2,
+        "#disposed-1",
+        "?cancel-a",
+        3,
+        1
+      ]
     }
   }
 }

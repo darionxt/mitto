@@ -216,7 +216,7 @@
   await caseOf('disposed', async () => {
     // A frame's new entry prunes the entries ahead, whose Navigation API entries leave each document that showed them,
     // with a dispose event: the page's, after two pushState() and a back(), and a sibling frame's, after its back().
-    // It runs last, as it leaves the page at a fragment of its own.
+    // It and canceled run last, as each leaves the page at a fragment of its own.
     const start = history.length;
     const page = () => [navigation.entries().map((e) => new URL(e.url).hash), navigation.currentEntry.index,
       navigation.canGoForward];
@@ -253,6 +253,37 @@
       first.contentWindow.navigation.canGoForward, entries(second), page(), disposed.slice()];
     first.remove();
     second.remove();
+    return seen;
+  });
+
+  await caseOf('canceled', async () => {
+    // A traversal of the page within its document and of a frame to another document, whose navigate event the page
+    // cancels: the frame stays, and the history too, as Chrome's controller holds the frame's traversal until the
+    // page's commits. Then the same traversal with no listener. It runs after disposed, at a fragment of its own.
+    const start = history.length;
+    const element = counted('/child?cancel-a');
+    document.body.append(element);
+    await loads(element, 1);
+    history.pushState(null, '', '#cancel-1');
+    element.contentWindow.location.href = '/child?cancel-b';
+    await loads(element, 2);
+    const events = [];
+    const cancel = (e) => {
+      events.push([e.navigationType, e.cancelable, new URL(e.destination.url).hash]);
+      e.preventDefault();
+    };
+    navigation.addEventListener('navigate', cancel);
+    const seen = {navigated: [history.length - start, location.hash, at(element), navigation.currentEntry.index]};
+    history.go(-2);
+    await traversed(element, 3);
+    seen.canceled = [history.length - start, location.hash, at(element), element.loads,
+      navigation.currentEntry.index, entries(element), events.slice()];
+    navigation.removeEventListener('navigate', cancel);
+    history.go(-2);
+    await traversed(element, 3);
+    seen.traversed = [history.length - start, location.hash, at(element), element.loads,
+      navigation.currentEntry.index];
+    element.remove();
     return seen;
   });
 
