@@ -85,6 +85,7 @@
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/transform_source.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/xml_document.h"
 #include "mitto/dom/xml_document_parser_scope.h"
@@ -478,6 +479,16 @@ XSLTProcessor* XSLTProcessor::Create(bindings::ExceptionState&) {
   return bindings::MakeGarbageCollected<XSLTProcessor>(window.GetDocument());
 }
 
+// static
+XSLTProcessor* XSLTProcessor::CreateForProcessingInstruction(
+    Document& document) {
+  if (Window* const window = document.DefaultView()) {
+    window->AddConsoleMessageDiscardingDuplicates(ConsoleLevel::kWarning,
+                                                  kDeprecationWarning);
+  }
+  return bindings::MakeGarbageCollected<XSLTProcessor>(document);
+}
+
 XSLTProcessor::XSLTProcessor(Document& document) : document_(&document) {}
 
 XSLTProcessor::~XSLTProcessor() = default;
@@ -611,12 +622,20 @@ bool XSLTProcessor::TransformToString(Node& source,
   }
   stylesheet_->ClearDocuments();
 
+  // XmlDocPtrFromNode(): a document's transform source, which the document
+  // keeps, or else the source's markup parsed again.
   const bool source_is_document = &source == &owner_document;
   bool success = false;
-  if (xmlDocPtr const source_doc = XmlDocPtrForString(
-          &owner_document, SerializeNode(source),
-          source_is_document ? base::UTF16ToUTF8(owner_document.UrlForBinding())
-                             : std::string())) {
+  TransformSource* const transform_source =
+      source_is_document ? owner_document.GetTransformSource() : nullptr;
+  if (transform_source && transform_source->PlatformSource()) {
+    success = ApplyXslt(sheet, transform_source->PlatformSource(), parameters_,
+                        mime_type, result, encoding);
+  } else if (xmlDocPtr const source_doc = XmlDocPtrForString(
+                 &owner_document, SerializeNode(source),
+                 source_is_document
+                     ? base::UTF16ToUTF8(owner_document.UrlForBinding())
+                     : std::string())) {
     success =
         ApplyXslt(sheet, source_doc, parameters_, mime_type, result, encoding);
     xmlFreeDoc(source_doc);

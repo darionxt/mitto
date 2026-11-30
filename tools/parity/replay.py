@@ -349,8 +349,13 @@ def _document_replays() -> dict[str, Replay]:
         "frame_nested_fetch": Replay(
             RequestKind.FETCH, asks=(DOCUMENTS_FRAMES_PATH,), page=_PATHS["frame_nested"], made_by_a_page=285
         ),
-        # Until a Page transforms an XML document by the style sheet that its processing instruction names.
-        "xslt_processing_instruction": Replay(RequestKind.XSLT, page=XSLT_FRAME_PATH, made_by_a_page=400),
+        # The XML document's processing instruction, whose style sheet a Page loads as Chrome does for the transform.
+        "xslt_processing_instruction": Replay(
+            RequestKind.XSLT,
+            page=XSLT_FRAME_PATH,
+            through_page=True,
+            until=_PATHS["xslt_processing_instruction"],
+        ),
         "document_style": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
         "document_preload_style": Replay(
             RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH

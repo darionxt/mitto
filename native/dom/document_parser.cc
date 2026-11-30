@@ -27,6 +27,7 @@
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/transform_source.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/dom/xml_tree_builder.h"
@@ -164,6 +165,11 @@ void DocumentParser::DidReceiveData() {
     while (!IsStopped() && IsPaused() && client_->FeedParser()) {
     }
   }
+  // A parser forced to be synchronous takes it at once.
+  if (force_synchronous_ && !InPumpSession()) {
+    PumpTokenizerIfPossible();
+    return;
+  }
   SchedulePumpTokenizer();
 }
 
@@ -230,7 +236,16 @@ void DocumentParser::AppendData(std::u16string_view text) {
     case Kind::kXml:
       // DecodedDataDocumentParser gives the parser no empty piece.
       if (!text.empty()) {
-        xml_->Append(text);
+        // XMLDocumentParser::Append(): the source as it comes until the first
+        // element, and all of it after an xml-stylesheet processing
+        // instruction of XSLT before that, whose transform reads it, and
+        // which the reader reads no more of.
+        if (xml_->SawXslTransform() || !xml_->SawFirstElement()) {
+          original_source_for_transform_.append(text);
+        }
+        if (!xml_->SawXslTransform()) {
+          xml_->Append(text);
+        }
       }
       return;
     case Kind::kJson:
@@ -643,6 +658,14 @@ void DocumentParser::PrepareToStopParsing() {
   if (xml_) {
     xml_->End();
     document->SetWellFormed(!xml_->SawError());
+    // XMLDocumentParser::DoEnd(): that source, parsed whole, is the tree that
+    // the transform reads, which DOMContentLoaded may start.
+    if (xml_->SawXslTransform()) {
+      document->SetTransformSource(std::make_unique<TransformSource>(
+          XmlDocPtrForString(document.Get(), original_source_for_transform_,
+                             base::UTF16ToUTF8(document->UrlForBinding()))));
+      original_source_for_transform_.clear();
+    }
   }
   document->SetReadiness(Document::Readiness::kInteractive);
   // Its readystatechange may have detached the parser.

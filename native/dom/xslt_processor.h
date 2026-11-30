@@ -124,6 +124,10 @@ class XSLTProcessor final : public bindings::ScriptWrappable {
   // CallWith=Document gives, with Chrome's warning of the deprecation in the
   // window's console, once for its page.
   static XSLTProcessor* Create(bindings::ExceptionState& exception_state);
+  // A processor of `document`'s, as Blink makes one for the transform that its
+  // xml-stylesheet processing instruction asks for, with the same warning in
+  // its window's console.
+  static XSLTProcessor* CreateForProcessingInstruction(Document& document);
 
   explicit XSLTProcessor(Document& document);
   ~XSLTProcessor() override;
@@ -146,6 +150,20 @@ class XSLTProcessor final : public bindings::ScriptWrappable {
   void ClearParameters() { parameters_.clear(); }
   void Reset();
 
+  // SetXSLStyleSheet(): the sheet that a processing instruction loaded, which
+  // the next transform compiles.
+  void SetXSLStyleSheet(XSLStyleSheet* sheet) { stylesheet_ = sheet; }
+  // Transforms `source`, as Blink's TransformToString(): the result's text, its
+  // MIME type, "text/html", "text/plain" or "application/xml", and the
+  // encoding that xsl:output names, if any. `mime_type` comes in as the method
+  // to take when the sheet names none: "text/html" for HTML. A document that
+  // its parser left a transform source is that tree, and any other source its
+  // markup parsed again. Returns false on any failure.
+  bool TransformToString(Node& source,
+                         std::u16string& mime_type,
+                         std::u16string& result,
+                         std::optional<std::u16string>& encoding);
+
   // libxml2's error functions for a style sheet's parse: the generic one,
   // which drops what it gets, and the structured one, which puts each error in
   // the console of `user_data`, a Window or null, as ConsoleOf() gives it.
@@ -157,15 +175,6 @@ class XSLTProcessor final : public bindings::ScriptWrappable {
   static Window* ConsoleOf(Document* document);
 
  private:
-  // Transforms `source`, as Blink's TransformToString(): the result's text, its
-  // MIME type, "text/html", "text/plain" or "application/xml", and the
-  // encoding that xsl:output names, if any. `mime_type` comes in as the method
-  // to take when the sheet names none: "text/html" for HTML. Returns false on
-  // any failure.
-  bool TransformToString(Node& source,
-                         std::u16string& mime_type,
-                         std::u16string& result,
-                         std::optional<std::u16string>& encoding);
   // A document of no window made from a transform's result, as Blink's
   // CreateDocumentFromSource() makes one with no frame.
   Document* CreateDocumentFromSource(
