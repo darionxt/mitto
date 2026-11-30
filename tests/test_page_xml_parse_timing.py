@@ -45,11 +45,13 @@ class _Piece:
 
 @dataclass(frozen=True)
 class _Route:
-    """A response: its Content-Type, the seconds before its headers, and its body's pieces."""
+    """A response: its Content-Type, the seconds before its headers, and its body's pieces, with a Content-Length of
+    `length` that they fall short of, which makes the body fail as the connection closes."""
 
     content_type: str
     pieces: tuple[_Piece, ...]
     wait: float = 0.0
+    length: int | None = None
 
 
 def _whole(content_type: str, body: bytes, wait: float = 0.0) -> _Route:
@@ -90,7 +92,11 @@ class _Server:
                 self.send_response(200)
                 self.send_header("Content-Type", route.content_type)
                 self.send_header("Cache-Control", "no-store")
-                if whole:
+                if route.length is not None:
+                    self.send_header("Content-Length", str(route.length))
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                elif whole:
                     self.send_header("Content-Length", str(len(first.body)))
                 else:
                     self.send_header("Connection", "close")
@@ -211,7 +217,7 @@ def test_another_frame_sees_an_xml_document_with_each_piece_of_its_body_parsed(
     # each next one, then complete, and never empty. A body that comes whole is parsed whole in that
     # task. Chrome's parent then sees the document loading, as the response's end comes from a later task, once the
     # commit has bound its loader's client. A Page's end comes in the task after the body, so its parent may see the
-    # document complete at its first look.
+    # document complete at its first look, a Known Gap.
     server.serve(
         "/t.xml",
         _Route(
@@ -269,6 +275,86 @@ def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_sc
 
     with _open_page(session, parent) as page:
         assert _frame_states(page) == [["loading:false:false", "complete:true:true"]] * 4
+
+
+# A parent of four frames, of e.xml, f.xml, p.xml and d.xml, which it looks at as _POLLING_PARENT does, recording each
+# frame's states (its URL's last part, its readyState, its type and its children with theirs), how many documents it
+# has shown and how many load events its element got. Once p.xml shows its root, it tells the server (`/ack?p`). It
+# takes d.xml's frame to next.html after 0.3 s, and tells the server once that has loaded (`/ack?left`). It is done
+# 0.3 s after e.xml and next.html are complete and f.xml and p.xml have shown their documents.
+_HELD_PARENT = rb"""<!DOCTYPE html><script>
+window.states = {}; window.documents = {}; window.loads = {}; window.done = false;
+const srcs = ['e.xml', 'f.xml', 'p.xml', 'd.xml'];
+const seen = {};
+const frames = srcs.map(src => {
+  const f = document.createElement('iframe');
+  states[src] = []; seen[src] = []; loads[src] = 0;
+  f.onload = () => { loads[src]++; if (src == 'd.xml' && f.contentDocument.URL.endsWith('next.html')) fetch('ack?left'); };
+  f.src = src;
+  document.documentElement.append(f);
+  return f;
+});
+setTimeout(() => { frames[3].src = 'next.html'; }, 300);
+const describe = n => n.nodeName + (n.childNodes.length ? '(' + [...n.childNodes].map(describe).join(',') + ')' : '');
+const channel = new MessageChannel();
+const start = performance.now();
+let ready = null, acked = false;
+channel.port1.onmessage = () => {
+  frames.forEach((f, i) => {
+    const d = f.contentDocument, src = srcs[i];
+    if (!seen[src].includes(d)) seen[src].push(d);
+    documents[src] = seen[src].length;
+    const s = d.URL.split('/').pop() + ':' + d.readyState + ':' + d.contentType + ':' + [...d.childNodes].map(describe).join(',');
+    if (states[src][states[src].length - 1] !== s) states[src].push(s);
+    if (src == 'p.xml' && d.URL.endsWith('p.xml') && d.documentElement && !acked) { acked = true; fetch('ack?p'); }
+  });
+  const last = src => states[src][states[src].length - 1];
+  const shown = src => states[src].some(s => s.startsWith(src));
+  if (ready === null && last('e.xml').startsWith('e.xml:complete') && last('d.xml').startsWith('next.html:complete') &&
+      shown('f.xml') && shown('p.xml')) ready = performance.now();
+  const now = performance.now();
+  if ((ready !== null && now - ready > 300) || now - start > 20000) done = true; else channel.port2.postMessage(0);
+};
+channel.port2.postMessage(0);
+</script>"""
+
+
+def test_a_held_xml_response_commits_once_with_what_follows_its_start(session: mitto.Session, server: _Server) -> None:
+    # An application/xml response, which Chrome holds back until the first bytes of its body or its end have come,
+    # commits once, with whatever comes first. One with an empty body commits with its end and completes, with one load
+    # event. One whose body fails before its first byte commits empty, and one that fails after a piece commits with
+    # it, each once. A frame that navigates elsewhere while its response waits for its body never shows it. Chrome
+    # leaves a document whose body failed loading, with no load event, where a Page ends it, a Known Gap that this test
+    # does not look at, nor at the empty document's state before its end, which Chrome shows loading.
+    root = b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/>"
+    server.serve("/e.xml", _whole("application/xml", b""))
+    server.serve("/f.xml", _Route("application/xml", (_Piece(b"", wait=0.2),), length=100))
+    server.serve("/p.xml", _Route("application/xml", (_Piece(root, wait=0.2), _Piece(b"", after="p")), length=100))
+    server.serve("/d.xml", _Route("application/xml", (_Piece(root + b"</r>", after="left"),)))
+    server.serve("/next.html", _whole("text/html", b"<!DOCTYPE html><p>next</p>"))
+    parent = server.serve("/held.html", _whole("text/html", _HELD_PARENT))
+    blank = "about:blank:complete:text/html:HTML(HEAD,BODY)"
+
+    with _open_page(session, parent) as page:
+        seen = page.evaluate(
+            "(async () => { while (!window.done) await new Promise(r => setTimeout(r, 50));"
+            " return {states, documents, loads}; })()",
+            timeout=_TIMEOUT_SECONDS,
+        )
+    states, documents, loads = seen["states"], seen["documents"], seen["loads"]
+    assert states["e.xml"][-1] == "e.xml:complete:application/xml:"
+    assert set(states["e.xml"]) <= {blank, "e.xml:loading:application/xml:", "e.xml:complete:application/xml:"}
+    assert loads["e.xml"] == 1
+    assert [s.split(":")[3] for s in states["f.xml"] if s.startswith("f.xml")] == [""]
+    assert next(s for s in states["p.xml"] if s.startswith("p.xml")) == "p.xml:loading:application/xml:r(a)"
+    assert {src: documents[src] - (states[src][0] == blank) for src in ("e.xml", "f.xml", "p.xml")} == {
+        "e.xml": 1,
+        "f.xml": 1,
+        "p.xml": 1,
+    }
+    assert not any(s.startswith("d.xml") for s in states["d.xml"])
+    assert states["d.xml"][-1] == "next.html:complete:text/html:html,HTML(HEAD,BODY(P(#text)))"
+    assert loads["d.xml"] == 1
 
 
 _ORDER_HEAD = b"""<script>
