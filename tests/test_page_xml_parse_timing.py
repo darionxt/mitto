@@ -9,9 +9,11 @@ what Chrome for Testing 157.0.8103.79 gave on the Mac for the same pages. They n
 program beside it, as CI's native job installs it on every Host.
 """
 
+import collections
 import http.server
 import threading
 import time
+import urllib.parse
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -32,52 +34,74 @@ _XHTML = b'xmlns="http://www.w3.org/1999/xhtml"'
 
 
 @dataclass(frozen=True)
+class _Piece:
+    """A piece of a body, which comes `wait` seconds after the one before, or once the parent has said that each of its
+    frames shows the state `after` (`_POLLING_PARENT`)."""
+
+    body: bytes
+    wait: float = 0.0
+    after: str | None = None
+
+
+@dataclass(frozen=True)
 class _Route:
-    """A response: its Content-Type, the seconds before its headers, and its body's pieces, each after its own wait."""
+    """A response: its Content-Type, the seconds before its headers, and its body's pieces."""
 
     content_type: str
-    pieces: tuple[tuple[float, bytes], ...]
+    pieces: tuple[_Piece, ...]
     wait: float = 0.0
 
 
 def _whole(content_type: str, body: bytes, wait: float = 0.0) -> _Route:
     """A response whose body comes whole with its headers, which wait `wait` seconds."""
-    return _Route(content_type, ((0, body),), wait)
+    return _Route(content_type, (_Piece(body),), wait)
 
 
 class _Server:
     """A local server that answers each path, whatever its query, with its route. A body of one piece that waits for
-    nothing has a Content-Length; any other ends as its connection closes after the last piece."""
+    nothing has a Content-Length; any other ends as its connection closes after the last piece. `/ack?STATE` records
+    that the parent's frames show STATE."""
 
     def __init__(self) -> None:
         self.routes: dict[str, _Route] = {}
+        self._acks: collections.defaultdict[str, threading.Event] = collections.defaultdict(threading.Event)
+        self._acks_lock = threading.Lock()
         server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
             def do_GET(self) -> None:
-                route = server.routes.get(self.path.split("?")[0])
+                path, _, query = self.path.partition("?")
+                if path == "/ack":
+                    server._ack(urllib.parse.unquote(query)).set()
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                route = server.routes.get(path)
                 if route is None:
                     self.send_response(404)
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 time.sleep(route.wait)
-                whole = len(route.pieces) == 1 and route.pieces[0][0] == 0
+                first = route.pieces[0]
+                whole = len(route.pieces) == 1 and first.wait == 0 and first.after is None
                 self.send_response(200)
                 self.send_header("Content-Type", route.content_type)
                 self.send_header("Cache-Control", "no-store")
                 if whole:
-                    self.send_header("Content-Length", str(len(route.pieces[0][1])))
+                    self.send_header("Content-Length", str(len(first.body)))
                 else:
                     self.send_header("Connection", "close")
                     self.close_connection = True
                 self.end_headers()
                 self.wfile.flush()
-                for wait, piece in route.pieces:
-                    time.sleep(wait)
-                    self.wfile.write(piece)
+                for piece in route.pieces:
+                    time.sleep(piece.wait)
+                    if piece.after is not None and not server._ack(piece.after).wait(_TIMEOUT_SECONDS):
+                        return
+                    self.wfile.write(piece.body)
                     self.wfile.flush()
 
             def log_message(self, format: str, *args: Any) -> None:
@@ -85,6 +109,10 @@ class _Server:
 
         self._server = QuietServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    def _ack(self, state: str) -> threading.Event:
+        with self._acks_lock:
+            return self._acks[state]
 
     def serve(self, path: str, route: _Route) -> str:
         self.routes[path] = route
@@ -122,9 +150,10 @@ def _open_page(session: mitto.Session, url: str) -> Page:
 
 # A parent that makes `count` frames of `src`?i and looks at each from a MessageChannel loop, as fast as its tasks run,
 # recording each distinct state that `state` gives of a frame's window w and document d once d's URL is `src`'s, until
-# each frame's document is complete.
+# each frame's document is complete. Each state that every frame shows, it tells the server once (`/ack`).
 _POLLING_PARENT = r"""<!DOCTYPE html><script>
 window.states = []; window.done = false;
+const acked = new Set();
 const frames = [];
 for (let i = 0; i < COUNT; i++) {
   const f = document.createElement('iframe');
@@ -143,7 +172,12 @@ channel.port1.onmessage = () => {
       if (states[i][states[i].length - 1] !== s) states[i].push(s);
     }
   });
-  const ended = states.every(s => s.length && s[s.length - 1].startsWith('complete'));
+  const last = states.map(s => s[s.length - 1]);
+  if (last.every(s => s !== undefined && s === last[0]) && !acked.has(last[0])) {
+    acked.add(last[0]);
+    fetch('ack?' + encodeURIComponent(last[0]));
+  }
+  const ended = last.every(s => s !== undefined && s.startsWith('complete'));
   if (ended || performance.now() - start > 20000) done = true; else channel.port2.postMessage(0);
 };
 channel.port2.postMessage(0);
@@ -163,16 +197,18 @@ def _polling_parent(count: int, src: str, state: str) -> _Route:
 
 def _frame_states(page: Page) -> list[list[str]]:
     return page.evaluate(
-        "(async () => { while (!window.done) await new Promise(r => setTimeout(r, 50)); return states; })()"
+        "(async () => { while (!window.done) await new Promise(r => setTimeout(r, 50)); return states; })()",
+        timeout=_TIMEOUT_SECONDS,
     )
 
 
 def test_another_frame_sees_an_xml_document_with_each_piece_of_its_body_parsed(
     session: mitto.Session, server: _Server
 ) -> None:
-    # A frame's application/xml response whose body comes in pieces 0.3 s apart. Chrome commits it once the first bytes
-    # have come, which it sniffs, and parses what came in that task, so its parent sees it loading with its first piece
-    # parsed, then with each next one, then complete, and never empty. A body that comes whole is parsed whole in that
+    # A frame's application/xml response whose body comes in pieces, the first 0.3 s after its headers and each next
+    # once the parent has seen every frame with the one before. Chrome commits it once the first bytes have come, which
+    # it sniffs, and parses what came in that task, so its parent sees it loading with its first piece parsed, then with
+    # each next one, then complete, and never empty. A body that comes whole is parsed whole in that
     # task. Chrome's parent then sees the document loading, as the response's end comes from a later task, once the
     # commit has bound its loader's client. A Page's end comes in the task after the body, so its parent may see the
     # document complete at its first look.
@@ -180,7 +216,11 @@ def test_another_frame_sees_an_xml_document_with_each_piece_of_its_body_parsed(
         "/t.xml",
         _Route(
             "application/xml",
-            ((0.3, b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/>"), (0.3, b"<b/>"), (0.3, b"</r>")),
+            (
+                _Piece(b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/>", wait=0.3),
+                _Piece(b"<b/>", after="loading:r,a"),
+                _Piece(b"</r>", after="loading:r,a,b"),
+            ),
         ),
     )
     server.serve("/w.xml", _whole("application/xml", b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/><b/></r>"))
@@ -200,7 +240,7 @@ def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
     # Chrome sniffs no application/xhtml+xml response, so it commits a frame's at its headers: the parent sees the
     # document loading and empty for the 0.5 s until its body comes, then complete, at times with the body parsed but
     # not yet ended between.
-    server.serve("/l.xhtml", _Route("application/xhtml+xml", ((0.5, b"<r " + _XHTML + b"><a/><b/></r>"),)))
+    server.serve("/l.xhtml", _Route("application/xhtml+xml", (_Piece(b"<r " + _XHTML + b"><a/><b/></r>", wait=0.5),)))
     parent = server.serve("/late.html", _polling_parent(5, "l.xhtml", _TREE))
 
     with _open_page(session, parent) as page:
@@ -250,7 +290,9 @@ def _order_document(script: str) -> tuple[bytes, bytes]:
 
 
 def _log(page: Page) -> list[str]:
-    return page.evaluate("(async () => { await new Promise(r => setTimeout(r, 300)); return log; })()")
+    return page.evaluate(
+        "(async () => { await new Promise(r => setTimeout(r, 300)); return log; })()", timeout=_TIMEOUT_SECONDS
+    )
 
 
 def test_an_xml_documents_parser_goes_on_and_ends_in_the_task_where_its_script_came(
@@ -266,7 +308,7 @@ def test_an_xml_documents_parser_goes_on_and_ends_in_the_task_where_its_script_c
     xhtml = server.serve("/order.xhtml", _whole("application/xhtml+xml", head + rest))
     html = server.serve("/order.html", _whole("text/html", b"<!DOCTYPE html>" + head + rest))
     head, rest = _order_document("o2.js")
-    split = server.serve("/split.xhtml", _Route("application/xhtml+xml", ((0, head), (1.0, rest))))
+    split = server.serve("/split.xhtml", _Route("application/xhtml+xml", (_Piece(head), _Piece(rest, wait=1.0))))
     end = ["rs:interactive", "dcl", "rs:complete", "load"]
 
     with _open_page(session, xhtml) as page:
