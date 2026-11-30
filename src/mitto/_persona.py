@@ -74,6 +74,8 @@ class RequestKind(StrEnum):
         PING: A hyperlink's ping, which a followed link with a ping attribute sends to each of its URLs, with no Referer:
             Chrome's is a POST of "PING" as text/ping with a Ping-To line, which says where the link goes, and says where
             it was followed from, from an http: page or to the page's origin.
+        EVENT_SOURCE: An EventSource's GET of its event stream, in mode cors, of cache mode no-store and with no CORS
+            preflight, which says the last event's ID in a Last-Event-ID line when it connects again.
     """
 
     NAVIGATION = "navigation"
@@ -92,12 +94,13 @@ class RequestKind(StrEnum):
     PREFETCH = "prefetch"
     XSLT = "xslt"
     PING = "ping"
+    EVENT_SOURCE = "event_source"
 
 
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.
 _HEADER_ORDERS = {RequestKind.FETCH: "fetch", RequestKind.XHR: "xhr"}
 # The kinds that have rules of their own beside their lines, by Blink's request context.
-_REQUEST_CONTEXTS = {RequestKind.PING: "ping"}
+_REQUEST_CONTEXTS = {RequestKind.PING: "ping", RequestKind.EVENT_SOURCE: "event-source"}
 
 
 class RequestDefaults(TypedDict):

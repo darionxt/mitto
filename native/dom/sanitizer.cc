@@ -15,14 +15,22 @@
 
 #include "base/check.h"
 #include "base/memory/raw_ptr.h"
+#include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_sanitizer.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/processing_instruction.h"
+#include "mitto/dom/qualified_name.h"
 #include "mitto/dom/sanitizer_builtins.h"
+#include "url/url_util.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
+#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
@@ -206,6 +214,56 @@ class ConfigWriter {
   const raw_ptr<v8::Isolate> isolate_;
   const v8::Local<v8::Context> context_;
 };
+
+SanitizerName NameOf(const QualifiedName& name) {
+  return {name.local_name, name.namespace_uri};
+}
+
+bool IsNamed(const Element& element,
+             std::u16string_view namespace_uri,
+             std::u16string_view local_name) {
+  return element.NamespaceURI() == namespace_uri &&
+         element.LocalName() == local_name;
+}
+
+const QualifiedName& HrefAttr() {
+  static const base::NoDestructor<QualifiedName> name(
+      QualifiedName{std::nullopt, u"href", std::nullopt});
+  return *name;
+}
+
+// Blink's RemoveAttributeIfProtocolIsJavaScript(), with KURL's
+// ProtocolIsJavaScript(): the scheme as //url finds it, ignoring leading
+// spaces and controls, and its case.
+void RemoveAttributeIfProtocolIsJavaScript(Element& element,
+                                           const QualifiedName& attribute) {
+  const std::u16string* const value = element.FindAttribute(attribute);
+  if (value && url::FindAndCompareScheme(std::u16string_view(*value),
+                                         "javascript", nullptr)) {
+    element.RemoveAttribute(attribute);
+  }
+}
+
+// Blink's RemoveAttributeIfValueIsHref(): an SVG animation of an attribute
+// whose name parses as Document::ParseQualifiedName() parses an attribute's,
+// with the local name href, whatever its prefix. A name that does not parse
+// keeps it, as Blink's IGNORE_EXCEPTION drops the error.
+void RemoveAttributeIfValueIsHref(Element& element,
+                                  const QualifiedName& attribute) {
+  const std::u16string* const value = element.FindAttribute(attribute);
+  if (!value) {
+    return;
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::TryCatch ignore(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  const std::optional<QualifiedName> name = QualifiedName::Parse(
+      std::nullopt, *value, QualifiedName::ParsingMode::kAttribute,
+      exception_state);
+  if (name && name->local_name == u"href") {
+    element.RemoveAttribute(attribute);
+  }
+}
 
 }  // namespace
 
@@ -1059,6 +1117,194 @@ bool SanitizerConfiguration::IsValid(bool check_data_attributes) const {
     }
   }
   return true;
+}
+
+bool SanitizerConfiguration::IsElementAllowed(const SanitizerName& name) const {
+  if (remove_elements_ && remove_elements_->contains(name)) {
+    return false;
+  }
+  if (replace_elements_ && replace_elements_->contains(name)) {
+    return false;
+  }
+  if (allow_elements_ && !allow_elements_->contains(name)) {
+    return false;
+  }
+  return true;
+}
+
+bool SanitizerConfiguration::KeepAttribute(
+    const SanitizerNameSet* allow_per_element,
+    const SanitizerNameSet* remove_per_element,
+    const SanitizerName& attribute) const {
+  if (remove_per_element && remove_per_element->contains(attribute)) {
+    return false;
+  }
+  if (allow_attrs_ && allow_attrs_->contains(attribute)) {
+    return true;
+  }
+  if (allow_per_element && allow_per_element->contains(attribute)) {
+    return true;
+  }
+  if (remove_attrs_ && remove_attrs_->contains(attribute)) {
+    return false;
+  }
+  if (allow_attrs_ && !attribute.namespace_uri && StartsWithData(attribute)) {
+    return data_attrs_ == BoolWithAbsence::kTrue;
+  }
+  return !allow_attrs_ && !allow_per_element;
+}
+
+void SanitizerConfiguration::SanitizeElement(Element& element) const {
+  // https://wicg.github.io/sanitizer-api/#sanitize-core, Step 1.5.8 +
+  // 1.5.9.1-4: the attributes of an element that stays.
+  const SanitizerName element_name = NameOf(element.TagQName());
+  const auto allow_iter = allow_attrs_per_element_.find(element_name);
+  const SanitizerNameSet* const allow_per_element =
+      allow_iter == allow_attrs_per_element_.end() ? nullptr
+                                                   : &allow_iter->second;
+  const auto remove_iter = remove_attrs_per_element_.find(element_name);
+  const SanitizerNameSet* const remove_per_element =
+      remove_iter == remove_attrs_per_element_.end() ? nullptr
+                                                     : &remove_iter->second;
+  // The names first, as removing changes the list.
+  std::vector<QualifiedName> names;
+  names.reserve(element.attributes().size());
+  for (const Element::Attribute& attribute : element.attributes()) {
+    names.push_back(attribute.name);
+  }
+  for (const QualifiedName& name : names) {
+    if (!KeepAttribute(allow_per_element, remove_per_element, NameOf(name))) {
+      element.RemoveAttribute(name);
+    }
+  }
+}
+
+void SanitizerConfiguration::SanitizeJavascriptNavigationAttributes(
+    Element& element,
+    Mode mode) const {
+  // Special treatment of javascript: URLs when used for navigation.
+  // https://wicg.github.io/sanitizer-api/#sanitize-core, Steps 1.5.9.5
+  if (mode == Mode::kUnsafe) {
+    return;
+  }
+  static const base::NoDestructor<QualifiedName> xlink_href(
+      QualifiedName{std::nullopt, u"href", html_names::kXlinkNamespace});
+  // Attributes that trigger navigation:
+  if (IsNamed(element, html_names::kXhtmlNamespace, u"a") ||
+      IsNamed(element, html_names::kXhtmlNamespace, u"area") ||
+      IsNamed(element, html_names::kXhtmlNamespace, u"base")) {
+    RemoveAttributeIfProtocolIsJavaScript(element, HrefAttr());
+  } else if (IsNamed(element, html_names::kSvgNamespace, u"a") ||
+             element.NamespaceURI() == html_names::kMathMlNamespace) {
+    RemoveAttributeIfProtocolIsJavaScript(element, HrefAttr());
+    RemoveAttributeIfProtocolIsJavaScript(element, *xlink_href);
+  } else if (IsNamed(element, html_names::kXhtmlNamespace, u"button") ||
+             IsNamed(element, html_names::kXhtmlNamespace, u"input")) {
+    RemoveAttributeIfProtocolIsJavaScript(
+        element, QualifiedName{std::nullopt, u"formaction", std::nullopt});
+  } else if (IsNamed(element, html_names::kXhtmlNamespace, u"form")) {
+    RemoveAttributeIfProtocolIsJavaScript(
+        element, QualifiedName{std::nullopt, u"action", std::nullopt});
+  } else if (IsNamed(element, html_names::kXhtmlNamespace, u"iframe")) {
+    RemoveAttributeIfProtocolIsJavaScript(
+        element, QualifiedName{std::nullopt, u"src", std::nullopt});
+    // SVG animations of navigating attributes:
+  } else if (IsNamed(element, html_names::kSvgNamespace, u"animate") ||
+             IsNamed(element, html_names::kSvgNamespace, u"animateTransform") ||
+             IsNamed(element, html_names::kSvgNamespace, u"set")) {
+    RemoveAttributeIfValueIsHref(
+        element, QualifiedName{std::nullopt, u"attributeName", std::nullopt});
+  }
+}
+
+SanitizerConfiguration::Action SanitizerConfiguration::ActionForNode(
+    const Node& node) const {
+  switch (node.GetNodeType()) {
+    case Node::kElementNode: {
+      // Step 5: Child implements Element.
+      const SanitizerName name =
+          NameOf(static_cast<const Element&>(node).TagQName());
+      if (replace_elements_ && replace_elements_->contains(name)) {
+        // See: crbug.com/476333990.
+        CHECK(!SanitizerBuiltins::NonReplaceableElements().contains(name));
+        // Step 5.2: If [...configuration["replaceWithChildrenElements"]...]
+        return Action::kReplaceWithChildren;
+      }
+      if (allow_elements_) {
+        // Step 5.3: If configuration["elements"] exists: [...]
+        return allow_elements_->contains(name) ? Action::kKeepElement
+                                               : Action::kDrop;
+      }
+      // Step 5.4: Otherwise, removeElements.
+      DCHECK(remove_elements_);
+      return remove_elements_->contains(name) ? Action::kDrop
+                                              : Action::kKeepElement;
+    }
+    case Node::kCommentNode:
+      return comments_ == BoolWithAbsence::kTrue ? Action::kKeep
+                                                 : Action::kDrop;
+    case Node::kProcessingInstructionNode: {
+      const std::u16string& target =
+          static_cast<const ProcessingInstruction&>(node).Target();
+      if (allow_processing_instructions_) {
+        return allow_processing_instructions_->contains(target) ? Action::kKeep
+                                                                : Action::kDrop;
+      }
+      DCHECK(remove_processing_instructions_);
+      return remove_processing_instructions_->contains(target) ? Action::kDrop
+                                                               : Action::kKeep;
+    }
+    case Node::kTextNode:
+      // Step 3: If child implements Text, then continue.
+      return Action::kKeep;
+    case Node::kDocumentTypeNode:
+      // Step 2: If child implement DocumentType, then continue.
+      return Action::kKeep;
+    default:
+      // Step 1: Assert: child implements Text, Comment, Element, DocType.
+      NOTREACHED();
+  }
+}
+
+void SanitizerConfiguration::ProcessElement(Element& element, Mode mode) const {
+  SanitizeElement(element);
+  SanitizeJavascriptNavigationAttributes(element, mode);
+}
+
+SanitizerConfiguration::Action SanitizerConfiguration::SanitizeSingleNode(
+    Node& node,
+    Mode mode) const {
+  const Action action = ActionForNode(node);
+  if (action == Action::kKeepElement) {
+    ProcessElement(static_cast<Element&>(node), mode);
+    return Action::kKeep;
+  }
+  return action;
+}
+
+bool SanitizerConfiguration::AllowIsAttribute(
+    const SanitizerName& element_name) const {
+  if (!IsElementAllowed(element_name)) {
+    return false;
+  }
+  const auto allow_iter = allow_attrs_per_element_.find(element_name);
+  const auto remove_iter = remove_attrs_per_element_.find(element_name);
+  return KeepAttribute(
+      allow_iter == allow_attrs_per_element_.end() ? nullptr
+                                                   : &allow_iter->second,
+      remove_iter == remove_attrs_per_element_.end() ? nullptr
+                                                     : &remove_iter->second,
+      SanitizerName{u"is", std::nullopt});
+}
+
+// static
+StreamingSanitizer StreamingSanitizer::Create(
+    SanitizerConfiguration configuration,
+    SanitizerConfiguration::Mode mode) {
+  if (mode == SanitizerConfiguration::Mode::kSafe) {
+    configuration.RemoveUnsafe();
+  }
+  return {std::move(configuration), mode};
 }
 
 }  // namespace mitto

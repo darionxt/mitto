@@ -1,5 +1,4 @@
 #include "mitto/dom/selector_checker.h"
-#include "mitto/dom/html_slot_element.h"
 
 #include <algorithm>
 #include <limits>
@@ -9,8 +8,12 @@
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/custom_state_set.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_internals.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/qualified_name.h"
@@ -789,6 +792,19 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return MatchesLang(element, selector);
     case Pseudo::kDir:
       return MatchesDir(element, selector);
+    case Pseudo::kState: {
+      // A custom element whose ElementInternals' states hold the identifier,
+      // as Blink's MatchesState(), case-sensitively.
+      if (!element.IsHTMLElement()) {
+        return false;
+      }
+      const ElementInternals* const internals =
+          static_cast<const HTMLElement&>(element).GetElementInternals();
+      const CustomStateSet* const states =
+          internals ? internals->ExistingStates() : nullptr;
+      return states && !selector.arguments.empty() &&
+             states->Has(selector.arguments.front());
+    }
     case Pseudo::kHost:
       return CheckPseudoHost(selector, element);
     case Pseudo::kHostContext:
@@ -798,10 +814,10 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return &element == element.GetDocument().CssTarget();
     default:
       // What needs input, focus, style, layout, media, a fullscreen element,
-      // a view transition, autofill or custom element state, none of which a
-      // Page has: :hover, :active, :focus, :focus-visible, :focus-within,
-      // :autofill, :fullscreen, :picture-in-picture, :state() and the rest,
-      // as Chrome answers them for a page without them.
+      // a view transition or autofill, none of which a Page has: :hover,
+      // :active, :focus, :focus-visible, :focus-within, :autofill,
+      // :fullscreen, :picture-in-picture and the rest, as Chrome answers them
+      // for a page without them.
       return false;
   }
 }

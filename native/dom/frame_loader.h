@@ -97,6 +97,11 @@ void StartNavigation(Window& window,
 // in 10 seconds, with a warning in the console for the first past that.
 bool CanProceedWithNavigation(Window& window);
 
+// FrameLoader::ShouldClose(): beforeunload at the window's document, then at
+// each document of its frames, in tree order, while no navigation of the
+// window's frame starts. Whether the navigation may go on.
+bool DispatchBeforeUnloadEvents(Window& window);
+
 // History::StateObjectAdded(): the rest of pushState() and replaceState(),
 // once their data has been serialized as `state` and the window is known to be
 // fully active: the URL, `url` resolved against the document's base URL, or

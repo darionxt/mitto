@@ -40,6 +40,9 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Element;
+class Node;
+
 // An element's or an attribute's name as the Sanitizer keeps it: a local name
 // and a namespace, null for none and never empty, as Blink's QualifiedName
 // makes an empty one null.
@@ -70,6 +73,15 @@ using SanitizerTargetSet = std::set<std::u16string>;
 class SanitizerConfiguration {
  public:
   enum class Mode { kSafe, kUnsafe };
+  // What sanitizing does with a node, as Blink's Sanitizer::Action: keep it,
+  // keep an element once its attributes are sanitized, drop it with its
+  // children, or put its children in its place.
+  enum class Action {
+    kKeep,
+    kKeepElement,
+    kDrop,
+    kReplaceWithChildren,
+  };
 
   // Blink's CreateEmpty(): no list but empty remove lists, so it keeps all.
   static SanitizerConfiguration Empty();
@@ -112,6 +124,22 @@ class SanitizerConfiguration {
   // The specification's "valid" configuration, as Blink's isValid().
   bool IsValid() const;
 
+  // Sanitizing a node, as Blink's sanitize-core steps for one node have it.
+  // ActionForNode(): what to do with `node`, a text, comment, processing
+  // instruction, document type or element node.
+  Action ActionForNode(const Node& node) const;
+  // SanitizeSingleNode(): ActionForNode(), and for an element to keep, its
+  // attributes sanitized in place (ProcessElement()), then kKeep.
+  Action SanitizeSingleNode(Node& node, Mode mode) const;
+  // ProcessElement(): removes the attributes that the configuration does not
+  // keep, and in safe mode those that navigate to a javascript: URL.
+  void ProcessElement(Element& element, Mode mode) const;
+  // IsElementAllowed(): whether an element of `name` stays.
+  bool IsElementAllowed(const SanitizerName& name) const;
+  // AllowIsAttribute(): whether an element of `name` keeps an is attribute,
+  // which the parser asks before it makes the element.
+  bool AllowIsAttribute(const SanitizerName& name) const;
+
  private:
   // IsValid() but for its steps on data attributes, 16.2.1.5, 16.3 and 17.2,
   // which setDataAttributes() may break, as in Chrome, whose release builds
@@ -126,6 +154,12 @@ class SanitizerConfiguration {
 
   bool SetFrom(const bindings::SanitizerConfig& config,
                bool allow_comments_pis_and_data_attributes);
+  bool KeepAttribute(const SanitizerNameSet* allow_per_element,
+                     const SanitizerNameSet* remove_per_element,
+                     const SanitizerName& attribute) const;
+  void SanitizeElement(Element& element) const;
+  void SanitizeJavascriptNavigationAttributes(Element& element,
+                                              Mode mode) const;
 
   std::optional<SanitizerNameSet> allow_elements_;
   std::optional<SanitizerNameSet> remove_elements_;
@@ -138,6 +172,30 @@ class SanitizerConfiguration {
   std::optional<SanitizerTargetSet> remove_processing_instructions_;
   BoolWithAbsence data_attrs_ = BoolWithAbsence::kAbsent;
   BoolWithAbsence comments_ = BoolWithAbsence::kAbsent;
+};
+
+// Blink's StreamingSanitizer: what a parse that sanitizes as it goes holds, a
+// configuration and the mode of the method that asked, which the tree
+// builder asks about each node as it inserts it.
+struct StreamingSanitizer {
+  // Blink's SanitizerAPI::CreateStreamingSanitizer(): a copy of
+  // `configuration`, with removeUnsafe() applied in safe mode.
+  static StreamingSanitizer Create(SanitizerConfiguration configuration,
+                                   SanitizerConfiguration::Mode mode);
+
+  // Whether `node` stays as it is once its attributes are sanitized.
+  bool Sanitize(Node& node) const {
+    return configuration.SanitizeSingleNode(node, mode) ==
+           SanitizerConfiguration::Action::kKeep;
+  }
+  SanitizerConfiguration::Action SanitizeAndReturnAction(Node& node) const {
+    return configuration.SanitizeSingleNode(node, mode);
+  }
+  SanitizerConfiguration::Action CheckSanitizerAction(const Node& node) const {
+    return configuration.ActionForNode(node);
+  }
+  SanitizerConfiguration configuration;
+  SanitizerConfiguration::Mode mode = SanitizerConfiguration::Mode::kUnsafe;
 };
 
 class Sanitizer final : public bindings::ScriptWrappable {

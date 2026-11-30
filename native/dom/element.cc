@@ -24,6 +24,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -1266,6 +1267,9 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       return nullptr;
     }
   }
+  // A declarative root that this takes over keeps whether it is available to
+  // element internals, as Blink sets that only for a new root.
+  const bool new_root = !shadow_root_;
   ShadowRoot& shadow_root = AttachShadowRootInternal(
       mode, init.delegates_focus.value_or(false),
       init.slot_assignment == u"manual" ? SlotAssignmentMode::kManual
@@ -1275,6 +1279,14 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
       init.reference_target.value_or(std::nullopt));
   // A second attachShadow() fails, as for a root that it attached.
   shadow_root.SetIsDeclarativeShadowRoot(false);
+  // The steps' 7: a new root that an undefined or failed element takes is
+  // not ElementInternals.shadowRoot's.
+  if (new_root) {
+    shadow_root.SetAvailableToElementInternals(
+        custom_element_state_ == CustomElementState::kUncustomized ||
+        custom_element_state_ == CustomElementState::kCustom ||
+        custom_element_state_ == CustomElementState::kPreCustomized);
+  }
   return &shadow_root;
 }
 
@@ -1322,6 +1334,7 @@ bool Element::AttachDeclarativeShadowRoot(
       open ? ShadowRootMode::kOpen : ShadowRootMode::kClosed, delegates_focus,
       slotting, assignment, registry, serializable, clonable, reference_target);
   shadow_root.SetIsDeclarativeShadowRoot(true);
+  shadow_root.SetAvailableToElementInternals(true);
   return true;
 }
 
@@ -1415,6 +1428,8 @@ void Element::CloneShadowRootInto(Element& copy) const {
       shadow_root_->Serializable(),
       /*clonable=*/true, shadow_root_->ReferenceTarget());
   copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
+  copy_root.SetAvailableToElementInternals(
+      shadow_root_->IsAvailableToElementInternals());
   for (Node* child = shadow_root_->FirstChild(); child;
        child = child->NextSibling()) {
     child->CloneInto(copy.GetDocument(), true, &copy_root);
@@ -1435,17 +1450,6 @@ NodeVector Element::ParseFragment(const std::u16string& html,
     return ParseXmlFragment(context, html, exception_state);
   }
   return ParseHtmlFragment(context, html);
-}
-
-NodeVector Element::ParseFragmentWithShadowRoots(
-    const std::u16string& html,
-    Element& context,
-    bindings::ExceptionState& exception_state) {
-  // As HTML in any document, with ForceHtml, and its declarative shadow
-  // roots attached.
-  HtmlParserOptions options = FragmentParserOptions(context);
-  options.include_shadow_roots = true;
-  return ParseHtmlFragment(context, html, options);
 }
 
 namespace {
@@ -1484,14 +1488,42 @@ void Element::SetInnerHTML(const std::u16string& html,
 
 void Element::SetHTMLUnsafe(const std::u16string& html,
                             bindings::ExceptionState& exception_state) {
-  // The same shortcut for empty markup as innerHTML's.
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
+}
+
+void Element::SetHTMLUnsafe(const std::u16string& html,
+                            const bindings::SetHTMLUnsafeOptions& options,
+                            bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void Element::SetHTML(const std::u16string& html,
+                      const bindings::SetHTMLOptions& options,
+                      bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/true, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void Element::SetHTMLInternal(const std::u16string& html,
+                              bool safe,
+                              const HtmlSettingOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  // The same shortcut for empty markup as innerHTML's, before the options
+  // make any Sanitizer.
   if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
     const ChildListMutationScope mutation(*this);
     RemoveChildren();
     return;
   }
-  ReplaceChildrenWithNodes(
-      ParseFragmentWithShadowRoots(html, *this, exception_state));
+  const std::optional<NodeVector> nodes =
+      ParseFragmentForHTMLMethod(*this, html,
+                                 safe ? SanitizerConfiguration::Mode::kSafe
+                                      : SanitizerConfiguration::Mode::kUnsafe,
+                                 options, exception_state);
+  if (nodes) {
+    ReplaceChildrenWithNodes(*nodes);
+  }
 }
 
 void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
