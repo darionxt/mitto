@@ -553,10 +553,12 @@ def test_a_restore_goes_on_after_a_javascript_url_result_that_commits_first(
         page.evaluate("window.marker = 'A'; location.href = '/b'; 0")
         assert _next_document(page).url == second
         # The javascript: URL's result takes the page's place before the traversal's restore comes, as Chrome 157
-        # commits it, and the kept page comes back after it all the same.
-        page.evaluate("history.back(); location.href = 'javascript:\"<p>result</p>\"'; 0")
+        # commits it, and its script runs, and the kept page comes back after it all the same.
+        page.evaluate(
+            "history.back(); location.href = 'javascript:\"<script>sessionStorage.setItem(`result`, `ran`)</script>\"'; 0"
+        )
         assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
-        assert page.evaluate("[document.title, window.marker]") == ["A", "A"]
+        assert page.evaluate("[document.title, window.marker, sessionStorage.getItem('result')]") == ["A", "A", "ran"]
 
 
 def test_a_message_of_another_page_evicts_a_kept_page_whose_origin_the_current_page_left(

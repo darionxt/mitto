@@ -94,6 +94,11 @@ constexpr base::TimeDelta kDuplicateWindow = base::Milliseconds(3000);
 // of flags and one of the referrer policy.
 constexpr size_t kTraversalOverhead = 4 * 8 + 2;
 
+// What a replacement's message (70, source 7) holds beside its URL: the
+// document, its parent and the document that it replaces, each a 64-bit
+// number, its source, its flags and its reason, with room for a context's ID.
+constexpr size_t kReplacementOverhead = 4 * 8 + 3;
+
 // How many pages BackForwardCacheImpl keeps, its "cache_size", and how long,
 // kDefaultTimeToLiveInBackForwardCacheInSeconds, or for a page of a no-store
 // response the "ttl" of CacheControlNoStoreEnterBackForwardCache.
@@ -572,6 +577,11 @@ void PageFrame::CommitReplacement(std::u16string source,
       reason == PageReplacementReason::kJavaScriptUrlResult &&
       old_document->IsInitialEmptyDocument();
   const GURL url(old_document->UrlForBinding());
+  // A URL too long for the message, which a navigation within the document
+  // left to the Page alone and no Chrome would have, takes no result.
+  if (url.spec().size() > kMaxPayloadSize - kReplacementOverhead) {
+    return;
+  }
   const url::Origin origin = old_document->GetOrigin();
   const SandboxFlags sandbox = old_document->GetSandboxFlags();
   const bool credentialless = old_document->IsCredentialless();
@@ -650,6 +660,10 @@ void PageFrame::CommitReplacement(std::u16string source,
     // Chrome's browser ignores a document that it is replacing.
     const FrameNavigationDisabler navigation_disabler(*this);
     const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
+    // The old document opens nothing while its frames unload too, as Blink's
+    // FrameLoader::DetachDocument() keeps its counter up for them.
+    const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
+        *old_document);
     {
       const v8::Context::Scope old_scope(context());
       if (old_loader) {
@@ -781,11 +795,15 @@ void PageFrame::CommitReplacement(std::u16string source,
                         /*detected_heuristically=*/false,
                         /*saw_decoding_error=*/false);
   // The result replaces the document's entry, as kReplaceCurrentItem at the
-  // same URL keeps its key, its sequence numbers and its state.
-  const HistoryItem item =
+  // same URL keeps its key, its sequence numbers and its state, and whether
+  // the referrer policy, which the result keeps, hides its URL from other
+  // documents' Navigation API.
+  HistoryItem item =
       HistoryItem::ForCommit(old_history_item ? &*old_history_item : nullptr,
                              url, FrameLoadType::kReplaceCurrentItem,
                              HistoryNavigationType::kDifferentDocument);
+  item.protect_url_in_navigation_api =
+      old_history_item && old_history_item->protect_url_in_navigation_api;
   if (parent_) {
     // The frame's entry takes the result, with the record of the document
     // that it replaces where it had one, which the Session gave the result

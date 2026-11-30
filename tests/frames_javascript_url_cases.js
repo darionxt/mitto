@@ -7,8 +7,9 @@
 // for its response meanwhile, to about:blank or to a blob: URL too, what the
 // old document hears, also as the result aborts it, a second URL that the
 // first one's script asks for, an entry that pushState made, the result's
-// cookies, also once its parent opens it, its pagereveal event and a
-// credentialless frame's result. It runs in a
+// cookies, also once its parent opens it, its pagereveal event, a
+// credentialless frame's result, a frame that opens the document as it
+// unloads, and an entry whose URL the referrer policy hides. It runs in a
 // top-level page at an HTTP origin, on the server of tests/test_page_frames.py,
 // and gives a promise of what each case saw, which that test compares with
 // what Chrome 157 gave for it, with the page's origin and URL taken out.
@@ -617,6 +618,55 @@
     d.close();
     const seen = [before, d.cookie.includes('jsopen'), named(d.URL)];
     document.cookie = 'jsopen=; max-age=0';
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('childOpensParent', async () => {
+    // A frame of the document opens that document from its pagehide listener as the result takes the document's
+    // place, which opens nothing then.
+    const element = counted('/child?js-child-opens');
+    document.body.append(element);
+    await loads(element, 1);
+    const d = element.contentDocument;
+    const inner = d.createElement('iframe');
+    inner.src = '/child?js-inner';
+    const innerLoaded = new Promise((resolve) => inner.addEventListener('load', resolve, {once: true}));
+    d.body.append(inner);
+    await innerLoaded;
+    const heard = [];
+    inner.contentWindow.addEventListener('pagehide', () => {
+      heard.push(d.readyState);
+      d.open();
+      d.write('<p>opened in pagehide</p>');
+      d.close();
+      heard.push(d.body ? d.body.innerHTML : null);
+    });
+    element.contentWindow.location.href = 'javascript:"<p>after the child</p>"';
+    await loads(element, 2);
+    await settle(300);
+    const seen = [heard, state(element), entries(element)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('protectedEntry', async () => {
+    // A document whose referrer policy keeps its entry's URL from other documents' Navigation API, which its
+    // result's entry keeps too.
+    const element = counted('/child?js-protected-a');
+    document.body.append(element);
+    await loads(element, 1);
+    const meta = element.contentDocument.createElement('meta');
+    meta.name = 'referrer';
+    meta.content = 'no-referrer';
+    element.contentDocument.head.append(meta);
+    element.contentWindow.location.href = 'javascript:"<p>protected</p>"';
+    await loads(element, 2);
+    await settle(200);
+    element.contentWindow.location.href = '/child?js-protected-b';
+    await loads(element, 3);
+    await settle(200);
+    const seen = element.contentWindow.navigation.entries().map((e) => (e.url === null ? null : plain(e.url)));
     element.remove();
     return seen;
   });

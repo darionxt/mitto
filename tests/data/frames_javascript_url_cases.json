@@ -590,6 +590,32 @@
       "",
       true,
       "PAGE"
+    ],
+    "childOpensParent": [
+      [
+        "complete",
+        "<p id=\"c\">/child?js-child-opens</p><iframe src=\"/child?js-inner\"></iframe>"
+      ],
+      [
+        "ORIGIN/child?js-child-opens",
+        "ORIGIN",
+        "<p>after the child</p>",
+        "UTF-8",
+        "complete",
+        false,
+        2
+      ],
+      [
+        [
+          "ORIGIN/child?js-child-opens"
+        ],
+        0,
+        11
+      ]
+    ],
+    "protectedEntry": [
+      null,
+      "ORIGIN/child?js-protected-b"
     ]
   }
 }

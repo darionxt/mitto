@@ -4718,15 +4718,22 @@ void PageHost::KeepRecord(uint64_t document,
   record->frame = context.frame;
   record->origin = context.origin;
   records_.insert_or_assign(document, *std::move(record));
-  if (records_.size() > kMaxNavigationRecords) {
+  while (records_.size() > kMaxNavigationRecords) {
     evicted_records_.insert(records_.begin()->first);
     records_.erase(records_.begin());
   }
 }
 
 void PageHost::CopyRecord(uint64_t from, uint64_t to) {
+  // The copy may go past the bound until the Page releases `from`, at once
+  // where no entry holds it any more, or until the next navigation's record,
+  // so that a replacement, which adds no entry, costs no other its record.
   if (const auto found = records_.find(from); found != records_.end()) {
-    KeepRecord(to, found->second);
+    NavigationRecord copy = found->second;
+    const Context& context = contexts_.at(to);
+    copy.frame = context.frame;
+    copy.origin = context.origin;
+    records_.insert_or_assign(to, std::move(copy));
   } else if (evicted_records_.contains(from)) {
     evicted_records_.insert(to);
   }

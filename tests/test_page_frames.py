@@ -527,6 +527,19 @@ def test_frames_that_navigate_to_javascript_urls_are_chrome_s(page_url: str) -> 
 
 
 @pytest.mark.usefixtures("page_program")
+def test_a_javascript_url_at_a_url_too_long_for_a_message_takes_no_document_s_place(page_url: str) -> None:
+    # A navigation within the document may leave it at a URL too long for a message to the Session, which no Chrome
+    # would have: a javascript: URL's string then takes nothing's place, where the Page would end.
+    with mitto.Session() as session, session._open_page(page_url + "child?long", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        page.evaluate(
+            "history.pushState(null, '', '/child?' + 'a'.repeat(17 * 1024 * 1024));"
+            " location.href = 'javascript:\"<p>result</p>\"'; 0"
+        )
+        body = page.evaluate("new Promise((resolve) => setTimeout(() => resolve(document.body.innerHTML), 500))")
+    assert body == '<p id="c">/child?long</p>'
+
+
+@pytest.mark.usefixtures("page_program")
 def test_frames_that_navigate_to_blob_urls_are_chrome_s(page_url: str) -> None:
     # tests/frames_blob_cases.js against tests/data/frames_blob_cases.json, as Chrome for Testing 157 gave it on a
     # server that answers as answer() does.

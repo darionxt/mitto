@@ -1039,7 +1039,7 @@ class PageHost final : public PageChannel::Delegate {
   // Gives document `to` the record of document `from`, or the bound's
   // eviction of it, as a replacement takes its place, while `from` keeps it
   // for the entries that the replaced document made before, until the Page
-  // releases it.
+  // releases it, with no eviction of another's for the bound.
   void CopyRecord(uint64_t from, uint64_t to);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
