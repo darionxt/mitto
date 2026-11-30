@@ -22,6 +22,7 @@ namespace {
 
 // The net errors that the Page program, with no //net, names by number.
 constexpr int kFailed = -2;
+constexpr int kAborted = -3;
 constexpr int kFileNotFound = -6;
 constexpr int kInvalidUrl = -300;
 constexpr int kMethodNotSupported = -322;
@@ -182,6 +183,9 @@ void LocalSchemeFetch::Start(Answer answer,
   fetch->context_destroyed_callback_ = context.AddContextDestroyedCallback(
       base::BindOnce(&LocalSchemeFetch::OnContextDestroyed,
                      fetch->weak_factory_.GetWeakPtr()));
+  // A frame that goes fails a fetch() of it first, as Chrome does.
+  fetch->stop_loading_callback_ = context.AddStopLoadingCallback(base::BindOnce(
+      &LocalSchemeFetch::OnStopLoading, fetch->weak_factory_.GetWeakPtr()));
   if (fetch->answer_.from_browser) {
     // The browser hears of the request from one task, and answers in another.
     fetch->Post(&LocalSchemeFetch::PostRespond);
@@ -200,6 +204,7 @@ LocalSchemeFetch::LocalSchemeFetch(Answer answer,
 LocalSchemeFetch::~LocalSchemeFetch() {
   if (ExecutionContext* const context = context_.Get()) {
     context->RemoveContextDestroyedCallback(context_destroyed_callback_);
+    context->RemoveStopLoadingCallback(stop_loading_callback_);
   }
 }
 
@@ -216,6 +221,22 @@ void LocalSchemeFetch::Cancel() {
 
 void LocalSchemeFetch::OnContextDestroyed() {
   Cancel();
+}
+
+void LocalSchemeFetch::OnStopLoading() {
+  stop_loading_callback_ = 0;
+  if (!client_->EndsAsFrameGoes()) {
+    return;
+  }
+  if (calling_client_) {
+    cancel_pending_ = true;
+    return;
+  }
+  calling_client_ = true;
+  client_->OnResponseEnded(kAborted);
+  if (ReturnedFromClient()) {
+    delete this;
+  }
 }
 
 bool LocalSchemeFetch::ReturnedFromClient() {

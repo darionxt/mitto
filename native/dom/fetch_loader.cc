@@ -124,6 +124,16 @@ class IntegrityVerifier final
                 }
               },
               cppgc::WeakPersistent<IntegrityVerifier>(this)));
+      // A frame that goes stops its load first, so the check fails then, as
+      // its context going would have it, before any unload event.
+      stop_loading_callback_ =
+          execution_context->AddStopLoadingCallback(base::BindOnce(
+              [](cppgc::WeakPersistent<IntegrityVerifier> verifier) {
+                if (verifier) {
+                  verifier->FrameStopped();
+                }
+              },
+              cppgc::WeakPersistent<IntegrityVerifier>(this)));
     }
   }
 
@@ -186,6 +196,13 @@ class IntegrityVerifier final
   // its context goes, with nothing in the console.
   void ContextDestroyed() {
     context_destroyed_callback_.reset();
+    FailWithNoWord();
+  }
+  void FrameStopped() {
+    stop_loading_callback_.reset();
+    FailWithNoWord();
+  }
+  void FailWithNoWord() {
     if (done_) {
       return;
     }
@@ -286,6 +303,10 @@ class IntegrityVerifier final
           *context_destroyed_callback_);
     }
     context_destroyed_callback_.reset();
+    if (stop_loading_callback_ && execution_context_) {
+      execution_context_->RemoveStopLoadingCallback(*stop_loading_callback_);
+    }
+    stop_loading_callback_.reset();
     resolver_.Reset();
     context_.Reset();
     self_.Clear();
@@ -302,6 +323,7 @@ class IntegrityVerifier final
   bool done_ = false;
   cppgc::WeakMember<ExecutionContext> execution_context_;
   std::optional<uint64_t> context_destroyed_callback_;
+  std::optional<uint64_t> stop_loading_callback_;
   // Itself, until it settles.
   cppgc::Persistent<IntegrityVerifier> self_;
 };
@@ -473,6 +495,7 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
           isolate_, context, resolver_.Get(isolate_), std::move(pending),
           headers, signal_.Get(), consumer);
       resolver_.Reset();
+      verifying_ = true;
       signal_->AddAlgorithm(
           bindings::MakeGarbageCollected<AbortIntegrityAlgorithm>(verifier));
       PostTaskInContext(ExecutionContext::From(isolate_, context),
@@ -564,6 +587,10 @@ void FetchLoader::OnResponseEnded(int net_error) {
       consumer->SignalError();
     }
   }
+}
+
+bool FetchLoader::EndsAsFrameGoes() const {
+  return !verifying_;
 }
 
 void FetchLoader::OnBodyRoom() {

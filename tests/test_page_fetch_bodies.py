@@ -1468,7 +1468,10 @@ def test_an_integrity_check_goes_with_a_frame_that_goes_while_it_reads(page_url:
         session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
         evaluated = page.evaluate(_MEMBERS_PRELUDE + script, timeout=_TIMEOUT_SECONDS)
+        messages = [message.text for message in page.console_messages]
         assert evaluated == "Failed to fetch/1/ok"
+    # The check goes with the context, with no word, though the frame's other fetches end as it goes.
+    assert not [text for text in messages if "/held" in text]
 
 
 def test_a_fetch_that_page_code_aborts_as_a_chunk_reads_errors_its_stream(page_url: str) -> None:

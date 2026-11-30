@@ -164,20 +164,22 @@ Value FunId::Evaluate(EvaluationContext& context) const {
   }
 
   // Blink looks them up in the context node's tree scope, an attribute's
-  // element's: its shadow root in a shadow tree, and otherwise its document,
-  // whose elements outside the document's tree it does not find. Of several
+  // element's, or the one that an attribute with no element kept (attr.h):
+  // its shadow root in a shadow tree, and otherwise its document, whose
+  // elements outside the document's tree it does not find. Of several
   // elements with one ID, the first in tree order, as getElementById() gives
   // it, from one walk.
   IdIndex own_index;
   IdIndex& index = context.id_index ? *context.id_index : own_index;
-  Node* in_scope = context.node;
-  if (in_scope->GetNodeType() == Node::kAttributeNode) {
-    if (Element* const owner = static_cast<Attr*>(in_scope)->OwnerElement()) {
-      in_scope = owner;
-    }
+  Node* scope;
+  if (context.node->GetNodeType() == Node::kAttributeNode) {
+    auto* const attr = static_cast<Attr*>(context.node);
+    Element* const owner = attr->OwnerElement();
+    scope = owner ? &index.TreeRootOf(*owner) : attr->DetachedScope();
+  } else {
+    scope = &index.TreeRootOf(*context.node);
   }
-  Node* scope = &index.TreeRootOf(*in_scope);
-  if (!scope->IsShadowRoot()) {
+  if (!scope || !scope->IsShadowRoot()) {
     scope = &context.node->GetDocument();
   }
   absl::flat_hash_set<Node*> result_set;

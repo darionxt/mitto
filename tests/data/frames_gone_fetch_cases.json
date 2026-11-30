@@ -1,0 +1,125 @@
+{
+ "outcomes": {
+  "XMLHttpRequest in flight, frame removed": [
+   [
+    "readystatechange:1"
+   ],
+   1,
+   0
+  ],
+  "arrayBuffer() in flight, frame navigated": [
+   "pending"
+  ],
+  "beacon in pagehide beside a beacon in flight": [
+   true,
+   true
+  ],
+  "beacon in pagehide beside a keepalive POST in flight": [
+   true,
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "child frame fetch() that its parent frame aborts in pagehide": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "data: and blob: fetch() pending, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "fetch() in flight, frame navigated": [
+   [
+    "pending"
+   ],
+   [
+    "pending"
+   ]
+  ],
+  "fetch() in flight, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "fetch() in flight, parent frame removed": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "fetch() in flight, window kept by a srcdoc": [
+   true,
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "fetch() in flight, window replaced by a srcdoc": [
+   false,
+   [
+    "pending"
+   ]
+  ],
+  "fetch() of a loaded preload, frame removed at once": [
+   "load",
+   [
+    "pending"
+   ]
+  ],
+  "fetch() of an in-flight preload, frame removed": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "fetch() that pagehide starts": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "integrity check that pagehide aborts": [
+   "rejected",
+   "TypeError: Failed to fetch"
+  ],
+  "keepalive fetch() in flight, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ],
+  "read() pending, frame removed": [
+   [
+    "fulfilled",
+    "[false,\"abcd\"]"
+   ],
+   [
+    "rejected",
+    "TypeError: network error"
+   ]
+  ],
+  "redirects followed after the frame went": [
+   "/after?id=2"
+  ],
+  "text() in flight, frame removed": [
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ],
+   [
+    "rejected",
+    "TypeError: Failed to fetch"
+   ]
+  ]
+ }
+}
