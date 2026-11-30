@@ -586,8 +586,7 @@ v8::Local<v8::Value> TrustedTypePolicyFactory::GetTypeMapping(
     v8::Local<v8::Object> middle;
     v8::Local<v8::Object> again;
     v8::Local<v8::Object> bottom;
-    return ensure(top, element_key) &&
-           get_object(top, element_key, &middle) &&
+    return ensure(top, element_key) && get_object(top, element_key, &middle) &&
            ensure(middle, kind_key) && get_object(top, element_key, &again) &&
            get_object(again, kind_key, &bottom) &&
            !bottom

@@ -140,9 +140,8 @@ std::optional<std::optional<std::u16string>> TrustedTypePolicy::Invoke(
   if (ExecutionContext* const incumbent = callback.realms.incumbent();
       incumbent && incumbent->IsWindow()) {
     v8::Local<v8::Context> incumbent_context;
-    if (static_cast<Window*>(incumbent)
-            ->ContextOfGlobalProxy(isolate)
-            .ToLocal(&incumbent_context)) {
+    if (static_cast<Window*>(incumbent)->ContextOfGlobalProxy(isolate).ToLocal(
+            &incumbent_context)) {
       incumbent_scope.emplace(incumbent_context);
     }
   }
