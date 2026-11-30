@@ -774,6 +774,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // or the document that a restore puts in place of one whose events run,
   // which the Session keeps whatever their listeners do.
   std::optional<uint64_t> pinned_record_;
+  // The record of the frame entry that the error page of a traversal that
+  // failed gives the history, which the Session keeps while the error page
+  // commits, whatever the old document's listeners do to the history.
+  std::optional<uint64_t> failed_traversal_record_;
   // The records that the Session keeps for the history.
   std::set<uint64_t> held_records_;
   // The documents that the back/forward cache keeps, the newest first, and

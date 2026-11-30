@@ -663,6 +663,18 @@
         false,
         6
       ]
+    },
+    "pagehidePrunes": {
+      "failed": [
+        "#pagehide",
+        false,
+        4
+      ],
+      "back": [
+        "#pagehide",
+        false,
+        6
+      ]
     }
   }
 }

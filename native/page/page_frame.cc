@@ -760,6 +760,11 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
   pending_local_navigation_.reset();
+  const base::AutoReset<std::optional<uint64_t>> failed_traversal_record(
+      &failed_traversal_record_,
+      navigation.traversed_entry
+          ? std::optional<uint64_t>(navigation.traversed_entry->record())
+          : std::nullopt);
   CancelOwnerLazyLoad();
   v8::Isolate* const isolate = runner_->isolate();
   const v8::HandleScope handle_scope(isolate);
@@ -2153,7 +2158,7 @@ void PageFrame::CancelFrameTraversals() {
 
 void PageFrame::CollectTraversalRecords(std::set<uint64_t>& records) const {
   for (const std::optional<uint64_t>& record :
-       {traversal_record_, pinned_record_}) {
+       {traversal_record_, pinned_record_, failed_traversal_record_}) {
     if (record) {
       records.insert(*record);
     }

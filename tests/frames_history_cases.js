@@ -607,5 +607,30 @@
     return seen;
   });
 
+  await caseOf('pagehidePrunes', async () => {
+    // As a frame's traversal whose request failed commits Chrome's error page, the old document's pagehide listener
+    // pushes an entry of the page, which prunes the entry that the traversal went to, so the current entry's frame
+    // entry takes the URL that failed, which a traversal back to it asks for again. It reads no history.length, as
+    // Chrome adds an entry here, a Known Gap.
+    const element = counted('/child?pagehide-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = `/once?pagehide-${Date.now()}-${Math.random()}`;
+    await loads(element, 2);
+    history.back();
+    await traversed(element, 3);
+    element.contentWindow.addEventListener('pagehide', () => history.pushState(null, '', '#pagehide'));
+    history.forward();
+    await traversed(element, 4);
+    const seen = {failed: [location.hash, element.contentDocument !== null, element.loads]};
+    element.src = '/child?pagehide-c';
+    await loads(element, 5);
+    history.back();
+    await traversed(element, 6);
+    seen.back = [location.hash, element.contentDocument !== null, element.loads];
+    element.remove();
+    return seen;
+  });
+
   return record;
 })()
