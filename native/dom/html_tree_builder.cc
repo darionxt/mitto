@@ -1492,16 +1492,26 @@ class HtmlTreeBuilder {
     document_->WillInsertBody();
   }
 
-  // Blink's InsertHTMLHtmlElement(), which makes the root in the document
-  // itself, with the token's attributes, whatever a sanitizer says of it:
-  // the sanitizer's DidParseDocument() acts on it once the parse ends.
+  // Blink's InsertHTMLHtmlStartTagBeforeHTML(): the root goes in the
+  // document. A sanitizer asks nothing of it as it goes in: it is made in the
+  // document itself, as Blink makes it, and the sanitizer's
+  // DidParseDocument() acts on it once the parse ends. A document of no
+  // window, as parseHTML()'s, has no definition for its is value.
   void InsertHTMLHtmlElement(const HtmlToken& token) {
-    Element* const element = document_->CreateElement(
-        html_names::kXhtmlNamespace, std::nullopt, u"html");
-    for (const HtmlAttribute& attribute : token.attributes) {
-      element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+    HtmlToken html = token;
+    html.name = u"html";
+    Element* element = nullptr;
+    if (sanitizer_) {
+      element =
+          document_->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                   u"html", IsAttributeOf(html));
+      for (const HtmlAttribute& attribute : html.attributes) {
+        element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+      }
+      references_->Keep(element);
+    } else {
+      element = CreateElement(html, html_names::kXhtmlNamespace);
     }
-    references_->Keep(element);
     document_->ParserAppendChild(element);
     Push(element);
   }
