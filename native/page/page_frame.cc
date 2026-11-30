@@ -925,14 +925,14 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   }
   if (parent_) {
     // The newest navigation of a frame takes the place of a srcdoc or an
-    // about:blank that waits, whatever its URL. A frame's navigation to a
-    // blob: URL is a Known Gap for now: the frame keeps its document, which
-    // the navigation aborted, so the parent, whose load event it may have
-    // held back, checks again.
+    // about:blank that waits, whatever its URL. One to a URL of a scheme that
+    // the Page loads nothing of leaves the frame its document, which the
+    // navigation aborted, so the parent, whose load event it may have held
+    // back, checks again.
     CancelLocalNavigation();
     if (!request.url.IsAboutSrcdoc() && !request.url.IsAboutBlank() &&
         !request.url.SchemeIs(url::kDataScheme) &&
-        !request.url.SchemeIsHTTPOrHTTPS()) {
+        !request.url.SchemeIsBlob() && !request.url.SchemeIsHTTPOrHTTPS()) {
       CancelProvisionalNavigation();
       CheckParentLoadSoon();
       return;
@@ -1059,8 +1059,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     BeginDataUrlNavigation(request);
     return;
   }
-  // And a blob: URL from its Blob, the top-level frame's here, as a frame's
-  // ends above for now.
+  // And a blob: URL from its Blob, any frame's.
   if (request.url.SchemeIsBlob()) {
     BeginBlobUrlNavigation(request);
     return;
@@ -1188,19 +1187,28 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   // NavigationRequest.
   CancelProvisionalNavigation();
   // PublicURLManager::Resolve() for the navigation's BlobURLToken: the Blob
-  // that the URL names now, which a revoke after this leaves to the
-  // navigation, if the initiator's origin made it. One that names none, or
-  // one of an opaque origin, a blob:null URL, whose origin the Session cannot
-  // check (a Known Gap), fails as Chrome's BlobURLLoader fails a token of no
-  // Blob.
+  // that the URL named as the navigation started, or names now for a
+  // traversal, which a revoke after that leaves to the navigation, if the
+  // initiator's origin made it. One that names none, or one of an opaque
+  // origin, a blob:null URL, whose origin the Session cannot check (a Known
+  // Gap), fails as Chrome's BlobURLLoader fails a token of no Blob.
   const std::optional<BlobUrlRegistry::Entry> entry =
-      BlobUrlRegistry::Get().ResolveEntry(request.url);
+      request.blob_url_resolved
+          ? request.blob_url_entry
+          : BlobUrlRegistry::Get().ResolveEntry(request.url);
   const url::Origin url_origin = url::Origin::Create(request.url);
   if (!entry || !entry->blob || url_origin.opaque() ||
       !url_origin.IsSameOriginWith(request.initiator_origin)) {
     runner_->send().Run(EncodeAboutBlankNavigation(
         window_->DocumentId(), request.initiator,
         PageLocalNavigationKind::kBlobUrlNotFound, request.url.spec()));
+    // The navigation fails with ERR_FILE_NOT_FOUND, which leaves the
+    // top-level frame its document, and a frame commits its error page in a
+    // later task, as Chrome's browser commits one for a frame's navigation
+    // that fails.
+    if (parent_) {
+      CommitErrorPageSoon(PendingSandboxFlags(), PendingContainerPolicy());
+    }
     return false;
   }
   // The Session takes what the document inherits of its initiator now.
@@ -1258,7 +1266,6 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
         ExtractMimeTypeFromMediaType(data->content_type,
                                      /*accept_comma_separated=*/false)
             .value_or(std::string());
-    data->body = std::string(base::as_string_view(answer->blob->Bytes()));
   } else {
     // An error page for a data: URL that does not parse.
     data = ParseDataUrl(request.url);
@@ -1290,6 +1297,10 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     forget_request();
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
     return;
+  }
+  // The Blob's bytes, which only a document that commits needs.
+  if (answer->blob) {
+    data->body = std::string(base::as_string_view(answer->blob->Bytes()));
   }
   // Otherwise a document, of an opaque origin for a data: URL and of the
   // URL's for a blob: one, through a DocumentLoader as a response, which has

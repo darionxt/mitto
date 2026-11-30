@@ -3094,16 +3094,39 @@ mitto_bindings_interfaces = [
     file = "tree_walker"
   },
   {
+    name = "TrustedHTML"
+    file = "trusted_html"
+
+    # fromLiteral() is behind TrustedTypesFromLiteral, which is not on for
+    # stable.
+    missing = [ "fromLiteral" ]
+  },
+  {
+    name = "TrustedScript"
+    file = "trusted_script"
+
+    # fromLiteral() is behind TrustedTypesFromLiteral, which is not on for
+    # stable.
+    missing = [ "fromLiteral" ]
+  },
+  {
+    name = "TrustedScriptURL"
+    file = "trusted_script_url"
+
+    # fromLiteral() is behind TrustedTypesFromLiteral, which is not on for
+    # stable.
+    missing = [ "fromLiteral" ]
+  },
+  {
+    name = "TrustedTypePolicy"
+    file = "trusted_type_policy"
+
+    # createParserOptions() takes a Sanitizer, which #380's later PR brings.
+    missing = [ "createParserOptions" ]
+  },
+  {
     name = "TrustedTypePolicyFactory"
     file = "trusted_type_policy_factory"
-    made_by_known_gaps = true
-    implemented = [
-      "defaultPolicy",
-      "isHTML",
-      "isScript",
-      "isScriptURL",
-      "getAttributeType",
-    ]
   },
   {
     name = "URL"
@@ -3163,6 +3186,7 @@ mitto_bindings_interfaces = [
     file = "window"
     implemented = [
       "window",
+      "trustedTypes",
       "caches",
       "indexedDB",
       "webkitRequestFileSystem",
@@ -3292,6 +3316,7 @@ mitto_bindings_interfaces = [
       "navigator",
       "origin",
       "isSecureContext",
+      "trustedTypes",
       "crossOriginIsolated",
       "performance",
       "crypto",

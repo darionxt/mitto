@@ -4154,6 +4154,104 @@
     },
     3,
     false
+   ],
+   [
+    "a parentless split text",
+    "r",
+    false,
+    "a#a",
+    3,
+    false
+   ],
+   [
+    "a parentless split CDATA section",
+    "r",
+    false,
+    "a#a",
+    3,
+    false
+   ],
+   [
+    "a split text in a detached element",
+    "r",
+    true,
+    {
+     "threw": "InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned."
+    },
+    3,
+    false
+   ]
+  ],
+  "parentless split": [
+   [
+    "text:\"ab\"",
+    "text:\"cdef\"",
+    null,
+    true,
+    [
+     [
+      "characterData",
+      "abcdef",
+      "text:\"ab\""
+     ]
+    ],
+    [
+     [
+      "text:\"ab\"",
+      0,
+      1
+     ],
+     [
+      "text:\"ab\"",
+      1,
+      2
+     ],
+     [
+      "text:\"ab\"",
+      2,
+      2
+     ],
+     [
+      "text:\"ab\"",
+      2,
+      2
+     ]
+    ]
+   ],
+   [
+    "cdata:\"ab\"",
+    "cdata:\"cdef\"",
+    null,
+    true,
+    [
+     [
+      "characterData",
+      "abcdef",
+      "cdata:\"ab\""
+     ]
+    ],
+    [
+     [
+      "cdata:\"ab\"",
+      0,
+      1
+     ],
+     [
+      "cdata:\"ab\"",
+      1,
+      2
+     ],
+     [
+      "cdata:\"ab\"",
+      2,
+      2
+     ],
+     [
+      "cdata:\"ab\"",
+      2,
+      2
+     ]
+    ]
    ]
   ],
   "attribute hooks": [
@@ -7118,6 +7216,205 @@
     2,
     "One bold two3"
    ]
+  ],
+  "id from a detached attribute": [
+   [
+    "an attribute in the shadow tree",
+    "@id=twin of P#twin",
+    [
+     7,
+     [
+      "P#twin"
+     ]
+    ],
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "removeAttributeNode() in the shadow tree",
+    "@data-a=",
+    [
+     7,
+     [
+      "P#twin"
+     ]
+    ],
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "removeAttribute() in the shadow tree",
+    "@data-b=",
+    [
+     7,
+     [
+      "P#twin"
+     ]
+    ],
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "a replaced attribute in the shadow tree",
+    "@data-c=",
+    [
+     7,
+     [
+      "P#twin"
+     ]
+    ],
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "removeAttributeNode() in an unhosted shadow tree",
+    "@data-a=",
+    [
+     7,
+     [
+      "I#twin"
+     ]
+    ],
+    [
+     2,
+     "unhosted"
+    ]
+   ],
+   [
+    "an element that left the shadow tree first",
+    "@data-a=",
+    [
+     7,
+     [
+      "B#twin"
+     ]
+    ],
+    [
+     2,
+     "light"
+    ]
+   ],
+   [
+    "an element that moved into the shadow tree",
+    "@data-a=",
+    [
+     7,
+     [
+      "P#twin"
+     ]
+    ],
+    [
+     2,
+     "shadow"
+    ]
+   ],
+   [
+    "adoptNode() into the same document",
+    "@data-d=",
+    [
+     7,
+     [
+      "B#twin"
+     ]
+    ],
+    [
+     2,
+     "light"
+    ]
+   ],
+   [
+    "adoptNode() into another document",
+    "@data-e=",
+    [
+     7,
+     [
+      "U#twin"
+     ]
+    ],
+    [
+     2,
+     "other"
+    ]
+   ],
+   [
+    "setAttributeNode() on a light element",
+    "@data-f= of B#twin",
+    [
+     7,
+     [
+      "B#twin"
+     ]
+    ],
+    [
+     2,
+     "light"
+    ]
+   ],
+   [
+    "a clone",
+    "@data-g=",
+    [
+     7,
+     [
+      "B#twin"
+     ]
+    ],
+    [
+     2,
+     "light"
+    ]
+   ],
+   [
+    "createAttribute()",
+    "@data-z=",
+    [
+     7,
+     [
+      "B#twin"
+     ]
+    ],
+    [
+     2,
+     "light"
+    ]
+   ]
+  ],
+  "an attribute given to two elements": [
+   "@popover=auto",
+   "@popover=manual of DIV#pop",
+   "manual",
+   "manual",
+   "@popover=manual",
+   false,
+   "@popover=manual",
+   false,
+   [
+    7,
+    [
+     "DIV#pop"
+    ]
+   ]
+  ],
+  "id from a detached attribute whose host moved": [
+   [
+    true,
+    false
+   ],
+   "P#twin",
+   true,
+   [
+    2,
+    "moved"
+   ],
+   true
   ],
   "depth": [
    [

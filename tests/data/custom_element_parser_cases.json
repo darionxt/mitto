@@ -1,0 +1,11 @@
+{
+  "chrome": "157.0.8103.79, Chrome for Testing, headless on macOS, over HTTP from 127.0.0.1",
+  "cases": {
+    "log": "constructor attributes=0 children=0 parent=null connected=false | attribute a null 1 | connected attributes=2 children=0 parent=BODY connected=true | x-sets attribute a null from constructor | x-sets constructor | error Uncaught  | x-microtask constructor  | microtask after  | x-microtask constructor  | microtask after  | write InvalidStateError: Failed to execute 'write' on 'Document': Custom Element constructor should not use write(). | writeln InvalidStateError: Failed to execute 'writeln' on 'Document': Custom Element constructor should not use write(). | open InvalidStateError: Failed to execute 'open' on 'Document': Custom Element constructor should not use open(). | close InvalidStateError: Failed to execute 'close' on 'Document': Custom Element constructor should not use close(). | inline before write | constructor attributes=0 children=0 parent=null connected=false | attribute b null 3 | connected attributes=1 children=0 parent=BODY connected=true | x-microtask constructor  | inline after write | microtask after w1 | error Uncaught Error: boom | error Uncaught  | x-removes constructor | end of body",
+    "throws": "[object HTMLUnknownElement] defined=false",
+    "other": "[object HTMLUnknownElement] defined=false",
+    "template": "[object HTMLElement] defined=false",
+    "removed": "null",
+    "count": "2"
+  }
+}
