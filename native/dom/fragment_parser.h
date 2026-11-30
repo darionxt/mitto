@@ -42,6 +42,7 @@ struct HtmlSettingOptions {
   HtmlSettingOptions();
   explicit HtmlSettingOptions(const bindings::SetHTMLOptions& options);
   explicit HtmlSettingOptions(const bindings::SetHTMLUnsafeOptions& options);
+  explicit HtmlSettingOptions(const bindings::ParseHTMLUnsafeOptions& options);
   // Blink's FragmentParserOptions(TrustedHTMLParserOptions*): what a policy's
   // createParserOptions() vetted.
   explicit HtmlSettingOptions(const TrustedHTMLParserOptions& options);

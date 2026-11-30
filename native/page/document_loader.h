@@ -7,7 +7,8 @@
 // (text_resource_decoder_builder.h). What arrives waits until the parser
 // takes it, and the Session has no credit for it until then. A navigation
 // that the document starts while it loads stops the parser, and no load
-// event fires.
+// event fires. An XML document of a response whose MIME type Chrome sniffs
+// commits with the first piece of the body, or its end, as Chrome commits it.
 //
 // Upstream: third_party/blink/renderer/core/loader/document_loader.cc
 
@@ -17,6 +18,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "base/containers/circular_deque.h"
@@ -118,6 +120,15 @@ class DocumentLoader final : public PageRequests::Client,
   void ParserDetached() override;
 
  private:
+  // Whether the response's document commits with the first piece of the body
+  // or its end, which the Session sends right after it: an XML document of a
+  // response that the Session held back until then, as Chrome sniffs its type.
+  bool CommitsWithFirstPiece(const PageResponseStarted& response) const;
+  // Commits the response that waits. Returns whether its document committed,
+  // which it does not once the frame has gone as its old document unloaded.
+  bool CommitWaitingResponse();
+  // The document of the response takes the frame's place.
+  void CommitResponse(const PageResponseStarted& response);
   // Gives the parser what the decoder decoded, after the document has taken
   // the decoder's encoding.
   void AppendDecoded(std::u16string text);
@@ -135,6 +146,8 @@ class DocumentLoader final : public PageRequests::Client,
       FetchReferrerPolicy::kDefault;
   bool inherited_header_csp_ = false;
   bool response_started_ = false;
+  // The start of a response whose document commits with what follows it.
+  std::optional<PageResponseStarted> waiting_start_;
   // Whether the response came after a redirect.
   bool redirected_ = false;
   int32_t status_ = 0;

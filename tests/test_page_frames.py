@@ -62,6 +62,8 @@ _DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
 _DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
 _BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
 _BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
+_JAVASCRIPT_URL_CASES = (_TESTS / "frames_javascript_url_cases.js").read_text()
+_JAVASCRIPT_URL_AS_CHROME = json.loads((_TESTS / "data" / "frames_javascript_url_cases.json").read_text())
 _HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
 _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
@@ -509,6 +511,40 @@ def test_a_traversal_to_a_record_past_the_bound_goes_nowhere(page_url: str) -> N
               return [location.search, history.length, navigation.currentEntry.index];
             })()"""
         ) == ["?away", 2, 1]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_that_navigate_to_javascript_urls_are_chrome_s(page_url: str) -> None:
+    # tests/frames_javascript_url_cases.js against tests/data/frames_javascript_url_cases.json, as Chrome for Testing
+    # 157 gave it on a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_JAVASCRIPT_URL_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _JAVASCRIPT_URL_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(("past_the_limit", "body"), [(0, "<p>result</p>"), (1, '<p id="c">/child?long</p>')])
+def test_a_javascript_url_at_a_url_too_long_for_a_message_takes_no_document_s_place(
+    page_url: str, past_the_limit: int, body: str
+) -> None:
+    # A navigation within the document may leave it at a URL too long for a message to the Session, which no Chrome
+    # would have: a javascript: URL's string then takes nothing's place, where the Page would end, while one at the
+    # longest URL that message 70 holds, 27 bytes short of a payload's limit, commits.
+    with mitto.Session() as session, session._open_page(page_url + "child?long", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        page.evaluate(
+            f"const size = 16 * 1024 * 1024 - 27 + {past_the_limit}; const base = location.origin + '/child?';"
+            " history.pushState(null, '', '/child?' + 'a'.repeat(size - base.length));"
+            " location.href = 'javascript:\"<p>result</p>\"'; 0"
+        )
+        seen = page.evaluate(
+            "new Promise((resolve) => setTimeout(() => resolve(document.body.innerHTML), 1000))",
+            timeout=_TIMEOUT_SECONDS,
+        )
+    assert seen == body
 
 
 @pytest.mark.usefixtures("page_program")

@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/containers/span.h"
@@ -81,6 +82,55 @@ void DocumentLoader::OnPermissionsPolicy(PermissionsPolicyHeaders headers) {
 }
 
 void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
+  // Chrome's network service holds back a navigation's response whose MIME
+  // type it sniffs until the first bytes of its body, or its end, have come,
+  // and the browser commits it then, with them in the body's pipe, which the
+  // document reads in the commit's task (NavigationBodyLoader::
+  // StartLoadingBody()). The Session holds such a response back as long, and
+  // sends what came right after it, so an XML document of one commits with
+  // that, whose parser parses it at once, and no other task sees it empty.
+  if (CommitsWithFirstPiece(response)) {
+    waiting_start_ = response;
+    return;
+  }
+  CommitResponse(response);
+}
+
+bool DocumentLoader::CommitsWithFirstPiece(
+    const PageResponseStarted& response) const {
+  // ShouldSniffContent() of the Session, for the MIME types of XML that
+  // net::ShouldSniffMimeType() sniffs, as servers send them for XHTML and
+  // feeds, of an HTTP or HTTPS URL, unless the first value of
+  // X-Content-Type-Options is nosniff. A data: or blob: URL is not sniffed.
+  // Upstream: net/base/mime_sniffer.cc
+  if (answered_by_page_ || !GURL(response.url).SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  const std::string mime_type =
+      GetMimeTypeAndCharset(HeaderField(response.headers, "content-type"))
+          .mime_type;
+  if (mime_type != "text/xml" && mime_type != "application/xml") {
+    return false;
+  }
+  const std::string options =
+      HeaderField(response.headers, "x-content-type-options");
+  return !base::EqualsCaseInsensitiveASCII(
+      base::TrimWhitespaceASCII(
+          std::string_view(options).substr(0, options.find(',')),
+          base::TRIM_ALL),
+      "nosniff");
+}
+
+bool DocumentLoader::CommitWaitingResponse() {
+  const PageResponseStarted response = *std::move(waiting_start_);
+  waiting_start_.reset();
+  CommitResponse(response);
+  // The frame may have gone as its old document unloaded, which lets the
+  // request go, and this from a later task.
+  return document_.Get() != nullptr;
+}
+
+void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   const v8::Context::Scope context_scope(frame_->context());
   response_started_ = true;
   // A restart for a critical client hint counts as one, as Chrome's
@@ -314,6 +364,10 @@ void DocumentLoader::AppendDecoded(std::u16string text) {
 }
 
 void DocumentLoader::OnResponseBody(std::string bytes) {
+  // A response that waits commits with the first of what follows it.
+  if (waiting_start_ && !CommitWaitingResponse()) {
+    return;
+  }
   const v8::Context::Scope context_scope(frame_->context());
   body_bytes_ += bytes.size();
   if (!parser_) {
@@ -326,6 +380,9 @@ void DocumentLoader::OnResponseBody(std::string bytes) {
 }
 
 void DocumentLoader::OnResponseTotals(const PageResponseEnded& ended) {
+  if (waiting_start_ && !CommitWaitingResponse()) {
+    return;
+  }
   const v8::Context::Scope context_scope(frame_->context());
   // WindowPerformance::OnBodyLoadFinished() and FinishedLoading(): the body's
   // sizes, which the navigation's entry shows, and when it ended.
@@ -341,6 +398,9 @@ void DocumentLoader::OnResponseTotals(const PageResponseEnded& ended) {
 }
 
 void DocumentLoader::OnResponseEnded(int net_error) {
+  if (waiting_start_ && !CommitWaitingResponse()) {
+    return;
+  }
   const v8::Context::Scope context_scope(frame_->context());
   if (!response_started_) {
     // No document: a 204, a download, a failure, or another navigation that

@@ -40,6 +40,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Document;
 class Element;
 class Node;
 
@@ -194,6 +195,10 @@ struct StreamingSanitizer {
   SanitizerConfiguration::Action CheckSanitizerAction(const Node& node) const {
     return configuration.ActionForNode(node);
   }
+  // DidParseDocument(): the action for the root element of a document that
+  // Document.parseHTML() and its kin parsed, whose root no insertion asked
+  // about.
+  void DidParseDocument(Document& document) const;
   SanitizerConfiguration configuration;
   SanitizerConfiguration::Mode mode = SanitizerConfiguration::Mode::kUnsafe;
 };

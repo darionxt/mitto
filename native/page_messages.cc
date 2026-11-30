@@ -1474,7 +1474,9 @@ base::expected<PageDocumentCommitted, std::string> ReadDocumentCommitted(
     case PageDocumentSource::kReplacement: {
       committed.replaces = DecodeUint64(payload.substr(18, 8));
       const uint8_t reason = static_cast<uint8_t>(payload[26]);
-      if (reason != static_cast<uint8_t>(PageReplacementReason::kXsltResult)) {
+      if (reason != static_cast<uint8_t>(PageReplacementReason::kXsltResult) &&
+          reason != static_cast<uint8_t>(
+                        PageReplacementReason::kJavaScriptUrlResult)) {
         return base::unexpected("a document that is not valid");
       }
       committed.reason = static_cast<PageReplacementReason>(reason);

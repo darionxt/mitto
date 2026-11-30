@@ -543,6 +543,24 @@ def test_a_restore_goes_on_though_a_listener_prunes_its_entry(session: mitto.Ses
         assert page.evaluate(state) == ["/a?pushed", "A", ["/a", "/a?pushed", "/b"], 1]
 
 
+def test_a_restore_goes_on_after_a_javascript_url_result_that_commits_first(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>")
+    second = server.page("/b", "<title>B</title>")
+
+    with _open_page(session, first) as page:
+        page.evaluate("window.marker = 'A'; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        # The javascript: URL's result takes the page's place before the traversal's restore comes, as Chrome 157
+        # commits it, and its script runs, and the kept page comes back after it all the same.
+        page.evaluate(
+            "history.back(); location.href = 'javascript:\"<script>sessionStorage.setItem(`result`, `ran`)</script>\"'; 0"
+        )
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        assert page.evaluate("[document.title, window.marker, sessionStorage.getItem('result')]") == ["A", "A", "ran"]
+
+
 def test_a_message_of_another_page_evicts_a_kept_page_whose_origin_the_current_page_left(
     session: mitto.Session, server: RecordingServer
 ) -> None:

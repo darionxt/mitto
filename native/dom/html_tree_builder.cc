@@ -1558,11 +1558,27 @@ class HtmlTreeBuilder {
     document_->WillInsertBody();
   }
 
+  // Blink's InsertHTMLHtmlStartTagBeforeHTML(): the root goes in the
+  // document. A sanitizer asks nothing of it as it goes in: it is made in the
+  // document itself, as Blink makes it, and the sanitizer's
+  // DidParseDocument() acts on it once the parse ends. A document of no
+  // window, as parseHTML()'s, has no definition for its is value.
   void InsertHTMLHtmlElement(const HtmlToken& token) {
     HtmlToken html = token;
     html.name = u"html";
-    Element* const element = CreateElement(html, html_names::kXhtmlNamespace,
-                                           /*document_registry=*/true);
+    Element* element = nullptr;
+    if (sanitizer_) {
+      element =
+          document_->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                   u"html", IsAttributeOf(html));
+      for (const HtmlAttribute& attribute : html.attributes) {
+        element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+      }
+      references_->Keep(element);
+    } else {
+      element = CreateElement(html, html_names::kXhtmlNamespace,
+                              /*document_registry=*/true);
+    }
     document_->ParserAppendChild(element);
     Push(element);
   }
@@ -3793,10 +3809,23 @@ HtmlParserOptions HtmlParserOptions::ForDocument(const Document& document) {
   return options;
 }
 
+namespace {
+
+// The options of a document's parser: the document's, with the sanitizer of
+// the SetContent() that opens it, as Blink's HTMLDocumentParser takes the
+// document's.
+HtmlParserOptions DocumentParserOptions(const Document& document) {
+  HtmlParserOptions options = HtmlParserOptions::ForDocument(document);
+  options.sanitizer = document.ContentSanitizer();
+  return options;
+}
+
+}  // namespace
+
 HtmlDocumentParser::HtmlDocumentParser(Document& document,
                                        HtmlTreeBuilderReferences* references)
     : HtmlDocumentParser(document,
-                         HtmlParserOptions::ForDocument(document),
+                         DocumentParserOptions(document),
                          references) {}
 
 HtmlDocumentParser::HtmlDocumentParser(Document& document,

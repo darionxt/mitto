@@ -52,6 +52,11 @@ _PARSER_PAGES = {
         _TESTS / "custom_element_parser_open_cases.js",
         _TESTS / "data" / "custom_element_parser_open_cases.json",
     ),
+    "XHTML": (
+        _TESTS / "data" / "custom_element_xml_parser_page.xhtml",
+        _TESTS / "custom_element_xml_parser_cases.js",
+        _TESTS / "data" / "custom_element_xml_parser_cases.json",
+    ),
 }
 # The document the cases run in, as Chrome's case page has it.
 _PAGE = "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
@@ -380,14 +385,16 @@ def test_a_definition_runs_with_the_incumbent_realm_of_its_define(native_library
 
 @pytest.fixture(params=list(_PARSER_PAGES))
 def parser_page(request: pytest.FixtureRequest) -> Iterator[tuple[str, Path, Path]]:
-    """Serve one of the parser's pages at 127.0.0.1, and return its URL, its script and its record."""
+    """Serve one of the parser's pages at 127.0.0.1, as XHTML for an .xhtml page, and return its URL, its script and
+    its record."""
     page, script, record = _PARSER_PAGES[request.param]
     body = page.read_bytes()
+    content_type = "application/xhtml+xml" if page.suffix == ".xhtml" else "text/html"
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", f"{content_type}; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -408,10 +415,10 @@ def parser_page(request: pytest.FixtureRequest) -> Iterator[tuple[str, Path, Pat
 def test_the_parser_constructs_defined_elements_as_chrome_does(
     native_library: Any, parser_page: tuple[str, Path, Path]
 ) -> None:
-    """The document's parser runs a defined element's constructor as it makes the element, then sets its attributes
-    and runs its callbacks before it goes on, as Chrome for Testing did for the same page: a page that the Page program
-    alone loads runs no script, so this one goes through a Session. A parser that a callback's document.open() stopped
-    makes nothing more of its markup."""
+    """The document's parser, HTML's or XML's, runs a defined element's constructor as it makes the element, then sets
+    its attributes and runs its callbacks before it goes on, as Chrome for Testing did for the same page: a page that the
+    Page program alone loads runs no script, so this one goes through a Session. A parser that a callback's
+    document.open() stopped makes nothing more of its markup."""
     url, script, record = parser_page
     library_path = _native.find_library()
     assert library_path is not None

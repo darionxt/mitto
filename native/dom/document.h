@@ -72,10 +72,12 @@ class SVGSVGElement;
 class Text;
 class TransformSource;
 class TreeWalker;
+class TrustedHTMLParserOptions;
 class Window;
 class XPathExpression;
 class XPathResult;
 class WindowTasks;
+struct StreamingSanitizer;
 
 class Document : public Node {
  public:
@@ -119,12 +121,22 @@ class Document : public Node {
   static Document* Create();
   // An HTML document at about:blank, an HTMLDocument.
   static Document* CreateHTML();
-  // Document.parseHTMLUnsafe() without options, which #380's Sanitizer
-  // leaves alone: an HTML document at about:blank, of the current window's
-  // origin and of no window, made of `html` with its declarative shadow
-  // roots, as Blink's parseHTMLInternal() makes it (dom_parser.cc).
+  // Document.parseHTMLUnsafe() and parseHTML(): an HTML document at
+  // about:blank, of the current window's origin and of no window, made of
+  // `html` with its declarative shadow roots, as Blink's parseHTMLInternal()
+  // makes it, sanitized as the options say (dom_parser.cc).
   static Document* ParseHTMLUnsafe(const std::u16string& html,
                                    bindings::ExceptionState& exception_state);
+  static Document* ParseHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::ParseHTMLUnsafeOptions& options,
+      bindings::ExceptionState& exception_state);
+  static Document* ParseHTMLUnsafe(const std::u16string& html,
+                                   TrustedHTMLParserOptions* options,
+                                   bindings::ExceptionState& exception_state);
+  static Document* ParseHTML(const std::u16string& html,
+                             const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state);
 
   explicit Document(bool is_html);
   ~Document() override;
@@ -456,8 +468,15 @@ class Document : public Node {
   }
   // Blink's Document::SetContent(): the document opened, `content` parsed
   // with a script-created parser, and closed, as DOMParser fills an HTML
-  // document.
-  void SetContent(const std::u16string& content);
+  // document. With `sanitizer`, which parseHTML() and its kin give, the parser
+  // sanitizes each node as it inserts it, and the root element after.
+  void SetContent(const std::u16string& content,
+                  const StreamingSanitizer* sanitizer = nullptr);
+  // The sanitizer of the SetContent() that is parsing, which the parser that
+  // it opens takes, as Blink's document holds it.
+  const StreamingSanitizer* ContentSanitizer() const {
+    return content_sanitizer_;
+  }
   CompatibilityMode GetCompatibilityMode() const { return compat_mode_; }
   // Sets the mode unless it is locked, as a text, JSON, image or media
   // document's no-quirks mode is.
@@ -617,6 +636,7 @@ class Document : public Node {
   // takes from its creator or from the navigation's initiator, and a srcdoc
   // document from its parent, as Blink's fallback base URL is.
   void SetAboutBaseUrl(GURL url);
+  const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
   // as a frame's about:blank takes its creator's.
@@ -814,6 +834,16 @@ class Document : public Node {
   }
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
+  }
+  // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:
+  // URLs that wait for the task that runs them, which document.open() and
+  // CancelParsing() cancel, with that task. Adding returns the number of the
+  // task that the caller posts, where none waits for the list yet, and the
+  // task takes the list only while it is the one that the list waits for.
+  std::optional<uint64_t> AddPendingJavaScriptUrl(std::u16string source);
+  std::vector<std::u16string> TakePendingJavaScriptUrls(uint64_t task);
+  bool HasPendingJavaScriptUrls() const {
+    return !pending_javascript_urls_.empty();
   }
   // Blink's IsFrameSet(): an HTML document whose body is a frameset.
   bool IsFrameSet() const;
@@ -1148,9 +1178,17 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  std::vector<std::u16string> pending_javascript_urls_;
+  // The task that the list waits for, if any, and the last task's number.
+  bool javascript_url_task_posted_ = false;
+  uint64_t javascript_url_task_ = 0;
+  // CancelPendingJavaScriptUrls(): the list goes, with its task.
+  void CancelPendingJavaScriptUrls();
   // The HTML Standard's counters of dynamic markup insertion.
   int ignore_destructive_write_count_ = 0;
   int ignore_opens_during_unload_count_ = 0;
+  // That of the SetContent() that is parsing, which outlives it.
+  raw_ptr<const StreamingSanitizer> content_sanitizer_;
   int throw_on_dynamic_markup_insertion_count_ = 0;
   // How deep write() calls nest, past which they do nothing, as Blink's
   // kCMaxWriteRecursionDepth has it.
