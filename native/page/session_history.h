@@ -40,6 +40,7 @@
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/page_messages.h"
+#include "url/gurl.h"
 #include "url/origin.h"
 
 namespace mitto {
@@ -214,10 +215,11 @@ class SessionHistory final {
   // redirect gives the new document no part of, became the current one, and
   // takes it; and otherwise, and for the frame's first, the current entry
   // takes it, as for an auto subframe navigation, in place of the frame's
-  // entry for a document at another URL than the frame's entry's from one
-  // that is not `from_initial_empty_document`, and otherwise as an update of
-  // that entry, which the entries that share it show too. Returns the
-  // entries that the new document's Navigation API starts with.
+  // entry where `url`, the URL that Chrome's commit carries, which for an
+  // error page is the one that failed, is another than that entry's, from a
+  // document that is not `from_initial_empty_document`, and otherwise as an
+  // update of that entry, which the entries that share it show too. Returns
+  // the entries that the new document's Navigation API starts with.
   Navigation::EntryArrays DidCommitFrameNavigation(
       uint64_t frame_id,
       uint64_t parent_id,
@@ -227,7 +229,8 @@ class SessionHistory final {
       uint64_t record,
       int64_t traversed_item_sequence_number,
       std::optional<size_t> traversed_index,
-      bool from_initial_empty_document);
+      bool from_initial_empty_document,
+      const GURL& url);
   // DidCommitSameDocumentNavigation() for the document of frame `frame_id`.
   void DidCommitFrameSameDocumentNavigation(
       uint64_t frame_id,
@@ -238,15 +241,18 @@ class SessionHistory final {
       uint64_t record,
       PageReferrerPolicy referrer_policy,
       std::optional<size_t> traversed_index);
-  // Frame `frame_id` committed Chrome's error page for its traversal to the
-  // entry at `traversed_index`, or else the entry of its item
-  // `traversed_item_sequence_number`, whose request failed: that entry
-  // becomes the current one and keeps the frame's entry, whose URL a later
-  // traversal asks for again, as Chrome's entry keeps the URL that failed.
-  // Returns the entries of the error page's Navigation API, which has none.
+  // Frame `frame_id` committed Chrome's error page for its traversal to
+  // `entry`, of the entry at `traversed_index`, or else of the entry that
+  // holds `entry`'s item, whose request failed: that entry becomes the
+  // current one and keeps the frame's entry, whose URL a later traversal asks
+  // for again, as Chrome's entry keeps the URL that failed. If a new entry
+  // pruned it meanwhile, the current entry's frame entry takes `entry`'s
+  // place where it is, as Chrome's controller updates the last committed
+  // entry's. Returns the entries of the error page's Navigation API, which
+  // has none.
   Navigation::EntryArrays DidFailFrameTraversal(
       uint64_t frame_id,
-      int64_t traversed_item_sequence_number,
+      const scoped_refptr<FrameNavigationEntry>& entry,
       std::optional<size_t> traversed_index);
   // The current entry's item of frame `frame_id` changed in place.
   void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);
@@ -312,8 +318,9 @@ class SessionHistory final {
                                            uint64_t frame_id) const;
   // Makes the entry at `traversed_index` the current one if frame
   // `frame_id`'s entry there is the item of `item_sequence_number`, or else
-  // the nearest entry whose frame entry is that item.
-  void MoveToTraversedEntry(uint64_t frame_id,
+  // the nearest entry whose frame entry is that item. Returns whether one
+  // was.
+  bool MoveToTraversedEntry(uint64_t frame_id,
                             int64_t item_sequence_number,
                             std::optional<size_t> traversed_index);
   // The entries of frame `frame_id` of `origin` right before and after

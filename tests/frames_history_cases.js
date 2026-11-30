@@ -455,9 +455,15 @@
     history.forward();
     await settle(500);
     const seen = {forward: [history.length - start, location.hash, at(element), framePops, element.loads]};
+    // The entry ahead holds the replaced URL itself, which a traversal back to it from another document loads.
+    element.contentWindow.location.href = '/child?frame-replace-c';
+    await loads(element, 2);
+    history.back();
+    await traversed(element, 3);
+    seen.restored = [history.length - start, location.hash, at(element), element.loads];
     history.back();
     await settle(500);
-    seen.back = [history.length - start, location.hash, at(element), framePops, element.loads];
+    seen.back = [history.length - start, location.hash, at(element), element.loads];
     element.remove();
     return seen;
   });
@@ -526,6 +532,77 @@
     history.back();
     await traversed(element, 5);
     seen.again = [page(), element.contentDocument !== null, element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('blankFirst', async () => {
+    // A frame's first document after its synchronous about:blank, which holds a frame, updates the frame's entry where
+    // it is, which the page's entry ahead shares, as Chrome's browser takes that about:blank as the initial one.
+    const start = history.length;
+    const element = counted('about:blank');
+    document.body.append(element);
+    await loads(element, 1);
+    const nested = element.contentDocument.createElement('iframe');
+    const nestedLoaded = new Promise((resolve) => nested.addEventListener('load', resolve, {once: true}));
+    nested.src = '/child?blank-nested';
+    element.contentDocument.body.append(nested);
+    await Promise.race([nestedLoaded, settle(2000)]);
+    await pushAndBack('#blank');
+    element.contentWindow.location.replace('/child?blank-first');
+    await loads(element, 2);
+    const seen = {replaced: [history.length - start, location.hash, at(element), entries(element)]};
+    history.forward();
+    await settle(500);
+    seen.forward = [history.length - start, location.hash, at(element), element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('replaceFailed', async () => {
+    // A frame's replace() to its own URL whose request fails commits Chrome's error page in the frame's entry where it
+    // is, as the URL that failed is the entry's, so forward() moves the page alone.
+    const start = history.length;
+    const url = `/once?replace-fail-${Date.now()}-${Math.random()}`;
+    const element = counted(url);
+    document.body.append(element);
+    await loads(element, 1);
+    await pushAndBack('#replace-fail');
+    element.contentWindow.location.replace(url);
+    await loads(element, 2);
+    await settle(200);
+    const seen = {failed: [history.length - start, location.hash, element.contentDocument !== null, element.loads]};
+    history.forward();
+    await settle(800);
+    seen.forward = [history.length - start, location.hash, element.contentDocument !== null, element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('traversalPruned', async () => {
+    // A frame's traversal whose request fails after the page's pushState() pruned the entry it went to commits
+    // Chrome's error page in the current entry, whose frame entry takes the URL that failed, which a traversal back
+    // to it asks for again.
+    const start = history.length;
+    const element = counted('/child?pruned-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = `/once?pruned-slow-${Date.now()}-${Math.random()}`;
+    await loads(element, 2, 4000);
+    history.back();
+    await traversed(element, 3);
+    history.forward();
+    await settle(200);
+    history.pushState(null, '', '#pruned');
+    await Promise.race([loads(element, 4, 3000), settle(3000)]);
+    await settle(200);
+    const seen = {failed: [history.length - start, location.hash, element.contentDocument !== null, element.loads]};
+    element.src = '/child?pruned-c';
+    await loads(element, 5);
+    history.back();
+    await Promise.race([loads(element, 6, 3000), settle(3000)]);
+    await settle(200);
+    seen.back = [history.length - start, location.hash, element.contentDocument !== null, element.loads];
     element.remove();
     return seen;
   });

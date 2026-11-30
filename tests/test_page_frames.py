@@ -118,7 +118,7 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
     document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
     own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
-    not to be stored, for its first request and no response for each later one; anything else the top-level page.
+    not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -151,6 +151,8 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
         )
         return 200, html_type, body.encode()
     if path.startswith("/once"):
+        if "-slow" in path:
+            time.sleep(0.5)
         if path in _ANSWERED_ONCE:
             return 0, {}, b""
         _ANSWERED_ONCE.add(path)

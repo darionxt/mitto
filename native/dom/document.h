@@ -825,6 +825,10 @@ class Document : public Node {
   void SetSynchronousAboutBlank() {
     initial_or_synchronous_about_blank_ = true;
   }
+  // Whether document.open() has opened it, which ends its frame's initial
+  // status in Chrome's browser (RenderFrameHostImpl's
+  // DidOpenDocumentInputStream()).
+  bool WasOpened() const { return opened_; }
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels
@@ -1042,6 +1046,7 @@ class Document : public Node {
   std::u16string referrer_;
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
+  bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
   base::TimeTicks unload_event_start_;

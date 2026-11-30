@@ -377,7 +377,8 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     uint64_t record,
     int64_t traversed_item_sequence_number,
     std::optional<size_t> traversed_index,
-    bool from_initial_empty_document) {
+    bool from_initial_empty_document,
+    const GURL& url) {
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The frame's entry that it came from, if it is of the new origin.
@@ -411,7 +412,7 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     if (node->entry &&
         (type == FrameLoadType::kReload ||
          type == FrameLoadType::kBackForward || from_initial_empty_document ||
-         node->entry->item().url == item.url)) {
+         node->entry->item().url == url)) {
       node->entry->Update(item, origin, record, /*same_document_entry=*/false,
                           PageReferrerPolicy::kDocument);
     } else {
@@ -466,12 +467,19 @@ void SessionHistory::DidCommitFrameSameDocumentNavigation(
 
 Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
     uint64_t frame_id,
-    int64_t traversed_item_sequence_number,
+    const scoped_refptr<FrameNavigationEntry>& entry,
     std::optional<size_t> traversed_index) {
   Navigation::EntryArrays arrays;
   arrays.type = FrameLoadType::kBackForward;
-  MoveToTraversedEntry(frame_id, traversed_item_sequence_number,
-                       traversed_index);
+  if (!MoveToTraversedEntry(frame_id, entry->item().item_sequence_number,
+                            traversed_index)) {
+    if (Node* const node = FindNode(entries_[current_].root, frame_id);
+        node && node->entry) {
+      node->entry->Update(entry->item(), entry->origin(), entry->record(),
+                          entry->same_document_entry(),
+                          entry->referrer_policy());
+    }
+  }
   return arrays;
 }
 
@@ -666,7 +674,7 @@ const FrameNavigationEntry* SessionHistory::EntryOfFrame(
   return node ? node->entry.get() : nullptr;
 }
 
-void SessionHistory::MoveToTraversedEntry(
+bool SessionHistory::MoveToTraversedEntry(
     uint64_t frame_id,
     int64_t item_sequence_number,
     std::optional<size_t> traversed_index) {
@@ -679,14 +687,15 @@ void SessionHistory::MoveToTraversedEntry(
   if (traversed_index && *traversed_index < entries_.size() &&
       has_item(*traversed_index)) {
     current_ = *traversed_index;
-    return;
+    return true;
   }
   for (size_t i = 0; i < entries_.size(); ++i) {
     if (has_item(i)) {
       current_ = i;
-      return;
+      return true;
     }
   }
+  return false;
 }
 
 }  // namespace mitto

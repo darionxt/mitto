@@ -533,29 +533,34 @@
         0,
         1
       ],
+      "restored": [
+        1,
+        "#frame-replace",
+        "?frame-replace-b",
+        3
+      ],
       "back": [
-        0,
+        1,
         "#page-replace",
         "?frame-replace-b",
-        0,
-        1
+        3
       ]
     },
     "replaceUrls": {
       "same": [
-        0,
+        -1,
         "#replace",
         "?replace-a",
         2
       ],
       "other": [
-        0,
+        -1,
         "#page-replace",
         "?replace-b",
         3
       ],
       "forward": [
-        0,
+        -1,
         "#replace",
         "?replace-a",
         4
@@ -610,6 +615,53 @@
         ],
         false,
         5
+      ]
+    },
+    "blankFirst": {
+      "replaced": [
+        0,
+        "#replace",
+        "?blank-first",
+        [
+          [
+            "?blank-first"
+          ],
+          0
+        ]
+      ],
+      "forward": [
+        0,
+        "#blank",
+        "?blank-first",
+        2
+      ]
+    },
+    "replaceFailed": {
+      "failed": [
+        1,
+        "#blank",
+        false,
+        2
+      ],
+      "forward": [
+        1,
+        "#replace-fail",
+        false,
+        2
+      ]
+    },
+    "traversalPruned": {
+      "failed": [
+        1,
+        "#pruned",
+        false,
+        4
+      ],
+      "back": [
+        2,
+        "#pruned",
+        false,
+        6
       ]
     }
   }
