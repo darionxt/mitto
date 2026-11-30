@@ -31,6 +31,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class CustomElementRegistry;
 class Element;
 class TrustedHTMLParserOptions;
 
@@ -78,6 +79,16 @@ std::optional<StreamingSanitizer> CreateStreamingSanitizer(
 // refuses quietly.
 std::optional<NodeVector> ParseFragmentForHTMLMethod(
     Element& context,
+    std::u16string_view markup,
+    SanitizerConfiguration::Mode mode,
+    const HtmlSettingOptions& options,
+    bindings::ExceptionState& exception_state);
+// The same with the custom element registry that the fragment's elements
+// take, as ForContainer() gives the container's: the context's own for the
+// one above, a template's too, and a shadow root's for its markup.
+std::optional<NodeVector> ParseFragmentForHTMLMethod(
+    Element& context,
+    CustomElementRegistry* registry,
     std::u16string_view markup,
     SanitizerConfiguration::Mode mode,
     const HtmlSettingOptions& options,

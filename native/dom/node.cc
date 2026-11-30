@@ -16,6 +16,8 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
@@ -437,25 +439,41 @@ Node* Node::CloneNode(bool deep, bindings::ExceptionState& exception_state) {
   return Clone(GetDocument(), deep);
 }
 
-Node* Node::Clone(Document& document, bool deep) const {
-  return CloneInto(document, deep, nullptr);
+Node* Node::Clone(Document& document,
+                  bool deep,
+                  CustomElementRegistry* fallback_registry) const {
+  return CloneInto(document, deep, nullptr, fallback_registry);
 }
 
-Node* Node::CloneInto(Document& document, bool deep, Node* parent) const {
+Node* Node::CloneInto(Document& document,
+                      bool deep,
+                      Node* parent,
+                      CustomElementRegistry* fallback_registry) const {
   // Blink's Clone(): the copy and its cloning steps, then its place in its
   // parent, then its children, each placed before its own are copied.
-  Node* const copy = CloneWithoutChildren(document);
+  Node* copy = nullptr;
+  {
+    const Element::CloneFallbackRegistryScope fallback(fallback_registry);
+    copy = CloneWithoutChildren(document);
+  }
   const cppgc::Persistent<Node> held(copy);
+  // Blink's Document::Clone(): a copy of a document takes a scoped fallback
+  // registry.
+  if (copy->IsDocumentNode() && fallback_registry &&
+      !fallback_registry->IsGlobalRegistry()) {
+    static_cast<Document*>(copy)->SetCustomElementRegistry(fallback_registry);
+  }
   CloningSteps(*copy, deep);
   if (parent) {
     parent->ParserAppendChild(copy);
   }
   if (deep && IsContainerNode()) {
-    // A document's copy is its children's node document.
+    // A document's copy is its children's node document. The children take
+    // the fallback that was given, not the copy's registry.
     Document& children_document =
         copy->IsDocumentNode() ? static_cast<Document&>(*copy) : document;
     for (Node* child = FirstChild(); child; child = child->NextSibling()) {
-      child->CloneInto(children_document, true, copy);
+      child->CloneInto(children_document, true, copy, fallback_registry);
     }
   }
   // A host's clonable shadow root, and all of its tree, whether or not the
@@ -1319,11 +1337,10 @@ void Node::LinkChild(Node& child, Node* next) {
   CHECK(!child.ParentNode());
   IncrementDomTreeVersion();
   GetDocument().IncDOMTreeVersion();
-  if (!IsDocumentNode()) {
-    child.SetTreeDocument(GetDocument());
-  } else {
-    child.SetTreeDocument(static_cast<Document&>(*this));
-  }
+  Document& new_document =
+      IsDocumentNode() ? static_cast<Document&>(*this) : GetDocument();
+  custom_element::TreeScopeMove registries(child, new_document, this);
+  child.SetTreeDocument(new_document);
   child.parent_ = this;
   if (!next) {
     child.previous_sibling_ = last_child_;
@@ -1344,6 +1361,7 @@ void Node::LinkChild(Node& child, Node* next) {
     }
     next->previous_sibling_ = &child;
   }
+  registries.Finish();
   if (AttachedTraversals* const traversals =
           child.GetDocument().ExistingTraversals()) {
     traversals->DidInsertNode(child);
@@ -1352,6 +1370,9 @@ void Node::LinkChild(Node& child, Node* next) {
 
 void Node::UnlinkChild(Node& child) {
   CHECK_EQ(child.ParentNode(), this);
+  // Blink's RemoveBetween() adopts the child into its document's own tree.
+  custom_element::TreeScopeMove registries(child, GetDocument(),
+                                           /*new_tree=*/nullptr);
   IncrementDomTreeVersion();
   GetDocument().IncDOMTreeVersion();
   if (AttachedTraversals* const traversals =
@@ -1371,6 +1392,7 @@ void Node::UnlinkChild(Node& child) {
   child.parent_ = nullptr;
   child.previous_sibling_ = nullptr;
   child.next_sibling_ = nullptr;
+  registries.Finish();
 }
 
 void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {

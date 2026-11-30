@@ -213,6 +213,11 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
   CustomElementRegistry* CustomElements();
+  // Its registry if CustomElements() has made it, as Blink's
+  // MaybeCustomElements().
+  CustomElementRegistry* ExistingCustomElements() const {
+    return custom_elements_.Get();
+  }
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -376,7 +381,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   NavigationClient* GetNavigationClient() const { return navigation_client_; }
   // The idle callbacks of the window's context, which go with it, as its
   // timers do.
-  void SetIdleTasks(IdleTaskController* idle_tasks) { idle_tasks_ = idle_tasks; }
+  void SetIdleTasks(IdleTaskController* idle_tasks) {
+    idle_tasks_ = idle_tasks;
+  }
   // How many idle callbacks wait.
   size_t IdleCallbackCount() const;
   // The animation frame callbacks of the window's context, which go with it,

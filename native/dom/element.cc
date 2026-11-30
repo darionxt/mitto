@@ -183,14 +183,46 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
   visitor->Trace(upgrade_candidate_of_);
+  visitor->Trace(custom_element_registry_);
 }
 
-CustomElementRegistry* Element::UpgradeCandidateOf() const {
+mitto::CustomElementRegistry* Element::UpgradeCandidateOf() const {
   return upgrade_candidate_of_.Get();
 }
 
-void Element::SetUpgradeCandidateOf(CustomElementRegistry* registry) {
+void Element::SetUpgradeCandidateOf(mitto::CustomElementRegistry* registry) {
   upgrade_candidate_of_ = registry;
+}
+
+mitto::CustomElementRegistry* Element::CustomElementRegistry() const {
+  if (keeps_custom_element_registry_ &&
+      GetDocument().ScopedCustomElementRegistryUsed()) {
+    return custom_element_registry_.Get();
+  }
+  return custom_element::RegistryOfTree(*this);
+}
+
+void Element::SetCustomElementRegistry(RegistryAssignment assignment,
+                                       mitto::CustomElementRegistry* registry,
+                                       bool always_retain) {
+  if (assignment == RegistryAssignment::kInherit) {
+    return;
+  }
+  if (assignment == RegistryAssignment::kWait) {
+    registry = nullptr;
+  }
+  if (!always_retain && registry == custom_element::RegistryOfTree(*this)) {
+    ForgetCustomElementRegistry();
+    return;
+  }
+  custom_element_registry_ = registry;
+  keeps_custom_element_registry_ = true;
+  GetDocument().SetScopedCustomElementRegistryUsed();
+}
+
+void Element::ForgetCustomElementRegistry() {
+  custom_element_registry_ = nullptr;
+  keeps_custom_element_registry_ = false;
 }
 
 void Element::SetIsValue(const std::u16string& is_value) {
@@ -592,10 +624,23 @@ Node::InsertionNotificationRequest Element::InsertedInto(
       }
     } else if (custom_element_state_ == CustomElementState::kUndefined) {
       custom_element::TryToUpgrade(
-          *this, IsNotifyingShadowTree()
-                     ? custom_element::RegistryOf(*this)
+          *this, keeps_custom_element_registry_ &&
+                         GetDocument().ScopedCustomElementRegistryUsed()
+                     ? custom_element_registry_.Get()
+                 : IsNotifyingShadowTree()
+                     ? custom_element::RegistryOfTree(*this)
                      : custom_element::RegistryOfTree(insertion_point));
     }
+  }
+  // A registry that it kept while out of a tree, which RemovedFrom() or a
+  // move into this tree gave it, it needs not keep if it is this tree's, as
+  // Blink's Element::InsertedInto() forgets it.
+  if (keeps_custom_element_registry_ && custom_element_registry_ &&
+      GetDocument().ScopedCustomElementRegistryUsed() &&
+      (insertion_point.IsConnected() || insertion_point.IsInShadowTree()) &&
+      custom_element_registry_ ==
+          custom_element::RegistryOfTree(insertion_point)) {
+    ForgetCustomElementRegistry();
   }
   // Blink's Element::InsertedInto(): an element that goes into a document's
   // tree adds its ID and then its name, copied, as what the document does
@@ -623,6 +668,18 @@ void Element::RemovedFrom(Node& insertion_point) {
       !GetDocument().StatePreservingAtomicMoveInProgress() &&
       insertion_point.IsConnected()) {
     custom_element::EnqueueDisconnectedCallback(*this);
+  }
+  // It keeps the registry that it had in the tree it leaves, which it takes
+  // with it wherever it goes, as Blink's Element::RemovedFrom() keeps it.
+  // Its tree is now its shadow tree, if a host took it out with it, or else
+  // one of its document, whose registry it had, which needs no walk up.
+  if (!keeps_custom_element_registry_ &&
+      GetDocument().ScopedCustomElementRegistryUsed() &&
+      (insertion_point.IsConnected() || insertion_point.IsInShadowTree())) {
+    custom_element_registry_ = IsNotifyingShadowTree()
+                                   ? custom_element::RegistryOfTree(*this)
+                                   : GetDocument().CustomElementRegistry();
+    keeps_custom_element_registry_ = true;
   }
   // Element::RemovedFrom(): one that leaves a document's tree takes them
   // away from the document it is still in. One of a shadow tree that its
@@ -1227,7 +1284,7 @@ ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
   // Blink's Element::attachShadow(). The registry is the one given, which a
   // page may give as null to wait for a scoped one, or else the document's;
   // a window's must be this document's, which a frame's window's is not.
-  CustomElementRegistry* const registry =
+  mitto::CustomElementRegistry* const registry =
       init.custom_element_registry ? *init.custom_element_registry
                                    : GetDocument().CustomElementRegistry();
   if (registry && registry->IsGlobalRegistry() &&
@@ -1323,9 +1380,9 @@ bool Element::AttachDeclarativeShadowRoot(
   // The window's registry, or for a document of no window, that of whatever
   // window's document it will be in, unless the template waits for a scoped
   // one.
-  CustomElementRegistry* const registry =
+  mitto::CustomElementRegistry* const registry =
       waiting_for_scoped_registry ? nullptr
-                                  : GetDocument().CustomElementRegistry();
+                                  : GetDocument().WindowCustomElementRegistry();
   const RegistryAssignment assignment =
       waiting_for_scoped_registry
           ? RegistryAssignment::kWait
@@ -1335,6 +1392,12 @@ bool Element::AttachDeclarativeShadowRoot(
       slotting, assignment, registry, serializable, clonable, reference_target);
   shadow_root.SetIsDeclarativeShadowRoot(true);
   shadow_root.SetAvailableToElementInternals(true);
+  // A shadowrootcustomelementregistry attribute keeps the root's registry
+  // null until initialize() gives it one, adoption too.
+  if (waiting_for_scoped_registry) {
+    shadow_root.SetKeepCustomElementRegistryNull(true);
+    GetDocument().SetScopedCustomElementRegistryUsed();
+  }
   return true;
 }
 
@@ -1349,7 +1412,8 @@ bool Element::ShadowDisabledByDefinition() const {
       (!is_value_ && !IsValidCustomElementName(LocalName()))) {
     return false;
   }
-  CustomElementRegistry* const registry = custom_element::RegistryOf(*this);
+  mitto::CustomElementRegistry* const registry =
+      custom_element::RegistryOf(*this);
   CustomElementDefinition* const definition =
       registry
           ? registry->DefinitionForName(is_value_ ? *is_value_ : LocalName())
@@ -1386,7 +1450,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
     bool delegates_focus,
     SlotAssignmentMode slotting,
     RegistryAssignment registry_assignment,
-    CustomElementRegistry* registry,
+    mitto::CustomElementRegistry* registry,
     bool serializable,
     bool clonable,
     const std::optional<std::u16string>& reference_target) {
@@ -1412,11 +1476,12 @@ void Element::CloneShadowRootInto(Element& copy) const {
   if (!shadow_root_ || !shadow_root_->Clonable()) {
     return;
   }
-  // A window's registry becomes the copy's document's, and a root that waits
-  // for a scoped one still waits.
-  CustomElementRegistry* registry = shadow_root_->CustomElementRegistry();
+  // A window's registry becomes the effective global one of the copy's
+  // document, and a root that waits for a scoped one still waits.
+  mitto::CustomElementRegistry* registry =
+      shadow_root_->CustomElementRegistry();
   if (registry && registry->IsGlobalRegistry()) {
-    registry = copy.GetDocument().CustomElementRegistry();
+    registry = copy.GetDocument().EffectiveGlobalCustomElementRegistry();
   }
   const RegistryAssignment assignment =
       shadow_root_->IsWaitingForScopedRegistry()
@@ -1430,14 +1495,27 @@ void Element::CloneShadowRootInto(Element& copy) const {
   copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
   copy_root.SetAvailableToElementInternals(
       shadow_root_->IsAvailableToElementInternals());
+  copy_root.SetKeepCustomElementRegistryNull(
+      shadow_root_->ShouldKeepCustomElementRegistryNull());
+  // The shadow tree's copies take no fallback registry.
   for (Node* child = shadow_root_->FirstChild(); child;
        child = child->NextSibling()) {
-    child->CloneInto(copy.GetDocument(), true, &copy_root);
+    child->CloneInto(copy.GetDocument(), true, &copy_root,
+                     /*fallback_registry=*/nullptr);
   }
 }
 
 NodeVector Element::ParseFragment(const std::u16string& html,
                                   Element& context,
+                                  bindings::ExceptionState& exception_state) {
+  return ParseFragment(html, context,
+                       FragmentParserOptions(context).fragment_registry,
+                       exception_state);
+}
+
+NodeVector Element::ParseFragment(const std::u16string& html,
+                                  Element& context,
+                                  mitto::CustomElementRegistry* registry,
                                   bindings::ExceptionState& exception_state) {
   // A document that is not HTML parses markup as XML, on libxml2, and takes
   // no declarative shadow roots afterwards, as Blink's
@@ -1449,7 +1527,9 @@ NodeVector Element::ParseFragment(const std::u16string& html,
         .SetAllowDeclarativeShadowRoots(false);
     return ParseXmlFragment(context, html, exception_state);
   }
-  return ParseHtmlFragment(context, html);
+  HtmlParserOptions options = FragmentParserOptions(context);
+  options.fragment_registry = registry;
+  return ParseHtmlFragment(context, html, options);
 }
 
 namespace {
@@ -1561,13 +1641,19 @@ void Element::SetOuterHTML(const std::u16string& html,
     return;
   }
   // A fragment's child parses in a new body element, as Blink's
-  // setOuterHTML() and the HTML Standard have it.
+  // setOuterHTML() and the HTML Standard have it. The elements take the
+  // registry of where they go: the parent's, or its tree's.
   const cppgc::Persistent<Element> context(
       parent->IsElementNode()
           ? static_cast<Element*>(parent)
           : GetDocument().CreateElement(html_names::kXhtmlNamespace,
                                         std::nullopt, u"body"));
-  const NodeVector nodes = ParseFragment(html, *context, exception_state);
+  mitto::CustomElementRegistry* const registry =
+      parent->IsElementNode()
+          ? static_cast<Element*>(parent)->CustomElementRegistry()
+          : custom_element::RegistryOfTree(*parent);
+  const NodeVector nodes =
+      ParseFragment(html, *context, registry, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -1685,7 +1771,14 @@ void Element::InsertAdjacentHTML(const std::u16string& position,
       needs_body ? GetDocument().CreateElement(html_names::kXhtmlNamespace,
                                                std::nullopt, u"body")
                  : static_cast<Element*>(context_node));
-  const NodeVector nodes = ParseFragment(text, *context, exception_state);
+  // The elements take the registry of where they go, as Blink's
+  // insertAdjacentHTML() gives it: the context node's, or its tree's.
+  mitto::CustomElementRegistry* const registry =
+      context_node->IsElementNode()
+          ? static_cast<Element*>(context_node)->CustomElementRegistry()
+          : custom_element::RegistryOfTree(*context_node);
+  const NodeVector nodes =
+      ParseFragment(text, *context, registry, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -1712,13 +1805,49 @@ int32_t Element::DefaultTabIndex() const {
   return -1;
 }
 
+namespace {
+
+// The innermost CloneFallbackRegistryScope, which a clone of a tree sets for
+// each element that it copies.
+constinit Element::CloneFallbackRegistryScope* g_clone_fallback_registry_scope =
+    nullptr;
+
+}  // namespace
+
+Element::CloneFallbackRegistryScope::CloneFallbackRegistryScope(
+    mitto::CustomElementRegistry* fallback)
+    : fallback_(fallback), outer_(g_clone_fallback_registry_scope) {
+  g_clone_fallback_registry_scope = this;
+}
+
+Element::CloneFallbackRegistryScope::~CloneFallbackRegistryScope() {
+  g_clone_fallback_registry_scope = outer_;
+}
+
+// static
+mitto::CustomElementRegistry* Element::CloneFallbackRegistryScope::Current() {
+  return g_clone_fallback_registry_scope
+             ? g_clone_fallback_registry_scope->fallback_.Get()
+             : nullptr;
+}
+
 Node* Element::CloneWithoutChildren(Document& document) const {
+  // Blink's Element::Clone(): the copy's registry is the element's, or the
+  // fallback for none, and a window's becomes the effective global one of
+  // the copy's document.
+  mitto::CustomElementRegistry* registry = CustomElementRegistry();
+  if (!registry) {
+    registry = CloneFallbackRegistryScope::Current();
+  }
+  if (registry && registry->IsGlobalRegistry()) {
+    registry = document.EffectiveGlobalCustomElementRegistry();
+  }
   // An HTML element's is value goes into its creation, which looks its
   // definition up with it, as Blink's CloneWithoutAttributesAndChildren()
   // gives it.
   Element* const copy =
       document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
-                             tag_name_.local_name, is_value_);
+                             tag_name_.local_name, is_value_, registry);
   copy->attributes_ = attributes_;
   if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
     copy->SetIsValue(*is_value_);
