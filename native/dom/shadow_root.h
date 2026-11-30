@@ -92,7 +92,7 @@ class ShadowRoot final : public DocumentFragment {
   Element* FullscreenElement() const { return nullptr; }
   // The registry of its custom elements: the one it was given, its document's
   // window's, or null while it waits for a scoped one, as Blink's
-  // customElementRegistry().
+  // TreeScope::customElementRegistry().
   mitto::CustomElementRegistry* CustomElementRegistry() const;
   // `registry` is the one given, for kExplicit only.
   void SetCustomElementRegistry(RegistryAssignment assignment,
@@ -105,6 +105,16 @@ class ShadowRoot final : public DocumentFragment {
   static RegistryAssignment Resolve(mitto::CustomElementRegistry* registry,
                                     RegistryAssignment fallback) {
     return registry ? RegistryAssignment::kExplicit : fallback;
+  }
+  // The DOM Standard's "keep custom element registry null", which a
+  // declarative root that waits for a scoped registry has: adoption into
+  // another document leaves its registry null, as Blink's
+  // ShouldKeepCustomElementRegistryNull().
+  bool ShouldKeepCustomElementRegistryNull() const {
+    return keep_custom_element_registry_null_;
+  }
+  void SetKeepCustomElementRegistryNull(bool keep) {
+    keep_custom_element_registry_null_ = keep;
   }
 
   // What the DOM uses.
@@ -175,6 +185,7 @@ class ShadowRoot final : public DocumentFragment {
   bool clonable_ = false;
   bool available_to_element_internals_ = false;
   bool is_declarative_ = false;
+  bool keep_custom_element_registry_null_ = false;
   std::optional<std::u16string> reference_target_;
   RegistryAssignment assignment_ = RegistryAssignment::kInherit;
   cppgc::Member<mitto::CustomElementRegistry> registry_;

@@ -108,6 +108,17 @@ std::optional<NodeVector> ParseFragmentForHTMLMethod(
     SanitizerConfiguration::Mode mode,
     const HtmlSettingOptions& options,
     bindings::ExceptionState& exception_state) {
+  return ParseFragmentForHTMLMethod(context, context.CustomElementRegistry(),
+                                    markup, mode, options, exception_state);
+}
+
+std::optional<NodeVector> ParseFragmentForHTMLMethod(
+    Element& context,
+    CustomElementRegistry* registry,
+    std::u16string_view markup,
+    SanitizerConfiguration::Mode mode,
+    const HtmlSettingOptions& options,
+    bindings::ExceptionState& exception_state) {
   std::optional<StreamingSanitizer> sanitizer =
       CreateStreamingSanitizer(mode, options, exception_state);
   if (exception_state.HadException()) {
@@ -123,6 +134,9 @@ std::optional<NodeVector> ParseFragmentForHTMLMethod(
   HtmlParserOptions parser_options = FragmentParserOptions(context);
   parser_options.include_shadow_roots = true;
   parser_options.sanitizer = sanitizer ? &*sanitizer : nullptr;
+  // A parse that sanitizes is inert, of no registry, as Blink's
+  // ForceInertTemplate::kForce leaves it.
+  parser_options.fragment_registry = sanitizer ? nullptr : registry;
   return ParseHtmlFragment(context, markup, parser_options,
                            options.run_scripts
                                ? FragmentScripts::kRunnable

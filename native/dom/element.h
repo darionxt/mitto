@@ -21,12 +21,14 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-traced-handle.h"
@@ -306,8 +308,28 @@ class Element : public Node {
   CustomElementReactionQueue& EnsureReactionQueue();
   void ClearReactionQueue();
   // The registry whose upgrade candidates hold it, which it joins once.
-  CustomElementRegistry* UpgradeCandidateOf() const;
-  void SetUpgradeCandidateOf(CustomElementRegistry* registry);
+  mitto::CustomElementRegistry* UpgradeCandidateOf() const;
+  void SetUpgradeCandidateOf(mitto::CustomElementRegistry* registry);
+  // Its custom element registry, as Blink's Element::customElementRegistry()
+  // gives it: one that it keeps, which may be none, or else its tree's
+  // (custom_element::RegistryOfTree()). It keeps none before a scoped
+  // registry is used with its document. The type is named in full, as the
+  // method takes its name.
+  mitto::CustomElementRegistry* CustomElementRegistry() const;
+  // Blink's SetCustomElementRegistry(): keeps kExplicit's `registry`, or
+  // none for kWait, unless that is its tree's, which it then needs not keep,
+  // but for `always_retain`, which keeps it across a move; kInherit keeps
+  // nothing.
+  void SetCustomElementRegistry(RegistryAssignment assignment,
+                                mitto::CustomElementRegistry* registry,
+                                bool always_retain = false);
+  // Whether it keeps a registry, and forgets the one it keeps, as Blink's
+  // rare data's HasCustomElementRegistrySet() and
+  // ClearCustomElementRegistry().
+  bool KeepsCustomElementRegistry() const {
+    return keeps_custom_element_registry_;
+  }
+  void ForgetCustomElementRegistry();
   const std::vector<Attribute>& attributes() const { return attributes_; }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
@@ -372,7 +394,7 @@ class Element : public Node {
       bool delegates_focus,
       SlotAssignmentMode slotting,
       RegistryAssignment registry_assignment,
-      CustomElementRegistry* registry,
+      mitto::CustomElementRegistry* registry,
       bool serializable,
       bool clonable,
       const std::optional<std::u16string>& reference_target);
@@ -380,6 +402,13 @@ class Element : public Node {
   // parent. Throws for a document that is not HTML.
   NodeVector ParseFragment(const std::u16string& html,
                            Element& context,
+                           bindings::ExceptionState& exception_state);
+  // The same with the custom element registry that the fragment's elements
+  // take, where the context's is not the one: a shadow root's for its
+  // markup, as Blink's FragmentParserConfig gives it.
+  NodeVector ParseFragment(const std::u16string& html,
+                           Element& context,
+                           mitto::CustomElementRegistry* registry,
                            bindings::ExceptionState& exception_state);
   // Blink's AttachDeclarativeShadowRoot(): attaches the shadow root that the
   // parser's template with a shadowrootmode of `mode` declares, and returns
@@ -398,6 +427,26 @@ class Element : public Node {
   // the shadow root's tree if the shadow root is clonable, as Blink's
   // Element::Clone() does.
   void CloneShadowRootInto(Element& copy) const;
+  // The registry of an element of no registry that Node::CloneInto() copies,
+  // which importNode()'s options give, as Blink passes Clone()'s
+  // fallback_registry: CloneWithoutChildren() reads the innermost scope's,
+  // whose copy it makes, and else none.
+  class CloneFallbackRegistryScope {
+    STACK_ALLOCATED();
+
+   public:
+    explicit CloneFallbackRegistryScope(mitto::CustomElementRegistry* fallback);
+    CloneFallbackRegistryScope(const CloneFallbackRegistryScope&) = delete;
+    CloneFallbackRegistryScope& operator=(const CloneFallbackRegistryScope&) =
+        delete;
+    ~CloneFallbackRegistryScope();
+
+    static mitto::CustomElementRegistry* Current();
+
+   private:
+    const cppgc::Persistent<mitto::CustomElementRegistry> fallback_;
+    CloneFallbackRegistryScope* const outer_;
+  };
 
   // Called once the attribute `name` has changed from `old_value` to
   // `new_value`, null for none, through the DOM and the parser alike, as
@@ -495,6 +544,9 @@ class Element : public Node {
   void RemovedFrom(Node& insertion_point) override;
 
  protected:
+  // Node's: a copy of the registry that Blink's Element::Clone() gives it,
+  // its own or the clone's fallback (CloneFallbackRegistryScope), a
+  // window's becoming the effective global registry of `document`.
   Node* CloneWithoutChildren(Document& document) const override;
   // Called on a copy once CloneWithoutChildren() has copied the attributes,
   // which Blink's CloneAttributesFrom() passes through AttributeChanged().
@@ -585,7 +637,10 @@ class Element : public Node {
   CustomElementState custom_element_state_ = CustomElementState::kUncustomized;
   cppgc::Member<CustomElementDefinition> custom_element_definition_;
   cppgc::Member<CustomElementReactionQueue> reaction_queue_;
-  cppgc::WeakMember<CustomElementRegistry> upgrade_candidate_of_;
+  cppgc::WeakMember<mitto::CustomElementRegistry> upgrade_candidate_of_;
+  // The registry that it keeps, and whether it keeps one, null being none.
+  cppgc::Member<mitto::CustomElementRegistry> custom_element_registry_;
+  bool keeps_custom_element_registry_ = false;
   std::optional<std::u16string> nonce_;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.

@@ -69,6 +69,7 @@
 
 namespace mitto {
 
+class CustomElementRegistry;
 class Document;
 class Element;
 class HtmlTokenizer;
@@ -92,6 +93,12 @@ struct HtmlParserOptions {
   // HTMLDocumentParser reads its DeclarativeShadowRootAllowState, and a
   // fragment's does only for setHTMLUnsafe() (FragmentParserOptions()).
   bool include_shadow_roots = true;
+  // A fragment's custom element registry, which its elements look their
+  // definitions up in and keep, unless what they go in has another, as
+  // Blink's FragmentParserConfig gives HTMLConstructionSite one: the
+  // context's (FragmentParserOptions()), or that of the shadow root whose
+  // children it parses. What holds the context holds it.
+  raw_ptr<CustomElementRegistry> fragment_registry = nullptr;
   // The sanitizer of setHTML() and of the HTML-setting methods' options that
   // name one, which the builder asks about each node as it inserts it, as
   // Blink's HTMLConstructionSite does, or none. It outlives the parse.

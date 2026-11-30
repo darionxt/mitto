@@ -205,18 +205,8 @@ mitto_bindings_interfaces = [
     missing = [ "subtle" ]
   },
   {
-    # new CustomElementRegistry() and initialize() are scoped registries,
-    # part H of #276.
     name = "CustomElementRegistry"
     file = "custom_element_registry"
-    made_by_known_gaps = true
-    implemented = [
-      "define",
-      "get",
-      "getName",
-      "whenDefined",
-      "upgrade",
-    ]
   },
   {
     name = "CustomStateSet"
@@ -553,6 +543,7 @@ mitto_bindings_interfaces = [
       "ariaLabelledByElements",
       "attachShadow",
       "shadowRoot",
+      "customElementRegistry",
       "assignedSlot",
       "setHTMLUnsafe",
       "setHTML",
