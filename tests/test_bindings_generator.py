@@ -1593,6 +1593,41 @@ def test_overloads_of_an_interface_and_a_dictionary_choose_the_interface_for_its
     assert body.index("V8Vetted::ToWrappable") < body.index("Overload resolution failed.") < body.index("Options arg2")
 
 
+def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -> None:
+    # f(optional Vetted value) and f(Options options): undefined would choose the interface, which the writer does
+    # not handle, so it refuses rather than send undefined to the dictionary.
+    group, dictionaries = _post_message_overloads(
+        Argument("vetted", IdlType(TypeKind.INTERFACE, "Vetted"), True, False, None)
+    )
+    thing = _interface(operation_groups=(group,))
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions(
+        {"Thing": thing, "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3), "Window": window},
+        dictionaries,
+        {},
+        {},
+        frozenset(),
+    )
+
+    with pytest.raises(UnhandledError, match="does not handle these overloads"):
+        write_bindings(
+            definitions,
+            [],
+            [
+                ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("postMessage",)),
+                ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+                ImplementedInterface("Window", "mitto/dom/window.h"),
+            ],
+        )
+
+
 def test_overloads_by_count_choose_by_type_between_two_that_take_as_many() -> None:
     # Element's setHTMLUnsafe(html), setHTMLUnsafe(html, SetHTMLUnsafeOptions options) and setHTMLUnsafe(html,
     # TrustedHTMLParserOptions options): one argument takes the first, and two the type at the second chooses between

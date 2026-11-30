@@ -1169,13 +1169,19 @@ class _InterfaceWriter:
         elif kinds == {TypeKind.INTERFACE, TypeKind.DICTIONARY}:
             # An object of an interface that has a class chooses it, as setHTMLUnsafe() takes a
             # TrustedHTMLParserOptions, undefined, null and any other object the dictionary, and nothing else either,
-            # which fails overload resolution, as bind_gen's dispatcher tests them.
-            interface_type = next(
-                self.types.reduce(overload.arguments[index].idl_type)
+            # which fails overload resolution, as bind_gen's dispatcher tests them. An optional interface argument,
+            # which undefined would choose, is not handled.
+            interface_argument = next(
+                overload.arguments[index]
                 for overload in overloads
                 if self.types.reduce(overload.arguments[index].idl_type).kind is TypeKind.INTERFACE
             )
-            if interface_type.nullable or not self.types.has_class(interface_type.name):
+            interface_type = self.types.reduce(interface_argument.idl_type)
+            if (
+                interface_argument.is_optional
+                or interface_type.nullable
+                or not self.types.has_class(interface_type.name)
+            ):
                 return None
             self.types.used_interfaces.add(interface_type.name)
             chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"

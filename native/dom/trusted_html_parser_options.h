@@ -5,8 +5,8 @@
 // Trusted Types' TrustedHTMLParserOptions, as Blink's: options of the unsafe
 // HTML-setting methods that a policy's createParserOptions() vetted, which
 // hold a copy of the Sanitizer that its callback gave, if any, and whether the
-// markup's scripts run. A page reads nothing of it; the methods that take it
-// come with #380's later changes.
+// markup's scripts run. A page reads nothing of it; setHTMLUnsafe() takes it
+// (fragment_parser.h), and the other methods that take it come later.
 //
 // Upstream: third_party/blink/renderer/core/trustedtypes/trusted_html_parser_options.h
 

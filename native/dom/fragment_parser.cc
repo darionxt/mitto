@@ -30,7 +30,7 @@ std::optional<SanitizerConfiguration> ConfigurationFromOptions(
     SanitizerConfiguration::Mode mode,
     bindings::ExceptionState& exception_state) {
   if (options.vetted_sanitizer) {
-    return options.vetted_sanitizer;
+    return *options.vetted_sanitizer;
   }
   if (!options.sanitizer_init) {
     return Sanitizer::ConfigurationFrom(nullptr, mode, exception_state);
@@ -73,7 +73,9 @@ HtmlSettingOptions::HtmlSettingOptions(
 
 HtmlSettingOptions::HtmlSettingOptions(const TrustedHTMLParserOptions& options)
     : run_scripts(options.RunScripts()),
-      vetted_sanitizer(options.EffectiveSanitizer()) {}
+      vetted_sanitizer(options.EffectiveSanitizer()
+                           ? &*options.EffectiveSanitizer()
+                           : nullptr) {}
 
 HtmlSettingOptions::HtmlSettingOptions(const HtmlSettingOptions&) = default;
 HtmlSettingOptions& HtmlSettingOptions::operator=(const HtmlSettingOptions&) =

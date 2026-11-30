@@ -20,6 +20,7 @@
 #include <optional>
 #include <string_view>
 
+#include "base/memory/raw_ptr.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/sanitizer.h"
@@ -48,15 +49,15 @@ struct HtmlSettingOptions {
   ~HtmlSettingOptions();
 
   bool WillSanitize() const {
-    return sanitizer_init.has_value() || vetted_sanitizer.has_value();
+    return sanitizer_init.has_value() || vetted_sanitizer;
   }
 
   bool run_scripts = false;
   std::optional<bindings::SanitizerOrSanitizerConfigOrSanitizerPresets>
       sanitizer_init;
   // The configuration of a TrustedHTMLParserOptions' Sanitizer, if it names
-  // one.
-  std::optional<SanitizerConfiguration> vetted_sanitizer;
+  // one, which the options hold for as long as the call that takes them.
+  raw_ptr<const SanitizerConfiguration> vetted_sanitizer;
 };
 
 // Blink's SanitizerAPI::CreateStreamingSanitizer(): none for an unsafe method
