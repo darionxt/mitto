@@ -1188,3 +1188,417 @@ const tick = setInterval(() => {
             "navType": ["navigate"],
         }
         assert _messages(page) == [("warning", _DEPRECATION)]
+
+
+def test_a_frames_result_keeps_its_entry_which_a_traversal_transforms_again(session: mitto.Session, server: _Server):
+    # The result takes the frame's entry of the source, which a later navigation of the frame leaves and history.back()
+    # goes to again: the Session repeats the source's navigation, whose record the result kept, and the sheet
+    # transforms what comes, as Chrome's entry keeps the source's URL.
+    server.serve("/doc.xml", "application/xml", _source(b"sheet.xsl"))
+    server.serve("/sheet.xsl", "application/xml", _HTML_SHEET)
+    server.serve("/start.html", "text/html", b"<!DOCTYPE html><title>start</title>")
+    server.serve("/next.html", "text/html", b"<!DOCTYPE html><title>next</title>")
+    parent = server.serve(
+        "/parent.html", "text/html", b'<!DOCTYPE html><title>parent</title><iframe src="start.html"></iframe>'
+    )
+    with _open_page(session, parent) as page:
+        assert page.evaluate(
+            r"""(async () => {
+              const f = document.querySelector('iframe');
+              const until = async test => {
+                for (let i = 0; i < 1000 && !test(); i++) await new Promise(resolve => setTimeout(resolve, 10));
+              };
+              const at = path => () => f.contentDocument && f.contentDocument.URL.endsWith(path) &&
+                f.contentDocument.readyState == 'complete';
+              const transformed = () => at('doc.xml')() && f.contentDocument.constructor.name == 'HTMLDocument';
+              const state = () => {
+                const n = f.contentWindow.navigation;
+                return [history.length, n.entries().length, n.currentEntry.index];
+              };
+              await until(at('start.html'));
+              f.contentWindow.location = 'doc.xml';
+              await until(transformed);
+              const result = state();
+              f.contentWindow.location = 'next.html';
+              await until(at('next.html'));
+              const next = state();
+              history.back();
+              await until(transformed);
+              return {result, next, back: state(), body: f.contentDocument.body.innerHTML,
+                log: f.contentWindow.log};
+            })()"""
+        ) == {
+            "result": [2, 2, 1],
+            "next": [3, 3, 2],
+            "back": [3, 3, 1],
+            "body": '<p id="v">café</p>\n',
+            "log": ["script:loading", "rs:interactive", "dcl", "rs:complete", "load", "pageshow:false"],
+        }
+
+
+# Chrome 157's deprecation banner, which it puts in a result unless the source prepared for XSLT's removal, as Chrome
+# for Testing 157.0.8103.79 gave it in a tab of its own. Its text is the English of blink_strings.grd, the locale of every
+# Persona, where Chrome for Testing gave the locale of its machine.
+_BANNER_STYLE = (
+    "background-color: #d9534f; color: white; padding: 12px 44px; font-size: 16px; font-weight: bold; text-align: "
+    "center; font-family: sans-serif; line-height: normal; bottom: auto; width: auto; border: none;"
+)
+_BANNER_LINK = (
+    '<a href="{href}" target="_blank" rel="noopener noreferrer" style="color: white; text-decoration: underline;">'
+    "{text}</a>"
+)
+_BANNER_SHADOW = (
+    "This site uses XSLT; that functionality is being "
+    + _BANNER_LINK.format(
+        href="https://chromestatus.com/feature/4709671889534976", text="removed from this browser very soon"
+    )
+    + ". When that happens, this page will likely no longer display correctly. You might be able to "
+    + _BANNER_LINK.format(
+        href="https://chromewebstore.google.com/search/XSLT%20Polyfill", text="install a browser extension"
+    )
+    + " that allows you to continue viewing it. Otherwise, you should contact the maintainer of the site for further "
+    "information."
+    '<label style="display: block; margin-top: 8px; font-size: 14px; font-weight: normal; cursor: pointer;">'
+    '<input type="checkbox" style="vertical-align: middle; margin-right: 6px;">Never show this warning</label>'
+    '<button type="button" style="position: absolute; top: 6px; right: 8px; background: transparent; border: none; '
+    'color: inherit; font: inherit; font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer;" '
+    'aria-label="Close" title="Close" onclick="this.getRootNode().host.remove();">\u00d7</button>'
+)
+# A result whose script logs when a custom element's name comes into the document, and what its body starts with at
+# DOMContentLoaded.
+_BANNER_WATCH = (
+    b"window.log=[];new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)"
+    b"if(n.nodeName.includes('-'))log.push('added:'+document.readyState)}).observe(document,{subtree:true,childList:true});"
+    b"document.addEventListener('DOMContentLoaded',()=>log.push('dcl:'+(document.body ? (document.body.firstChild ? "
+    b"document.body.firstChild.nodeName : 0) : 0)));addEventListener('load',()=>log.push('load'));"
+)
+_BANNER = r"""
+const b = document.querySelector('xslt-warning-banner');
+if (!b) return null;
+const r = b.shadowRoot;
+return {
+  parent: b.parentNode.nodeName, index: [...b.parentNode.childNodes].indexOf(b), ns: b.namespaceURI,
+  attrs: [...b.attributes].map(a => [a.name, a.value]), open: b.matches(':popover-open'), defined: b.matches(':defined'),
+  constructor: b.constructor.name, clone: !!b.cloneNode(true).shadowRoot, log: window.log,
+  shadow: r && [r.mode, r.clonable, r.serializable, r.delegatesFocus, r.slotAssignment, r.innerHTML],
+};
+"""
+
+
+def test_a_result_gets_chromes_deprecation_banner_first_in_its_body_after_its_load(
+    session: mitto.Session, server: _Server
+):
+    # A manual popover that shows at once, with an open shadow root that a clone takes, which says what Chrome says,
+    # and whose close button removes it.
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        _sheet(
+            b'<xsl:output method="html"/><xsl:template match="/"><html><head><script>'
+            + _BANNER_WATCH
+            + b"</script></head><body><p>v</p></body></html></xsl:template>"
+        ),
+    )
+    with _open_page(session, url) as page:
+        assert page.evaluate(f"(() => {{ {_BANNER} }})()") == {
+            "parent": "BODY",
+            "index": 0,
+            "ns": "http://www.w3.org/1999/xhtml",
+            "attrs": [["style", _BANNER_STYLE], ["popover", "manual"]],
+            "open": True,
+            "defined": False,
+            "constructor": "HTMLElement",
+            "clone": True,
+            "log": ["dcl:P", "load", "added:complete"],
+            "shadow": ["open", True, False, False, "named", _BANNER_SHADOW],
+        }
+        assert page.evaluate(
+            "document.querySelector('xslt-warning-banner').shadowRoot.querySelector('button').click();"
+            " [document.querySelector('xslt-warning-banner'), document.body.firstChild.nodeName]"
+        ) == [None, "P"]
+
+
+@pytest.mark.parametrize(
+    ("output", "template", "parent"),
+    [
+        (b'<xsl:output method="xml"/>', b"<out><a/></out>", "out"),
+        (b'<xsl:output method="text"/>', b"t", "body"),
+        (b'<xsl:output method="html"/>', b"<html><head><title>t</title></head></html>", "BODY"),
+    ],
+    ids=["xml_document_element", "text_body", "html_parsed_body"],
+)
+def test_the_banner_goes_first_in_the_body_or_else_the_document_element(
+    session: mitto.Session, server: _Server, output: bytes, template: bytes, parent: str
+):
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve(
+        "/s.xsl", "application/xml", _sheet(output + b'<xsl:template match="/">' + template + b"</xsl:template>")
+    )
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "const b = document.querySelector('xslt-warning-banner');"
+            " [b.parentNode.nodeName, [...b.parentNode.childNodes].indexOf(b), b.matches(':popover-open')]"
+        ) == [parent, 0, True]
+
+
+@pytest.mark.parametrize(
+    ("inner", "script", "banner"),
+    [
+        # An XHTML script with src as a child or a grandchild of the root says that the site has prepared.
+        (b'<script xmlns="http://www.w3.org/1999/xhtml" src="p.js"/>', b"", False),
+        (b'<k><script xmlns="http://www.w3.org/1999/xhtml" src="p.js"/></k>', b"", False),
+        # Deeper, with no src, or of no namespace, it does not.
+        (b'<k><l><script xmlns="http://www.w3.org/1999/xhtml" src="p.js"/></l></k>', b"", True),
+        (b'<script xmlns="http://www.w3.org/1999/xhtml">1</script>', b"", True),
+        (b'<script src="p.js"/>', b"", True),
+        # Nor does a result whose window has a polyfill's createXSLTTransformModule that is neither undefined nor null.
+        (b"", b"window.createXSLTTransformModule = 1;", False),
+        (b"", b"window.createXSLTTransformModule = null;", True),
+    ],
+    ids=["child", "grandchild", "deeper", "no_src", "no_namespace", "polyfill_global", "null_global"],
+)
+def test_a_source_prepared_for_xslts_removal_gets_no_banner(
+    session: mitto.Session, server: _Server, inner: bytes, script: bytes, banner: bool
+):
+    source = b'<?xml version="1.0"?>\n<?xml-stylesheet type="text/xsl" href="s.xsl"?>\n<r><i>x</i>' + inner + b"</r>"
+    url = server.serve("/doc.xml", "application/xml", source)
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        _sheet(
+            b'<xsl:output method="html"/><xsl:template match="/"><html><head><script>'
+            + script
+            + b"</script></head><body><p>v</p></body></html></xsl:template>"
+        ),
+    )
+    with _open_page(session, url) as page:
+        assert page.evaluate("!!document.querySelector('xslt-warning-banner')") is banner
+
+
+_PLAIN_SHEET = _sheet(
+    b'<xsl:output method="html"/><xsl:template match="/"><html><head></head><body><p>v</p></body></html></xsl:template>'
+)
+_CAP_TEXT = (
+    "This CAP alert uses technology called XSLT; that functionality is being removed from this browser. When that "
+    "happens, this alert will be shown as raw XML data. You might be able to install a browser extension that allows "
+    "you to continue viewing it. See alert-hub for more details.Never show this warning\u00d7"
+)
+_CAP_LINKS = [
+    "https://chromestatus.com/feature/4709671889534976",
+    "https://chromewebstore.google.com/search/XSLT%20Polyfill",
+    "https://www.alert-hub.org/chrome-xsl-deprecation",
+]
+_CAP_NODES = ["#text", "A", "#text", "A", "#text", "#text", "#text", "A", "#text", "LABEL", "BUTTON"]
+_SITE_NODES = ["#text", "A", "#text", "A", "#text", "LABEL", "BUTTON"]
+
+
+@pytest.mark.parametrize(
+    ("root", "cap"),
+    [
+        (b'<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><i>x</i></alert>', True),
+        (b'<alert xmlns="urn:oasis:names:tc:emergency:cap"><i>x</i></alert>', True),
+        # A CAP alert's source is not looked through for a polyfill's script.
+        (
+            b'<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><script xmlns="http://www.w3.org/1999/xhtml"'
+            b' src="p.js"/></alert>',
+            True,
+        ),
+        (b'<alert xmlns="urn:oasis:names:tc:emergency:capx"><i>x</i></alert>', False),
+        (b'<warning xmlns="urn:oasis:names:tc:emergency:cap:1.2"><i>x</i></warning>', False),
+        (b"<alert><i>x</i></alert>", False),
+    ],
+    ids=["cap_1_2", "cap", "cap_with_script", "other_namespace", "other_name", "no_namespace"],
+)
+def test_a_cap_alerts_result_gets_the_banner_of_a_cap_alert(
+    session: mitto.Session, server: _Server, root: bytes, cap: bool
+):
+    # The root element of the source, which the parser never reached, is an alert of the Common Alerting Protocol's
+    # namespace: Chrome's text for one, with a sentence that links to alert-hub.
+    source = b'<?xml version="1.0"?>\n<?xml-stylesheet type="text/xsl" href="s.xsl"?>\n' + root
+    url = server.serve("/doc.xml", "application/xml", source)
+    server.serve("/s.xsl", "application/xml", _PLAIN_SHEET)
+    with _open_page(session, url) as page:
+        banner = page.evaluate(
+            "const r = document.querySelector('xslt-warning-banner').shadowRoot;"
+            " ({nodes: [...r.childNodes].map(n => n.nodeName), links: [...r.querySelectorAll('a')].map(a => a.href),"
+            " text: r.textContent})"
+        )
+    if cap:
+        assert banner == {"nodes": _CAP_NODES, "links": _CAP_LINKS, "text": _CAP_TEXT}
+    else:
+        assert banner["nodes"] == _SITE_NODES
+        assert banner["links"] == _CAP_LINKS[:2]
+        assert banner["text"].startswith("This site uses XSLT;")
+
+
+@pytest.mark.parametrize(
+    "unset", ["button.onclick = null;", "button.removeAttribute('onclick');"], ids=["handler", "attribute"]
+)
+def test_the_banners_close_button_removes_it_without_its_onclick(session: mitto.Session, server: _Server, unset: str):
+    # Its own listener removes it for any click, as Blink's BannerCloseListener does.
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve("/s.xsl", "application/xml", _PLAIN_SHEET)
+    with _open_page(session, url) as page:
+        assert (
+            page.evaluate(
+                "const b = document.querySelector('xslt-warning-banner');"
+                " const button = b.shadowRoot.querySelector('button');"
+                f" {unset} button.click(); b.isConnected"
+            )
+            is False
+        )
+
+
+def test_a_clone_of_the_banner_closes_by_its_onclick_alone(session: mitto.Session, server: _Server):
+    # A clone keeps the attribute, and not the listener.
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve("/s.xsl", "application/xml", _PLAIN_SHEET)
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "const b = document.querySelector('xslt-warning-banner');"
+            " const clone = b.cloneNode(true); document.body.append(clone);"
+            " const button = clone.shadowRoot.querySelector('button'); button.click();"
+            " const removed = !clone.isConnected; document.body.append(clone);"
+            " button.onclick = null; button.click();"
+            " [removed, clone.isConnected, b.isConnected]"
+        ) == [True, True, True]
+
+
+_INSERTS_ITS_STYLESHEET = (
+    b'<script xmlns="http://www.w3.org/1999/xhtml">document.insertBefore(document.createProcessingInstruction('
+    b'"xml-stylesheet", \'type="text/xsl" href="s.xsl"\'), document.documentElement)</script>'
+)
+
+
+_REPLACES_ITS_ROOT = (
+    b'<script xmlns="http://www.w3.org/1999/xhtml">const r = document.createElementNS("%s", "'
+    b'alert"); document.replaceChild(r, document.documentElement); document.insertBefore('
+    b'document.createProcessingInstruction("xml-stylesheet", \'type="text/xsl" href="s.xsl"\'), r)</script>'
+)
+
+
+@pytest.mark.parametrize(
+    ("root", "cap", "requests"),
+    [
+        (
+            b'<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' + _INSERTS_ITS_STYLESHEET + b"</alert>",
+            True,
+            ["/doc.xml", "/s.xsl"],
+        ),
+        # The parse went on, so the script with src ran, and with no transform source nothing is looked through.
+        (
+            b"<r>" + _INSERTS_ITS_STYLESHEET + b'<script xmlns="http://www.w3.org/1999/xhtml" src="p.js"/></r>',
+            False,
+            ["/doc.xml", "/s.xsl", "/p.js"],
+        ),
+        # A document whose parser met a CAP alert stays one when a script takes that root away, and one whose
+        # transform reads a CAP alert's root becomes one.
+        (
+            b'<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' + _REPLACES_ITS_ROOT % b"urn:x" + b"</alert>",
+            True,
+            ["/doc.xml", "/s.xsl"],
+        ),
+        (
+            b"<r>" + _REPLACES_ITS_ROOT % b"urn:oasis:names:tc:emergency:cap:1.2" + b"</r>",
+            True,
+            ["/doc.xml", "/s.xsl"],
+        ),
+    ],
+    ids=["cap", "other", "cap_replaced", "replaced_by_cap"],
+)
+def test_a_stylesheet_that_a_script_inserts_gets_the_banner_of_the_tree_that_it_transforms(
+    session: mitto.Session, server: _Server, root: bytes, cap: bool, requests: list[str]
+):
+    # The document's markup, parsed again, is what the transform reads, and a CAP alert's root there gives its banner.
+    url = server.serve("/doc.xml", "application/xml", b'<?xml version="1.0"?>\n' + root)
+    server.serve("/s.xsl", "application/xml", _PLAIN_SHEET)
+    server.serve("/p.js", "text/javascript", b"")
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "const r = document.querySelector('xslt-warning-banner').shadowRoot;"
+            " [document.documentElement.nodeName, r.textContent.includes('CAP'), r.querySelectorAll('a').length]"
+        ) == ["HTML", cap, 3 if cap else 2]
+    assert set(server.hits) - {"/favicon.ico"} == set(requests)
+
+
+def test_a_result_that_takes_its_frame_away_as_it_loads_reads_nothing_of_its_window(
+    session: mitto.Session, server: _Server
+):
+    # Chrome 157's renderer crashes here. The Page goes on as Blink's code does: a window that its frame left has no
+    # script state, so its createXSLTTransformModule is not read, and its document is not fully active, so the banner
+    # goes in and does not show.
+    server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        _sheet(
+            b'<xsl:output method="html"/><xsl:template match="/"><html><head><script>'
+            b"Object.defineProperty(window, 'createXSLTTransformModule', {get() { parent.getterCalled = true; }});"
+            b"addEventListener('load', () => { parent.resultDocument = document; frameElement.remove(); });"
+            b"</script></head><body><p>v</p></body></html></xsl:template>"
+        ),
+    )
+    parent = server.serve("/frame.html", "text/html", b'<!DOCTYPE html><iframe src="doc.xml"></iframe>')
+    with _open_page(session, parent) as page:
+        assert page.evaluate(
+            r"""(async () => {
+              while (!window.resultDocument) await new Promise(resolve => setTimeout(resolve, 10));
+              await new Promise(resolve => setTimeout(resolve, 100));
+              const b = resultDocument.querySelector('xslt-warning-banner');
+              return [document.querySelectorAll('iframe').length, !!window.getterCalled, b.parentNode.nodeName,
+                b.matches(':popover-open')];
+            })()""",
+            timeout=_TIMEOUT_SECONDS,
+        ) == [0, False, "BODY", False]
+
+
+def test_the_banner_goes_in_once_the_commit_returns_before_a_script_that_the_parser_waits_for(
+    session: mitto.Session, server: _Server
+):
+    # The parse waits for the script of the result's head, so the banner goes first in the document's element, and
+    # the polyfill's createXSLTTransformModule that the script then defines comes too late.
+    url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        _sheet(
+            b'<xsl:output method="html"/><xsl:template match="/"><html><head><script src="g.js"></script></head>'
+            b"<body><p>v</p></body></html></xsl:template>"
+        ),
+    )
+    server.serve("/g.js", "text/javascript", b"window.createXSLTTransformModule = 1;")
+    server.delays["/g.js"] = 0.5
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "const b = document.querySelector('xslt-warning-banner');"
+            " [b.parentNode.nodeName, [...b.parentNode.childNodes].indexOf(b), b.matches(':popover-open'),"
+            " window.createXSLTTransformModule]"
+        ) == ["HTML", 0, True, 1]
+
+
+def test_a_banner_whose_frame_goes_as_it_shows_does_not_show(session: mitto.Session, server: _Server):
+    # A listener of its beforetoggle takes the result's frame away: the document is no longer fully active once the
+    # event has run, so the banner stays hidden.
+    server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
+    server.serve(
+        "/s.xsl",
+        "application/xml",
+        _sheet(
+            b'<xsl:output method="html"/><xsl:template match="/"><html><head><script>'
+            b"document.addEventListener('beforetoggle', () => { parent.toggled = (parent.toggled || 0) + 1;"
+            b" parent.resultDocument = document; frameElement.remove(); }, true);"
+            b"</script></head><body><p>v</p></body></html></xsl:template>"
+        ),
+    )
+    parent = server.serve("/frame.html", "text/html", b'<!DOCTYPE html><iframe src="doc.xml"></iframe>')
+    with _open_page(session, parent) as page:
+        assert page.evaluate(
+            r"""(async () => {
+              while (!window.resultDocument) await new Promise(resolve => setTimeout(resolve, 10));
+              await new Promise(resolve => setTimeout(resolve, 100));
+              const b = resultDocument.querySelector('xslt-warning-banner');
+              return [toggled, document.querySelectorAll('iframe').length, !!b, b.matches(':popover-open')];
+            })()""",
+            timeout=_TIMEOUT_SECONDS,
+        ) == [1, 0, True, False]

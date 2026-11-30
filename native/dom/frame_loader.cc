@@ -74,66 +74,6 @@ bool EqualIgnoringFragment(const GURL& a, const GURL& b) {
   return a.GetWithoutRef() == b.GetWithoutRef();
 }
 
-// FrameLoader::ShouldClose(): beforeunload at the window's document, then at
-// each document of its frames, the frames under them among them, in tree
-// order, as they were when it started, while no navigation of the window's
-// frame starts. A frame that a listener took away gets none. Whether the
-// navigation may go on.
-bool DispatchBeforeUnloadEvents(Window& window) {
-  Frame* const frame = window.GetFrame();
-  std::vector<Frame*> descendants;
-  std::optional<FrameNavigationDisabler> navigation_disabler;
-  if (frame) {
-    std::vector<Frame*> pending = {frame};
-    while (!pending.empty()) {
-      Frame* const parent = pending.back();
-      pending.pop_back();
-      if (parent != frame) {
-        descendants.push_back(parent);
-      }
-      for (size_t index = parent->ChildCount(); index > 0; --index) {
-        pending.push_back(parent->ChildAt(index - 1));
-      }
-    }
-    navigation_disabler.emplace(*frame);
-  }
-  // The window's document opens nothing while any of them runs its
-  // listeners, a frame's that reaches it included.
-  Document& document = window.GetDocument();
-  const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
-      document);
-  // A frame that went keeps its window for what still runs of it, which has
-  // lost its frame.
-  const auto remaining = [frame](Frame* descendant) -> Document* {
-    Window* const descendant_window = descendant->DomWindow();
-    if (!descendant_window || descendant_window->GetFrame() != descendant ||
-        !descendant->IsDescendantOf(*frame) ||
-        !descendant_window->HasDocument()) {
-      return nullptr;
-    }
-    return &descendant_window->GetDocument();
-  };
-  if (!document.DispatchBeforeUnloadEvent()) {
-    return false;
-  }
-  for (Frame* const descendant : descendants) {
-    Document* const descendant_document = remaining(descendant);
-    if (descendant_document &&
-        !descendant_document->DispatchBeforeUnloadEvent()) {
-      return false;
-    }
-  }
-  // Once none has kept the navigation from going on, each document that is
-  // left will unload, whether or not it has a body yet, as
-  // BeforeUnloadDoneWillUnload() has it.
-  document.BeforeUnloadDoneWillUnload();
-  for (Frame* const descendant : descendants) {
-    if (Document* const descendant_document = remaining(descendant)) {
-      descendant_document->BeforeUnloadDoneWillUnload();
-    }
-  }
-  return true;
-}
 
 // The frame of the window, which a navigation takes, stops waiting with the
 // navigation that loading=lazy deferred, as Blink's LocalFrame::Navigate() and
@@ -428,6 +368,67 @@ void ProcessJavaScriptUrl(Window& window, const GURL& url) {
 }
 
 }  // namespace
+
+// FrameLoader::ShouldClose(): beforeunload at the window's document, then at
+// each document of its frames, the frames under them among them, in tree
+// order, as they were when it started, while no navigation of the window's
+// frame starts. A frame that a listener took away gets none. Whether the
+// navigation may go on.
+bool DispatchBeforeUnloadEvents(Window& window) {
+  Frame* const frame = window.GetFrame();
+  std::vector<Frame*> descendants;
+  std::optional<FrameNavigationDisabler> navigation_disabler;
+  if (frame) {
+    std::vector<Frame*> pending = {frame};
+    while (!pending.empty()) {
+      Frame* const parent = pending.back();
+      pending.pop_back();
+      if (parent != frame) {
+        descendants.push_back(parent);
+      }
+      for (size_t index = parent->ChildCount(); index > 0; --index) {
+        pending.push_back(parent->ChildAt(index - 1));
+      }
+    }
+    navigation_disabler.emplace(*frame);
+  }
+  // The window's document opens nothing while any of them runs its
+  // listeners, a frame's that reaches it included.
+  Document& document = window.GetDocument();
+  const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
+      document);
+  // A frame that went keeps its window for what still runs of it, which has
+  // lost its frame.
+  const auto remaining = [frame](Frame* descendant) -> Document* {
+    Window* const descendant_window = descendant->DomWindow();
+    if (!descendant_window || descendant_window->GetFrame() != descendant ||
+        !descendant->IsDescendantOf(*frame) ||
+        !descendant_window->HasDocument()) {
+      return nullptr;
+    }
+    return &descendant_window->GetDocument();
+  };
+  if (!document.DispatchBeforeUnloadEvent()) {
+    return false;
+  }
+  for (Frame* const descendant : descendants) {
+    Document* const descendant_document = remaining(descendant);
+    if (descendant_document &&
+        !descendant_document->DispatchBeforeUnloadEvent()) {
+      return false;
+    }
+  }
+  // Once none has kept the navigation from going on, each document that is
+  // left will unload, whether or not it has a body yet, as
+  // BeforeUnloadDoneWillUnload() has it.
+  document.BeforeUnloadDoneWillUnload();
+  for (Frame* const descendant : descendants) {
+    if (Document* const descendant_document = remaining(descendant)) {
+      descendant_document->BeforeUnloadDoneWillUnload();
+    }
+  }
+  return true;
+}
 
 void Navigate(Window& window,
               const FrameLoadRequest& request,

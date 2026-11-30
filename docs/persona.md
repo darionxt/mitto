@@ -34,7 +34,7 @@ Each Persona is one file, `src/mitto/personas/NAME.json`, which [`src/mitto/_per
 | `page_features.disable_blink_features` | Those that it turns off |
 | `page_features.v8_flags` | V8's flags that it sets, after the Engine Release's |
 
-In `headers`, `<content-type>` stands for what the body says of itself or what a caller gives, `<ping-to>` for the URL that a ping's link goes to, which a caller gives and a Page names, and without which the native core removes the line, `<ping-from>` for the URL of a ping's page, which the native core writes or removes, and `<machine>` for the value that the Session's [Machine](#a-machine-of-its-own) gives a hint that follows the machine. `<origin>` is never sent, because the native core writes that line's value or removes the line. `Sec-Fetch-Mode` and `Sec-Fetch-Dest` say what the request is for, which the native core also needs on a later hop, and `Sec-Fetch-User` says that the user started it. `headers` also holds each [client hint](#client-hints) that a server can ask for, which the native core removes until one has.
+In `headers`, `<content-type>` stands for what the body says of itself or what a caller gives, `<ping-to>` for the URL that a ping's link goes to, which a caller gives and a Page names, and without which the native core removes the line, `<ping-from>` for the URL of a ping's page, which the native core writes or removes, `<last-event-id>` for the last event's ID of an EventSource that connects again, which a caller gives and a Page names, and without which the native core removes the line, and `<machine>` for the value that the Session's [Machine](#a-machine-of-its-own) gives a hint that follows the machine. `<origin>` is never sent, because the native core writes that line's value or removes the line. `Sec-Fetch-Mode` and `Sec-Fetch-Dest` say what the request is for, which the native core also needs on a later hop, and `Sec-Fetch-User` says that the user started it. `headers` also holds each [client hint](#client-hints) that a server can ask for, which the native core removes until one has.
 
 ## What comes from where
 
@@ -216,6 +216,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `prefetch` | `prefetch` | None | `client_hints_script` |
 | `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |
 | `ping` | `ping`, with `<ping-to>` and `<ping-from>` for the values of `Ping-To` and `Ping-From` | `ping`, whose `text/ping` goes with the body `PING` that the Session makes | `client_hints_fetch_post` |
+| `event_source` | `event_source_reconnect`, which has `Origin` and `Last-Event-ID` in their places, with `<last-event-id>` for its value, and `event_source` for `Sec-Fetch-Site` and the priority | None | `client_hints_fetch` |
 
 A `User-Agent` that comes after `Referer` in a Baseline is `//net`'s, as on a worker's script, so the kind has no line for it.
 

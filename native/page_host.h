@@ -427,6 +427,9 @@ class PageHost final : public PageChannel::Delegate {
     // that the Page last said.
     bool frame_credentialless = false;
     bool frame_downloads_sandboxed = false;
+    // The frame that the document is in, which each document of the frame
+    // keeps, as Chrome's FrameTreeNode: 0 for the top-level frame.
+    uint64_t frame = 0;
     // Whether the Content-Security-Policy of a document's response sandboxes
     // its origin, or for an about:blank or a data: URL's document that of its
     // initiator or of a document above that, as the policy container that it
@@ -886,6 +889,10 @@ class PageHost final : public PageChannel::Delegate {
     bool sandboxes_origin = false;
     std::vector<std::string> console_errors;
     size_t dropped_console_errors = 0;
+    // What the navigation's last hop asked with, and its Referer, which the
+    // record of the frame's document keeps for a traversal to repeat.
+    FetchParams fetch;
+    std::string referrer;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a
@@ -999,11 +1006,32 @@ class PageHost final : public PageChannel::Delegate {
     // Whether document.open() gave the document about:blank, or a traversal
     // took it there, so that an entry of its may be at it.
     bool had_about_blank = false;
+    // The parent of a frame's document, which a traversal that repeats its
+    // navigation in a frame has to be under: kNoDocument for a top-level one,
+    // and the frame that it was in, which that traversal has to be of.
+    uint64_t parent = kNoDocument;
+    uint64_t frame = 0;
+    // The origin that the document committed with, an opaque one under a
+    // sandbox, which an entry within the document goes as.
+    url::Origin origin;
   };
   std::map<uint64_t, NavigationRecord> records_;
+  // The records that the bound took the place of, whose traversals go
+  // nowhere, until the Page releases them, as an entry may still hold them,
+  // such as one of a page of more frames than the bound.
+  std::set<uint64_t> evicted_records_;
+  // The last frame identity that a frame's first document took.
+  uint64_t last_frame_ = 0;
   // Whether an entry of the top-level document `context` may be at about:blank:
   // a document of its origin whose record the Page still holds had it.
   bool MayHaveAboutBlankEntry(const Context& context) const;
+  // Keeps `record`, if any, as the record of document `document`, which the
+  // session history may go back to, until the Page releases it, the oldest
+  // first past a bound.
+  void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // Gives document `to` the record of document `from`, or the bound's
+  // eviction of it, as a replacement takes its place.
+  void MoveRecord(uint64_t from, uint64_t to);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
   struct CookieStoreListener {
