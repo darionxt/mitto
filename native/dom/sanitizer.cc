@@ -21,6 +21,7 @@
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_sanitizer.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
@@ -263,6 +264,19 @@ void RemoveAttributeIfValueIsHref(Element& element,
   if (name && name->local_name == u"href") {
     element.RemoveAttribute(attribute);
   }
+}
+
+// Blink's ReplaceWithChildren() of Sanitizer: the children before the node,
+// then the node out.
+void ReplaceWithChildren(Node& node) {
+  Node* const parent = node.ParentNode();
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  while (Node* const child = node.FirstChild()) {
+    bindings::ExceptionState exception_state(isolate);
+    parent->InsertBefore(child, &node, exception_state);
+  }
+  bindings::ExceptionState exception_state(isolate);
+  node.Remove(exception_state);
 }
 
 }  // namespace
@@ -1305,6 +1319,26 @@ StreamingSanitizer StreamingSanitizer::Create(
     configuration.RemoveUnsafe();
   }
   return {std::move(configuration), mode};
+}
+
+void StreamingSanitizer::DidParseDocument(Document& document) const {
+  Element* const root = document.DocumentElement();
+  CHECK(root);
+  switch (configuration.ActionForNode(*root)) {
+    case SanitizerConfiguration::Action::kKeepElement:
+      configuration.ProcessElement(*root, mode);
+      break;
+    case SanitizerConfiguration::Action::kReplaceWithChildren:
+      ReplaceWithChildren(*root);
+      break;
+    case SanitizerConfiguration::Action::kDrop: {
+      bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+      root->Remove(exception_state);
+      break;
+    }
+    case SanitizerConfiguration::Action::kKeep:
+      NOTREACHED();
+  }
 }
 
 }  // namespace mitto
