@@ -19,6 +19,7 @@
 #include <string_view>
 
 #include "base/memory/raw_ptr.h"
+#include "v8/include/v8-exception.h"
 #include "v8/include/v8-forward.h"
 
 namespace mitto::bindings {
@@ -27,6 +28,17 @@ class PerIsolateData;
 
 // Makes the isolate put the context in front of errors from binding calls.
 void SetUpExceptionContext(v8::Isolate* isolate);
+
+// Blink's ApplyContextToException(): puts the context in front of the message
+// of `exception`, in a DOMException's message and in any other object's own
+// `message` property, as Blink's generated callback functions do for what the
+// conversion of a callback's result throws, "Failed to execute 'invoke' on
+// 'CreateHTMLCallback': ".
+void ApplyContextToException(v8::Isolate* isolate,
+                             v8::Local<v8::Object> exception,
+                             v8::ExceptionContext context_type,
+                             std::string_view class_name,
+                             std::string_view property_name);
 
 // While one exists, an error that leaves a binding call gets the context of a
 // member of the dictionary that the call is converting, as Blink's
