@@ -1,6 +1,8 @@
 #include "mitto/page/session_history.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <utility>
 
 #include "base/check.h"
@@ -46,6 +48,18 @@ FrameNavigationEntry::FrameNavigationEntry(std::string unique_name,
 
 FrameNavigationEntry::~FrameNavigationEntry() = default;
 
+SessionHistory::FramesToNavigate::FramesToNavigate() = default;
+SessionHistory::FramesToNavigate::FramesToNavigate(FramesToNavigate&&) =
+    default;
+SessionHistory::FramesToNavigate& SessionHistory::FramesToNavigate::operator=(
+    FramesToNavigate&&) = default;
+SessionHistory::FramesToNavigate::~FramesToNavigate() = default;
+
+SessionHistory::Node::Node() = default;
+SessionHistory::Node::Node(const Node&) = default;
+SessionHistory::Node& SessionHistory::Node::operator=(const Node&) = default;
+SessionHistory::Node::~Node() = default;
+
 SessionHistory::Entry::Entry() = default;
 SessionHistory::Entry::Entry(const Entry&) = default;
 SessionHistory::Entry& SessionHistory::Entry::operator=(const Entry&) = default;
@@ -53,10 +67,9 @@ SessionHistory::Entry::~Entry() = default;
 
 SessionHistory::SessionHistory() {
   // CreateInitialEntry(): the tab's about:blank, which counts as one entry.
-  Entry initial;
-  initial.root = base::MakeRefCounted<FrameNavigationEntry>(
+  Entry initial = MakeEntry(base::MakeRefCounted<FrameNavigationEntry>(
       std::string(), HistoryItem::Create(GURL(url::kAboutBlankURL)),
-      url::Origin(), /*record=*/0, /*same_document_entry=*/false);
+      url::Origin(), /*record=*/0, /*same_document_entry=*/false));
   initial.initial = true;
   entries_.push_back(std::move(initial));
 }
@@ -72,7 +85,7 @@ HistoryCounts SessionHistory::Counts() const {
 
 const FrameNavigationEntry& SessionHistory::RootAt(size_t index) const {
   CHECK_LT(index, entries_.size());
-  return *entries_[index].root;
+  return *entries_[index].root.entry;
 }
 
 const FrameNavigationEntry& SessionHistory::CurrentRoot() const {
@@ -84,14 +97,15 @@ std::optional<size_t> SessionHistory::IndexOfKey(const std::u16string& key,
   // NavigateToNavigationApiKey(): back from `from` first, then forward, as
   // far as the entries of the current entry's origin go, each as
   // ShouldNavigateToEntryForNavigationApiKey() says.
-  const url::Origin& origin = entries_[current_].root->origin();
+  const url::Origin& origin = entries_[current_].root.entry->origin();
   // Whether the entry at `index` has the key, or nullopt to stop looking.
   const auto matches = [this, &key, &origin](size_t index) {
     const Entry& entry = entries_[index];
-    if (entry.initial || !entry.root->origin().IsSameOriginWith(origin)) {
+    if (entry.initial || !entry.root.entry->origin().IsSameOriginWith(origin)) {
       return std::optional<bool>();
     }
-    return std::optional<bool>(entry.root->item().navigation_api_key == key);
+    return std::optional<bool>(entry.root.entry->item().navigation_api_key ==
+                               key);
   };
   for (size_t index = from; index-- > 0;) {
     const std::optional<bool> found = matches(index);
@@ -117,79 +131,191 @@ std::optional<size_t> SessionHistory::IndexOfKey(const std::u16string& key,
 std::optional<size_t> SessionHistory::IndexOfItem(
     int64_t item_sequence_number) const {
   for (size_t i = 0; i < entries_.size(); ++i) {
-    if (entries_[i].root->item().item_sequence_number == item_sequence_number) {
+    if (entries_[i].root.entry->item().item_sequence_number ==
+        item_sequence_number) {
       return i;
     }
   }
   return std::nullopt;
 }
 
+uint64_t SessionHistory::IdAt(size_t index) const {
+  CHECK_LT(index, entries_.size());
+  return entries_[index].id;
+}
+
+std::optional<size_t> SessionHistory::IndexOfId(uint64_t id) const {
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    if (entries_[i].id == id) {
+      return i;
+    }
+  }
+  return std::nullopt;
+}
+
+const FrameNavigationEntry* SessionHistory::FrameEntryAt(
+    size_t index,
+    uint64_t frame_id) const {
+  CHECK_LT(index, entries_.size());
+  return EntryOfFrame(index, frame_id);
+}
+
+const FrameNavigationEntry* SessionHistory::CurrentFrameEntry(
+    uint64_t frame_id) const {
+  return EntryOfFrame(current_, frame_id);
+}
+
+std::optional<size_t> SessionHistory::IndexOfFrameKey(uint64_t frame_id,
+                                                      const std::u16string& key,
+                                                      size_t from) const {
+  const FrameNavigationEntry* const current = EntryOfFrame(current_, frame_id);
+  if (!current) {
+    return std::nullopt;
+  }
+  const url::Origin& origin = current->origin();
+  // Whether the frame's entry at `index` has the key, or nullopt to stop.
+  const auto matches = [this, frame_id, &key, &origin](size_t index) {
+    const FrameNavigationEntry* const entry = EntryOfFrame(index, frame_id);
+    if (!entry || !entry->origin().IsSameOriginWith(origin)) {
+      return std::optional<bool>();
+    }
+    return std::optional<bool>(entry->item().navigation_api_key == key);
+  };
+  for (size_t index = from; index-- > 0;) {
+    const std::optional<bool> found = matches(index);
+    if (!found) {
+      break;
+    }
+    if (*found) {
+      return index;
+    }
+  }
+  for (size_t index = from + 1; index < entries_.size(); ++index) {
+    const std::optional<bool> found = matches(index);
+    if (!found) {
+      break;
+    }
+    if (*found) {
+      return index;
+    }
+  }
+  return std::nullopt;
+}
+
+SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
+    size_t index) const {
+  CHECK_LT(index, entries_.size());
+  FramesToNavigate result;
+  const Node& target = entries_[index].root;
+  const Node& current = entries_[current_].root;
+  const auto same_document = [](const Node& to, const Node& from) {
+    return to.entry->item().document_sequence_number ==
+           from.entry->item().document_sequence_number;
+  };
+  if (target.entry->item().item_sequence_number !=
+      current.entry->item().item_sequence_number) {
+    result.root = true;
+    // Another document's frames go with it.
+    if (!same_document(target, current)) {
+      return result;
+    }
+  }
+  // Each frame that both have: one whose entry differs navigates, and the
+  // frames of one that stays in its document are compared too, as
+  // FindFramesToNavigate() goes on below a same-document load, while those of
+  // one that loads another document go with it.
+  const auto compare = [&result, &same_document](const Node& to,
+                                                 const Node& from,
+                                                 const auto& self) -> void {
+    for (const Node& child : to.children) {
+      const auto found =
+          std::ranges::find(from.children, child.frame_id, &Node::frame_id);
+      if (found == from.children.end()) {
+        continue;
+      }
+      if (child.entry->item().item_sequence_number !=
+          found->entry->item().item_sequence_number) {
+        result.frames.emplace_back(child.frame_id, child.entry);
+        if (!same_document(child, *found)) {
+          continue;
+        }
+      }
+      self(child, *found, self);
+    }
+  };
+  compare(target, current, compare);
+  return result;
+}
+
 Navigation::EntryArrays SessionHistory::DidCommitNavigation(
     const HistoryItem& item,
     FrameLoadType type,
     uint64_t record,
-    int64_t traversed_item_sequence_number) {
+    int64_t traversed_item_sequence_number,
+    std::optional<size_t> traversed_index) {
   const url::Origin origin = url::Origin::Create(item.url);
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The entry that the frame came from, if it is of the new origin.
   const Entry& old = entries_[current_];
-  if (!old.initial && old.root->origin().IsSameOriginWith(origin)) {
+  if (!old.initial && old.root.entry->origin().IsSameOriginWith(origin)) {
     arrays.previous =
-        ToApiEntry(old.root->item(), item.document_sequence_number);
+        ToApiEntry(old.root.entry->item(), item.document_sequence_number);
   }
   // A traversal goes to the entry it went to, whose frame entry the new
   // document's item and navigation take, as Chrome's controller updates the
   // FrameNavigationEntry in place, or, if a new entry pruned it meanwhile,
   // takes the current entry's place, as Chrome 157 ends.
   if (type == FrameLoadType::kBackForward) {
-    if (const std::optional<size_t> index =
-            IndexOfItem(traversed_item_sequence_number)) {
-      current_ = *index;
-    }
+    MoveToTraversedEntry(/*frame_id=*/0, traversed_item_sequence_number,
+                         traversed_index);
   }
-  Entry entry;
-  entry.root = base::MakeRefCounted<FrameNavigationEntry>(
-      std::string(), item, origin, record, /*same_document_entry=*/false);
+  // The new document has no frames yet, so the entry has its root alone.
+  Entry entry = MakeEntry(base::MakeRefCounted<FrameNavigationEntry>(
+      std::string(), item, origin, record, /*same_document_entry=*/false));
   if (type == FrameLoadType::kStandard && !old.initial) {
     PushEntry(std::move(entry));
   } else {
     // A replace, a reload, a traversal, and the first navigation, which
-    // replaces the initial entry.
+    // replaces the initial entry, keeping its ID.
+    entry.id = entries_[current_].id;
     entries_[current_] = std::move(entry);
   }
-  FillApiEntries(current_, origin, arrays);
+  FillApiEntries(current_, /*frame_id=*/0, origin, arrays);
   return arrays;
 }
 
 Navigation::EntryArrays SessionHistory::DidRestoreDocument(
-    scoped_refptr<FrameNavigationEntry> entry) {
+    scoped_refptr<FrameNavigationEntry> entry,
+    std::optional<size_t> traversed_index) {
   const HistoryItem item = entry->item();
   const url::Origin origin = entry->origin();
   // What it came from, before the current entry moves.
   const Entry& old = entries_[current_];
   Navigation::EntryArrays arrays;
   arrays.type = FrameLoadType::kBackForward;
-  if (!old.initial && old.root->origin().IsSameOriginWith(origin)) {
+  if (!old.initial && old.root.entry->origin().IsSameOriginWith(origin)) {
     arrays.previous =
-        ToApiEntry(old.root->item(), item.document_sequence_number);
+        ToApiEntry(old.root.entry->item(), item.document_sequence_number);
   }
-  if (const std::optional<size_t> index =
-          IndexOfItem(item.item_sequence_number)) {
+  if (traversed_index && *traversed_index < entries_.size() &&
+      entries_[*traversed_index].root.entry->item().item_sequence_number ==
+          item.item_sequence_number) {
+    current_ = *traversed_index;
+  } else if (const std::optional<size_t> index =
+                 IndexOfItem(item.item_sequence_number)) {
     current_ = *index;
   } else {
     // The document comes back after the entry that a listener pushed, whose
     // push took the place of those ahead of it, as Chrome ends.
-    Entry pushed;
-    pushed.root = std::move(entry);
-    PushEntry(std::move(pushed));
+    PushEntry(MakeEntry(std::move(entry)));
   }
-  FillApiEntries(current_, origin, arrays);
+  FillApiEntries(current_, /*frame_id=*/0, origin, arrays);
   return arrays;
 }
 
 scoped_refptr<FrameNavigationEntry> SessionHistory::CurrentRootRef() const {
-  return entries_[current_].root;
+  return entries_[current_].root.entry;
 }
 
 void SessionHistory::DidCommitSameDocumentNavigation(
@@ -197,92 +323,233 @@ void SessionHistory::DidCommitSameDocumentNavigation(
     const url::Origin& origin,
     FrameLoadType type,
     uint64_t record,
-    PageReferrerPolicy referrer_policy) {
+    PageReferrerPolicy referrer_policy,
+    std::optional<size_t> traversed_index) {
   // An entry within the document repeats the navigation that made the
-  // document, with the document's origin as its Initiator.
+  // document, with the document's origin as its Initiator. The document
+  // keeps its frames, and so does the entry.
+  auto entry = base::MakeRefCounted<FrameNavigationEntry>(
+      std::string(), item, origin, record, /*same_document_entry=*/true,
+      referrer_policy);
   switch (type) {
     case FrameLoadType::kStandard: {
-      Entry entry;
-      entry.root = base::MakeRefCounted<FrameNavigationEntry>(
-          std::string(), item, origin, record, /*same_document_entry=*/true,
-          referrer_policy);
-      PushEntry(std::move(entry));
+      Entry copy = CopyCurrentEntry();
+      copy.root.entry = std::move(entry);
+      PushEntry(std::move(copy));
       return;
     }
     case FrameLoadType::kReplaceCurrentItem:
     case FrameLoadType::kReload:
-      entries_[current_].root = base::MakeRefCounted<FrameNavigationEntry>(
-          std::string(), item, origin, record, /*same_document_entry=*/true,
-          referrer_policy);
+      entries_[current_].root.entry = std::move(entry);
       return;
     case FrameLoadType::kBackForward:
-      if (const std::optional<size_t> index =
-              IndexOfItem(item.item_sequence_number)) {
-        current_ = *index;
-      }
+      MoveToTraversedEntry(/*frame_id=*/0, item.item_sequence_number,
+                           traversed_index);
       return;
   }
 }
 
 void SessionHistory::UpdateCurrentItem(const HistoryItem& item) {
-  entries_[current_].root->set_item(item);
+  entries_[current_].root.entry->set_item(item);
+}
+
+Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
+    uint64_t frame_id,
+    uint64_t parent_id,
+    const HistoryItem& item,
+    const url::Origin& origin,
+    FrameLoadType type,
+    uint64_t record,
+    int64_t traversed_item_sequence_number,
+    std::optional<size_t> traversed_index) {
+  Navigation::EntryArrays arrays;
+  arrays.type = type;
+  // The frame's entry that it came from, if it is of the new origin.
+  if (const Node* const old = FindNode(entries_[current_].root, frame_id);
+      old && old->entry->origin().IsSameOriginWith(origin)) {
+    arrays.previous =
+        ToApiEntry(old->entry->item(), item.document_sequence_number);
+  }
+  if (type == FrameLoadType::kBackForward) {
+    MoveToTraversedEntry(frame_id, traversed_item_sequence_number,
+                         traversed_index);
+  }
+  auto entry = base::MakeRefCounted<FrameNavigationEntry>(
+      std::string(), item, origin, record, /*same_document_entry=*/false);
+  // The new document has no frames yet, so the frame's node loses its
+  // children.
+  Node* node = nullptr;
+  if (type == FrameLoadType::kStandard &&
+      FindNode(entries_[current_].root, frame_id)) {
+    Entry copy = CopyCurrentEntry();
+    node = FindNode(copy.root, frame_id);
+    node->entry = std::move(entry);
+    node->children.clear();
+    PushEntry(std::move(copy));
+  } else if ((node = FindOrAddNode(entries_[current_], frame_id, parent_id))) {
+    node->entry = std::move(entry);
+    node->children.clear();
+  } else {
+    // A frame under one that has no entry, such as a frame that its parent's
+    // initial about:blank holds, has none either.
+    return arrays;
+  }
+  FillApiEntries(current_, frame_id, origin, arrays);
+  return arrays;
+}
+
+void SessionHistory::DidCommitFrameSameDocumentNavigation(
+    uint64_t frame_id,
+    uint64_t parent_id,
+    const HistoryItem& item,
+    const url::Origin& origin,
+    FrameLoadType type,
+    uint64_t record,
+    PageReferrerPolicy referrer_policy,
+    std::optional<size_t> traversed_index) {
+  if (type == FrameLoadType::kBackForward) {
+    MoveToTraversedEntry(frame_id, item.item_sequence_number, traversed_index);
+    return;
+  }
+  auto entry = base::MakeRefCounted<FrameNavigationEntry>(
+      std::string(), item, origin, record, /*same_document_entry=*/true,
+      referrer_policy);
+  if (type == FrameLoadType::kStandard) {
+    Entry copy = CopyCurrentEntry();
+    if (Node* const node = FindOrAddNode(copy, frame_id, parent_id)) {
+      node->entry = std::move(entry);
+      PushEntry(std::move(copy));
+    }
+    return;
+  }
+  if (Node* const node =
+          FindOrAddNode(entries_[current_], frame_id, parent_id)) {
+    node->entry = std::move(entry);
+  }
+}
+
+void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
+                                            const HistoryItem& item) {
+  if (Node* const node = FindNode(entries_[current_].root, frame_id)) {
+    node->entry->set_item(item);
+  }
+}
+
+void SessionHistory::SetCurrentIndex(size_t index) {
+  CHECK_LT(index, entries_.size());
+  current_ = index;
+}
+
+void SessionHistory::RemoveCurrentFrameNode(uint64_t frame_id) {
+  const auto remove = [frame_id](Node& node, const auto& self) -> bool {
+    for (auto it = node.children.begin(); it != node.children.end(); ++it) {
+      if (it->frame_id == frame_id) {
+        node.children.erase(it);
+        return true;
+      }
+      if (self(*it, self)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  remove(entries_[current_].root, remove);
 }
 
 std::set<uint64_t> SessionHistory::RecordsHeld() const {
   std::set<uint64_t> records;
-  for (const Entry& entry : entries_) {
-    if (entry.root->record() != 0) {
-      records.insert(entry.root->record());
+  const auto collect = [&records](const Node& node, const auto& self) -> void {
+    if (node.entry && node.entry->record() != 0) {
+      records.insert(node.entry->record());
     }
+    for (const Node& child : node.children) {
+      self(child, self);
+    }
+  };
+  for (const Entry& entry : entries_) {
+    collect(entry.root, collect);
   }
   return records;
 }
 
-std::vector<std::u16string> SessionHistory::TakeRemovedKeys() {
+std::map<uint64_t, std::vector<std::u16string>>
+SessionHistory::TakeRemovedKeys() {
   return std::exchange(removed_keys_, {});
 }
 
 void SessionHistory::PushEntry(Entry entry) {
+  // RemovedEntriesTracker: the keys of each frame's entries that go, which
+  // the documents that show them hear of unless an entry left has them.
+  std::map<uint64_t, std::set<std::u16string>> gone;
+  const auto collect = [&gone](const Node& node, const auto& self) -> void {
+    if (node.entry && !node.entry->item().navigation_api_key.empty()) {
+      gone[node.frame_id].insert(node.entry->item().navigation_api_key);
+    }
+    for (const Node& child : node.children) {
+      self(child, self);
+    }
+  };
+  for (size_t index = current_ + 1; index < entries_.size(); ++index) {
+    collect(entries_[index].root, collect);
+  }
   entries_.resize(current_ + 1);
   // PruneOldestSkippableEntryIfFull(): the oldest goes, as each entry before
   // one that a Page's script added is skippable, the Page having no user
   // activation.
   if (entries_.size() >= kMaxEntries) {
-    const std::u16string key = entries_.front().root->item().navigation_api_key;
+    collect(entries_.front().root, collect);
     entries_.erase(entries_.begin());
-    const bool kept =
-        key == entry.root->item().navigation_api_key ||
-        std::any_of(entries_.begin(), entries_.end(),
-                    [&key](const Entry& other) {
-                      return other.root->item().navigation_api_key == key;
-                    });
-    if (!kept) {
-      removed_keys_.push_back(key);
-    }
   }
   entries_.push_back(std::move(entry));
   current_ = entries_.size() - 1;
+  if (gone.empty()) {
+    return;
+  }
+  std::set<std::u16string> kept;
+  const auto keep = [&kept](const Node& node, const auto& self) -> void {
+    if (node.entry) {
+      kept.insert(node.entry->item().navigation_api_key);
+    }
+    for (const Node& child : node.children) {
+      self(child, self);
+    }
+  };
+  for (const Entry& left : entries_) {
+    keep(left.root, keep);
+  }
+  for (const auto& [frame_id, keys] : gone) {
+    for (const std::u16string& key : keys) {
+      if (!kept.contains(key)) {
+        removed_keys_[frame_id].push_back(key);
+      }
+    }
+  }
 }
 
 void SessionHistory::FillApiEntries(size_t index,
+                                    uint64_t frame_id,
                                     const url::Origin& origin,
                                     Navigation::EntryArrays& arrays) const {
   // PopulateSingleNavigationApiHistoryEntryVector(): outwards while the
-  // entries are of the origin, each item once.
-  const int64_t document_sequence_number =
-      entries_[index].root->item().document_sequence_number;
-  const auto fill = [this, &origin, document_sequence_number](
+  // frame's entries are of the origin, each item once.
+  const FrameNavigationEntry* const at = EntryOfFrame(index, frame_id);
+  if (!at) {
+    return;
+  }
+  const int64_t document_sequence_number = at->item().document_sequence_number;
+  const auto fill = [this, frame_id, &origin, at, document_sequence_number](
                         size_t from, bool back,
                         std::vector<Navigation::ApiEntry>& out) {
-    int64_t last = entries_[from].root->item().item_sequence_number;
+    int64_t last = at->item().item_sequence_number;
     size_t i = from;
     while (back ? i > 0 : i + 1 < entries_.size()) {
       i = back ? i - 1 : i + 1;
-      const Entry& entry = entries_[i];
-      const HistoryItem& item = entry.root->item();
-      if (entry.initial || !entry.root->origin().IsSameOriginWith(origin)) {
+      const FrameNavigationEntry* const entry = EntryOfFrame(i, frame_id);
+      if (entries_[i].initial || !entry ||
+          !entry->origin().IsSameOriginWith(origin)) {
         break;
       }
+      const HistoryItem& item = entry->item();
       if (item.item_sequence_number == last) {
         continue;
       }
@@ -293,6 +560,86 @@ void SessionHistory::FillApiEntries(size_t index,
   fill(index, /*back=*/true, arrays.back);
   std::reverse(arrays.back.begin(), arrays.back.end());
   fill(index, /*back=*/false, arrays.forward);
+}
+
+SessionHistory::Entry SessionHistory::MakeEntry(
+    scoped_refptr<FrameNavigationEntry> root) {
+  Entry entry;
+  entry.root.entry = std::move(root);
+  entry.id = ++last_entry_id_;
+  return entry;
+}
+
+SessionHistory::Entry SessionHistory::CopyCurrentEntry() {
+  Entry copy = entries_[current_];
+  copy.id = ++last_entry_id_;
+  copy.initial = false;
+  return copy;
+}
+
+// static
+SessionHistory::Node* SessionHistory::FindNode(Node& node, uint64_t frame_id) {
+  return const_cast<Node*>(FindNode(std::as_const(node), frame_id));
+}
+
+// static
+const SessionHistory::Node* SessionHistory::FindNode(const Node& node,
+                                                     uint64_t frame_id) {
+  if (node.frame_id == frame_id) {
+    return &node;
+  }
+  for (const Node& child : node.children) {
+    if (const Node* const found = FindNode(child, frame_id)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+// static
+SessionHistory::Node* SessionHistory::FindOrAddNode(Entry& entry,
+                                                    uint64_t frame_id,
+                                                    uint64_t parent_id) {
+  if (Node* const node = FindNode(entry.root, frame_id)) {
+    return node;
+  }
+  Node* const parent = FindNode(entry.root, parent_id);
+  if (!parent) {
+    return nullptr;
+  }
+  Node& child = parent->children.emplace_back();
+  child.frame_id = frame_id;
+  return &child;
+}
+
+const FrameNavigationEntry* SessionHistory::EntryOfFrame(
+    size_t index,
+    uint64_t frame_id) const {
+  const Node* const node = FindNode(entries_[index].root, frame_id);
+  return node ? node->entry.get() : nullptr;
+}
+
+void SessionHistory::MoveToTraversedEntry(
+    uint64_t frame_id,
+    int64_t item_sequence_number,
+    std::optional<size_t> traversed_index) {
+  // The entry that the traversal went to, as Chrome's controller commits its
+  // pending entry, which other entries may share the frame's entry with.
+  const auto has_item = [this, frame_id, item_sequence_number](size_t index) {
+    const FrameNavigationEntry* const entry = EntryOfFrame(index, frame_id);
+    return entry && entry->item().item_sequence_number == item_sequence_number;
+  };
+  if (traversed_index && *traversed_index < entries_.size() &&
+      has_item(*traversed_index)) {
+    current_ = *traversed_index;
+    return;
+  }
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    if (has_item(i)) {
+      current_ = i;
+      return;
+    }
+  }
 }
 
 }  // namespace mitto

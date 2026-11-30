@@ -1014,8 +1014,12 @@ class HtmlTreeBuilder {
         return CreateDefinedElement(token, *definition);
       }
     }
+    // An HTML element's is value goes into its creation, which looks its
+    // definition up with it, as Blink's HTMLConstructionSite does, so that a
+    // fragment's customized built-in element gets its upgrade reaction.
     Element* const element = OwnerDocumentForCurrentNode().CreateElement(
-        namespace_uri, std::nullopt, token.name);
+        namespace_uri, std::nullopt, token.name,
+        foreign ? std::nullopt : IsAttributeOf(token));
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
     // style elements that the parser makes hold scripts back.
     if (!foreign && token.name == u"link") {
@@ -1031,12 +1035,24 @@ class HtmlTreeBuilder {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
     }
-    // The token's is attribute gives the element its is value.
-    if (const std::u16string* const is = element->FindAttribute(u"is")) {
-      element->SetIsValue(*is);
+    // The token's is attribute gives a foreign element its is value.
+    if (foreign) {
+      if (const std::u16string* const is = element->FindAttribute(u"is")) {
+        element->SetIsValue(*is);
+      }
     }
     references_->Keep(element);
     return element;
+  }
+
+  // The value of the token's is attribute, or nothing.
+  static std::optional<std::u16string> IsAttributeOf(const HtmlToken& token) {
+    for (const HtmlAttribute& attribute : token.attributes) {
+      if (attribute.name == u"is") {
+        return attribute.value;
+      }
+    }
+    return std::nullopt;
   }
 
   // HTMLConstructionSite::LookUpCustomElementDefinition(): the definition
@@ -1049,13 +1065,7 @@ class HtmlTreeBuilder {
     if (!registry) {
       return nullptr;
     }
-    std::optional<std::u16string> is;
-    for (const HtmlAttribute& attribute : token.attributes) {
-      if (attribute.name == u"is") {
-        is = attribute.value;
-        break;
-      }
-    }
+    const std::optional<std::u16string> is = IsAttributeOf(token);
     return registry->DefinitionFor(is ? *is : token.name, token.name);
   }
 
