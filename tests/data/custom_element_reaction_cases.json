@@ -1,0 +1,31 @@
+{
+  "chrome": "157.0.8103.79, Chrome for Testing, headless on macOS, over HTTP from 127.0.0.1",
+  "cases": {
+    "connected and disconnected": "string:constructor | created | connected true | appended | disconnected false | removed",
+    "connected in a subtree": "string:connected true | connected true | appended | disconnected false | disconnected false",
+    "connected order": "string:a,b,c,-a,-b,-c",
+    "not connected to a fragment": "string:constructor",
+    "connected in a shadow tree": "string:constructor | in a detached host | connected true | host appended | disconnected false",
+    "reinserted": "string:constructor | connected true | disconnected true | connected true | again | disconnected false",
+    "replaceWith and replaceChild": "string:constructor | constructor | connected true | disconnected false | connected true | replaced | disconnected false | connected true | disconnected false",
+    "textContent and innerHTML remove": "string:constructor | connected true | set | disconnected false | cleared",
+    "reactions after the call": "string:attribute a null 1 null | returned undefined | disconnected false",
+    "reactions inside a callback": "string:outer connected | inner connected | outer appended | done",
+    "reactions of several elements": "string:x a=1 | y a=2 | connected x | connected y | appended",
+    "callback throws": "string:first | second ; errors: Error: Uncaught Error: connected",
+    "attribute observed": "string:attribute a null 1 null | attribute a 1 2 null | attribute a 2 2 null | attribute a 2 null null | attribute b null  null | attribute b  null null",
+    "attribute namespaced": "string:attribute a null 1 urn:x | attribute a 1 2 urn:x | attribute a 2 null urn:x | attribute a null 3 null",
+    "attribute through Attr": "string:attribute a null 1 null | attribute a 1 2 null | attribute a 2 3 null | attribute a 3 4 null | attribute a 4 null null | attribute a null 5 null | attribute a 5 null null",
+    "attribute reflected": "string:attribute id null i null | attribute class null c null | attribute class c c d null | attribute data-x null y null | attribute title null t null",
+    "attribute on a clone": "string:constructor | attribute a null 1 null ; 1",
+    "attribute before upgrade": "string:constructor | attribute a null 1 null | attribute a 1 2 null",
+    "attribute of a failed element": "string: ; false ; errors: Error: Uncaught Error: no",
+    "adopted": "string:disconnected false | adopted true false | adopted away | adopted false true | connected true | appended back | disconnected false",
+    "adopted through append": "string:disconnected true | adopted true false | connected true | moved",
+    "adopted in a subtree": "string:adopted true false | adopted true false",
+    "not adopted by import": "string: ; false",
+    "moveBefore with connectedMoveCallback": "string:moved | done | disconnected",
+    "moveBefore without connectedMoveCallback": "string:disconnected true | connected true | done | disconnected false",
+    "moveBefore of a subtree": "string:outer,inner"
+  }
+}

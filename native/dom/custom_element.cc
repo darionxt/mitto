@@ -91,6 +91,59 @@ void TryToUpgrade(Element& element) {
   TryToUpgrade(element, RegistryOf(element));
 }
 
+void EnqueueConnectedCallback(Element& element) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasConnectedCallback()) {
+    definition->EnqueueConnectedCallback(element);
+  }
+}
+
+void EnqueueConnectedMoveCallback(Element& element) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (!definition) {
+    return;
+  }
+  if (definition->HasConnectedMoveCallback()) {
+    definition->EnqueueConnectedMoveCallback(element);
+    return;
+  }
+  EnqueueDisconnectedCallback(element);
+  EnqueueConnectedCallback(element);
+}
+
+void EnqueueDisconnectedCallback(Element& element) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasDisconnectedCallback()) {
+    definition->EnqueueDisconnectedCallback(element);
+  }
+}
+
+void EnqueueAdoptedCallback(Element& element,
+                            Document& old_document,
+                            Document& new_document) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasAdoptedCallback()) {
+    definition->EnqueueAdoptedCallback(element, old_document, new_document);
+  }
+}
+
+void EnqueueAttributeChangedCallback(
+    Element& element,
+    const QualifiedName& name,
+    const std::optional<std::u16string>& old_value,
+    const std::optional<std::u16string>& new_value) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasAttributeChangedCallback(name)) {
+    definition->EnqueueAttributeChangedCallback(element, name, old_value,
+                                                new_value);
+  }
+}
+
 CustomElementRegistry* RegistryOfTree(const Node& node) {
   if (ShadowRoot* const shadow_root = node.ContainingShadowRoot()) {
     return shadow_root->CustomElementRegistry();
