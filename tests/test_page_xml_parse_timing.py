@@ -1,0 +1,277 @@
+"""Tests of when an XML document's parser runs in a Page, against other tasks: Session._open_page(), which stays private
+until M10.
+
+Blink's XMLDocumentParser parses each piece of a response's body as it comes, and its end, and runs a parser-blocking
+script once it is ready, in that task, before it parses on and ends. So another frame sees an XML document with each
+piece that has come already parsed, and a task that a script posts runs after the rest of the document. A local server
+serves each response, in pieces where a test says so, and each test goes through both APIs. What each test expects is
+what Chrome for Testing 157.0.8103.79 gave on the Mac for the same pages. They need a native library with the Page
+program beside it, as CI's native job installs it on every Host.
+"""
+
+import http.server
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from mitto._page import Page
+from tests.local_server import QuietServer
+
+pytestmark = pytest.mark.usefixtures("both_apis")
+
+# Longer than any local load takes, even on a busy runner.
+_TIMEOUT_SECONDS = 30.0
+
+_XHTML = b'xmlns="http://www.w3.org/1999/xhtml"'
+
+
+@dataclass(frozen=True)
+class _Route:
+    """A response: its Content-Type, the seconds before its headers, and its body's pieces, each after its own wait."""
+
+    content_type: str
+    pieces: tuple[tuple[float, bytes], ...]
+    wait: float = 0.0
+
+
+def _whole(content_type: str, body: bytes, wait: float = 0.0) -> _Route:
+    """A response whose body comes whole with its headers, which wait `wait` seconds."""
+    return _Route(content_type, ((0, body),), wait)
+
+
+class _Server:
+    """A local server that answers each path, whatever its query, with its route. A body of one piece that waits for
+    nothing has a Content-Length; any other ends as its connection closes after the last piece."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, _Route] = {}
+        server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self) -> None:
+                route = server.routes.get(self.path.split("?")[0])
+                if route is None:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                time.sleep(route.wait)
+                whole = len(route.pieces) == 1 and route.pieces[0][0] == 0
+                self.send_response(200)
+                self.send_header("Content-Type", route.content_type)
+                self.send_header("Cache-Control", "no-store")
+                if whole:
+                    self.send_header("Content-Length", str(len(route.pieces[0][1])))
+                else:
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                self.end_headers()
+                self.wfile.flush()
+                for wait, piece in route.pieces:
+                    time.sleep(wait)
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        self._server = QuietServer(("127.0.0.1", 0), Handler)
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    def serve(self, path: str, route: _Route) -> str:
+        self.routes[path] = route
+        return f"http://127.0.0.1:{self._server.server_port}{path}"
+
+    def __enter__(self) -> "_Server":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+
+@pytest.fixture
+def server() -> Iterator[_Server]:
+    with _Server() as local_server:
+        yield local_server
+
+
+@pytest.fixture
+def session(native_library: Any) -> Iterator[mitto.Session]:
+    """Return a Session through each API in turn, or skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with mitto.Session() as session:
+        yield session
+
+
+def _open_page(session: mitto.Session, url: str) -> Page:
+    return session._open_page(url, timeout=_TIMEOUT_SECONDS)  # pyright: ignore[reportPrivateUsage]
+
+
+# A parent that makes `count` frames of `src`?i and looks at each from a MessageChannel loop, as fast as its tasks run,
+# recording each distinct state that `state` gives of a frame's window w and document d once d's URL is `src`'s, until
+# each frame's document is complete.
+_POLLING_PARENT = r"""<!DOCTYPE html><script>
+window.states = []; window.done = false;
+const frames = [];
+for (let i = 0; i < COUNT; i++) {
+  const f = document.createElement('iframe');
+  f.src = 'SRC?' + i;
+  document.documentElement.append(f);
+  frames.push(f);
+  states.push([]);
+}
+const channel = new MessageChannel();
+const start = performance.now();
+channel.port1.onmessage = () => {
+  frames.forEach((f, i) => {
+    const w = f.contentWindow, d = f.contentDocument;
+    if (d && d.URL.includes('SRC')) {
+      const s = STATE;
+      if (states[i][states[i].length - 1] !== s) states[i].push(s);
+    }
+  });
+  const ended = states.every(s => s.length && s[s.length - 1].startsWith('complete'));
+  if (ended || performance.now() - start > 20000) done = true; else channel.port2.postMessage(0);
+};
+channel.port2.postMessage(0);
+</script>"""
+
+# A frame's readyState and its document element's local name with those of its children.
+_TREE = (
+    "d.readyState + ':' + (d.documentElement ? [d.documentElement.localName,"
+    " ...[...d.documentElement.children].map(c => c.localName)].join(',') : '')"
+)
+
+
+def _polling_parent(count: int, src: str, state: str) -> _Route:
+    page = _POLLING_PARENT.replace("COUNT", str(count)).replace("SRC", src).replace("STATE", state)
+    return _whole("text/html", page.encode())
+
+
+def _frame_states(page: Page) -> list[list[str]]:
+    return page.evaluate(
+        "(async () => { while (!window.done) await new Promise(r => setTimeout(r, 50)); return states; })()"
+    )
+
+
+def test_another_frame_sees_an_xml_document_with_each_piece_of_its_body_parsed(
+    session: mitto.Session, server: _Server
+) -> None:
+    # A frame's application/xml response whose body comes in pieces 0.3 s apart. Chrome commits it once the first bytes
+    # have come, which it sniffs, and parses what came in that task, so its parent sees it loading with its first piece
+    # parsed, then with each next one, then complete, and never empty. A body that comes whole is parsed whole in that
+    # task. Chrome's parent then sees the document loading, as the response's end comes from a later task, once the
+    # commit has bound its loader's client. A Page's end comes in the task after the body, so its parent may see the
+    # document complete at its first look.
+    server.serve(
+        "/t.xml",
+        _Route(
+            "application/xml",
+            ((0.3, b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/>"), (0.3, b"<b/>"), (0.3, b"</r>")),
+        ),
+    )
+    server.serve("/w.xml", _whole("application/xml", b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/><b/></r>"))
+    trickled = server.serve("/trickled.html", _polling_parent(5, "t.xml", _TREE))
+    whole = server.serve("/whole.html", _polling_parent(5, "w.xml", _TREE))
+
+    with _open_page(session, trickled) as page:
+        assert _frame_states(page) == [["loading:r,a", "loading:r,a,b", "complete:r,a,b"]] * 5
+    with _open_page(session, whole) as page:
+        states = _frame_states(page)
+    assert all(s in (["loading:r,a,b", "complete:r,a,b"], ["complete:r,a,b"]) for s in states), states
+
+
+def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
+    session: mitto.Session, server: _Server
+) -> None:
+    # Chrome sniffs no application/xhtml+xml response, so it commits a frame's at its headers: the parent sees the
+    # document loading and empty for the 0.5 s until its body comes, then complete, at times with the body parsed but
+    # not yet ended between.
+    server.serve("/l.xhtml", _Route("application/xhtml+xml", ((0.5, b"<r " + _XHTML + b"><a/><b/></r>"),)))
+    parent = server.serve("/late.html", _polling_parent(5, "l.xhtml", _TREE))
+
+    with _open_page(session, parent) as page:
+        states = _frame_states(page)
+    assert [(s[0], s[-1]) for s in states] == [("loading:", "complete:r,a,b")] * 5
+    assert all(len(s) == 2 or s[1] == "loading:r,a,b" for s in states)
+
+
+def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_script_and_what_follows(
+    session: mitto.Session, server: _Server
+) -> None:
+    # The script that a frame's XHTML document waits for comes 0.5 s after the document's whole body. Chrome runs it
+    # once it has come, then parses the rest of the document, ends it and fires its load, all in that task: the parent
+    # sees the document loading without the script's work or the element after it, then complete with both.
+    server.serve("/ran.js", _whole("text/javascript", b"window.ran = true;", wait=0.5))
+    markup = b"<html " + _XHTML + b'><head><script src="ran.js"></script></head><body><p id="after"/></body></html>'
+    server.serve("/s.xhtml", _whole("application/xhtml+xml", markup))
+    parent = server.serve(
+        "/script.html",
+        _polling_parent(4, "s.xhtml", "d.readyState + ':' + !!w.ran + ':' + !!d.getElementById('after')"),
+    )
+
+    with _open_page(session, parent) as page:
+        assert _frame_states(page) == [["loading:false:false", "complete:true:true"]] * 4
+
+
+_ORDER_HEAD = b"""<script>
+window.log = [];
+document.addEventListener('readystatechange', () => log.push('rs:' + document.readyState));
+document.addEventListener('DOMContentLoaded', () => log.push('dcl'));
+window.addEventListener('load', () => log.push('load'));
+</script>"""
+# A script that posts a timer's task and a message's, and queues a microtask.
+_ORDER_SCRIPT = b"""log.push('ext ' + document.readyState);
+setTimeout(() => log.push('timeout'), 0);
+const c = new MessageChannel(); c.port1.onmessage = () => log.push('message'); c.port2.postMessage(0);
+Promise.resolve().then(() => log.push('microtask'));"""
+_AFTER = b"<script>log.push('after ' + document.readyState)</script>"
+
+
+def _order_document(script: str) -> tuple[bytes, bytes]:
+    """The markup of a document whose external script logs what runs when, up to the script after it and from there."""
+    return (
+        b"<html " + _XHTML + b"><head>" + _ORDER_HEAD + b'<script src="' + script.encode() + b'"></script>',
+        _AFTER + b"</head><body></body></html>",
+    )
+
+
+def _log(page: Page) -> list[str]:
+    return page.evaluate("(async () => { await new Promise(r => setTimeout(r, 300)); return log; })()")
+
+
+def test_an_xml_documents_parser_goes_on_and_ends_in_the_task_where_its_script_came(
+    session: mitto.Session, server: _Server
+) -> None:
+    # The script comes 0.5 s after the whole document. In XHTML, Chrome runs it, then the script after it, then ends
+    # the parse and fires load, before the tasks that the script posted. Its HTML parser goes on from later tasks, so
+    # those tasks run first there. A script that comes before the rest of the body runs once it has, and the tasks it
+    # posted run before that rest.
+    server.serve("/o.js", _whole("text/javascript", _ORDER_SCRIPT, wait=0.5))
+    server.serve("/o2.js", _whole("text/javascript", _ORDER_SCRIPT, wait=0.2))
+    head, rest = _order_document("o.js")
+    xhtml = server.serve("/order.xhtml", _whole("application/xhtml+xml", head + rest))
+    html = server.serve("/order.html", _whole("text/html", b"<!DOCTYPE html>" + head + rest))
+    head, rest = _order_document("o2.js")
+    split = server.serve("/split.xhtml", _Route("application/xhtml+xml", ((0, head), (1.0, rest))))
+    end = ["rs:interactive", "dcl", "rs:complete", "load"]
+
+    with _open_page(session, xhtml) as page:
+        assert _log(page) == ["ext loading", "microtask", "after loading", *end, "timeout", "message"]
+    with _open_page(session, html) as page:
+        assert _log(page) == ["ext loading", "microtask", "timeout", "message", "after loading", *end]
+    with _open_page(session, split) as page:
+        assert _log(page) == ["ext loading", "microtask", "timeout", "message", "after loading", *end]
