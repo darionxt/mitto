@@ -117,8 +117,8 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     that comes after 300 ms; /framed a page whose markup holds an iframe of /framed-child; /opened a page whose script
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
     document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
-    own go into top.order; /xml an XML document with a document type; /once... the document of /child... for its first
-    request and no response for each later one; anything else the top-level page.
+    own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
+    not to be stored, for its first request and no response for each later one; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -154,7 +154,10 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
         if path in _ANSWERED_ONCE:
             return 0, {}, b""
         _ANSWERED_ONCE.add(path)
-    if path.startswith(("/slow", "/child", "/dir/", "/once")):
+        # No store, so that a traversal to its entry asks again.
+        body = f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
+    if path.startswith(("/slow", "/child", "/dir/")):
         if path.startswith("/slow"):
             time.sleep(0.3)
         return 200, html_type, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()

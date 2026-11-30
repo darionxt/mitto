@@ -371,8 +371,8 @@
   });
 
   await caseOf('reloadFailed', async () => {
-    // A frame's reload whose request fails commits Chrome's error page in place of the frame's entry, which leaves the
-    // page's entry ahead. It runs last.
+    // A frame's reload whose request fails commits Chrome's error page in the frame's entry, which the page's entry
+    // ahead shares, so forward() moves the page alone.
     const start = history.length;
     const element = counted(`/once?reload-${Date.now()}-${Math.random()}`);
     document.body.append(element);
@@ -387,6 +387,145 @@
     await loads(element, 2);
     await settle(200);
     seen.failed = [page(), element.contentDocument !== null, element.loads];
+    history.forward();
+    await settle(500);
+    seen.forward = [page(), element.contentDocument !== null, element.loads];
+    element.remove();
+    return seen;
+  });
+
+  // The page's popstate events, which the cases below count.
+  let pops = 0;
+  addEventListener('popstate', () => ++pops);
+  // A pushState() of the page and a back() to the entry before it, which leaves an entry ahead that shares each
+  // frame's entry with the current one.
+  const pushAndBack = async (fragment) => {
+    history.pushState(null, '', fragment);
+    const popped = new Promise((resolve) => addEventListener('popstate', resolve, {once: true}));
+    history.back();
+    await Promise.race([popped, settle(2000)]);
+  };
+
+  await caseOf('sharedReload', async () => {
+    // A frame's reload updates its entry where it is, which the entry ahead shares, so forward() moves the page alone.
+    const start = history.length;
+    const element = counted('/child?shared-reload');
+    document.body.append(element);
+    await loads(element, 1);
+    await pushAndBack('#shared-reload');
+    element.contentWindow.location.reload();
+    await loads(element, 2);
+    const seen = {reloaded: [history.length - start, location.hash, at(element), element.loads]};
+    history.forward();
+    await settle(500);
+    seen.forward = [history.length - start, location.hash, at(element), element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('sharedPageReplace', async () => {
+    // The page's replaceState() updates its entry where it is, which the entry before it shares since a frame's
+    // navigation made the entry, so back() moves the frame alone.
+    const start = history.length;
+    const element = counted('/child?page-replace-a');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = '/child?page-replace-b';
+    await loads(element, 2);
+    history.replaceState(null, '', '#page-replace');
+    const before = pops;
+    history.back();
+    await traversed(element, 3);
+    const seen = {back: [history.length - start, location.hash, pops - before, at(element), element.loads]};
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('sharedFrameReplace', async () => {
+    // A frame's replaceState() updates its entry where it is, which the page's entry ahead shares, so forward() and
+    // back() move the page alone.
+    const start = history.length;
+    const element = counted('/child?frame-replace-a');
+    document.body.append(element);
+    await loads(element, 1);
+    await pushAndBack('#frame-replace');
+    let framePops = 0;
+    element.contentWindow.addEventListener('popstate', () => ++framePops);
+    element.contentWindow.history.replaceState(null, '', '/child?frame-replace-b');
+    history.forward();
+    await settle(500);
+    const seen = {forward: [history.length - start, location.hash, at(element), framePops, element.loads]};
+    history.back();
+    await settle(500);
+    seen.back = [history.length - start, location.hash, at(element), framePops, element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('replaceUrls', async () => {
+    // A frame's replace() to its own URL updates its entry where it is, as a reload does, while one to another URL
+    // gives the current entry an entry of its own, which forward() leaves for the one ahead.
+    const start = history.length;
+    const element = counted('/child?replace-a');
+    document.body.append(element);
+    await loads(element, 1);
+    await pushAndBack('#replace');
+    element.contentWindow.location.replace('/child?replace-a');
+    await loads(element, 2);
+    history.forward();
+    await settle(500);
+    const seen = {same: [history.length - start, location.hash, at(element), element.loads]};
+    history.back();
+    await settle(500);
+    element.contentWindow.location.replace('/child?replace-b');
+    await loads(element, 3);
+    seen.other = [history.length - start, location.hash, at(element), element.loads];
+    history.forward();
+    await traversed(element, 4);
+    seen.forward = [history.length - start, location.hash, at(element), element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('firstDocument', async () => {
+    // A frame's first document after its initial about:blank updates the frame's entry where it is, which the page's
+    // entry ahead shares.
+    const start = history.length;
+    const element = counted(null);
+    document.body.append(element);
+    await pushAndBack('#first');
+    element.src = '/child?first';
+    await loads(element, 1);
+    history.forward();
+    await settle(500);
+    const seen = {forward: [history.length - start, location.hash, at(element), element.loads]};
+    history.back();
+    await settle(500);
+    seen.back = [history.length - start, location.hash, at(element), element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('traversalFailed', async () => {
+    // A frame's traversal whose request fails commits Chrome's error page in the entry it goes to, which keeps the URL
+    // that failed and asks for it again on the next traversal to it.
+    const start = history.length;
+    const element = counted(`/once?traversal-${Date.now()}-${Math.random()}`);
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = '/child?traversal-b';
+    await loads(element, 2);
+    const page = () => [history.length - start, navigation.canGoBack, navigation.canGoForward];
+    const seen = {navigated: [page(), at(element)]};
+    history.back();
+    await traversed(element, 3);
+    seen.failed = [page(), element.contentDocument !== null, element.loads];
+    history.forward();
+    await traversed(element, 4);
+    seen.forward = [page(), at(element), element.loads];
+    history.back();
+    await traversed(element, 5);
+    seen.again = [page(), element.contentDocument !== null, element.loads];
     element.remove();
     return seen;
   });

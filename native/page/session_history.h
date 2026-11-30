@@ -77,16 +77,26 @@ class FrameNavigationEntry final
   // that a navigation within the document made, the document's policy then.
   PageReferrerPolicy referrer_policy() const { return referrer_policy_; }
 
+  // UpdateEntry(): a commit that adds no entry changes the entry where it is,
+  // so that each entry that shares it shows the change, as Chrome's
+  // AddOrUpdateFrameEntry() updates a FrameNavigationEntry in place for
+  // UpdatePolicy::kUpdate.
+  void Update(HistoryItem item,
+              url::Origin origin,
+              uint64_t record,
+              bool same_document_entry,
+              PageReferrerPolicy referrer_policy);
+
  private:
   friend class base::RefCounted<FrameNavigationEntry>;
   ~FrameNavigationEntry();
 
   const std::string unique_name_;
   HistoryItem item_;
-  const url::Origin origin_;
-  const uint64_t record_;
-  const bool same_document_entry_;
-  const PageReferrerPolicy referrer_policy_;
+  url::Origin origin_;
+  uint64_t record_;
+  bool same_document_entry_;
+  PageReferrerPolicy referrer_policy_;
 };
 
 class SessionHistory final {
@@ -203,8 +213,11 @@ class SessionHistory final {
   // there is still the item of `traversed_item_sequence_number`, which a
   // redirect gives the new document no part of, became the current one, and
   // takes it; and otherwise, and for the frame's first, the current entry
-  // takes it, as for an auto subframe navigation. Returns the entries that
-  // the new document's Navigation API starts with.
+  // takes it, as for an auto subframe navigation, in place of the frame's
+  // entry for a document at another URL than the frame's entry's from one
+  // that is not `from_initial_empty_document`, and otherwise as an update of
+  // that entry, which the entries that share it show too. Returns the
+  // entries that the new document's Navigation API starts with.
   Navigation::EntryArrays DidCommitFrameNavigation(
       uint64_t frame_id,
       uint64_t parent_id,
@@ -213,7 +226,8 @@ class SessionHistory final {
       FrameLoadType type,
       uint64_t record,
       int64_t traversed_item_sequence_number,
-      std::optional<size_t> traversed_index);
+      std::optional<size_t> traversed_index,
+      bool from_initial_empty_document);
   // DidCommitSameDocumentNavigation() for the document of frame `frame_id`.
   void DidCommitFrameSameDocumentNavigation(
       uint64_t frame_id,
@@ -223,6 +237,16 @@ class SessionHistory final {
       FrameLoadType type,
       uint64_t record,
       PageReferrerPolicy referrer_policy,
+      std::optional<size_t> traversed_index);
+  // Frame `frame_id` committed Chrome's error page for its traversal to the
+  // entry at `traversed_index`, or else the entry of its item
+  // `traversed_item_sequence_number`, whose request failed: that entry
+  // becomes the current one and keeps the frame's entry, whose URL a later
+  // traversal asks for again, as Chrome's entry keeps the URL that failed.
+  // Returns the entries of the error page's Navigation API, which has none.
+  Navigation::EntryArrays DidFailFrameTraversal(
+      uint64_t frame_id,
+      int64_t traversed_item_sequence_number,
       std::optional<size_t> traversed_index);
   // The current entry's item of frame `frame_id` changed in place.
   void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);

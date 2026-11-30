@@ -575,6 +575,10 @@ class PageFrame final : public NavigationClient, public Frame {
     // and whether it replaces the frame's entry in the session history.
     bool reload = false;
     bool replace = false;
+    // For Chrome's error page of a traversal whose request failed, the item
+    // of the entry that the traversal went to, and the index of that entry.
+    std::optional<int64_t> traversed_item_sequence_number;
+    std::optional<size_t> traversed_index;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -583,7 +587,13 @@ class PageFrame final : public NavigationClient, public Frame {
   // `sandbox` and `container_policy` has failed: the latest one that asked the
   // network or went to a data: URL, or a local one that the parent's embedder
   // policy blocks.
-  void CommitErrorPageSoon(SandboxFlags sandbox, ParsedPolicy container_policy);
+  // A traversal's, `traversed_item_sequence_number` of the entry at
+  // `traversed_index`, commits in that entry.
+  void CommitErrorPageSoon(
+      SandboxFlags sandbox,
+      ParsedPolicy container_policy,
+      std::optional<int64_t> traversed_item_sequence_number = std::nullopt,
+      std::optional<size_t> traversed_index = std::nullopt);
   // NavigationRequest::CheckResponseAdherenceToCoep(): whether the frame's
   // parent has an embedder policy that is compatible with cross-origin
   // isolation and a document that the frame makes without the network would

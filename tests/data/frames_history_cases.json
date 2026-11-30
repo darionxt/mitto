@@ -491,6 +491,125 @@
         ],
         false,
         2
+      ],
+      "forward": [
+        [
+          1,
+          "#reload-1",
+          false
+        ],
+        false,
+        2
+      ]
+    },
+    "sharedReload": {
+      "reloaded": [
+        1,
+        "#reload-1",
+        "?shared-reload",
+        2
+      ],
+      "forward": [
+        1,
+        "#shared-reload",
+        "?shared-reload",
+        2
+      ]
+    },
+    "sharedPageReplace": {
+      "back": [
+        1,
+        "#page-replace",
+        0,
+        "?page-replace-a",
+        3
+      ]
+    },
+    "sharedFrameReplace": {
+      "forward": [
+        0,
+        "#frame-replace",
+        "?frame-replace-b",
+        0,
+        1
+      ],
+      "back": [
+        0,
+        "#page-replace",
+        "?frame-replace-b",
+        0,
+        1
+      ]
+    },
+    "replaceUrls": {
+      "same": [
+        0,
+        "#replace",
+        "?replace-a",
+        2
+      ],
+      "other": [
+        0,
+        "#page-replace",
+        "?replace-b",
+        3
+      ],
+      "forward": [
+        0,
+        "#replace",
+        "?replace-a",
+        4
+      ]
+    },
+    "firstDocument": {
+      "forward": [
+        1,
+        "#first",
+        "?first",
+        2
+      ],
+      "back": [
+        1,
+        "#replace",
+        "?first",
+        2
+      ]
+    },
+    "traversalFailed": {
+      "navigated": [
+        [
+          0,
+          true,
+          false
+        ],
+        "?traversal-b"
+      ],
+      "failed": [
+        [
+          0,
+          true,
+          false
+        ],
+        false,
+        3
+      ],
+      "forward": [
+        [
+          0,
+          true,
+          false
+        ],
+        "?traversal-b",
+        4
+      ],
+      "again": [
+        [
+          0,
+          true,
+          false
+        ],
+        false,
+        5
       ]
     }
   }

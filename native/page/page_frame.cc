@@ -485,8 +485,11 @@ void PageFrame::CommitWithoutNetworkSoon(LocalNavigation navigation) {
                                            weak_factory_.GetWeakPtr(), number));
 }
 
-void PageFrame::CommitErrorPageSoon(SandboxFlags sandbox,
-                                    ParsedPolicy container_policy) {
+void PageFrame::CommitErrorPageSoon(
+    SandboxFlags sandbox,
+    ParsedPolicy container_policy,
+    std::optional<int64_t> traversed_item_sequence_number,
+    std::optional<size_t> traversed_index) {
   // ComputePoliciesForError() gives it default policies, which are not
   // credentialless.
   LocalNavigation navigation;
@@ -494,6 +497,8 @@ void PageFrame::CommitErrorPageSoon(SandboxFlags sandbox,
   // In the session history as the navigation that failed would have gone.
   navigation.replace = provisional_request_.replace;
   navigation.reload = provisional_request_.reload;
+  navigation.traversed_item_sequence_number = traversed_item_sequence_number;
+  navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
   navigation.sandbox = sandbox;
   navigation.container_policy = std::move(container_policy);
@@ -694,7 +699,8 @@ void PageFrame::CommitXsltResult(
     Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
         id_, HistoryParentId(), item, origin,
         FrameLoadType::kReplaceCurrentItem, record,
-        /*traversed_item_sequence_number=*/0, std::nullopt);
+        /*traversed_item_sequence_number=*/0, std::nullopt,
+        /*from_initial_empty_document=*/false);
     window_->SetCurrentHistoryItem(item);
     window_->Navigation()->InitializeForNewWindow(std::move(arrays));
     Top().ReleaseRecords(record);
@@ -760,6 +766,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   PageDocumentCommitted& committed = navigation.committed;
   const url::Origin& origin = navigation.origin;
   Document& old_document = window_->GetDocument();
+  const bool old_document_was_initial = old_document.IsInitialEmptyDocument();
   committed.replaces = window_->DocumentId();
   // The entry that a reload's activation comes from, as it was before the old
   // document's pagehide listeners ran.
@@ -931,12 +938,20 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     }
   }
   parent_->EnsureHistoryNode();
-  Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
-      id_, HistoryParentId(), item, origin,
-      navigation.reload    ? FrameLoadType::kReload
-      : navigation.replace ? FrameLoadType::kReplaceCurrentItem
-                           : FrameLoadType::kStandard,
-      /*record=*/0, /*traversed_item_sequence_number=*/0, std::nullopt);
+  // The error page of a traversal that failed goes to the traversal's entry,
+  // whose frame's entry stays, as Chrome's keeps the URL that failed.
+  Navigation::EntryArrays arrays =
+      navigation.traversed_item_sequence_number
+          ? history().DidFailFrameTraversal(
+                id_, *navigation.traversed_item_sequence_number,
+                navigation.traversed_index)
+          : history().DidCommitFrameNavigation(
+                id_, HistoryParentId(), item, origin,
+                navigation.reload    ? FrameLoadType::kReload
+                : navigation.replace ? FrameLoadType::kReplaceCurrentItem
+                                     : FrameLoadType::kStandard,
+                /*record=*/0, /*traversed_item_sequence_number=*/0,
+                std::nullopt, old_document_was_initial);
   if (navigation.reload) {
     arrays.previous = std::move(reloaded_from);
   }
@@ -2115,7 +2130,8 @@ void PageFrame::EnsureHistoryNode() {
     history().DidCommitFrameNavigation(
         id_, HistoryParentId(), *item, window_->GetSecurityOrigin(),
         FrameLoadType::kReplaceCurrentItem, /*record=*/kNoDocument,
-        /*traversed_item_sequence_number=*/0, std::nullopt);
+        /*traversed_item_sequence_number=*/0, std::nullopt,
+        /*from_initial_empty_document=*/false);
   }
 }
 
@@ -2358,6 +2374,7 @@ Document* PageFrame::CommitNavigation(
   std::unique_ptr<DocumentLoader> committing = Take(loader);
   CancelOwnerLazyLoad();
   Document& old_document = Window::Current().GetDocument();
+  const bool old_document_was_initial = old_document.IsInitialEmptyDocument();
   // The loader of the Page's opening navigation, which the library started,
   // and not one of a data: URL, which the Page answered itself.
   const bool opening = !committing->answered_by_page() &&
@@ -2516,7 +2533,8 @@ Document* PageFrame::CommitNavigation(
     Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
         id_, HistoryParentId(), item, document.GetOrigin(), type, record,
         traversed_item_sequence_number,
-        std::exchange(traversal_index_, std::nullopt));
+        std::exchange(traversal_index_, std::nullopt),
+        old_document_was_initial);
     window.SetCurrentHistoryItem(item);
     window.Navigation()->InitializeForNewWindow(std::move(arrays));
     Top().ReleaseRecords(record);
@@ -2990,9 +3008,17 @@ void PageFrame::EndRestore() {
 
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
+  // The entry of the traversal that failed, which its error page takes.
+  std::optional<int64_t> traversed_item_sequence_number;
+  std::optional<size_t> traversed_index;
   if (provisional_.get() == &loader) {
+    if (traversal_item_) {
+      traversed_item_sequence_number = traversal_item_->item_sequence_number;
+      traversed_index = traversal_index_;
+    }
     traversal_item_.reset();
     traversal_record_.reset();
+    traversal_index_.reset();
     EndRestore();
   }
   // The loader is on the stack below this, so it goes from a later task.
@@ -3004,7 +3030,8 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
   // another took the place of, ends with ERR_ABORTED, and the frame keeps
   // its document.
   if (parent_ && net_error != kNetErrorAborted && net_error != kNetOk) {
-    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_,
+                        traversed_item_sequence_number, traversed_index);
     return;
   }
   LetParentCheckCompleted();
