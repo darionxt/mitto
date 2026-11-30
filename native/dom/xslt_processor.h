@@ -118,6 +118,20 @@ bool ApplyXslt(xsltStylesheetPtr sheet,
 // Blink makes a document of one.
 std::u16string TextAsXhtmlDocument(std::u16string text);
 
+// SourceHasPolyfillScript(): whether `source_document`'s transform source has
+// an XHTML script with src among its root element's children or theirs, which
+// never runs where XSLT does, as the parser stops before it, and so says that
+// the site has prepared for XSLT's removal.
+bool SourceHasPolyfillScript(Document& source_document);
+// InjectXSLTWarningBanner(): Chrome 157's banner of XSLT's deprecation, first
+// in the body of `document`, a transform's result that its frame has
+// committed, or in its document's element, with a CAP alert's own text when
+// the source is one, unless the source prepared for the removal or the
+// result's window has a polyfill's createXSLTTransformModule.
+void InjectXsltWarningBanner(Document& document,
+                             bool source_is_cap_alert,
+                             bool source_has_polyfill_script);
+
 class XSLTProcessor final : public bindings::ScriptWrappable {
  public:
   // A processor of the current window's document, which Blink's
@@ -158,7 +172,8 @@ class XSLTProcessor final : public bindings::ScriptWrappable {
   // encoding that xsl:output names, if any. `mime_type` comes in as the method
   // to take when the sheet names none: "text/html" for HTML. A document that
   // its parser left a transform source is that tree, and any other source its
-  // markup parsed again. Returns false on any failure.
+  // markup parsed again, whose root element, if it is a CAP alert, makes the
+  // source's document one. Returns false on any failure.
   bool TransformToString(Node& source,
                          std::u16string& mime_type,
                          std::u16string& result,
