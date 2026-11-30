@@ -1,13 +1,14 @@
 """Tests of custom elements in the Page program: define() and its checks, get(), getName(), whenDefined(), the upgrades
 that define(), an insertion and upgrade() start, createElement() and new for a defined name, :defined, the callbacks that
-changes of the DOM queue, and the parser's construction of defined elements.
+changes of the DOM queue, the parser's construction of defined elements, and attachInternals() with ElementInternals.
 
 tests/custom_element_cases.js defines custom elements, makes and moves elements of their names and reads what each case
 gives or throws, and what the window's error events report; tests/custom_element_reaction_cases.js does the same for the
-connected, disconnected, adopted, attribute changed and connected move callbacks. The records of what Chrome 157 gave for
-the same scripts are tests/data/custom_element_cases.json and tests/data/custom_element_reaction_cases.json, taken from
-headless Chrome for Testing over HTTP, as tests/data/element_cases.json was. These run where MITTO_PAGE_PROGRAM names the
-Page program, as tests/test_page_elements.py does. What needs a frame or a page's own scripts, such as
+connected, disconnected, adopted, attribute changed and connected move callbacks, and tests/element_internals_cases.js
+for attachInternals(), ElementInternals, CustomStateSet, :state() and a fragment's customized built-in elements. The
+records of what Chrome 157 gave for the same scripts are beside them in tests/data, taken from headless Chrome for
+Testing over HTTP, as tests/data/element_cases.json was. These run where MITTO_PAGE_PROGRAM names the Page program, as
+tests/test_page_elements.py does. What needs a frame or a page's own scripts, such as
 tests/data/custom_element_parser_page.html, runs in a Page that a Session opened, where MITTO_NATIVE_LIBRARY names the
 library, with the Page program beside it.
 """
@@ -34,6 +35,8 @@ _CASES = _TESTS / "custom_element_cases.js"
 _CHROME = _TESTS / "data" / "custom_element_cases.json"
 _REACTION_CASES = _TESTS / "custom_element_reaction_cases.js"
 _REACTION_CHROME = _TESTS / "data" / "custom_element_reaction_cases.json"
+_INTERNALS_CASES = _TESTS / "element_internals_cases.js"
+_INTERNALS_CHROME = _TESTS / "data" / "element_internals_cases.json"
 _PARSER_CASES = _TESTS / "custom_element_parser_cases.js"
 _PARSER_PAGE = _TESTS / "data" / "custom_element_parser_page.html"
 _PARSER_CHROME = _TESTS / "data" / "custom_element_parser_cases.json"
@@ -81,6 +84,12 @@ def page_cases(program: Path) -> dict[str, str]:
 
 
 @pytest.fixture(scope="module")
+def page_internals_cases(program: Path) -> dict[str, str]:
+    """Return what each case of attachInternals(), ElementInternals and :state() gave in the Page program."""
+    return _run_cases(program, _INTERNALS_CASES)
+
+
+@pytest.fixture(scope="module")
 def page_reaction_cases(program: Path) -> dict[str, str]:
     """Return what each case of the callbacks that changes of the DOM queue gave in the Page program."""
     return _run_cases(program, _REACTION_CASES)
@@ -94,6 +103,7 @@ def _chrome_cases(record_path: Path = _CHROME) -> dict[str, str]:
 
 _CHROME_CASES = _chrome_cases()
 _REACTION_CHROME_CASES = _chrome_cases(_REACTION_CHROME)
+_INTERNALS_CHROME_CASES = _chrome_cases(_INTERNALS_CHROME)
 
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
@@ -112,6 +122,15 @@ def test_a_reaction_case_gives_what_chrome_gave(page_reaction_cases: dict[str, s
 
 def test_the_page_runs_every_reaction_case_that_chrome_ran(page_reaction_cases: dict[str, str]) -> None:
     assert sorted(page_reaction_cases) == sorted(_REACTION_CHROME_CASES)
+
+
+@pytest.mark.parametrize("name", list(_INTERNALS_CHROME_CASES))
+def test_an_internals_case_gives_what_chrome_gave(page_internals_cases: dict[str, str], name: str) -> None:
+    assert page_internals_cases.get(name) == _INTERNALS_CHROME_CASES[name]
+
+
+def test_the_page_runs_every_internals_case_that_chrome_ran(page_internals_cases: dict[str, str]) -> None:
+    assert sorted(page_internals_cases) == sorted(_INTERNALS_CHROME_CASES)
 
 
 # A frame's methods called on the page's registry and the page's on the frame's elements: whenDefined()'s promise is of the
