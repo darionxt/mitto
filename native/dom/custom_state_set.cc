@@ -86,11 +86,16 @@ bool CustomStateSet::DeleteForBinding(const std::u16string& value) {
   }
   const size_t index = static_cast<size_t>(found - list_.begin());
   list_.erase(found);
-  for (IterationSource* const iterator : iterators_.ToVector()) {
-    if (iterator) {
-      iterator->DidEraseAt(index);
+  // The live iterators move back, and the ones that the collector took go, as
+  // they do from Blink's weak set of them.
+  iterators_.EraseIf([index](IterationSource* const iterator) {
+    if (!iterator) {
+      return true;
     }
-  }
+    iterator->DidEraseAt(index);
+    return false;
+  });
+  compact_iterators_at_ = std::max<size_t>(16, iterators_.size() * 2);
   return true;
 }
 
