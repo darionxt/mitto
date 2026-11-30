@@ -51,7 +51,8 @@ class HTMLCollection : public bindings::ScriptWrappable {
     kDocForms,
     kDocScripts,
     kDocAnchors,
-    // Always empty, as Chrome's has been since it dropped applets.
+    // The objects that contain a Java applet, as Chrome's has kept them since
+    // it dropped applets, where the HTML Standard's is always empty.
     kDocApplets,
     kChildren,
     // A table's rows, as Blink's HTMLTableRowsCollection orders them, its

@@ -1,6 +1,57 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003-2008, 2011, 2012, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2014 Samsung Electronics. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/html/html_collection.cc
+// Upstream: third_party/blink/renderer/core/html/html_object_element.cc
+// Upstream: third_party/blink/renderer/platform/network/mime/mime_type_registry.cc
+
 #include "mitto/dom/html_collection.h"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 #include "base/strings/string_util.h"
@@ -17,6 +68,45 @@ namespace {
 
 bool IsHTMLSpace(char16_t c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+}
+
+// MIMETypeRegistry::IsJavaAppletMIMEType(): one of these, compared without
+// case, which the versions of a JVM may follow.
+bool IsJavaAppletMIMEType(std::u16string_view mime_type) {
+  return base::StartsWith(mime_type, u"application/x-java-applet",
+                          base::CompareCase::INSENSITIVE_ASCII) ||
+         base::StartsWith(mime_type, u"application/x-java-bean",
+                          base::CompareCase::INSENSITIVE_ASCII) ||
+         base::StartsWith(mime_type, u"application/x-java-vm",
+                          base::CompareCase::INSENSITIVE_ASCII);
+}
+
+// HTMLObjectElement::ContainsJavaApplet(): whether an object's type is a Java
+// applet's, or the value of a param child that a name of "type" names, or
+// whether an object child contains one.
+bool ContainsJavaApplet(const Element& object) {
+  if (const std::u16string* type = object.FindAttribute(u"type");
+      type && IsJavaAppletMIMEType(*type)) {
+    return true;
+  }
+  for (Node* node = object.FirstChild(); node; node = node->NextSibling()) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    const Element& child = *static_cast<Element*>(node);
+    if (child.HasHTMLTagName(u"param")) {
+      const std::u16string* name = child.FindAttribute(u"name");
+      const std::u16string* value = child.FindAttribute(u"value");
+      if (name && base::EqualsCaseInsensitiveASCII(*name, u"type") && value &&
+          IsJavaAppletMIMEType(*value)) {
+        return true;
+      }
+    }
+    if (child.HasHTMLTagName(u"object") && ContainsJavaApplet(child)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The classes of a class attribute or of getElementsByClassName()'s
@@ -176,8 +266,9 @@ void HTMLCollection::Trace(cppgc::Visitor* visitor) const {
 bool HTMLCollection::Matches(const Element& element) const {
   switch (type_) {
     case Type::kEmpty:
-    case Type::kDocApplets:
       return false;
+    case Type::kDocApplets:
+      return element.HasHTMLTagName(u"object") && ContainsJavaApplet(element);
     case Type::kDocImages:
       return element.HasHTMLTagName(u"img");
     case Type::kDocEmbeds:
@@ -287,7 +378,7 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
   }
   elements_.clear();
   elements_version_ = DomTreeVersion();
-  if (!root_ || type_ == Type::kEmpty || type_ == Type::kDocApplets) {
+  if (!root_ || type_ == Type::kEmpty) {
     return elements_;
   }
   if (type_ == Type::kTableRows) {
