@@ -64,6 +64,11 @@ class PageFetcher final : public Fetcher {
   // cancelled, or let go for a keepalive one, which goes on. The others, a
   // deferred one among them, wait for Stop().
   void StopFetching();
+  // ResourceFetcher::StopFetching() as window.stop() runs it, while the
+  // document goes on: each request but a keepalive or a deferred one, which
+  // go on, is cancelled, and its client hears that it failed with
+  // ERR_ABORTED, as Blink's loaders' clients hear of a cancellation.
+  void StopForWindow();
 
   // Fetcher:
   void Fetch(FetchRequestData request,

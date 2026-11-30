@@ -126,6 +126,11 @@ class NavigationClient {
   // stops, and so does the navigation that waits, which ends with
   // ERR_ABORTED.
   virtual void StopAllLoaders() = 0;
+  // FrameLoader::StopAllLoaders(abort_client=true), as window.stop() runs it:
+  // the frame's frames stop first, then its document's parse, its ongoing
+  // Navigation API navigation, its fetches but the keepalive ones, and the
+  // navigation that waits, unless the frame may not navigate now.
+  virtual void StopForWindow() = 0;
 
  protected:
   virtual ~NavigationClient() = default;

@@ -64,6 +64,8 @@ _BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
 _BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
 _JAVASCRIPT_URL_CASES = (_TESTS / "frames_javascript_url_cases.js").read_text()
 _JAVASCRIPT_URL_AS_CHROME = json.loads((_TESTS / "data" / "frames_javascript_url_cases.json").read_text())
+_STOP_CASES = (_TESTS / "frames_stop_cases.js").read_text()
+_STOP_AS_CHROME = json.loads((_TESTS / "data" / "frames_stop_cases.json").read_text())
 _HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
 _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
@@ -120,7 +122,8 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
     document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
     own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
-    not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; anything else the top-level page.
+    not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
+    event stream of one message, after 300 ms; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -142,6 +145,9 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     if path == "/hold.js":
         time.sleep(0.3)
         return 200, {"Content-Type": "text/javascript"}, b""
+    if path.startswith("/events"):
+        time.sleep(0.3)
+        return 200, {"Content-Type": "text/event-stream"}, b"data: message\n\n"
     if path == "/xml":
         return 200, {"Content-Type": "text/xml"}, b"<!DOCTYPE root [ <!ELEMENT root (#PCDATA)> ]><root>x</root>"
     if path == "/redirect":
@@ -520,6 +526,19 @@ def test_frames_that_navigate_to_javascript_urls_are_chrome_s(page_url: str) -> 
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_JAVASCRIPT_URL_CASES, timeout=_TIMEOUT_SECONDS)
     as_chrome = _JAVASCRIPT_URL_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_whose_window_stops_are_chrome_s(page_url: str) -> None:
+    # tests/frames_stop_cases.js against tests/data/frames_stop_cases.json, as Chrome for Testing 157 gave it on a server
+    # that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_STOP_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _STOP_AS_CHROME["record"]
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():

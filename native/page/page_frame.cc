@@ -461,9 +461,13 @@ void PageFrame::NavigateFromOwner(const GURL& url,
   CancelOwnerLazyLoad();
   // RenderFrameImpl::BeginNavigation(): the first navigation of a frame on
   // its initial about:blank to about:blank, which its element starts from a
-  // document of its origin, commits at once.
-  if (!navigated_ && url.IsAboutBlank() &&
-      window_->GetDocument().IsInitialEmptyDocument()) {
+  // document of its origin, commits at once, but for one that differs from
+  // the document's URL only in its fragment, which FrameLoader::
+  // StartNavigation() takes within the document before, with no load.
+  const Document& document = window_->GetDocument();
+  if (!navigated_ && url.IsAboutBlank() && document.IsInitialEmptyDocument() &&
+      !(url.has_ref() && url.GetWithoutRef() ==
+                             GURL(document.UrlForBinding()).GetWithoutRef())) {
     CommitAboutBlankSynchronously(url);
     return;
   }
@@ -2481,6 +2485,62 @@ bool PageFrame::HasProvisionalNavigation() const {
   // client navigation stands for.
   return provisional_ != nullptr || pending_local_navigation_ != nullptr ||
          pending_local_url_answer_ != nullptr;
+}
+
+void PageFrame::StopForWindow() {
+  // FrameLoader::StopAllLoaders(): nothing while the frame may not navigate,
+  // or while its document dispatches a page dismissal event, and no navigation
+  // of it starts meanwhile.
+  if (!window_ || !window_->HasDocument() || !IsNavigationAllowed() ||
+      window_->GetDocument().PageDismissalEventBeingDispatched()) {
+    return;
+  }
+  const FrameNavigationDisabler navigation_disabler(*this);
+  // Each child's first.
+  std::vector<base::WeakPtr<PageFrame>> children;
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    children.push_back(child->weak_factory_.GetWeakPtr());
+  }
+  for (const base::WeakPtr<PageFrame>& child : children) {
+    if (child) {
+      child->StopForWindow();
+    }
+  }
+  if (detaching_ || !window_ || !window_->HasDocument()) {
+    return;
+  }
+  const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+  {
+    const v8::Context::Scope context_scope(context());
+    // The parse stops, with no DOMContentLoaded, load or pageshow after it,
+    // and the javascript: URLs that wait go; its readystatechange listener
+    // may take the frame away.
+    window_->GetDocument().CancelParsing();
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    window_->Navigation()->InformAboutCanceledNavigation();
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    // DocumentLoader::StopLoading(): the document's fetches fail, but the
+    // keepalive ones, and the loader stops reading its body.
+    if (fetcher_) {
+      fetcher_->StopForWindow();
+    }
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    window_->StopLoading();
+  }
+  if (current_) {
+    current_->StopLoading();
+  }
+  // CancelClientNavigation(): the navigation that waits ends with
+  // ERR_ABORTED, a local one with no document.
+  CancelProvisionalNavigation();
+  // DidFinishNavigation(): the parent checks whether it has loaded.
+  CheckParentLoadSoon();
 }
 
 void PageFrame::StopAllLoaders() {

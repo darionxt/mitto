@@ -357,6 +357,26 @@ def test_a_navigation_whose_response_is_held_to_be_sniffed_ends_when_another_tak
         held.set()
 
 
+def test_window_stop_ends_the_navigation_that_waits_and_keeps_the_document(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    server.routes["/held"] = _Route(b"<title>Held</title>", headers=[("Content-Type", "text/html")], hold=held)
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        # The server holds the response when window.stop() ends the navigation, as Blink's
+        # FrameLoader::StopAllLoaders() cancels the browser's, and the caller hears it as aborted.
+        page.evaluate("location.href = '/held'")
+        assert server.wait_for("/held")
+        page.evaluate("window.stop()")
+        with pytest.raises(mitto.RequestError, match="ERR_ABORTED"):
+            _next(page)
+        held.set()
+        assert page.evaluate("[document.title, history.length]") == ["First", 1]
+        assert page.url == url
+
+
 def test_a_navigation_that_starts_while_the_document_loads_stops_its_parser(
     session: mitto.Session, server: _Server
 ) -> None:
