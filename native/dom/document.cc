@@ -2076,6 +2076,9 @@ void Document::CancelParsing() {
   if (load_event_progress_ < LoadEventProgress::kLoadEventCompleted) {
     load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   }
+  // A navigation that starts, which aborts the document, takes the place of
+  // the javascript: URLs that wait, as does window.stop().
+  CancelPendingJavaScriptUrls();
 }
 
 void Document::FinishedParsing() {
@@ -2233,7 +2236,7 @@ void Document::CheckCompleted() {
   // async and in-order scripts, and the frames under the document's that
   // still load (AllDescendantsAreComplete()).
   if (parsing_state_ != ParsingState::kFinishedParsing ||
-      IsDelayingLoadEvent() ||
+      IsDelayingLoadEvent() || HasPendingJavaScriptUrls() ||
       load_event_progress_ == LoadEventProgress::kLoadEventInProgress ||
       !AllDescendantsAreComplete()) {
     return;
@@ -2447,9 +2450,8 @@ void Document::Open() {
   // A navigation that a document started and that waits for its response,
   // or a refresh due now, stops, with the document's loading, as
   // FrameLoader::StopAllLoaders() has it, unless an unload event is being
-  // dispatched. Canceling javascript:
-  // URLs and form submissions, and the unload of child frames, come with the
-  // forms and frames that a page cannot have yet.
+  // dispatched. Canceling form submissions, and the unload of child frames,
+  // come with the forms and frames that a page cannot have yet.
   NavigationClient* const navigation =
       window_ ? window_->GetNavigationClient() : nullptr;
   if (navigation &&
@@ -2460,6 +2462,8 @@ void Document::Open() {
     CancelParsing();
     navigation->StopAllLoaders();
   }
+  // The javascript: URLs that wait run no more.
+  CancelPendingJavaScriptUrls();
   // Every listener of the document's nodes and its window goes, then a
   // script-created parser loads the document anew.
   RemoveAllEventListenersRecursively();
@@ -2469,6 +2473,29 @@ void Document::Open() {
   // load until its own.
   initial_empty_ = false;
   opened_ = true;
+}
+
+std::optional<uint64_t> Document::AddPendingJavaScriptUrl(
+    std::u16string source) {
+  pending_javascript_urls_.push_back(std::move(source));
+  if (javascript_url_task_posted_) {
+    return std::nullopt;
+  }
+  javascript_url_task_posted_ = true;
+  return ++javascript_url_task_;
+}
+
+std::vector<std::u16string> Document::TakePendingJavaScriptUrls(uint64_t task) {
+  if (!javascript_url_task_posted_ || task != javascript_url_task_) {
+    return {};
+  }
+  javascript_url_task_posted_ = false;
+  return std::exchange(pending_javascript_urls_, {});
+}
+
+void Document::CancelPendingJavaScriptUrls() {
+  pending_javascript_urls_.clear();
+  javascript_url_task_posted_ = false;
 }
 
 void Document::Close(bindings::ExceptionState& exception_state) {

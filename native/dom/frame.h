@@ -90,6 +90,13 @@ class Frame {
       std::u16string source,
       const std::u16string& mime_type,
       const std::optional<std::u16string>& encoding) = 0;
+  // ScriptController::ExecuteJavaScriptURL() with a string: `result`, what a
+  // javascript: URL's script gave, commits as an HTML document in UTF-8 in
+  // place of the frame's, at its URL, of its origin, in its window for the
+  // initial about:blank and otherwise in a new one, as Blink's
+  // FrameLoader::CommitNavigation() commits it with
+  // CommitReason::kJavascriptUrl.
+  virtual void CommitJavaScriptUrlResult(std::u16string result) = 0;
 
   // The frame's window in the process of `viewer`'s documents, another than
   // its own document's, the same for as long as a message holds it.

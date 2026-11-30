@@ -949,6 +949,9 @@ enum class PageReplacementReason : uint8_t {
   // instruction of the replaced document asked for, as Blink commits it with
   // CommitReason::kXSLT.
   kXsltResult = 1,
+  // The string that the script of a javascript: URL gave, as Blink commits it
+  // with CommitReason::kJavascriptUrl.
+  kJavaScriptUrlResult = 2,
 };
 
 // What a navigation of type 72 is.

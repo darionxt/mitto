@@ -94,6 +94,11 @@ constexpr base::TimeDelta kDuplicateWindow = base::Milliseconds(3000);
 // of flags and one of the referrer policy.
 constexpr size_t kTraversalOverhead = 4 * 8 + 2;
 
+// What a replacement's message (70, source 7) holds beside its URL: the
+// document, its parent and the document that it replaces, each a 64-bit
+// number, and a byte each for its source, its flags and its reason.
+constexpr size_t kReplacementOverhead = 3 * 8 + 3;
+
 // How many pages BackForwardCacheImpl keeps, its "cache_size", and how long,
 // kDefaultTimeToLiveInBackForwardCacheInSeconds, or for a page of a no-store
 // response the "ttl" of CacheControlNoStoreEnterBackForwardCache.
@@ -425,7 +430,12 @@ bool PageFrame::IsLoading() const {
     return false;
   }
   const Document& document = window_->GetDocument();
-  return !document.IsInitialEmptyDocument() && !document.LoadEventFinished();
+  // Also while a javascript: URL waits, as Blink's frame has started its
+  // progress, which holds back the parent's load even for the initial
+  // about:blank.
+  return document.HasPendingJavaScriptUrls() ||
+         (document.IsInitialEmptyDocument() ? document.LoadEventStillNeeded()
+                                            : !document.LoadEventFinished());
 }
 
 Frame* PageFrame::CreateChildFrame(HTMLFrameOwnerElement& owner,
@@ -537,6 +547,19 @@ void PageFrame::CommitXsltResult(
     std::u16string source,
     const std::u16string& mime_type,
     const std::optional<std::u16string>& encoding) {
+  CommitReplacement(std::move(source), mime_type, encoding,
+                    PageReplacementReason::kXsltResult);
+}
+
+void PageFrame::CommitJavaScriptUrlResult(std::u16string result) {
+  CommitReplacement(std::move(result), u"text/html", u"UTF-8",
+                    PageReplacementReason::kJavaScriptUrlResult);
+}
+
+void PageFrame::CommitReplacement(std::u16string source,
+                                  const std::u16string& mime_type,
+                                  const std::optional<std::u16string>& encoding,
+                                  PageReplacementReason reason) {
   if (!window_ || detaching_ || going_) {
     return;
   }
@@ -545,11 +568,20 @@ void PageFrame::CommitXsltResult(
   const cppgc::Persistent<Document> old_document = &window_->GetDocument();
   // What the result takes of the document that it replaces, as Blink's
   // CreateWebNavigationParamsToCloneDocument() and CommitNavigation() take it
-  // for CommitReason::kXSLT: its URL, its referrer, its origin and its window's
-  // isolation, and its policy container, sandbox and permissions policy. The
-  // Session hears of a replacement, as Chrome's browser hears of no
-  // navigation.
+  // for CommitReason::kXSLT and kJavascriptUrl: its URL, its referrer, its
+  // origin and its window's isolation, and its policy container, sandbox and
+  // permissions policy. The Session hears of a replacement, as Chrome's
+  // browser hears of no navigation. The initial about:blank keeps its window,
+  // as ShouldReuseDOMWindow() keeps it for a document of its origin.
+  const bool reuse_window =
+      reason == PageReplacementReason::kJavaScriptUrlResult &&
+      old_document->IsInitialEmptyDocument();
   const GURL url(old_document->UrlForBinding());
+  // A URL too long for the message, which a navigation within the document
+  // left to the Page alone and no Chrome would have, takes no result.
+  if (url.spec().size() > kMaxPayloadSize - kReplacementOverhead) {
+    return;
+  }
   const url::Origin origin = old_document->GetOrigin();
   const SandboxFlags sandbox = old_document->GetSandboxFlags();
   const bool credentialless = old_document->IsCredentialless();
@@ -562,7 +594,7 @@ void PageFrame::CommitXsltResult(
   const bool embedder_policy_isolates = old_document->EmbedderPolicyIsolates();
   const bool header_csp =
       old_document->HasHeaderDeliveredContentSecurityPolicy();
-  const GURL cookie_url = old_document->CookieUrl();
+  const GURL about_base_url = old_document->AboutBaseUrl();
   const bool agent_isolated = window_->AgentCrossOriginIsolated();
   const bool isolated = window_->CrossOriginIsolatedCapability();
   const bool isolated_by_dip = window_->IsolatedByDocumentPolicy();
@@ -573,12 +605,44 @@ void PageFrame::CommitXsltResult(
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
   PageDocumentCommitted committed;
   committed.source = PageDocumentSource::kReplacement;
-  committed.reason = PageReplacementReason::kXsltResult;
+  committed.reason = reason;
   committed.replaces = window_->DocumentId();
   committed.url = url.spec();
   committed.sandboxed_origin = IsOriginSandboxed(sandbox);
   committed.downloads_sandboxed = WithholdsDownloads(sandbox);
-  committed.credentialless = credentialless;
+  // The partition that the Session holds the document to, which a frame's
+  // initial about:blank takes from its parent, whatever its element says.
+  committed.credentialless = credentialless_partition;
+  // Whether a traversal to the document's entries repeats a navigation of the
+  // Session, which the result keeps, though it has no loader of its own.
+  const FrameNavigationEntry* const old_entry =
+      parent_ ? history().CurrentFrameEntry(id_) : &history().CurrentRoot();
+  const bool has_record = parent_
+                              ? old_entry && old_entry->record() != kNoDocument
+                              : current_ || replacement_has_record_;
+  // Whether a navigation within that document made its entry, which the
+  // result's entry stays, with that document's policy then.
+  const bool same_document_entry =
+      has_record && old_entry && old_entry->same_document_entry();
+  const PageReferrerPolicy entry_referrer_policy =
+      old_entry ? old_entry->referrer_policy() : PageReferrerPolicy::kDocument;
+  // CancelProvisionalLoaderForNewNavigation(): the document stops loading,
+  // and the javascript: URLs that wait go with it, as Blink aborts it before
+  // it commits a javascript: URL's result, whose URL and entry it took
+  // before. What its readystatechange listener does to its URL and entries
+  // goes nowhere, as Chrome's browser commits the result at that URL after
+  // it, and the listener may take the frame or the document away.
+  if (reason == PageReplacementReason::kJavaScriptUrlResult) {
+    {
+      const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
+      const v8::Context::Scope old_scope(context());
+      old_document->Abort();
+    }
+    if (detaching_ || !window_ || !window_->HasDocument() ||
+        &window_->GetDocument() != old_document.Get()) {
+      return;
+    }
+  }
   // The old document's loader may be on the stack, as its parse ended in the
   // DOMContentLoaded that started the transform, so it goes from a later
   // task, as Blink keeps it as previous_document_loader_for_xslt_.
@@ -591,8 +655,15 @@ void PageFrame::CommitXsltResult(
   };
   {
     // DetachDocument(): the old document stops loading and unloads, and its
-    // frames go, while nothing that runs starts a navigation of this frame.
+    // frames go, while nothing that runs starts a navigation of this frame,
+    // and what its listeners do to its URL and entries goes nowhere, as
+    // Chrome's browser ignores a document that it is replacing.
     const FrameNavigationDisabler navigation_disabler(*this);
+    const base::AutoReset<Leaving> leaving(&leaving_, Leaving::kUnloads);
+    // The old document opens nothing while its frames unload too, as Blink's
+    // FrameLoader::DetachDocument() keeps its counter up for them.
+    const IgnoreOpensDuringUnloadCountIncrementer ignore_opens_during_unload(
+        *old_document);
     {
       const v8::Context::Scope old_scope(context());
       if (old_loader) {
@@ -611,48 +682,80 @@ void PageFrame::CommitXsltResult(
     }
   }
   let_loader_go();
-  if (!parent_) {
-    runner_->TopLevelContextGoes();
+  CookieStore* const cookie_store =
+      reuse_window ? window_->GetCookieStoreIfExists() : nullptr;
+  if (reuse_window) {
+    const v8::Context::Scope context_scope(context());
+    if (cookie_store) {
+      cookie_store->DocumentWillChange();
+    }
+    EndOldDocumentInWindow();
+    window_->SetDocumentId(SendDocumentCommitted(committed));
+    // A reused window keeps its time origin, while the new document's timing
+    // starts again from the commit.
+    document_load_timing().Restart(base::TimeTicks::Now());
+  } else {
+    if (!parent_) {
+      runner_->TopLevelContextGoes();
+    }
+    // A new window, whose time origin is now, as Blink's new document loader
+    // starts its timing at the commit, which the frame's WindowProxy takes.
+    const v8::Local<v8::Object> global_proxy = context()->Global();
+    DetachWindow();
+    context()->DetachGlobal();
+    // The old window's fetch, task or callback may be what started the
+    // replacement, a sheet's response or a javascript: URL's task among them,
+    // so what ran them goes from a later task, where a navigation's next
+    // window takes their place at once.
+    {
+      const scoped_refptr<base::SequencedTaskRunner> later =
+          base::SequencedTaskRunner::GetCurrentDefault();
+      later->DeleteSoon(FROM_HERE, std::move(timers_));
+      later->DeleteSoon(FROM_HERE, std::move(idle_tasks_));
+      later->DeleteSoon(FROM_HERE, std::move(animation_frames_));
+      later->DeleteSoon(FROM_HERE, std::move(fetcher_));
+      later->DeleteSoon(FROM_HERE, std::move(window_tasks_));
+      later->DeleteSoon(FROM_HERE, std::move(worker_starter_));
+    }
+    const v8::Local<v8::Context> new_context =
+        NewContext(base::TimeTicks::Now(), origin, secure_context, isolated,
+                   isolated_by_dip, global_proxy);
+    context_.Reset(isolate, new_context);
+    window_ = bindings::V8Window::ToWrappable(isolate, new_context->Global());
+    window_->BindToContext(isolate, new_context);
+    window_->SetAgentCrossOriginIsolated(agent_isolated);
+    window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
+    AttachWindow(connection, committed);
   }
-  // A new window, whose time origin is now, as Blink's new document loader
-  // starts its timing at the commit, which the frame's WindowProxy takes.
-  const v8::Local<v8::Object> global_proxy = context()->Global();
-  DetachWindow();
-  context()->DetachGlobal();
-  // The old window's fetch, task or callback may be what started the
-  // transform, its sheet's response among them, so what ran them goes from a
-  // later task, where a navigation's next window takes their place at once.
-  {
-    const scoped_refptr<base::SequencedTaskRunner> later =
-        base::SequencedTaskRunner::GetCurrentDefault();
-    later->DeleteSoon(FROM_HERE, std::move(timers_));
-    later->DeleteSoon(FROM_HERE, std::move(idle_tasks_));
-    later->DeleteSoon(FROM_HERE, std::move(animation_frames_));
-    later->DeleteSoon(FROM_HERE, std::move(fetcher_));
-    later->DeleteSoon(FROM_HERE, std::move(window_tasks_));
-    later->DeleteSoon(FROM_HERE, std::move(worker_starter_));
+  // A navigation to a blob: URL that waits commits in the result's place, as
+  // the Session has it.
+  if (blob_navigation_document_ == committed.replaces) {
+    blob_navigation_document_ = window_->DocumentId();
   }
-  const v8::Local<v8::Context> new_context =
-      NewContext(base::TimeTicks::Now(), origin, secure_context, isolated,
-                 isolated_by_dip, global_proxy);
-  context_.Reset(isolate, new_context);
-  window_ = bindings::V8Window::ToWrappable(isolate, new_context->Global());
-  window_->BindToContext(isolate, new_context);
-  window_->SetAgentCrossOriginIsolated(agent_isolated);
-  window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
-  AttachWindow(connection, committed);
-  const v8::Context::Scope context_scope(new_context);
+  const v8::Context::Scope context_scope(context());
   // DocumentInit::CreateDocument() of the result's MIME type.
   const bool html = mime_type == u"text/html";
   Document* const document =
       html ? Document::CreateHTML()
            : static_cast<Document*>(XMLDocument::Create(mime_type));
-  document->SetIsXsltResult();
+  if (reason == PageReplacementReason::kXsltResult) {
+    document->SetIsXsltResult();
+  }
   window_->SetDocument(document);
   document->SetLoadTiming(&document_load_timing());
   TimeLocalCommit(document_load_timing(), url, base::UTF16ToUTF8(source).size(),
                   /*reload=*/false);
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
+  // HTMLDocument's constructor: a srcdoc document stays in no-quirks mode,
+  // whatever its doctype.
+  if (url.IsAboutSrcdoc()) {
+    document->LockCompatibilityMode();
+  }
+  // The static response's decoder takes a UTF-8 byte order mark away.
+  if (reason == PageReplacementReason::kJavaScriptUrlResult &&
+      !source.empty() && source.front() == u'\uFEFF') {
+    source.erase(0, 1);
+  }
   document->SetOrigin(origin);
   document->SetSandboxFlags(sandbox);
   document->SetCredentialless(credentialless);
@@ -665,14 +768,24 @@ void PageFrame::CommitXsltResult(
   document->SetReferrerPolicy(referrer_policy);
   document->SetEmbedderPolicyIsolates(embedder_policy_isolates);
   document->SetHasHeaderDeliveredContentSecurityPolicy(header_csp);
-  document->SetCookieUrl(cookie_url);
-  if (url.SchemeIsHTTPOrHTTPS() && !origin.opaque()) {
+  // A srcdoc's or an about:blank's base URL stays its creator's, as the
+  // cloned navigation's fallback base URL does.
+  document->SetAboutBaseUrl(about_base_url);
+  // Its cookie URL is the URL it commits at, which a navigation within the old
+  // document may have changed, as Blink's DocumentInit has it for the cloned
+  // navigation, which has no owner document, and as the Session has it.
+  document->SetCookieUrl(url);
+  // Its storage and document.cookie are its origin's, for one of an HTTP or
+  // HTTPS origin, also an about:blank's or a srcdoc's that inherits one,
+  // whose cookie URL, of another scheme, matches no cookies, nor does a
+  // blob: URL's, so that only a document.open() that gives it another's
+  // gives it cookies, as Blink's cookie jar asks for the current one.
+  if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieJar(&runner_->cookie_jar());
     GiveStorage(*document);
-  } else if (url.SchemeIsBlob() && !origin.opaque() &&
-             origin.GetURL().SchemeIsHTTPOrHTTPS()) {
-    document->SetCookieUrlOfNoCookies();
-    GiveStorage(*document);
+  }
+  if (cookie_store) {
+    cookie_store->DocumentChanged();
   }
   // The result is in UTF-8 as it goes to the parser, and its document says the
   // encoding that xsl:output named, as Blink's DocumentLoader reports it.
@@ -682,26 +795,29 @@ void PageFrame::CommitXsltResult(
                         /*detected_heuristically=*/false,
                         /*saw_decoding_error=*/false);
   // The result replaces the document's entry, as kReplaceCurrentItem at the
-  // same URL keeps its key, its sequence numbers and its state.
-  const HistoryItem item =
+  // same URL keeps its key, its sequence numbers and its state, and whether
+  // the referrer policy, which the result keeps, hides its URL from other
+  // documents' Navigation API.
+  HistoryItem item =
       HistoryItem::ForCommit(old_history_item ? &*old_history_item : nullptr,
                              url, FrameLoadType::kReplaceCurrentItem,
                              HistoryNavigationType::kDifferentDocument);
+  item.protect_url_in_navigation_api =
+      old_history_item && old_history_item->protect_url_in_navigation_api;
   if (parent_) {
     // The frame's entry takes the result, with the record of the document
-    // that it replaces where it had one, which the Session moved to the
-    // result.
-    const FrameNavigationEntry* const old_entry =
-        history().CurrentFrameEntry(id_);
-    const uint64_t record = old_entry && old_entry->record() != kNoDocument
-                                ? window_->DocumentId()
-                                : kNoDocument;
+    // that it replaces where it had one, which the Session gave the result
+    // too.
+    const uint64_t record = has_record ? window_->DocumentId() : kNoDocument;
     parent_->EnsureHistoryNode();
     Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
         id_, HistoryParentId(), item, origin,
         FrameLoadType::kReplaceCurrentItem, record,
         /*traversed_item_sequence_number=*/0, std::nullopt,
-        /*from_initial_empty_document=*/false, url);
+        /*from_initial_empty_document=*/reuse_window, url);
+    if (same_document_entry) {
+      history().KeepSameDocumentEntry(id_, entry_referrer_policy);
+    }
     window_->SetCurrentHistoryItem(item);
     window_->Navigation()->InitializeForNewWindow(std::move(arrays));
     Top().ReleaseRecords(record);
@@ -710,11 +826,15 @@ void PageFrame::CommitXsltResult(
     Navigation::EntryArrays arrays = history().DidCommitNavigation(
         item, FrameLoadType::kReplaceCurrentItem, window_->DocumentId(),
         /*traversed_item_sequence_number=*/0);
+    if (same_document_entry) {
+      history().KeepSameDocumentEntry(/*frame_id=*/0, entry_referrer_policy);
+    }
     history().TakeRemovedKeys();
     window_->SetCurrentHistoryItem(item);
     window_->Navigation()->InitializeForNewWindow(std::move(arrays));
     ReleaseRecords(window_->DocumentId());
   }
+  replacement_has_record_ = has_record;
   // The Session hears of its load as of any document's that a loader made,
   // and the top-level one's favicon loads then, as the browser's driver
   // fetches it.
@@ -729,6 +849,12 @@ void PageFrame::CommitXsltResult(
       base::Unretained(&runner_.get()),
       cppgc::WeakPersistent<Document>(document), window_->DocumentId(),
       !parent_));
+  // Document::EnqueuePageRevealEvent(): pagereveal at the window, at the
+  // first rendering opportunity once the document is ready to render, as the
+  // DocumentLoader that Blink's commit of the result makes enqueues it.
+  window_->DeferLifecycleUpdates();
+  window_->EnqueueAnimationFrameEvent(*window_,
+                                      *PageRevealEvent::CreateTrusted());
   // FillStaticResponse(): the result goes to the parser at once, which reads
   // it whole, as kForceSynchronousParsing has it.
   local_body_ = std::make_unique<TextBody>(*document, std::move(source));
@@ -753,9 +879,25 @@ void PageFrame::SendFrameAttributes(bool downloads_sandboxed) {
                             downloads_sandboxed));
 }
 
+bool PageFrame::WaitsForJavaScriptUrls(base::OnceClosure again) {
+  if (!window_ || !window_->HasDocument() ||
+      !window_->GetDocument().HasPendingJavaScriptUrls()) {
+    return false;
+  }
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kNetworking)
+      ->PostTask(FROM_HERE, std::move(again));
+  return true;
+}
+
 void PageFrame::CommitWithoutNetwork(uint64_t number) {
   if (!pending_local_navigation_ ||
       pending_local_navigation_->number != number || !window_) {
+    return;
+  }
+  if (WaitsForJavaScriptUrls(base::BindOnce(&PageFrame::CommitWithoutNetwork,
+                                            weak_factory_.GetWeakPtr(),
+                                            number))) {
     return;
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
@@ -880,6 +1022,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     window_->SetDocument(document);
   }
   current_.reset();
+  replacement_has_record_ = false;
   const v8::Context::Scope context_scope(context());
   document->SetLoadTiming(&document_load_timing());
   TimeLocalCommit(document_load_timing(), url,
@@ -1527,6 +1670,10 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
       pending_local_url_answer_->number != number) {
     return;
   }
+  if (WaitsForJavaScriptUrls(base::BindOnce(
+          &PageFrame::AnswerLocalUrl, weak_factory_.GetWeakPtr(), number))) {
+    return;
+  }
   const std::unique_ptr<LocalUrlAnswer> answer =
       std::move(pending_local_url_answer_);
   // The navigation that waits is this one, which no newer one has taken the
@@ -1677,7 +1824,8 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   // The document whose navigation the entry repeats, none for one that no
   // navigation's response made, such as the tab's initial about:blank, whose
   // entries no traversal goes to.
-  const uint64_t document = current_ ? window_->DocumentId() : kNoDocument;
+  const uint64_t document =
+      current_ || replacement_has_record_ ? window_->DocumentId() : kNoDocument;
   // The document's policy, Chrome's own where it has none, as the referrer of
   // a same-document commit goes with it.
   const FetchReferrerPolicy policy = window_->GetDocument().GetReferrerPolicy();
@@ -2491,6 +2639,7 @@ Document* PageFrame::CommitNavigation(
     StoreDocument(std::exchange(current_, std::move(committing)));
   } else {
     current_ = std::move(committing);
+    replacement_has_record_ = false;
   }
   // A page of another browsing instance than the one it leaves, as
   // RenderFrameHostManager::ShouldProactivelySwapBrowsingInstance() swaps
@@ -2646,6 +2795,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   name_ = std::move(stored->name);
   SetOpener(stored->opened_itself ? this : nullptr);
   current_ = std::move(stored->loader);
+  replacement_has_record_ = false;
   browsing_instance_ = stored->browsing_instance;
   MemoryInfo::SetProcessLockedToSite(true);
   const v8::Local<v8::Context> context = this->context();

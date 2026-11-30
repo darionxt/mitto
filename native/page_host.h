@@ -558,6 +558,11 @@ class PageHost final : public PageChannel::Delegate {
   // Context `id` and each context under it: the documents of its frames, the
   // workers it started, and theirs.
   std::set<uint64_t> ContextsUnder(uint64_t id) const;
+  // The navigations of the frame of document `from` that wait to commit, to
+  // a response, to about:blank or to an error page, go on in the place of
+  // document `to`, the replacement that took `from`'s place, as Chrome's
+  // browser keeps the frame's navigation, which commits after the result.
+  void RetargetFrameNavigations(uint64_t from, uint64_t to);
   // Forgets `ids`, which go, with what waits for them, and lets their
   // keepalive requests go on without them.
   void ForgetContexts(const std::set<uint64_t>& ids);
@@ -994,6 +999,8 @@ class PageHost final : public PageChannel::Delegate {
   // how many bytes they hold.
   struct NavigationRecord {
     NavigationRecord();
+    NavigationRecord(const NavigationRecord&);
+    NavigationRecord& operator=(const NavigationRecord&);
     NavigationRecord(NavigationRecord&&);
     NavigationRecord& operator=(NavigationRecord&&);
     ~NavigationRecord();
@@ -1030,8 +1037,10 @@ class PageHost final : public PageChannel::Delegate {
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
   // Gives document `to` the record of document `from`, or the bound's
-  // eviction of it, as a replacement takes its place.
-  void MoveRecord(uint64_t from, uint64_t to);
+  // eviction of it, as a replacement takes its place, while `from` keeps it
+  // for the entries that the replaced document made before, until the Page
+  // releases it, one past the bound at most.
+  void CopyRecord(uint64_t from, uint64_t to);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
   struct CookieStoreListener {

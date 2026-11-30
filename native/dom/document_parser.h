@@ -12,6 +12,11 @@
 // finishes parsing (Document::FinishedParsing()). A script-created parser
 // parses what it is given at once, as Blink's kForceSynchronousParsing does.
 //
+// An XML document's parser, as Blink's XMLDocumentParser and
+// XMLParserScriptRunner, posts no task: it parses each piece of the body and
+// its end as they come, and runs a parser-blocking script once it is ready,
+// in that task, then parses what came meanwhile, and ends if the body has.
+//
 // While a script that the parser reached runs, the parser has an insertion
 // point just after the script's end tag, and its script nesting level is one
 // deeper: what the script writes goes in there and is parsed at once, with any
@@ -24,6 +29,8 @@
 // Upstream: third_party/blink/renderer/core/html/parser/html_parser_reentry_permit.h
 // Upstream: third_party/blink/renderer/core/script/html_parser_script_runner.cc
 // Upstream: third_party/blink/renderer/core/dom/document_parser.cc
+// Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser.cc
+// Upstream: third_party/blink/renderer/core/script/xml_parser_script_runner.cc
 
 #ifndef MITTO_DOM_DOCUMENT_PARSER_H_
 #define MITTO_DOM_DOCUMENT_PARSER_H_
@@ -98,7 +105,8 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // For the client.
   //
   // More of the body has arrived (HTMLDocumentParser::Append()): the parser
-  // takes it from a task of the networking task source.
+  // takes it from a task of the networking task source, and the XML parser at
+  // once, which may run scripts before this returns.
   void DidReceiveData();
   // In FeedParser(): a piece of the body that is not empty has come, before
   // it is decoded, which starts a text or an image document's tree, and is an
@@ -234,7 +242,8 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   void ExecutePendingParserBlockingScriptAndDispatchEvent();
   void PendingScriptFinished();
   // HTMLDocumentParser::NotifyScriptLoaded(), from a task of a very high
-  // priority.
+  // priority, or for the XML parser in the task where the script became
+  // ready.
   void NotifyScriptLoaded();
   // Returns whether every deferred script has run.
   bool ExecuteScriptsWaitingForParsing();

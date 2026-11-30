@@ -134,6 +134,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void CommitXsltResult(std::u16string source,
                         const std::u16string& mime_type,
                         const std::optional<std::u16string>& encoding) override;
+  void CommitJavaScriptUrlResult(std::u16string result) override;
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
@@ -588,6 +589,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
   void CommitWithoutNetworkSoon(LocalNavigation navigation);
+  // FrameLoader::CommitNavigation() of a document that takes the place of
+  // the frame's at its URL, of its origin, with no navigation, for `reason`:
+  // `source` of `mime_type`, in `encoding` where it says one, in a new window
+  // of the origin, or in the window of the initial about:blank that a
+  // javascript: URL's result takes the place of.
+  void CommitReplacement(std::u16string source,
+                         const std::u16string& mime_type,
+                         const std::optional<std::u16string>& encoding,
+                         PageReplacementReason reason);
   // The same with Chrome's error page, as a navigation that started under
   // `sandbox` and `container_policy` has failed: the latest one that asked the
   // network or went to a data: URL, or a local one that the parent's embedder
@@ -629,6 +639,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // Gives the loader of the data: or blob: URL's navigation numbered
   // `number`, if it still waits, its response.
   void AnswerLocalUrl(uint64_t number);
+  // Whether the frame's document has javascript: URLs that wait, whose task
+  // Blink runs before a commit that Chrome's browser sends can come, in which
+  // case `again` goes after that task, on its queue.
+  bool WaitsForJavaScriptUrls(base::OnceClosure again);
   // Has the parent check whether all of its frames have loaded, once this
   // frame no longer loads.
   void LetParentCheckCompleted();
@@ -778,6 +792,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // failed gives the history, which the Session keeps while the error page
   // commits, whatever the old document's listeners do to the history.
   std::optional<uint64_t> failed_traversal_record_;
+  // Whether the document that a replacement committed, which has no loader,
+  // repeats a navigation of the Session for its entries, as the document
+  // that it replaced did.
+  bool replacement_has_record_ = false;
   // The records that the Session keeps for the history.
   std::set<uint64_t> held_records_;
   // The documents that the back/forward cache keeps, the newest first, and

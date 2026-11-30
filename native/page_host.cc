@@ -3730,6 +3730,9 @@ void PageHost::EndWithSession() {
 }
 
 PageHost::NavigationRecord::NavigationRecord() = default;
+PageHost::NavigationRecord::NavigationRecord(const NavigationRecord&) = default;
+PageHost::NavigationRecord& PageHost::NavigationRecord::operator=(
+    const NavigationRecord&) = default;
 PageHost::NavigationRecord::NavigationRecord(NavigationRecord&&) = default;
 PageHost::NavigationRecord& PageHost::NavigationRecord::operator=(
     NavigationRecord&&) = default;
@@ -3782,8 +3785,10 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // blocked, whichever commits in place of that frame's document.
   std::vector<std::string> deferred_console;
   size_t deferred_dropped = 0;
+  // A replacement leaves it for the error page that commits after it.
   if (const auto blocked = error_page_console_.find(committed.replaces);
-      blocked != error_page_console_.end()) {
+      blocked != error_page_console_.end() &&
+      committed.source != PageDocumentSource::kReplacement) {
     if (committed.source == PageDocumentSource::kErrorPage) {
       deferred_console = std::move(blocked->second);
     }
@@ -4057,9 +4062,10 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     case PageDocumentSource::kReplacement: {
       // A document that takes the place of its frame's current document at
-      // the same URL, in a new window of the same origin, with no navigation:
-      // the result of an xml-stylesheet transform, which Blink commits from a
-      // static response with the navigation's parameters of the document
+      // the same URL, of the same origin, with no navigation: the result of
+      // an xml-stylesheet transform, or the string of a javascript: URL's
+      // script, which Blink commits from a static response with the
+      // navigation's parameters of the document
       // that it replaces (CreateWebNavigationParamsToCloneDocument()), and
       // that document's origin, policy container and permissions policy, and
       // which Chrome's browser hears of as no navigation
@@ -4086,6 +4092,11 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context = old;
       context.url_before_open.reset();
       context.response_urls.clear();
+      // Its cookie URL is its own URL, which a navigation within the old
+      // document may have changed, as Blink's DocumentInit has it for the
+      // cloned navigation, so an about:blank's or a srcdoc's result, and the
+      // about:blank documents of its frames, have no cookies.
+      context.cookie_url = GURL(committed.url);
       replaced = committed.replaces;
       break;
     }
@@ -4138,6 +4149,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.frame_credentialless = old->second.frame_credentialless;
       context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
       context.frame = old->second.frame;
+      if (committed.source == PageDocumentSource::kReplacement) {
+        RetargetFrameNavigations(replaced, committed.document);
+      }
       ForgetContexts(ContextsUnder(replaced));
     } else {
       // A new frame's first document.
@@ -4146,26 +4160,37 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     AddContext(committed.document, std::move(context));
     PushDeferredConsole(std::move(deferred_console), deferred_dropped);
     KeepRecord(committed.document, std::move(record));
-    // A replacement takes the record of the document that it replaces, as
-    // the top-level one's below.
+    // A replacement takes a copy of the record of the document that it
+    // replaces, as the top-level one's below.
     if (committed.source == PageDocumentSource::kReplacement) {
-      MoveRecord(replaced, committed.document);
+      CopyRecord(replaced, committed.document);
     }
     return;
   }
   const GURL url = context.url;
-  // A replacement goes where the document that it replaces went, with that
-  // document's record, which a traversal to their entry repeats, the status
-  // of that navigation, and its watch of the cookies of a no-store response,
-  // and with no navigation that the caller hears of.
+  // A replacement goes where the document that it replaces went, with a copy
+  // of that document's record, which a traversal to their entry repeats,
+  // while the entries that the replaced document made before keep its own,
+  // the status of that navigation, and its watch of the cookies of a no-store
+  // response, and with no navigation that the caller hears of.
   if (committed.source == PageDocumentSource::kReplacement) {
     std::optional<bool> watched_cookie_changed;
     if (const auto found = no_store_watches_.find(replaced);
         found != no_store_watches_.end()) {
       watched_cookie_changed = found->second.cookie_changed;
     }
+    // A restore that the Page has been asked for, and a navigation to
+    // about:blank or to a blob: URL that waits, go on in its place, as a
+    // frame's do.
+    std::optional<PendingRestore> restore = std::move(pending_restore_);
+    auto started = about_blank_navigations_.extract(replaced);
     ReplaceTopLevelDocument(committed.document, std::move(context));
-    MoveRecord(replaced, committed.document);
+    pending_restore_ = std::move(restore);
+    if (started) {
+      started.key() = committed.document;
+      about_blank_navigations_.insert(std::move(started));
+    }
+    CopyRecord(replaced, committed.document);
     if (watched_cookie_changed) {
       WatchNoStoreCookies(committed.document, url);
       no_store_watches_.at(committed.document).cookie_changed =
@@ -4693,18 +4718,28 @@ void PageHost::KeepRecord(uint64_t document,
   record->frame = context.frame;
   record->origin = context.origin;
   records_.insert_or_assign(document, *std::move(record));
-  if (records_.size() > kMaxNavigationRecords) {
+  while (records_.size() > kMaxNavigationRecords) {
     evicted_records_.insert(records_.begin()->first);
     records_.erase(records_.begin());
   }
 }
 
-void PageHost::MoveRecord(uint64_t from, uint64_t to) {
+void PageHost::CopyRecord(uint64_t from, uint64_t to) {
+  // The copy may go one past the bound, which the Page's release of `from`,
+  // at once where no entry holds it any more, brings back, so that a
+  // replacement that only moves the record costs no other entry its record,
+  // while the copies of records that entries still hold stay bounded.
   if (const auto found = records_.find(from); found != records_.end()) {
-    NavigationRecord moved = std::move(found->second);
-    records_.erase(found);
-    records_.insert_or_assign(to, std::move(moved));
-  } else if (evicted_records_.erase(from)) {
+    NavigationRecord copy = found->second;
+    const Context& context = contexts_.at(to);
+    copy.frame = context.frame;
+    copy.origin = context.origin;
+    records_.insert_or_assign(to, std::move(copy));
+    while (records_.size() > kMaxNavigationRecords + 1) {
+      evicted_records_.insert(records_.begin()->first);
+      records_.erase(records_.begin());
+    }
+  } else if (evicted_records_.contains(from)) {
     evicted_records_.insert(to);
   }
 }
@@ -4778,6 +4813,22 @@ std::set<uint64_t> PageHost::ContextsUnder(uint64_t id) const {
     }
   }
   return under;
+}
+
+void PageHost::RetargetFrameNavigations(uint64_t from, uint64_t to) {
+  for (auto& [number, response] : frame_navigation_responses_) {
+    if (response.target == from) {
+      response.target = to;
+    }
+  }
+  if (auto started = about_blank_navigations_.extract(from)) {
+    started.key() = to;
+    about_blank_navigations_.insert(std::move(started));
+  }
+  if (auto console = error_page_console_.extract(from)) {
+    console.key() = to;
+    error_page_console_.insert(std::move(console));
+  }
 }
 
 void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {

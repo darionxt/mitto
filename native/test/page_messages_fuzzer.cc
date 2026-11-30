@@ -272,10 +272,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
               CHECK_EQ(committed.url.size(), payload.size() - 34u);
               break;
             // A replacement names the document that it replaces, its reason,
-            // the one there is, and its URL.
+            // a transform's result or a javascript: URL's string, and its URL.
             case mitto::PageDocumentSource::kReplacement:
               CHECK_GT(payload.size(), 27u);
-              CHECK_EQ(payload[26], 1);
+              CHECK_EQ(static_cast<uint8_t>(payload[26]),
+                       static_cast<uint8_t>(committed.reason));
+              CHECK(committed.reason ==
+                        mitto::PageReplacementReason::kXsltResult ||
+                    committed.reason ==
+                        mitto::PageReplacementReason::kJavaScriptUrlResult);
               CHECK_EQ(committed.url.size(), payload.size() - 27u);
               break;
           }
