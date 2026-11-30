@@ -5,12 +5,17 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_shadow_root.h"
+#include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/liveness-broker.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
@@ -32,6 +37,35 @@ void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(registry_);
   visitor->Trace(slot_name_map_);
   visitor->Trace(first_slot_cache_);
+  visitor->RegisterWeakCallbackMethod<ShadowRoot,
+                                      &ShadowRoot::ProcessDetachedAttrs>(this);
+}
+
+void ShadowRoot::AddDetachedAttr(Attr& attr) {
+  detached_attrs_.insert(&attr);
+}
+
+void ShadowRoot::RemoveDetachedAttr(Attr& attr) {
+  detached_attrs_.erase(&attr);
+}
+
+void ShadowRoot::ProcessDetachedAttrs(const cppgc::LivenessBroker& broker) {
+  absl::erase_if(detached_attrs_, [&broker](Attr* attr) {
+    return !broker.IsHeapObjectAlive(attr);
+  });
+}
+
+void ShadowRoot::DidMoveToNewDocument(Document& old_document) {
+  DocumentFragment::DidMoveToNewDocument(old_document);
+  // Blink's TreeScopeAdopter moves this root's document, which is the
+  // document of each attribute whose tree scope it is, and nothing else of
+  // theirs. The host's own move then moves the ranges now in another
+  // document, once for them all, as Blink's
+  // Document::DidMoveTreeToNewDocument() does, and leaves the iterators rooted
+  // at the attributes, as Blink's does.
+  for (Attr* const attr : detached_attrs_) {
+    attr->FollowScopeToDocument(GetDocument());
+  }
 }
 
 FirstSlotCache& ShadowRoot::EnsureFirstSlotCache() {

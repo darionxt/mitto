@@ -13,6 +13,12 @@
 #include "v8/include/cppgc/garbage-collected.h"
 
 namespace mitto {
+namespace {
+
+// net::ERR_ABORTED, which the Page program, with no //net, names by number.
+constexpr int kAborted = -3;
+
+}  // namespace
 
 class PreloadedFetch::Observer final : public cppgc::GarbageCollected<Observer>,
                                        public ResourceClient {
@@ -56,6 +62,9 @@ void PreloadedFetch::Start(Resource& resource,
   // with no word to their clients, so the resource might never end.
   context.AddContextDestroyedCallback(base::BindOnce(
       &PreloadedFetch::Cancel, fetch->weak_factory_.GetWeakPtr()));
+  fetch->context_ = &context;
+  fetch->stop_loading_callback_ = context.AddStopLoadingCallback(base::BindOnce(
+      &PreloadedFetch::StopLoading, fetch->weak_factory_.GetWeakPtr()));
   // It is the resource's client at once, as ThreadableLoader is, which keeps
   // a load going that nothing else uses, and hears of what has come from a
   // task, as Resource::AddClient() tells a client.
@@ -73,6 +82,9 @@ PreloadedFetch::PreloadedFetch(Resource& resource,
 PreloadedFetch::~PreloadedFetch() {
   if (Observer* const observer = observer_.Get()) {
     resource_->RemoveClient(observer);
+  }
+  if (ExecutionContext* const context = context_.Get()) {
+    context->RemoveStopLoadingCallback(stop_loading_callback_);
   }
 }
 
@@ -162,11 +174,42 @@ void PreloadedFetch::Forward() {
   }
 }
 
+void PreloadedFetch::StopLoading() {
+  stop_loading_callback_ = 0;
+  // A preload that has loaded has no load for the frame to stop: what waits
+  // to hand it over goes with the context.
+  if (!client_ || !client_->EndsAsFrameGoes() || !resource_->IsLoading()) {
+    return;
+  }
+  if (calling_client_) {
+    stop_pending_ = true;
+    return;
+  }
+  if (Observer* const observer = observer_.Get()) {
+    resource_->RemoveClient(observer);
+    observer_.Clear();
+  }
+  // Before the task, which owns this and destroys it once it finds no
+  // client, and otherwise destroyed here.
+  const bool owns_itself = delivering_;
+  const base::WeakPtr<PreloadedFetch> weak = weak_factory_.GetWeakPtr();
+  const std::unique_ptr<FetchClient> client = std::move(client_);
+  client->OnResponseEnded(kAborted);
+  if (owns_itself && weak) {
+    delete this;
+  }
+}
+
 bool PreloadedFetch::ReturnedFromClient() {
   calling_client_ = false;
   if (cancel_pending_) {
     cancel_pending_ = false;
     Cancel();
+    return false;
+  }
+  if (stop_pending_) {
+    stop_pending_ = false;
+    StopLoading();
     return false;
   }
   return true;
