@@ -1190,6 +1190,52 @@ const tick = setInterval(() => {
         assert _messages(page) == [("warning", _DEPRECATION)]
 
 
+def test_a_frames_result_keeps_its_entry_which_a_traversal_transforms_again(session: mitto.Session, server: _Server):
+    # The result takes the frame's entry of the source, which a later navigation of the frame leaves and history.back()
+    # goes to again: the Session repeats the source's navigation, whose record the result kept, and the sheet
+    # transforms what comes, as Chrome's entry keeps the source's URL.
+    server.serve("/doc.xml", "application/xml", _source(b"sheet.xsl"))
+    server.serve("/sheet.xsl", "application/xml", _HTML_SHEET)
+    server.serve("/start.html", "text/html", b"<!DOCTYPE html><title>start</title>")
+    server.serve("/next.html", "text/html", b"<!DOCTYPE html><title>next</title>")
+    parent = server.serve(
+        "/parent.html", "text/html", b'<!DOCTYPE html><title>parent</title><iframe src="start.html"></iframe>'
+    )
+    with _open_page(session, parent) as page:
+        assert page.evaluate(
+            r"""(async () => {
+              const f = document.querySelector('iframe');
+              const until = async test => {
+                for (let i = 0; i < 1000 && !test(); i++) await new Promise(resolve => setTimeout(resolve, 10));
+              };
+              const at = path => () => f.contentDocument && f.contentDocument.URL.endsWith(path) &&
+                f.contentDocument.readyState == 'complete';
+              const transformed = () => at('doc.xml')() && f.contentDocument.constructor.name == 'HTMLDocument';
+              const state = () => {
+                const n = f.contentWindow.navigation;
+                return [history.length, n.entries().length, n.currentEntry.index];
+              };
+              await until(at('start.html'));
+              f.contentWindow.location = 'doc.xml';
+              await until(transformed);
+              const result = state();
+              f.contentWindow.location = 'next.html';
+              await until(at('next.html'));
+              const next = state();
+              history.back();
+              await until(transformed);
+              return {result, next, back: state(), body: f.contentDocument.body.innerHTML,
+                log: f.contentWindow.log};
+            })()"""
+        ) == {
+            "result": [2, 2, 1],
+            "next": [3, 3, 2],
+            "back": [3, 3, 1],
+            "body": '<p id="v">café</p>\n',
+            "log": ["script:loading", "rs:interactive", "dcl", "rs:complete", "load", "pageshow:false"],
+        }
+
+
 # Chrome 157's deprecation banner, which it puts in a result unless the source prepared for XSLT's removal, as Chrome
 # for Testing 157.0.8103.79 gave it in a tab of its own. Its text is the English of blink_strings.grd, the locale of every
 # Persona, where Chrome for Testing gave the locale of its machine.
