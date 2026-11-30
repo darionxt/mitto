@@ -82,6 +82,22 @@ class ShadowRoot final : public DocumentFragment {
   void SetHTML(const std::u16string& html,
                const bindings::SetHTMLOptions& options,
                bindings::ExceptionState& exception_state);
+  // The positional HTML-setting methods, in it, as fragments of its host
+  // (fragment_parser.h).
+  void AppendHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void AppendHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void PrependHTML(const std::u16string& html,
+                   const bindings::SetHTMLOptions& options,
+                   bindings::ExceptionState& exception_state);
+  void PrependHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
   // The markup of its children, with the shadow roots inside them that the
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,

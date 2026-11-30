@@ -204,6 +204,43 @@ class Element : public Node {
   void SetHTML(const std::u16string& html,
                const bindings::SetHTMLOptions& options,
                bindings::ExceptionState& exception_state);
+  // The positional HTML-setting methods, in it and around it
+  // (fragment_parser.h).
+  void AppendHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void AppendHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void PrependHTML(const std::u16string& html,
+                   const bindings::SetHTMLOptions& options,
+                   bindings::ExceptionState& exception_state);
+  void PrependHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void BeforeHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void BeforeHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void AfterHTML(const std::u16string& html,
+                 const bindings::SetHTMLOptions& options,
+                 bindings::ExceptionState& exception_state);
+  void AfterHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void ReplaceWithHTML(const std::u16string& html,
+                       const bindings::SetHTMLOptions& options,
+                       bindings::ExceptionState& exception_state);
+  void ReplaceWithHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
   void SetOuterHTML(const std::u16string& html,
                     bindings::ExceptionState& exception_state);
   Element* Closest(const std::u16string& selectors,

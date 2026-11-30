@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has the positional HTML-setting methods as Chrome 157 does, where they were Known Gaps: `appendHTML()`, `prependHTML()`, `beforeHTML()`, `afterHTML()` and `replaceWithHTML()` and their unsafe forms, sanitized as `setHTML()` and `setHTMLUnsafe()` are ([runtime.md](docs/runtime.md#the-sanitizer)). The stream methods come later.

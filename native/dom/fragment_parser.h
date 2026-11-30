@@ -33,6 +33,7 @@ class ExceptionState;
 
 class CustomElementRegistry;
 class Element;
+class Node;
 class TrustedHTMLParserOptions;
 
 // The options of the HTML-setting methods, as Blink's parser takes them:
@@ -43,6 +44,10 @@ struct HtmlSettingOptions {
   explicit HtmlSettingOptions(const bindings::SetHTMLOptions& options);
   explicit HtmlSettingOptions(const bindings::SetHTMLUnsafeOptions& options);
   explicit HtmlSettingOptions(const bindings::ParseHTMLUnsafeOptions& options);
+  // Blink's FragmentParserOptions::From(): the options of an unsafe
+  // positional method.
+  explicit HtmlSettingOptions(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options);
   // Blink's FragmentParserOptions(TrustedHTMLParserOptions*): what a policy's
   // createParserOptions() vetted.
   explicit HtmlSettingOptions(const TrustedHTMLParserOptions& options);
@@ -94,6 +99,26 @@ std::optional<NodeVector> ParseFragmentForHTMLMethod(
     SanitizerConfiguration::Mode mode,
     const HtmlSettingOptions& options,
     bindings::ExceptionState& exception_state);
+
+// Where the positional HTML-setting methods put what the markup makes.
+enum class HtmlPosition { kAppend, kPrepend, kBefore, kAfter, kReplaceWith };
+
+// Blink's ContainerNode::appendHTML() and prependHTML() of `node`, an element
+// or a shadow root, and Node::beforeHTML(), afterHTML() and replaceWithHTML()
+// of `node`, an element or character data, safe or unsafe by `mode`: the
+// markup parsed as ParseFragmentForHTMLMethod() parses it for the container,
+// or a shadow root's host, and its nodes inserted as one fragment in the
+// container's target, a template's contents for a template. The container of
+// the last three is the node's parent as Blink's ParentForHTMLInsertion()
+// takes it: nothing happens with none, a child of a template's contents has
+// the template, and a template's own child or any other parent throws Blink's
+// HierarchyRequestError.
+void InsertHTMLAt(Node& node,
+                  HtmlPosition position,
+                  std::u16string_view markup,
+                  SanitizerConfiguration::Mode mode,
+                  const HtmlSettingOptions& options,
+                  bindings::ExceptionState& exception_state);
 
 }  // namespace mitto
 

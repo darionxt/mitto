@@ -13,6 +13,7 @@
 #include <string>
 
 #include "base/functional/function_ref.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/node.h"
 
 namespace mitto {
@@ -39,6 +40,28 @@ class CharacterData : public Node {
                    uint32_t count,
                    const std::u16string& data,
                    bindings::ExceptionState& exception_state);
+  // The positional HTML-setting methods, around it (fragment_parser.h).
+  void BeforeHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void BeforeHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void AfterHTML(const std::u16string& html,
+                 const bindings::SetHTMLOptions& options,
+                 bindings::ExceptionState& exception_state);
+  void AfterHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void ReplaceWithHTML(const std::u16string& html,
+                       const bindings::SetHTMLOptions& options,
+                       bindings::ExceptionState& exception_state);
+  void ReplaceWithHTMLUnsafe(
+      const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
 
   // Node's.
   std::optional<std::u16string> NodeValue() const override;
