@@ -34,6 +34,7 @@ class Element;
 class FirstSlotCache;
 class SlotNameMap;
 struct HtmlSettingOptions;
+class TrustedHTMLParserOptions;
 
 enum class ShadowRootMode { kOpen, kClosed };
 enum class SlotAssignmentMode { kNamed, kManual };
@@ -74,6 +75,9 @@ class ShadowRoot final : public DocumentFragment {
                      bindings::ExceptionState& exception_state);
   void SetHTMLUnsafe(const std::u16string& html,
                      const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const std::u16string& html,
+                     TrustedHTMLParserOptions* options,
                      bindings::ExceptionState& exception_state);
   void SetHTML(const std::u16string& html,
                const bindings::SetHTMLOptions& options,

@@ -82,9 +82,11 @@ def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) ->
 
 
 # A removed frame's trustedTypes makes no policy, even one read through another window's getter; a borrowed
-# getTypeMapping() makes its object in the caller's realm; a policy's callback has the realm that gave it as its
-# incumbent, which a bound postMessage() names as the source; and a worker's policies evaluate a TrustedScript, as
-# Chrome for Testing 157.0.8103.79 gave for the same script.
+# getTypeMapping() makes its object in the caller's realm; a frame's policy with this window's createParserOptions
+# callback, called through this window's method, gives the callback its options and their Sanitizer in this window's
+# realm; a policy's callback has the realm that gave it as its incumbent, which a bound postMessage() names as the
+# source; and a worker's policies evaluate a TrustedScript, with no createParserOptions(), as Chrome for Testing
+# 157.0.8103.79 gave for the same script.
 _FRAME_AND_WORKER = """(async () => {
   const frame = document.createElement("iframe");
   document.body.append(frame);
@@ -95,6 +97,12 @@ _FRAME_AND_WORKER = """(async () => {
   const borrowed = trustedTypes.getTypeMapping.call(other.trustedTypes);
   const mapping = [Object.getPrototypeOf(borrowed) === Object.prototype,
                    Object.getPrototypeOf(borrowed.script) === Object.prototype].join();
+  let parserRealms;
+  const parserPolicy = other.trustedTypes.createPolicy("cpo", {createParserOptions: (input) => {
+    parserRealms = [Object.getPrototypeOf(input) === Object.prototype, input.sanitizer instanceof Sanitizer,
+                    input.sanitizer instanceof other.Sanitizer].join();
+  }});
+  TrustedTypePolicy.prototype.createParserOptions.call(parserPolicy, {sanitizer: {elements: ["b"]}});
   const policy = other.eval('trustedTypes.createPolicy("inc", {createHTML: parent.postMessage.bind(parent)})');
   const message = new Promise((resolve) => {
     window.onmessage = (e) => resolve(e.source === other ? "iframe" : e.source === window ? "parent" : String(e.source));
@@ -106,21 +114,23 @@ _FRAME_AND_WORKER = """(async () => {
   try { factory.createPolicy("b"); detached = "no throw"; } catch (e) { detached = e.name + ": " + e.message; }
   const source = `const p = trustedTypes.createPolicy("w", {createScript: (s) => s});
     postMessage([eval(p.createScript("1+1")), String(trustedTypes.emptyScript), trustedTypes.isScript(p.createScript("x")),
-                 typeof TrustedHTML, self.trustedTypes === trustedTypes]);`;
+                 typeof TrustedHTML, self.trustedTypes === trustedTypes,
+                 "createParserOptions" in TrustedTypePolicy.prototype, typeof TrustedHTMLParserOptions]);`;
   const worker = new Worker(URL.createObjectURL(new Blob([source], {type: "text/javascript"})));
   const fromWorker = await new Promise((resolve) => {
     worker.onmessage = (e) => resolve(e.data);
     worker.onerror = (e) => resolve("error " + e.message);
   });
   worker.terminate();
-  return JSON.stringify([before, mapping, incumbent, detached, fromWorker]);
+  return JSON.stringify([before, mapping, parserRealms, incumbent, detached, fromWorker]);
 })()"""
 _FRAME_AND_WORKER_CHROME = [
     "a,true",
     "true,true",
+    "true,true,false",
     "iframe",
     "InvalidStateError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': The document is detached.",
-    [2, "", True, "function", True],
+    [2, "", True, "function", True, False, "undefined"],
 ]
 
 

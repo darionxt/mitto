@@ -2362,6 +2362,7 @@ void Document::Open() {
   // load, so a frame's document that a script opens holds back its parent's
   // load until its own.
   initial_empty_ = false;
+  opened_ = true;
 }
 
 void Document::Close(bindings::ExceptionState& exception_state) {

@@ -48,6 +48,18 @@ FrameNavigationEntry::FrameNavigationEntry(std::string unique_name,
 
 FrameNavigationEntry::~FrameNavigationEntry() = default;
 
+void FrameNavigationEntry::Update(HistoryItem item,
+                                  url::Origin origin,
+                                  uint64_t record,
+                                  bool same_document_entry,
+                                  PageReferrerPolicy referrer_policy) {
+  item_ = std::move(item);
+  origin_ = std::move(origin);
+  record_ = record;
+  same_document_entry_ = same_document_entry;
+  referrer_policy_ = referrer_policy;
+}
+
 SessionHistory::FramesToNavigate::FramesToNavigate() = default;
 SessionHistory::FramesToNavigate::FramesToNavigate(FramesToNavigate&&) =
     default;
@@ -328,19 +340,22 @@ void SessionHistory::DidCommitSameDocumentNavigation(
   // An entry within the document repeats the navigation that made the
   // document, with the document's origin as its Initiator. The document
   // keeps its frames, and so does the entry.
-  auto entry = base::MakeRefCounted<FrameNavigationEntry>(
-      std::string(), item, origin, record, /*same_document_entry=*/true,
-      referrer_policy);
   switch (type) {
     case FrameLoadType::kStandard: {
       Entry copy = CopyCurrentEntry();
-      copy.root.entry = std::move(entry);
+      copy.root.entry = base::MakeRefCounted<FrameNavigationEntry>(
+          std::string(), item, origin, record, /*same_document_entry=*/true,
+          referrer_policy);
       PushEntry(std::move(copy));
       return;
     }
     case FrameLoadType::kReplaceCurrentItem:
     case FrameLoadType::kReload:
-      entries_[current_].root.entry = std::move(entry);
+      // Within its document, the entry changes where it is, so that the
+      // entries that a frame's navigation made from it show the change too,
+      // as Chrome's controller updates the main frame's entry.
+      entries_[current_].root.entry->Update(
+          item, origin, record, /*same_document_entry=*/true, referrer_policy);
       return;
     case FrameLoadType::kBackForward:
       MoveToTraversedEntry(/*frame_id=*/0, item.item_sequence_number,
@@ -361,7 +376,9 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     FrameLoadType type,
     uint64_t record,
     int64_t traversed_item_sequence_number,
-    std::optional<size_t> traversed_index) {
+    std::optional<size_t> traversed_index,
+    bool from_initial_empty_document,
+    const GURL& url) {
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The frame's entry that it came from, if it is of the new origin.
@@ -377,7 +394,7 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
   auto entry = base::MakeRefCounted<FrameNavigationEntry>(
       std::string(), item, origin, record, /*same_document_entry=*/false);
   // The new document has no frames yet, so the frame's node loses its
-  // children.
+  // children, in the current entry only.
   Node* node = nullptr;
   if (type == FrameLoadType::kStandard &&
       FindNode(entries_[current_].root, frame_id)) {
@@ -387,7 +404,20 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     node->children.clear();
     PushEntry(std::move(copy));
   } else if ((node = FindOrAddNode(entries_[current_], frame_id, parent_id))) {
-    node->entry = std::move(entry);
+    // RendererDidNavigateAutoSubframe(): a reload, a traversal, the frame's
+    // first document after its initial about:blank, and another document at
+    // the same URL change the frame's entry where it is, which other entries
+    // may share, UpdatePolicy::kUpdate; a document at another URL takes a new
+    // entry, which the current entry alone has, kReplace.
+    if (node->entry &&
+        (type == FrameLoadType::kReload ||
+         type == FrameLoadType::kBackForward || from_initial_empty_document ||
+         node->entry->item().url == url)) {
+      node->entry->Update(item, origin, record, /*same_document_entry=*/false,
+                          PageReferrerPolicy::kDocument);
+    } else {
+      node->entry = std::move(entry);
+    }
     node->children.clear();
   } else {
     // A frame under one that has no entry, such as a frame that its parent's
@@ -422,10 +452,35 @@ void SessionHistory::DidCommitFrameSameDocumentNavigation(
     }
     return;
   }
+  // A replace within the document changes the frame's entry where it is, as
+  // for UpdatePolicy::kUpdate.
   if (Node* const node =
           FindOrAddNode(entries_[current_], frame_id, parent_id)) {
-    node->entry = std::move(entry);
+    if (node->entry) {
+      node->entry->Update(item, origin, record, /*same_document_entry=*/true,
+                          referrer_policy);
+    } else {
+      node->entry = std::move(entry);
+    }
   }
+}
+
+Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
+    uint64_t frame_id,
+    const scoped_refptr<FrameNavigationEntry>& entry,
+    std::optional<size_t> traversed_index) {
+  Navigation::EntryArrays arrays;
+  arrays.type = FrameLoadType::kBackForward;
+  if (!MoveToTraversedEntry(frame_id, entry->item().item_sequence_number,
+                            traversed_index)) {
+    if (Node* const node = FindNode(entries_[current_].root, frame_id);
+        node && node->entry) {
+      node->entry->Update(entry->item(), entry->origin(), entry->record(),
+                          entry->same_document_entry(),
+                          entry->referrer_policy());
+    }
+  }
+  return arrays;
 }
 
 void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
@@ -619,7 +674,7 @@ const FrameNavigationEntry* SessionHistory::EntryOfFrame(
   return node ? node->entry.get() : nullptr;
 }
 
-void SessionHistory::MoveToTraversedEntry(
+bool SessionHistory::MoveToTraversedEntry(
     uint64_t frame_id,
     int64_t item_sequence_number,
     std::optional<size_t> traversed_index) {
@@ -632,14 +687,15 @@ void SessionHistory::MoveToTraversedEntry(
   if (traversed_index && *traversed_index < entries_.size() &&
       has_item(*traversed_index)) {
     current_ = *traversed_index;
-    return;
+    return true;
   }
   for (size_t i = 0; i < entries_.size(); ++i) {
     if (has_item(i)) {
       current_ = i;
-      return;
+      return true;
     }
   }
+  return false;
 }
 
 }  // namespace mitto
