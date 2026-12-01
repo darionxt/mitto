@@ -165,6 +165,12 @@ mitto_bindings_interfaces = [
       "afterHTMLUnsafe",
       "replaceWithHTML",
       "replaceWithHTMLUnsafe",
+      "streamBeforeHTML",
+      "streamBeforeHTMLUnsafe",
+      "streamAfterHTML",
+      "streamAfterHTMLUnsafe",
+      "streamReplaceWithHTML",
+      "streamReplaceWithHTMLUnsafe",
     ]
   },
   {
@@ -567,6 +573,18 @@ mitto_bindings_interfaces = [
       "afterHTMLUnsafe",
       "replaceWithHTML",
       "replaceWithHTMLUnsafe",
+      "streamHTML",
+      "streamHTMLUnsafe",
+      "streamAppendHTML",
+      "streamAppendHTMLUnsafe",
+      "streamPrependHTML",
+      "streamPrependHTMLUnsafe",
+      "streamBeforeHTML",
+      "streamBeforeHTMLUnsafe",
+      "streamAfterHTML",
+      "streamAfterHTMLUnsafe",
+      "streamReplaceWithHTML",
+      "streamReplaceWithHTMLUnsafe",
     ]
   },
   {
@@ -3022,6 +3040,12 @@ mitto_bindings_interfaces = [
       "appendHTMLUnsafe",
       "prependHTML",
       "prependHTMLUnsafe",
+      "streamHTML",
+      "streamHTMLUnsafe",
+      "streamAppendHTML",
+      "streamAppendHTMLUnsafe",
+      "streamPrependHTML",
+      "streamPrependHTMLUnsafe",
     ]
   },
   {

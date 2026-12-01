@@ -9,6 +9,7 @@
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_stream.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
 #include "v8/include/cppgc/persistent.h"
@@ -137,6 +138,54 @@ void CharacterData::ReplaceWithHTMLUnsafe(
   InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamBeforeHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamBeforeHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamAfterHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamAfterHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamReplaceWithHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamReplaceWithHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
 }
 
 void CharacterData::SetNodeValue(const std::optional<std::u16string>& value,

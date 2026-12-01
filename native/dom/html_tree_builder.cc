@@ -586,6 +586,17 @@ class HtmlTreeBuilder {
   // Blink's kAllowScriptingContentAndDoNotMarkAlreadyStarted: the script
   // elements are neither the parser's nor already started.
   void SetScriptsRunnable() { scripts_parser_inserted_ = false; }
+  // Blink's ParserRootInsertionPoint, for a fragment that a stream parses:
+  // what the fragment's root would take goes into `target`, before
+  // `ref_node` while that is still its child, or at its end.
+  void SetRootInsertionPoint(Node& target, Node* ref_node) {
+    root_target_ = &target;
+    root_ref_ = ref_node;
+    references_->Keep(&target);
+    if (ref_node) {
+      references_->Keep(ref_node);
+    }
+  }
 
  private:
   enum class Mode {
@@ -1048,9 +1059,10 @@ class HtmlTreeBuilder {
   // element that "adjust foreign attributes" names go in their namespaces.
   // With a sanitizer, an element that it does not keep is made in the
   // template document, where it fetches nothing and no definition takes it,
-  // and the is attribute counts only where the sanitizer keeps it. A parse
-  // with a sanitizer is a fragment's, in a template document, of no
-  // registry, so no registry has a definition for it.
+  // and the is attribute counts only where the sanitizer keeps it. A fragment
+  // that a sanitizer cleans is made in a template document, of no registry,
+  // but a stream's, which Blink's HTMLStream makes in its container's
+  // document, with the container's registry.
   // `document_registry` takes the registry of the document of the current
   // node, Blink's DefaultRegistry(), as its InsertScriptElement() and
   // InsertHTMLHtmlStartTagBeforeHTML() do, in place of the intended
@@ -1240,7 +1252,7 @@ class HtmlTreeBuilder {
   // are many, so that elements that a script removed can go.
   void CompactReferences() {
     size_t live = 3 * open_elements_.size() + formatting_elements_.size() +
-                  4 * patches_.size() + shadow_targets_.size() + 4;
+                  4 * patches_.size() + shadow_targets_.size() + 6;
     if (references_->size() <= 2 * live + 256) {
       return;
     }
@@ -1279,6 +1291,11 @@ class HtmlTreeBuilder {
     }
     for (const auto& [template_element, shadow_root] : shadow_targets_) {
       nodes.push_back(shadow_root);
+    }
+    for (Node* const node : {root_target_.get(), root_ref_.get()}) {
+      if (node) {
+        nodes.push_back(node);
+      }
     }
     references_->KeepOnly(nodes);
   }
@@ -1376,23 +1393,27 @@ class HtmlTreeBuilder {
 
   // Blink's AdjustInsertionLocation(): a location in an open element whose
   // children the sanitizer puts in its place moves to where the element
-  // would go, the parent's, or where foster parenting found for it.
+  // would go, the parent's, or where foster parenting found for it; and one
+  // in the root of a fragment that a stream parses moves to the root
+  // insertion point.
   InsertionLocation AdjustInsertionLocation(InsertionLocation location) const {
-    if (!sanitizer_ || !location.parent->IsElementNode()) {
+    if (sanitizer_ && location.parent->IsElementNode()) {
+      for (std::optional<size_t> index =
+               StackIndexOf(static_cast<Element*>(location.parent.Get()));
+           index && IsUnwrappedBySanitizer(*index); index = *index - 1) {
+        const OpenElement& entry = open_elements_[*index];
+        if (entry.replaced_with_children) {
+          location = {entry.replaced_parent.get(),
+                      entry.replaced_next_child.get()};
+          break;
+        }
+        location.parent = open_elements_[*index - 1].element.get();
+      }
+    }
+    if (!root_target_ || location.parent.Get() != root_.get()) {
       return location;
     }
-    for (std::optional<size_t> index =
-             StackIndexOf(static_cast<Element*>(location.parent.Get()));
-         index && IsUnwrappedBySanitizer(*index); index = *index - 1) {
-      const OpenElement& entry = open_elements_[*index];
-      if (entry.replaced_with_children) {
-        location = {entry.replaced_parent.get(),
-                    entry.replaced_next_child.get()};
-        break;
-      }
-      location.parent = open_elements_[*index - 1].element.get();
-    }
-    return location;
+    return {root_target_.get(), root_ref_.get()};
   }
 
   // Blink's Attach(): inserts `child` at `location`, or beside its parent
@@ -1409,7 +1430,12 @@ class HtmlTreeBuilder {
     Insert(std::move(location), child);
   }
 
+  // Blink's CurrentInsertionLocation(): in the current node, or at the root
+  // insertion point for the root of a fragment that a stream parses.
   InsertionLocation CurrentInsertionLocation() const {
+    if (root_target_ && &CurrentNode() == root_) {
+      return {root_target_.get(), root_ref_.get()};
+    }
     return {&CurrentNode(), nullptr};
   }
 
@@ -3752,6 +3778,9 @@ class HtmlTreeBuilder {
   // The context element as the adjusted current node of a fragment takes it.
   const OpenElement context_entry_;
   raw_ptr<Element> root_;
+  // The root insertion point of a fragment that a stream parses, if any.
+  raw_ptr<Node> root_target_;
+  raw_ptr<Node> root_ref_;
   Mode mode_ = Mode::kInitial;
   Mode original_mode_ = Mode::kInitial;
   std::vector<Mode> template_modes_;
@@ -3927,6 +3956,47 @@ void ParseHtmlDocument(Document& document,
   parser.Append(markup);
   parser.Finish();
   while (parser.Pump()) {
+  }
+}
+
+HtmlStreamParser::HtmlStreamParser(HtmlTreeBuilderReferences& references,
+                                   Element& context,
+                                   Node& target,
+                                   Node* ref_node,
+                                   const HtmlParserOptions& options)
+    : tokenizer_(std::make_unique<HtmlTokenizer>(TokenizerOptions())),
+      tree_builder_(std::make_unique<HtmlTreeBuilder>(references,
+                                                      context,
+                                                      *tokenizer_,
+                                                      options)) {
+  CHECK_EQ(&references.document(), &target.GetDocument());
+  tree_builder_->SetRootInsertionPoint(target, ref_node);
+}
+
+HtmlStreamParser::~HtmlStreamParser() = default;
+
+void HtmlStreamParser::Append(std::u16string_view markup) {
+  if (stopped_) {
+    return;
+  }
+  tokenizer_->Append(markup);
+  Pump();
+}
+
+void HtmlStreamParser::Finish() {
+  if (stopped_) {
+    return;
+  }
+  tokenizer_->Finish();
+  Pump();
+}
+
+void HtmlStreamParser::Pump() {
+  // The script elements are already started, so the end tag of one asks
+  // nothing of the parser.
+  HtmlToken token;
+  while (tokenizer_->NextToken(token)) {
+    tree_builder_->ProcessToken(token);
   }
 }
 
