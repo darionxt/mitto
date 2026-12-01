@@ -5,7 +5,8 @@ tests/baselines/157/script/page.json, for a top-level page at an HTTPS URL, and,
 identities and iteration, in Mac Chrome 157.0.8103.51 at http://127.0.0.1, on 2026-11-13. Most run in the Page program,
 where MITTO_PAGE_PROGRAM names it, on about:blank or on markup given with --html=; those of a loaded document run in a
 Page that a Session opens on a local server's page, as a caller's does. docs/runtime.md, "The window", says what a page
-reads.
+reads. What document.applets holds, in the cases of tests/document_applets_cases.js, is what Chrome for Testing
+157.0.8103.79 gave for them, in tests/data/document_applets_cases.json.
 """
 
 import http.server
@@ -227,6 +228,39 @@ def test_the_documents_collections_are_live_and_the_same_each_time(program: Path
         ["0", "1", "2", "i"],
         ["html", "HTML"],
     ]
+
+
+_APPLETS_CASES = _REPOSITORY / "tests" / "document_applets_cases.js"
+_APPLETS_CHROME = _REPOSITORY / "tests" / "data" / "document_applets_cases.json"
+# The document that the applets cases run in, as Chrome's case page has it.
+_APPLETS_PAGE = "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
+_APPLETS_CHROME_CASES: dict[str, str] = json.loads(_APPLETS_CHROME.read_text(encoding="utf-8"))["cases"]
+
+
+@pytest.fixture(scope="module")
+def applets_cases(program: Path) -> dict[str, str]:
+    """Return what each applets case gave in the Page program."""
+    # The script goes in on standard input, since Windows limits a command line to 32,767 characters.
+    result = subprocess.run(
+        [program, f"--html={_APPLETS_PAGE}", "-"],
+        input=_APPLETS_CASES.read_text(encoding="utf-8"),
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    cases: dict[str, str] = json.loads(result.stdout)
+    return cases
+
+
+@pytest.mark.parametrize("name", list(_APPLETS_CHROME_CASES))
+def test_document_applets_holds_what_chrome_holds(applets_cases: dict[str, str], name: str) -> None:
+    assert applets_cases.get(name) == _APPLETS_CHROME_CASES[name]
+
+
+def test_the_page_runs_every_applets_case_that_chrome_ran(applets_cases: dict[str, str]) -> None:
+    assert sorted(applets_cases) == sorted(_APPLETS_CHROME_CASES)
 
 
 def test_document_all_is_undetectable_and_holds_every_element(program: Path) -> None:
