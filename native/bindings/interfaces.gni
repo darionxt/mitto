@@ -159,6 +159,12 @@ mitto_bindings_interfaces = [
       "replaceData",
       "replaceWith",
       "substringData",
+      "beforeHTML",
+      "beforeHTMLUnsafe",
+      "afterHTML",
+      "afterHTMLUnsafe",
+      "replaceWithHTML",
+      "replaceWithHTMLUnsafe",
     ]
   },
   {
@@ -551,6 +557,16 @@ mitto_bindings_interfaces = [
       "assignedSlot",
       "setHTMLUnsafe",
       "setHTML",
+      "appendHTML",
+      "appendHTMLUnsafe",
+      "prependHTML",
+      "prependHTMLUnsafe",
+      "beforeHTML",
+      "beforeHTMLUnsafe",
+      "afterHTML",
+      "afterHTMLUnsafe",
+      "replaceWithHTML",
+      "replaceWithHTMLUnsafe",
     ]
   },
   {
@@ -3002,6 +3018,10 @@ mitto_bindings_interfaces = [
       "customElementRegistry",
       "setHTMLUnsafe",
       "setHTML",
+      "appendHTML",
+      "appendHTMLUnsafe",
+      "prependHTML",
+      "prependHTMLUnsafe",
     ]
   },
   {
@@ -3206,6 +3226,7 @@ mitto_bindings_interfaces = [
     file = "window"
     implemented = [
       "window",
+      "stop",
       "trustedTypes",
       "caches",
       "indexedDB",

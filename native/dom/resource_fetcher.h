@@ -145,6 +145,11 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // waits for its turn any more.
   void LoosenLoadThrottlingPolicy() { scheduler_.LoosenThrottlingPolicy(); }
 
+  // StopFetching(), as window.stop() runs it: each load of the document
+  // fails as cancelled, those that wait for their turn too, which none of the
+  // others' ends lets start meanwhile.
+  void StopFetching();
+
  private:
   class ResourceLoader;
 

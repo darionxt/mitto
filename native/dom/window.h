@@ -176,6 +176,11 @@ class Window final : public WindowProperties, public ExecutionContext {
   // frame went or whose document a navigation replaced. The Page program's own
   // window, which has no frame, is open.
   bool Closed() const { return !frame_ && !HasContext(); }
+  // LocalDOMWindow::stop(): the window's frame stops loading, as
+  // FrameLoader::StopAllLoaders() has it with abort_client: its frames', its
+  // document's parse and fetches, and the navigation that waits. A window
+  // without a frame stops nothing.
+  void Stop();
   // The name of the window's browsing context, which it keeps across its
   // documents, and which a window without a frame does not have.
   std::u16string Name() const;

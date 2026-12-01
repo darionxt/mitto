@@ -202,6 +202,10 @@ class Navigation final : public EventTarget {
   void DidAbort(v8::Local<v8::Value> reason);
   // Aborts the ongoing navigation with Blink's AbortError.
   void AbortOngoingNavigation();
+  // NavigationApi::InformAboutCanceledNavigation(): the frame stopped its
+  // loading, which aborts the ongoing navigation, if the entries and events
+  // are on.
+  void InformAboutCanceledNavigation();
   NavigateEvent* OngoingNavigateEvent() const {
     return ongoing_navigate_event_.Get();
   }

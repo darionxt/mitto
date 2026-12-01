@@ -228,8 +228,8 @@ class Session:
         """Open a Page for `url` on this Session, whose scripts run in a process of its own. Private until the Runtime ships.
 
         The Page navigates to `url` through this Session, as `self.get(url)` sends it, follows its redirects, and loads the
-        response as its document, whose classic scripts run in document order. This returns once the window's load event
-        has fired. The Page's requests and document.cookie are this Session's, and its requests run no timers, as Chrome's
+        response as its document, whose classic scripts run in document order. This returns once the document has stopped
+        loading, as Chrome's browser hears it: its window's load event has fired, or window.stop() ended its loading first. The Page's requests and document.cookie are this Session's, and its requests run no timers, as Chrome's
         have none. "about:blank" navigates nowhere, as a new tab's first document needs no request. Starting the Page's
         process takes a few milliseconds. Closing the Session ends the Page, which still needs closing.
 

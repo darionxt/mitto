@@ -64,6 +64,14 @@ class PageFetcher final : public Fetcher {
   // cancelled, or let go for a keepalive one, which goes on. The others, a
   // deferred one among them, wait for Stop().
   void StopFetching();
+  // ResourceFetcher::StopFetching() as window.stop() runs it, while the
+  // document goes on: each of the requests `numbers` names that is still open
+  // but a deferred one is cancelled, or let go for a keepalive one, which goes
+  // on in the Session, and its client hears that it failed with ERR_ABORTED,
+  // as Blink's loaders' clients hear of a cancellation. OpenRequests() gives
+  // the numbers, as of before any client heard of the stop.
+  std::vector<uint64_t> OpenRequests() const;
+  void StopForWindow(const std::vector<uint64_t>& numbers);
 
   // Fetcher:
   void Fetch(FetchRequestData request,

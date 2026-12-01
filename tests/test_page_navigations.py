@@ -48,13 +48,14 @@ _RECORD_EVENTS = """
 @dataclass
 class _Route:
     """What the server answers for one path: a status, header lines and a body. With `hold`, it answers once it is set,
-    and with `hold_body`, it sends the body once that is set."""
+    with `hold_body`, it sends the body once that is set, and it sets `written` once it has written the body."""
 
     body: bytes = b""
     status: int = 200
     headers: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     hold: threading.Event | None = None
     hold_body: threading.Event | None = None
+    written: threading.Event | None = None
 
 
 class _Server:
@@ -87,6 +88,8 @@ class _Server:
                     route.hold_body.wait(_TIMEOUT_SECONDS)
                 if route.status not in (204, 205):
                     self.wfile.write(route.body)
+                if route.written is not None:
+                    route.written.set()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -355,6 +358,96 @@ def test_a_navigation_whose_response_is_held_to_be_sniffed_ends_when_another_tak
             _next(page)
         assert _next(page).url == fast
         held.set()
+
+
+def test_window_stop_ends_the_navigation_that_waits_and_keeps_the_document(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    server.routes["/held"] = _Route(b"<title>Held</title>", headers=[("Content-Type", "text/html")], hold=held)
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        # The server holds the response when window.stop() ends the navigation, as Blink's
+        # FrameLoader::StopAllLoaders() cancels the browser's, and the caller hears it as aborted.
+        page.evaluate("location.href = '/held'")
+        assert server.wait_for("/held")
+        page.evaluate("window.stop()")
+        with pytest.raises(mitto.RequestError, match="ERR_ABORTED"):
+            _next(page)
+        held.set()
+        assert page.evaluate("[document.title, history.length]") == ["First", 1]
+        assert page.url == url
+
+
+def test_a_page_that_stops_its_own_load_opens_with_no_load_event_and_no_favicon(
+    session: mitto.Session, server: _Server
+) -> None:
+    url = server.page("/", "<p>before</p><script>window.stop()</script><p>after</p>")
+
+    # The page's load event never runs, and the Page opens all the same, as Chrome's browser hears that the page
+    # stopped loading, which asks for no favicon.
+    with _open_page(session, url) as page:
+        assert page.evaluate("[document.readyState, document.querySelectorAll('p').length]") == ["complete", 1]
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))")
+    assert [path for path, _ in server.requests] == ["/"]
+
+
+def test_window_stop_rejects_a_keepalive_fetch_whose_request_reads_its_body_to_its_end(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    written = threading.Event()
+    server.routes["/big"] = _Route(
+        b"x" * (32 * 1024 * 1024),
+        headers=[("Content-Type", "application/octet-stream")],
+        hold_body=held,
+        written=written,
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "window.result = fetch('/big', {keepalive: true}).then((r) => r.arrayBuffer()).then(() => 'read', (e) => e.name); 0"
+        )
+        assert server.wait_for("/big")
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))")
+        # The fetch rejects, as Blink's loader of it fails, while its request goes on in the Session, which reads its
+        # body to its end, as Chrome's browser keeps a keepalive request.
+        page.evaluate("window.stop()")
+        assert page.evaluate("window.result") == "TypeError"
+        held.set()
+        assert written.wait(20)
+
+
+def test_window_stop_cancels_the_loads_that_wait_for_their_turn(session: mitto.Session, server: _Server) -> None:
+    held = threading.Event()
+    for i in range(6):
+        server.routes[f"/image-{i}"] = _Route(b"", headers=[("Content-Type", "image/png")], hold=held)
+    server.routes["/blocker.js"] = _Route(b"", headers=[("Content-Type", "text/javascript")], hold=held)
+    # A frame's document with images before its body, some of which wait for their turn while the scheduler is tight,
+    # and a script that holds its parser in the head.
+    server.page(
+        "/loading",
+        "<script>for (let i = 0; i < 6; i++) new Image().src = `/image-${i}`;</script><script src=/blocker.js></script>",
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "const frame = document.createElement('iframe'); frame.src = '/loading'; document.body.append(frame)"
+        )
+        assert server.wait_for("/blocker.js")
+        assert server.wait_for("/image-0")
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))")
+        running = [path for path in server.paths() if path.startswith("/image-")]
+        assert len(running) < 6
+        page.evaluate("frames[0].stop()")
+        # The loads that waited were cancelled with the others, as Blink's ResourceFetcher::StopFetching() cancels
+        # every loader, so none starts as the cancelled ones end.
+        held.set()
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 500))")
+        assert [path for path in server.paths() if path.startswith("/image-")] == running
 
 
 def test_a_navigation_that_starts_while_the_document_loads_stops_its_parser(

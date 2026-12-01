@@ -8,6 +8,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
 #include "v8/include/cppgc/persistent.h"
@@ -85,6 +86,57 @@ void CharacterData::ReplaceData(uint32_t offset,
     return;
   }
   ReplaceDataInternal(offset, real_count, data);
+}
+
+void CharacterData::BeforeHTML(const std::u16string& html,
+                               const bindings::SetHTMLOptions& options,
+                               bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void CharacterData::BeforeHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void CharacterData::AfterHTML(const std::u16string& html,
+                              const bindings::SetHTMLOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void CharacterData::AfterHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void CharacterData::ReplaceWithHTML(const std::u16string& html,
+                                    const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void CharacterData::ReplaceWithHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
 }
 
 void CharacterData::SetNodeValue(const std::optional<std::u16string>& value,

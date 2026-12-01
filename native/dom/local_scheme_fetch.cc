@@ -225,11 +225,20 @@ void LocalSchemeFetch::OnContextDestroyed() {
 
 void LocalSchemeFetch::OnStopLoading() {
   stop_loading_callback_ = 0;
-  if (!client_->EndsAsFrameGoes()) {
+  // window.stop() ends any, an XMLHttpRequest's among them.
+  ExecutionContext* const context = context_.Get();
+  const bool stopping_for_window = context && context->StoppingForWindow();
+  if (!client_->EndsAsFrameGoes() && !stopping_for_window) {
     return;
   }
   if (calling_client_) {
+    // window.stop() under a call to the client fails the fetch at once, as a
+    // request of the Session's hears of it, and the fetch goes once the call
+    // has returned.
     cancel_pending_ = true;
+    if (stopping_for_window) {
+      client_->OnResponseEnded(kAborted);
+    }
     return;
   }
   calling_client_ = true;
