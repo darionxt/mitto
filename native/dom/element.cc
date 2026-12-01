@@ -8,6 +8,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -42,6 +43,7 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
+#include "v8/include/v8-context.h"
 
 namespace mitto {
 
@@ -560,6 +562,10 @@ v8::Local<v8::Value> Element::GetElementArrayAttribute(
     cached_attr_associated_elements_.push_back(cached);
   }
   cached->elements.clear();
+  // Of the receiver's realm, as Blink's bindings convert the frozen array
+  // with its ScriptState, even through another window's getter.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   std::vector<v8::Local<v8::Value>> wrappers;
   for (Element* element : *elements) {
     cached->elements.push_back(element);

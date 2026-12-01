@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives `ElementInternals` its ARIA attributes that take elements, `ariaActiveDescendantElement` and the seven of arrays such as `ariaControlsElements`, which keep the elements that a page set as Chrome 157 does, where each was a Known Gap that a Session heard of ([runtime.md](docs/runtime.md#custom-elements)).

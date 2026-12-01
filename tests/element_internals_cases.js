@@ -1,8 +1,8 @@
-// What attachInternals(), ElementInternals and its CustomStateSet do, :state(), and a fragment parse's customized
-// built-in elements, which tests/test_page_custom_elements.py runs in the Page program and compares with what Chrome
-// 157 gave for the same script, in tests/data/element_internals_cases.json. Its value is a promise for the record as
-// JSON, each case's value or error by name. The members of form-associated custom elements are left out: they are
-// Known Gaps, with forms.
+// What attachInternals(), ElementInternals, its CustomStateSet and the elements of its ARIA attributes do, :state(),
+// and a fragment parse's customized built-in elements, which tests/test_page_custom_elements.py runs in the Page
+// program and compares with what Chrome 157 gave for the same script, in tests/data/element_internals_cases.json. Its
+// value is a promise for the record as JSON, each case's value or error by name. The members of form-associated
+// custom elements are left out: they are Known Gaps, with forms.
 
 (async () => {
   const show = (value) => {
@@ -277,6 +277,166 @@
     internals.ariaLabel = "label";
     internals.ariaLabel = null;
     return [internals.role, show(internals.ariaLabel), element.getAttribute("role"), show(element.role)].join(" ");
+  });
+
+  // ARIA attributes that take elements, which the internals keep as a page set them.
+  const label = (element) => (element === null ? "null" : element.id || element.nodeName);
+  const labels = (array) => (array === null ? "null" : "[" + Array.from(array, label).join(",") + "]");
+  const named = (id, owner = document) => {
+    const element = owner.createElement("span");
+    element.id = id;
+    return element;
+  };
+  const arrayAttributes = ["ariaActionsElements", "ariaControlsElements", "ariaDescribedByElements",
+                           "ariaDetailsElements", "ariaErrorMessageElements", "ariaFlowToElements",
+                           "ariaLabelledByElements", "ariaOwnsElements"];
+  await run("aria elements on the prototype", () =>
+    ["ariaActiveDescendantElement", ...arrayAttributes].map((name) => {
+      const descriptor = Object.getOwnPropertyDescriptor(ElementInternals.prototype, name);
+      return name + ":" + (descriptor ? typeof descriptor.get + "/" + typeof descriptor.set : "none");
+    }).join(" "));
+  await run("aria elements initial", () => {
+    const [, internals] = internalsOf();
+    return [label(internals.ariaActiveDescendantElement),
+            ...arrayAttributes.filter((name) => name in internals).map((name) => labels(internals[name]))].join(" ");
+  });
+  await run("aria active descendant", () => {
+    const [element, internals] = internalsOf();
+    const target = named("target");
+    document.body.append(element, target);
+    internals.ariaActiveDescendantElement = target;
+    const steps = [label(internals.ariaActiveDescendantElement), show(element.getAttribute("aria-activedescendant")),
+                   label(element.ariaActiveDescendantElement)];
+    internals.ariaActiveDescendantElement = null;
+    steps.push(label(internals.ariaActiveDescendantElement));
+    internals.ariaActiveDescendantElement = target;
+    internals.ariaActiveDescendantElement = undefined;
+    steps.push(label(internals.ariaActiveDescendantElement));
+    element.remove();
+    target.remove();
+    return steps.join(" ");
+  });
+  await run("aria active descendant of another type", () => {
+    const [, internals] = internalsOf();
+    return [tryCall(() => { internals.ariaActiveDescendantElement = document.createTextNode("t"); }),
+            tryCall(() => { internals.ariaActiveDescendantElement = {}; }),
+            tryCall(() => { internals.ariaActiveDescendantElement = [named("a")]; })].join(" ");
+  });
+  await run("aria elements set and read", () => {
+    const [element, internals] = internalsOf();
+    const a = named("a");
+    const b = named("b");
+    document.body.append(element, a, b);
+    const given = [a, b];
+    internals.ariaControlsElements = given;
+    const first = internals.ariaControlsElements;
+    const answer = [labels(first), first === internals.ariaControlsElements, first === given, Array.isArray(first),
+                    Object.isFrozen(first), show(element.getAttribute("aria-controls")),
+                    labels(element.ariaControlsElements)];
+    given.push(named("c"));
+    answer.push(labels(internals.ariaControlsElements));
+    internals.ariaControlsElements = [a, b];
+    answer.push(first === internals.ariaControlsElements);
+    element.remove();
+    a.remove();
+    b.remove();
+    return answer.join(" ");
+  });
+  await run("aria elements each attribute", () => {
+    const [, internals] = internalsOf();
+    const a = named("a");
+    return arrayAttributes.filter((name) => name in internals).map((name) => {
+      internals[name] = [a];
+      return name + labels(internals[name]);
+    }).join(" ");
+  });
+  await run("aria elements repeated, empty and null", () => {
+    const [, internals] = internalsOf();
+    const a = named("a");
+    internals.ariaDescribedByElements = [a, a];
+    const steps = [labels(internals.ariaDescribedByElements)];
+    internals.ariaDescribedByElements = [];
+    steps.push(labels(internals.ariaDescribedByElements));
+    internals.ariaDescribedByElements = null;
+    steps.push(labels(internals.ariaDescribedByElements));
+    internals.ariaDescribedByElements = [a];
+    internals.ariaDescribedByElements = undefined;
+    steps.push(labels(internals.ariaDescribedByElements));
+    return steps.join(" ");
+  });
+  await run("aria elements of another type", () => {
+    const [, internals] = internalsOf();
+    return [tryCall(() => { internals.ariaLabelledByElements = [document.createTextNode("t")]; }),
+            tryCall(() => { internals.ariaLabelledByElements = named("a"); }),
+            tryCall(() => { internals.ariaLabelledByElements = "a"; }),
+            tryCall(() => { internals.ariaLabelledByElements = new Set([named("s")]); }),
+            labels(internals.ariaLabelledByElements)].join(" ");
+  });
+  await run("aria elements wherever they are", () => {
+    const [element, internals] = internalsOf();
+    const host = document.createElement("div");
+    const root = host.attachShadow({mode: "open"});
+    const inside = named("in-shadow");
+    root.append(inside);
+    const own = element.attachShadow({mode: "closed"});
+    const ownInside = named("in-own-shadow");
+    own.append(ownInside);
+    const other = document.implementation.createHTMLDocument("");
+    const foreign = named("in-other-document", other);
+    other.body.append(foreign);
+    const detached = named("detached");
+    document.body.append(element, host);
+    internals.ariaFlowToElements = [inside, ownInside, foreign, detached, element];
+    internals.ariaActiveDescendantElement = inside;
+    const before = labels(internals.ariaFlowToElements) + " " + label(internals.ariaActiveDescendantElement);
+    host.remove();
+    inside.remove();
+    element.remove();
+    return before + " | " + labels(internals.ariaFlowToElements) + " " +
+      label(internals.ariaActiveDescendantElement);
+  });
+  await run("aria elements apart from the element's", () => {
+    const [element, internals] = internalsOf();
+    const a = named("a");
+    const b = named("b");
+    document.body.append(element, a, b);
+    element.ariaDetailsElements = [b];
+    internals.ariaDetailsElements = [a];
+    const answer = [labels(element.ariaDetailsElements), labels(internals.ariaDetailsElements),
+                    show(element.getAttribute("aria-details"))];
+    element.removeAttribute("aria-details");
+    element.setAttribute("aria-details", "b");
+    answer.push(labels(element.ariaDetailsElements), labels(internals.ariaDetailsElements));
+    element.ariaDetailsElements = null;
+    answer.push(labels(internals.ariaDetailsElements));
+    element.remove();
+    a.remove();
+    b.remove();
+    return answer.join(" ");
+  });
+  await run("aria elements and the ARIA strings", () => {
+    const [, internals] = internalsOf();
+    internals.ariaErrorMessageElements = [named("a")];
+    internals.ariaLabel = "label";
+    internals.role = "group";
+    return [labels(internals.ariaErrorMessageElements), internals.ariaLabel, internals.role,
+            "ariaErrorMessage" in internals, "ariaControls" in internals].join(" ");
+  });
+  await run("aria elements from the constructor", () => {
+    const name = fresh();
+    let internals;
+    customElements.define(name, class extends HTMLElement {
+      constructor() {
+        super();
+        internals = this.attachInternals();
+        internals.ariaControlsElements = [this];
+        internals.ariaActiveDescendantElement = this;
+      }
+    });
+    const element = document.createElement(name);
+    element.id = "self";
+    return [labels(internals.ariaControlsElements), label(internals.ariaActiveDescendantElement),
+            internals.ariaControlsElements[0] === element].join(" ");
   });
 
   return JSON.stringify(cases);
