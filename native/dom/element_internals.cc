@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element_internals.h"
 #include "mitto/dom/custom_state_set.h"
@@ -15,6 +16,7 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/shadow_root.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
@@ -123,6 +125,10 @@ v8::Local<v8::Value> ElementInternals::GetElementArrayAttribute(
     return v8::Null(isolate);
   }
   if (entry->array.IsEmpty()) {
+    // Of the receiver's realm, as Blink's bindings convert the frozen array
+    // with its ScriptState, even through another window's getter.
+    const v8::Context::Scope realm_scope(
+        bindings::ReceiverRealmScope::CreationContext(isolate));
     std::vector<v8::Local<v8::Value>> wrappers;
     for (size_t i = 0; i < entry->elements.size(); ++i) {
       wrappers.push_back(entry->elements[i]->ToV8(isolate));

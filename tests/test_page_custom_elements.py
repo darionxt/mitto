@@ -465,3 +465,34 @@ def test_the_internals_aria_attributes_of_elements_are_no_known_gaps(native_libr
 
     assert result == ",".join(["true"] * 8)
     assert [name for name in known_gaps if name.startswith("ElementInternals.")] == []
+
+
+# Reads a frozen array of ElementInternals' first through a frame's getter, as Chrome for Testing 157.0.8103.79 gave it
+# for the same script: of the receiver's realm, and the same array through the window's own getter.
+_BORROWED_ARIA_GETTER = """(() => {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const other = frame.contentWindow;
+  customElements.define("x-aria-realm", class extends HTMLElement {});
+  const internals = document.createElement("x-aria-realm").attachInternals();
+  internals.ariaControlsElements = [document.createElement("span")];
+  const get = Object.getOwnPropertyDescriptor(other.ElementInternals.prototype, "ariaControlsElements").get;
+  const first = get.call(internals);
+  frame.remove();
+  return [first === internals.ariaControlsElements, Object.getPrototypeOf(first) === Array.prototype,
+          Object.getPrototypeOf(first) === other.Array.prototype].join(",");
+})()"""
+
+
+def test_the_internals_aria_arrays_are_of_the_receivers_realm(native_library: Any, page_url: str) -> None:
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_BORROWED_ARIA_GETTER)
+
+    assert result == "true,true,false"
