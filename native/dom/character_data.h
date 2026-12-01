@@ -18,6 +18,8 @@
 
 namespace mitto {
 
+class WritableStream;
+
 class CharacterData : public Node {
  public:
   ~CharacterData() override;
@@ -60,6 +62,23 @@ class CharacterData : public Node {
                        bindings::ExceptionState& exception_state);
   void ReplaceWithHTMLUnsafe(
       const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The stream methods, around it (html_stream.h).
+  WritableStream* StreamBeforeHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamBeforeHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTML(const bindings::SetHTMLOptions& options,
+                                  bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTML(
+      const bindings::SetHTMLOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTMLUnsafe(
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
 

@@ -11,6 +11,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_stream.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -176,6 +177,54 @@ void ShadowRoot::PrependHTMLUnsafe(
   InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* ShadowRoot::StreamHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceChildren,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* ShadowRoot::StreamHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceChildren,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* ShadowRoot::StreamAppendHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAppend,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* ShadowRoot::StreamAppendHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAppend,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* ShadowRoot::StreamPrependHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kPrepend,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* ShadowRoot::StreamPrependHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kPrepend,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
 }
 
 void ShadowRoot::SetHTMLInternal(const std::u16string& html,

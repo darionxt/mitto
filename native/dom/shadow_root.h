@@ -35,6 +35,7 @@ class FirstSlotCache;
 class SlotNameMap;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
+class WritableStream;
 
 enum class ShadowRootMode { kOpen, kClosed };
 enum class SlotAssignmentMode { kNamed, kManual };
@@ -96,6 +97,22 @@ class ShadowRoot final : public DocumentFragment {
                    bindings::ExceptionState& exception_state);
   void PrependHTMLUnsafe(
       const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The stream methods, in it (html_stream.h).
+  WritableStream* StreamHTML(const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state);
+  WritableStream* StreamHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTML(const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTMLUnsafe(
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   // The markup of its children, with the shadow roots inside them that the
