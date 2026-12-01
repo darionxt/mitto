@@ -335,6 +335,8 @@ source_set("dom") {
     "html_slot_element.h",
     "html_span_element.cc",
     "html_span_element.h",
+    "html_stream.cc",
+    "html_stream.h",
     "html_style_element.cc",
     "html_style_element.h",
     "html_table_elements.cc",

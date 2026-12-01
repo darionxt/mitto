@@ -90,6 +90,7 @@ class CachedAttrAssociatedElements final
 
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
+class WritableStream;
 
 class Element : public Node {
  public:
@@ -239,6 +240,38 @@ class Element : public Node {
                        bindings::ExceptionState& exception_state);
   void ReplaceWithHTMLUnsafe(
       const std::u16string& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The stream methods, in it and around it (html_stream.h).
+  WritableStream* StreamHTML(const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state);
+  WritableStream* StreamHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTML(const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamBeforeHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamBeforeHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTML(const bindings::SetHTMLOptions& options,
+                                  bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTML(
+      const bindings::SetHTMLOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTMLUnsafe(
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void SetOuterHTML(const std::u16string& html,
