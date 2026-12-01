@@ -431,3 +431,37 @@ def test_the_parser_constructs_defined_elements_as_chrome_does(
         result = page.evaluate(script.read_text(encoding="utf-8"))
 
     assert json.loads(result) == _chrome_cases(record)
+
+
+# Sets and reads each of the ARIA attributes of ElementInternals that take elements, which Chrome 157 has.
+_INTERNALS_ARIA_ELEMENTS = """(() => {
+  customElements.define("x-aria-elements", class extends HTMLElement {});
+  const element = document.createElement("x-aria-elements");
+  const internals = element.attachInternals();
+  const names = ["ariaActionsElements", "ariaControlsElements", "ariaDescribedByElements", "ariaDetailsElements",
+                 "ariaErrorMessageElements", "ariaFlowToElements", "ariaLabelledByElements"];
+  internals.ariaActiveDescendantElement = element;
+  for (const name of names) {
+    internals[name] = [element];
+  }
+  return [internals.ariaActiveDescendantElement === element,
+          ...names.map((name) => internals[name].length === 1 && internals[name][0] === element)].join(",");
+})()"""
+
+
+def test_the_internals_aria_attributes_of_elements_are_no_known_gaps(native_library: Any, page_url: str) -> None:
+    """ElementInternals keeps the elements of its ARIA attributes, as Chrome does, so a page that uses them reaches no
+    Known Gap, whose getter would have given back what its setter stored all the same."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_INTERNALS_ARIA_ELEMENTS)
+        known_gaps = page.known_gaps
+
+    assert result == ",".join(["true"] * 8)
+    assert [name for name in known_gaps if name.startswith("ElementInternals.")] == []

@@ -29,6 +29,18 @@
     ":state in a shadow tree": "string:true false false",
     ":state of a built-in": "boolean:false",
     "fragment customized built-ins": "string:built-in,autonomous true true true false true",
-    "aria reflection": "string:button null  null"
+    "aria reflection": "string:button null  null",
+    "aria elements on the prototype": "string:ariaActiveDescendantElement:function/function ariaActionsElements:function/function ariaControlsElements:function/function ariaDescribedByElements:function/function ariaDetailsElements:function/function ariaErrorMessageElements:function/function ariaFlowToElements:function/function ariaLabelledByElements:function/function ariaOwnsElements:none",
+    "aria elements initial": "string:null null null null null null null null",
+    "aria active descendant": "string:target null null null null",
+    "aria active descendant of another type": "string:threw TypeError: Failed to set the 'ariaActiveDescendantElement' property on 'ElementInternals': Failed to convert value to 'Element'. threw TypeError: Failed to set the 'ariaActiveDescendantElement' property on 'ElementInternals': Failed to convert value to 'Element'. threw TypeError: Failed to set the 'ariaActiveDescendantElement' property on 'ElementInternals': Failed to convert value to 'Element'.",
+    "aria elements set and read": "string:[a,b] true false true true null null [a,b] false",
+    "aria elements each attribute": "string:ariaActionsElements[a] ariaControlsElements[a] ariaDescribedByElements[a] ariaDetailsElements[a] ariaErrorMessageElements[a] ariaFlowToElements[a] ariaLabelledByElements[a]",
+    "aria elements repeated, empty and null": "string:[a,a] [] null null",
+    "aria elements of another type": "string:threw TypeError: Failed to set the 'ariaLabelledByElements' property on 'ElementInternals': Failed to convert value to 'Element'. threw TypeError: Failed to set the 'ariaLabelledByElements' property on 'ElementInternals': The object must have a callable @@iterator property. threw TypeError: Failed to set the 'ariaLabelledByElements' property on 'ElementInternals': The provided value cannot be converted to a sequence. undefined [s]",
+    "aria elements wherever they are": "string:[in-shadow,in-own-shadow,in-other-document,detached,X-I-37] in-shadow | [in-shadow,in-own-shadow,in-other-document,detached,X-I-37] in-shadow",
+    "aria elements apart from the element's": "string:[b] [a] string: [b] [a] [a]",
+    "aria elements and the ARIA strings": "string:[a] label group false false",
+    "aria elements from the constructor": "string:[self] self true"
   }
 }
