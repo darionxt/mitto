@@ -7,9 +7,10 @@
 // element and of character data, safe and unsafe, the stream they give, what
 // each piece written to it makes and when, the errors of the methods and of
 // their writes, an abort, declarative shadow roots, custom elements and
-// patching templates. Its value is a promise for the record as JSON, each
-// case's value or error by name. The markup's scripts never run here: a
-// stream's runScripts is not among these cases.
+// patching templates, and with runScripts the markup's own scripts. Its value
+// is a promise for the record as JSON, each case's value or error by name.
+// The scripts that come from elsewhere, which a page of the Page program
+// cannot load, are tests/stream_script_cases.js's.
 
 (async () => {
   const show = (value) => {
@@ -381,6 +382,136 @@
     const e = r.firstChild;
     h.remove();
     return [before === null, constructed, e.customElementRegistry === registry, r.customElementRegistry === registry];
+  });
+
+  // runScripts: the scripts that a stream parses run as Chrome's parser runs
+  // them. They log into window.streamLog.
+  const tasks = (n) => new Promise((resolve) => {
+    const next = (left) => left ? setTimeout(() => next(left - 1), 0) : resolve();
+    next(n);
+  });
+  const script = (body, attributes = "") =>
+      `<script ${attributes}>${body}<\/script>`;
+  const connected = () => {
+    const d = document.createElement("div");
+    document.body.append(d);
+    return d;
+  };
+  await run("runScripts inline", async () => {
+    window.streamLog = [];
+    const d = connected();
+    const writer = d.streamAppendHTMLUnsafe({runScripts: true}).getWriter();
+    await writer.write('<p id="before-script"></p>' + script(
+        "streamLog.push(['ran', !!document.getElementById('before-script'), !!document.getElementById('after-script')])") +
+        '<p id="after-script"></p>');
+    const afterWrite = streamLog.slice();
+    await writer.close();
+    d.remove();
+    return [afterWrite, d.innerHTML.replace(/<script>.*<\/script>/, "<script/>")];
+  });
+  await run("runScripts split script", async () => {
+    window.streamLog = [];
+    const d = connected();
+    const writer = d.streamAppendHTMLUnsafe({runScripts: true}).getWriter();
+    await writer.write("<script>streamLog.push(");
+    const first = streamLog.slice();
+    await writer.write("'split')<\/script>");
+    const second = streamLog.slice();
+    await writer.close();
+    d.remove();
+    return [first, second];
+  });
+  await run("runScripts off", async () => {
+    window.streamLog = [];
+    const d = connected();
+    await pour(d.streamAppendHTMLUnsafe(), [script("streamLog.push('off')")], () => 0);
+    await pour(d.streamAppendHTMLUnsafe({runScripts: false}), [script("streamLog.push('false')")], () => 0);
+    await pour(d.streamAppendHTML(), [script("streamLog.push('safe')")], () => 0);
+    d.remove();
+    return streamLog;
+  });
+  await run("runScripts disconnected target", async () => {
+    window.streamLog = [];
+    const d = document.createElement("div");
+    await pour(d.streamAppendHTMLUnsafe({runScripts: true}), [script("streamLog.push('detached')")], () => 0);
+    return [streamLog, d.innerHTML];
+  });
+  await run("runScripts target disconnected midway", async () => {
+    window.streamLog = [];
+    const d = connected();
+    window.removeStreamTarget = () => d.remove();
+    const writer = d.streamHTMLUnsafe({runScripts: true}).getWriter();
+    await writer.write(script("streamLog.push('first'); removeStreamTarget()") + "<p>kept</p>" +
+                       script("streamLog.push('second')"));
+    await writer.close();
+    delete window.removeStreamTarget;
+    return [streamLog, d.isConnected, d.querySelector("p") && d.querySelector("p").textContent];
+  });
+  await run("runScripts positional", async () => {
+    window.streamLog = [];
+    const d = connected();
+    d.innerHTML = "<p>1</p><p>2</p>";
+    await pour(d.firstChild.streamAfterHTMLUnsafe({runScripts: true}),
+               [script("streamLog.push(document.currentScript.previousSibling.textContent)")], () => 0);
+    window.streamTarget = d;
+    await pour(d.lastChild.streamReplaceWithHTMLUnsafe({runScripts: true}),
+               [script("streamLog.push(document.currentScript.parentNode === streamTarget)")], () => 0);
+    delete window.streamTarget;
+    d.remove();
+    return streamLog;
+  });
+  await run("runScripts currentScript and error", async () => {
+    window.streamLog = [];
+    const errors = [];
+    const onerror = (e) => { errors.push(e.message); e.preventDefault(); };
+    window.addEventListener("error", onerror);
+    const d = connected();
+    await pour(d.streamAppendHTMLUnsafe({runScripts: true}),
+               [script("streamLog.push(document.currentScript.id); throw new Error('boom')", 'id="cur"'),
+                script("streamLog.push('after error')")], () => 0);
+    window.removeEventListener("error", onerror);
+    d.remove();
+    return [streamLog, errors];
+  });
+  await run("runScripts abort open script", async () => {
+    window.streamLog = [];
+    const d = connected();
+    const writer = d.streamAppendHTMLUnsafe({runScripts: true}).getWriter();
+    await writer.write("<script>streamLog.push('never')");
+    await writer.abort();
+    await tasks(2);
+    const s = d.querySelector("script");
+    document.body.append(s);
+    s.remove();
+    d.remove();
+    return [streamLog, d.innerHTML];
+  });
+  await run("runScripts trusted options", async () => {
+    window.streamLog = [];
+    const p = trustedTypes.createPolicy("stream-run", {createParserOptions: (i) => i});
+    const d = connected();
+    await pour(d.streamAppendHTMLUnsafe(p.createParserOptions({runScripts: true})),
+               [script("streamLog.push('trusted')")], () => 0);
+    await pour(d.streamAppendHTMLUnsafe(p.createParserOptions({runScripts: false})),
+               [script("streamLog.push('trusted off')")], () => 0);
+    d.remove();
+    return streamLog;
+  });
+  await run("runScripts with a sanitizer", async () => {
+    window.streamLog = [];
+    const d = connected();
+    await pour(d.streamAppendHTMLUnsafe({runScripts: true, sanitizer: {removeElements: ["i"]}}),
+               ["<i>x</i>" + script("streamLog.push(document.querySelectorAll('i').length)")], () => 0);
+    d.remove();
+    return [streamLog, d.innerHTML.includes("<script>")];
+  });
+  await run("runScripts svg script", async () => {
+    window.streamLog = [];
+    const d = connected();
+    await pour(d.streamAppendHTMLUnsafe({runScripts: true}),
+               ["<svg><script>streamLog.push('svg')<\/script></svg>"], () => 0);
+    d.remove();
+    return streamLog;
   });
 
   await run("mutation records", async () => {

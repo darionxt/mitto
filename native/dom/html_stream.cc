@@ -12,8 +12,11 @@
 #include <string>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/containers/span.h"
+#include "base/functional/bind.h"
+#include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -23,19 +26,27 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/miscellaneous_operations.h"
+#include "mitto/dom/pending_script.h"
+#include "mitto/dom/script_element_base.h"
+#include "mitto/dom/script_loader.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/stream_algorithms.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
 #include "mitto/dom/writable_stream.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-microtask-queue.h"
 #include "v8/include/v8-promise.h"
 #include "v8/include/v8-value.h"
 
@@ -57,23 +68,41 @@ bool IsScriptElement(const Element& element) {
           element.NamespaceURI() == html_names::kSvgNamespace);
 }
 
-// Blink's HTMLSink: the parse that the stream's strings feed.
+// The HTML Standard's perform a microtask checkpoint, as Blink's event loop
+// performs one before the parser prepares a script.
+void PerformMicrotaskCheckpoint() {
+  v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
+}
+
+// Blink's HTMLSink: the parse that the stream's strings feed, with, for
+// runScripts, Blink's HTMLParserScriptRunner as HTMLDocumentParser drives it
+// for a fragment with kForceSynchronousParsing. A script whose end tag the
+// parse reaches is prepared at once: an inline one runs there, a deferred
+// one runs after the stream closes and the parse ends, one at a time from
+// tasks, and one that blocks the parser pauses it, with what is written
+// meanwhile kept, until the script has loaded and run from a task of a very
+// high priority, as Blink posts NotifyScriptLoaded().
 class HtmlSink final : public cppgc::GarbageCollected<HtmlSink> {
  public:
   HtmlSink(Node& target,
            Node* ref_node,
-           std::optional<StreamingSanitizer> sanitizer)
+           std::optional<StreamingSanitizer> sanitizer,
+           bool run_scripts)
       : references_(bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(
             target.GetDocument())),
         target_(&target),
         ref_node_(ref_node),
-        sanitizer_(std::move(sanitizer)) {}
+        sanitizer_(std::move(sanitizer)),
+        run_scripts_(run_scripts) {}
 
   // Makes the parser, for `context`, with `options` and the sanitizer.
   void Start(Element& context, HtmlParserOptions options) {
     options.sanitizer = sanitizer_ ? &*sanitizer_ : nullptr;
     parser_ = std::make_unique<HtmlStreamParser>(
         *references_, context, *target_, ref_node_.Get(), options);
+    if (run_scripts_) {
+      parser_->SetScriptsMarkedAsParserInserted();
+    }
   }
 
   // HTMLSink::write().
@@ -100,16 +129,20 @@ class HtmlSink final : public cppgc::GarbageCollected<HtmlSink> {
         return bindings::RejectedPromise(isolate, try_catch.Exception());
       }
     }
-    if (parser_) {
+    if (parser_ && !parser_->IsStopped()) {
       parser_->Append(text);
+      PumpTokenizer();
     }
     return bindings::ResolvedUndefinedPromise(isolate);
   }
 
-  // HTMLSink::close(): the markup ends.
+  // HTMLSink::close(): the markup ends, and the parse ends once it has taken
+  // all of it and the deferred scripts have run.
   v8::Local<v8::Promise> Close(v8::Isolate* isolate) {
-    if (parser_) {
+    if (parser_ && !parser_->IsStopped()) {
+      finish_requested_ = true;
       parser_->Finish();
+      PumpTokenizer();
     }
     return bindings::ResolvedUndefinedPromise(isolate);
   }
@@ -126,14 +159,217 @@ class HtmlSink final : public cppgc::GarbageCollected<HtmlSink> {
     visitor->Trace(references_);
     visitor->Trace(target_);
     visitor->Trace(ref_node_);
+    visitor->Trace(parser_blocking_script_);
+    scripts_after_parsing_.Trace(visitor);
   }
 
  private:
-  // StopParsing().
+  using HeldSink = cppgc::Persistent<HtmlSink>;
+  using WeakSink = cppgc::WeakPersistent<HtmlSink>;
+
+  bool IsExecutingScript() const { return script_nesting_level_ > 0; }
+  // IsWaitingForScripts(): a script that blocks the parser holds it.
+  bool IsPaused() const { return parser_blocking_script_; }
+  bool IsParsing() const { return parser_ && !parser_->IsStopped() && !ended_; }
+
+  // HTMLDocumentParser::PumpTokenizer() of a synchronous parser: all that
+  // it can, preparing each script whose end tag it reaches, until a script
+  // pauses it; then, if the stream has closed, the end.
+  void PumpTokenizer() {
+    if (!IsParsing() || IsPaused() || IsExecutingScript() || stopping_) {
+      return;
+    }
+    const HeldSink protect(this);
+    while (IsParsing() && !IsPaused()) {
+      Element* const script = parser_->Pump();
+      if (!script) {
+        break;
+      }
+      if (run_scripts_) {
+        ProcessScriptElement(*script);
+      }
+    }
+    if (IsParsing() && !IsPaused() && finish_requested_) {
+      AttemptToRunDeferredScriptsAndEnd();
+    }
+  }
+
+  // HTMLParserScriptRunner::ProcessScriptElement(): a microtask checkpoint
+  // unless a script runs, then the script element is prepared at a script
+  // nesting level one deeper, which may give a script to wait for or to run
+  // after the parse.
+  void ProcessScriptElement(Element& element) {
+    if (!IsExecutingScript()) {
+      PerformMicrotaskCheckpoint();
+      if (!IsParsing()) {
+        return;
+      }
+    }
+    PendingScript* pending_script = nullptr;
+    {
+      const base::AutoReset<int> nesting_level(&script_nesting_level_,
+                                               script_nesting_level_ + 1);
+      pending_script = ToScriptElement(element)->Loader().PrepareScript(
+          script_nesting_level_ == 1
+              ? ScriptLoader::ParserBlockingInlineOption::kAllow
+              : ScriptLoader::ParserBlockingInlineOption::kDeny);
+    }
+    if (!pending_script || !IsParsing()) {
+      return;
+    }
+    switch (pending_script->scheduling_type()) {
+      case ScriptSchedulingType::kDefer:
+        scripts_after_parsing_.push_back(pending_script);
+        return;
+      case ScriptSchedulingType::kParserBlocking:
+      case ScriptSchedulingType::kParserBlockingInline:
+        CHECK(!parser_blocking_script_);
+        parser_blocking_script_ = pending_script;
+        if (!pending_script->IsReady()) {
+          pending_script->WatchForLoad(base::BindOnce(
+              [](const WeakSink& sink) {
+                if (sink) {
+                  sink->PendingScriptFinished();
+                }
+              },
+              WeakSink(this)));
+        }
+        break;
+      default:
+        NOTREACHED();
+    }
+    if (IsExecutingScript()) {
+      return;
+    }
+    ExecuteParsingBlockingScripts();
+  }
+
+  // HTMLParserScriptRunner::ExecuteParsingBlockingScripts(): while the
+  // script that blocks the parser is ready, it runs.
+  void ExecuteParsingBlockingScripts() {
+    while (parser_blocking_script_ && parser_blocking_script_->IsReady() &&
+           target_->GetDocument().IsScriptExecutionReady()) {
+      const cppgc::Persistent<PendingScript> pending_script =
+          parser_blocking_script_.Get();
+      pending_script->StopWatchingForLoad();
+      if (!IsExecutingScript()) {
+        PerformMicrotaskCheckpoint();
+        if (!IsParsing()) {
+          return;
+        }
+      }
+      parser_blocking_script_ = nullptr;
+      const base::AutoReset<int> nesting_level(&script_nesting_level_,
+                                               script_nesting_level_ + 1);
+      pending_script->ExecuteScriptBlock();
+    }
+  }
+
+  // The script that the parse waits for, or the deferred one that the end
+  // waits for, is ready: the parse goes on from a task of a very high
+  // priority.
+  void PendingScriptFinished() {
+    Window* const window = target_->GetDocument().DefaultView();
+    WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
+    if (!tasks) {
+      return;
+    }
+    tasks->PostTask(
+        TaskType::kInternalContinueScriptLoading,
+        base::BindOnce([](const HeldSink& sink) { sink->NotifyScriptLoaded(); },
+                       HeldSink(this)));
+  }
+
+  // HTMLDocumentParser::NotifyScriptLoaded().
+  void NotifyScriptLoaded() {
+    if (!IsParsing()) {
+      return;
+    }
+    if (stopping_) {
+      AttemptToRunDeferredScriptsAndEnd();
+      return;
+    }
+    ExecuteParsingBlockingScripts();
+    if (!IsPaused()) {
+      PumpTokenizer();
+    }
+  }
+
+  // AttemptToRunDeferredScriptsAndEnd(): once the deferred scripts have run,
+  // the parse ends, and the parser lets go of what it held.
+  void AttemptToRunDeferredScriptsAndEnd() {
+    stopping_ = true;
+    if (!ExecuteScriptsWaitingForParsing()) {
+      return;
+    }
+    ended_ = true;
+    parser_.reset();
+  }
+
+  // HTMLParserScriptRunner::ExecuteScriptsWaitingForParsing(): the first
+  // deferred script runs once it is ready, and the next from a task of its
+  // own, as SeparateDeferModuleScriptTasks has it. Returns whether none is
+  // left.
+  bool ExecuteScriptsWaitingForParsing() {
+    if (scripts_after_parsing_.empty()) {
+      return true;
+    }
+    if (!target_->GetDocument().IsScriptExecutionReady()) {
+      return false;
+    }
+    PendingScript* const first = scripts_after_parsing_[0];
+    if (!first->IsReady()) {
+      if (!first->IsWatchingForLoad()) {
+        first->WatchForLoad(base::BindOnce(
+            [](const WeakSink& sink) {
+              if (sink) {
+                sink->PendingScriptFinished();
+              }
+            },
+            WeakSink(this)));
+      }
+      return false;
+    }
+    const cppgc::Persistent<PendingScript> script = first;
+    bool taken = false;
+    scripts_after_parsing_.EraseIf(
+        [&taken](PendingScript*) { return !std::exchange(taken, true); });
+    script->StopWatchingForLoad();
+    if (!IsExecutingScript()) {
+      PerformMicrotaskCheckpoint();
+    }
+    {
+      const base::AutoReset<int> nesting_level(&script_nesting_level_,
+                                               script_nesting_level_ + 1);
+      script->ExecuteScriptBlock();
+    }
+    if (!IsParsing()) {
+      return false;
+    }
+    if (scripts_after_parsing_.empty()) {
+      return true;
+    }
+    PendingScriptFinished();
+    return false;
+  }
+
+  // StopParsing() of a fragment: the parse stops, its open scripts never
+  // run, and the script runner drops what it waits for
+  // (HTMLParserScriptRunner::Detach()).
   void Stop() {
     if (parser_) {
       parser_->Stop();
     }
+    if (parser_blocking_script_) {
+      parser_blocking_script_->StopWatchingForLoad();
+      parser_blocking_script_->Dispose();
+      parser_blocking_script_ = nullptr;
+    }
+    for (PendingScript* const script : scripts_after_parsing_.ToVector()) {
+      script->StopWatchingForLoad();
+      script->Dispose();
+    }
+    scripts_after_parsing_.clear();
   }
 
   const cppgc::Member<HtmlTreeBuilderReferences> references_;
@@ -141,7 +377,19 @@ class HtmlSink final : public cppgc::GarbageCollected<HtmlSink> {
   const cppgc::Member<Node> ref_node_;
   // What the parser asks about each node, which it outlives.
   const std::optional<StreamingSanitizer> sanitizer_;
+  const bool run_scripts_;
   std::unique_ptr<HtmlStreamParser> parser_;
+  // HTMLParserScriptRunner's.
+  cppgc::Member<PendingScript> parser_blocking_script_;
+  HeapVector<PendingScript> scripts_after_parsing_;
+  // The HTML Standard's script nesting level, one deeper while a script that
+  // the stream prepares runs.
+  int script_nesting_level_ = 0;
+  // Whether the stream has closed, whether the parse has taken all the
+  // markup and waits for the deferred scripts, and whether it has ended.
+  bool finish_requested_ = false;
+  bool stopping_ = false;
+  bool ended_ = false;
 };
 
 // The sink's algorithms, as the stream's controller holds them.
@@ -273,7 +521,7 @@ WritableStream* CreateHtmlStream(Node* target,
   parser_options.include_shadow_roots = true;
   parser_options.fragment_registry = registry;
   HtmlSink* const sink = bindings::MakeGarbageCollected<HtmlSink>(
-      *target, ref_node, std::move(sanitizer));
+      *target, ref_node, std::move(sanitizer), options.run_scripts);
   sink->Start(*context, parser_options);
   // WritableStream::CreateWithCountQueueingStrategy() with a high water mark
   // of one.

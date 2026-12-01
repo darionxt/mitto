@@ -586,13 +586,33 @@ class HtmlTreeBuilder {
   // Blink's kAllowScriptingContentAndDoNotMarkAlreadyStarted: the script
   // elements are neither the parser's nor already started.
   void SetScriptsRunnable() { scripts_parser_inserted_ = false; }
+  // Blink's kAllowScriptingContentAndMarkAsParserInserted, which a stream
+  // with runScripts parses with: the script elements of the fragment are the
+  // parser's but not already started, so that the stream's script runner
+  // runs them (html_stream.cc).
+  void SetScriptsMarkedAsParserInserted() {
+    fragment_scripts_already_started_ = false;
+  }
   // Blink's ParserRootInsertionPoint, for a fragment that a stream parses:
   // what the fragment's root would take goes into `target`, before
   // `ref_node` while that is still its child, or at its end.
-  // Blink's HTMLDocumentParser::StopParsing() of a fragment: every open
-  // element leaves the stack, as the HTML Standard aborts a parser, so that a
-  // style element that a stream left open still gets its sheet.
-  void StopParsing() { PopAll(); }
+  // Blink's HTMLDocumentParser::StopParsing() of a fragment: an open script
+  // element has already started, so that what is left of it never runs, and
+  // every open element leaves the stack, as the HTML Standard aborts a
+  // parser, so that a style element that a stream left open still gets its
+  // sheet.
+  void StopParsing() {
+    for (const OpenElement& entry : open_elements_) {
+      Element& element = *entry.element;
+      if (element.HasHTMLTagName(u"script")) {
+        static_cast<HTMLScriptElement&>(element).SetAlreadyStarted();
+      } else if (element.LocalName() == u"script" &&
+                 element.NamespaceURI() == html_names::kSvgNamespace) {
+        static_cast<SVGScriptElement&>(element).SetAlreadyStarted();
+      }
+    }
+    PopAll();
+  }
   void SetRootInsertionPoint(Node& target, Node* ref_node) {
     root_target_ = &target;
     root_ref_ = ref_node;
@@ -1577,7 +1597,7 @@ class HtmlTreeBuilder {
       auto* const script = static_cast<SVGScriptElement*>(element);
       if (scripts_parser_inserted_) {
         script->SetCreatedByParser(*document_);
-        if (IsFragment()) {
+        if (IsFragment() && fragment_scripts_already_started_) {
           script->SetAlreadyStarted();
         }
       }
@@ -2565,7 +2585,7 @@ class HtmlTreeBuilder {
         token, html_names::kXhtmlNamespace, /*document_registry=*/true));
     if (scripts_parser_inserted_) {
       script->SetCreatedByParser(*document_);
-      if (IsFragment()) {
+      if (IsFragment() && fragment_scripts_already_started_) {
         script->SetAlreadyStarted();
       }
     }
@@ -3807,8 +3827,10 @@ class HtmlTreeBuilder {
   const raw_ptr<CustomElementRegistry> registry_;
   const raw_ptr<const StreamingSanitizer> sanitizer_;
   const raw_ptr<Element> fragment_context_;
-  // Whether the script elements it makes are the parser's.
+  // Whether the script elements it makes are the parser's, and whether, in a
+  // fragment, they have already started.
   bool scripts_parser_inserted_ = true;
+  bool fragment_scripts_already_started_ = true;
   // The context element as the adjusted current node of a fragment takes it.
   const OpenElement context_entry_;
   raw_ptr<Element> root_;
@@ -4009,12 +4031,15 @@ HtmlStreamParser::HtmlStreamParser(HtmlTreeBuilderReferences& references,
 
 HtmlStreamParser::~HtmlStreamParser() = default;
 
+void HtmlStreamParser::SetScriptsMarkedAsParserInserted() {
+  tree_builder_->SetScriptsMarkedAsParserInserted();
+}
+
 void HtmlStreamParser::Append(std::u16string_view markup) {
   if (stopped_) {
     return;
   }
   tokenizer_->Append(markup);
-  Pump();
 }
 
 void HtmlStreamParser::Finish() {
@@ -4022,7 +4047,6 @@ void HtmlStreamParser::Finish() {
     return;
   }
   tokenizer_->Finish();
-  Pump();
 }
 
 void HtmlStreamParser::Stop() {
@@ -4033,13 +4057,14 @@ void HtmlStreamParser::Stop() {
   tree_builder_->StopParsing();
 }
 
-void HtmlStreamParser::Pump() {
-  // The script elements are already started, so the end tag of one asks
-  // nothing of the parser.
+Element* HtmlStreamParser::Pump() {
   HtmlToken token;
-  while (tokenizer_->NextToken(token)) {
-    tree_builder_->ProcessToken(token);
+  while (!stopped_ && tokenizer_->NextToken(token)) {
+    if (Element* const script = tree_builder_->ProcessToken(token)) {
+      return script;
+    }
   }
+  return nullptr;
 }
 
 HtmlParserOptions FragmentParserOptions(const Element& context) {
