@@ -1592,6 +1592,91 @@ void Element::SetHTML(const std::u16string& html,
                   exception_state);
 }
 
+void Element::AppendHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::AppendHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::PrependHTML(const std::u16string& html,
+                          const bindings::SetHTMLOptions& options,
+                          bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::PrependHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::BeforeHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::BeforeHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::AfterHTML(const std::u16string& html,
+                        const bindings::SetHTMLOptions& options,
+                        bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::AfterHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::ReplaceWithHTML(const std::u16string& html,
+                              const bindings::SetHTMLOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::ReplaceWithHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
 void Element::SetHTMLInternal(const std::u16string& html,
                               bool safe,
                               const HtmlSettingOptions& options,

@@ -13,10 +13,13 @@
 
 #include "base/check.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/sanitizer_builtins.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/trusted_html_parser_options.h"
 
 namespace mitto {
@@ -60,6 +63,45 @@ bool AllowMutatingRootElement(SanitizerConfiguration::Mode mode,
             context.NamespaceURI() == html_names::kSvgNamespace));
 }
 
+constexpr char kHierarchyRequestError[] = "HierarchyRequestError";
+
+bool IsTemplate(const Node& node) {
+  return node.IsElementNode() &&
+         static_cast<const Element&>(node).HasHTMLTagName(u"template");
+}
+
+// Blink's TargetForHTMLInsertion(): a template's contents, or the container.
+Node& TargetForHTMLInsertion(Node& container) {
+  if (IsTemplate(container)) {
+    return *static_cast<HTMLTemplateElement&>(container).Content();
+  }
+  return container;
+}
+
+// Blink's ParentForHTMLInsertion().
+Node* ParentForHTMLInsertion(Node& node,
+                             bindings::ExceptionState& exception_state) {
+  Node* const parent = node.ParentNode();
+  if (parent && IsTemplate(*parent)) {
+    exception_state.ThrowDOMException(
+        kHierarchyRequestError,
+        "Cannot insert HTML around a direct child of a template element.");
+    return nullptr;
+  }
+  if (!parent || parent->IsElementNode() || parent->IsShadowRoot()) {
+    return parent;
+  }
+  // A template's contents, whose host is the template.
+  if (parent->IsDocumentFragmentNode()) {
+    if (Element* const host = static_cast<DocumentFragment*>(parent)->Host()) {
+      return host;
+    }
+  }
+  exception_state.ThrowDOMException(kHierarchyRequestError,
+                                    "Invalid parent for HTML insertion");
+  return nullptr;
+}
+
 }  // namespace
 
 HtmlSettingOptions::HtmlSettingOptions() = default;
@@ -74,6 +116,16 @@ HtmlSettingOptions::HtmlSettingOptions(
 HtmlSettingOptions::HtmlSettingOptions(
     const bindings::ParseHTMLUnsafeOptions& options)
     : sanitizer_init(options.sanitizer) {}
+
+HtmlSettingOptions::HtmlSettingOptions(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options) {
+  if (const auto* const unsafe =
+          std::get_if<bindings::SetHTMLUnsafeOptions>(&options)) {
+    *this = HtmlSettingOptions(*unsafe);
+  } else {
+    *this = HtmlSettingOptions(*std::get<TrustedHTMLParserOptions*>(options));
+  }
+}
 
 HtmlSettingOptions::HtmlSettingOptions(const TrustedHTMLParserOptions& options)
     : run_scripts(options.RunScripts()),
@@ -141,6 +193,60 @@ std::optional<NodeVector> ParseFragmentForHTMLMethod(
                            options.run_scripts
                                ? FragmentScripts::kRunnable
                                : FragmentScripts::kAlreadyStarted);
+}
+
+void InsertHTMLAt(Node& node,
+                  HtmlPosition position,
+                  std::u16string_view markup,
+                  SanitizerConfiguration::Mode mode,
+                  const HtmlSettingOptions& options,
+                  bindings::ExceptionState& exception_state) {
+  // The container and the child before which the nodes go, or that they
+  // replace, taken before the parse, as Blink takes them.
+  Node* container = &node;
+  Node* child = nullptr;
+  switch (position) {
+    case HtmlPosition::kAppend:
+      break;
+    case HtmlPosition::kPrepend:
+      child = TargetForHTMLInsertion(node).FirstChild();
+      break;
+    case HtmlPosition::kBefore:
+    case HtmlPosition::kAfter:
+    case HtmlPosition::kReplaceWith:
+      container = ParentForHTMLInsertion(node, exception_state);
+      if (!container) {
+        return;
+      }
+      child = position == HtmlPosition::kAfter ? node.NextSibling() : &node;
+      break;
+  }
+  // FragmentParserConfig::ForContainer(): a shadow root's host is the
+  // context, and the container's registry is the fragment's.
+  const bool shadow_root = container->IsShadowRoot();
+  Element& context = shadow_root ? *static_cast<ShadowRoot*>(container)->Host()
+                                 : static_cast<Element&>(*container);
+  CustomElementRegistry* const registry =
+      shadow_root ? static_cast<ShadowRoot*>(container)->CustomElementRegistry()
+                  : context.CustomElementRegistry();
+  const std::optional<NodeVector> nodes = ParseFragmentForHTMLMethod(
+      context, registry, markup, mode, options, exception_state);
+  if (!nodes) {
+    return;
+  }
+  // Blink's InsertHTMLBefore() and ReplaceChildWithHTML() insert the
+  // fragment that the parse made, so that observers see one record.
+  Node& target = TargetForHTMLInsertion(*container);
+  DocumentFragment* const fragment =
+      DocumentFragment::Create(target.GetDocument());
+  for (const cppgc::Persistent<Node>& parsed : *nodes) {
+    fragment->AppendChild(parsed.Get(), exception_state);
+  }
+  if (position == HtmlPosition::kReplaceWith) {
+    target.ReplaceChild(fragment, child, exception_state);
+  } else {
+    target.InsertBefore(fragment, child, exception_state);
+  }
 }
 
 }  // namespace mitto

@@ -144,6 +144,40 @@ void ShadowRoot::SetHTML(const std::u16string& html,
                   exception_state);
 }
 
+void ShadowRoot::AppendHTML(const std::u16string& html,
+                            const bindings::SetHTMLOptions& options,
+                            bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void ShadowRoot::AppendHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void ShadowRoot::PrependHTML(const std::u16string& html,
+                             const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void ShadowRoot::PrependHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
 void ShadowRoot::SetHTMLInternal(const std::u16string& html,
                                  bool safe,
                                  const HtmlSettingOptions& options,
