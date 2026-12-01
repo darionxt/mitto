@@ -2419,8 +2419,13 @@ void Document::Open(Window* entered_window,
     return;
   }
   // A document of a window takes the entered window's URL, without its
-  // fragment if that is another window, and its cookie URL then.
-  if (window_ && entered_window && entered_window->Document()) {
+  // fragment if that is another window, and its cookie URL then, while it is
+  // its window's document and the window has its frame, as Blink's document
+  // has its window only until it shuts down, so not the document of a
+  // removed frame, of a window that a navigation replaced, or of a frame
+  // under a document that a navigation replaced.
+  if (window_ && entered_window && entered_window->Document() &&
+      IsCurrentDocumentOfItsWindow() && window_->GetFrame()) {
     GURL url(entered_window->Document()->UrlForBinding());
     if (entered_window != window_) {
       cookie_url_ = entered_window->Document()->CookieUrl();

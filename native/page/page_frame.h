@@ -475,6 +475,13 @@ class PageFrame final : public NavigationClient, public Frame {
   // A srcdoc or an about:blank that waits commits nothing then, and the
   // parent, whose load event it held back, checks again.
   void CancelLocalNavigation();
+  // FrameLoader::StopAllLoaders(): window.stop()'s with `abort_client`,
+  // document.open()'s without, which leaves the Navigation API's navigation
+  // and the load that the Session waits for, and ends a traversal too.
+  void StopLoading(bool abort_client);
+  // What the frame's own navigations stop as they start, and as the frame
+  // goes: the document's loader and the navigation that waits.
+  void StopLoaderAndNavigations();
   // A navigation through the Session that waits for its response ends, as a
   // newer one takes its place.
   void CancelProvisionalNavigation();

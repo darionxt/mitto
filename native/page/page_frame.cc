@@ -1140,7 +1140,7 @@ void PageFrame::Detach() {
   // then, and this returns once the events have.
   if (!detaching_) {
     detaching_ = true;
-    StopAllLoaders();
+    StopLoaderAndNavigations();
     // DocumentLoader::StopLoading(): the document's fetches fail while the
     // window's context still runs, keepalive ones too, as in Chrome, where a
     // navigation lets them go with the context unanswered. Its frames' fail
@@ -1372,7 +1372,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   }
   if (parent_ && request.url.IsAboutSrcdoc() && !MayShowSrcdoc(request)) {
     // It fails with ERR_INVALID_URL.
-    StopAllLoaders();
+    StopLoaderAndNavigations();
     provisional_sandbox_ = PendingSandboxFlags();
     provisional_container_policy_ = PendingContainerPolicy();
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
@@ -1455,7 +1455,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
         WithholdsDownloads(navigation.sandbox);
     navigation.credentialless = PendingCredentialless();
     navigation.committed.credentialless = navigation.credentialless;
-    StopAllLoaders();
+    StopLoaderAndNavigations();
     // A srcdoc takes its parent's policy, which is compatible with itself.
     if (IsBlockedByEmbedderPolicy(navigation.embedder_policy_isolates,
                                   navigation.credentialless)) {
@@ -1587,7 +1587,7 @@ bool PageFrame::IsSelfReferential(const GURL& url) const {
 }
 
 void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
-  StopAllLoaders();
+  StopLoaderAndNavigations();
   // Chrome's browser answers a frame's data: URL itself, as
   // DataURLLoaderFactory does, with no request on the wire, from a later
   // task. It takes the initiator's policy container now, as Chrome's browser
@@ -2488,7 +2488,7 @@ bool PageFrame::HasProvisionalNavigation() const {
          pending_local_url_answer_ != nullptr;
 }
 
-void PageFrame::StopForWindow() {
+void PageFrame::StopLoading(bool abort_client) {
   // FrameLoader::StopAllLoaders(): nothing while the frame may not navigate,
   // or while its document dispatches a page dismissal event, and no navigation
   // of it starts meanwhile.
@@ -2508,7 +2508,7 @@ void PageFrame::StopForWindow() {
   }
   for (const base::WeakPtr<PageFrame>& child : children) {
     if (child) {
-      child->StopForWindow();
+      child->StopLoading(abort_client);
     }
   }
   if (detaching_ || !window_ || !window_->HasDocument()) {
@@ -2519,25 +2519,30 @@ void PageFrame::StopForWindow() {
     const v8::Context::Scope context_scope(context());
     // The parse stops, with no DOMContentLoaded, load or pageshow after it,
     // and the javascript: URLs that wait go; its readystatechange listener
-    // may take the frame away. The top-level document whose load event has
-    // not run then never runs it, which the Session hears of as its load, so
-    // that the caller waits no more, as Chrome's browser hears that the page
-    // stopped loading, with no favicon.
+    // may take the frame away. For window.stop(), the top-level document
+    // whose load event has not run then never runs it, which the Session
+    // hears of as its load, so that the caller waits no more, as Chrome's
+    // browser hears that the page stopped loading, with no favicon, while
+    // document.open() loads it anew.
     const bool load_waits = window_->GetDocument().GetLoadEventProgress() ==
                             Document::LoadEventProgress::kLoadEventNotRun;
     window_->GetDocument().CancelParsing();
     if (!self || detaching_ || !window_) {
       return;
     }
-    if (load_waits && !parent_) {
+    if (abort_client && load_waits && !parent_) {
       runner_->requests().SendLoaded(window_->DocumentId());
     }
     if (!self || detaching_ || !window_) {
       return;
     }
-    window_->Navigation()->InformAboutCanceledNavigation();
-    if (!self || detaching_ || !window_) {
-      return;
+    // A frame swap aside, which a Page has none of, only window.stop()
+    // cancels the Navigation API's navigation in web-observable ways.
+    if (abort_client) {
+      window_->Navigation()->InformAboutCanceledNavigation();
+      if (!self || detaching_ || !window_) {
+        return;
+      }
     }
     // DocumentLoader::StopLoading(): the document's fetches fail, those of
     // now alone, so that one that a client starts as it hears of the stop
@@ -2570,20 +2575,29 @@ void PageFrame::StopForWindow() {
   if (current_) {
     current_->StopLoading();
   }
-  // CancelClientNavigation(): the navigation that the frame started and that
-  // waits ends with ERR_ABORTED, a local one with no document, while a
-  // traversal, which Chrome's browser drives, goes on.
+  // CancelClientNavigation() for window.stop(): the navigation that the frame
+  // started and that waits ends with ERR_ABORTED, a local one with no
+  // document, while a traversal, which Chrome's browser drives, goes on. For
+  // document.open(), any that waits ends.
   const bool traverses =
       traversal_item_.has_value() ||
       (pending_local_navigation_ && pending_local_navigation_->traversed_entry);
-  if (!traverses) {
+  if (!abort_client || !traverses) {
     CancelProvisionalNavigation();
   }
   // DidFinishNavigation(): the parent checks at once whether it has loaded.
   LetParentCheckCompleted();
 }
 
+void PageFrame::StopForWindow() {
+  StopLoading(/*abort_client=*/true);
+}
+
 void PageFrame::StopAllLoaders() {
+  StopLoading(/*abort_client=*/false);
+}
+
+void PageFrame::StopLoaderAndNavigations() {
   if (current_) {
     current_->StopLoading();
   }

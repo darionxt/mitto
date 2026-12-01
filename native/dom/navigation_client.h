@@ -121,10 +121,10 @@ class NavigationClient {
   // FrameLoader::HasProvisionalNavigation(): a navigation that a document
   // started waits for its response.
   virtual bool HasProvisionalNavigation() const = 0;
-  // The rest of FrameLoader::StopAllLoaders(), as document.open() runs it
-  // once the document has cancelled its parsing: the document's loading
-  // stops, and so does the navigation that waits, which ends with
-  // ERR_ABORTED.
+  // FrameLoader::StopAllLoaders(abort_client=false), as document.open() runs
+  // it while a navigation or a refresh due now waits: as StopForWindow(), but
+  // for the Navigation API's navigation, which goes on, and any navigation
+  // that waits, a traversal too, ends with ERR_ABORTED.
   virtual void StopAllLoaders() = 0;
   // FrameLoader::StopAllLoaders(abort_client=true), as window.stop() runs it:
   // the frame's frames stop first, then its document's parse, its ongoing

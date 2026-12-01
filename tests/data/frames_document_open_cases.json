@@ -1,0 +1,64 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "fullyActive": [
+      true,
+      "PAGE",
+      "PAGE"
+    ],
+    "removedFrame": [
+      true,
+      "about:blank"
+    ],
+    "navigatedAway": [
+      true,
+      "about:blank",
+      "ORIGIN/child?open-away",
+      false
+    ],
+    "notFullyActive": [
+      true,
+      "ORIGIN/child?open-inner",
+      "ORIGIN/child?open-inner"
+    ],
+    "timerEntry": [
+      "PAGE",
+      "ORIGIN/child?open-entry-2"
+    ],
+    "openWhileNavigating": [
+      [
+        "opened",
+        "fetch TypeError",
+        [
+          "xhr abort",
+          4,
+          0
+        ]
+      ],
+      "PAGE",
+      1
+    ],
+    "openWithRefreshDue": [
+      [
+        "opened",
+        "fetch TypeError",
+        [
+          "xhr abort",
+          4,
+          0
+        ]
+      ],
+      "PAGE"
+    ],
+    "openNotNavigating": [
+      "opened",
+      [
+        "xhr load",
+        4,
+        200
+      ],
+      "fetch text"
+    ]
+  }
+}
