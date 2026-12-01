@@ -467,24 +467,39 @@ def test_the_internals_aria_attributes_of_elements_are_no_known_gaps(native_libr
     assert [name for name in known_gaps if name.startswith("ElementInternals.")] == []
 
 
-# Reads a frozen array of ElementInternals' first through a frame's getter, as Chrome for Testing 157.0.8103.79 gave it
-# for the same script: of the receiver's realm, and the same array through the window's own getter.
-_BORROWED_ARIA_GETTER = """(() => {
+# Reads a frozen array of ARIA elements first through a frame's getter, of ElementInternals and of Element, as Chrome for
+# Testing 157.0.8103.79 gave them for the same script: of the receiver's realm, and the same array through the window's
+# own getter.
+_BORROWED_ARIA_GETTERS = """(() => {
   const frame = document.createElement("iframe");
   document.body.append(frame);
   const other = frame.contentWindow;
+  const read = (prototype, object, name) => {
+    const first = Object.getOwnPropertyDescriptor(prototype, name).get.call(object);
+    return [first === object[name], Object.getPrototypeOf(first) === Array.prototype,
+            Object.getPrototypeOf(first) === other.Array.prototype].join(",");
+  };
   customElements.define("x-aria-realm", class extends HTMLElement {});
   const internals = document.createElement("x-aria-realm").attachInternals();
   internals.ariaControlsElements = [document.createElement("span")];
-  const get = Object.getOwnPropertyDescriptor(other.ElementInternals.prototype, "ariaControlsElements").get;
-  const first = get.call(internals);
+  const element = document.createElement("div");
+  const described = document.createElement("span");
+  document.body.append(element, described);
+  element.ariaDescribedByElements = [described];
+  const answer = JSON.stringify({
+    internals: read(other.ElementInternals.prototype, internals, "ariaControlsElements"),
+    element: read(other.Element.prototype, element, "ariaDescribedByElements"),
+  });
   frame.remove();
-  return [first === internals.ariaControlsElements, Object.getPrototypeOf(first) === Array.prototype,
-          Object.getPrototypeOf(first) === other.Array.prototype].join(",");
+  element.remove();
+  described.remove();
+  return answer;
 })()"""
 
+_BORROWED_ARIA_GETTERS_IN_CHROME = {"internals": "true,true,false", "element": "true,true,false"}
 
-def test_the_internals_aria_arrays_are_of_the_receivers_realm(native_library: Any, page_url: str) -> None:
+
+def test_the_aria_arrays_are_of_the_receivers_realm(native_library: Any, page_url: str) -> None:
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
@@ -493,6 +508,6 @@ def test_the_internals_aria_arrays_are_of_the_receivers_realm(native_library: An
         mitto.Session() as session,
         session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
-        result = page.evaluate(_BORROWED_ARIA_GETTER)
+        result = page.evaluate(_BORROWED_ARIA_GETTERS)
 
-    assert result == "true,true,false"
+    assert json.loads(result) == _BORROWED_ARIA_GETTERS_IN_CHROME
