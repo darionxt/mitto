@@ -3206,6 +3206,7 @@ mitto_bindings_interfaces = [
     file = "window"
     implemented = [
       "window",
+      "stop",
       "trustedTypes",
       "caches",
       "indexedDB",

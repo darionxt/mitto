@@ -44,6 +44,7 @@
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/navigation.h"
+#include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigator.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/performance.h"
@@ -275,6 +276,15 @@ Window* Window::Parent() {
   }
   mitto::Frame* const parent = frame_->Parent();
   return parent ? parent->DomWindow() : frame_->DomWindow();
+}
+
+void Window::Stop() {
+  if (!frame_) {
+    return;
+  }
+  if (NavigationClient* const client = GetNavigationClient()) {
+    client->StopForWindow();
+  }
 }
 
 Window* Window::AnonymousIndexedGetter(uint32_t index) {

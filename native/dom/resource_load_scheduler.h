@@ -58,6 +58,9 @@ class ResourceLoadScheduler {
   // LoosenThrottlingPolicy(): the body is there, so every request that
   // waits starts.
   void LoosenThrottlingPolicy();
+  // While held, no request that waits starts, as a stop cancels each of them
+  // in turn, and then those that wait start as their turns come.
+  void SetHeld(bool held);
 
  private:
   // ClientIdWithPriority::Compare: the higher priority first, then the
@@ -82,6 +85,7 @@ class ResourceLoadScheduler {
       FetchPriority priority) const;
 
   bool tight_ = true;
+  bool held_ = false;
   ClientId next_id_ = 1;
   // The ids in each queue, best first, and what each waiting one runs.
   std::set<PendingKey> pending_throttleable_;

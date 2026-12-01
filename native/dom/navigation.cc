@@ -1040,6 +1040,13 @@ void Navigation::AbortOngoingNavigation() {
       v8::Isolate::GetCurrent(), u"AbortError", u"Navigation was aborted"));
 }
 
+void Navigation::InformAboutCanceledNavigation() {
+  if (HasEntriesAndEventsDisabled() || !ongoing_navigate_event_) {
+    return;
+  }
+  AbortOngoingNavigation();
+}
+
 void Navigation::ClearOngoingNavigateEvent(NavigateEvent* event) {
   if (ongoing_navigate_event_ == event) {
     ongoing_navigate_event_ = nullptr;

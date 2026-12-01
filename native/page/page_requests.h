@@ -162,6 +162,13 @@ class PageRequests {
   // entry of it. The Session lets it outlive the document, and ends it for
   // the Page, once it hears of the next document.
   void LetGo(uint64_t number);
+  // Lets keepalive request `number` go on in the Session without its client,
+  // which hears nothing more of it, while its document goes on, as
+  // window.stop() fails Blink's loader of it: its entry in the Performance
+  // Timeline comes as of now, as ResourceFetcher::HandleLoaderError() adds
+  // it, and what of its body comes takes credit at once, so that the Session
+  // reads it to its end.
+  void Detach(uint64_t number);
   // Has the Session send deferred request `number` now, or forgets one whose
   // document is going, which the Session sends then, or has the Session drop
   // one, of none of which an end comes.
@@ -287,6 +294,9 @@ class PageRequests {
     bool script_request = false;
     // Whether it is a traversal that the Session may answer with a restore.
     bool may_restore = false;
+    // Whether its body takes credit as it comes, with no client: a keepalive
+    // request that window.stop() let go of.
+    bool drains = false;
   };
 
   // What the Session sent of a request of a frozen window.

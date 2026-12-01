@@ -47,6 +47,7 @@
 #include "mitto/dom/page_reveal_event.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/storage_bucket_host.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -461,9 +462,13 @@ void PageFrame::NavigateFromOwner(const GURL& url,
   CancelOwnerLazyLoad();
   // RenderFrameImpl::BeginNavigation(): the first navigation of a frame on
   // its initial about:blank to about:blank, which its element starts from a
-  // document of its origin, commits at once.
-  if (!navigated_ && url.IsAboutBlank() &&
-      window_->GetDocument().IsInitialEmptyDocument()) {
+  // document of its origin, commits at once, but for one that differs from
+  // the document's URL only in its fragment, which FrameLoader::
+  // StartNavigation() takes within the document before, with no load.
+  const Document& document = window_->GetDocument();
+  if (!navigated_ && url.IsAboutBlank() && document.IsInitialEmptyDocument() &&
+      !(url.has_ref() && url.GetWithoutRef() ==
+                             GURL(document.UrlForBinding()).GetWithoutRef())) {
     CommitAboutBlankSynchronously(url);
     return;
   }
@@ -2481,6 +2486,101 @@ bool PageFrame::HasProvisionalNavigation() const {
   // client navigation stands for.
   return provisional_ != nullptr || pending_local_navigation_ != nullptr ||
          pending_local_url_answer_ != nullptr;
+}
+
+void PageFrame::StopForWindow() {
+  // FrameLoader::StopAllLoaders(): nothing while the frame may not navigate,
+  // or while its document dispatches a page dismissal event, and no navigation
+  // of it starts meanwhile.
+  if (!window_ || !window_->HasDocument() || !IsNavigationAllowed() ||
+      window_->GetDocument().PageDismissalEventBeingDispatched()) {
+    return;
+  }
+  const FrameNavigationDisabler navigation_disabler(*this);
+  // Each child's first, of those in this frame's process, as Blink reaches
+  // only its local frames, and not what is under a remote one.
+  const RendererProcess process = window_->Process();
+  std::vector<base::WeakPtr<PageFrame>> children;
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    if (child->window_ && IsInSameProcess(child->window_->Process(), process)) {
+      children.push_back(child->weak_factory_.GetWeakPtr());
+    }
+  }
+  for (const base::WeakPtr<PageFrame>& child : children) {
+    if (child) {
+      child->StopForWindow();
+    }
+  }
+  if (detaching_ || !window_ || !window_->HasDocument()) {
+    return;
+  }
+  const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+  {
+    const v8::Context::Scope context_scope(context());
+    // The parse stops, with no DOMContentLoaded, load or pageshow after it,
+    // and the javascript: URLs that wait go; its readystatechange listener
+    // may take the frame away. The top-level document whose load event has
+    // not run then never runs it, which the Session hears of as its load, so
+    // that the caller waits no more, as Chrome's browser hears that the page
+    // stopped loading, with no favicon.
+    const bool load_waits = window_->GetDocument().GetLoadEventProgress() ==
+                            Document::LoadEventProgress::kLoadEventNotRun;
+    window_->GetDocument().CancelParsing();
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    if (load_waits && !parent_) {
+      runner_->requests().SendLoaded(window_->DocumentId());
+    }
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    window_->Navigation()->InformAboutCanceledNavigation();
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    // DocumentLoader::StopLoading(): the document's fetches fail, those of
+    // now alone, so that one that a client starts as it hears of the stop
+    // goes on, whatever its URL: its resources' first, those that wait for
+    // their turn among them, so that none starts as the others end, then the
+    // rest, and those that the Page answers itself, and the loader stops
+    // reading its body.
+    std::map<uint64_t, base::OnceClosure> local_fetches =
+        window_->TakeStopLoadingCallbacks();
+    const std::vector<uint64_t> requests =
+        fetcher_ ? fetcher_->OpenRequests() : std::vector<uint64_t>();
+    if (ResourceFetcher* const resources =
+            window_->GetDocument().ExistingFetcher()) {
+      resources->StopFetching();
+    }
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    if (fetcher_) {
+      fetcher_->StopForWindow(requests);
+    }
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+    window_->RunStopLoadingForWindow(std::move(local_fetches));
+    if (!self || detaching_ || !window_) {
+      return;
+    }
+  }
+  if (current_) {
+    current_->StopLoading();
+  }
+  // CancelClientNavigation(): the navigation that the frame started and that
+  // waits ends with ERR_ABORTED, a local one with no document, while a
+  // traversal, which Chrome's browser drives, goes on.
+  const bool traverses =
+      traversal_item_.has_value() ||
+      (pending_local_navigation_ && pending_local_navigation_->traversed_entry);
+  if (!traverses) {
+    CancelProvisionalNavigation();
+  }
+  // DidFinishNavigation(): the parent checks at once whether it has loaded.
+  LetParentCheckCompleted();
 }
 
 void PageFrame::StopAllLoaders() {

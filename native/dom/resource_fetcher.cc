@@ -717,6 +717,54 @@ void ResourceFetcher::ScheduleCancel(Resource& resource) {
           cppgc::Persistent<Resource>(&resource)));
 }
 
+void ResourceFetcher::StopFetching() {
+  // CancelLoad() for each that loads, in bulk: each goes from the document's
+  // resources and from those that hold the load event back in one pass.
+  std::vector<cppgc::Persistent<Resource>> stopped;
+  std::vector<base::OnceClosure> cancels;
+  for (Resource* const resource : resources_.ToVector()) {
+    if (!resource->IsLoading()) {
+      continue;
+    }
+    base::OnceClosure cancel = resource->TakeCancelLoad();
+    if (!cancel) {
+      continue;
+    }
+    stopped.emplace_back(resource);
+    cancels.push_back(std::move(cancel));
+  }
+  if (stopped.empty()) {
+    return;
+  }
+  std::set<const Resource*> going;
+  for (const cppgc::Persistent<Resource>& resource : stopped) {
+    going.insert(resource.Get());
+  }
+  size_t were_blocking = 0;
+  blocking_.EraseIf([&going, &were_blocking](Resource* item) {
+    if (!going.contains(item)) {
+      return false;
+    }
+    ++were_blocking;
+    return true;
+  });
+  resources_.EraseIf([&going](Resource* item) { return going.contains(item); });
+  if (Document* const document = document_.Get()) {
+    for (size_t i = 0; i < were_blocking; ++i) {
+      document->DecrementLoadEventDelayCount();
+    }
+  }
+  for (const cppgc::Persistent<Resource>& resource : stopped) {
+    resource->Finish(kAborted);
+  }
+  // None that waits starts as these end.
+  scheduler_.SetHeld(true);
+  for (base::OnceClosure& cancel : cancels) {
+    std::move(cancel).Run();
+  }
+  scheduler_.SetHeld(false);
+}
+
 void ResourceFetcher::CancelLoad(Resource& resource) {
   base::OnceClosure cancel = resource.TakeCancelLoad();
   if (!cancel) {

@@ -2,9 +2,13 @@
 
 #include <utility>
 
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/functional/function_ref.h"
+#include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
+#include "base/task/sequenced_task_runner.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
@@ -355,6 +359,50 @@ void PageFetcher::Stop() {
   }
   open_.clear();
   keepalive_bytes_ = 0;
+}
+
+std::vector<uint64_t> PageFetcher::OpenRequests() const {
+  std::vector<uint64_t> numbers;
+  numbers.reserve(open_.size());
+  for (const auto& [number, request] : open_) {
+    numbers.push_back(number);
+  }
+  return numbers;
+}
+
+void PageFetcher::StopForWindow(const std::vector<uint64_t>& numbers) {
+  std::vector<std::unique_ptr<Request>> stopped;
+  for (const uint64_t number : numbers) {
+    const auto it = open_.find(number);
+    if (it == open_.end() || it->second->deferred()) {
+      continue;
+    }
+    Request& request = *it->second;
+    // A keepalive request goes on in the Session, as Chrome's browser takes
+    // it over, while its loader in the renderer, which
+    // ShouldBeKeptAliveWhenDetached() does not keep, fails, and lets the
+    // keepalive quota go.
+    if (request.keepalive()) {
+      keepalive_bytes_ -= request.keepalive_bytes();
+      request.set_keepalive_bytes(0);
+      requests_->Detach(number);
+    } else {
+      requests_->Cancel(number);
+    }
+    request.Stop();
+    stopped.push_back(std::move(it->second));
+    open_.erase(it);
+  }
+  // Each client hears it once none of them is open, as one may run a script,
+  // and the requests go from a later task, once what their clients run has
+  // returned, as the document goes on.
+  for (const std::unique_ptr<Request>& request : stopped) {
+    request->client().OnResponseEnded(kNetErrorAborted);
+  }
+  if (!stopped.empty()) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::DoNothingWithBoundArgs(std::move(stopped)));
+  }
 }
 
 void PageFetcher::StopFetching() {

@@ -11,6 +11,7 @@
 #include <tuple>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/base64.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
@@ -351,6 +352,19 @@ uint64_t ExecutionContext::AddStopLoadingCallback(base::OnceClosure callback) {
 
 void ExecutionContext::RemoveStopLoadingCallback(uint64_t id) {
   stop_loading_callbacks_.erase(id);
+}
+
+std::map<uint64_t, base::OnceClosure>
+ExecutionContext::TakeStopLoadingCallbacks() {
+  return std::exchange(stop_loading_callbacks_, {});
+}
+
+void ExecutionContext::RunStopLoadingForWindow(
+    std::map<uint64_t, base::OnceClosure> callbacks) {
+  const base::AutoReset<bool> stopping(&stopping_for_window_, true);
+  for (auto& [id, callback] : callbacks) {
+    std::move(callback).Run();
+  }
 }
 
 void ExecutionContext::StopLoading() {
