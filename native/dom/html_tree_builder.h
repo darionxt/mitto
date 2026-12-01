@@ -217,8 +217,9 @@ class HtmlStreamParser {
   void Append(std::u16string_view markup);
   // Ends the markup and parses what is left, unless the parse stopped.
   void Finish();
-  // Blink's StopParsing(): parses nothing more.
-  void Stop() { stopped_ = true; }
+  // Blink's StopParsing(): parses nothing more, and every open element
+  // leaves the stack.
+  void Stop();
 
  private:
   void Pump();

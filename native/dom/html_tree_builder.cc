@@ -589,6 +589,10 @@ class HtmlTreeBuilder {
   // Blink's ParserRootInsertionPoint, for a fragment that a stream parses:
   // what the fragment's root would take goes into `target`, before
   // `ref_node` while that is still its child, or at its end.
+  // Blink's HTMLDocumentParser::StopParsing() of a fragment: every open
+  // element leaves the stack, as the HTML Standard aborts a parser, so that a
+  // style element that a stream left open still gets its sheet.
+  void StopParsing() { PopAll(); }
   void SetRootInsertionPoint(Node& target, Node* ref_node) {
     root_target_ = &target;
     root_ref_ = ref_node;
@@ -1097,18 +1101,19 @@ class HtmlTreeBuilder {
     // definition up with it in the registry, which the element keeps, as
     // Blink's HTMLConstructionSite does, so that a fragment's customized
     // built-in element gets its upgrade reaction. An element that the
-    // sanitizer does not keep is made in the template document, where no
-    // definition takes it.
+    // sanitizer does not keep is made in the template document, of no
+    // registry, as Blink looks no definition up for it, so that none takes
+    // it.
+    const bool element_allowed =
+        !sanitizer_name ||
+        sanitizer_->configuration.IsElementAllowed(*sanitizer_name);
     Document& document = OwnerDocumentForCurrentNode();
     Element* const element =
-        (sanitizer_name &&
-                 !sanitizer_->configuration.IsElementAllowed(*sanitizer_name)
-             ? document.EnsureTemplateDocument()
-             : document)
+        (element_allowed ? document : document.EnsureTemplateDocument())
             .CreateElement(
                 namespace_uri, std::nullopt, token.name,
                 foreign || !is_allowed ? std::nullopt : IsAttributeOf(token),
-                registry);
+                element_allowed ? registry : nullptr);
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
     // style elements that the parser makes hold scripts back.
     if (!foreign && token.name == u"link") {
@@ -3989,6 +3994,14 @@ void HtmlStreamParser::Finish() {
   }
   tokenizer_->Finish();
   Pump();
+}
+
+void HtmlStreamParser::Stop() {
+  if (stopped_) {
+    return;
+  }
+  stopped_ = true;
+  tree_builder_->StopParsing();
 }
 
 void HtmlStreamParser::Pump() {

@@ -117,6 +117,7 @@ class HtmlSink final : public cppgc::GarbageCollected<HtmlSink> {
   // HTMLSink::abort(): the parse stops, and the parser lets go of what it
   // held (Detach()).
   v8::Local<v8::Promise> Abort(v8::Isolate* isolate) {
+    Stop();
     parser_.reset();
     return bindings::ResolvedUndefinedPromise(isolate);
   }
