@@ -51,6 +51,33 @@
       ],
       "PAGE"
     ],
+    "openDuringNavigateApi": [
+      [
+        [
+          "navigateerror",
+          "AbortError"
+        ],
+        "opened",
+        [
+          "committed rejected",
+          "AbortError"
+        ],
+        [
+          "finished rejected",
+          "AbortError"
+        ]
+      ],
+      "PAGE",
+      1
+    ],
+    "openDuringTraversal": [
+      "opened",
+      [
+        "\"fetch text\"",
+        "[\"xhr load\",4,200]"
+      ],
+      "ORIGIN/slow?open-trav-a&no-store"
+    ],
     "openNotNavigating": [
       "opened",
       [

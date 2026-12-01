@@ -147,7 +147,6 @@ class PageFrame final : public NavigationClient, public Frame {
   void DidOpenDocument(const Window& opener) override;
   bool HasProvisionalNavigation() const override;
   void StopAllLoaders() override;
-  void StopForWindow() override;
   // As the frame goes: its fetches that end then fail
   // (PageFetcher::StopFetching()), and its window's that the Page answers
   // itself (ExecutionContext::StopLoading()), and its frames' first in the
@@ -475,10 +474,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // A srcdoc or an about:blank that waits commits nothing then, and the
   // parent, whose load event it held back, checks again.
   void CancelLocalNavigation();
-  // FrameLoader::StopAllLoaders(): window.stop()'s with `abort_client`,
-  // document.open()'s without, which leaves the Navigation API's navigation
-  // and the load that the Session waits for, and ends a traversal too.
-  void StopLoading(bool abort_client);
+  // Whether the navigation that waits is a traversal, which Chrome's browser
+  // drives, and which its renderer has no client navigation for.
+  bool Traverses() const;
   // What the frame's own navigations stop as they start, and as the frame
   // goes: the document's loader and the navigation that waits.
   void StopLoaderAndNavigations();

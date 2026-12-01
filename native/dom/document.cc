@@ -2464,7 +2464,6 @@ void Document::Open() {
        (http_refresh_scheduler_ &&
         http_refresh_scheduler_->IsScheduledWithin(base::TimeDelta()))) &&
       !PageDismissalEventBeingDispatched()) {
-    CancelParsing();
     navigation->StopAllLoaders();
   }
   // The javascript: URLs that wait run no more.

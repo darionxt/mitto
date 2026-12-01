@@ -122,7 +122,7 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     whose script puts what it reads of performance.timing into parent.timingAtParse, after /hold.js, an empty script
     that comes after 300 ms; /framed a page whose markup holds an iframe of /framed-child; /opened a page whose script
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
-    document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
+    document whose paragraph of id c holds its path, not to be stored with no-store in its query; /nested a document with a frame of /slow?inner, whose load and its
     own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
     not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
     event stream of one message, after 300 ms; anything else the top-level page.
@@ -172,7 +172,9 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     if path.startswith(("/slow", "/child", "/dir/")):
         if path.startswith("/slow"):
             time.sleep(0.3)
-        return 200, html_type, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        # Not to be stored with no-store in its query, so that a traversal to its entry asks again.
+        headers = {**html_type, "Cache-Control": "no-store"} if "no-store" in path else html_type
+        return 200, headers, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
     return 200, html_type, _PAGE
 
 

@@ -3,8 +3,9 @@
 // not for the document of a removed frame, of a window that a navigation
 // replaced, or of a frame under a document that a navigation replaced; the
 // entry of a timer's callback, which is the callback's own realm; and the
-// fetches that it stops, while a navigation or a refresh due now waits, and
-// those that it leaves otherwise. It runs in a top-level page at an HTTP
+// fetches that it stops, while a navigation or a refresh due now waits, with
+// the Navigation API's navigation, and those that it leaves otherwise, a
+// traversal's among them. It runs in a top-level page at an HTTP
 // origin, on the server of tests/test_page_frames.py, and gives a promise of
 // what each case saw, which that test compares with what Chrome 157 gave for
 // it, with the page's origin and URL taken out.
@@ -63,14 +64,14 @@
   };
 
   // An XMLHttpRequest and a fetch() of the frame's window, which document.open() of its document stops or leaves.
-  const requests = (w, heard) => {
+  const requests = (w, heard, fetched = '/slow?open-fetch') => {
     const request = new w.XMLHttpRequest();
     for (const type of ['abort', 'error', 'load']) {
       request.addEventListener(type, () => heard.push(['xhr ' + type, request.readyState, request.status]));
     }
     request.open('GET', '/child?open-xhr');
     request.send();
-    w.fetch('/slow?open-fetch').then((r) => r.text()).then(() => heard.push('fetch text'),
+    w.fetch(fetched).then((r) => r.text()).then(() => heard.push('fetch text'),
       (e) => heard.push('fetch ' + e.name));
   };
 
@@ -148,8 +149,11 @@
         resolve();
       }, 10);
     });
+    // The second document, whose load comes after the one that close() fired.
+    await settle(100);
+    const second = new Promise((resolve) => element.addEventListener('load', resolve, {once: true}));
     element.src = '/child?open-entry-2';
-    await loads(element, 2);
+    await second;
     await settle(50);
     window.entrySeen = null;
     setTimeout(element.contentWindow.Function(
@@ -191,6 +195,49 @@
     document.body.append(element);
     await settle(1000);
     const seen = [heard, named(element.contentDocument.URL)];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('openDuringNavigateApi', async () => {
+    // A navigation that navigation.navigate() started and that waits when the page opens the frame's document.
+    const element = counted('/child?open-api');
+    document.body.append(element);
+    await loads(element, 1);
+    const w = element.contentWindow;
+    const heard = [];
+    w.navigation.addEventListener('navigateerror', (e) => heard.push(['navigateerror', e.error && e.error.name]));
+    const result = w.navigation.navigate('/slow?open-api-next');
+    result.committed.then(() => heard.push('committed'), (e) => heard.push(['committed rejected', e.name]));
+    result.finished.then(() => heard.push('finished'), (e) => heard.push(['finished rejected', e.name]));
+    element.contentDocument.open();
+    heard.push('opened');
+    await settle(800);
+    const seen = [heard, named(element.contentDocument.URL), element.loads];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('openDuringTraversal', async () => {
+    // A traversal of the frame whose response waits when the page opens the frame's document: it goes on, and so
+    // do the document's requests.
+    const element = counted('/slow?open-trav-a&no-store');
+    document.body.append(element);
+    await loads(element, 1);
+    element.contentWindow.location.href = '/child?open-trav-b';
+    await loads(element, 2);
+    await settle(100);
+    const heard = [];
+    const w = element.contentWindow;
+    w.history.back();
+    await settle(80);
+    // Requests that come before the traversal's document, which document.open() leaves.
+    requests(w, heard, '/child?open-fetch');
+    element.contentDocument.open();
+    heard.push('opened');
+    await settle(900);
+    const seen = [heard[0], heard.slice(1).map((item) => JSON.stringify(item)).sort(),
+      named(element.contentWindow.location.href)];
     element.remove();
     return seen;
   });
