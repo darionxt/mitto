@@ -331,6 +331,58 @@
                 () => d.innerHTML);
   });
 
+  await run("ref node moved by a callback", async () => {
+    const d = document.createElement("div");
+    const other = document.createElement("section");
+    d.innerHTML = "<p>ref</p>";
+    other.append("t");
+    document.body.append(d, other);
+    const ref = d.firstChild;
+    customElements.define("x-stream-mover", class extends HTMLElement {
+      connectedCallback() {
+        if (this.parentNode === d) other.append(ref);
+      }
+    });
+    const writer = ref.streamBeforeHTMLUnsafe().getWriter();
+    const first = await settled(writer.write("<b>1</b><x-stream-mover></x-stream-mover><i>2</i>tail"));
+    const next = await settled(writer.write("<u>3</u>"));
+    d.remove();
+    other.remove();
+    return [first, next, d.innerHTML, other.innerHTML];
+  });
+  await run("child of an unwrapped element", async () => {
+    const log = [];
+    class StreamKept extends HTMLElement {
+      constructor() { super(); log.push("constructed"); }
+    }
+    customElements.define("x-stream-kept", StreamKept);
+    const d = document.createElement("div");
+    document.body.append(d);
+    await pour(d.streamAppendHTML({sanitizer: {elements: ["x-stream-kept"], replaceWithChildrenElements: ["section"]}}),
+               ["<section><x-stream-kept>k</x-stream-kept></section>"], () => 0);
+    const e = d.firstChild;
+    d.remove();
+    return [d.innerHTML, log, e.ownerDocument === document, e instanceof StreamKept];
+  });
+  await run("registry taken at the start", async () => {
+    const h = document.createElement("div");
+    document.body.append(h);
+    const r = h.attachShadow({mode: "open", customElementRegistry: null});
+    const before = r.customElementRegistry;
+    const writer = r.streamAppendHTMLUnsafe().getWriter();
+    const registry = new CustomElementRegistry();
+    let constructed = 0;
+    registry.define("x-stream-late", class extends HTMLElement {
+      constructor() { super(); constructed++; }
+    });
+    registry.initialize(r);
+    await writer.write("<x-stream-late></x-stream-late>");
+    await writer.close();
+    const e = r.firstChild;
+    h.remove();
+    return [before === null, constructed, e.customElementRegistry === registry, r.customElementRegistry === registry];
+  });
+
   await run("mutation records", async () => {
     const d = host();
     const records = [];

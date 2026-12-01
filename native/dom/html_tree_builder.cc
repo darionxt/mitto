@@ -1034,14 +1034,17 @@ class HtmlTreeBuilder {
            static_cast<const Element&>(node).HasHTMLTagName(u"template");
   }
 
-  // Blink's OwnerDocumentForCurrentNode(): the document of what goes in the
-  // current node, which for a template is its contents' template document,
-  // or for a patching one the document of where its patch puts its children.
+  // Blink's OwnerDocumentForCurrentNode(): the document of where what the
+  // parser makes goes, the current node, or where the sanitizer or a
+  // stream's root insertion point moves it, which for a template is its
+  // contents' template document, or for a patching one the document of where
+  // its patch puts its children.
   Document& OwnerDocumentForCurrentNode() const {
     if (open_elements_.empty()) {
       return *document_;
     }
-    Node* node = &CurrentNode();
+    Node* node =
+        AdjustInsertionLocation(CurrentInsertionLocation()).parent.Get();
     while (IsTemplate(*node)) {
       // A declarative template's children are its host's document's.
       if (const auto target = shadow_targets_.find(static_cast<Element*>(node));
@@ -1160,11 +1163,14 @@ class HtmlTreeBuilder {
     Document& document = OwnerDocumentForCurrentNode();
     // The intended parent is where the element would go: the current node,
     // or with a sanitizer that puts an open element's children in its place,
-    // where that element would go, as Blink walks the stack for it.
+    // where that element would go, as Blink walks the stack for it. The root
+    // of a stream's fragment stays the root, so that its top-level elements
+    // take the registry that the stream began with.
     Node* const intended_parent =
         open_elements_.empty()
             ? static_cast<Node*>(document_.get())
-            : AdjustInsertionLocation(CurrentInsertionLocation()).parent.Get();
+            : AdjustForUnwrappedElements({&CurrentNode(), nullptr})
+                  .parent.Get();
     if (open_elements_.empty() ||
         intended_parent != open_elements_.front().element.get()) {
       if (IsTemplate(*intended_parent)) {
@@ -1341,7 +1347,19 @@ class HtmlTreeBuilder {
     location.next_child = nullptr;
   }
 
+  // Blink's InsertionLocation::IsValid(): the child that a node goes before is
+  // still in the parent. A script or a custom element's callback may have
+  // moved it, a stream's reference node among them.
+  static bool IsValid(const InsertionLocation& location) {
+    return !location.next_child ||
+           location.next_child->ParentNode() == location.parent.Get();
+  }
+
+  // Blink's Insert(): nothing goes in where the location is no longer valid.
   void Insert(InsertionLocation location, Node* child) {
+    if (!IsValid(location)) {
+      return;
+    }
     AdjustForTemplate(location);
     // Blink's Insert(): an element queue of its own around the insertion, as
     // "insert a foreign element" pushes one, so that a custom element's
@@ -1396,25 +1414,33 @@ class HtmlTreeBuilder {
                SanitizerAction::kReplaceWithChildren;
   }
 
+  // The sanitizer's part of Blink's AdjustInsertionLocation(): a location in
+  // an open element whose children the sanitizer puts in its place moves to
+  // where the element would go.
+  InsertionLocation AdjustForUnwrappedElements(
+      InsertionLocation location) const {
+    if (!sanitizer_ || !location.parent->IsElementNode()) {
+      return location;
+    }
+    for (std::optional<size_t> index =
+             StackIndexOf(static_cast<Element*>(location.parent.Get()));
+         index && IsUnwrappedBySanitizer(*index); index = *index - 1) {
+      const OpenElement& entry = open_elements_[*index];
+      if (entry.replaced_with_children) {
+        return {entry.replaced_parent.get(), entry.replaced_next_child.get()};
+      }
+      location.parent = open_elements_[*index - 1].element.get();
+    }
+    return location;
+  }
+
   // Blink's AdjustInsertionLocation(): a location in an open element whose
   // children the sanitizer puts in its place moves to where the element
   // would go, the parent's, or where foster parenting found for it; and one
   // in the root of a fragment that a stream parses moves to the root
   // insertion point.
   InsertionLocation AdjustInsertionLocation(InsertionLocation location) const {
-    if (sanitizer_ && location.parent->IsElementNode()) {
-      for (std::optional<size_t> index =
-               StackIndexOf(static_cast<Element*>(location.parent.Get()));
-           index && IsUnwrappedBySanitizer(*index); index = *index - 1) {
-        const OpenElement& entry = open_elements_[*index];
-        if (entry.replaced_with_children) {
-          location = {entry.replaced_parent.get(),
-                      entry.replaced_next_child.get()};
-          break;
-        }
-        location.parent = open_elements_[*index - 1].element.get();
-      }
-    }
+    location = AdjustForUnwrappedElements(std::move(location));
     if (!root_target_ || location.parent.Get() != root_.get()) {
       return location;
     }
@@ -1871,6 +1897,9 @@ class HtmlTreeBuilder {
     }
     InsertionLocation location = AdjustInsertionLocation(
         ShouldFosterParent() ? FindFosterSite() : CurrentInsertionLocation());
+    if (!IsValid(location)) {
+      return;
+    }
     AdjustForTemplate(location);
     Node* const previous = location.next_child
                                ? location.next_child->PreviousSibling()
