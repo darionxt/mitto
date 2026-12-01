@@ -53,7 +53,9 @@
 #include <algorithm>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/v8_html_collection.h"
 #include "mitto/dom/document.h"
@@ -61,6 +63,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
 
@@ -83,8 +86,10 @@ bool IsJavaAppletMIMEType(std::u16string_view mime_type) {
 
 // HTMLObjectElement::ContainsJavaApplet(): whether an object's type is a Java
 // applet's, or the value of a param child that a name of "type" names, or
-// whether an object child contains one.
-bool ContainsJavaApplet(const Element& object) {
+// whether an object child contains one, which `containing` holds once its
+// object children have been decided.
+bool ContainsJavaApplet(const Element& object,
+                        const absl::flat_hash_set<const Element*>& containing) {
   if (const std::u16string* type = object.FindAttribute(u"type");
       type && IsJavaAppletMIMEType(*type)) {
     return true;
@@ -102,11 +107,39 @@ bool ContainsJavaApplet(const Element& object) {
         return true;
       }
     }
-    if (child.HasHTMLTagName(u"object") && ContainsJavaApplet(child)) {
+    if (child.HasHTMLTagName(u"object") && containing.contains(&child)) {
       return true;
     }
   }
   return false;
+}
+
+// The objects under `root` that contain a Java applet, in tree order, as
+// Blink's ElementMatches() takes them for document.applets. An object's
+// object children come after it in tree order, so going back over the objects
+// from the last decides each after them. That reads each child once and
+// recurses nowhere, where Blink's ContainsJavaApplet() asks each object's
+// object children again, so that the work grows with the square of their
+// depth, as does the stack.
+void AppendJavaAppletObjects(Node& root, HeapVector<Element>& elements) {
+  std::vector<Element*> objects;
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->HasHTMLTagName(u"object")) {
+      objects.push_back(static_cast<Element*>(node));
+    }
+  }
+  absl::flat_hash_set<const Element*> containing;
+  for (auto object = objects.rbegin(); object != objects.rend(); ++object) {
+    if (ContainsJavaApplet(**object, containing)) {
+      containing.insert(*object);
+    }
+  }
+  for (Element* object : objects) {
+    if (containing.contains(object)) {
+      elements.push_back(object);
+    }
+  }
 }
 
 // The classes of a class attribute or of getElementsByClassName()'s
@@ -268,7 +301,8 @@ bool HTMLCollection::Matches(const Element& element) const {
     case Type::kEmpty:
       return false;
     case Type::kDocApplets:
-      return element.HasHTMLTagName(u"object") && ContainsJavaApplet(element);
+      // Elements() finds them itself, each object after its object children.
+      NOTREACHED();
     case Type::kDocImages:
       return element.HasHTMLTagName(u"img");
     case Type::kDocEmbeds:
@@ -383,6 +417,10 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
   }
   if (type_ == Type::kTableRows) {
     AppendTableRows(*root_, elements_);
+    return elements_;
+  }
+  if (type_ == Type::kDocApplets) {
+    AppendJavaAppletObjects(*root_, elements_);
     return elements_;
   }
   if (type_ == Type::kChildren || type_ == Type::kTBodies ||
