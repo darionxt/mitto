@@ -197,9 +197,9 @@ class HtmlDocumentParser {
 // the markup is parsed for `context` as the fragment parsing algorithm parses
 // it, but what the fragment's root would take goes straight into `target`,
 // before `ref_node` while that is still its child, or at its end. Each piece
-// is parsed as it comes, as kForceSynchronousParsing has it. The fragment is
-// made in `target`'s document, and its script elements are the parser's and
-// already started.
+// is parsed as soon as its owner pumps the parser, as kForceSynchronousParsing
+// has it. The fragment is made in `target`'s document, and its script
+// elements are the parser's and already started, unless its owner runs them.
 class HtmlStreamParser {
  public:
   // What the tree builder refers to stays in `references`, which outlives
@@ -213,16 +213,24 @@ class HtmlStreamParser {
   HtmlStreamParser& operator=(const HtmlStreamParser&) = delete;
   ~HtmlStreamParser();
 
-  // Parses `markup`, unless the parse stopped.
+  // For runScripts: the script elements are the parser's but not already
+  // started (HtmlTreeBuilder's SetScriptsMarkedAsParserInserted()).
+  void SetScriptsMarkedAsParserInserted();
+  // Adds `markup` at the end of the input, unless the parse stopped.
   void Append(std::u16string_view markup);
-  // Ends the markup and parses what is left, unless the parse stopped.
+  // Ends the input, unless the parse stopped.
   void Finish();
-  // Blink's StopParsing(): parses nothing more, and every open element
-  // leaves the stack.
+  // Builds the tree from the input so far. Returns the script element whose
+  // end tag it reached, where the stream's script runner prepares it, or
+  // null once it needs more input or, after Finish(), has reached the end.
+  // Call it again to go on. Nothing happens once the parse stopped.
+  Element* Pump();
+  // Blink's StopParsing(): parses nothing more, an open script element has
+  // already started, and every open element leaves the stack.
   void Stop();
+  bool IsStopped() const { return stopped_; }
 
  private:
-  void Pump();
 
   bool stopped_ = false;
   std::unique_ptr<HtmlTokenizer> tokenizer_;

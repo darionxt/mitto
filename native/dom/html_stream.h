@@ -52,8 +52,10 @@ enum class HtmlStreamPosition {
 // Throws Blink's errors and gives null for a parent that a stream cannot go
 // in, a script element, or a Sanitizer that is not valid.
 //
-// The markup's scripts never run: runScripts, which would have Blink's
-// HTMLParserScriptRunner run them, comes later.
+// With runScripts, the markup's scripts run as Blink's HTMLParserScriptRunner
+// runs a stream's: each as the parse reaches its end tag, a deferred one once
+// the stream closes, and one that blocks the parser pausing it until it has
+// run. Otherwise they have already started, and never run.
 WritableStream* StreamHTMLAt(Node& node,
                              HtmlStreamPosition position,
                              SanitizerConfiguration::Mode mode,
