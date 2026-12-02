@@ -1020,6 +1020,7 @@ mitto_bindings_interfaces = [
       "checked",
       "indeterminate",
       "type",
+      "value",
       "size",
       "maxLength",
       "minLength",

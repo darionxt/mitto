@@ -1,5 +1,6 @@
-// The HTML Standard's HTMLInputElement, with the checkedness of a checkbox and
-// a radio button and what a click does to them, as Blink's HTMLInputElement,
+// The HTML Standard's HTMLInputElement, with its value in the mode of its
+// type, which its InputType gives, and the checkedness of a checkbox and a
+// radio button and what a click does to them, as Blink's HTMLInputElement,
 // CheckboxInputType and RadioInputType have it. The rest of a form control's
 // behaviour comes with forms.
 //
@@ -14,6 +15,7 @@
 #include <stddef.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "mitto/dom/html_form_control_element.h"
@@ -24,6 +26,7 @@
 namespace mitto {
 
 class HTMLFormElement;
+class InputType;
 
 class HTMLInputElement final : public HTMLFormControlElement {
  public:
@@ -46,6 +49,11 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // none or one that Chrome does not have; setting it sets the attribute.
   std::u16string Type() const;
   void SetType(const std::u16string& type);
+  // The value in the mode of its type, and setting it as a script does,
+  // which throws for a file input's value that is not empty.
+  std::u16string ValueForBinding() const { return Value(); }
+  void SetValueForBinding(const std::u16string& value,
+                          bindings::ExceptionState& exception_state);
   bool Indeterminate() const { return is_indeterminate_; }
   void SetIndeterminate(bool indeterminate) {
     is_indeterminate_ = indeterminate;
@@ -101,6 +109,36 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // What the bindings, a click and the pseudo-classes read and set.
   bool Checked() const;
   void SetChecked(bool checked);
+
+  // The value in the mode of its type, as Blink's Value() gives it: its own
+  // value, its value attribute (empty for none), that attribute or "on", or
+  // the name of its first file.
+  std::u16string Value() const;
+  // Blink's SetValue() with no event, as a script's setting of the value
+  // does: the value sanitized, set as its type sets one.
+  void SetValue(const std::u16string& value);
+  // Blink's SetNonAttributeValue(): its own value, now dirty.
+  void SetNonAttributeValue(const std::u16string& sanitized_value);
+  // Blink's SetNonDirtyValue(): SetValue(), and the value not dirty.
+  void SetNonDirtyValue(const std::u16string& value);
+  // Blink's SetValueFromRenderer(): its own value, dirty, set as the control
+  // would set it, which a new multiple attribute does to an email input.
+  void SetValueFromRenderer(const std::u16string& value);
+  // Whether a script or the control has set its own value since the value
+  // attribute or a type change last did.
+  bool HasDirtyValue() const { return has_dirty_value_; }
+  // The value that `proposed` becomes by its type's value sanitization.
+  std::u16string SanitizeValue(std::u16string_view proposed) const;
+  // Its type, which the parser makes once it has set every attribute.
+  InputType& GetInputType() const;
+
+  // CreateElementFlags::ByParser(): its type waits for its attributes, as
+  // Blink's InitializeTypeInParsing() has it, so that the value attribute is
+  // sanitized for the type that the parser sets, whatever the order of the
+  // attributes. The parser calls ParserDidSetAttributes() once it has set
+  // them all.
+  void SetCreatedByParser();
+  void ParserDidSetAttributes();
   // Whether it has been a password field since it last stopped being a text
   // field, which turns spellcheck off by default, as Blink's
   // HasBeenPasswordField() has it.
@@ -150,7 +188,25 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // Blink's UpdateHasBeenPasswordField(), on a new type: a text field that
   // is or has been a password field.
   void UpdateHasBeenPasswordField();
+  // Blink's UpdateType(): a new type for a new type attribute, and its value
+  // carried over by the HTML Standard's steps for a change of type.
+  void UpdateType();
+  // What ParseAttribute() does on a new value, min, max, step or multiple
+  // attribute, once it has its type: a value attribute is the value while
+  // the value is not dirty, and a range's or an email input's value follows
+  // the others.
+  void ValueAttributeChanged(const QualifiedName& name);
+  // Blink's ConvertSanitizedValueToStateValue(): the value of a value
+  // attribute, sanitized, as the element's own value, which for an email
+  // input has its domains in ASCII.
+  std::u16string ConvertSanitizedValueToStateValue(
+      const std::u16string& sanitized_value) const;
 
+  // Its type, which the parser makes once it has set every attribute.
+  cppgc::Member<InputType> input_type_;
+  // Its own value, the value of the value mode, and whether it is dirty.
+  std::u16string non_attribute_value_;
+  bool has_dirty_value_ = false;
   bool is_checked_ = false;
   bool dirty_checkedness_ = false;
   bool is_indeterminate_ = false;

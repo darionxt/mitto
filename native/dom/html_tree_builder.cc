@@ -63,6 +63,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
@@ -1150,6 +1151,17 @@ class HtmlTreeBuilder {
     if (!foreign) {
       AssociateWithFormElementPointer(*element);
     }
+    // An input's type waits for all of its attributes, as
+    // CreateElementFlags::ByParser() and Element::ParserSetAttributes() have
+    // it, unless a constructor has already given it some.
+    HTMLInputElement* const parser_input =
+        !foreign && element->HasHTMLTagName(u"input") &&
+                !element->HasAttributes()
+            ? static_cast<HTMLInputElement*>(element)
+            : nullptr;
+    if (parser_input) {
+      parser_input->SetCreatedByParser();
+    }
     for (const HtmlAttribute& attribute : token.attributes) {
       if (const std::optional<QualifiedName> name =
               foreign ? ForeignAttributeName(attribute.name) : std::nullopt) {
@@ -1157,6 +1169,9 @@ class HtmlTreeBuilder {
       } else {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
+    }
+    if (parser_input) {
+      parser_input->ParserDidSetAttributes();
     }
     // The token's is attribute gives a foreign element its is value, where
     // the sanitizer keeps it.

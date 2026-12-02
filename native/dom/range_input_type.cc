@@ -1,0 +1,131 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2011 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/range_input_type.cc
+
+#include "mitto/dom/range_input_type.h"
+
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_parser_idioms.h"
+
+namespace mitto {
+
+namespace {
+
+constexpr int kRangeDefaultMinimum = 0;
+constexpr int kRangeDefaultMaximum = 100;
+constexpr int kRangeDefaultStep = 1;
+constexpr int kRangeDefaultStepBase = 0;
+constexpr int kRangeStepScaleFactor = 1;
+
+Decimal EnsureMaximum(const Decimal& proposed_value, const Decimal& minimum) {
+  return proposed_value >= minimum ? proposed_value : minimum;
+}
+
+std::u16string_view AttributeOf(const HTMLInputElement& element,
+                                std::u16string_view name) {
+  const std::u16string* const value = element.FindAttribute(name);
+  return value ? std::u16string_view(*value) : std::u16string_view();
+}
+
+}  // namespace
+
+RangeInputType::RangeInputType(HTMLInputElement& element)
+    : InputType(Type::kRange, element) {}
+
+InputType::ValueMode RangeInputType::GetValueMode() const {
+  return ValueMode::kValue;
+}
+
+StepRange RangeInputType::CreateStepRange(
+    AnyStepHandling any_step_handling) const {
+  static const StepRange::StepDescription step_description(
+      kRangeDefaultStep, kRangeDefaultStepBase, kRangeStepScaleFactor);
+
+  // FindStepBase().
+  Decimal step_base =
+      ParseToNumber(AttributeOf(GetElement(), u"min"), Decimal::Nan());
+  if (!step_base.IsFinite()) {
+    step_base = ParseToNumber(AttributeOf(GetElement(), u"value"),
+                              kRangeDefaultStepBase);
+  }
+  const Decimal minimum =
+      ParseToNumber(AttributeOf(GetElement(), u"min"), kRangeDefaultMinimum);
+  const Decimal maximum = EnsureMaximum(
+      ParseToNumber(AttributeOf(GetElement(), u"max"), kRangeDefaultMaximum),
+      minimum);
+
+  const Decimal step = StepRange::ParseStep(any_step_handling, step_description,
+                                            AttributeOf(GetElement(), u"step"));
+  // Range type always has range limitations because it has default
+  // minimum/maximum.
+  // https://html.spec.whatwg.org/C/#range-state-(type=range):concept-input-min-default
+  const bool has_min = true;
+  const bool has_max = true;
+  return StepRange(step_base, minimum, maximum, has_min, has_max,
+                   /*has_reversed_range=*/false, step, step_description);
+}
+
+Decimal RangeInputType::ParseToNumber(std::u16string_view value,
+                                      const Decimal& default_value) const {
+  return ParseToDecimalForNumberType(value, default_value);
+}
+
+std::u16string RangeInputType::Serialize(const Decimal& value) const {
+  if (!value.IsFinite()) {
+    return std::u16string();
+  }
+  return SerializeForNumberType(value);
+}
+
+void RangeInputType::SanitizeValueInResponseToMinOrMaxAttributeChange() {
+  if (GetElement().HasDirtyValue()) {
+    GetElement().SetValue(GetElement().Value());
+  } else {
+    GetElement().SetNonDirtyValue(GetElement().Value());
+  }
+}
+
+void RangeInputType::StepAttributeChanged() {
+  if (GetElement().HasDirtyValue()) {
+    GetElement().SetValue(GetElement().Value());
+  } else {
+    GetElement().SetNonDirtyValue(GetElement().Value());
+  }
+}
+
+std::u16string RangeInputType::SanitizeValue(
+    std::u16string_view proposed) const {
+  StepRange step_range(CreateStepRange(kRejectAny));
+  const Decimal proposed_numeric_value =
+      ParseToNumber(proposed, step_range.DefaultValue());
+  return SerializeForNumberType(step_range.ClampValue(proposed_numeric_value));
+}
+
+}  // namespace mitto
