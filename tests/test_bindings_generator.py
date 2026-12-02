@@ -1514,6 +1514,8 @@ def test_constructors_of_a_string_and_a_sequence_choose_the_sequence_for_an_iter
     assert "if (info[0]->IsArray() || IsIterableObject(isolate, info[0], &iterator_threw)) {" in body
     assert body.index("IsIterableObject") < body.index("if (iterator_threw) {") < body.rindex("FromV8USVString")
     assert body.count("mitto::Thing* const impl = mitto::Thing::Create(") == 2
+    # Its promises and wrappers are of the current realm, even within a call of another realm's receiver.
+    assert body.index("const ReceiverRealmScope current_realm(isolate);") < body.index("if (info.Length() < 1) {")
 
 
 def _post_message_overloads(
@@ -1991,7 +1993,11 @@ def test_a_call_with_a_receiver_makes_the_wrappers_it_returns_in_the_receivers_r
     scope = "const ReceiverRealmScope receiver_realm(isolate, info.This());"
     assert getter.index("if (!impl) {") < getter.index(scope) < getter.index("impl->Next()")
     static_getter = source[source.index("void FirstAttributeGetCallback") :]
-    assert "ReceiverRealmScope" not in static_getter[: static_getter.index("\n}")]
+    static_getter = static_getter[: static_getter.index("\n}")]
+    assert "receiver_realm" not in static_getter
+    assert static_getter.index("const ReceiverRealmScope current_realm(isolate);") < static_getter.index(
+        "Thing::First()"
+    )
     assert '#include "mitto/bindings/per_context_data.h"' in source
 
 

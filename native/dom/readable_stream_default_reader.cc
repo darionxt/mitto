@@ -1,5 +1,6 @@
 #include "mitto/dom/readable_stream_default_reader.h"
 
+#include <optional>
 #include <tuple>
 
 #include "base/check.h"
@@ -23,7 +24,8 @@ namespace mitto {
 namespace {
 
 // A ReadableStreamReadResult as Blink's bindings make the dictionary: its
-// members in the order of their names, `done` then `value`.
+// members in the order of their names, `done` then `value`, in the current
+// context, which ResultRealmScope gives it.
 v8::Local<v8::Object> ReadResult(v8::Isolate* isolate,
                                  v8::Local<v8::Value> value,
                                  bool done) {
@@ -37,6 +39,25 @@ v8::Local<v8::Object> ReadResult(v8::Isolate* isolate,
   return result;
 }
 
+// Enters the realm of the read's promise, the reader's, whose read() Blink
+// resolves by converting the result in its resolver's ScriptState, so that a
+// reader of another realm than the stream's, or than its transformer's, gets
+// results of its own realm with chunks of theirs.
+class ResultRealmScope {
+ public:
+  ResultRealmScope(v8::Isolate* isolate,
+                   const bindings::ScriptPromiseResolver& resolver) {
+    v8::Local<v8::Context> context;
+    if (resolver.Promise(isolate)->GetCreationContext(isolate).ToLocal(
+            &context)) {
+      scope_.emplace(context);
+    }
+  }
+
+ private:
+  std::optional<v8::Context::Scope> scope_;
+};
+
 }  // namespace
 
 class ReadableStreamDefaultReader::DefaultReaderReadRequest final
@@ -49,11 +70,13 @@ class ReadableStreamDefaultReader::DefaultReaderReadRequest final
                   v8::Local<v8::Value> chunk,
                   bindings::ExceptionState&) const override {
     // Resolve promise with «[ "value" → chunk, "done" → false ]».
+    const ResultRealmScope result_realm(isolate, *resolver_);
     resolver_->Resolve(isolate, ReadResult(isolate, chunk, false));
   }
 
   void CloseSteps(v8::Isolate* isolate) const override {
     // Resolve promise with «[ "value" → undefined, "done" → true ]».
+    const ResultRealmScope result_realm(isolate, *resolver_);
     resolver_->Resolve(isolate,
                        ReadResult(isolate, v8::Undefined(isolate), true));
   }

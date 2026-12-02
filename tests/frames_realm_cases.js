@@ -359,6 +359,82 @@
     methodFrame.remove();
     return r;
   });
+  // A write that waits on a transformer whose realm has gone never settles,
+  // and the read that would run it rejects, and a reader of another realm
+  // gets results of its own realm, with chunks of the transformer's.
+  await caseOf('streamRealms', async () => {
+    const outcome = (promise) =>
+      Promise.race([
+        promise.then(
+          () => 'fulfilled',
+          (e) => `rejected ${e && e.name}: ${e && e.message}`,
+        ),
+        settle(500).then(() => 'pending'),
+      ]);
+    const r = {};
+    {
+      const frame = await frameOf();
+      const s = new frame.contentWindow.TextEncoderStream();
+      const writer = s.writable.getWriter();
+      const reader = s.readable.getReader();
+      const written = writer.write('a');
+      frame.remove();
+      const reading = reader.read();
+      r.queuedWriteAfterRemoval = [await outcome(written), await outcome(reading)];
+    }
+    {
+      const frame = await frameOf();
+      const w = {top: window, frame: frame.contentWindow};
+      const s = new frame.contentWindow.TextEncoderStream();
+      const reader = new ReadableStreamDefaultReader(s.readable);
+      const reading = reader.read();
+      s.writable.getWriter().write('a');
+      const result = await reading;
+      r.readerOfPage = [realmOf(reading, w), realmOf(result, w), realmOf(result.value, w)];
+      frame.remove();
+    }
+    return r;
+  });
+  // A constructor called while a member of another realm's receiver runs
+  // makes its promises in its own realm.
+  await caseOf('constructorWithinMember', async () => {
+    const frame = await frameOf();
+    const w = {top: window, frame: frame.contentWindow};
+    let writer;
+    Element.prototype.setAttribute.call(
+      frame.contentDocument.body,
+      {
+        toString() {
+          writer = new WritableStreamDefaultWriter(new WritableStream());
+          return 'data-x';
+        },
+      },
+      'v',
+    );
+    const r = [realmOf(writer, w), realmOf(writer.ready, w), realmOf(writer.closed, w)];
+    frame.remove();
+    return r;
+  });
+  // import.meta.resolve is of its module's realm, even where its module first
+  // reads import.meta while a member of another realm's receiver runs.
+  await caseOf('importMetaWithinMember', async () => {
+    const frame = await frameOf();
+    const w = {top: window, frame: frame.contentWindow};
+    window.realmBody = frame.contentDocument.body;
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.textContent =
+      'Element.prototype.setAttribute.call(window.realmBody, {toString() { window.realmMetaResolve = import.meta.resolve; return "data-y"; }}, "v");';
+    document.body.appendChild(script);
+    await settle(100);
+    const resolve = window.realmMetaResolve;
+    const r = resolve ? realmOf(resolve, w) : 'none';
+    delete window.realmMetaResolve;
+    delete window.realmBody;
+    script.remove();
+    frame.remove();
+    return r;
+  });
   // import.meta.resolve() still resolves once its frame has gone.
   await caseOf('importMetaResolve', async () => {
     const frame = await frameOf('<!doctype html><script type=module>parent.realmResolve = import.meta.resolve;<\/script>');

@@ -184,6 +184,23 @@
         "method"
       ]
     },
+    "streamRealms": {
+      "queuedWriteAfterRemoval": [
+        "pending",
+        "rejected TypeError: Failed to execute 'read' on 'ReadableStreamDefaultReader': Context is detached"
+      ],
+      "readerOfPage": [
+        "top",
+        "top",
+        "frame"
+      ]
+    },
+    "constructorWithinMember": [
+      "top",
+      "top",
+      "top"
+    ],
+    "importMetaWithinMember": "top",
     "importMetaResolve": {
       "before": "ORIGIN/x",
       "after": "ORIGIN/y"

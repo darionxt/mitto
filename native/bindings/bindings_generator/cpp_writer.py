@@ -231,7 +231,10 @@ def _check_written(where: str, extended: ExtendedAttributes) -> None:
 # value with the receiver's ScriptState (per_context_data.h).
 _RECEIVER_REALM = ["const ReceiverRealmScope receiver_realm(isolate, info.This());"]
 # A call that another origin may make, of a member that returns no wrapper of its own, has no receiver's realm to make
-# any in, nor for the scripts that run within it, whose receiver may be a window of another origin.
+# any in, nor for the scripts that run within it, whose receiver may be a window of another origin. A constructor or a
+# static member, which has no receiver, makes its wrappers and promises in the current realm too, as bind_gen gives it
+# the current ScriptState, even while it runs within a call of another realm's receiver, as from a toString() that such
+# a call's argument conversion runs.
 _CURRENT_REALM = ["const ReceiverRealmScope current_realm(isolate);"]
 
 
@@ -978,11 +981,12 @@ class _InterfaceWriter:
         self.types.return_type(attribute.idl_type, where)
         value = self.types.to_v8(attribute.idl_type, f"{self.cls}::{self.method_name(attribute)}()")
         if "SaveSameObject" not in attribute.extended_attributes:
-            return self._add_callback(name, [f"info.GetReturnValue().Set({value});"])
+            return self._add_callback(name, [*_CURRENT_REALM, f"info.GetReturnValue().Set({value});"])
         key = f"mitto:{self.interface.name}.{attribute.name}"
         return self._add_callback(
             name,
             [
+                *_CURRENT_REALM,
                 "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
                 "const v8::Local<v8::Private> key =",
                 f'    v8::Private::ForApi(isolate, v8::String::NewFromUtf8Literal(isolate, "{key}"));',
@@ -1299,8 +1303,12 @@ class _InterfaceWriter:
                 deferred_receiver = self._promise_receiver()
             elif not group.is_static:
                 body += self._promise_receiver()
+            else:
+                body += _CURRENT_REALM
         elif not group.is_static:
             body += self._receiver(group)
+        else:
+            body += _CURRENT_REALM
         body.append(self._exception_state())
         if len(overloads) == 1:
             body += self._call(overloads[0], where, check_length=True)
@@ -1497,8 +1505,9 @@ class _InterfaceWriter:
         if len(overloads) == 1 and "HTMLConstructor" in overloads[0].extended_attributes:
             _check_written(where, overloads[0].extended_attributes)
             # V8HTMLConstructor::HtmlConstructor(), which the DOM's custom elements answer (interface_table.h).
-            body.append(f"RunHTMLConstructor(info, {self.v8_class}::kWrapperTypeInfo);")
+            body += [*_CURRENT_REALM, f"RunHTMLConstructor(info, {self.v8_class}::kWrapperTypeInfo);"]
             return self._add_callback(name, body)
+        body += _CURRENT_REALM
         body.append(self._exception_state())
         if len(overloads) == 1:
             body += self._construct(overloads[0], where, True)
@@ -1544,6 +1553,7 @@ class _InterfaceWriter:
             "  ThrowTypeError(isolate, ExceptionMessages::ConstructorCalledAsFunction());",
             "  return;",
             "}",
+            *_CURRENT_REALM,
             self._exception_state(),
         ]
 

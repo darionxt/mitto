@@ -9,6 +9,7 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_function.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -152,7 +153,10 @@ void HostInitializeImportMetaObject(v8::Local<v8::Context> context,
   const GURL url = modulator->ImportMetaUrl(module);
   const v8::Local<v8::String> url_value =
       bindings::ToV8StringFromUtf8(isolate, url.possibly_invalid_spec());
+  // Of the module's realm, whatever call of another realm's receiver runs
+  // as the module first reads import.meta.
   const v8::Context::Scope context_scope(context);
+  const bindings::ReceiverRealmScope module_realm(isolate, context);
   const v8::Local<v8::Function> resolve =
       bindings::MakeGarbageCollected<ImportMetaResolve>(modulator, url)
           ->ToV8Function(isolate);

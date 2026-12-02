@@ -33,7 +33,7 @@ namespace {
 
 // Enters the context of the realm that a TransformStreamTransformer was made
 // in, as Blink enters the transformer's ScriptState, if that realm still has
-// one; a gone one's WritableStream rejects the write first.
+// one, which IsValid() says.
 class TransformerRealmScope {
  public:
   TransformerRealmScope(v8::Isolate* isolate, ExecutionContext* realm) {
@@ -44,9 +44,19 @@ class TransformerRealmScope {
     }
   }
 
+  bool IsValid() const { return scope_.has_value(); }
+
  private:
   std::optional<v8::Context::Scope> scope_;
 };
+
+// What the algorithm of a transformer whose realm has gone gives, as Blink's
+// TransformAlgorithm and FlushAlgorithm reject without calling it.
+v8::Local<v8::Promise> InvalidRealm(v8::Isolate* isolate) {
+  return bindings::RejectedPromise(
+      isolate, v8::Exception::TypeError(
+                   v8::String::NewFromUtf8Literal(isolate, "invalid realm")));
+}
 
 }  // namespace
 
@@ -69,6 +79,9 @@ class TransformStream::FlushAlgorithm final : public StreamAlgorithm {
       // stream's.
       const TransformerRealmScope realm_scope(isolate,
                                               transformer_realm_.Get());
+      if (!realm_scope.IsValid()) {
+        return InvalidRealm(isolate);
+      }
       bindings::ExceptionState pass_through(isolate);
       promise = transformer_->Flush(controller_, pass_through);
     }
@@ -116,6 +129,9 @@ class TransformStream::TransformAlgorithm final : public StreamAlgorithm {
       // once is of its constructor's realm, whichever realm's write() it is.
       const TransformerRealmScope realm_scope(isolate,
                                               transformer_realm_.Get());
+      if (!realm_scope.IsValid()) {
+        return InvalidRealm(isolate);
+      }
       bindings::ExceptionState pass_through(isolate);
       promise = transformer_->Transform(argv[0], controller_, pass_through);
     }
