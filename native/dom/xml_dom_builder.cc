@@ -16,6 +16,7 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_template_element.h"
@@ -392,10 +393,23 @@ void XmlDomBuilder::StartElement(
       element->TagQName().namespace_uri != html_names::kXhtmlNamespace) {
     element->SetIsValue(*is);
   }
+  // An input's type waits for all of its attributes, as
+  // CreateElementFlags::ByParser() and Element::ParserSetAttributes() have
+  // it, unless a constructor has already given it some.
+  HTMLInputElement* const parser_input =
+      element->HasHTMLTagName(u"input") && !element->HasAttributes()
+          ? static_cast<HTMLInputElement*>(element)
+          : nullptr;
+  if (parser_input) {
+    parser_input->SetCreatedByParser();
+  }
   // The attributes go on after a constructor, which may have set some, one
   // by one, so that observed ones queue attributeChangedCallback.
   for (const Element::Attribute& attribute : prefixed_attributes) {
     element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+  }
+  if (parser_input) {
+    parser_input->ParserDidSetAttributes();
   }
   if (fragment_ && encountered_namespace_reset &&
       !ancestor_resetting_namespace_) {
