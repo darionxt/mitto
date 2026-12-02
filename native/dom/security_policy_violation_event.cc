@@ -35,8 +35,8 @@ namespace {
 
 // What Blink's constructor gives the base event whatever the init says: it
 // bubbles, is composed and cannot be canceled.
-bindings::SecurityPolicyViolationEventInit AsBlinkEvent(
-    bindings::SecurityPolicyViolationEventInit init) {
+bindings::EventInit AsBlinkEvent() {
+  bindings::EventInit init;
   init.bubbles = true;
   init.cancelable = false;
   init.composed = true;
@@ -62,7 +62,7 @@ SecurityPolicyViolationEvent* SecurityPolicyViolationEvent::Create(
 SecurityPolicyViolationEvent::SecurityPolicyViolationEvent(
     const std::u16string& type,
     const bindings::SecurityPolicyViolationEventInit& init)
-    : Event(type, AsBlinkEvent(init)),
+    : Event(type, AsBlinkEvent()),
       document_uri_(init.document_uri),
       referrer_(init.referrer),
       blocked_uri_(init.blocked_uri),
