@@ -2491,10 +2491,11 @@ bool PageFrame::HasProvisionalNavigation() const {
 
 bool PageFrame::Traverses() const {
   return traversal_item_.has_value() ||
-         (pending_local_navigation_ && pending_local_navigation_->traversed_entry);
+         (pending_local_navigation_ &&
+          pending_local_navigation_->traversed_entry);
 }
 
-void PageFrame::StopAllLoaders() {
+void PageFrame::StopAllLoaders(bool reopens) {
   // FrameLoader::StopAllLoaders(): nothing while the frame may not navigate,
   // or while its document dispatches a page dismissal event, and no navigation
   // of it starts meanwhile.
@@ -2514,7 +2515,7 @@ void PageFrame::StopAllLoaders() {
   }
   for (const base::WeakPtr<PageFrame>& child : children) {
     if (child) {
-      child->StopAllLoaders();
+      child->StopAllLoaders(reopens);
     }
   }
   if (detaching_ || !window_ || !window_->HasDocument()) {
@@ -2525,17 +2526,18 @@ void PageFrame::StopAllLoaders() {
     const v8::Context::Scope context_scope(context());
     // The parse stops, with no DOMContentLoaded, load or pageshow after it,
     // and the javascript: URLs that wait go; its readystatechange listener
-    // may take the frame away. The top-level document whose load event has
-    // not run has then stopped loading, which the Session hears of as its
-    // load, so that the caller waits no more, as Chrome's browser hears
-    // DidStopLoading(), with no favicon.
+    // may take the frame away. For window.stop(), the top-level document
+    // whose load event has not run has then stopped loading, which the
+    // Session hears of as its load, so that the caller waits no more, as
+    // Chrome's browser hears DidStopLoading(), with no favicon, while a
+    // document that document.open() opens loads anew.
     const bool load_waits = window_->GetDocument().GetLoadEventProgress() ==
                             Document::LoadEventProgress::kLoadEventNotRun;
     window_->GetDocument().CancelParsing();
     if (!self || detaching_ || !window_) {
       return;
     }
-    if (load_waits && !parent_) {
+    if (!reopens && load_waits && !parent_) {
       runner_->requests().SendLoaded(window_->DocumentId());
     }
     if (!self || detaching_ || !window_) {

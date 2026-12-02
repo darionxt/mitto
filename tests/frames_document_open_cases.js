@@ -219,9 +219,11 @@
   });
 
   await caseOf('openDuringTraversal', async () => {
-    // A traversal of the frame whose response waits when the page opens the frame's document: it goes on, and so
-    // do the document's requests.
-    const element = counted('/slow?open-trav-a&no-store');
+    // A traversal of the frame whose response the server holds when the page opens the frame's document: it goes on,
+    // and so do the document's requests.
+    const key = `open-trav-${Date.now()}`;
+    await fetch(`/release?${key}`);
+    const element = counted(`/held?${key}`);
     document.body.append(element);
     await loads(element, 1);
     element.contentWindow.location.href = '/child?open-trav-b';
@@ -230,14 +232,21 @@
     const heard = [];
     const w = element.contentWindow;
     w.history.back();
-    await settle(80);
-    // Requests that come before the traversal's document, which document.open() leaves.
+    // The traversal's request has come, and its response waits.
+    const start = Date.now();
+    while (Date.now() - start < 3000 && (await (await fetch(`/held-asked?${key}`)).text()) !== '2') {
+      await settle(10);
+    }
     requests(w, heard, '/child?open-fetch');
     element.contentDocument.open();
     heard.push('opened');
-    await settle(900);
+    await settle(300);
+    const traversed = new Promise((resolve) => element.addEventListener('load', resolve, {once: true}));
+    await fetch(`/release?${key}`);
+    await Promise.race([traversed, settle(2000)]);
+    await settle(100);
     const seen = [heard[0], heard.slice(1).map((item) => JSON.stringify(item)).sort(),
-      named(element.contentWindow.location.href)];
+      named(element.contentWindow.location.href).replace(key, 'KEY')];
     element.remove();
     return seen;
   });

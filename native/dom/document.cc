@@ -2464,7 +2464,7 @@ void Document::Open() {
        (http_refresh_scheduler_ &&
         http_refresh_scheduler_->IsScheduledWithin(base::TimeDelta()))) &&
       !PageDismissalEventBeingDispatched()) {
-    navigation->StopAllLoaders();
+    navigation->StopAllLoaders(/*reopens=*/true);
   }
   // The javascript: URLs that wait run no more.
   CancelPendingJavaScriptUrls();

@@ -76,7 +76,7 @@
         "\"fetch text\"",
         "[\"xhr load\",4,200]"
       ],
-      "ORIGIN/slow?open-trav-a&no-store"
+      "ORIGIN/held?KEY"
     ],
     "openNotNavigating": [
       "opened",

@@ -126,8 +126,11 @@ class NavigationClient {
   // and document.open() while a navigation or a refresh due now waits: the
   // frame's frames stop first, then its document's parse, its ongoing
   // Navigation API navigation, its fetches, and the navigation that it
-  // started and that waits, unless the frame may not navigate now.
-  virtual void StopAllLoaders() = 0;
+  // started and that waits, unless the frame may not navigate now. With
+  // `reopens`, for document.open(), the document loads anew, so it has not
+  // stopped loading for the Session, which hears of its load once it has
+  // loaded again.
+  virtual void StopAllLoaders(bool reopens) = 0;
 
  protected:
   virtual ~NavigationClient() = default;

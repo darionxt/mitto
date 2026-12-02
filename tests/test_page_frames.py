@@ -112,6 +112,15 @@ _ECHOED = (
 
 # The paths of /once... that the frames' server has answered.
 _ANSWERED_ONCE: set[str] = set()
+# The responses of /held?... that /release?... with the same query let go, one each, and how many requests of each came.
+_HELD: dict[str, threading.Semaphore] = {}
+_HELD_ASKED: dict[str, int] = {}
+_HELD_LOCK = threading.Lock()
+
+
+def _held(query: str) -> threading.Semaphore:
+    with _HELD_LOCK:
+        return _HELD.setdefault(query, threading.Semaphore(0))
 
 
 def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], bytes]:
@@ -122,7 +131,9 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     whose script puts what it reads of performance.timing into parent.timingAtParse, after /hold.js, an empty script
     that comes after 300 ms; /framed a page whose markup holds an iframe of /framed-child; /opened a page whose script
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
-    document whose paragraph of id c holds its path, not to be stored with no-store in its query; /nested a document with a frame of /slow?inner, whose load and its
+    document whose paragraph of id c holds its path, not to be stored with no-store in its query; /held?... that
+    document, not to be stored, once /release?... with the same query lets it go, one for each, and /held-asked?... how
+    many requests of /held?... with that query came; /nested a document with a frame of /slow?inner, whose load and its
     own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
     not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
     event stream of one message, after 300 ms; anything else the top-level page.
@@ -150,6 +161,20 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     if path.startswith("/events"):
         time.sleep(0.3)
         return 200, {"Content-Type": "text/event-stream"}, b"data: message\n\n"
+    if path.startswith("/held?"):
+        query = path.removeprefix("/held?")
+        with _HELD_LOCK:
+            _HELD_ASKED[query] = _HELD_ASKED.get(query, 0) + 1
+        _held(query).acquire(timeout=10)
+        body = f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
+    if path.startswith("/release?"):
+        _held(path.removeprefix("/release?")).release()
+        return 200, {"Content-Type": "text/plain", "Cache-Control": "no-store"}, b"released"
+    if path.startswith("/held-asked?"):
+        with _HELD_LOCK:
+            asked = _HELD_ASKED.get(path.removeprefix("/held-asked?"), 0)
+        return 200, {"Content-Type": "text/plain", "Cache-Control": "no-store"}, str(asked).encode()
     if path == "/xml":
         return 200, {"Content-Type": "text/xml"}, b"<!DOCTYPE root [ <!ELEMENT root (#PCDATA)> ]><root>x</root>"
     if path == "/redirect":
