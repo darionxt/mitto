@@ -625,6 +625,114 @@
      "after second head"
     ]
    ]
+  },
+  "nonce-data-under-srcdoc": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "srcdoc data attr=[] prop=[abc]"
+    ]
+   ]
+  },
+  "nonce-data-under-blank": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "blank data attr=[] prop=[abc]"
+    ]
+   ]
+  },
+  "nonce-data-under-srcdoc-enforced": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "srcdoc data attr=[] prop=[abc]"
+    ]
+   ]
+  },
+  "nonce-data-under-srcdoc-meta": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "srcdoc data attr=[abc] prop=[abc]"
+    ]
+   ]
+  },
+  "nonce-data-no-policy": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "srcdoc data attr=[abc] prop=[abc]"
+    ]
+   ]
+  },
+  "header-invalid-utf8": {
+   "console": [
+    [
+     "error",
+     ""
+    ],
+    [
+     "error",
+     "The value for the Content-Security-Policy directive 'img-src' contains one or more invalid characters. In a source expression, non-whitespace characters outside ASCII 0x21-0x7E must be Punycode-encoded, as described in RFC 3492 (https://tools.ietf.org/html/rfc3492), if part of the hostname and percent-encoded, as described in RFC 3986, section 2.1 (http://tools.ietf.org/html/rfc3986#section-2.1), if part of the path."
+    ],
+    [
+     "log",
+     "page start"
+    ]
+   ]
+  },
+  "header-utf8-name": {
+   "console": [
+    [
+     "error",
+     "The Content-Security-Policy directive name 'féo' contains one or more invalid characters. Only ASCII alphanumeric characters or dashes '-' are allowed in directive names."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''ok''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ]
+   ]
+  },
+  "worker-invalid-utf8": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The Content-Security-Policy directive name 'bÿr' contains one or more invalid characters. Only ASCII alphanumeric characters or dashes '-' are allowed in directive names."
+    ],
+    [
+     "log",
+     "from worker hi"
+    ]
+   ]
   }
  }
 }

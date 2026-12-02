@@ -12,7 +12,6 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
-#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/frame.h"
@@ -319,7 +318,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
     network::AddContentSecurityPolicyFromHeaders(response.headers, url_,
                                                  policies);
   }
-  document_->GetContentSecurityPolicy()->AddPolicies(std::move(policies));
+  document_->InitContentSecurityPolicies(std::move(policies));
   // The response's Referrer-Policy, which the browser's policy container
   // gives the document as it commits, or else the initiator's for a local
   // URL's document.

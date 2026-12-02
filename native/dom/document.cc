@@ -267,6 +267,11 @@ ContentSecurityPolicy* Document::GetContentSecurityPolicy() {
   return content_security_policy_.Get();
 }
 
+void Document::InitContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  GetContentSecurityPolicy()->AddPolicies(std::move(policies));
+}
+
 bool Document::HasHeaderDeliveredContentSecurityPolicy() {
   return GetContentSecurityPolicy()->HasHeaderDeliveredPolicy();
 }

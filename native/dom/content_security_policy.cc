@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/page_messages.h"
@@ -56,9 +57,13 @@ void ContentSecurityPolicy::AddPolicies(
     std::vector<network::ContentSecurityPolicy> policies) {
   for (network::ContentSecurityPolicy& policy : policies) {
     ComputeInternalStateForParsedPolicy(policy);
-    // What the parser found wrong goes to the console.
+    // What the parser found wrong goes to the console. A message that quotes
+    // bytes of a header line that are not UTF-8 is the empty string, as
+    // Blink's String::FromUTF8() makes it of the network service's.
     for (const std::string& message : policy.parsing_errors) {
-      LogToConsole(message);
+      LogToConsole(base::IsStringUTF8AllowingNoncharacters(message)
+                       ? message
+                       : std::string());
     }
     policies_.push_back(std::move(policy));
   }

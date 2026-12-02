@@ -697,10 +697,15 @@ void StartNavigation(Window& window,
        navigation.initiator_origin.IsSameOriginWith(referrer));
   navigation.initiator_in_sandboxed_process =
       origin_window.GetDocument().IsInSandboxedProcess();
-  navigation.initiator_content_security_policies =
-      origin_window.GetDocument()
-          .GetContentSecurityPolicy()
-          ->GetParsedPolicies();
+  // The policies that a local URL's document takes, which a document of a
+  // response does not.
+  if (url.SchemeIs(url::kAboutScheme) || url.SchemeIs(url::kDataScheme) ||
+      url.SchemeIsBlob()) {
+    navigation.initiator_content_security_policies =
+        origin_window.GetDocument()
+            .GetContentSecurityPolicy()
+            ->GetParsedPolicies();
+  }
   navigation.initiator_embedder_policy_isolates =
       origin_window.GetDocument().EmbedderPolicyIsolates();
   navigation.initiator_isolated_by_document_policy =

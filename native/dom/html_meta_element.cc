@@ -160,9 +160,13 @@ void HTMLMetaElement::ProcessContentSecurityPolicy(
     csp.ReportMetaOutsideHead(content);
     return;
   }
-  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(): an enforced policy,
-  // whose 'self' is the window's origin or, for an opaque one, the origin it
-  // was made from, as Blink's ParseContentSecurityPolicies() takes it.
+  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(), for a window that is
+  // still its frame's: an enforced policy, whose 'self' is the window's origin
+  // or, for an opaque one, the origin it was made from, as Blink's
+  // ParseContentSecurityPolicies() takes it.
+  if (!window->GetFrame()) {
+    return;
+  }
   if (base::EqualsCaseInsensitiveASCII(http_equiv,
                                        u"content-security-policy")) {
     csp.AddPolicies(network::ParseContentSecurityPolicies(

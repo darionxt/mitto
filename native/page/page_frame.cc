@@ -372,7 +372,7 @@ void PageFrame::Start(const PageConnection& connection) {
     // again.
     document.SetReferrerPolicy(creator.GetReferrerPolicy());
     document.SetEmbedderPolicyIsolates(creator.EmbedderPolicyIsolates());
-    document.GetContentSecurityPolicy()->AddPolicies(
+    document.InitContentSecurityPolicies(
         creator.GetContentSecurityPolicy()->GetParsedPolicies());
     // Its document.cookie and storage are its origin's, for one of an HTTP or
     // HTTPS origin.
@@ -779,8 +779,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->SetEmbedderPolicyIsolates(embedder_policy_isolates);
   // It keeps the old document's Content-Security-Policies, as Blink's
   // CreateCSP() does from the cloned policy container.
-  document->GetContentSecurityPolicy()->AddPolicies(
-      std::move(content_security_policies));
+  document->InitContentSecurityPolicies(std::move(content_security_policies));
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
@@ -1058,7 +1057,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetReferrer(navigation.referrer);
   document->SetReferrerPolicy(navigation.referrer_policy);
   document->SetEmbedderPolicyIsolates(navigation.embedder_policy_isolates);
-  document->GetContentSecurityPolicy()->AddPolicies(
+  document->InitContentSecurityPolicies(
       std::move(navigation.content_security_policies));
   document->SetAboutBaseUrl(navigation.about_base_url);
   // A srcdoc takes its parent's cookie URL as it commits, as Blink's
@@ -1317,7 +1316,7 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   document->SetCookieUrl(old_document.CookieUrl());
   document->SetReferrerPolicy(old_document.GetReferrerPolicy());
   document->SetEmbedderPolicyIsolates(old_document.EmbedderPolicyIsolates());
-  document->GetContentSecurityPolicy()->AddPolicies(
+  document->InitContentSecurityPolicies(
       old_document.GetContentSecurityPolicy()->GetParsedPolicies());
   // IsDocumentToCommitAnonymous(): it keeps the initial document's
   // credentialless, as the Session does with no new document.

@@ -26,6 +26,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -998,6 +999,14 @@ class Document : public Node {
   // ExecutionContext gives, as Blink's DocumentLoader makes one for each
   // document that a window shows.
   ContentSecurityPolicy* GetContentSecurityPolicy();
+  // Gives the document the Content-Security-Policies that its policy container
+  // holds as it commits, as Blink's DocumentLoader::CreateCSP() does: its
+  // response's, or for a local URL's document its creator's or initiator's,
+  // which GetContentSecurityPolicy()->GetParsedPolicies() of that document
+  // gives. Every document that commits takes them here, and its console hears
+  // what their parser found wrong.
+  void InitContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   // Whether the document's response delivered a Content Security Policy in a
   // header, enforced or report-only, as Blink's HasHeaderDeliveredPolicy()
   // says, or its creator's that it took did.

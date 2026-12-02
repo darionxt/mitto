@@ -3,7 +3,8 @@
 Each case is a page whose response's header lines, meta elements, frames or workers give it policies, most of which the
 parser finds something wrong in, and the consoles of its documents and workers say what as each takes them. The expected
 values in tests/data/csp_policies_cases.json are what headless Chrome for Testing 157.0.8103.79 gave for the same pages,
-the same twice, without DevTools' copies of a worker's messages on its page and the failure of the favicon's request.
+the same twice, without DevTools' copies of a worker's messages on its page and what the favicon's request gave. The
+nonce cases log what a data: frame under a local document of a page with a policy reads of its script's nonce.
 """
 
 from __future__ import annotations
@@ -58,6 +59,32 @@ class _Case:
 
 def _page(body: str, *lines: tuple[str, str]) -> dict[str, _Response]:
     return {"/p": _Response(_HEAD + body, lines)}
+
+
+def _nonce_data_url(label: str) -> str:
+    """A data: URL whose script logs what its nonce attribute and its nonce say."""
+    return (
+        f"data:text/html,<script nonce=abc>console.log('{label} attr=['+document.currentScript.getAttribute('nonce')"
+        "+'] prop=['+document.currentScript.nonce+']')</script>"
+    )
+
+
+def _nonce_under_srcdoc(head: str = "") -> str:
+    """A page body whose srcdoc frame has a data: frame of _nonce_data_url()."""
+    url = _nonce_data_url("srcdoc data").replace("<", "&lt;").replace(">", "&gt;")
+    return (
+        _START + head + f'</head><body><iframe srcdoc="<iframe src=&quot;{url}&quot;></iframe>"></iframe></body></html>'
+    )
+
+
+def _nonce_under_blank() -> str:
+    """A page body whose about:blank frame's document adds a data: frame of _nonce_data_url()."""
+    url = _nonce_data_url("blank data").replace("</script>", "<\\/script>")
+    return (
+        _START
+        + "</head><body><iframe id=b></iframe><script>const d=b.contentDocument;const f=d.createElement('iframe');"
+        f'f.src="{url}";d.body.appendChild(f);</script></body></html>'
+    )
 
 
 _CASES: dict[str, _Case] = {
@@ -258,6 +285,37 @@ _CASES: dict[str, _Case] = {
         ),
         ordered=False,
     ),
+    # Header lines of bytes that are not UTF-8, which a document's message quotes as Blink's String::FromUTF8() takes the
+    # network service's, and a worker's as Latin-1.
+    "header-invalid-utf8": _Case(
+        _page(_START + "</head></html>", ("Content-Security-Policy", "f\xffo; img-src 'x\xff'"))
+    ),
+    "header-utf8-name": _Case(
+        _page(_START + "</head></html>", ("Content-Security-Policy", "f\xc3\xa9o; img-src 'ok'"))
+    ),
+    "worker-invalid-utf8": _Case(
+        _page(
+            _START + "</head><body><script>const w=new Worker('/w.js');"
+            "w.onmessage=e=>console.log('from worker '+e.data)</script></body></html>"
+        )
+        | {"/w.js": _Response("postMessage('hi')", (_SCRIPT, ("Content-Security-Policy", "b\xffr")))},
+        ordered=False,
+    ),
+    # A header's policy hides the nonces of elements, in a document that inherits it too, a report-only one as well.
+    "nonce-data-under-srcdoc": _Case(
+        _page(_nonce_under_srcdoc(), ("Content-Security-Policy-Report-Only", "img-src 'none'")), ordered=False
+    ),
+    "nonce-data-under-blank": _Case(
+        _page(_nonce_under_blank(), ("Content-Security-Policy-Report-Only", "img-src 'none'")), ordered=False
+    ),
+    "nonce-data-under-srcdoc-enforced": _Case(
+        _page(_nonce_under_srcdoc(), ("Content-Security-Policy", "img-src 'none'")), ordered=False
+    ),
+    "nonce-data-under-srcdoc-meta": _Case(
+        _page(_nonce_under_srcdoc("<meta http-equiv=Content-Security-Policy content=\"img-src 'none'\">")),
+        ordered=False,
+    ),
+    "nonce-data-no-policy": _Case(_page(_nonce_under_srcdoc()), ordered=False),
 }
 # What SecurityPolicyViolationEvent's constructors make, of an empty page.
 _EVENT_SCRIPT = """(() => {
