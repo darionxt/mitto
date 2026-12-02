@@ -86,9 +86,13 @@ class ReadableStreamDefaultReader::DefaultReaderReadRequest final
   }
 
   void CloseSteps(v8::Isolate* isolate) const override {
-    // Resolve promise with «[ "value" → undefined, "done" → true ]».
-    const ResultRealmScope result_realm(isolate, *resolver_);
-    if (!result_realm.live()) {
+    // Resolve promise with «[ "value" → undefined, "done" → true ]», which
+    // Blink's ResolveOverridingToCurrentContext() makes in the current realm,
+    // that of the call that closed the stream, and not once that realm's
+    // context has gone.
+    const ExecutionContext* const current =
+        ExecutionContext::From(isolate, isolate->GetCurrentContext());
+    if (current && !current->HasContext()) {
       return;
     }
     resolver_->Resolve(isolate,

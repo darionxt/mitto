@@ -6,6 +6,7 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_function.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -186,10 +187,11 @@ TransformStream* TransformStream::Create(
     v8::Isolate* isolate,
     TransformStreamTransformer* transformer,
     bindings::ExceptionState& exception_state) {
-  // The transformer's realm is the current one, as Blink's transformers keep
-  // the ScriptState that they were made with, their constructor's.
-  ExecutionContext* const transformer_realm =
-      ExecutionContext::From(isolate, isolate->GetCurrentContext());
+  // The transformer's realm is the one that its ScriptState names in Blink:
+  // the current one for a constructor's, the receiver's for a member's, as
+  // a body's textStream() gives it.
+  ExecutionContext* const transformer_realm = ExecutionContext::From(
+      isolate, bindings::ReceiverRealmScope::CreationContext(isolate));
   auto* const transform_algorithm =
       bindings::MakeGarbageCollected<TransformAlgorithm>(transformer,
                                                          transformer_realm);

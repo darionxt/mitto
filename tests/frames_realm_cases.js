@@ -104,6 +104,20 @@
     frame.remove();
     return r;
   });
+  // The contents of a frame's template, which the page's getter reads first,
+  // share the frame document's realm.
+  await caseOf('walkerOfTemplateContents', async () => {
+    const frame = await frameOf('<!doctype html><template><p>x</p></template>');
+    const f = frame.contentWindow;
+    const w = {top: window, frame: f};
+    const content = Object.getOwnPropertyDescriptor(HTMLTemplateElement.prototype, 'content').get.call(
+      frame.contentDocument.querySelector('template'),
+    );
+    const p = f.document.createTreeWalker(content, NodeFilter.SHOW_ELEMENT).nextNode();
+    const r = {content: realmOf(content, w), p: [p.nodeName, realmOf(p, w)]};
+    frame.remove();
+    return r;
+  });
   // A filter of the page gets the frame's nodes in the frame's realm.
   await caseOf('filterArgument', async () => {
     const frame = await frameOf('<!doctype html><p>x</p>');
@@ -250,8 +264,9 @@
     const r = {window: document.realmNamedFrame === frame.contentWindow};
     frame.name = '73';
     r.indexLike = document[73] === frame.contentWindow;
+    r.renamed = typeof document.realmNamedFrame;
     frame.removeAttribute('name');
-    r.removed = typeof document.realmNamedFrame;
+    r.removed = typeof document[73];
     const img = document.createElement('img');
     img.name = 'realmNamedFrame';
     document.body.appendChild(img);
@@ -426,6 +441,23 @@
       r.readerOfPage = [realmOf(reading, w), realmOf(result, w), realmOf(result.value, w)];
       frame.remove();
     }
+    return r;
+  });
+  // A read's result is of the reader's realm for a chunk, and of the realm of
+  // the call that closes the stream for its end.
+  await caseOf('readResultRealms', async () => {
+    const frame = await frameOf();
+    const f = frame.contentWindow;
+    const w = {top: window, frame: f};
+    let controller;
+    const stream = new ReadableStream({start(c) { controller = c; }});
+    const reader = f.ReadableStream.prototype.getReader.call(stream);
+    const first = reader.read();
+    f.ReadableStreamDefaultController.prototype.enqueue.call(controller, 1);
+    const second = reader.read();
+    f.ReadableStreamDefaultController.prototype.close.call(controller);
+    const r = {reader: realmOf(reader, w), chunk: realmOf(await first, w), end: realmOf(await second, w)};
+    frame.remove();
     return r;
   });
   // A constructor called while a member of another realm's receiver runs

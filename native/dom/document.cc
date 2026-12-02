@@ -1739,6 +1739,11 @@ Document& Document::EnsureTemplateDocument() {
   if (!template_document_) {
     template_document_ = is_html_ ? CreateHTML() : Create();
     template_document_->template_document_host_ = this;
+    // Of the host's execution context, as Blink makes it, whichever window's
+    // content getter asked first.
+    if (Window* const window = ContextWindow()) {
+      template_document_->SetCreator(window);
+    }
   }
   return *template_document_;
 }

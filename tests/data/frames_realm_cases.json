@@ -41,6 +41,13 @@
       "ofFrame": "frame",
       "ofPage": "frame"
     },
+    "walkerOfTemplateContents": {
+      "content": "frame",
+      "p": [
+        "P",
+        "frame"
+      ]
+    },
     "filterArgument": [
       [
         "P",
@@ -109,6 +116,7 @@
     "namedFrame": {
       "window": true,
       "indexLike": true,
+      "renamed": "undefined",
       "removed": "undefined",
       "img": true,
       "both": "[object HTMLCollection]"
@@ -205,6 +213,11 @@
         "top",
         "frame"
       ]
+    },
+    "readResultRealms": {
+      "reader": "top",
+      "chunk": "top",
+      "end": "frame"
     },
     "constructorWithinMember": [
       "top",
