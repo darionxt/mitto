@@ -858,41 +858,34 @@ bool IsPatternMismatch(const Element& input,
   return MismatchesPattern(*pattern, value);
 }
 
-// The step of a steppable type, scaled as the type's values are, as Blink's
-// StepRange has it, or nullopt for "any".
+// The step of a type of dates and times, in the units of its numbers, or
+// none for "any", as Blink's StepRange::ParseStep() reads it with the type's
+// StepDescription, in decimal arithmetic.
 std::optional<double> StepOf(const Element& input, std::u16string_view type) {
-  double default_step = 1;
-  double scale = 1;
-  bool integral = false;
+  using Description = mitto::StepRange::StepDescription;
+  Description description;
   if (type == u"date") {
-    scale = kMsPerDay;
-    integral = true;
+    description = Description(
+        1, 0, 86400000, mitto::StepRange::kParsedStepValueShouldBeInteger);
   } else if (type == u"month") {
-    integral = true;
+    description =
+        Description(1, 0, 1, mitto::StepRange::kParsedStepValueShouldBeInteger);
   } else if (type == u"week") {
-    scale = 7 * kMsPerDay;
-    integral = true;
+    description =
+        Description(1, -259200000, 604800000,
+                    mitto::StepRange::kParsedStepValueShouldBeInteger);
   } else if (type == u"time" || type == u"datetime-local") {
-    default_step = 60;
-    scale = 1000;
+    description = Description(
+        60, 0, 1000, mitto::StepRange::kScaledStepValueShouldBeInteger);
   }
   const std::u16string* attribute = input.FindAttribute(u"step");
-  if (attribute && base::EqualsCaseInsensitiveASCII(*attribute, u"any")) {
+  const Decimal step = mitto::StepRange::ParseStep(
+      kRejectAny, description,
+      attribute ? std::u16string_view(*attribute) : std::u16string_view());
+  if (!step.IsFinite()) {
     return std::nullopt;
   }
-  std::optional<double> step =
-      attribute ? ParseNumber(*attribute) : std::nullopt;
-  if (!step || *step <= 0) {
-    step = default_step;
-  }
-  if (integral) {
-    step = std::max(1.0, std::round(*step));
-  }
-  double scaled = *step * scale;
-  if (type == u"time" || type == u"datetime-local") {
-    scaled = std::max(1.0, std::round(scaled));
-  }
-  return scaled;
+  return step.ToDouble();
 }
 
 bool IsRadioValueMissing(const Element& radio) {

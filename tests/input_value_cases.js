@@ -340,6 +340,14 @@
     date.value = "2016-01-03";
     values.push(date.matches(":invalid"));
     date.remove();
+    // A step of 0.5005 s is 501 ms in decimal arithmetic, where binary gives 500.
+    const time = input("time", { step: "0.5005" });
+    document.body.appendChild(time);
+    for (const value of ["00:00:00.501", "00:00:00.500"]) {
+      time.value = value;
+      values.push(time.matches(":invalid"));
+    }
+    time.remove();
     return values.join(",");
   });
   run("selectors: :placeholder-shown follows a script's value", () => {
