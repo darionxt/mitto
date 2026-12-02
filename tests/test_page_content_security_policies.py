@@ -35,6 +35,10 @@ _HEAD = "<!doctype html><html><head>"
 _START = "<script>console.log('page start')</script>"
 _PARENT_CSP = (("Content-Security-Policy", "img-src 'parent-err'"),)
 _SCRIPT = ("Content-Type", "text/javascript")
+_LATE_META = (
+    "const m=document.createElement('meta');m.httpEquiv='Content-Security-Policy';m.content=\"img-src 'late-meta'\";"
+    "document.head.appendChild(m);console.log('meta added');"
+)
 
 
 @dataclass(frozen=True)
@@ -284,6 +288,33 @@ _CASES: dict[str, _Case] = {
             *_PARENT_CSP,
         ),
         ordered=False,
+    ),
+    # A policy that a meta element adds as the worker's script loads, which the worker takes too.
+    "worker-blob-then-meta": _Case(
+        _page(
+            _START + "</head><body><script>const u=URL.createObjectURL(new Blob([\"postMessage('blob hi')\"],"
+            "{type:'text/javascript'}));const w=new Worker(u);w.onmessage=e=>console.log('from worker '+e.data);"
+            + _LATE_META
+            + "</script></body></html>"
+        ),
+        ordered=False,
+    ),
+    "worker-network-then-meta": _Case(
+        _page(
+            _START + "</head><body><script>const w=new Worker('/w.js');"
+            "w.onmessage=e=>console.log('from worker '+e.data);" + _LATE_META + "</script></body></html>"
+        )
+        | {"/w.js": _Response("postMessage('hi')", (_SCRIPT,))},
+        ordered=False,
+    ),
+    # A meta element in the document of a removed frame, whose window has no console.
+    "detached-frame-meta": _Case(
+        _page(
+            _START + "</head><body><iframe id=f></iframe><script>const d=f.contentDocument;f.remove();"
+            "const a=d.createElement('meta');a.httpEquiv='Content-Security-Policy';a.content=\"img-src 'gone-body'\";"
+            "d.body.appendChild(a);const b=d.createElement('meta');b.httpEquiv='Content-Security-Policy';"
+            "b.content=\"img-src 'gone-head'\";d.head.appendChild(b);console.log('page end')</script></body></html>"
+        )
     ),
     # Header lines of bytes that are not UTF-8, which a document's message quotes as Blink's String::FromUTF8() takes the
     # network service's, and a worker's as Latin-1.

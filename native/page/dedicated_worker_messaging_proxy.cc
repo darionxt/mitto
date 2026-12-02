@@ -360,6 +360,7 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   }
   response_.status = response.status;
   response_.headers = response.headers;
+  TakeOutsideContentSecurityPolicies();
   // DedicatedWorkerHost::DidStartScriptLoad(): the worker starts, and the
   // Session hears of it before anything that it sends.
   PageWorkerStarted started;
@@ -370,14 +371,14 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   StartThread(std::move(started));
 }
 
-void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
-  // DedicatedWorker::CreateGlobalScopeCreationParams(): the creator's
-  // policies as its script's load starts, those of the worker's outside
-  // settings.
+void DedicatedWorkerMessagingProxy::TakeOutsideContentSecurityPolicies() {
   if (context_) {
-    params_.outside_content_security_policies =
+    response_.outside_content_security_policies =
         context_->GetContentSecurityPolicy()->GetParsedPolicies();
   }
+}
+
+void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
   params_.id =
       creator_.sender->SendContext(started.creator, [&started](uint64_t id) {
         started.worker = id;
@@ -411,6 +412,12 @@ void DedicatedWorkerMessagingProxy::OnResponseEnded(int net_error) {
     return;
   }
   response_.net_error = net_error;
+  // A local URL's script, whose load starts as the browser hands its response
+  // over, from this later task.
+  if (response_.url.SchemeIsBlob() ||
+      response_.url.SchemeIs(url::kDataScheme)) {
+    TakeOutsideContentSecurityPolicies();
+  }
   thread_->RunClassicScript(std::move(response_));
 }
 

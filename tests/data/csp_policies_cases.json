@@ -733,6 +733,70 @@
      "from worker hi"
     ]
    ]
+  },
+  "worker-blob-then-meta": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''late-meta''. It will be ignored."
+    ],
+    [
+     "log",
+     "meta added"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''late-meta''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''late-meta''. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker blob hi"
+    ]
+   ]
+  },
+  "worker-network-then-meta": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''late-meta''. It will be ignored."
+    ],
+    [
+     "log",
+     "meta added"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''late-meta''. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker hi"
+    ]
+   ]
+  },
+  "detached-frame-meta": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "page end"
+    ]
+   ]
   }
  }
 }

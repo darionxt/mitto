@@ -335,8 +335,6 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetObjectProxy(params_.object_proxy.get());
   scope_->SetModule(params_.module);
   scope_->SetOutsideReferrerPolicy(params_.referrer_policy);
-  scope_->SetOutsideContentSecurityPolicies(
-      params_.outside_content_security_policies);
   scope_->SetOutsideOrigin(params_.outside_origin);
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
@@ -446,7 +444,7 @@ void DedicatedWorkerThread::Scope::InitContentSecurityPolicy(
   // byte a Latin-1 character.
   std::vector<network::ContentSecurityPolicy> policies;
   if (response.url.SchemeIsBlob() || response.url.SchemeIs(url::kDataScheme)) {
-    policies = params_.outside_content_security_policies;
+    policies = scope_->OutsideContentSecurityPolicy()->GetParsedPolicies();
   } else {
     std::u16string lines;
     lines.reserve(response.headers.size());
@@ -463,6 +461,11 @@ void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
   if (shut_down_) {
     return;
   }
+  // CreateOutsideSettingsFetcher(): the policies of the outside settings,
+  // whose parser's messages the worker's console hears before its script's
+  // response is taken or refused.
+  scope_->SetOutsideContentSecurityPolicies(
+      std::move(response.outside_content_security_policies));
   if (params_.module) {
     RunModuleScript(std::move(response));
     return;

@@ -149,10 +149,12 @@ void HTMLMetaElement::ProcessHttpEquiv() {
 void HTMLMetaElement::ProcessContentSecurityPolicy(
     const std::u16string& http_equiv,
     const std::u16string& content) {
-  // A document that a window shows, whose policies they are.
+  // A document that a window shows, whose policies they are, while the window
+  // is its frame's: a window that its frame left has no console in Blink and
+  // takes no policy.
   Document& document = GetDocument();
   Window* const window = document.DefaultView();
-  if (!window || &window->GetDocument() != &document) {
+  if (!window || &window->GetDocument() != &document || !window->GetFrame()) {
     return;
   }
   ContentSecurityPolicy& csp = *document.GetContentSecurityPolicy();
@@ -160,13 +162,9 @@ void HTMLMetaElement::ProcessContentSecurityPolicy(
     csp.ReportMetaOutsideHead(content);
     return;
   }
-  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(), for a window that is
-  // still its frame's: an enforced policy, whose 'self' is the window's origin
-  // or, for an opaque one, the origin it was made from, as Blink's
-  // ParseContentSecurityPolicies() takes it.
-  if (!window->GetFrame()) {
-    return;
-  }
+  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(): an enforced policy,
+  // whose 'self' is the window's origin or, for an opaque one, the origin it
+  // was made from, as Blink's ParseContentSecurityPolicies() takes it.
   if (base::EqualsCaseInsensitiveASCII(http_equiv,
                                        u"content-security-policy")) {
     csp.AddPolicies(network::ParseContentSecurityPolicies(
