@@ -166,18 +166,26 @@
   });
 
   await caseOf('openWhileNavigating', async () => {
-    // A navigation of the frame that waits when its document is opened.
+    // A navigation of the frame whose response the server holds when its document is opened: it never commits, even
+    // once the server lets the response go.
+    const key = `open-nav-${Date.now()}`;
     const element = counted('/child?open-nav');
     document.body.append(element);
     await loads(element, 1);
     const w = element.contentWindow;
     const heard = [];
     requests(w, heard);
-    w.location.href = '/slow?open-nav-next';
+    w.location.href = `/held?${key}`;
     element.contentDocument.open();
     heard.push('opened');
-    await settle(800);
-    const seen = [heard, named(element.contentDocument.URL), element.loads];
+    const start = Date.now();
+    while (Date.now() - start < 3000 && heard.length < 3) {
+      await settle(10);
+    }
+    const ended = heard.slice();
+    await fetch(`/release?${key}`);
+    await settle(500);
+    const seen = [ended, named(element.contentDocument.URL), element.loads];
     element.remove();
     return seen;
   });
