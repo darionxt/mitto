@@ -1321,6 +1321,13 @@ void Node::SetTreeDocument(Document& document) {
     node->document_ = &document;
   }
   for (const cppgc::Persistent<Node>& node : nodes) {
+    // Node::DidMoveToNewDocument(): the registrations of a node tell its new
+    // document of their observers.
+    if (NodeMutationObserverData* const data = node->MutationObserverData();
+        data &&
+        (!data->registry().empty() || !data->transient_registry().empty())) {
+      document.AddMutationObserver();
+    }
     node->DidMoveToNewDocument(*old_document);
   }
   if (AttachedTraversals* const traversals =

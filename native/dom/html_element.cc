@@ -25,8 +25,10 @@
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -51,6 +53,69 @@ HTMLElement::~HTMLElement() = default;
 
 Element* HTMLElement::FormOwner() const {
   return nullptr;
+}
+
+ListedElement* HTMLElement::ToListedElementOrNull() {
+  return nullptr;
+}
+
+bool HTMLElement::IsFormControlElement() const {
+  return false;
+}
+
+HTMLFormElement* HTMLElement::FindFormAncestor() const {
+  // Traversal<HTMLFormElement>::FirstAncestor(): the parents, up to the root
+  // of its tree.
+  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->HasHTMLTagName(u"form")) {
+      return static_cast<HTMLFormElement*>(node);
+    }
+  }
+  return nullptr;
+}
+
+bool HTMLElement::IsLabelable() const {
+  if (const Element* const target = GetShadowReferenceTarget();
+      target && target->IsHTMLElement()) {
+    return static_cast<const HTMLElement*>(target)->IsLabelable();
+  }
+  // A form-associated custom element comes with ElementInternals' forms.
+  return false;
+}
+
+NodeList* HTMLElement::Labels() {
+  if (!IsLabelable()) {
+    return nullptr;
+  }
+  return EnsureNodeLists().Labels(*this);
+}
+
+bool HTMLElement::Autocorrect() const {
+  // 1. An input of the URL, Email or Password state: off.
+  if (HasHTMLTagName(u"input")) {
+    const std::u16string type =
+        static_cast<const HTMLInputElement*>(this)->Type();
+    if (type == u"url" || type == u"email" || type == u"password") {
+      return false;
+    }
+  }
+  // 2. The autocorrect attribute's state, on for any value but "off".
+  if (const std::u16string* const value = FindAttribute(u"autocorrect")) {
+    return !base::EqualsCaseInsensitiveASCII(*value, u"off");
+  }
+  // 3. A form control's form owner's.
+  if (IsFormControlElement()) {
+    if (const Element* const form = FormOwner()) {
+      return static_cast<const HTMLElement*>(form)->Autocorrect();
+    }
+  }
+  // 4. On.
+  return true;
+}
+
+void HTMLElement::SetAutocorrect(bool enable) {
+  SetAttributeWithoutValidation(u"autocorrect", enable ? u"on" : u"off");
 }
 
 std::u16string_view HTMLElement::WindowEventNameForAttributeName(

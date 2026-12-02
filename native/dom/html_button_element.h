@@ -1,0 +1,96 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// The button element, as Blink's HTMLButtonElement: a labelable form control
+// with its type, its form attributes and its command attributes. It has
+// activation behaviour, as Blink's has, though it submits and resets no form
+// yet, so that a click inside it leaves a summary alone.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/html_button_element.cc
+
+#ifndef MITTO_DOM_HTML_BUTTON_ELEMENT_H_
+#define MITTO_DOM_HTML_BUTTON_ELEMENT_H_
+
+#include <stdint.h>
+
+#include <string>
+
+#include "mitto/dom/html_form_control_element.h"
+
+namespace mitto {
+
+class HTMLButtonElement final : public HTMLFormControlElement {
+ public:
+  static HTMLButtonElement* Create(Document& document);
+
+  explicit HTMLButtonElement(Document& document);
+  ~HTMLButtonElement() override;
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  int32_t DefaultTabIndex() const override;
+
+  // Node's: activation behaviour, as Blink's button has.
+  bool HasActivationBehavior() const override;
+
+  // The members of the interface beyond its reflected attributes.
+  //
+  // submit, reset or button: the type attribute's value in any case, else
+  // button while a command or commandfor attribute came since the type
+  // attribute last changed, as Blink's ParseAttribute() keeps type_, else
+  // submit.
+  std::u16string Type() const;
+  void SetType(const std::u16string& type);
+  std::u16string FormAction() const;
+  void SetFormAction(const std::u16string& action);
+  std::u16string FormEnctype() const;
+  void SetFormEnctype(const std::u16string& enctype);
+  std::u16string FormMethod() const;
+  void SetFormMethod(const std::u16string& method);
+  // CommandInvokerElement's: as Blink's HTMLElement::command(), the command
+  // attribute's keyword in lower case, or its value if it starts with "--",
+  // of a button that can invoke commands, else ""; and the commandfor
+  // element, which element reflection gives.
+  std::u16string Command() const;
+  void SetCommand(const std::u16string& command);
+  Element* CommandForElement() const;
+  void SetCommandForElement(Element* element);
+
+  // HTMLElement:
+  bool IsLabelable() const override;
+
+  // Element:
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+
+ private:
+  // Blink's CanBeCommandInvoker(): not a submit button of a form, one with a
+  // form owner and a type attribute that makes it submit.
+  bool CanBeCommandInvoker() const;
+
+  bool command_seen_ = false;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_HTML_BUTTON_ELEMENT_H_

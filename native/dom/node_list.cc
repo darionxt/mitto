@@ -73,6 +73,18 @@ const HeapVector<Node>& NodeList::NamedElements() const {
   return nodes_;
 }
 
+const HeapVector<Node>& NodeList::LiveNodes() const {
+  if (nodes_version_ == DomTreeVersion()) {
+    return nodes_;
+  }
+  nodes_.clear();
+  CollectLiveNodes(nodes_);
+  // What a subclass reads may change no version, so the version is taken
+  // after it, as the tree it read is then.
+  nodes_version_ = DomTreeVersion();
+  return nodes_;
+}
+
 uint32_t NodeList::Length() const {
   switch (type_) {
     case Type::kChildNodes: {
@@ -87,6 +99,10 @@ uint32_t NodeList::Length() const {
       return static_cast<uint32_t>(nodes_.size());
     case Type::kName:
       return static_cast<uint32_t>(NamedElements().size());
+    case Type::kLabels:
+    case Type::kRadio:
+    case Type::kRadioImg:
+      return static_cast<uint32_t>(LiveNodes().size());
   }
 }
 
@@ -104,6 +120,12 @@ Node* NodeList::Item(uint32_t index) const {
       return index < nodes_.size() ? nodes_[index] : nullptr;
     case Type::kName: {
       const HeapVector<Node>& nodes = NamedElements();
+      return index < nodes.size() ? nodes[index] : nullptr;
+    }
+    case Type::kLabels:
+    case Type::kRadio:
+    case Type::kRadioImg: {
+      const HeapVector<Node>& nodes = LiveNodes();
       return index < nodes.size() ? nodes[index] : nullptr;
     }
   }

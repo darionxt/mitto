@@ -61,11 +61,14 @@
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/sanitizer.h"
@@ -1144,6 +1147,9 @@ class HtmlTreeBuilder {
     } else if (!foreign && token.name == u"style") {
       static_cast<HTMLStyleElement*>(element)->SetCreatedByParser();
     }
+    if (!foreign) {
+      AssociateWithFormElementPointer(*element);
+    }
     for (const HtmlAttribute& attribute : token.attributes) {
       if (const std::optional<QualifiedName> name =
               foreign ? ForeignAttributeName(attribute.name) : std::nullopt) {
@@ -1161,6 +1167,28 @@ class HtmlTreeBuilder {
     }
     references_->Keep(element);
     return element;
+  }
+
+  // HTMLConstructionSite::CreateElement(), step 12: a form-associated
+  // element of a window's document, made while the form element pointer is
+  // set, is associated with that form, if connected, before its attributes
+  // go on, so that its form attribute then resets its form owner. Blink asks
+  // for the document's frame, which a document of no browsing context, such
+  // as a template's contents', DOMParser's or createHTMLDocument()'s, lacks,
+  // as it has no window in a Page. An element whose definition the parser
+  // runs is not associated, as in Blink.
+  void AssociateWithFormElementPointer(Element& element) {
+    if (!form_element_ || !element.IsHTMLElement() ||
+        !element.GetDocument().DefaultView()) {
+      return;
+    }
+    auto* const form = static_cast<HTMLFormElement*>(form_element_.get());
+    auto& html_element = static_cast<HTMLElement&>(element);
+    if (ListedElement* const listed = html_element.ToListedElementOrNull()) {
+      listed->AssociateByParser(form);
+    } else if (html_element.HasHTMLTagName(u"img")) {
+      static_cast<HTMLImageElement&>(html_element).AssociateByParser(form);
+    }
   }
 
   // The value of the token's is attribute, or nothing.
@@ -1878,6 +1906,8 @@ class HtmlTreeBuilder {
   void FinishParsingChildren(Element& element) {
     if (element.HasHTMLTagName(u"style")) {
       static_cast<HTMLStyleElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"form")) {
+      static_cast<HTMLFormElement&>(element).FinishParsingChildren();
     }
     shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);

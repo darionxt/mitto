@@ -59,6 +59,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_iterator.h"
@@ -286,6 +287,7 @@ const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
 
 void Document::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
+  visitor->Trace(id_target_observer_registry_);
   visitor->Trace(window_);
   visitor->Trace(custom_element_registry_);
   visitor->Trace(creator_);
@@ -1654,6 +1656,14 @@ void Document::RemoveElementById(const std::u16string& id) {
       found != id_counts_.end() && --found->second == 0) {
     id_counts_.erase(found);
   }
+}
+
+IdTargetObserverRegistry& Document::EnsureIdTargetObserverRegistry() {
+  if (!id_target_observer_registry_) {
+    id_target_observer_registry_ =
+        bindings::MakeGarbageCollected<IdTargetObserverRegistry>();
+  }
+  return *id_target_observer_registry_;
 }
 
 bool Document::HasElementWithId(const std::u16string& id) const {

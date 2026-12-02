@@ -1,0 +1,184 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/html_button_element.cc
+
+#include "mitto/dom/html_button_element.h"
+
+#include <optional>
+#include <string_view>
+
+#include "base/strings/string_util.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_html_button_element.h"
+#include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/qualified_name.h"
+
+namespace mitto {
+
+namespace {
+
+// A button's TypeFromString(): its type in lower case, or nothing.
+std::optional<std::u16string_view> ButtonType(const std::u16string* value) {
+  if (!value) {
+    return std::nullopt;
+  }
+  for (const std::u16string_view type : {u"reset", u"button", u"submit"}) {
+    if (base::EqualsCaseInsensitiveASCII(*value, type)) {
+      return type;
+    }
+  }
+  return std::nullopt;
+}
+
+// The keywords of Blink's GetCommandEventType() that Chrome enables: the
+// popover and dialog commands. Those of HTMLCommandActionsV2 and
+// OverscrollAreas are behind flags that Chrome Releases leave off.
+constexpr std::u16string_view kCommandKeywords[] = {
+    u"toggle-popover", u"show-popover", u"hide-popover",
+    u"close",          u"show-modal",   u"request-close"};
+
+}  // namespace
+
+// static
+HTMLButtonElement* HTMLButtonElement::Create(Document& document) {
+  return bindings::MakeGarbageCollected<HTMLButtonElement>(document);
+}
+
+HTMLButtonElement::HTMLButtonElement(Document& document)
+    : HTMLFormControlElement(document, u"button") {}
+
+HTMLButtonElement::~HTMLButtonElement() = default;
+
+const bindings::WrapperTypeInfo* HTMLButtonElement::GetWrapperTypeInfo() const {
+  return &bindings::V8HTMLButtonElement::kWrapperTypeInfo;
+}
+
+bool HTMLButtonElement::HasActivationBehavior() const {
+  return true;
+}
+
+int32_t HTMLButtonElement::DefaultTabIndex() const {
+  return 0;
+}
+
+std::u16string HTMLButtonElement::Type() const {
+  if (const std::optional<std::u16string_view> type =
+          ButtonType(FindAttribute(u"type"))) {
+    return std::u16string(*type);
+  }
+  return command_seen_ || FindAttribute(u"command") ||
+                 FindAttribute(u"commandfor")
+             ? u"button"
+             : u"submit";
+}
+
+void HTMLButtonElement::SetType(const std::u16string& type) {
+  SetAttributeWithoutValidation(u"type", type);
+}
+
+std::u16string HTMLButtonElement::FormAction() const {
+  return FormActionOf(*this, u"formaction");
+}
+
+void HTMLButtonElement::SetFormAction(const std::u16string& action) {
+  SetAttributeWithoutValidation(u"formaction", action);
+}
+
+std::u16string HTMLButtonElement::FormEnctype() const {
+  return FormEnctypeOf(*this);
+}
+
+void HTMLButtonElement::SetFormEnctype(const std::u16string& enctype) {
+  SetAttributeWithoutValidation(u"formenctype", enctype);
+}
+
+std::u16string HTMLButtonElement::FormMethod() const {
+  return FormMethodOf(*this);
+}
+
+void HTMLButtonElement::SetFormMethod(const std::u16string& method) {
+  SetAttributeWithoutValidation(u"formmethod", method);
+}
+
+bool HTMLButtonElement::CanBeCommandInvoker() const {
+  // IsFormAssociatedSubmitButton().
+  return !(Form() && FindAttribute(u"type") && Type() == u"submit");
+}
+
+std::u16string HTMLButtonElement::Command() const {
+  if (!CanBeCommandInvoker()) {
+    return std::u16string();
+  }
+  const std::u16string* const action = FindAttribute(u"command");
+  if (!action || action->empty()) {
+    return std::u16string();
+  }
+  if (action->starts_with(u"--")) {
+    return *action;
+  }
+  for (const std::u16string_view keyword : kCommandKeywords) {
+    if (base::EqualsCaseInsensitiveASCII(*action, keyword)) {
+      return std::u16string(keyword);
+    }
+  }
+  return std::u16string();
+}
+
+void HTMLButtonElement::SetCommand(const std::u16string& command) {
+  SetAttributeWithoutValidation(u"command", command);
+}
+
+Element* HTMLButtonElement::CommandForElement() const {
+  // [Reflect=commandfor]: the element, whatever the button is, as the
+  // bindings give it in Blink, unlike HTMLElement::commandForElement(), which
+  // a command's activation reads.
+  return GetElementAttribute(u"commandfor");
+}
+
+void HTMLButtonElement::SetCommandForElement(Element* element) {
+  SetElementAttribute(u"commandfor", element);
+}
+
+// A command or commandfor attribute makes a button of no valid type a button,
+// which removing it leaves, until the type attribute changes.
+void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"type") {
+    command_seen_ = false;
+  } else if ((name.local_name == u"command" ||
+              name.local_name == u"commandfor") &&
+             new_value && !ButtonType(FindAttribute(u"type"))) {
+    command_seen_ = true;
+  }
+}
+
+bool HTMLButtonElement::IsLabelable() const {
+  return true;
+}
+
+}  // namespace mitto

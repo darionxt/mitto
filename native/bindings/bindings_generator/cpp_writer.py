@@ -641,6 +641,18 @@ class _InterfaceWriter:
             self.known_gap_rows.append(row)
         return f"DataOfMember(isolate, kKnownGapMembers[{self.known_gap_rows.index(row)}])"
 
+    def _has_length(self) -> bool:
+        """Whether the class has the length that an indexed getter needs: the interface's own, or that of the nearest
+        interface it inherits from that has one, such as HTMLCollection's for HTMLFormControlsCollection, whose class
+        it inherits."""
+        interface: Interface | None = self.interface
+        while interface is not None:
+            if any(attribute.name == "length" for attribute in interface.attributes):
+                implemented = self.implemented_of(interface.name)
+                return implemented is not None and implemented.has_behaviour("length", "get")
+            interface = None if interface.parent is None else self.context.interfaces[interface.parent]
+        return False
+
     def _is_element(self) -> bool:
         """Whether the interface is Element or inherits from it."""
         name: str | None = self.interface.name
@@ -1613,8 +1625,7 @@ class _InterfaceWriter:
         fields = ["nullptr", "nullptr", "nullptr", "nullptr", "nullptr"]
         flags: list[str] = []
         if indexed is not None:
-            has_length = any(attribute.name == "length" for attribute in interface.attributes)
-            if not has_length or not self.implemented.has_behaviour("length", "get"):
+            if not self._has_length():
                 raise UnhandledError(f"indexed getter of {interface.name}: the C++ writer needs the class's length")
             return_type, call = self._getter_call(indexed, "index")
             self.callbacks.append(
@@ -1652,8 +1663,8 @@ class _InterfaceWriter:
                 flags.append("kIndexedGetterHasSideEffects")
         if named is not None:
             where = f"named getter of {interface.name}"
-            if "NotEnumerable" in named.operation.extended_attributes:
-                raise UnhandledError(f"{where}: the C++ writer does not handle [NotEnumerable]")
+            # A [NotEnumerable] named getter gives no names: bind_gen writes no query or enumerator for it.
+            not_enumerable = "NotEnumerable" in named.operation.extended_attributes
             return_type, call = self._getter_call(named, "name")
             reduced = self.types.reduce(return_type)
             # Blink's test of whether the class has the named property: what its getter gives says so.
@@ -1662,6 +1673,9 @@ class _InterfaceWriter:
                 reduced.kind is TypeKind.INTERFACE
                 or (reduced.kind is TypeKind.STRING and reduced.nullable)
                 or (reduced.kind is TypeKind.UNION and reduced.nullable)
+                # Blink's getter gives an empty Ret for none, as HTMLFormElement's (RadioNodeList or Element) does; the
+                # class gives null.
+                or self.types.is_union_of_classes(reduced)
             ):
                 not_found = "!result"
             elif reduced.kind is TypeKind.STRING:
@@ -1694,21 +1708,30 @@ class _InterfaceWriter:
                     ]
                 )
             )
+            names = [
+                "std::vector<std::u16string> NamedPropertyNames(v8::Isolate* isolate, v8::Local<v8::Object> holder) {",
+                "  return HolderOf(isolate, holder)->NamedPropertyEnumerator();",
+                "}",
+                "",
+            ]
             self.callbacks.append(
                 "\n".join(
                     [
-                        "std::vector<std::u16string> NamedPropertyNames(v8::Isolate* isolate, v8::Local<v8::Object> holder) {",
-                        "  return HolderOf(isolate, holder)->NamedPropertyEnumerator();",
-                        "}",
-                        "",
+                        *([] if not_enumerable else names),
                         "bool NamedPropertyQuery(v8::Isolate* isolate, v8::Local<v8::Object> holder, const std::u16string& name) {",
                         "  return HolderOf(isolate, holder)->NamedPropertyQuery(name);",
                         "}",
                     ]
                 )
             )
-            fields[2:5] = ["&NamedPropertyGetter", "&NamedPropertyNames", "&NamedPropertyQuery"]
-            if "LegacyUnenumerableNamedProperties" in interface.extended_attributes:
+            fields[2:5] = [
+                "&NamedPropertyGetter",
+                "nullptr" if not_enumerable else "&NamedPropertyNames",
+                "&NamedPropertyQuery",
+            ]
+            # Blink's is_named_property_enumerable: neither [LegacyUnenumerableNamedProperties] nor a [NotEnumerable]
+            # getter.
+            if "LegacyUnenumerableNamedProperties" in interface.extended_attributes or not_enumerable:
                 flags.append("kNamedPropertiesUnenumerable")
             if "LegacyOverrideBuiltIns" in interface.extended_attributes:
                 flags.append("kNamedPropertiesOverrideBuiltIns")

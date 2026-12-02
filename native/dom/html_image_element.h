@@ -28,6 +28,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class HTMLFormElement;
 class HTMLSourceElement;
 
 class HTMLImageElement final : public HTMLElement {
@@ -78,6 +79,15 @@ class HTMLImageElement final : public HTMLElement {
   // and whose src is then the document's URL, which fetches nothing.
   void StartLoadingImageDocument(Resource& content);
 
+  // Its form owner, which the form's named getter reads, as Blink's
+  // HTMLImageElement keeps it: the form that the parser associated it with,
+  // while it stays in that form's tree, else its nearest form ancestor.
+  Element* FormOwner() const override;
+  // The parser's form element pointer: the form, if connected.
+  void AssociateByParser(HTMLFormElement* form);
+  // The form that the parser associated it with left its tree.
+  void FormRemovedFromTree(const Node& form_root);
+
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
@@ -89,6 +99,8 @@ class HTMLImageElement final : public HTMLElement {
   void DidCloneAttributes() override;
 
  private:
+  void ResetFormOwner();
+
   // The image's part of AttributeChanged(), which a clone's attributes go
   // through too.
   void ImageAttributeChanged(const QualifiedName& name,
@@ -109,6 +121,8 @@ class HTMLImageElement final : public HTMLElement {
   std::optional<std::u16string> best_fit_image_url_;
   // One over the density of the candidate that srcset chose.
   float image_device_pixel_ratio_ = 1;
+  cppgc::Member<HTMLFormElement> form_;
+  bool form_was_set_by_parser_ = false;
 };
 
 // HTMLImageElement::SupportedImageType(): no type, an empty one, or one that
