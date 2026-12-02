@@ -1,5 +1,6 @@
 #include "mitto/dom/event_target.h"
 
+#include <optional>
 #include <tuple>
 #include <variant>
 
@@ -222,18 +223,23 @@ void CallListener(v8::Isolate* isolate,
     function = callback.As<v8::Function>();
   } else {
     v8::Local<v8::Value> handle_event;
-    if (!callback
-             ->Get(context,
-                   v8::String::NewFromUtf8Literal(isolate, "handleEvent"))
-             .ToLocal(&handle_event)) {
-      if (try_catch.HasCaught()) {
-        event_object->LegacySetDidListenersThrowFlag();
+    {
+      // Blink looks handleEvent up in the verbose TryCatch of
+      // JSBasedEventListener::Invoke(), so V8 hands its message listeners
+      // what a script threw, as a getter of handleEvent, which fires the error
+      // event of the listener's realm, and nothing that it threw itself
+      // without running one, as a get from a revoked proxy.
+      v8::TryCatch lookup(isolate);
+      lookup.SetVerbose(true);
+      if (!callback
+               ->Get(context,
+                     v8::String::NewFromUtf8Literal(isolate, "handleEvent"))
+               .ToLocal(&handle_event)) {
+        if (lookup.HasCaught()) {
+          event_object->LegacySetDidListenersThrowFlag();
+        }
+        return;
       }
-      if (try_catch.CanContinue()) {
-        bindings::ReportException(isolate, try_catch.Exception(),
-                                  try_catch.Message());
-      }
-      return;
     }
     if (!handle_event->IsFunction()) {
       // Blink's CallbackInvokeHelper throws this from C++ into the verbose
@@ -899,6 +905,28 @@ bool EventTarget::FireEventListeners(Event* event) {
         !listener.As<v8::Object>()->GetCreationContext(isolate).ToLocal(
             &listener_context)) {
       listener_context = isolate->GetCurrentContext();
+      // CallbackInterfaceBase: an object that cannot be called and has no
+      // creation context, as a revoked proxy of an object, has no relevant
+      // realm, and GetScriptStateOrReportError() throws Blink's SecurityError
+      // from C++, which no one hears, so that it runs nothing.
+      if (listener->IsObject() && !entry->attribute_handler() &&
+          !listener.As<v8::Object>()->IsCallable()) {
+        fired = true;
+        continue;
+      }
+    } else if (!entry->attribute_handler() &&
+               !listener.As<v8::Object>()->IsCallable() && entry->incumbent() &&
+               entry->incumbent()->IsWindow()) {
+      // Nor one that the incumbent realm that added it could not reach, as
+      // one of another origin, by BindingSecurity's check.
+      const Window* const listener_window =
+          Window::From(isolate, listener_context);
+      if (listener_window &&
+          !Window::CanAccess(*static_cast<Window*>(entry->incumbent()),
+                             *listener_window)) {
+        fired = true;
+        continue;
+      }
     }
     const v8::Context::Scope listener_scope(listener_context);
     Window* const window = Window::From(isolate, listener_context);
@@ -925,6 +953,20 @@ bool EventTarget::FireEventListeners(Event* event) {
     // target is in one now, as Blink's JSBasedEventListener reads it.
     if (window && !InvocationTargetInShadowTree(*event)) {
       window->SetCurrentEvent(event);
+    }
+    // CallbackInvokeHelper backs up the incumbent realm that gave the
+    // listener, around the microtasks that it runs once it returns, so that a
+    // promise job with no script of a page's on the stack, such as a bound
+    // native function, takes it: the listener's own realm for a handler that
+    // markup gave, which Blink compiles in its document's window.
+    std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+    {
+      v8::Local<v8::Context> incumbent_context;
+      if (!ExecutionContext::V8ContextOf(isolate, entry->incumbent())
+               .ToLocal(&incumbent_context)) {
+        incumbent_context = listener_context;
+      }
+      incumbent_scope.emplace(incumbent_context);
     }
     if (!ExecutionContext::IsCallbackRunnable(isolate, listener_context,
                                               entry->incumbent())) {

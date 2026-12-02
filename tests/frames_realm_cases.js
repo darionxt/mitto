@@ -1,0 +1,379 @@
+// Which realm a frame's objects, errors and callbacks belong to: a node that a
+// walker of the page gives of a frame's document, a filter's argument and the
+// errors of its lookup, a listener of a frame's realm whose lookup fails, the
+// incumbent of a promise job that no script of the page runs, a frame as a
+// named item of its parent's document, reportError() called on a frame's
+// window, the window, self and frames of a removed frame's window, the
+// promises, chunks and errors of streams made with another realm's
+// constructor or methods, and import.meta.resolve() once its frame has gone.
+// It runs in a top-level page at an HTTP origin, on the server of
+// tests/test_page_frames.py, and gives a promise of what each case saw, which
+// that test compares with what Chrome 157 gave for it, with the page's origin
+// and URL taken out.
+(async () => {
+  const record = {};
+  const caseOf = async (name, fn) => {
+    try {
+      record[name] = await fn();
+    } catch (e) {
+      record[name] = `threw ${e && e.name}: ${e && e.message}`;
+    }
+  };
+  const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const plain = (text) => String(text).split(location.origin).join('ORIGIN');
+  const named = (url) => (url === location.href ? 'PAGE' : plain(url));
+  const loaded = (frame) =>
+    new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}));
+  // A frame of srcdoc markup, once it has loaded.
+  const frameOf = async (markup = '<!doctype html><p>x') => {
+    const frame = document.createElement('iframe');
+    frame.srcdoc = markup;
+    document.body.appendChild(frame);
+    await loaded(frame);
+    return frame;
+  };
+  // Which of the windows an object belongs to.
+  const realmOf = (value, windows) => {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+      return value === null ? 'null' : typeof value;
+    }
+    for (const [name, w] of Object.entries(windows)) {
+      if (value instanceof w.Object) return name;
+    }
+    return 'other';
+  };
+
+  // A walker of the page over a frame's document gives its nodes in the
+  // frame's realm, those that its parser made among them, and the page's own
+  // in the page's; over a removed frame's document, in the page's realm.
+  await caseOf('walkerNodes', async () => {
+    const frame = await frameOf('<!doctype html><p>x</p>');
+    const w = {top: window, frame: frame.contentWindow};
+    const walker = document.createTreeWalker(frame.contentDocument, NodeFilter.SHOW_ELEMENT);
+    const first = walker.nextNode();
+    walker.nextNode();
+    walker.nextNode();
+    const p = walker.nextNode();
+    const iterator = document.createNodeIterator(frame.contentDocument.body);
+    const body = iterator.nextNode();
+    const text = iterator.nextNode() && iterator.nextNode();
+    const own = document.createTreeWalker(document.body).firstChild();
+    const r = {
+      first: [first.nodeName, realmOf(first, w)],
+      current: realmOf(walker.currentNode, w),
+      p: [p.nodeName, realmOf(p, w)],
+      root: realmOf(walker.root, w),
+      iterator: [body.nodeName, realmOf(body, w), realmOf(text, w), realmOf(iterator.referenceNode, w)],
+      own: realmOf(own, w),
+    };
+    frame.remove();
+    return r;
+  });
+  await caseOf('walkerOfRemovedFrame', async () => {
+    const frame = await frameOf('<!doctype html><p>x</p>');
+    const w = {top: window, frame: frame.contentWindow};
+    const doc = frame.contentDocument;
+    const walker = document.createTreeWalker(doc);
+    frame.remove();
+    const current = walker.currentNode;
+    const next = walker.nextNode();
+    return {current: [current.nodeName, realmOf(current, w)], next: [next.nodeName, realmOf(next, w)]};
+  });
+  // A filter of the page gets the frame's nodes in the frame's realm.
+  await caseOf('filterArgument', async () => {
+    const frame = await frameOf('<!doctype html><p>x</p>');
+    const w = {top: window, frame: frame.contentWindow};
+    const seen = [];
+    const walker = document.createTreeWalker(frame.contentDocument.body, NodeFilter.SHOW_ELEMENT, {
+      acceptNode(node) {
+        seen.push([node.nodeName, realmOf(node, w)]);
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    walker.nextNode();
+    frame.remove();
+    return seen;
+  });
+  // A filter of a frame's realm whose call fails throws in the frame's realm,
+  // as itself.
+  await caseOf('filterOfFrameRealm', async () => {
+    const frame = await frameOf();
+    const f = frame.contentWindow;
+    const w = {top: window, frame: f};
+    const revoked = (target) => {
+      const {proxy, revoke} = f.Proxy.revocable(target, {});
+      revoke();
+      return proxy;
+    };
+    const ownRevoked = () => {
+      const {proxy, revoke} = Proxy.revocable(() => {}, {});
+      revoke();
+      return proxy;
+    };
+    const filters = {
+      noAcceptNode: new f.Object(),
+      notCallable: Object.assign(new f.Object(), {acceptNode: {}}),
+      revokedAcceptNode: Object.assign(new f.Object(), {acceptNode: ownRevoked()}),
+      revokedObject: revoked({}),
+      revokedFunction: revoked(() => {}),
+    };
+    const r = {};
+    for (const [name, filter] of Object.entries(filters)) {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, filter);
+      try {
+        walker.firstChild();
+        r[name] = 'returned';
+      } catch (e) {
+        r[name] = [realmOf(e, w), e.name];
+      }
+    }
+    frame.remove();
+    return r;
+  });
+  // A listener of a frame's realm whose lookup or call fails: where its error
+  // is reported, if anywhere.
+  await caseOf('listenerOfFrameRealm', async () => {
+    const frame = await frameOf();
+    const f = frame.contentWindow;
+    const w = {top: window, frame: f};
+    const ownRevoked = () => {
+      const {proxy, revoke} = Proxy.revocable(() => {}, {});
+      revoke();
+      return proxy;
+    };
+    const revoked = (target) => {
+      const {proxy, revoke} = f.Proxy.revocable(target, {});
+      revoke();
+      return proxy;
+    };
+    const listeners = {
+      noHandleEvent: new f.Object(),
+      notCallable: Object.assign(new f.Object(), {handleEvent: {}}),
+      revokedHandleEvent: Object.assign(new f.Object(), {handleEvent: ownRevoked()}),
+      revokedObject: revoked({}),
+      revokedFunction: revoked(() => {}),
+    };
+    const r = {};
+    for (const [name, listener] of Object.entries(listeners)) {
+      const reported = [];
+      const onTop = (e) => {
+        reported.push(['top', realmOf(e.error, w)]);
+        e.preventDefault();
+      };
+      const onFrame = (e) => {
+        reported.push(['frame', realmOf(e.error, w)]);
+        e.preventDefault();
+      };
+      window.addEventListener('error', onTop);
+      f.addEventListener('error', onFrame);
+      const target = new EventTarget();
+      target.addEventListener('foo', listener);
+      const result = target.dispatchEvent(new Event('foo'));
+      window.removeEventListener('error', onTop);
+      f.removeEventListener('error', onFrame);
+      r[name] = [result, reported];
+    }
+    frame.remove();
+    return r;
+  });
+  // A promise job that calls a bound postMessage, with no script of the page
+  // on the stack, takes the incumbent that the callback which ran before it
+  // backed up: the page that set the timer, or that added the listener.
+  await caseOf('promiseJobIncumbent', async () => {
+    const holder = await frameOf(
+      '<!doctype html><iframe id=r srcdoc="<p>r"></iframe><iframe id=c srcdoc="<p>c"></iframe><script>' +
+        "const r = document.querySelector('#r');" +
+        "const c = document.querySelector('#c');" +
+        'window.runBound = (promise) => promise.then(c.contentWindow.postMessage.bind(r.contentWindow, "bound", "*"));' +
+        '<\/script>');
+    await settle(100);
+    const h = holder.contentWindow;
+    const relevant = h.document.querySelector('#r').contentWindow;
+    const current = h.document.querySelector('#c').contentWindow;
+    const nameOf = (source) =>
+      source === window ? 'top' : source === h ? 'holder' : source === current ? 'current' : source === relevant ? 'relevant' : String(source);
+    const sourceOf = async (start) => {
+      const got = new Promise((resolve) => relevant.addEventListener('message', (e) => resolve(nameOf(e.source)), {once: true}));
+      start();
+      return Promise.race([got, settle(1000).then(() => 'none')]);
+    };
+    const timer = await sourceOf(() => setTimeout(() => h.runBound(Promise.resolve())));
+    const listener = await sourceOf(() => {
+      const onMessage = (e) => {
+        if (e.data !== 'go') return;
+        removeEventListener('message', onMessage);
+        h.runBound(Promise.resolve());
+      };
+      addEventListener('message', onMessage);
+      postMessage('go', '*');
+    });
+    holder.remove();
+    return {timer, listener};
+  });
+  // A frame is a named item of its parent's document as its window.
+  await caseOf('namedFrame', async () => {
+    const frame = await frameOf();
+    frame.name = 'realmNamedFrame';
+    const r = {window: document.realmNamedFrame === frame.contentWindow};
+    frame.name = '73';
+    r.indexLike = document[73] === frame.contentWindow;
+    frame.removeAttribute('name');
+    r.removed = typeof document.realmNamedFrame;
+    const img = document.createElement('img');
+    img.name = 'realmNamedFrame';
+    document.body.appendChild(img);
+    r.img = document.realmNamedFrame === img;
+    frame.name = 'realmNamedFrame';
+    r.both = String(document.realmNamedFrame);
+    img.remove();
+    frame.remove();
+    return r;
+  });
+  // reportError() fires the error event of the window that it is called on.
+  await caseOf('reportErrorOfFrame', async () => {
+    const frame = await frameOf();
+    const f = frame.contentWindow;
+    const fired = [];
+    const onTop = (e) => {
+      fired.push('top');
+      e.preventDefault();
+    };
+    const onFrame = (e) => {
+      fired.push(['frame', e.error && e.error.message]);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onTop);
+    f.addEventListener('error', onFrame);
+    window.reportError.call(f, new TypeError('to frame'));
+    f.reportError.call(window, new TypeError('to top'));
+    frame.remove();
+    window.reportError.call(f, new TypeError('to removed'));
+    window.removeEventListener('error', onTop);
+    return fired;
+  });
+  // A removed frame's window keeps its window, self and frames for a script
+  // that reads them, which V8 reads from its global proxy, but its getters
+  // give null.
+  await caseOf('removedFrameWindow', async () => {
+    const frame = await frameOf();
+    const f = frame.contentWindow;
+    const kind = (v) => (v === null ? 'null' : v === f ? 'itself' : typeof v);
+    const getter = (name) => Object.getOwnPropertyDescriptor(f, name).get;
+    const names = ['window', 'self', 'frames'];
+    const before = names.map((name) => [kind(f[name]), kind(getter(name).call(f))]);
+    frame.remove();
+    const after = names.map((name) => [kind(f[name]), kind(Reflect.get(f, name)), kind(f.eval(name)), kind(getter(name).call(f))]);
+    return {before, after, top: kind(f.top), parent: kind(f.parent), getterPrototype: 'prototype' in getter('window')};
+  });
+  // Streams of another realm's constructor, called with a third realm's
+  // methods: their promises, chunks and errors.
+  await caseOf('streams', async () => {
+    const ctorFrame = await frameOf();
+    const methodFrame = await frameOf();
+    const ctor = ctorFrame.contentWindow;
+    const method = methodFrame.contentWindow;
+    const w = {top: window, ctor, method};
+    const read = method.ReadableStream.prototype.getReader.call(new method.ReadableStream()).constructor.prototype.read;
+    const write = method.WritableStream.prototype.getWriter.call(new method.WritableStream()).constructor.prototype.write;
+    const r = {};
+    {
+      const s = new ctor.TextDecoderStream();
+      const pending = read.call(s.readable.getReader());
+      await settle(10);
+      const written = write.call(s.writable.getWriter(), {});
+      const out = {write: realmOf(written, w)};
+      try {
+        await written;
+      } catch (e) {
+        out.writeError = realmOf(e, w);
+      }
+      try {
+        await pending;
+      } catch (e) {
+        out.readError = realmOf(e, w);
+      }
+      r.decoderWrongTypeWithRead = out;
+    }
+    {
+      const s = new ctor.TextDecoderStream();
+      const written = write.call(s.writable.getWriter(), {});
+      const reading = read.call(s.readable.getReader());
+      const out = {write: realmOf(written, w), read: realmOf(reading, w)};
+      try {
+        await written;
+      } catch (e) {
+        out.writeError = realmOf(e, w);
+      }
+      try {
+        await reading;
+      } catch (e) {
+        out.readError = realmOf(e, w);
+      }
+      r.decoderWrongType = out;
+    }
+    {
+      const s = new ctor.TextEncoderStream();
+      const written = write.call(s.writable.getWriter(), 'A');
+      const reading = read.call(s.readable.getReader());
+      const result = await reading;
+      await written;
+      r.encoderOutput = {
+        read: realmOf(reading, w),
+        result: realmOf(result, w),
+        chunk: result.value instanceof ctor.Uint8Array ? 'ctor' : result.value instanceof method.Uint8Array ? 'method' : 'other',
+      };
+    }
+    {
+      const s = new ctor.TextDecoderStream();
+      const reading = read.call(s.readable.getReader());
+      write.call(s.writable.getWriter(), new Uint8Array([65]));
+      const result = await reading;
+      r.decoderOutput = [realmOf(result, w), result.value];
+    }
+    {
+      const reader = new ctor.ReadableStreamDefaultReader(new ReadableStream());
+      r.cancel = realmOf(ReadableStreamDefaultReader.prototype.cancel.call(reader), w);
+    }
+    {
+      const writer = method.WritableStream.prototype.getWriter.call(new ctor.WritableStream());
+      r.writer = [realmOf(writer, w), realmOf(writer.ready, w), realmOf(writer.closed, w)];
+    }
+    {
+      const response = new ctor.Response('{"a":1}');
+      const promise = method.Response.prototype.json.call(response);
+      r.json = [realmOf(promise, w), realmOf(await promise, w)];
+    }
+    {
+      const writer = new ctor.WritableStream().getWriter();
+      writer.releaseLock();
+      const promise = write.call(writer, 1);
+      let error;
+      try {
+        await promise;
+      } catch (e) {
+        error = e;
+      }
+      r.releasedWriter = [realmOf(promise, w), realmOf(error, w)];
+    }
+    ctorFrame.remove();
+    methodFrame.remove();
+    return r;
+  });
+  // import.meta.resolve() still resolves once its frame has gone.
+  await caseOf('importMetaResolve', async () => {
+    const frame = await frameOf('<!doctype html><script type=module>parent.realmResolve = import.meta.resolve;<\/script>');
+    await settle(50);
+    const resolve = window.realmResolve;
+    const before = named(resolve('./x'));
+    frame.remove();
+    let after;
+    try {
+      after = named(resolve('./y'));
+    } catch (e) {
+      after = `threw ${e.name}`;
+    }
+    delete window.realmResolve;
+    return {before, after};
+  });
+  return record;
+})()

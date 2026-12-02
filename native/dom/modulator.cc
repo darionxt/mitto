@@ -9,6 +9,7 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/script_function.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/document.h"
@@ -43,33 +44,45 @@ std::vector<std::u16string> FindUrlPrefixes(const std::u16string& specifier) {
   return result;
 }
 
-// ModuleImportMeta::Resolve: import.meta.resolve(), whose data is the
-// module's base URL.
-void ImportMetaResolve(const v8::FunctionCallbackInfo<v8::Value>& info) {
-  v8::Isolate* const isolate = info.GetIsolate();
-  std::u16string specifier;
-  if (!bindings::FromV8String(isolate, info[0], &specifier)) {
-    return;
+// ModuleImportMeta::Resolve: import.meta.resolve(), which keeps the module's
+// Modulator and base URL, so that it still resolves once its window's frame
+// has gone, as a removed frame's.
+class ImportMetaResolve final : public bindings::ScriptFunction {
+ public:
+  ImportMetaResolve(Modulator* modulator, GURL url)
+      : modulator_(modulator), url_(std::move(url)) {}
+
+  void CallRaw(const v8::FunctionCallbackInfo<v8::Value>& info) override {
+    v8::Isolate* const isolate = info.GetIsolate();
+    std::u16string specifier;
+    if (!bindings::FromV8String(isolate, info[0], &specifier)) {
+      return;
+    }
+    std::string failure_reason = "Unknown failure";
+    const GURL result =
+        modulator_->ResolveModuleSpecifier(specifier, url_, &failure_reason);
+    if (!result.is_valid()) {
+      isolate->ThrowException(v8::Exception::TypeError(bindings::ToV8String(
+          isolate,
+          base::StrCat({u"Failed to resolve module specifier ", specifier,
+                        u": ", base::UTF8ToUTF16(failure_reason)}))));
+      return;
+    }
+    info.GetReturnValue().Set(
+        bindings::ToV8StringFromUtf8(isolate, result.spec()));
   }
-  Modulator* const modulator = Modulator::From(isolate->GetCurrentContext());
-  if (!modulator) {
-    return;
+
+  int Length() const override { return 1; }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(modulator_);
+    bindings::ScriptFunction::Trace(visitor);
   }
-  std::u16string base_url;
-  bindings::FromV8String(isolate, info.Data(), &base_url);
-  std::string failure_reason = "Unknown failure";
-  const GURL result = modulator->ResolveModuleSpecifier(
-      specifier, GURL(base_url), &failure_reason);
-  if (!result.is_valid()) {
-    isolate->ThrowException(v8::Exception::TypeError(bindings::ToV8String(
-        isolate,
-        base::StrCat({u"Failed to resolve module specifier ", specifier, u": ",
-                      base::UTF8ToUTF16(failure_reason)}))));
-    return;
-  }
-  info.GetReturnValue().Set(
-      bindings::ToV8StringFromUtf8(isolate, result.spec()));
-}
+
+ private:
+  const cppgc::Member<Modulator> modulator_;
+  const GURL url_;
+};
 
 }  // namespace
 
@@ -139,12 +152,10 @@ void HostInitializeImportMetaObject(v8::Local<v8::Context> context,
   const GURL url = modulator->ImportMetaUrl(module);
   const v8::Local<v8::String> url_value =
       bindings::ToV8StringFromUtf8(isolate, url.possibly_invalid_spec());
-  v8::Local<v8::Function> resolve;
-  if (!v8::Function::New(context, &ImportMetaResolve, url_value, /*length=*/1,
-                         v8::ConstructorBehavior::kThrow)
-           .ToLocal(&resolve)) {
-    return;
-  }
+  const v8::Context::Scope context_scope(context);
+  const v8::Local<v8::Function> resolve =
+      bindings::MakeGarbageCollected<ImportMetaResolve>(modulator, url)
+          ->ToV8Function(isolate);
   const v8::Local<v8::String> resolve_key =
       v8::String::NewFromUtf8Literal(isolate, "resolve");
   resolve->SetName(resolve_key);

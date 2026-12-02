@@ -141,6 +141,20 @@ ExecutionContext* ExecutionContext::Incumbent(v8::Isolate* isolate) {
                               : nullptr;
 }
 
+// static
+v8::MaybeLocal<v8::Context> ExecutionContext::V8ContextOf(
+    v8::Isolate* isolate,
+    ExecutionContext* execution_context) {
+  if (!execution_context) {
+    return v8::MaybeLocal<v8::Context>();
+  }
+  if (execution_context->IsWindow()) {
+    return static_cast<Window*>(execution_context)
+        ->ContextOfGlobalProxy(isolate);
+  }
+  return isolate->GetCurrentContext();
+}
+
 CallbackRealms::CallbackRealms() = default;
 
 CallbackRealms::CallbackRealms(v8::Isolate* isolate,
@@ -257,10 +271,19 @@ void ExecutionContext::SetStart(const PageStart& start,
 }
 
 void ExecutionContext::ReportError(v8::Local<v8::Value> e) {
-  // WindowOrWorkerGlobalScope::reportError():
-  // V8ScriptRunner::ReportException(), with V8's message of `e`, which says
-  // where an error was made, and else where reportError() was called.
-  bindings::ReportException(v8::Isolate::GetCurrent(), e);
+  // UniversalGlobalScope::reportError(): in the relevant realm of the
+  // receiver, this, whose ScriptState Blink calls it with, so that this's
+  // error event fires whichever realm's function was called, and nothing
+  // once its context has gone. V8ScriptRunner::ReportException(), with V8's
+  // message of `e`, which says where an error was made, and else where
+  // reportError() was called.
+  if (!HasContext()) {
+    return;
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::Context::Scope receiver_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
+  bindings::ReportException(isolate, e);
 }
 
 void ExecutionContext::AddConsoleMessage(ConsoleLevel level, std::string text) {

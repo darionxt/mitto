@@ -95,6 +95,14 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // gives keeps, as Blink's CallbackFunctionBase takes it as it is made, or
   // null outside a context.
   static ExecutionContext* Incumbent(v8::Isolate* isolate);
+  // The context of `execution_context`, as Blink's ScriptState of it: a
+  // window's own, none once its frame's next window has it, and a worker's
+  // only one; none without an execution context. What CallbackInvokeHelper
+  // backs up as the incumbent while a callback that a script of one gave
+  // runs, and the realm that a stream's transformer runs in.
+  static v8::MaybeLocal<v8::Context> V8ContextOf(
+      v8::Isolate* isolate,
+      ExecutionContext* execution_context);
   // Binds this to `context`, its global object's, so that From() finds it
   // there even once a frame's next window has taken the global proxy over,
   // as each of Blink's ScriptStates knows its own ExecutionContext.

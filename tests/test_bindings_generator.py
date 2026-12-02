@@ -1995,6 +1995,32 @@ def test_a_call_with_a_receiver_makes_the_wrappers_it_returns_in_the_receivers_r
     assert '#include "mitto/bindings/per_context_data.h"' in source
 
 
+def test_a_node_wrap_in_own_context_member_wraps_its_node_in_the_realm_of_its_roots_document() -> None:
+    # bind_gen's [NodeWrapInOwnContext]: the node that TreeWalker or NodeIterator gives goes in the realm of the root's
+    # document, null once that window is no frame's, while what the call itself makes stays in the receiver's.
+    node = IdlType(TypeKind.INTERFACE, "Node", nullable=True)
+    own = _extended("NodeWrapInOwnContext")
+    next_node = Operation("nextNode", (), node, False, own, ALWAYS)
+    interface = _interface(
+        attributes=(Attribute("currentNode", node, True, False, own, ALWAYS),),
+        operation_groups=(OperationGroup("nextNode", (next_node,), False, 0, own, ALWAYS),),
+    )
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    for callback, call in (
+        ("CurrentNodeAttributeGetCallback", "impl->CurrentNode()"),
+        ("NextNodeOperationCallback", "impl->NextNode()"),
+    ):
+        body = source[source.index(f"void {callback}") :]
+        body = body[: body.index("\n}")]
+        receiver = body.index("const ReceiverRealmScope receiver_realm(isolate, info.This());")
+        wrap = body.index("NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))")
+        null = body.index("info.GetReturnValue().SetNull();")
+        scope = body.index("const ReceiverRealmScope node_realm(isolate, node_context);")
+        assert receiver < body.index(call) < wrap < null < scope < body.index("info.GetReturnValue().Set(ToV8(")
+
+
 def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_it() -> None:
     # bind_gen's cross_origin_check: [CrossOrigin] leaves an operation's receiver and an attribute's getter's unchecked,
     # and a static member has no receiver to check. A window's location stays checked while a Location checks nothing.
@@ -2740,7 +2766,7 @@ def test_a_stringifier_operation_calls_the_classs_to_string() -> None:
 def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object_of_its_interface() -> None:
     # TreeWalker's currentNode: NativeValueTraitsInterfaceNotOfType() without an argument index.
     node = IdlType(TypeKind.INTERFACE, "Thing")
-    current = Attribute("current", node, False, False, _extended("NodeWrapInOwnContext"), ALWAYS)
+    current = Attribute("current", node, False, False, ExtendedAttributes(), ALWAYS)
     source = _bindings_of(_interface(attributes=(current,)), ImplementedInterface("Thing", "mitto/dom/thing.h"))
 
     assert 'ExceptionMessages::FailedToConvertJSValue("Thing")' in source

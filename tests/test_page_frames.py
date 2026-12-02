@@ -68,6 +68,8 @@ _DOCUMENT_OPEN_CASES = (_TESTS / "frames_document_open_cases.js").read_text()
 _DOCUMENT_OPEN_AS_CHROME = json.loads((_TESTS / "data" / "frames_document_open_cases.json").read_text())
 _STOP_CASES = (_TESTS / "frames_stop_cases.js").read_text()
 _STOP_AS_CHROME = json.loads((_TESTS / "data" / "frames_stop_cases.json").read_text())
+_REALM_CASES = (_TESTS / "frames_realm_cases.js").read_text()
+_REALM_AS_CHROME = json.loads((_TESTS / "data" / "frames_realm_cases.json").read_text())
 _HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
 _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
@@ -568,6 +570,19 @@ def test_frames_whose_documents_are_opened_are_chrome_s(page_url: str) -> None:
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_DOCUMENT_OPEN_CASES, timeout=_TIMEOUT_SECONDS)
     as_chrome = _DOCUMENT_OPEN_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_the_realms_of_a_frames_objects_and_callbacks_are_chrome_s(page_url: str) -> None:
+    # tests/frames_realm_cases.js against tests/data/frames_realm_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_REALM_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _REALM_AS_CHROME["record"]
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():

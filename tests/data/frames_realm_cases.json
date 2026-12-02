@@ -1,0 +1,192 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "walkerNodes": {
+      "first": [
+        "HTML",
+        "frame"
+      ],
+      "current": "frame",
+      "p": [
+        "P",
+        "frame"
+      ],
+      "root": "frame",
+      "iterator": [
+        "BODY",
+        "frame",
+        "frame",
+        "frame"
+      ],
+      "own": "top"
+    },
+    "walkerOfRemovedFrame": {
+      "current": [
+        "#document",
+        "frame"
+      ],
+      "next": [
+        "html",
+        "top"
+      ]
+    },
+    "filterArgument": [
+      [
+        "P",
+        "frame"
+      ]
+    ],
+    "filterOfFrameRealm": {
+      "noAcceptNode": [
+        "frame",
+        "TypeError"
+      ],
+      "notCallable": [
+        "frame",
+        "TypeError"
+      ],
+      "revokedAcceptNode": [
+        "frame",
+        "TypeError"
+      ],
+      "revokedObject": [
+        "frame",
+        "TypeError"
+      ],
+      "revokedFunction": [
+        "frame",
+        "TypeError"
+      ]
+    },
+    "listenerOfFrameRealm": {
+      "noHandleEvent": [
+        true,
+        []
+      ],
+      "notCallable": [
+        true,
+        []
+      ],
+      "revokedHandleEvent": [
+        true,
+        [
+          [
+            "frame",
+            "frame"
+          ]
+        ]
+      ],
+      "revokedObject": [
+        true,
+        []
+      ],
+      "revokedFunction": [
+        true,
+        [
+          [
+            "frame",
+            "frame"
+          ]
+        ]
+      ]
+    },
+    "promiseJobIncumbent": {
+      "timer": "top",
+      "listener": "top"
+    },
+    "namedFrame": {
+      "window": true,
+      "indexLike": true,
+      "removed": "undefined",
+      "img": true,
+      "both": "[object HTMLCollection]"
+    },
+    "reportErrorOfFrame": [
+      [
+        "frame",
+        "to frame"
+      ],
+      "top"
+    ],
+    "removedFrameWindow": {
+      "before": [
+        [
+          "itself",
+          "itself"
+        ],
+        [
+          "itself",
+          "itself"
+        ],
+        [
+          "itself",
+          "itself"
+        ]
+      ],
+      "after": [
+        [
+          "itself",
+          "itself",
+          "itself",
+          "null"
+        ],
+        [
+          "itself",
+          "itself",
+          "itself",
+          "null"
+        ],
+        [
+          "itself",
+          "itself",
+          "itself",
+          "null"
+        ]
+      ],
+      "top": "null",
+      "parent": "null",
+      "getterPrototype": false
+    },
+    "streams": {
+      "decoderWrongTypeWithRead": {
+        "write": "ctor",
+        "writeError": "ctor",
+        "readError": "ctor"
+      },
+      "decoderWrongType": {
+        "write": "ctor",
+        "read": "ctor",
+        "writeError": "ctor",
+        "readError": "ctor"
+      },
+      "encoderOutput": {
+        "read": "ctor",
+        "result": "ctor",
+        "chunk": "ctor"
+      },
+      "decoderOutput": [
+        "ctor",
+        "A"
+      ],
+      "cancel": "ctor",
+      "writer": [
+        "ctor",
+        "ctor",
+        "ctor"
+      ],
+      "json": [
+        "ctor",
+        "ctor"
+      ],
+      "releasedWriter": [
+        "method",
+        "method"
+      ]
+    },
+    "importMetaResolve": {
+      "before": "ORIGIN/x",
+      "after": "ORIGIN/y"
+    }
+  }
+}
