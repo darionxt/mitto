@@ -166,8 +166,6 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   params_.module = options.module;
   params_.credentials = options.credentials;
   params_.referrer_policy = context.GetReferrerPolicy();
-  params_.outside_content_security_policies =
-      context.GetContentSecurityPolicy()->GetParsedPolicies();
   params_.strict_mime_type = !context.IsWindow();
   params_.secure_context = context.IsSecureContext();
   // DedicatedWorkerGlobalScope: the creator's capability, which a worker of a
@@ -373,6 +371,13 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
 }
 
 void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
+  // DedicatedWorker::CreateGlobalScopeCreationParams(): the creator's
+  // policies as its script's load starts, those of the worker's outside
+  // settings.
+  if (context_) {
+    params_.outside_content_security_policies =
+        context_->GetContentSecurityPolicy()->GetParsedPolicies();
+  }
   params_.id =
       creator_.sender->SendContext(started.creator, [&started](uint64_t id) {
         started.worker = id;

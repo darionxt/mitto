@@ -87,7 +87,10 @@ class ContentSecurityPolicy final
   void ComputeInternalStateForParsedPolicy(
       const network::ContentSecurityPolicy& policy);
 
-  cppgc::Member<ExecutionContext> delegate_;
+  // The document's window or the worker, whose console hears what the
+  // policies say, which the policies of a document that its window left do
+  // not keep alive.
+  cppgc::WeakMember<ExecutionContext> delegate_;
   std::vector<network::ContentSecurityPolicy> policies_;
   // What the console hears once the policies are bound.
   std::vector<std::string> console_messages_;

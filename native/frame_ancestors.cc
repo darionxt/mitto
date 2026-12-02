@@ -9,6 +9,7 @@
 #include "mitto/frame_ancestors.h"
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,6 +18,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
+#include "base/strings/string_view_util.h"
 #include "mitto/content_security_policy.h"
 #include "net/http/http_util.h"
 
@@ -26,6 +28,47 @@ namespace {
 
 using network::ContentSecurityPolicy;
 using network::CSPDirectiveName;
+
+// The characters that separate and trim the parts of a Content-Security-Policy.
+// Upstream: services/network/public/cpp/content_security_policy/content_security_policy.cc
+constexpr std::string_view kCspWhitespace =
+    base::as_string_view(base::kInfraAsciiWhitespace);
+
+// The pieces of `input` between `delimiter`s, without the whitespace around
+// them, but for empty ones, as content_security_policy.cc's SplitAndTrim()
+// gives them.
+std::vector<std::string_view> SplitAndTrim(std::string_view input,
+                                           std::string_view delimiter) {
+  std::vector<std::string_view> result;
+  for (std::string_view piece :
+       base::SplitStringPiece(input, delimiter, base::KEEP_WHITESPACE,
+                              base::SPLIT_WANT_NONEMPTY)) {
+    piece = base::TrimString(piece, kCspWhitespace, base::TRIM_ALL);
+    if (!piece.empty()) {
+      result.push_back(piece);
+    }
+  }
+  return result;
+}
+
+// A header value's policies, between its commas, each with only its
+// frame-ancestors directives, all that this check reads, which the document
+// that commits parses whole for itself.
+std::string FrameAncestorsDirectives(std::string_view value) {
+  std::vector<std::string> policies;
+  for (const std::string_view policy : SplitAndTrim(value, ",")) {
+    std::vector<std::string_view> directives;
+    for (const std::string_view directive : SplitAndTrim(policy, ";")) {
+      if (base::EqualsCaseInsensitiveASCII(
+              directive.substr(0, directive.find_first_of(kCspWhitespace)),
+              "frame-ancestors")) {
+        directives.push_back(directive);
+      }
+    }
+    policies.push_back(base::JoinString(directives, ";"));
+  }
+  return base::JoinString(policies, ",");
+}
 
 // The CSPContext of an ancestor's document, RenderFrameHostCSPContext, which
 // hears each violation of frame-ancestors for its console.
@@ -118,7 +161,13 @@ FrameAncestorsCheck CheckFrameAncestors(
   // response, 'self' being the response's origin. What their parser found
   // wrong the document that commits writes to its console as it takes them.
   std::vector<ContentSecurityPolicy> policies;
-  network::AddContentSecurityPolicyFromHeaders(lines, url, policies);
+  for (const auto& [value, type] :
+       network::ContentSecurityPolicyHeaderValues(lines)) {
+    std::ranges::move(network::ParseContentSecurityPolicies(
+                          FrameAncestorsDirectives(value), type,
+                          network::ContentSecurityPolicySource::kHTTP, url),
+                      std::back_inserter(policies));
+  }
   // EvaluateFrameAncestors(): each ancestor, from the parent up, against all
   // policies, the report-only ones too, until one that an enforced policy
   // blocks. A violation goes to the console of the ancestor that fails it.
