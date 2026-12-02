@@ -112,6 +112,13 @@ class HTMLFormElement final : public HTMLElement {
   // object while a page keeps it.
   NodeList* GetRadioNodeList(const std::u16string& name,
                              bool only_match_images);
+  // Adds the listed elements that may share a radio button group with it, as
+  // Blink's RadioButtonGroupScope keeps each while the form is its form
+  // owner: ListedElements(), but for a host's reference target, those of
+  // the tree of the outermost such host as it is, which that host takes
+  // along when it leaves its document, where ListedElements() looks then.
+  void CollectRadioButtonGroupCandidates(
+      HeapVector<ListedElement>& elements) const;
 
   // Node: the elements that the parser associated with it lose it if it
   // leaves their tree.

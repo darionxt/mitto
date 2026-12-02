@@ -15,6 +15,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/listed_element.h"
@@ -254,27 +255,33 @@ HTMLInputElement::CheckableType HTMLInputElement::GetCheckableType() const {
 
 std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
   std::vector<HTMLInputElement*> group;
-  const std::optional<std::u16string> name = GetAttribute(u"name");
+  // GetName(): the name attribute of no namespace.
+  const std::u16string* const name = FindAttribute(u"name");
   if (!name || name->empty()) {
     group.push_back(this);
     return group;
   }
+  const auto is_peer = [name](const HTMLInputElement& input) {
+    const std::u16string* const input_name = input.FindAttribute(u"name");
+    return input.GetCheckableType() == CheckableType::kRadio && input_name &&
+           *input_name == *name;
+  };
   Element* const form = FormOwner();
   if (form) {
     // RadioButtonGroupScope of the form: the radio buttons of the name among
     // its listed elements that have joined its group, of the shadow trees
     // whose host's reference target it is too, and this one, which the
     // parser may have associated before inserting it.
-    for (ListedElement* const listed :
-         static_cast<HTMLFormElement*>(form)->ListedElements().ToVector()) {
+    HeapVector<ListedElement> candidates;
+    static_cast<HTMLFormElement*>(form)->CollectRadioButtonGroupCandidates(
+        candidates);
+    for (ListedElement* const listed : candidates.ToVector()) {
       HTMLElement& element = listed->ToHTMLElement();
       if (!element.HasHTMLTagName(u"input")) {
         continue;
       }
       auto* const input = static_cast<HTMLInputElement*>(&element);
-      if (input->GetCheckableType() == CheckableType::kRadio &&
-          input->GetAttribute(u"name") == name &&
-          (input == this || input->in_radio_button_group_)) {
+      if (is_peer(*input) && (input == this || input->in_radio_button_group_)) {
         group.push_back(input);
       }
     }
@@ -286,7 +293,7 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
   // Without a form or a connected tree, Blink's
   // RadioInputType::CheckedRadioButtonForGroup() walks the tree for the radio
   // buttons of the name that have no form either.
-  const bool scoped = form || IsConnected();
+  const bool scoped = IsConnected();
   Node& root = TreeRoot();
   for (Node* node = &root; node; node = node->NextInTree(&root)) {
     if (!node->IsElementNode() ||
@@ -294,8 +301,7 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
       continue;
     }
     auto* const input = static_cast<HTMLInputElement*>(node);
-    if (input->GetCheckableType() == CheckableType::kRadio &&
-        input->GetAttribute(u"name") == name && input->FormOwner() == form &&
+    if (is_peer(*input) && !input->FormOwner() &&
         (!scoped || input == this || input->in_radio_button_group_)) {
       group.push_back(input);
     }

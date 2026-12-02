@@ -313,6 +313,35 @@
         return before + ";" + state();
       },
     ));
+  run("a reference target form's radio group once its host leaves", () =>
+    holdingShadows(
+      "<div id=rl><template shadowrootmode=open shadowrootreferencetarget=lf>" +
+        "<form id=lf><input type=radio name=l id=l1 checked><input type=radio name=l id=l2 required></form>" +
+        "</template></div><input type=radio name=l id=l3 form=rl>",
+      (div) => {
+        const host = div.querySelector("#rl");
+        const form = host.shadowRoot.querySelector("#lf");
+        const radios = [form.querySelector("#l1"), form.querySelector("#l2"), div.querySelector("#l3")];
+        const state = () =>
+          radios.map((r) => r.matches(":indeterminate") + "/" + r.checked).join(",") +
+          "," + form.matches(":invalid") + "," + form.elements.length;
+        const before = state();
+        host.remove();
+        const left = state();
+        radios[1].checked = true;
+        return before + ";" + left + ";" + state();
+      },
+    ));
+  run("a radio button's name of a namespace", () =>
+    ["", "<form>"].map((open) =>
+      holding(open + "<input type=radio id=ns1 checked><input type=radio name=g id=ns2>", (div) => {
+        const [one, two] = [div.querySelector("#ns1"), div.querySelector("#ns2")];
+        one.setAttributeNS("urn:test", "name", "g");
+        const before = two.matches(":indeterminate");
+        two.checked = true;
+        return before + "/" + one.checked + "/" + two.checked;
+      }),
+    ).join(","));
   run("a reference target form's default button", () =>
     holdingShadows(
       "<button id=dout form=rd></button><div id=rd><template shadowrootmode=open shadowrootreferencetarget=df>" +
