@@ -476,10 +476,12 @@ class Node : public EventTarget {
 
 // [NodeWrapInOwnContext]: the context in which a binding wraps a node whose
 // realm is that of `node`'s document, as bind_gen picks the ScriptState for
-// it: `context`, unless the document is of another window that is still its
-// frame's, whose context it is then.
+// it: `context`, unless the document is of another window, whose context it
+// is then, while that window is its frame's, and none after for a document
+// that the window made, where Blink gives null.
 // Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/interface.py
-// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/blink_v8_bridge.py
+// Upstream:
+// third_party/blink/renderer/bindings/scripts/bind_gen/blink_v8_bridge.py
 v8::MaybeLocal<v8::Context> NodeWrapContext(v8::Isolate* isolate,
                                             const Node& node,
                                             v8::Local<v8::Context> context);

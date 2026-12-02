@@ -29,7 +29,12 @@
       "next": [
         "html",
         "top"
-      ]
+      ],
+      "createdBeforeRemoval": [
+        "P",
+        "frame"
+      ],
+      "createdAfterRemoval": "null"
     },
     "filterArgument": [
       [

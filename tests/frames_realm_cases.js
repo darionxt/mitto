@@ -74,10 +74,21 @@
     const w = {top: window, frame: frame.contentWindow};
     const doc = frame.contentDocument;
     const walker = document.createTreeWalker(doc);
+    const created = frame.contentDocument.implementation.createHTMLDocument('');
+    created.body.appendChild(created.createElement('p'));
+    const createdWalker = document.createTreeWalker(created.body);
+    const createdFirst = createdWalker.firstChild();
+    const laterWalker = document.createTreeWalker(created);
     frame.remove();
     const current = walker.currentNode;
     const next = walker.nextNode();
-    return {current: [current.nodeName, realmOf(current, w)], next: [next.nodeName, realmOf(next, w)]};
+    const later = laterWalker.nextNode();
+    return {
+      current: [current.nodeName, realmOf(current, w)],
+      next: [next.nodeName, realmOf(next, w)],
+      createdBeforeRemoval: [createdFirst.nodeName, realmOf(createdFirst, w)],
+      createdAfterRemoval: later === null ? 'null' : [later.nodeName, realmOf(later, w)],
+    };
   });
   // A filter of the page gets the frame's nodes in the frame's realm.
   await caseOf('filterArgument', async () => {
@@ -421,12 +432,14 @@
     const frame = await frameOf();
     const w = {top: window, frame: frame.contentWindow};
     window.realmBody = frame.contentDocument.body;
+    const evaluated = new Promise((resolve) => (window.realmModuleDone = resolve));
     const script = document.createElement('script');
     script.type = 'module';
     script.textContent =
-      'Element.prototype.setAttribute.call(window.realmBody, {toString() { window.realmMetaResolve = import.meta.resolve; return "data-y"; }}, "v");';
+      'Element.prototype.setAttribute.call(window.realmBody, {toString() { window.realmMetaResolve = import.meta.resolve; return "data-y"; }}, "v"); window.realmModuleDone();';
     document.body.appendChild(script);
-    await settle(100);
+    await Promise.race([evaluated, settle(5000)]);
+    delete window.realmModuleDone;
     const resolve = window.realmMetaResolve;
     const r = resolve ? realmOf(resolve, w) : 'none';
     delete window.realmMetaResolve;

@@ -11,6 +11,7 @@
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_readable_stream_byob_reader.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/read_request.h"
 #include "mitto/dom/readable_byte_stream_controller.h"
@@ -45,7 +46,9 @@ v8::Local<v8::Object> CreateBYOBReadResult(v8::Isolate* isolate,
 // Enters the realm of the read's promise, the reader's, whose read() Blink
 // resolves by converting the result in its resolver's ScriptState, so that a
 // reader of another realm than the stream's, or than its transformer's, gets
-// results of its own realm with chunks of theirs.
+// results of its own realm with chunks of theirs. A realm whose execution
+// context has gone gets none, as Blink's ScriptPromiseResolver settles
+// nothing then, and its read stays pending.
 class ResultRealmScope {
  public:
   ResultRealmScope(v8::Isolate* isolate,
@@ -53,12 +56,18 @@ class ResultRealmScope {
     v8::Local<v8::Context> context;
     if (resolver.Promise(isolate)->GetCreationContext(isolate).ToLocal(
             &context)) {
+      const ExecutionContext* const execution_context =
+          ExecutionContext::From(isolate, context);
+      live_ = !execution_context || execution_context->HasContext();
       scope_.emplace(context);
     }
   }
 
+  bool live() const { return live_; }
+
  private:
   std::optional<v8::Context::Scope> scope_;
+  bool live_ = true;
 };
 
 }  // namespace
@@ -74,6 +83,9 @@ class ReadableStreamBYOBReader::BYOBReaderReadIntoRequest final
                   bindings::ExceptionState&) const override {
     // Resolve promise with «[ "value" → chunk, "done" → false ]».
     const ResultRealmScope result_realm(isolate, *resolver_);
+    if (!result_realm.live()) {
+      return;
+    }
     resolver_->Resolve(isolate, CreateBYOBReadResult(isolate, chunk, false));
   }
 
@@ -84,6 +96,9 @@ class ReadableStreamBYOBReader::BYOBReaderReadIntoRequest final
         chunk.IsEmpty() ? v8::Local<v8::Value>(v8::Undefined(isolate))
                         : v8::Local<v8::Value>(chunk);
     const ResultRealmScope result_realm(isolate, *resolver_);
+    if (!result_realm.live()) {
+      return;
+    }
     resolver_->Resolve(isolate, CreateBYOBReadResult(isolate, value, true));
   }
 
