@@ -246,6 +246,16 @@ void InputType::StepAttributeChanged() {}
 
 void InputType::MultipleAttributeChanged() {}
 
+FileList* InputType::Files() {
+  return nullptr;
+}
+
+bool InputType::SetFiles(FileList*) {
+  return false;
+}
+
+void InputType::CopyNonAttributeProperties(const HTMLInputElement&) {}
+
 StepRange InputType::CreateStepRange(AnyStepHandling) const {
   NOTREACHED();
 }

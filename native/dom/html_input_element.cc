@@ -149,6 +149,14 @@ void HTMLInputElement::SetValueForBinding(
   SetValue(value);
 }
 
+FileList* HTMLInputElement::Files() const {
+  return GetInputType().Files();
+}
+
+void HTMLInputElement::SetFiles(FileList* files) {
+  GetInputType().SetFiles(files);
+}
+
 void HTMLInputElement::SetValue(const std::u16string& value) {
   if (!GetInputType().CanSetValue(value)) {
     return;
@@ -452,6 +460,7 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
       *input, InputType::NormalizeTypeName(input->FindAttribute(u"type")));
   input->non_attribute_value_ = non_attribute_value_;
   input->has_dirty_value_ = has_dirty_value_;
+  input->input_type_->CopyNonAttributeProperties(*this);
   input->is_checked_ = Checked();
   input->dirty_checkedness_ = dirty_checkedness_;
   input->is_indeterminate_ = is_indeterminate_;

@@ -39,6 +39,7 @@
 #include "mitto/bindings/v8_dom_rect.h"
 #include "mitto/bindings/v8_dom_rect_read_only.h"
 #include "mitto/bindings/v8_file.h"
+#include "mitto/bindings/v8_file_list.h"
 #include "mitto/bindings/v8_message_port.h"
 #include "mitto/bindings/v8_quota_exceeded_error.h"
 #include "mitto/bindings/v8_readable_stream.h"
@@ -51,6 +52,7 @@
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/file.h"
+#include "mitto/dom/file_list.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/quota_exceeded_error.h"
 #include "mitto/dom/readable_stream.h"
@@ -74,6 +76,7 @@ constexpr uint8_t kTrailerRequiresInterfacesTag = 0xA0;
 constexpr uint8_t kMessagePortTag = 'M';
 constexpr uint8_t kBlobTag = 'b';
 constexpr uint8_t kFileTag = 'f';
+constexpr uint8_t kFileListTag = 'l';
 constexpr uint8_t kDOMRectTag = 'E';
 constexpr uint8_t kDOMRectReadOnlyTag = 'R';
 constexpr uint8_t kDOMExceptionTag = 'x';
@@ -482,6 +485,18 @@ class Serializer final : public v8::ValueSerializer::Delegate {
       WriteFile(static_cast<const File&>(wrappable));
       return true;
     }
+    if (info == &bindings::V8FileList::kWrapperTypeInfo) {
+      // This does not presently deduplicate a File object and its entry in a
+      // FileList, which is non-standard behavior.
+      const auto& file_list = static_cast<const FileList&>(wrappable);
+      const uint32_t length = file_list.Length();
+      WriteAndRequireInterfaceTag(kFileListTag);
+      serializer_.WriteUint32(length);
+      for (uint32_t i = 0; i < length; ++i) {
+        WriteFile(*file_list.Item(i));
+      }
+      return true;
+    }
     if (info == &bindings::V8DOMRect::kWrapperTypeInfo ||
         info == &bindings::V8DOMRectReadOnly::kWrapperTypeInfo) {
       const auto& rect = static_cast<const DOMRectReadOnly&>(wrappable);
@@ -808,6 +823,8 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       return &bindings::V8Blob::kWrapperTypeInfo;
     case kFileTag:
       return &bindings::V8File::kWrapperTypeInfo;
+    case kFileListTag:
+      return &bindings::V8FileList::kWrapperTypeInfo;
     case kDOMRectTag:
       return &bindings::V8DOMRect::kWrapperTypeInfo;
     case kDOMRectReadOnlyTag:
@@ -975,8 +992,9 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     return BlobDataHandle::Create(std::string(), Blob::NormalizeType(type));
   }
 
-  // V8ScriptValueDeserializer::ReadFile(), of the version the Runtime writes.
-  v8::MaybeLocal<v8::Object> ReadFile() {
+  // V8ScriptValueDeserializer::ReadFile(), of the version the Runtime writes:
+  // a new File, or null for data that holds none.
+  File* ReadFileObject() {
     std::u16string path;
     std::u16string name;
     std::u16string relative_path;
@@ -988,13 +1006,13 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     if (!ReadUTF8String(path) || !ReadUTF8String(name) ||
         !ReadUTF8String(relative_path) || !ReadUTF8String(uuid) ||
         !ReadUTF8String(type) || !deserializer_.ReadUint32(&has_snapshot)) {
-      return {};
+      return nullptr;
     }
     if (has_snapshot) {
       double last_modified_ms = 0;
       if (!deserializer_.ReadUint64(&size) ||
           !deserializer_.ReadDouble(&last_modified_ms)) {
-        return {};
+        return nullptr;
       }
       if (std::isfinite(last_modified_ms)) {
         last_modified =
@@ -1003,11 +1021,37 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     }
     uint32_t is_user_visible = 0;
     if (!deserializer_.ReadUint32(&is_user_visible)) {
+      return nullptr;
+    }
+    return File::Create(std::move(name), std::move(relative_path),
+                        last_modified, BlobDataHandleOf(uuid, type));
+  }
+
+  v8::MaybeLocal<v8::Object> ReadFile() {
+    File* const file = ReadFileObject();
+    if (!file) {
       return {};
     }
-    return NewWrapper(File::Create(std::move(name), std::move(relative_path),
-                                   last_modified,
-                                   BlobDataHandleOf(uuid, type)));
+    return NewWrapper(file);
+  }
+
+  // The FileList of the kFileListTag case of ReadDOMObject().
+  v8::MaybeLocal<v8::Object> ReadFileList() {
+    // This does not presently deduplicate a File object and its entry in a
+    // FileList, which is non-standard behavior.
+    uint32_t length = 0;
+    if (!deserializer_.ReadUint32(&length)) {
+      return {};
+    }
+    auto* const file_list = bindings::MakeGarbageCollected<FileList>();
+    for (uint32_t i = 0; i < length; ++i) {
+      File* const file = ReadFileObject();
+      if (!file) {
+        return {};
+      }
+      file_list->Append(file);
+    }
+    return NewWrapper(file_list);
   }
 
   // A new object of the interface `info`, whose interface object the context
@@ -1050,6 +1094,8 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
       }
       case kFileTag:
         return ReadFile();
+      case kFileListTag:
+        return ReadFileList();
       case kDOMRectTag:
       case kDOMRectReadOnlyTag: {
         double x = 0;
