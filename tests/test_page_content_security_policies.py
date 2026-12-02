@@ -43,8 +43,11 @@ _LATE_META = (
 
 @dataclass(frozen=True)
 class _Response:
+    """What a path answers: its body, its header lines, and whether the body waits until the test releases it."""
+
     body: str
     lines: tuple[tuple[str, str], ...] = ()
+    held: bool = False
 
 
 @dataclass(frozen=True)
@@ -213,6 +216,18 @@ _CASES: dict[str, _Case] = {
         ),
         ordered=False,
     ),
+    # A policy that a pagehide listener adds to the document that a javascript: URL's result replaces, which the new
+    # document keeps.
+    "js-url-pagehide-meta": _Case(
+        _page(
+            _START + "</head><body><iframe id=j></iframe><script>const add=(t)=>{const d=j.contentDocument;"
+            "const m=d.createElement('meta');m.httpEquiv='Content-Security-Policy';m.content=\"img-src '\"+t+\"'\";"
+            "d.head.appendChild(m);console.log('added '+t)};"
+            "j.contentWindow.addEventListener('pagehide',()=>add('in-pagehide'));"
+            "j.src=\"javascript:'<script>console.log(1+1)<\\\\/script>'\";console.log('page end')</script></body></html>"
+        ),
+        ordered=False,
+    ),
     "data-frame-inherit": _Case(
         _page(
             _START + "</head><body><iframe src=\"data:text/html,<script>console.log('data ran')</script>\"></iframe>"
@@ -372,6 +387,12 @@ _CASES: dict[str, _Case] = {
     ),
     "nonce-data-no-policy": _Case(_page(_nonce_under_srcdoc()), ordered=False),
 }
+# A worker whose script's body waits, under a page with a policy.
+_HELD_WORKER_BODY = _page(
+    _START + "</head><body><script>const w=new Worker('/w.js');w.onmessage=e=>console.log('from worker '+e.data);"
+    "setTimeout(()=>console.log('tick'),1000)</script></body></html>",
+    *_PARENT_CSP,
+) | {"/w.js": _Response("postMessage('hi')", (_SCRIPT,), held=True)}
 # What SecurityPolicyViolationEvent's constructors make, of an empty page.
 _EVENT_SCRIPT = """(() => {
   const out = {};
@@ -404,6 +425,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
+        if response.held:
+            self.wfile.flush()
+            self.server.release.wait(_TIMEOUT_SECONDS)
         self.wfile.write(data)
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -417,6 +441,8 @@ class _Server(QuietServer):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.responses = responses
         self.a = f"127.0.0.1:{self.server_port}"
+        # Set once a held body may go.
+        self.release = threading.Event()
 
 
 @pytest.fixture
@@ -440,6 +466,7 @@ def _page_of(responses: dict[str, _Response]) -> Generator[tuple[Any, _Server]]:
         ):
             yield page, server
     finally:
+        server.release.set()
         server.shutdown()
         server.server_close()
 
@@ -460,6 +487,27 @@ def test_the_consoles_of_a_page_say_what_the_parser_of_its_policies_found_as_chr
         assert said == expected
     else:
         assert sorted(said) == sorted(expected)
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_worker_says_its_creator_s_policies_before_its_script_s_body_comes() -> None:
+    """The worker's console hears its outside settings' policies as its script's load starts, as Chrome's did while
+    the body waited, before the test lets the body go."""
+    expected = [tuple(message) for message in _AS_CHROME["worker-held-body"]["console"]]
+    parent_error = expected[0]
+    with _page_of(_HELD_WORKER_BODY) as (page, server):
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        # The page's own message, then the worker's.
+        while [(message.level, message.text) for message in page.console_messages].count(parent_error) < 2:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        server.release.set()
+        while len(page.console_messages) < len(expected):
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        time.sleep(_SETTLE_SECONDS)
+        said = [(message.level, message.text) for message in page.console_messages]
+    assert sorted(said) == sorted(expected)
 
 
 @pytest.mark.usefixtures("page_program")

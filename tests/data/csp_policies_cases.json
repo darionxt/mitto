@@ -865,6 +865,58 @@
      "srcdoc ran"
     ]
    ]
+  },
+  "worker-held-body": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "tick"
+    ],
+    [
+     "log",
+     "from worker hi"
+    ]
+   ]
+  },
+  "js-url-pagehide-meta": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "page end"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''in-pagehide''. It will be ignored."
+    ],
+    [
+     "log",
+     "added in-pagehide"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''in-pagehide''. It will be ignored."
+    ],
+    [
+     "log",
+     "2"
+    ]
+   ]
   }
  }
 }
