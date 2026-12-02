@@ -220,6 +220,7 @@ jobs:
             html-tokenizer-test: html_tokenizer_test
             html-tree-builder-test: html_tree_builder_test
             media-query-test: media_query_test
+            csp-test: content_security_policy_test
     env: &uv-locked
       UV_LOCKED: "1"
     defaults: &bash
@@ -309,11 +310,12 @@ jobs:
           CORE_TEST: ${{ matrix.core-test }}
           HTML_TOKENIZER_TEST: ${{ matrix.html-tokenizer-test }}
           MEDIA_QUERY_TEST: ${{ matrix.media-query-test }}
+          CSP_TEST: ${{ matrix.csp-test }}
         run: |
           uv run tools/workspace/export.py build "$RUNNER_TEMP/export"
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/mitto"
           mkdir "$RUNNER_TEMP/native-core"
-          for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST; do
+          for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST $CSP_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/native-core"
           done
           # The notices of what this library links, which the test of the wheel's notices compares with them.
@@ -370,6 +372,13 @@ jobs:
           MEDIA_QUERY_TEST: ${{ matrix.media-query-test }}
         run: |
           "$RUNNER_TEMP/native-core/$MEDIA_QUERY_TEST"
+      # The parser and matching of a Content-Security-Policy that the library and the Page share, against the cases of
+      # the network service's own tests.
+      - name: Run the network service's Content-Security-Policy tests
+        env:
+          CSP_TEST: ${{ matrix.csp-test }}
+        run: |
+          "$RUNNER_TEMP/native-core/$CSP_TEST"
       # The Runtime's tree builder, on V8's C++ heap as the Page program has it.
       - name: Run html5lib's tree construction tests
         env:
@@ -421,6 +430,7 @@ jobs:
             html-tokenizer-test: html_tokenizer_test
             html-tree-builder-test: html_tree_builder_test
             media-query-test: media_query_test
+            csp-test: content_security_policy_test
     env: *uv-locked
     defaults: *bash
     steps: *build-steps
@@ -445,6 +455,7 @@ jobs:
             html-tokenizer-test: html_tokenizer_test.exe
             html-tree-builder-test: html_tree_builder_test.exe
             media-query-test: media_query_test.exe
+            csp-test: content_security_policy_test.exe
     env: *uv-locked
     defaults: *bash
     steps: *build-steps
