@@ -1245,12 +1245,11 @@ CSPDirectiveName CSPFallbackDirective(CSPDirectiveName directive,
   NOTREACHED();
 }
 
-void AddContentSecurityPolicyFromHeaders(
-    std::string_view lines,
-    const GURL& base_url,
-    std::vector<ContentSecurityPolicy>& out) {
+std::vector<std::pair<std::string_view, ContentSecurityPolicyType>>
+ContentSecurityPolicyHeaderValues(std::string_view lines) {
   // HttpResponseHeaders::EnumerateHeader() of each name in turn, whose values
   // are each line's.
+  std::vector<std::pair<std::string_view, ContentSecurityPolicyType>> values;
   for (const ContentSecurityPolicyType type :
        {ContentSecurityPolicyType::kEnforce,
         ContentSecurityPolicyType::kReport}) {
@@ -1260,17 +1259,26 @@ void AddContentSecurityPolicyFromHeaders(
     for (const std::string_view line : base::SplitStringPieceUsingSubstr(
              lines, "\r\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
       const size_t colon = line.find(':');
-      if (colon == std::string_view::npos ||
-          !base::EqualsCaseInsensitiveASCII(
+      if (colon != std::string_view::npos &&
+          base::EqualsCaseInsensitiveASCII(
               base::TrimWhitespaceASCII(line.substr(0, colon), base::TRIM_ALL),
               name)) {
-        continue;
+        values.emplace_back(line.substr(colon + 1), type);
       }
-      std::ranges::move(ParseContentSecurityPolicies(
-                            line.substr(colon + 1), type,
-                            ContentSecurityPolicySource::kHTTP, base_url),
-                        std::back_inserter(out));
     }
+  }
+  return values;
+}
+
+void AddContentSecurityPolicyFromHeaders(
+    std::string_view lines,
+    const GURL& base_url,
+    std::vector<ContentSecurityPolicy>& out) {
+  for (const auto& [value, type] : ContentSecurityPolicyHeaderValues(lines)) {
+    std::ranges::move(
+        ParseContentSecurityPolicies(
+            value, type, ContentSecurityPolicySource::kHTTP, base_url),
+        std::back_inserter(out));
   }
 }
 

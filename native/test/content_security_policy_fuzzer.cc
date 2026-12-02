@@ -81,17 +81,25 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
       CHECK(policy.raw_directives.contains(name));
       CHECK(!mitto::network::ToString(list).empty());
       for (const char* other : kUrls) {
-        std::ignore = mitto::network::CheckContentSecurityPolicy(
-            policy, name, GURL(other), url, (flags & 8) != 0, &context,
-            mitto::network::SourceLocation());
+        std::ignore = mitto::network::CheckCSPSourceList(
+            list, GURL(other), policy.self_origin, (flags & 8) != 0);
       }
     }
   }
+  // Violations are reported only of the directives that Chrome's browser
+  // checks, whose messages the parser has: each falls back through the others.
+  for (const CSPDirectiveName directive :
+       {CSPDirectiveName::kConnectSrc, CSPDirectiveName::kFormAction,
+        CSPDirectiveName::kFrameAncestors, CSPDirectiveName::kFrameSrc,
+        CSPDirectiveName::kFencedFrameSrc}) {
+    for (const char* other : kUrls) {
+      std::ignore = context.IsAllowedByCsp(
+          policies, directive, GURL(other), url, (flags & 8) != 0,
+          mitto::network::SourceLocation(),
+          mitto::network::CSPContext::CheckCSPDisposition::kCheckAllCsp);
+    }
+  }
   for (const char* other : kUrls) {
-    std::ignore = context.IsAllowedByCsp(
-        policies, CSPDirectiveName::kFrameSrc, GURL(other), url, false,
-        mitto::network::SourceLocation(),
-        mitto::network::CSPContext::CheckCSPDisposition::kCheckAllCsp);
     GURL upgraded(other);
     mitto::network::UpgradeInsecureRequest(&upgraded);
   }

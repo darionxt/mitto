@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/containers/flat_map.h"
@@ -342,10 +343,16 @@ class CSPContext {
 CSPDirectiveName CSPFallbackDirective(CSPDirectiveName directive,
                                       CSPDirectiveName original_directive);
 
-// Appends the policies of the Content-Security-Policy and then the
+// The values of the Content-Security-Policy and then the
 // Content-Security-Policy-Report-Only lines among `lines`, header lines each
-// ended by CRLF, resolving report-uri against `base_url`, which is also the
-// URL whose origin 'self' matches.
+// ended by CRLF, each with the type of its policies.
+std::vector<std::pair<std::string_view, ContentSecurityPolicyType>>
+ContentSecurityPolicyHeaderValues(std::string_view lines);
+
+// Appends the policies of the Content-Security-Policy and then the
+// Content-Security-Policy-Report-Only lines among `lines`, resolving
+// report-uri against `base_url`, which is also the URL whose origin 'self'
+// matches.
 void AddContentSecurityPolicyFromHeaders(
     std::string_view lines,
     const GURL& base_url,

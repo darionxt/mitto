@@ -56,24 +56,42 @@ class Errors {
   size_t dropped_ = 0;
 };
 
-// The frame-ancestors directives of a policy, as ParseHeaderValue() splits it,
-// and no other: the Page does not parse its documents' policies yet, so the
-// console of a frame's document hears only what the parser finds wrong in
-// those.
-std::string FrameAncestorsDirectives(std::string_view policy) {
-  std::vector<std::string_view> directives;
-  for (const std::string_view directive : base::SplitStringPiece(
-           policy, ";", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
-    const std::string_view trimmed =
-        base::TrimString(directive, kCspWhitespace, base::TRIM_ALL);
-    if (!trimmed.empty() &&
-        base::EqualsCaseInsensitiveASCII(
-            trimmed.substr(0, trimmed.find_first_of(kCspWhitespace)),
-            "frame-ancestors")) {
-      directives.push_back(trimmed);
+// The pieces of `input` between `delimiter`s, without the whitespace around
+// them, but for empty ones, as content_security_policy.cc's SplitAndTrim()
+// gives them.
+std::vector<std::string_view> SplitAndTrim(std::string_view input,
+                                           std::string_view delimiter) {
+  std::vector<std::string_view> result;
+  for (std::string_view piece :
+       base::SplitStringPiece(input, delimiter, base::KEEP_WHITESPACE,
+                              base::SPLIT_WANT_NONEMPTY)) {
+    piece = base::TrimString(piece, kCspWhitespace, base::TRIM_ALL);
+    if (!piece.empty()) {
+      result.push_back(piece);
     }
   }
-  return base::JoinString(directives, ";");
+  return result;
+}
+
+// A header value's policies, between its commas, each with only its
+// frame-ancestors directives, all that this check reads. The Page does not
+// parse its documents' policies yet, so the console of a frame's document
+// hears only what the parser finds wrong in those, and nothing builds the
+// errors of the other directives.
+std::string FrameAncestorsDirectives(std::string_view value) {
+  std::vector<std::string> policies;
+  for (const std::string_view policy : SplitAndTrim(value, ",")) {
+    std::vector<std::string_view> directives;
+    for (const std::string_view directive : SplitAndTrim(policy, ";")) {
+      if (base::EqualsCaseInsensitiveASCII(
+              directive.substr(0, directive.find_first_of(kCspWhitespace)),
+              "frame-ancestors")) {
+        directives.push_back(directive);
+      }
+    }
+    policies.push_back(base::JoinString(directives, ";"));
+  }
+  return base::JoinString(policies, ",");
 }
 
 // The CSPContext of an ancestor's document, RenderFrameHostCSPContext, which
@@ -167,18 +185,19 @@ FrameAncestorsCheck CheckFrameAncestors(
   // The browser takes the policies that the network service parsed from the
   // response, 'self' being the response's origin.
   std::vector<ContentSecurityPolicy> policies;
-  network::AddContentSecurityPolicyFromHeaders(lines, url, policies);
+  for (const auto& [value, type] :
+       network::ContentSecurityPolicyHeaderValues(lines)) {
+    std::ranges::move(network::ParseContentSecurityPolicies(
+                          FrameAncestorsDirectives(value), type,
+                          network::ContentSecurityPolicySource::kHTTP, url),
+                      std::back_inserter(policies));
+  }
   Errors parsing_errors(max_document_errors);
-  for (const ContentSecurityPolicy& policy : policies) {
-    for (const ContentSecurityPolicy& frame_ancestors :
-         network::ParseContentSecurityPolicies(
-             FrameAncestorsDirectives(policy.header.header_value),
-             policy.header.type, network::ContentSecurityPolicySource::kHTTP,
-             url)) {
-      for (const std::string& error : frame_ancestors.parsing_errors) {
-        parsing_errors.Add(error);
-      }
+  for (ContentSecurityPolicy& policy : policies) {
+    for (std::string& error : policy.parsing_errors) {
+      parsing_errors.Add(std::move(error));
     }
+    policy.parsing_errors.clear();
   }
   // EvaluateFrameAncestors(): each ancestor, from the parent up, against all
   // policies, the report-only ones too, until one that an enforced policy
