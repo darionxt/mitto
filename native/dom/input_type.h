@@ -1,0 +1,198 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// What an input element's type attribute makes of it, as Blink's InputType
+// has it: the mode of its value IDL attribute and how a value is sanitized,
+// whether it takes a placeholder or readonly, and what its value means as a
+// number. The element keeps one object of a subclass for its type, and a new
+// one when its type attribute names another. Blink's InputTypeView, the half
+// that draws the control and handles typing, has no counterpart, as nothing
+// draws or types in a Page.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/input_type.h
+// Upstream: third_party/blink/renderer/core/html/forms/input_type.cc
+
+#ifndef MITTO_DOM_INPUT_TYPE_H_
+#define MITTO_DOM_INPUT_TYPE_H_
+
+#include <string>
+#include <string_view>
+
+#include "mitto/dom/decimal.h"
+#include "mitto/dom/step_range.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class HTMLInputElement;
+
+class InputType : public cppgc::GarbageCollected<InputType> {
+ public:
+  enum class Type {
+    kButton,
+    kCheckbox,
+    kColor,
+    kDate,
+    kDateTimeLocal,
+    kEmail,
+    kFile,
+    kHidden,
+    kImage,
+    kMonth,
+    kNumber,
+    kPassword,
+    kRadio,
+    kRange,
+    kReset,
+    kSearch,
+    kSubmit,
+    kTelephone,
+    kText,
+    kTime,
+    kURL,
+    kWeek,
+  };
+
+  // The HTML Standard's modes of the value IDL attribute: the element's own
+  // value, the value content attribute, that attribute or "on" without one,
+  // and the names of the selected files.
+  enum class ValueMode { kValue, kDefault, kDefaultOn, kFilename };
+
+  static InputType* Create(HTMLInputElement& element,
+                           std::u16string_view type_name);
+  // The name of the type that a type attribute's value names, in lower case,
+  // or "text" for none or for a type that Chrome does not have.
+  static std::u16string_view NormalizeTypeName(const std::u16string* value);
+
+  InputType(const InputType&) = delete;
+  InputType& operator=(const InputType&) = delete;
+  virtual ~InputType();
+
+  virtual void Trace(cppgc::Visitor* visitor) const;
+
+  Type type() const { return type_; }
+  // The type's name, as the type IDL attribute gives it.
+  std::u16string_view FormControlTypeAsString() const;
+
+  bool IsButton() const {
+    return type_ == Type::kButton || type_ == Type::kImage ||
+           type_ == Type::kReset || type_ == Type::kSubmit;
+  }
+  bool IsColorInputType() const { return type_ == Type::kColor; }
+  bool IsFileInputType() const { return type_ == Type::kFile; }
+  bool IsHiddenInputType() const { return type_ == Type::kHidden; }
+  bool IsImageInputType() const { return type_ == Type::kImage; }
+  bool IsNumberInputType() const { return type_ == Type::kNumber; }
+  bool IsRangeInputType() const { return type_ == Type::kRange; }
+  bool IsBaseCheckableInputType() const {
+    return type_ == Type::kCheckbox || type_ == Type::kRadio;
+  }
+  bool IsBaseTemporalInputType() const {
+    return type_ == Type::kDate || type_ == Type::kDateTimeLocal ||
+           type_ == Type::kMonth || type_ == Type::kTime ||
+           type_ == Type::kWeek;
+  }
+  bool IsEmailInputType() const { return type_ == Type::kEmail; }
+  bool IsPasswordInputType() const { return type_ == Type::kPassword; }
+  bool IsTelephoneInputType() const { return type_ == Type::kTelephone; }
+  bool IsBaseTextInputType() const {
+    return type_ == Type::kEmail || type_ == Type::kPassword ||
+           type_ == Type::kSearch || type_ == Type::kTelephone ||
+           type_ == Type::kText || type_ == Type::kURL;
+  }
+  bool IsTextFieldInputType() const {
+    return IsBaseTextInputType() || IsNumberInputType();
+  }
+
+  virtual ValueMode GetValueMode() const = 0;
+
+  // The value that a proposed value becomes, by the HTML Standard's value
+  // sanitization algorithm of the type.
+  virtual std::u16string SanitizeValue(std::u16string_view proposed) const;
+  // The value in the filename mode.
+  virtual std::u16string ValueInFilenameValueMode() const;
+  // Whether a script may set the value to `value`.
+  virtual bool CanSetValue(std::u16string_view value);
+  // Sets the value that SanitizeValue() gave, as a script's setting of the
+  // value IDL attribute does, which fires no event. `value_changed` says
+  // whether it differs from the value before.
+  virtual void SetValue(const std::u16string& sanitized_value,
+                        bool value_changed);
+
+  // Whether the dir attribute's auto reads the element's value.
+  virtual bool IsAutoDirectionalityFormAssociated() const;
+  virtual bool SupportsPlaceholder() const;
+  virtual bool SupportsReadOnly() const;
+  virtual bool IsCheckable() const;
+  bool IsSteppable() const;
+
+  // What a new min, max or step attribute does to the value, which only a
+  // range's value follows, as Blink's
+  // SanitizeValueInResponseToMinOrMaxAttributeChange() and its view's
+  // StepAttributeChanged() have it.
+  virtual void SanitizeValueInResponseToMinOrMaxAttributeChange();
+  virtual void StepAttributeChanged();
+  // What a new multiple attribute does to the value, as the email type's
+  // view has it.
+  virtual void MultipleAttributeChanged();
+
+  // A number of the type's values, its range and its step, for the types
+  // that are steppable, as Blink's CreateStepRange(), ParseToNumber() and
+  // Serialize() have them.
+  virtual StepRange CreateStepRange(AnyStepHandling any_step_handling) const;
+  virtual Decimal ParseToNumber(std::u16string_view value,
+                                const Decimal& default_value) const;
+  virtual std::u16string Serialize(const Decimal& value) const;
+
+ protected:
+  InputType(Type type, HTMLInputElement& element);
+
+  HTMLInputElement& GetElement() const { return *element_; }
+
+  // Blink's CreateReversibleStepRange()-free part of CreateStepRange(): the
+  // range from the element's min, max and step attributes, with the type's
+  // defaults.
+  StepRange CreateStepRange(AnyStepHandling any_step_handling,
+                            const Decimal& step_base_default,
+                            const Decimal& minimum_default,
+                            const Decimal& maximum_default,
+                            const StepRange::StepDescription& description,
+                            bool supports_reversed_range = false) const;
+
+ private:
+  const Type type_;
+  cppgc::Member<HTMLInputElement> element_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_INPUT_TYPE_H_

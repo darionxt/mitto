@@ -4,9 +4,10 @@
 //
 // Each answer comes from the element's tag name, attributes and tree, as
 // Blink's classes of form controls, links and media work it out until a
-// script changes their state, since the Runtime has no such classes yet.
-// When the forms of the HTML Standard come (roadmap, M8), each function here
-// asks the element instead.
+// script changes their state, where the Runtime has no such classes yet; an
+// input's checkedness, form owner and value come from the input itself. As
+// the forms of the HTML Standard come (roadmap, M8), each function here asks
+// the element instead.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
@@ -21,6 +22,7 @@
 #define MITTO_DOM_PSEUDO_CLASS_STATE_H_
 
 #include <string>
+#include <string_view>
 
 namespace mitto {
 
@@ -62,6 +64,11 @@ bool IsTextField(const Element& element);
 bool IsRightToLeft(const Element& element);
 // The language that :lang() compares, or "" for none.
 std::u16string InheritedLanguage(const Element& element);
+// Whether `value` is a valid string of the temporal input type `type`, date,
+// datetime-local, month, time or week, as the selectors parse it, which
+// those input types sanitize their values with until the Runtime has
+// Blink's DateComponents (#281).
+bool IsValidTemporalValue(std::u16string_view type, std::u16string_view value);
 
 }  // namespace pseudo_class_state
 

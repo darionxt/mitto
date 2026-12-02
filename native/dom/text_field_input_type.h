@@ -1,0 +1,62 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// The types whose control is a field of text, as Blink's TextFieldInputType
+// has them: the value is the element's own, without line breaks.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.h
+// Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.cc
+
+#ifndef MITTO_DOM_TEXT_FIELD_INPUT_TYPE_H_
+#define MITTO_DOM_TEXT_FIELD_INPUT_TYPE_H_
+
+#include <string>
+#include <string_view>
+
+#include "mitto/dom/input_type.h"
+
+namespace mitto {
+
+class TextFieldInputType : public InputType {
+ public:
+  ~TextFieldInputType() override;
+
+  // InputType:
+  ValueMode GetValueMode() const override;
+  std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  void SetValue(const std::u16string& sanitized_value,
+                bool value_changed) override;
+  bool SupportsReadOnly() const override;
+
+ protected:
+  TextFieldInputType(Type type, HTMLInputElement& element);
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_TEXT_FIELD_INPUT_TYPE_H_
