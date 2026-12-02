@@ -304,7 +304,44 @@
     return element.cloneNode().value;
   });
 
+  run("clone: a copy has its type", () => {
+    const checkbox = input("checkbox").cloneNode();
+    const file = input("file").cloneNode();
+    let threw = "no";
+    try {
+      file.value = "x";
+    } catch (e) {
+      threw = e.name;
+    }
+    const number = input("number", { value: "abc" }).cloneNode();
+    const range = input("range", { max: "10" }).cloneNode();
+    return JSON.stringify([checkbox.value, threw, number.value, range.value]);
+  });
+
   // The pseudo-classes that read the value.
+  run("selectors: a step mismatch from the value attribute or 0", () => {
+    const values = [];
+    for (const attributes of [{ step: "2" }, { step: "2", value: "1" }, { step: "2", min: "1" }, { step: "any" }]) {
+      const element = input("number", attributes);
+      document.body.appendChild(element);
+      element.value = "3";
+      values.push(element.matches(":invalid"));
+      element.remove();
+    }
+    const week = input("week", { step: "2" });
+    document.body.appendChild(week);
+    for (const value of ["1970-W01", "1970-W02", "1970-W03"]) {
+      week.value = value;
+      values.push(week.matches(":invalid"));
+    }
+    week.remove();
+    const date = input("date", { step: "2", value: "2016-01-02" });
+    document.body.appendChild(date);
+    date.value = "2016-01-03";
+    values.push(date.matches(":invalid"));
+    date.remove();
+    return values.join(",");
+  });
   run("selectors: :placeholder-shown follows a script's value", () => {
     const element = $("p13");
     const before = element.matches(":placeholder-shown");

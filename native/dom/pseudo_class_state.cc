@@ -934,17 +934,28 @@ bool IsInputValid(const Element& input) {
                      : (*parsed < range.minimum || *parsed > range.maximum)) {
     return false;
   }
-  // A step mismatch needs a base, which is the minimum: the base of an
-  // untouched input without one is its own value.
-  const std::optional<double> minimum = ParsedAttribute(input, type, u"min");
+  if (type == u"number" || type == u"range") {
+    // Blink's InputType::StepMismatch(): its type's step range, whose base is
+    // the minimum, else the value attribute, else 0.
+    const mitto::InputType& input_type = AsInput(input).GetInputType();
+    return !input_type.CreateStepRange(kRejectAny)
+                .StepMismatch(input_type.ParseToNumber(value, Decimal::Nan()));
+  }
+  // FindStepBase(): the minimum, else the value attribute, else the type's
+  // default, the first day of 1970-W01 for a week.
+  std::optional<double> base = ParsedAttribute(input, type, u"min");
+  if (!base) {
+    base = ParsedAttribute(input, type, u"value");
+  }
+  if (!base) {
+    base = type == u"week" ? -259200000.0 : 0.0;
+  }
   const std::optional<double> step = StepOf(input, type);
-  if (!minimum || !step) {
+  if (!step) {
     return true;
   }
-  const double steps = (*parsed - *minimum) / *step;
-  const double tolerance =
-      (type == u"number" || type == u"range") ? std::pow(2.0, -24) : 0;
-  return std::abs(steps - std::round(steps)) <= tolerance;
+  const double steps = (*parsed - *base) / *step;
+  return std::abs(steps - std::round(steps)) == 0;
 }
 
 // Whether a candidate for constraint validation is valid.

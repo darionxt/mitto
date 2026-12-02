@@ -395,9 +395,11 @@ void XmlDomBuilder::StartElement(
   }
   // An input's type waits for all of its attributes, as
   // CreateElementFlags::ByParser() and Element::ParserSetAttributes() have
-  // it, unless a constructor has already given it some.
+  // it, unless a constructor has run, which may have set its value or some of
+  // its attributes.
   HTMLInputElement* const parser_input =
-      element->HasHTMLTagName(u"input") && !element->HasAttributes()
+      !definition && element->HasHTMLTagName(u"input") &&
+              !element->HasAttributes()
           ? static_cast<HTMLInputElement*>(element)
           : nullptr;
   if (parser_input) {

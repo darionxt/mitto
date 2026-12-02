@@ -11,6 +11,9 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/known_gap.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_html_input_element.h"
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
@@ -186,7 +189,15 @@ std::u16string HTMLInputElement::SanitizeValue(
 
 std::u16string HTMLInputElement::ConvertSanitizedValueToStateValue(
     const std::u16string& sanitized_value) const {
-  if (GetInputType().IsEmailInputType()) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  // Stable has the feature, which an isolate without the bindings' data, as
+  // the tree builder's tests make, takes.
+  const bool sanitize_idn_email =
+      !features ||
+      features->IsEnabled(bindings::RuntimeFeature::kSanitizeIDNEmailFormInput);
+  if (sanitize_idn_email && GetInputType().IsEmailInputType()) {
     // `sanitized_value` is already in canonical state-value form. Running
     // visible-value conversion for non-email types can corrupt it, e.g.
     // locale-aware number parsing may reinterpret "." in "1.5". The IDN
@@ -434,6 +445,11 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   // The copy has the same name in the same namespace, so it is an input
   // element too.
   auto* const input = static_cast<HTMLInputElement*>(copy);
+  // Element::CloneAttributesFrom() tells the copy of each attribute, so its
+  // type follows its type attribute, before CloneNonAttributePropertiesFrom()
+  // gives it the value.
+  input->input_type_ = InputType::Create(
+      *input, InputType::NormalizeTypeName(input->FindAttribute(u"type")));
   input->non_attribute_value_ = non_attribute_value_;
   input->has_dirty_value_ = has_dirty_value_;
   input->is_checked_ = Checked();

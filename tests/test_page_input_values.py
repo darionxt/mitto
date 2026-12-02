@@ -51,3 +51,30 @@ def test_an_input_value_case_gives_what_chrome_gives(cases: dict[str, str], name
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+def test_an_email_value_keeps_its_domain_without_the_idn_feature() -> None:
+    # Chrome for Testing 157.0.8103.79 gave these with --disable-blink-features=SanitizeIDNEmailFormInput, where it
+    # writes the domains in ASCII with the feature on.
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    script = """(() => {
+      const div = document.createElement("div");
+      div.innerHTML = '<input value="user@exämple.com" type="email">' +
+        '<input value="a@exämple.com, b@exämple.com" type="email" multiple>';
+      const input = document.createElement("input");
+      input.setAttribute("value", "user@exämple.com");
+      input.type = "email";
+      return [...Array.from(div.children, (child) => child.value), input.value].join("|");
+    })();"""
+    result = subprocess.run(
+        [program, "--disable-blink-features=SanitizeIDNEmailFormInput", "-"],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.strip() == "user@exämple.com|a@exämple.com,b@exämple.com|user@exämple.com"
