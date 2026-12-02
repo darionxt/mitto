@@ -11,6 +11,7 @@
   "parser: a form attribute beats the pointer": "string:p4x",
   "parser: the form left its tree": "string:null,/null",
   "parser: two checked radio buttons": "string:false,true",
+  "parser: a checked radio button whose form attribute comes last": "string:false/p8a,true/p8b",
   "parser: the control moved within the tree": "string:null",
   "a new control in a form": "string:a1",
   "a control out of its form": "string:null",
@@ -90,6 +91,7 @@
   "output: value set": "string:new,text,new",
   "output: defaultValue set": "string:def,v,other",
   "output: the same default keeps its text": "string:false,false,",
+  "output: the same default and the document's observers": "string:true,true,false,false",
   "output: textContent in the default mode": "string:b",
   "output: htmlFor": "string:3,a b c",
   "output: :disabled": "string:false,false",
@@ -98,6 +100,7 @@
   "button: a submit button's command": "string:-,show-modal,show-modal",
   "autocorrect": "string:false,false,false,true,true,true",
   "autocorrect set": "string:off",
-  "a handler's scope has the form owner": "string:object,object"
+  "a handler's scope has the form owner": "string:object,object",
+  "parser: radio buttons a script moved out of their open form": "string:false/wf,true/wf,BODY,0"
  }
 }

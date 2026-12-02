@@ -33,6 +33,7 @@
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/html_form_controls_collection.h"
 #include "mitto/dom/html_image_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -131,6 +132,7 @@ void HTMLFormElement::Trace(cppgc::Visitor* visitor) const {
   listed_elements_.Trace(visitor);
   image_elements_.Trace(visitor);
   past_name_elements_.Trace(visitor);
+  radio_buttons_.Trace(visitor);
 }
 
 std::u16string HTMLFormElement::Method() const {
@@ -211,34 +213,17 @@ const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
   return listed_elements_;
 }
 
-const HeapVector<ListedElement>& HTMLFormElement::RadioButtonGroupCandidates(
-    HeapVector<ListedElement>& scratch) const {
-  Element* outermost = nullptr;
-  for (Element* host = OwnerShadowHost();
-       host && host->GetShadowReferenceTarget() == this;
-       host = host->OwnerShadowHost()) {
-    outermost = host;
-  }
-  if (!outermost ||
-      &outermost->TreeRoot() == &EventPath::TreeScopeRootOf(*outermost)) {
-    return ListedElements();
-  }
-  // The root of the tree that the host took along may be the host itself,
-  // or another listed element.
-  Node& root = outermost->TreeRoot();
-  if (root.IsElementNode()) {
-    auto& element = static_cast<Element&>(root);
-    if (ListedElement* const listed = ListedElement::From(element);
-        listed && listed->Form() == this) {
-      scratch.push_back(listed);
-    }
-    if (ShadowRoot* const shadow_root = element.GetShadowRoot();
-        shadow_root && element.GetShadowReferenceTarget() == this) {
-      CollectListedElementsForReferenceTarget(*shadow_root, *this, scratch);
-    }
-  }
-  CollectListedElementsForReferenceTarget(root, *this, scratch);
-  return scratch;
+void HTMLFormElement::AddRadioButton(HTMLInputElement& input) {
+  input.radio_button_place_ = radio_buttons_.size();
+  radio_buttons_.push_back(&input);
+}
+
+void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
+  // The last radio button takes its place.
+  HTMLInputElement* const last = radio_buttons_.back();
+  radio_buttons_.set(input.radio_button_place_, last);
+  last->radio_button_place_ = input.radio_button_place_;
+  radio_buttons_.pop_back();
 }
 
 const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {

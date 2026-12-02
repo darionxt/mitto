@@ -37,6 +37,7 @@
 #include <stddef.h>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,7 @@
 
 namespace mitto {
 
+class Element;
 class IdTargetObserverRegistry;
 class Node;
 
@@ -101,6 +103,13 @@ class IdTargetObserverRegistry final
   // comes, as Blink's NotifyObserversInternal() does with its copy.
   void NotifyObservers(const std::u16string& id);
 
+  // While it tells the observers of `id`, the first element of that ID in its
+  // tree, which one of them found and remembered for the others, as the tree
+  // stays as it is while they hear: Blink finds it in its map of IDs, which a
+  // Page does not keep. Nothing while none has, or for another ID.
+  std::optional<Element*> TargetWhileNotifying(const std::u16string& id) const;
+  void RememberTargetWhileNotifying(const std::u16string& id, Element* target);
+
  private:
   // The observers of one ID, as Blink's ObserverSet.
   struct Bucket final : public cppgc::GarbageCollected<Bucket> {
@@ -115,6 +124,11 @@ class IdTargetObserverRegistry final
   HeapVector<Bucket> buckets_;
   std::map<std::u16string, size_t> bucket_of_;
   std::vector<size_t> free_buckets_;
+  // The ID whose observers it tells, and the element of it that one of them
+  // found.
+  std::optional<std::u16string> notifying_id_;
+  bool notifying_target_known_ = false;
+  cppgc::Member<Element> notifying_target_;
 };
 
 }  // namespace mitto

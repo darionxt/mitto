@@ -383,6 +383,11 @@ class Document : public Node {
   void RemoveElementById(const std::u16string& id);
   bool HasElementWithId(const std::u16string& id) const;
   bool ContainsMultipleElementsWithId(const std::u16string& id) const;
+  // Whether a MutationObserver has observed a node of it, or a node that a
+  // registration came with, ever since, as Blink's MayHaveMutationObservers()
+  // and AddMutationObserverTypes() keep it, which never forgets.
+  bool MayHaveMutationObservers() const { return may_have_mutation_observers_; }
+  void AddMutationObserver() { may_have_mutation_observers_ = true; }
   // What observes the IDs of its tree and of its shadow trees, as Blink's
   // TreeScope::EnsureIdTargetObserverRegistry() gives each tree's
   // (id_target_observer.h), made once something observes.
@@ -1109,6 +1114,7 @@ class Document : public Node {
   std::vector<std::u16string> named_items_;
   // How many elements of the tree have each ID.
   std::map<std::u16string, int> id_counts_;
+  bool may_have_mutation_observers_ = false;
   const base::TimeTicks start_time_ = base::TimeTicks::Now();
   bool design_mode_ = false;
   CompatibilityMode compat_mode_ = CompatibilityMode::kNoQuirks;

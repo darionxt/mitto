@@ -67,6 +67,8 @@
     return away + "/" + formOf($("p5i"));
   });
   run("parser: two checked radio buttons", () => $("p7a").checked + "," + $("p7b").checked);
+  run("parser: a checked radio button whose form attribute comes last", () =>
+    ["p8i", "p8j"].map((id) => $(id).checked + "/" + formOf($(id))).join(","));
   run("parser: the control moved within the tree", () => {
     const input = $("p6i");
     document.body.appendChild(input);
@@ -496,6 +498,33 @@
     output.value = "abc";
     return kept + "," + (text.parentNode === output) + "," + output.defaultValue;
   }));
+  // In documents of their own, as the page's is observed already in Chrome: the same text keeps its node while no
+  // observer has observed a node of the output's document, ever, including one that came with a node.
+  run("output: the same default and the document's observers", () => {
+    const keeps = (setUp) => {
+      const doc = document.implementation.createHTMLDocument("");
+      doc.body.innerHTML = "<output>abc</output>";
+      const output = doc.querySelector("output");
+      const text = output.firstChild;
+      setUp(doc);
+      output.defaultValue = "abc";
+      return output.firstChild === text;
+    };
+    return [
+      keeps(() => {}),
+      keeps(() => new MutationObserver(() => {}).observe(document.implementation.createHTMLDocument(""), { childList: true })),
+      keeps((doc) => {
+        const observer = new MutationObserver(() => {});
+        observer.observe(doc.body, { childList: true });
+        observer.disconnect();
+      }),
+      keeps((doc) => {
+        const node = document.implementation.createHTMLDocument("").createElement("div");
+        new MutationObserver(() => {}).observe(node, { childList: true });
+        doc.body.appendChild(node);
+      }),
+    ].join(",");
+  });
   run("output: textContent in the default mode", () => holding("<output>a</output>", (div) => {
     const output = div.querySelector("output");
     output.textContent = "b";
@@ -549,6 +578,21 @@
         return window.handlerSaw;
       },
     ));
+
+  // Last, as it opens the document anew: the parser associates radio buttons with a form whose open element a script
+  // moved their container out of, which form.elements does not find but their group holds.
+  run("parser: radio buttons a script moved out of their open form", () => {
+    document.open();
+    document.write(
+      "<!DOCTYPE html><body><form id=wf><div id=wd><script>document.body.appendChild(document.getElementById('wd'))" +
+        "</scr" + "ipt><input type=radio name=w id=w1 checked><input type=radio name=w id=w2 checked></div></form>",
+    );
+    document.close();
+    return (
+      ["w1", "w2"].map((id) => $(id).checked + "/" + formOf($(id))).join(",") +
+      "," + $("wd").parentNode.nodeName + "," + $("wf").elements.length
+    );
+  });
 
   return JSON.stringify(cases);
 })();

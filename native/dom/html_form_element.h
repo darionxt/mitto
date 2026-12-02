@@ -51,6 +51,7 @@ namespace mitto {
 
 class HTMLFormControlsCollection;
 class HTMLImageElement;
+class HTMLInputElement;
 class ListedElement;
 class NodeList;
 
@@ -112,13 +113,14 @@ class HTMLFormElement final : public HTMLElement {
   // object while a page keeps it.
   NodeList* GetRadioNodeList(const std::u16string& name,
                              bool only_match_images);
-  // The listed elements that may share a radio button group with it, as
-  // Blink's RadioButtonGroupScope keeps each while the form is its form
-  // owner: ListedElements(), but for a host's reference target whose
-  // outermost such host has left its document, where ListedElements() looks
-  // then, those of that host's own tree, collected into `scratch`.
-  const HeapVector<ListedElement>& RadioButtonGroupCandidates(
-      HeapVector<ListedElement>& scratch) const;
+  // Blink's RadioButtonGroupScope of a form: the radio buttons that have
+  // joined its groups, in no order, each while the form stays its form
+  // owner, wherever it is, which HTMLInputElement adds and removes.
+  void AddRadioButton(HTMLInputElement& input);
+  void RemoveRadioButton(HTMLInputElement& input);
+  const HeapVector<HTMLInputElement>& RadioButtons() const {
+    return radio_buttons_;
+  }
 
   // Node: the elements that the parser associated with it lose it if it
   // leaves their tree.
@@ -145,6 +147,7 @@ class HTMLFormElement final : public HTMLElement {
   // which holds the element it last named, null once the element has left.
   std::map<std::u16string, size_t> past_names_;
   HeapVector<Element> past_name_elements_;
+  HeapVector<HTMLInputElement> radio_buttons_;
   bool has_elements_associated_by_parser_ = false;
   bool has_elements_associated_by_form_attribute_ = false;
   bool did_finish_parsing_children_ = false;

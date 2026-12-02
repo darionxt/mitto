@@ -11,13 +11,19 @@
 #ifndef MITTO_DOM_HTML_INPUT_ELEMENT_H_
 #define MITTO_DOM_HTML_INPUT_ELEMENT_H_
 
+#include <stddef.h>
+
 #include <string>
 #include <vector>
 
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/qualified_name.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class HTMLFormElement;
 
 class HTMLInputElement final : public HTMLFormControlElement {
  public:
@@ -26,6 +32,7 @@ class HTMLInputElement final : public HTMLFormControlElement {
   explicit HTMLInputElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface beyond its reflected attributes.
   //
@@ -99,11 +106,11 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // HasBeenPasswordField() has it.
   bool HasBeenPasswordField() const { return has_been_password_field_; }
   // The radio buttons of its group, itself among them: those of the same
-  // name, not empty, and the same form owner, among the form's listed
-  // elements, or in the same tree for one of no form. For one in a form or a
-  // connected tree, only those that have joined the group, as Blink's
-  // RadioButtonGroupScope has them, so the radio buttons of an insertion
-  // join it one by one in tree order. Selectors read the same group.
+  // name of no namespace, not empty, that have joined the group of its form
+  // owner, wherever they are, or of its connected tree for one of no form,
+  // as Blink's RadioButtonGroupScope keeps them, so the radio buttons of an
+  // insertion join it one by one in tree order; or those of its tree with no
+  // form, for one of neither. Selectors read the same group.
   std::vector<HTMLInputElement*> RadioButtonGroup();
 
  protected:
@@ -112,6 +119,8 @@ class HTMLInputElement final : public HTMLFormControlElement {
   Node* CloneWithoutChildren(Document& document) const override;
 
  private:
+  friend class HTMLFormElement;
+
   enum class CheckableType { kCheckbox, kRadio, kOther };
 
   // What its type attribute makes it, as far as checkedness goes.
@@ -127,6 +136,9 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // a new name or type, and if it is checked, unchecks the one that was
   // checked there. Blink keeps no group for a radio button of neither.
   void AddToRadioButtonGroup();
+  // Blink's RemoveFromRadioButtonGroup(): it leaves the group it joined, as
+  // its form owner goes, or before a new name or type.
+  void RemoveFromRadioButtonGroup();
   // ListedElement: it leaves its radio button group as its form owner goes,
   // and joins that of the new one, as Blink's WillChangeForm() and
   // DidChangeForm() have it.
@@ -145,6 +157,10 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;
+  // The form whose radio button groups it has joined, and its place among
+  // that form's radio buttons, which the form keeps.
+  cppgc::Member<HTMLFormElement> radio_button_group_form_;
+  size_t radio_button_place_ = 0;
   bool has_been_password_field_ = false;
 };
 

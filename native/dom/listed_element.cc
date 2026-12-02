@@ -23,6 +23,8 @@
 
 #include "mitto/dom/listed_element.h"
 
+#include <optional>
+
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
@@ -43,13 +45,29 @@ namespace {
 // TreeScope::getElementById() of the tree of a connected element: its shadow
 // tree's, or its document's. The document counts the IDs of its tree, as
 // Blink's map of them would answer, so an ID that no element has, such as
-// that of a form the parser has yet to reach, costs no walk of the tree.
+// that of a form the parser has yet to reach, costs no walk of the tree; and
+// the controls whose form attribute a change of the ID tells walk it once
+// for all of them.
 Element* ElementByIdInTreeOf(const Element& element, const std::u16string& id) {
-  if (const ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
-    return shadow_root->GetElementById(id);
+  IdTargetObserverRegistry* const registry = IdTargetObserverRegistry::Of(
+      EventPath::TreeScopeRootOf(element), /*create=*/false);
+  if (registry) {
+    if (const std::optional<Element*> target =
+            registry->TargetWhileNotifying(id)) {
+      return *target;
+    }
   }
-  const Document& document = element.GetDocument();
-  return document.HasElementWithId(id) ? document.GetElementById(id) : nullptr;
+  Element* target = nullptr;
+  if (const ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
+    target = shadow_root->GetElementById(id);
+  } else if (const Document& document = element.GetDocument();
+             document.HasElementWithId(id)) {
+    target = document.GetElementById(id);
+  }
+  if (registry) {
+    registry->RememberTargetWhileNotifying(id, target);
+  }
+  return target;
 }
 
 }  // namespace

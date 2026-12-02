@@ -255,6 +255,8 @@ void MutationObserver::Observe(Node* target,
       bindings::MakeGarbageCollected<MutationObserverRegistration>(
           *this, target, options, std::move(attribute_filter)));
   ++g_registrations;
+  // Node::RegisterMutationObserver().
+  target->GetDocument().AddMutationObserver();
 }
 
 void MutationObserver::Disconnect() {

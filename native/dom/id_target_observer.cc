@@ -26,10 +26,12 @@
 
 #include "mitto/dom/id_target_observer.h"
 
+#include <utility>
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 
@@ -77,6 +79,7 @@ IdTargetObserverRegistry::~IdTargetObserverRegistry() = default;
 
 void IdTargetObserverRegistry::Trace(cppgc::Visitor* visitor) const {
   buckets_.Trace(visitor);
+  visitor->Trace(notifying_target_);
 }
 
 void IdTargetObserverRegistry::AddObserver(IdTargetObserver& observer) {
@@ -134,10 +137,37 @@ void IdTargetObserverRegistry::NotifyObservers(const std::u16string& id) {
        buckets_[found->second]->observers.ToVector()) {
     copy.push_back(observer);
   }
+  // An observer that hears may tell those of another ID, after which the
+  // element that the others of this one found stays theirs.
+  std::optional<std::u16string> outer_id =
+      std::exchange(notifying_id_, std::u16string(id));
+  const bool outer_known = std::exchange(notifying_target_known_, false);
+  Element* const outer_target = notifying_target_.Get();
+  notifying_target_ = nullptr;
   for (IdTargetObserver* const observer : copy.ToVector()) {
     if (observer->registered()) {
       observer->IdTargetChanged();
     }
+  }
+  notifying_id_ = std::move(outer_id);
+  notifying_target_known_ = outer_known;
+  notifying_target_ = outer_target;
+}
+
+std::optional<Element*> IdTargetObserverRegistry::TargetWhileNotifying(
+    const std::u16string& id) const {
+  if (!notifying_target_known_ || notifying_id_ != id) {
+    return std::nullopt;
+  }
+  return notifying_target_.Get();
+}
+
+void IdTargetObserverRegistry::RememberTargetWhileNotifying(
+    const std::u16string& id,
+    Element* target) {
+  if (notifying_id_ == id) {
+    notifying_target_known_ = true;
+    notifying_target_ = target;
   }
 }
 

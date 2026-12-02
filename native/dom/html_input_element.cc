@@ -77,6 +77,11 @@ const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLInputElement::kWrapperTypeInfo;
 }
 
+void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLFormControlElement::Trace(visitor);
+  visitor->Trace(radio_button_group_form_);
+}
+
 bool HTMLInputElement::Checked() const {
   if (!dirty_checkedness_) {
     return HasAttribute(u"checked");
@@ -110,6 +115,16 @@ void HTMLInputElement::AddToRadioButtonGroup() {
     return;
   }
   in_radio_button_group_ = true;
+  // RadioButtonGroupScope::AddButton(): the form keeps it among its radio
+  // buttons while it is the form owner.
+  HTMLFormElement* const form = Form();
+  if (form && radio_button_group_form_ != form) {
+    if (radio_button_group_form_) {
+      radio_button_group_form_->RemoveRadioButton(*this);
+    }
+    form->AddRadioButton(*this);
+    radio_button_group_form_ = form;
+  }
   // RadioButtonGroup::Add(): a checked radio button becomes the group's
   // checked one.
   if (Checked()) {
@@ -119,15 +134,15 @@ void HTMLInputElement::AddToRadioButtonGroup() {
 
 Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
     Node& insertion_point) {
-  // Blink's InsertedInto(): it joins the group of the form it is in or the
-  // tree it is now connected to, in tree order, so the last checked radio
-  // button of an insertion stays checked. Blink's group of a form holds a
-  // radio button that the parser associated with the form before its
-  // attributes and its insertion, which a Page's group, made of the tree,
-  // finds only now, so one that the parser associated joins here too.
+  // Blink's InsertedInto(): one of no form joins the group of the tree it is
+  // now connected to, in tree order, so the last checked radio button of an
+  // insertion stays checked. One with a form joined the form's group as the
+  // form became its owner (DidChangeForm()).
   const InsertionNotificationRequest request =
       HTMLFormControlElement::InsertedInto(insertion_point);
-  AddToRadioButtonGroup();
+  if (insertion_point.IsConnected() && !Form()) {
+    AddToRadioButtonGroup();
+  }
   return request;
 }
 
@@ -136,14 +151,21 @@ void HTMLInputElement::RemovedFrom(Node& insertion_point) {
   // was connected to, and the form owner's change takes it out of its form's
   // (WillChangeForm()), unless its form left with it.
   if (insertion_point.IsConnected() && !Form()) {
-    in_radio_button_group_ = false;
+    RemoveFromRadioButtonGroup();
   }
   HTMLFormControlElement::RemovedFrom(insertion_point);
 }
 
-void HTMLInputElement::WillChangeForm() {
-  // RemoveFromRadioButtonGroup().
+void HTMLInputElement::RemoveFromRadioButtonGroup() {
   in_radio_button_group_ = false;
+  if (radio_button_group_form_) {
+    radio_button_group_form_->RemoveRadioButton(*this);
+    radio_button_group_form_ = nullptr;
+  }
+}
+
+void HTMLInputElement::WillChangeForm() {
+  RemoveFromRadioButtonGroup();
   HTMLFormControlElement::WillChangeForm();
 }
 
@@ -187,6 +209,7 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
     }
     // ParseAttribute() and UpdateType(): it leaves its group for the one of
     // its new name or type.
+    RemoveFromRadioButtonGroup();
     AddToRadioButtonGroup();
   }
 }
@@ -270,23 +293,12 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
     return input.GetCheckableType() == CheckableType::kRadio &&
            NameOf(input) == name;
   };
-  Element* const form = FormOwner();
-  if (form) {
-    // RadioButtonGroupScope of the form: the radio buttons of the name among
-    // its listed elements that have joined its group, of the shadow trees
-    // whose host's reference target it is too, and this one, which the
-    // parser may have associated before inserting it.
-    HeapVector<ListedElement> scratch;
-    const HeapVector<ListedElement>& candidates =
-        static_cast<HTMLFormElement*>(form)->RadioButtonGroupCandidates(
-            scratch);
-    for (ListedElement* const listed : candidates.ToVector()) {
-      HTMLElement& element = listed->ToHTMLElement();
-      if (!element.HasHTMLTagName(u"input")) {
-        continue;
-      }
-      auto* const input = static_cast<HTMLInputElement*>(&element);
-      if (is_peer(*input) && (input == this || input->in_radio_button_group_)) {
+  if (HTMLFormElement* const form = Form()) {
+    // RadioButtonGroupScope of the form: the radio buttons of the name that
+    // have joined its groups, wherever they are, and this one, which the
+    // parser may have associated before it joined.
+    for (HTMLInputElement* const input : form->RadioButtons().ToVector()) {
+      if (is_peer(*input)) {
         group.push_back(input);
       }
     }
