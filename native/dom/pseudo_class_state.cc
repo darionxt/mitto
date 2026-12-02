@@ -677,8 +677,9 @@ const HTMLInputElement& AsInput(const Element& input) {
   return static_cast<const HTMLInputElement&>(input);
 }
 
-// D6: a radio's group, the radios of its name in its form or tree, and the
-// one of them that is checked.
+// D6: a radio's group, the radios of its name in its form owner's group or,
+// with no form, its tree's, as HTMLInputElement::RadioButtonGroup() gives
+// them to checkedness, and the one of them that is checked.
 struct RadioGroup {
   std::vector<const Element*> members;
   raw_ptr<const Element> checked = nullptr;
@@ -689,22 +690,12 @@ std::optional<RadioGroup> RadioGroupOf(const Element& radio) {
   if (!name || name->empty()) {
     return std::nullopt;
   }
-  const Element* const owner = FormOwner(radio);
   RadioGroup group;
-  const Node& root = radio.TreeRoot();
-  for (const Node* node = &root; node; node = node->NextInTree(&root)) {
-    if (!IsHTML(node, u"input")) {
-      continue;
-    }
-    const auto& input = static_cast<const Element&>(*node);
-    const std::u16string* input_name = input.FindAttribute(u"name");
-    if (InputType(input) != u"radio" || !input_name || *input_name != *name ||
-        FormOwner(input) != owner) {
-      continue;
-    }
-    group.members.push_back(&input);
-    if (AsInput(input).Checked()) {
-      group.checked = &input;
+  for (const HTMLInputElement* const input :
+       const_cast<HTMLInputElement&>(AsInput(radio)).RadioButtonGroup()) {
+    group.members.push_back(input);
+    if (input->Checked()) {
+      group.checked = input;
     }
   }
   return group;

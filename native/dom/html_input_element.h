@@ -98,6 +98,13 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // field, which turns spellcheck off by default, as Blink's
   // HasBeenPasswordField() has it.
   bool HasBeenPasswordField() const { return has_been_password_field_; }
+  // The radio buttons of its group, itself among them: those of the same
+  // name, not empty, and the same form owner, among the form's listed
+  // elements, or in the same tree for one of no form. For one in a form or a
+  // connected tree, only those that have joined the group, as Blink's
+  // RadioButtonGroupScope has them, so the radio buttons of an insertion
+  // join it one by one in tree order. Selectors read the same group.
+  std::vector<HTMLInputElement*> RadioButtonGroup();
 
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the
@@ -109,12 +116,6 @@ class HTMLInputElement final : public HTMLFormControlElement {
 
   // What its type attribute makes it, as far as checkedness goes.
   CheckableType GetCheckableType() const;
-  // The radio buttons of its group, itself among them: those of the same
-  // name, not empty, in the same tree and with the same form. For one in a
-  // form or a connected tree, only those that have joined the group, as
-  // Blink's RadioButtonGroupScope has them, so the radio buttons of an
-  // insertion join it one by one in tree order.
-  std::vector<HTMLInputElement*> RadioButtonGroup();
   // Blink's RadioInputType::CheckedRadioButtonForGroup().
   HTMLInputElement* CheckedRadioButtonForGroup();
   // The others of its group that are checked get unchecked, as Blink's

@@ -296,6 +296,23 @@
         return inner.checked + "," + outer.checked;
       },
     ));
+  run("a reference target form's radio group in selectors", () =>
+    holdingShadows(
+      "<div id=rs><template shadowrootmode=open shadowrootreferencetarget=sf>" +
+        "<form id=sf><input type=radio name=s id=sin required></form></template></div>" +
+        "<input type=radio name=s id=sout form=rs>",
+      (div) => {
+        const form = div.querySelector("#rs").shadowRoot.querySelector("#sf");
+        const inner = form.querySelector("#sin");
+        const outer = div.querySelector("#sout");
+        const state = () =>
+          [":indeterminate", ":invalid"].map((s) => inner.matches(s) + "/" + outer.matches(s)).join(",") +
+          "," + form.matches(":invalid");
+        const before = state();
+        outer.checked = true;
+        return before + ";" + state();
+      },
+    ));
   run("a reference target form's default button", () =>
     holdingShadows(
       "<button id=dout form=rd></button><div id=rd><template shadowrootmode=open shadowrootreferencetarget=df>" +

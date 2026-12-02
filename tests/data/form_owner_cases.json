@@ -57,6 +57,7 @@
   "RadioNodeList: live": "string:3,2,true",
   "RadioNodeList: none checked": "string:string:",
   "a reference target form's radio buttons": "string:false,true",
+  "a reference target form's radio group in selectors": "string:true/true,true/true,true;false/false,false/false,false",
   "a reference target form's default button": "string:true,false",
   "fieldset: elements": "string:in1,in2,in3,fsb,in4,in5",
   "fieldset: elements' class": "string:[object HTMLCollection]",

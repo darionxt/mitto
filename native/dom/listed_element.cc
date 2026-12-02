@@ -41,12 +41,15 @@ namespace mitto {
 namespace {
 
 // TreeScope::getElementById() of the tree of a connected element: its shadow
-// tree's, or its document's.
+// tree's, or its document's. The document counts the IDs of its tree, as
+// Blink's map of them would answer, so an ID that no element has, such as
+// that of a form the parser has yet to reach, costs no walk of the tree.
 Element* ElementByIdInTreeOf(const Element& element, const std::u16string& id) {
   if (const ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
     return shadow_root->GetElementById(id);
   }
-  return element.GetDocument().GetElementById(id);
+  const Document& document = element.GetDocument();
+  return document.HasElementWithId(id) ? document.GetElementById(id) : nullptr;
 }
 
 }  // namespace
