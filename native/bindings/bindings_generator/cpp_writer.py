@@ -792,8 +792,10 @@ class _InterfaceWriter:
         body = [*self._receiver(), self._exception_state()]
         conversions, passed = self._arguments(operation.arguments, f"operation {self.where(member.name)}")
         body += conversions
+        # The iterator is of the receiver's realm, as bind_gen makes it with the receiver's ScriptState, so that its
+        # steps make their promises there too.
         body += [
-            "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
+            "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
             "AsyncIterationSourceBase* const source =",
             f"    impl->CreateAsyncIterationSource({', '.join([*passed, 'exception_state'])});",
             "if (exception_state.HadException()) {",

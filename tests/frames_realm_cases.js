@@ -510,7 +510,11 @@
       },
       'v',
     );
-    const r = [realmOf(promise, w), realmOf(await promise, w)];
+    const f = frame.contentWindow;
+    const borrowed = f.ReadableStream.prototype.values.call(new ReadableStream({start(c) { c.enqueue(2); }}));
+    const ownNext = Object.getPrototypeOf(new ReadableStream()[Symbol.asyncIterator]()).next;
+    const borrowedNext = ownNext.call(borrowed);
+    const r = [realmOf(promise, w), realmOf(await promise, w), realmOf(borrowed, w), realmOf(borrowedNext, w)];
     frame.remove();
     return r;
   });
