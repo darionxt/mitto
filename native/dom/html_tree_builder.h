@@ -191,6 +191,52 @@ class HtmlDocumentParser {
   std::unique_ptr<HtmlTreeBuilder> tree_builder_;
 };
 
+// Parses a fragment's markup into a container as the markup arrives, as
+// Blink's HTMLDocumentParser does for a fragment with a
+// ParserRootInsertionPoint, which the stream methods make (html_stream.h):
+// the markup is parsed for `context` as the fragment parsing algorithm parses
+// it, but what the fragment's root would take goes straight into `target`,
+// before `ref_node` while that is still its child, or at its end. Each piece
+// is parsed as soon as its owner pumps the parser, as kForceSynchronousParsing
+// has it. The fragment is made in `target`'s document, and its script
+// elements are the parser's and already started, unless its owner runs them.
+class HtmlStreamParser {
+ public:
+  // What the tree builder refers to stays in `references`, which outlives
+  // this and was made for `target`'s document.
+  HtmlStreamParser(HtmlTreeBuilderReferences& references,
+                   Element& context,
+                   Node& target,
+                   Node* ref_node,
+                   const HtmlParserOptions& options);
+  HtmlStreamParser(const HtmlStreamParser&) = delete;
+  HtmlStreamParser& operator=(const HtmlStreamParser&) = delete;
+  ~HtmlStreamParser();
+
+  // For runScripts: the script elements are the parser's but not already
+  // started (HtmlTreeBuilder's SetScriptsMarkedAsParserInserted()).
+  void SetScriptsMarkedAsParserInserted();
+  // Adds `markup` at the end of the input, unless the parse stopped.
+  void Append(std::u16string_view markup);
+  // Ends the input, unless the parse stopped.
+  void Finish();
+  // Builds the tree from the input so far. Returns the script element whose
+  // end tag it reached, where the stream's script runner prepares it, or
+  // null once it needs more input or, after Finish(), has reached the end.
+  // Call it again to go on. Nothing happens once the parse stopped.
+  Element* Pump();
+  // Blink's StopParsing(): parses nothing more, an open script element has
+  // already started, and every open element leaves the stack.
+  void Stop();
+  bool IsStopped() const { return stopped_; }
+
+ private:
+
+  bool stopped_ = false;
+  std::unique_ptr<HtmlTokenizer> tokenizer_;
+  std::unique_ptr<HtmlTreeBuilder> tree_builder_;
+};
+
 // Parses all of `markup` into `document`, which must have no children. The
 // options are the document's, HtmlParserOptions::ForDocument(), unless given.
 void ParseHtmlDocument(Document& document, std::u16string_view markup);

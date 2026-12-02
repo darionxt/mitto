@@ -1,0 +1,1 @@
+- In a Page, whose API stays private, the stream methods of the HTML-setting methods run the scripts of their markup when `runScripts` asks, as Chrome 157 does: each as the parse reaches it, one that blocks the parser pausing the stream until it has run, and a deferred one once the stream has closed ([runtime.md](docs/runtime.md#the-sanitizer)).

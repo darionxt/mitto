@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives in `document.applets` the objects that contain a Java applet, by their type or a `param` child's, as Chrome 157 does, where it was always empty, as the HTML Standard's is ([runtime.md](docs/runtime.md#collections)).

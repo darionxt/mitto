@@ -8,6 +8,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -28,6 +29,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_stream.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
@@ -41,6 +43,7 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
+#include "v8/include/v8-context.h"
 
 namespace mitto {
 
@@ -559,6 +562,10 @@ v8::Local<v8::Value> Element::GetElementArrayAttribute(
     cached_attr_associated_elements_.push_back(cached);
   }
   cached->elements.clear();
+  // Of the receiver's realm, as Blink's bindings convert the frozen array
+  // with its ScriptState, even through another window's getter.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   std::vector<v8::Local<v8::Value>> wrappers;
   for (Element* element : *elements) {
     cached->elements.push_back(element);
@@ -1590,6 +1597,186 @@ void Element::SetHTML(const std::u16string& html,
                       bindings::ExceptionState& exception_state) {
   SetHTMLInternal(html, /*safe=*/true, HtmlSettingOptions(options),
                   exception_state);
+}
+
+void Element::AppendHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::AppendHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::PrependHTML(const std::u16string& html,
+                          const bindings::SetHTMLOptions& options,
+                          bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::PrependHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::BeforeHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::BeforeHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::AfterHTML(const std::u16string& html,
+                        const bindings::SetHTMLOptions& options,
+                        bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::AfterHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+void Element::ReplaceWithHTML(const std::u16string& html,
+                              const bindings::SetHTMLOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::ReplaceWithHTMLUnsafe(
+    const std::u16string& html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kUnsafe,
+               HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamHTML(const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceChildren,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceChildren,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAppendHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAppend,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAppendHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAppend,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamPrependHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kPrepend,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamPrependHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kPrepend,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamBeforeHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamBeforeHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAfterHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAfterHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamReplaceWithHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamReplaceWithHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
 }
 
 void Element::SetHTMLInternal(const std::u16string& html,

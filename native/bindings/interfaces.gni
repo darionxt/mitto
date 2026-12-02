@@ -159,6 +159,18 @@ mitto_bindings_interfaces = [
       "replaceData",
       "replaceWith",
       "substringData",
+      "beforeHTML",
+      "beforeHTMLUnsafe",
+      "afterHTML",
+      "afterHTMLUnsafe",
+      "replaceWithHTML",
+      "replaceWithHTMLUnsafe",
+      "streamBeforeHTML",
+      "streamBeforeHTMLUnsafe",
+      "streamAfterHTML",
+      "streamAfterHTMLUnsafe",
+      "streamReplaceWithHTML",
+      "streamReplaceWithHTMLUnsafe",
     ]
   },
   {
@@ -222,13 +234,21 @@ mitto_bindings_interfaces = [
   },
   {
     # Its members of form-associated custom elements stay Known Gaps, with
-    # forms (#281), as do its ARIA attributes of elements. Its reflected ARIA
-    # strings are its own.
+    # forms (#281). Its reflected ARIA strings and the elements of its ARIA
+    # attributes are its own.
     name = "ElementInternals"
     file = "element_internals"
     implemented = [
       "shadowRoot",
       "states",
+      "ariaActiveDescendantElement",
+      "ariaActionsElements",
+      "ariaControlsElements",
+      "ariaDescribedByElements",
+      "ariaDetailsElements",
+      "ariaErrorMessageElements",
+      "ariaFlowToElements",
+      "ariaLabelledByElements",
     ]
   },
   {
@@ -551,6 +571,28 @@ mitto_bindings_interfaces = [
       "assignedSlot",
       "setHTMLUnsafe",
       "setHTML",
+      "appendHTML",
+      "appendHTMLUnsafe",
+      "prependHTML",
+      "prependHTMLUnsafe",
+      "beforeHTML",
+      "beforeHTMLUnsafe",
+      "afterHTML",
+      "afterHTMLUnsafe",
+      "replaceWithHTML",
+      "replaceWithHTMLUnsafe",
+      "streamHTML",
+      "streamHTMLUnsafe",
+      "streamAppendHTML",
+      "streamAppendHTMLUnsafe",
+      "streamPrependHTML",
+      "streamPrependHTMLUnsafe",
+      "streamBeforeHTML",
+      "streamBeforeHTMLUnsafe",
+      "streamAfterHTML",
+      "streamAfterHTMLUnsafe",
+      "streamReplaceWithHTML",
+      "streamReplaceWithHTMLUnsafe",
     ]
   },
   {
@@ -3002,6 +3044,16 @@ mitto_bindings_interfaces = [
       "customElementRegistry",
       "setHTMLUnsafe",
       "setHTML",
+      "appendHTML",
+      "appendHTMLUnsafe",
+      "prependHTML",
+      "prependHTMLUnsafe",
+      "streamHTML",
+      "streamHTMLUnsafe",
+      "streamAppendHTML",
+      "streamAppendHTMLUnsafe",
+      "streamPrependHTML",
+      "streamPrependHTMLUnsafe",
     ]
   },
   {
