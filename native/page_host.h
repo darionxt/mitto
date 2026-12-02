@@ -27,6 +27,7 @@
 #include "base/unguessable_token.h"
 #include "mitto/cross_origin_policies.h"
 #include "mitto/network_quality.h"
+#include "mitto/orb.h"
 #include "mitto/page_channel.h"
 #include "mitto/page_launcher.h"
 #include "mitto/page_messages.h"
@@ -689,6 +690,11 @@ class PageHost final : public PageChannel::Delegate {
     bool top_level = false;
     // Whether its response is sniffed, as a navigation's is.
     bool sniffs = false;
+    // Whether its destination is the empty string, as a fetch()'s, a beacon's,
+    // a hyperlink's ping's and a prefetch's are, of which Opaque Response
+    // Blocking makes an empty response where it fails any other with
+    // ERR_BLOCKED_BY_ORB.
+    bool empty_destination = false;
     // A navigation whose response may not be a download, which then ends it:
     // as Chrome's download policy disallows it for the frame's sandbox as it
     // starts, from NavigationRequest::ComputeDownloadPolicy(), or that of the
@@ -773,6 +779,15 @@ class PageHost final : public PageChannel::Delegate {
   // Ends the sniffing of a navigation's response: a download, or the
   // response with what was read of its body.
   void FinishSniffing(Request& request);
+  // Ends the sniffing of Opaque Response Blocking with `decision`: the
+  // response with what was read of its body, or BlockForOrb().
+  void FinishOrbSniffing(Request& request,
+                         network::orb::ResponseAnalyzer::Decision decision,
+                         bool finished);
+  // URLLoader::BlockResponseForOrb(): the Page gets the response with no
+  // header lines and an empty body, or ERR_BLOCKED_BY_ORB, and a request that
+  // has not `finished` closes its connection and goes, from a later task.
+  void BlockForOrb(Request& request, RequestEvent response, bool finished);
   // This deletes `request`.
   void OnRequestFinished(Request& request, int net_error);
   // Reads more of the body of `request` if the Page has given credit for it.
@@ -904,6 +919,11 @@ class PageHost final : public PageChannel::Delegate {
   // frame's document takes, by that document, for a navigation that its
   // frame-ancestors or X-Frame-Options blocked.
   std::map<uint64_t, std::vector<std::string>> error_page_console_;
+  // What Opaque Response Blocking remembers of each document's or worker's
+  // requests, as Chrome keeps it for the URLLoaderFactory of each document: the
+  // URLs that it sniffed as media. They stay while the Page runs, so that a
+  // request that outlives its document still has its own.
+  std::map<uint64_t, network::orb::PerFactoryState> orb_states_;
   // The navigations of frames to about:blank that have started and not
   // committed yet, by the frame's document that the about:blank takes the
   // place of: the document that started it, and what of it the about:blank

@@ -1286,6 +1286,64 @@ class PageHost::Request final : public RequestClient {
     sniffing_.reset();
     return sniffing;
   }
+
+  // Opaque Response Blocking's analysis of the response of a request of mode
+  // no-cors, as URLLoader keeps one until it has decided.
+  network::orb::ResponseAnalyzer* orb() { return orb_.get(); }
+  network::orb::ResponseAnalyzer& StartOrb(
+      network::orb::PerFactoryState& state) {
+    orb_ = std::make_unique<network::orb::ResponseAnalyzer>(state);
+    return *orb_;
+  }
+  void EndOrb() { orb_.reset(); }
+  // The response held back while ORB sniffs the start of its body, with what
+  // has been read of it.
+  struct OrbSniffing {
+    RequestEvent response;
+    std::string body;
+  };
+  bool orb_sniffing() const { return orb_sniffing_.has_value(); }
+  void HoldForOrbSniffing(RequestEvent response) {
+    orb_sniffing_.emplace();
+    orb_sniffing_->response = std::move(response);
+  }
+  // Sniffs `bytes` that the body went on with, or none at its end, as
+  // URLLoader::DidRead() has ORB sniff what has come, up to
+  // net::kMaxBytesToSniff bytes, and decide at their end or the body's.
+  // Returns the decision, or nullopt while ORB sniffs on.
+  std::optional<network::orb::ResponseAnalyzer::Decision> SniffForOrb(
+      base::span<const uint8_t> bytes,
+      bool ended) {
+    using Decision = network::orb::ResponseAnalyzer::Decision;
+    orb_sniffing_->body.append(base::as_string_view(bytes));
+    const std::string_view data =
+        std::string_view(orb_sniffing_->body).substr(0, net::kMaxBytesToSniff);
+    Decision decision = data.empty() ? Decision::kSniffMore : orb_->Sniff(data);
+    if (decision == Decision::kSniffMore &&
+        (ended || orb_sniffing_->body.size() >= net::kMaxBytesToSniff)) {
+      decision = orb_->HandleEndOfSniffableResponseBody();
+    }
+    if (decision == Decision::kSniffMore) {
+      return std::nullopt;
+    }
+    return decision;
+  }
+  OrbSniffing TakeOrbSniffing() {
+    OrbSniffing sniffing = *std::move(orb_sniffing_);
+    orb_sniffing_.reset();
+    return sniffing;
+  }
+  // A response that ORB blocked, of which nothing more reaches the Page.
+  bool orb_blocked() const { return orb_blocked_; }
+  void set_orb_blocked() { orb_blocked_ = true; }
+  // Ends the job and closes its connection
+  // (RunningRequest::AbortAndCloseConnection()).
+  void AbortAndCloseConnection() {
+    if (job_) {
+      job_->AbortAndCloseConnection();
+      job_ = nullptr;
+    }
+  }
   // The origin of the document that asked, opaque for a navigation.
   const url::Origin& document_origin() const {
     return response_checks_.document_origin();
@@ -1300,6 +1358,9 @@ class PageHost::Request final : public RequestClient {
 
   // What the Performance Timeline needs of the hops so far.
   bool timing_allow_passed() const { return !timing_allow_failed_; }
+  // A response whose header lines ORB stripped, Timing-Allow-Origin among
+  // them, which Blink's check of it then fails.
+  void FailTimingAllowOrigin() { timing_allow_failed_ = true; }
   // Whether the response's tainting is opaque: that of a request of mode
   // no-cors, such as a script's or a fetch() that asks for it, once a hop has
   // left the document's origin. A navigation's is basic.
@@ -1416,7 +1477,9 @@ class PageHost::Request final : public RequestClient {
   // no credit. A read that completes at once comes back from a later task, so
   // that a body in the cache does not read itself on the stack.
   void ReadIfCredited() {
-    if (!started_ || reading_ || credit_ == 0 || !job_) {
+    // A response that ORB blocked reads no more, so that its connection
+    // closes with what is left of it.
+    if (!started_ || reading_ || credit_ == 0 || !job_ || orb_blocked_) {
       return;
     }
     reading_ = true;
@@ -1579,6 +1642,9 @@ class PageHost::Request final : public RequestClient {
   FetchParams navigation_fetch_;
   bool keeps_document_ = false;
   std::optional<Sniffing> sniffing_;
+  std::unique_ptr<network::orb::ResponseAnalyzer> orb_;
+  std::optional<OrbSniffing> orb_sniffing_;
+  bool orb_blocked_ = false;
   ResponseChecks response_checks_;
   // A keepalive request's place among those in flight.
   bool follows_redirects_ = true;
@@ -2190,6 +2256,10 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       // XHR shows a script that it was held back, and Blink has no fetch()
       // sniffed.
       .sniffs = asked.kind == PageRequestKind::kXhr,
+      .empty_destination = asked.kind == PageRequestKind::kFetch ||
+                           asked.kind == PageRequestKind::kBeacon ||
+                           asked.kind == PageRequestKind::kPing ||
+                           asked.kind == PageRequestKind::kPrefetch,
       .downloads_withheld = is_navigation && downloads_withheld,
       .creator_embedder_policy = std::move(creator_embedder_policy),
       .embedder_policy = contexts_.at(settings_id).coep,
@@ -2450,6 +2520,33 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     DropNavigation(request, event);
     return;
   }
+  // URLLoader::OnResponseStarted(): Opaque Response Blocking holds a
+  // renderer's request of mode no-cors, after the CORS and CORP checks and
+  // before the MIME type is sniffed, to its response's head, and then to the
+  // start of its body.
+  if (request.checks().no_cors && !request.is_navigation()) {
+    using Decision = network::orb::ResponseAnalyzer::Decision;
+    const scoped_refptr<net::HttpResponseHeaders> headers =
+        base::MakeRefCounted<net::HttpResponseHeaders>(
+            net::HttpUtil::AssembleRawHeaders(
+                base::StrCat({"HTTP/1.1 ", base::NumberToString(event.status),
+                              " ", event.status_text, "\r\n", event.headers})));
+    const Decision decision =
+        request.StartOrb(orb_states_[request.context()])
+            .Init(GURL(event.url), request.document_origin(),
+                  /*no_cors=*/true, request.checks().empty_destination,
+                  *headers, network::orb::ContentLengthOf(*headers));
+    if (decision == Decision::kBlock) {
+      BlockForOrb(request, std::move(event), /*finished=*/false);
+      return;
+    }
+    if (decision == Decision::kSniffMore) {
+      request.HoldForOrbSniffing(std::move(event));
+      request.ReadIfCredited();
+      return;
+    }
+    request.EndOrb();
+  }
   if (request.is_navigation() || request.checks().sniffs) {
     if (std::string mime_type = MimeTypeOf(event);
         ShouldSniffContent(event, mime_type)) {
@@ -2518,6 +2615,68 @@ void PageHost::FinishSniffing(Request& request) {
       !sniffing.body.empty()) {
     channel_->Send(EncodeResponseBody(request.number(), sniffing.body));
   }
+}
+
+void PageHost::FinishOrbSniffing(
+    Request& request,
+    network::orb::ResponseAnalyzer::Decision decision,
+    bool finished) {
+  Request::OrbSniffing sniffing = request.TakeOrbSniffing();
+  if (decision == network::orb::ResponseAnalyzer::Decision::kBlock) {
+    BlockForOrb(request, std::move(sniffing.response), finished);
+    return;
+  }
+  request.EndOrb();
+  if (StartResponse(request, sniffing.response) && channel_ &&
+      !sniffing.body.empty()) {
+    channel_->Send(EncodeResponseBody(request.number(), sniffing.body));
+  }
+}
+
+void PageHost::BlockForOrb(Request& request,
+                           RequestEvent response,
+                           bool finished) {
+  // Chrome 157's ORB v0.1: an empty response for an empty destination, and
+  // ERR_BLOCKED_BY_ORB for any other.
+  const bool empty_response =
+      request.orb()->ShouldHandleBlockedResponseAs() ==
+      network::orb::ResponseAnalyzer::BlockedResponseHandling::kEmptyResponse;
+  request.EndOrb();
+  request.set_orb_blocked();
+  // orb::SanitizeBlockedResponseHeaders(): no header lines, and no length,
+  // so Blink's check of Timing-Allow-Origin fails.
+  response.headers.clear();
+  request.FailTimingAllowOrigin();
+  if (empty_response) {
+    StartResponse(request, response);
+  }
+  // CompleteBlockedResponse(): it ends now, with none of its body.
+  if (channel_) {
+    PageResponseEnded ended;
+    ended.number = request.number();
+    ended.net_error = empty_response ? net::OK : net::ERR_BLOCKED_BY_ORB;
+    ended.completion_time = Microseconds(base::TimeTicks::Now());
+    channel_->Send(EncodeResponseEnded(ended));
+  }
+  if (finished) {
+    return;
+  }
+  // The request closes its connection, so that nothing more of the response
+  // comes over it, and goes, from a later task, as this runs within one of its
+  // events.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<PageHost> host, uint64_t number) {
+                       if (!host) {
+                         return;
+                       }
+                       if (const auto found = host->requests_.find(number);
+                           found != host->requests_.end()) {
+                         found->second->AbortAndCloseConnection();
+                         host->requests_.erase(found);
+                       }
+                     },
+                     weak_factory_.GetWeakPtr(), request.number()));
 }
 
 bool PageHost::BlocksFrameNavigation(const Request& request,
@@ -2813,6 +2972,20 @@ PageConnection PageHost::ConnectionOf(const GURL& url) const {
 
 void PageHost::OnBodyRead(Request& request, size_t size) {
   const base::span<const uint8_t> bytes = request.TakeRead(size);
+  if (request.orb_blocked()) {
+    // Nothing more of a response that ORB blocked reaches the Page.
+    return;
+  }
+  if (request.orb_sniffing()) {
+    // What is read while ORB sniffs waits, as for the MIME type's sniffing.
+    if (const std::optional<network::orb::ResponseAnalyzer::Decision> decision =
+            request.SniffForOrb(bytes, /*ended=*/false)) {
+      FinishOrbSniffing(request, *decision, /*finished=*/false);
+    } else {
+      request.ReadIfCredited();
+    }
+    return;
+  }
   if (request.keeps_document()) {
     // A download's body goes nowhere.
     request.AddCredit(static_cast<uint32_t>(size));
@@ -2838,6 +3011,24 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
 
 void PageHost::OnRequestFinished(Request& request, int net_error) {
   const uint64_t number = request.number();
+  // A body that ends while ORB sniffs it ends the sniffing, and one that
+  // fails gives the Page none of the response, as URLLoader completes with
+  // the error.
+  if (request.orb_sniffing()) {
+    if (net_error == net::OK) {
+      const std::optional<network::orb::ResponseAnalyzer::Decision> decision =
+          request.SniffForOrb({}, /*ended=*/true);
+      FinishOrbSniffing(request, *decision, /*finished=*/true);
+    } else {
+      request.TakeOrbSniffing();
+      request.EndOrb();
+    }
+  }
+  // BlockForOrb() ended it for the Page.
+  if (request.orb_blocked()) {
+    requests_.erase(number);
+    return;
+  }
   // A body that ends, or fails, while sniffing ends the sniffing with what
   // it gave.
   if (request.sniffing()) {

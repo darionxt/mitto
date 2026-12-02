@@ -163,6 +163,24 @@ source_set("content_security_policy") {
   public_deps = [ "//url" ]
 }
 
+# Opaque Response Blocking, as Chrome's network service holds a renderer's
+# requests of mode no-cors to it, which the library holds a Page's to.
+source_set("orb") {
+  sources = [
+    "orb.cc",
+    "orb.h",
+    "orb_mimetypes.cc",
+    "orb_mimetypes.h",
+    "orb_sniffers.cc",
+    "orb_sniffers.h",
+  ]
+  deps = [
+    "//base",
+    "//net",
+  ]
+  public_deps = [ "//url" ]
+}
+
 source_set("page_channel") {
   sources = _page_message_sources + [ "page_channel.h" ]
   if (is_win) {
@@ -319,6 +337,7 @@ shared_library("mitto_core") {
     ":content_security_policy",
     ":icu_data",
     ":mime_types",
+    ":orb",
     ":page_channel",
     ":string_hasher",
     ":url_user_info",
@@ -391,6 +410,19 @@ executable("content_security_policy_test") {
   ]
 }
 
+# Runs the cases of the network service's Opaque Response Blocking tests
+# against the library's.
+executable("orb_test") {
+  sources = [ "test/orb_test.cc" ]
+  deps = [
+    ":icu_data",
+    ":orb",
+    "//base",
+    "//net",
+    "//url",
+  ]
+}
+
 # Only the fuzz build loads this, so that no other build reads //testing.
 if (use_libfuzzer) {
   import("//testing/libfuzzer/fuzzer_test.gni")
@@ -438,6 +470,19 @@ if (use_libfuzzer) {
       ":content_security_policy",
       ":icu_data",
       "//base",
+      "//url",
+    ]
+  }
+
+  fuzzer_test("orb_fuzzer") {
+    # How the library reads the first bytes of a response to a Page's request
+    # of mode no-cors, which a server writes.
+    sources = [ "test/orb_fuzzer.cc" ]
+    deps = [
+      ":icu_data",
+      ":orb",
+      "//base",
+      "//net",
       "//url",
     ]
   }
@@ -537,6 +582,7 @@ group("mitto") {
     ":content_security_policy_test",
     ":mitto_core",
     ":mitto_core_test",
+    ":orb_test",
     "css",
     "html",
   ]
@@ -545,6 +591,7 @@ group("mitto") {
       ":client_hints_fuzzer",
       ":content_security_policy_fuzzer",
       ":cookies_fuzzer",
+      ":orb_fuzzer",
       ":page_messages_fuzzer",
       ":request_options_fuzzer",
       ":session_settings_fuzzer",

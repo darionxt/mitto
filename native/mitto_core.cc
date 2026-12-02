@@ -517,6 +517,14 @@ class RequestJob final : public net::URLRequest::Delegate,
     Finish(net::ERR_ABORTED);
   }
 
+  void AbortAndCloseConnection() override {
+    client_ = nullptr;
+    if (request_) {
+      request_->AbortAndCloseConnection();
+    }
+    Finish(net::ERR_ABORTED);
+  }
+
   void AbandonOnceSent(base::ScopedClosureRunner on_end) override {
     client_ = nullptr;
     on_abandoned_end_ = std::move(on_end);
