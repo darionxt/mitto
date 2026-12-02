@@ -104,12 +104,13 @@ third_party\ninja\ninja.exe -C out\mitto mitto
 
 depot_tools' `ninja` command refuses a build directory where Siso has run, and this one does not.
 
-This builds four targets from [`native/`](../native), about 4,200 steps in all:
+This builds five targets from [`native/`](../native), about 4,200 steps in all:
 
 - `mitto_core`, the shared library `out/mitto/libmitto_core.dylib`, `libmitto_core.so` on Linux and `mitto_core.dll` on Windows. It exports only the C API in [`native/include/mitto/mitto.h`](../native/include/mitto/mitto.h), and on Windows also `GetHandleVerifier`, which `//base` marks `__declspec(dllexport)` in `base/win/scoped_handle_verifier.cc`, and `sqlite3_dbdata_init`, which SQLite's amalgamation marks so on Windows for its `dbdata` extension. A linker cannot take those away, and they clash with nothing, because Windows looks up an import in the DLL that the import names. `//base` only looks for its function in the program that started the process, and SQLite only calls its own.
 - `mitto_core_test`, a small C program that drives a request through the C API, the way an outside caller does, and prints the result. Its scenarios of Pages need the Page program beside the library ([runtime.md](runtime.md#tests)).
 - `html_tokenizer_test`, which runs html5lib's tokenizer tests against the **Runtime**'s HTML tokenizer in [`native/html`](../native/html). The library does not link the tokenizer: a **Page** runs in a process of its own ([ADR-0009](adr/0009-a-process-for-each-page.md)). See [The HTML tokenizer's tests](#the-html-tokenizers-tests).
 - `media_query_test`, which runs the cases of Blink's own media query tests against the Runtime's CSS tokenizer, media query parser and evaluator in [`native/css`](../native/css), which the library does not link either. See [The media query tests](#the-media-query-tests).
+- `content_security_policy_test`, which runs the cases of the network service's own Content-Security-Policy tests against the parser and matching that the library and the Page share. See [The Content-Security-Policy tests](#the-content-security-policy-tests).
 
 Run the test program, which needs a network connection:
 
@@ -152,6 +153,16 @@ out/mitto/media_query_test
 ```
 
 It prints each case that fails, with what it expected and what it got, and fails if any does. For Chromium 157.0.8103.39 all 712 cases pass. The release routine's [comparison of two releases](#compare-two-releases) shows when Blink changes those tests or the files that `native/css` ports, and their tables are copied again then. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
+
+### The Content-Security-Policy tests
+
+The library holds a frame's response to its `Content-Security-Policy` ([runtime.md](runtime.md#frames)), and the Page will hold its documents to theirs, with one port of the network service's parser and matching in [`native/content_security_policy.h`](../native/content_security_policy.h), [`native/csp_source.h`](../native/csp_source.h) and [`native/csp_source_list.h`](../native/csp_source_list.h), which links no more of `//net` than the Page program does. `content_security_policy_test` holds the cases of the network service's `content_security_policy_unittest.cc`, `csp_source_unittest.cc`, `csp_source_list_unittest.cc` and `csp_context_unittest.cc`, as the Engine Release has them, with Chrome 157's features: `CSPScriptSrcV2` off, so `script-src-v2` is no directive, and `ScriptSrcHashesV1` on. It leaves out subsumption and the `csp` attribute's checks, which belong to CSP Embedded Enforcement, and opaque fenced frames, which a Page does not have. It needs no files:
+
+```bash
+out/mitto/content_security_policy_test
+```
+
+It prints each check that fails, with what it expected and what it got, and fails if any does. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
 
 ## Build the Runtime
 
@@ -528,7 +539,7 @@ uv run tools/workspace/export.py build /absolute/path/to/new/directory --config 
 | --- | --- | --- | --- |
 | `asan` | AddressSanitizer and LeakSanitizer | | 1.9 GiB |
 | `ubsan` | UndefinedBehaviorSanitizer | | 1.7 GiB |
-| `fuzz` | AddressSanitizer and libFuzzer | `session_settings_fuzzer`, `request_options_fuzzer`, `cookies_fuzzer`, `socks5_auth_fuzzer`, `client_hints_fuzzer`, `sri_message_signatures_fuzzer`, `html_tokenizer_fuzzer`, `media_query_fuzzer`, `css_selector_fuzzer`, `page_messages_fuzzer` | 2.2 GiB |
+| `fuzz` | AddressSanitizer and libFuzzer | `session_settings_fuzzer`, `request_options_fuzzer`, `cookies_fuzzer`, `socks5_auth_fuzzer`, `client_hints_fuzzer`, `sri_message_signatures_fuzzer`, `content_security_policy_fuzzer`, `html_tokenizer_fuzzer`, `media_query_fuzzer`, `css_selector_fuzzer`, `page_messages_fuzzer` | 2.2 GiB |
 | `runtime-asan` | AddressSanitizer and LeakSanitizer | The Page program, the tree builder's test and the Web IDL database, as `runtime` does, instead of the library | 3.1 GiB |
 | `runtime-ubsan` | UndefinedBehaviorSanitizer | The same | 2.7 GiB |
 | `runtime-fuzz` | AddressSanitizer and libFuzzer | `html_tree_builder_fuzzer`, `xml_parser_fuzzer`, `xpath_fuzzer` and `xslt_fuzzer`, with V8, as the Runtime's args build them | 3.5 GiB |
@@ -557,7 +568,7 @@ ASAN_OPTIONS=detect_leaks=1 uv run pytest tests/test_core_test_program.py
 
 Over each of HTTP/1.1, HTTP/2 and HTTP/3 it makes a request, cancels and releases one before and after its response, destroys a Session and exits the process with one running. It also makes a request that fails on the certificate, tries settings that are refused, fetches a missing intermediate, and destroys a Session and exits the process during such a fetch. A report fails the test, and the test shows it. Chromium's default options leave leak checks off, so the command turns them on. Python cannot load a sanitized library, because the sanitizers' runtime is linked into the program that starts.
 
-To fuzz the code that reads a Session's settings, from the repository root, with new inputs going into a directory of your own. `request_options_fuzzer` does the same for a request's options, `cookies_fuzzer` for cookies, `socks5_auth_fuzzer` for what a SOCKS5 proxy answers, `client_hints_fuzzer` for what a server asks for, `sri_message_signatures_fuzzer` for a response's signatures and its `Unencoded-Digest` line, `html_tokenizer_fuzzer` for HTML, `media_query_fuzzer` for what a page gives `matchMedia()`, `css_selector_fuzzer` for the selectors a page gives `querySelector()` and the like, `page_messages_fuzzer` for what a Page sends its Session, and `html_tree_builder_fuzzer`, `xml_parser_fuzzer` and `xslt_fuzzer`, from `runtime-fuzz`, for the markup that the tree builder, the XML parsers and XSLT take, with the files of that name:
+To fuzz the code that reads a Session's settings, from the repository root, with new inputs going into a directory of your own. `request_options_fuzzer` does the same for a request's options, `cookies_fuzzer` for cookies, `socks5_auth_fuzzer` for what a SOCKS5 proxy answers, `client_hints_fuzzer` for what a server asks for, `sri_message_signatures_fuzzer` for a response's signatures and its `Unencoded-Digest` line, `content_security_policy_fuzzer` for a `Content-Security-Policy`, a response's lines or one value of a header or of a meta element, `html_tokenizer_fuzzer` for HTML, `media_query_fuzzer` for what a page gives `matchMedia()`, `css_selector_fuzzer` for the selectors a page gives `querySelector()` and the like, `page_messages_fuzzer` for what a Page sends its Session, and `html_tree_builder_fuzzer`, `xml_parser_fuzzer` and `xslt_fuzzer`, from `runtime-fuzz`, for the markup that the tree builder, the XML parsers and XSLT take, with the files of that name:
 
 ```bash
 mkdir corpus

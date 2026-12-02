@@ -119,18 +119,18 @@ class NavigationClient {
   virtual void DidOpenDocument(const Window& opener) = 0;
 
   // FrameLoader::HasProvisionalNavigation(): a navigation that a document
-  // started waits for its response.
+  // started waits for its response, which a traversal, which Chrome's browser
+  // drives, is not.
   virtual bool HasProvisionalNavigation() const = 0;
-  // The rest of FrameLoader::StopAllLoaders(), as document.open() runs it
-  // once the document has cancelled its parsing: the document's loading
-  // stops, and so does the navigation that waits, which ends with
-  // ERR_ABORTED.
-  virtual void StopAllLoaders() = 0;
-  // FrameLoader::StopAllLoaders(abort_client=true), as window.stop() runs it:
-  // the frame's frames stop first, then its document's parse, its ongoing
-  // Navigation API navigation, its fetches but the keepalive ones, and the
-  // navigation that waits, unless the frame may not navigate now.
-  virtual void StopForWindow() = 0;
+  // FrameLoader::StopAllLoaders(abort_client=true), as window.stop() runs it,
+  // and document.open() while a navigation or a refresh due now waits: the
+  // frame's frames stop first, then its document's parse, its ongoing
+  // Navigation API navigation, its fetches, and the navigation that it
+  // started and that waits, unless the frame may not navigate now. With
+  // `reopens`, for document.open(), the document loads anew, so it has not
+  // stopped loading for the Session, which hears of its load once it has
+  // loaded again.
+  virtual void StopAllLoaders(bool reopens) = 0;
 
  protected:
   virtual ~NavigationClient() = default;

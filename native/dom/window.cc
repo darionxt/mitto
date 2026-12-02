@@ -283,7 +283,7 @@ void Window::Stop() {
     return;
   }
   if (NavigationClient* const client = GetNavigationClient()) {
-    client->StopForWindow();
+    client->StopAllLoaders(/*reopens=*/false);
   }
 }
 

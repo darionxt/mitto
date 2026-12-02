@@ -393,6 +393,24 @@ def test_a_page_that_stops_its_own_load_opens_with_no_load_event_and_no_favicon(
     assert [path for path, _ in server.requests] == ["/"]
 
 
+def test_a_page_that_document_open_opens_as_it_loads_opens_once_its_new_document_has_loaded(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    server.routes["/held.png"] = _Route(b"", headers=[("Content-Type", "image/png")], hold=held)
+    # A refresh of no delay is due and an image holds the load back when a timer opens the document, which stops its
+    # loading and loads it anew until close().
+    url = server.page(
+        "/",
+        '<meta http-equiv=refresh content="0; url=/next"><img src=/held.png><script>setTimeout(() => {'
+        ' document.open(); document.write("<p>reopened</p>"); setTimeout(() => document.close(), 300); }, 100);</script>',
+    )
+
+    with _open_page(session, url) as page:
+        assert page.evaluate("[document.readyState, document.body.innerHTML]") == ["complete", "<p>reopened</p>"]
+    held.set()
+
+
 def test_window_stop_rejects_a_keepalive_fetch_whose_request_reads_its_body_to_its_end(
     session: mitto.Session, server: _Server
 ) -> None:

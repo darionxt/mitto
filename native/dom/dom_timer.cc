@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -347,9 +348,28 @@ void DOMTimerCoordinator::Execute(const Action& action) {
     for (const v8::Global<v8::Value>& argument : action.arguments) {
       arguments.push_back(argument.Get(isolate_));
     }
-    std::ignore = action.function.Get(isolate_)->Call(
-        context, context->Global(), base::checked_cast<int>(arguments.size()),
-        arguments.data());
+    // CallbackInvokeHelper: the realm that set the timer is the backup
+    // incumbent, and the function runs in its own realm, the entry of what it
+    // calls, as a listener does, with the window for `this`.
+    std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+    if (ExecutionContext* const incumbent = action.realms.incumbent();
+        incumbent && incumbent->IsWindow()) {
+      v8::Local<v8::Context> incumbent_context;
+      if (static_cast<Window*>(incumbent)
+              ->ContextOfGlobalProxy(isolate_)
+              .ToLocal(&incumbent_context)) {
+        incumbent_scope.emplace(incumbent_context);
+      }
+    }
+    const v8::Local<v8::Function> function = action.function.Get(isolate_);
+    v8::Local<v8::Context> function_context;
+    if (!function->GetCreationContext(isolate_).ToLocal(&function_context)) {
+      function_context = context;
+    }
+    const v8::Context::Scope function_scope(function_context);
+    std::ignore = function->Call(function_context, context->Global(),
+                                 base::checked_cast<int>(arguments.size()),
+                                 arguments.data());
   } else {
     // Blink's ScheduledAction: a classic script of no URL whose errors are
     // not muted (kDoNotSanitize), even when a script of another origin set

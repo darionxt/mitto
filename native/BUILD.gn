@@ -139,6 +139,30 @@ source_set("policy_allowlist") {
   public_deps = [ "//url" ]
 }
 
+# A Content-Security-Policy as Chrome's network service parses and matches it,
+# which the library holds a frame's response to and the Page its documents,
+# with the sandbox flags that its sandbox directive withholds and whether a URL
+# is potentially trustworthy. The Page program links no more of //net.
+source_set("content_security_policy") {
+  sources = [
+    "content_security_policy.cc",
+    "content_security_policy.h",
+    "csp_source.cc",
+    "csp_source.h",
+    "csp_source_list.cc",
+    "csp_source_list.h",
+    "dom/sandbox_flags.cc",
+    "dom/sandbox_flags.h",
+    "is_potentially_trustworthy.cc",
+    "is_potentially_trustworthy.h",
+  ]
+  deps = [
+    "//base",
+    "//net/base:registry_controlled_domains",
+  ]
+  public_deps = [ "//url" ]
+}
+
 source_set("page_channel") {
   sources = _page_message_sources + [ "page_channel.h" ]
   if (is_win) {
@@ -292,6 +316,7 @@ shared_library("mitto_core") {
   # Makes MITTO_EXPORT export the C API, where Windows needs to know.
   defines = [ "MITTO_IMPLEMENTATION" ]
   deps = [
+    ":content_security_policy",
     ":icu_data",
     ":mime_types",
     ":page_channel",
@@ -354,6 +379,18 @@ executable("mitto_core_test") {
   }
 }
 
+# Runs the cases of the network service's Content-Security-Policy tests
+# against the parser and matching that the library and the Page share.
+executable("content_security_policy_test") {
+  sources = [ "test/content_security_policy_test.cc" ]
+  deps = [
+    ":content_security_policy",
+    ":icu_data",
+    "//base",
+    "//url",
+  ]
+}
+
 # Only the fuzz build loads this, so that no other build reads //testing.
 if (use_libfuzzer) {
   import("//testing/libfuzzer/fuzzer_test.gni")
@@ -389,6 +426,18 @@ if (use_libfuzzer) {
       ":icu_data",
       "//base",
       "//net",
+      "//url",
+    ]
+  }
+
+  fuzzer_test("content_security_policy_fuzzer") {
+    # How the library and the Page read a Content-Security-Policy, which a
+    # server's response or a page's meta element writes.
+    sources = [ "test/content_security_policy_fuzzer.cc" ]
+    deps = [
+      ":content_security_policy",
+      ":icu_data",
+      "//base",
       "//url",
     ]
   }
@@ -485,6 +534,7 @@ if (use_libfuzzer) {
 group("mitto") {
   testonly = use_libfuzzer
   deps = [
+    ":content_security_policy_test",
     ":mitto_core",
     ":mitto_core_test",
     "css",
@@ -493,6 +543,7 @@ group("mitto") {
   if (use_libfuzzer) {
     deps += [
       ":client_hints_fuzzer",
+      ":content_security_policy_fuzzer",
       ":cookies_fuzzer",
       ":page_messages_fuzzer",
       ":request_options_fuzzer",
