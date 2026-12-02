@@ -32,6 +32,7 @@
 #include "base/thread_annotations.h"
 #include "base/threading/platform_thread.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/session_sender.h"
@@ -97,6 +98,10 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     // worker's top-level graph is fetched with, as through Blink's outside
     // settings. A worker's creator has none of its own: a Known Gap.
     FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
+    // Its creator's Content-Security-Policies, those of the same outside
+    // settings, which a worker of a local URL takes as its own too.
+    std::vector<network::ContentSecurityPolicy>
+        outside_content_security_policies;
     // Whether its creator is a worker, which holds the script to Blink's
     // strict check of its MIME type.
     bool strict_mime_type = false;

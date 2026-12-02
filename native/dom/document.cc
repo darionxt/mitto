@@ -32,6 +32,7 @@
 #include "mitto/dom/cdata_section.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/comment.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_jar.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_registry.h"
@@ -258,6 +259,18 @@ Document::Document(bool is_html)
 
 Document::~Document() = default;
 
+ContentSecurityPolicy* Document::GetContentSecurityPolicy() {
+  if (!content_security_policy_) {
+    content_security_policy_ =
+        bindings::MakeGarbageCollected<ContentSecurityPolicy>();
+  }
+  return content_security_policy_.Get();
+}
+
+bool Document::HasHeaderDeliveredContentSecurityPolicy() {
+  return GetContentSecurityPolicy()->HasHeaderDeliveredPolicy();
+}
+
 void Document::SetTransformSource(std::unique_ptr<TransformSource> source) {
   transform_source_ = std::move(source);
 }
@@ -281,6 +294,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(applets_);
   visitor->Trace(all_);
   visitor->Trace(feature_policy_);
+  visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
   visitor->Trace(fetcher_);
   current_script_stack_.Trace(visitor);

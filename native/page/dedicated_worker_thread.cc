@@ -21,9 +21,11 @@
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_dedicated_worker_global_scope.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/dom_timer.h"
@@ -329,6 +331,8 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetObjectProxy(params_.object_proxy.get());
   scope_->SetModule(params_.module);
   scope_->SetOutsideReferrerPolicy(params_.referrer_policy);
+  scope_->SetOutsideContentSecurityPolicies(
+      params_.outside_content_security_policies);
   scope_->SetOutsideOrigin(params_.outside_origin);
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
@@ -428,6 +432,17 @@ void DedicatedWorkerThread::Scope::Initialize(const ScriptResponse& response) {
   scope_->SetUrl(response.url);
   scope_->SetReferrerPolicy(FetchReferrerPolicyFromHeaderValue(
       HeaderField(response.headers, "referrer-policy")));
+  // Its Content-Security-Policies, those of its script's response, or its
+  // creator's for a script of a local URL, as Chrome's browser gives a
+  // worker its policy container.
+  std::vector<network::ContentSecurityPolicy> policies;
+  if (response.url.SchemeIsBlob() || response.url.SchemeIs(url::kDataScheme)) {
+    policies = params_.outside_content_security_policies;
+  } else {
+    network::AddContentSecurityPolicyFromHeaders(response.headers, response.url,
+                                                 policies);
+  }
+  scope_->GetContentSecurityPolicy()->AddPolicies(std::move(policies));
 }
 
 void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {

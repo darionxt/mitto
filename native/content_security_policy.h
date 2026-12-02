@@ -345,7 +345,7 @@ CSPDirectiveName CSPFallbackDirective(CSPDirectiveName directive,
 
 // The values of the Content-Security-Policy and then the
 // Content-Security-Policy-Report-Only lines among `lines`, header lines each
-// ended by CRLF, each with the type of its policies.
+// ended by CRLF or LF, each with the type of its policies.
 std::vector<std::pair<std::string_view, ContentSecurityPolicyType>>
 ContentSecurityPolicyHeaderValues(std::string_view lines);
 

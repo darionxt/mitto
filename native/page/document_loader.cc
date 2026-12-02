@@ -12,6 +12,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/frame.h"
@@ -306,21 +307,19 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
     }
     document_->SetContentLanguage(std::move(latin1));
   }
-  // Whether the response delivered a Content Security Policy: a policy for
-  // each part of either header between commas that is not empty, as the
-  // network service parses them, which hides nonces.
-  if (inherited_header_csp_) {
-    document_->SetHasHeaderDeliveredContentSecurityPolicy(true);
+  // DocumentLoader::CreateCSP(): the Content-Security-Policies of the policy
+  // container that the browser gives the document as it commits, those of
+  // the initiator's for a local URL's document, which a Page answers, and
+  // otherwise those that the network service parsed from the response's
+  // header lines, 'self' being the response's origin. What their parser found
+  // wrong goes to the console before anything the document runs.
+  std::vector<network::ContentSecurityPolicy> policies =
+      std::move(inherited_content_security_policies_);
+  if (!answered_by_page_) {
+    network::AddContentSecurityPolicyFromHeaders(response.headers, url_,
+                                                 policies);
   }
-  for (const char* const name :
-       {"content-security-policy", "content-security-policy-report-only"}) {
-    const std::string policies = HeaderField(response.headers, name);
-    if (!base::SplitStringPiece(policies, ",", base::TRIM_WHITESPACE,
-                                base::SPLIT_WANT_NONEMPTY)
-             .empty()) {
-      document_->SetHasHeaderDeliveredContentSecurityPolicy(true);
-    }
-  }
+  document_->GetContentSecurityPolicy()->AddPolicies(std::move(policies));
   // The response's Referrer-Policy, which the browser's policy container
   // gives the document as it commits, or else the initiator's for a local
   // URL's document.

@@ -26,6 +26,7 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/cache_storage_host.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_store.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
@@ -362,13 +363,17 @@ void PageFrame::Start(const PageConnection& connection) {
     // Its about base URL is its creator's base URL, as Blink's
     // DocumentInit::WithFallbackBaseURL() gives it, and its cookie URL its
     // creator's too.
-    const Document& creator = parent_->window_->GetDocument();
+    Document& creator = parent_->window_->GetDocument();
     document.SetAboutBaseUrl(creator.BaseUrl());
     document.SetCookieUrl(creator.CookieUrl());
     // Its policy container is its creator's, as Chrome's browser gives a new
-    // frame's, and so is its referrer policy.
+    // frame's, and so are its referrer policy and its
+    // Content-Security-Policies, whose parser's messages its console hears
+    // again.
     document.SetReferrerPolicy(creator.GetReferrerPolicy());
     document.SetEmbedderPolicyIsolates(creator.EmbedderPolicyIsolates());
+    document.GetContentSecurityPolicy()->AddPolicies(
+        creator.GetContentSecurityPolicy()->GetParsedPolicies());
     // Its document.cookie and storage are its origin's, for one of an HTTP or
     // HTTPS origin.
     if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
@@ -597,8 +602,8 @@ void PageFrame::CommitReplacement(std::u16string source,
   const std::u16string referrer = old_document->Referrer();
   const FetchReferrerPolicy referrer_policy = old_document->GetReferrerPolicy();
   const bool embedder_policy_isolates = old_document->EmbedderPolicyIsolates();
-  const bool header_csp =
-      old_document->HasHeaderDeliveredContentSecurityPolicy();
+  std::vector<network::ContentSecurityPolicy> content_security_policies =
+      old_document->GetContentSecurityPolicy()->GetParsedPolicies();
   const GURL about_base_url = old_document->AboutBaseUrl();
   const bool agent_isolated = window_->AgentCrossOriginIsolated();
   const bool isolated = window_->CrossOriginIsolatedCapability();
@@ -772,7 +777,10 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->SetReferrer(referrer);
   document->SetReferrerPolicy(referrer_policy);
   document->SetEmbedderPolicyIsolates(embedder_policy_isolates);
-  document->SetHasHeaderDeliveredContentSecurityPolicy(header_csp);
+  // It keeps the old document's Content-Security-Policies, as Blink's
+  // CreateCSP() does from the cloned policy container.
+  document->GetContentSecurityPolicy()->AddPolicies(
+      std::move(content_security_policies));
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
@@ -1050,6 +1058,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetReferrer(navigation.referrer);
   document->SetReferrerPolicy(navigation.referrer_policy);
   document->SetEmbedderPolicyIsolates(navigation.embedder_policy_isolates);
+  document->GetContentSecurityPolicy()->AddPolicies(
+      std::move(navigation.content_security_policies));
   document->SetAboutBaseUrl(navigation.about_base_url);
   // A srcdoc takes its parent's cookie URL as it commits, as Blink's
   // DocumentInit does from its owner document, and as the Session does.
@@ -1307,6 +1317,8 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   document->SetCookieUrl(old_document.CookieUrl());
   document->SetReferrerPolicy(old_document.GetReferrerPolicy());
   document->SetEmbedderPolicyIsolates(old_document.EmbedderPolicyIsolates());
+  document->GetContentSecurityPolicy()->AddPolicies(
+      old_document.GetContentSecurityPolicy()->GetParsedPolicies());
   // IsDocumentToCommitAnonymous(): it keeps the initial document's
   // credentialless, as the Session does with no new document.
   document->SetCredentialless(old_document.IsCredentialless());
@@ -1420,6 +1432,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
           parent_document.EmbedderPolicyIsolates();
       navigation.isolated_by_document_policy =
           parent_->window_->IsolatedByDocumentPolicy();
+      navigation.content_security_policies =
+          parent_document.GetContentSecurityPolicy()->GetParsedPolicies();
       navigation.about_base_url = parent_document.BaseUrl();
       navigation.cookie_url = parent_document.CookieUrl();
     } else {
@@ -1437,6 +1451,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
           request.initiator_embedder_policy_isolates;
       navigation.isolated_by_document_policy =
           request.initiator_isolated_by_document_policy;
+      navigation.content_security_policies =
+          request.initiator_content_security_policies;
       navigation.about_base_url = request.initiator_base_url;
       navigation.cookie_url = request.initiator_cookie_url;
     }
@@ -1741,12 +1757,12 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
   }
   // Otherwise a document, of an opaque origin for a data: URL and of the
   // URL's for a blob: one, through a DocumentLoader as a response, which has
-  // the initiator's referrer policy too, and whether a header gave the
-  // initiator a Content-Security-Policy.
+  // the initiator's referrer policy and Content-Security-Policies too.
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   provisional_->AnswerByPage();
   provisional_->SetInheritedReferrerPolicy(request.initiator_referrer_policy);
-  provisional_->SetInheritedHeaderCsp(request.initiator_has_header_csp);
+  provisional_->SetInheritedContentSecurityPolicies(
+      request.initiator_content_security_policies);
   provisional_->SetEmbedderPolicyIsolates(
       request.initiator_embedder_policy_isolates);
   provisional_->SetIsolatedByDocumentPolicy(
@@ -2384,8 +2400,8 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
     request.initiator_origin = window.GetSecurityOrigin();
     request.initiator_url = GURL(document.UrlForBinding());
     request.initiator_referrer_policy = document.GetReferrerPolicy();
-    request.initiator_has_header_csp =
-        document.HasHeaderDeliveredContentSecurityPolicy();
+    request.initiator_content_security_policies =
+        document.GetContentSecurityPolicy()->GetParsedPolicies();
     request.initiator_embedder_policy_isolates =
         document.EmbedderPolicyIsolates();
     request.initiator_isolated_by_document_policy =
@@ -3814,6 +3830,7 @@ void PageFrame::AttachWindow(const PageConnection& connection,
         send.Run(EncodeConsole(message));
       },
       runner_->send()));
+  window.GetDocument().GetContentSecurityPolicy()->BindToDelegate(window);
 }
 
 void PageFrame::EndOldDocumentInWindow() {

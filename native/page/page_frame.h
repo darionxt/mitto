@@ -40,6 +40,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/blob_data.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
@@ -570,6 +571,10 @@ class PageFrame final : public NavigationClient, public Frame {
     // isolation policy, which it takes from the same, isolates it.
     bool embedder_policy_isolates = false;
     bool isolated_by_document_policy = false;
+    // Its document's Content-Security-Policies, the parent document's for a
+    // srcdoc, the initiator's for an about:blank and none for an error page,
+    // as Chrome's browser gives a local URL's document its policy container.
+    std::vector<network::ContentSecurityPolicy> content_security_policies;
     // Whether the frame's sandbox gave it an opaque origin as it started, or
     // the document that started it had one of its response's sandbox, whose
     // origin an about:blank takes, and whether that was its response's.

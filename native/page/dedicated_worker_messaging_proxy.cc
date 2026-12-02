@@ -8,6 +8,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/error_event.h"
@@ -165,6 +166,8 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   params_.module = options.module;
   params_.credentials = options.credentials;
   params_.referrer_policy = context.GetReferrerPolicy();
+  params_.outside_content_security_policies =
+      context.GetContentSecurityPolicy()->GetParsedPolicies();
   params_.strict_mime_type = !context.IsWindow();
   params_.secure_context = context.IsSecureContext();
   // DedicatedWorkerGlobalScope: the creator's capability, which a worker of a

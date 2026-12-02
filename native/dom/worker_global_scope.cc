@@ -14,6 +14,7 @@
 #include "mitto/bindings/v8_worker_global_scope.h"
 #include "mitto/dom/cache_storage.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/crypto.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
 #include "mitto/dom/error_reporting.h"
@@ -66,6 +67,8 @@ void WorkerGlobalScope::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(trusted_types_);
   visitor->Trace(indexed_db_);
   visitor->Trace(modulator_);
+  visitor->Trace(content_security_policy_);
+  visitor->Trace(outside_content_security_policy_);
 }
 
 mitto::Crypto* WorkerGlobalScope::Crypto() {
@@ -121,6 +124,24 @@ IndexedDbHost* WorkerGlobalScope::GetIndexedDbHost() const {
 
 StorageBucketHost* WorkerGlobalScope::GetStorageBucketHost() const {
   return storage_bucket_host_;
+}
+
+// Bound to the worker, whose console hears what their parser found wrong.
+ContentSecurityPolicy* WorkerGlobalScope::GetContentSecurityPolicy() {
+  if (!content_security_policy_) {
+    content_security_policy_ =
+        bindings::MakeGarbageCollected<ContentSecurityPolicy>();
+    content_security_policy_->BindToDelegate(*this);
+  }
+  return content_security_policy_.Get();
+}
+
+void WorkerGlobalScope::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  outside_content_security_policy_ =
+      bindings::MakeGarbageCollected<ContentSecurityPolicy>();
+  outside_content_security_policy_->BindToDelegate(*this);
+  outside_content_security_policy_->AddPolicies(std::move(policies));
 }
 
 // WorkerModulatorImpl, made the first time.

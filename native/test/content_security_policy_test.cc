@@ -507,6 +507,25 @@ void ParseDirectives() {
     }
   }
   {
+    // A Page's header lines end with LF alone.
+    Trace case_trace("header lines ended by LF");
+    const std::vector<ContentSecurityPolicy> policies = ParseLines(
+        "Content-Security-Policy-Report-Only: frame-ancestors example.org\n"
+        "Content-Security-Policy: frame-ancestors example.com\n",
+        GURL("https://example.com/"));
+    CheckEq(policies.size(), 2u, "policies");
+    if (policies.size() == 2) {
+      CheckEq(RawDirective(policies[0], CSPDirectiveName::kFrameAncestors),
+              "example.com", "enforced first");
+      Check(policies[0].header.type == ContentSecurityPolicyType::kEnforce,
+            "enforced");
+      CheckEq(RawDirective(policies[1], CSPDirectiveName::kFrameAncestors),
+              "example.org", "report-only second");
+      Check(policies[1].header.type == ContentSecurityPolicyType::kReport,
+            "report-only");
+    }
+  }
+  {
     Trace case_trace("policies between commas");
     std::vector<ContentSecurityPolicy> policies =
         ParseCSP("other-directive value, frame-ancestors example.org");

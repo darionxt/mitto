@@ -21,6 +21,7 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/bar_prop.h"
 #include "mitto/dom/cache_storage.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_store.h"
 #include "mitto/dom/crash_report_context.h"
 #include "mitto/dom/crypto.h"
@@ -593,6 +594,10 @@ FetchReferrerPolicy Window::GetReferrerPolicy() const {
   return GetDocument().GetReferrerPolicy();
 }
 
+ContentSecurityPolicy* Window::GetContentSecurityPolicy() {
+  return GetDocument().GetContentSecurityPolicy();
+}
+
 std::u16string Window::Url() const {
   return GetDocument().UrlForBinding();
 }
@@ -758,6 +763,13 @@ void Window::SetDocument(mitto::Document* document) {
   }
   document_ = document;
   document_->SetWindow(this);
+  // The document's Content-Security-Policies are the window's, whose console
+  // hears what their parser found wrong, as Blink binds them in
+  // DocumentLoader::InitializeWindow(), once the window has a console, which
+  // PageFrame::AttachWindow() gives a new one.
+  if (HasConsoleSink()) {
+    document_->GetContentSecurityPolicy()->BindToDelegate(*this);
+  }
   // LocalWindowProxy::UpdateDocumentWrapper(): the document's wrapper is
   // made in the window's context once it is the window's, so that it is of
   // the window's realm whichever context reaches it first.

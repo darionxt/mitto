@@ -1,0 +1,630 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "record": {
+  "header-errors": {
+   "console": [
+    [
+     "error",
+     "Unrecognized Content-Security-Policy directive 'foo'."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'script-src' contains an invalid source: ''wrong''. It will be ignored."
+    ],
+    [
+     "error",
+     "The Content-Security-Policy directive 'img-src' contains the keyword 'none' alongside with other source expressions. The keyword 'none' must be the only source expression in the directive value, otherwise it is ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "page end"
+    ]
+   ]
+  },
+  "header-two-lines-commas": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'script-src' contains an invalid source: ''nope1''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'style-src' contains an invalid source: ''nope2''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''nope3''. It will be ignored."
+    ],
+    [
+     "error",
+     "The Content Security Policy directive 'sandbox' is ignored when delivered in a report-only policy."
+    ],
+    [
+     "error",
+     "The Content Security Policy directive 'upgrade-insecure-requests' is ignored when delivered in a report-only policy."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''nope4''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ]
+   ]
+  },
+  "meta-head": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''nope''. It will be ignored."
+    ],
+    [
+     "error",
+     "The Content Security Policy directive 'frame-ancestors' is ignored when delivered via a <meta> element."
+    ],
+    [
+     "error",
+     "The Content Security Policy directive 'report-uri' is ignored when delivered via a <meta> element."
+    ],
+    [
+     "error",
+     "The Content Security Policy directive 'sandbox' is ignored when delivered via a <meta> element."
+    ],
+    [
+     "error",
+     "Unrecognized Content-Security-Policy directive 'foo'."
+    ],
+    [
+     "log",
+     "after meta"
+    ]
+   ]
+  },
+  "meta-report-only": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The report-only Content Security Policy 'img-src 'none'' was delivered via a <meta> element, which is disallowed. The policy has been ignored."
+    ],
+    [
+     "log",
+     "after meta"
+    ]
+   ]
+  },
+  "meta-outside-head": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The Content Security Policy 'img-src 'nope'' was delivered via a <meta> element outside the document's <head>, which is disallowed. The policy has been ignored."
+    ],
+    [
+     "log",
+     "after meta"
+    ]
+   ]
+  },
+  "meta-dynamic": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''dyn''. It will be ignored."
+    ],
+    [
+     "log",
+     "after dynamic"
+    ],
+    [
+     "error",
+     "The Content Security Policy 'img-src 'body'' was delivered via a <meta> element outside the document's <head>, which is disallowed. The policy has been ignored."
+    ],
+    [
+     "log",
+     "after body"
+    ]
+   ]
+  },
+  "meta-attr-change": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''first''. It will be ignored."
+    ],
+    [
+     "log",
+     "after equiv"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''second''. It will be ignored."
+    ],
+    [
+     "log",
+     "after content"
+    ]
+   ]
+  },
+  "srcdoc-about-inherit": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "blank ran"
+    ],
+    [
+     "log",
+     "page end"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "srcdoc ran"
+    ]
+   ]
+  },
+  "data-frame-inherit": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "data ran"
+    ]
+   ]
+  },
+  "worker-response-csp": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''worker-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'connect-src' contains an invalid source: 'bogus^'. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker hi"
+    ]
+   ]
+  },
+  "worker-blob-inherit": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker blob hi"
+    ]
+   ]
+  },
+  "spv-event": {
+   "value": {
+    "noinit": "made",
+    "empty": "made",
+    "partial": "made",
+    "type": "securitypolicyviolation",
+    "bubbles": true,
+    "cancelable": false,
+    "composed": true,
+    "documentURI": "d",
+    "referrer": "r",
+    "blockedURI": "https://x/",
+    "violatedDirective": "img-src",
+    "effectiveDirective": "img-src",
+    "originalPolicy": "img-src none",
+    "sourceFile": "s",
+    "sample": "smp",
+    "disposition": "enforce",
+    "statusCode": 7,
+    "lineNumber": 3,
+    "columnNumber": 4,
+    "defaults": [
+     "",
+     "",
+     "",
+     "",
+     "",
+     0,
+     0,
+     0,
+     true,
+     true
+    ],
+    "baddisp": "TypeError: Failed to construct 'SecurityPolicyViolationEvent': Failed to read the 'disposition' property from 'SecurityPolicyViolationEventInit': The provided value 'bogus' is not a valid enum value of type SecurityPolicyViolationEventDisposition.",
+    "proto": "blockedURI,columnNumber,constructor,disposition,documentURI,effectiveDirective,lineNumber,originalPolicy,referrer,sample,sourceFile,statusCode,violatedDirective"
+   }
+  },
+  "blank-only": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page end"
+    ]
+   ]
+  },
+  "srcdoc-only": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page end"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "srcdoc ran"
+    ]
+   ]
+  },
+  "blank-src": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page end"
+    ]
+   ]
+  },
+  "blank-write": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "before write"
+    ],
+    [
+     "log",
+     "blank ran"
+    ],
+    [
+     "log",
+     "page end"
+    ]
+   ]
+  },
+  "js-url": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "before js"
+    ],
+    [
+     "log",
+     "page end"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "2"
+    ]
+   ]
+  },
+  "network-frame": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''child-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "child ran"
+    ]
+   ]
+  },
+  "worker-network-under-csp": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''worker-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker hi"
+    ]
+   ]
+  },
+  "module-worker-under-csp": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''worker-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker hi"
+    ]
+   ]
+  },
+  "data-worker": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "from worker data hi"
+    ]
+   ]
+  },
+  "meta-detached-doc": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "log",
+     "after detached"
+    ],
+    [
+     "log",
+     "after template"
+    ]
+   ]
+  },
+  "header-then-meta": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''hdr''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''meta''. It will be ignored."
+    ],
+    [
+     "log",
+     "after meta"
+    ]
+   ]
+  },
+  "xfo-invalid-and-csp": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''child-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "Invalid 'X-Frame-Options' header encountered when loading 'http://{A}/': 'bogus' is not a recognized directive. The header will be ignored."
+    ],
+    [
+     "log",
+     "child ran"
+    ]
+   ]
+  },
+  "meta-in-svg-head": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''second-head''. It will be ignored."
+    ],
+    [
+     "log",
+     "after second head"
+    ]
+   ]
+  }
+ }
+}

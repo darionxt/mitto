@@ -9,7 +9,6 @@
 #include "mitto/frame_ancestors.h"
 
 #include <algorithm>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,7 +17,6 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
-#include "base/strings/string_view_util.h"
 #include "mitto/content_security_policy.h"
 #include "net/http/http_util.h"
 
@@ -28,71 +26,6 @@ namespace {
 
 using network::ContentSecurityPolicy;
 using network::CSPDirectiveName;
-
-// The characters that separate and trim the parts of a Content-Security-Policy.
-// Upstream: services/network/public/cpp/content_security_policy/content_security_policy.cc
-constexpr std::string_view kCspWhitespace =
-    base::as_string_view(base::kInfraAsciiWhitespace);
-
-// The errors that the parser finds, of which the library keeps as many as the
-// Page could take, and counts the rest.
-class Errors {
- public:
-  explicit Errors(size_t cap) : cap_(cap) {}
-
-  void Add(std::string error) {
-    if (list_.size() < cap_) {
-      list_.push_back(std::move(error));
-    } else {
-      ++dropped_;
-    }
-  }
-  std::vector<std::string> Take() { return std::move(list_); }
-  size_t dropped() const { return dropped_; }
-
- private:
-  const size_t cap_;
-  std::vector<std::string> list_;
-  size_t dropped_ = 0;
-};
-
-// The pieces of `input` between `delimiter`s, without the whitespace around
-// them, but for empty ones, as content_security_policy.cc's SplitAndTrim()
-// gives them.
-std::vector<std::string_view> SplitAndTrim(std::string_view input,
-                                           std::string_view delimiter) {
-  std::vector<std::string_view> result;
-  for (std::string_view piece :
-       base::SplitStringPiece(input, delimiter, base::KEEP_WHITESPACE,
-                              base::SPLIT_WANT_NONEMPTY)) {
-    piece = base::TrimString(piece, kCspWhitespace, base::TRIM_ALL);
-    if (!piece.empty()) {
-      result.push_back(piece);
-    }
-  }
-  return result;
-}
-
-// A header value's policies, between its commas, each with only its
-// frame-ancestors directives, all that this check reads. The Page does not
-// parse its documents' policies yet, so the console of a frame's document
-// hears only what the parser finds wrong in those, and nothing builds the
-// errors of the other directives.
-std::string FrameAncestorsDirectives(std::string_view value) {
-  std::vector<std::string> policies;
-  for (const std::string_view policy : SplitAndTrim(value, ",")) {
-    std::vector<std::string_view> directives;
-    for (const std::string_view directive : SplitAndTrim(policy, ";")) {
-      if (base::EqualsCaseInsensitiveASCII(
-              directive.substr(0, directive.find_first_of(kCspWhitespace)),
-              "frame-ancestors")) {
-        directives.push_back(directive);
-      }
-    }
-    policies.push_back(base::JoinString(directives, ";"));
-  }
-  return base::JoinString(policies, ",");
-}
 
 // The CSPContext of an ancestor's document, RenderFrameHostCSPContext, which
 // hears each violation of frame-ancestors for its console.
@@ -179,26 +112,13 @@ FrameAncestorsCheck CheckFrameAncestors(
     const GURL& url,
     bool redirected,
     const std::vector<url::Origin>& ancestors,
-    size_t max_document_errors,
     base::FunctionRef<void(std::string)> violation) {
   FrameAncestorsCheck check;
   // The browser takes the policies that the network service parsed from the
-  // response, 'self' being the response's origin.
+  // response, 'self' being the response's origin. What their parser found
+  // wrong the document that commits writes to its console as it takes them.
   std::vector<ContentSecurityPolicy> policies;
-  for (const auto& [value, type] :
-       network::ContentSecurityPolicyHeaderValues(lines)) {
-    std::ranges::move(network::ParseContentSecurityPolicies(
-                          FrameAncestorsDirectives(value), type,
-                          network::ContentSecurityPolicySource::kHTTP, url),
-                      std::back_inserter(policies));
-  }
-  Errors parsing_errors(max_document_errors);
-  for (ContentSecurityPolicy& policy : policies) {
-    for (std::string& error : policy.parsing_errors) {
-      parsing_errors.Add(std::move(error));
-    }
-    policy.parsing_errors.clear();
-  }
+  network::AddContentSecurityPolicyFromHeaders(lines, url, policies);
   // EvaluateFrameAncestors(): each ancestor, from the parent up, against all
   // policies, the report-only ones too, until one that an enforced policy
   // blocks. A violation goes to the console of the ancestor that fails it.
@@ -257,11 +177,6 @@ FrameAncestorsCheck CheckFrameAncestors(
       return check;
     }
   }
-  // The document that commits takes the policies, and its console what their
-  // parser found wrong.
-  std::ranges::move(parsing_errors.Take(),
-                    std::back_inserter(check.document_errors));
-  check.dropped_document_errors = parsing_errors.dropped();
   return check;
 }
 
