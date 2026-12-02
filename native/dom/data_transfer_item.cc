@@ -31,6 +31,7 @@
 #include "mitto/dom/data_transfer_item.h"
 
 #include <optional>
+#include <tuple>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -76,23 +77,26 @@ void RunGetAsStringTask(v8::Isolate* isolate,
                                             incumbent.Get())) {
     return;
   }
-  // CallbackInvokeHelper: the realm that gave the callback is the backup
-  // incumbent of what it calls, as for a timer's function.
-  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
-  if (incumbent && incumbent->IsWindow()) {
-    v8::Local<v8::Context> incumbent_context;
-    if (static_cast<Window*>(incumbent.Get())
-            ->ContextOfGlobalProxy(isolate)
-            .ToLocal(&incumbent_context)) {
-      incumbent_scope.emplace(incumbent_context);
-    }
-  }
-  v8::Local<v8::Value> arguments[] = {bindings::ToV8String(isolate, data)};
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kRunMicrotasks);
   const v8::TryCatch try_catch(isolate);
-  if (callback->Call(context, v8::Undefined(isolate), 1, arguments).IsEmpty() &&
-      try_catch.HasCaught() && try_catch.CanContinue()) {
+  {
+    // CallbackInvokeHelper: the realm that gave the callback is the backup
+    // incumbent of what it calls, as for a timer's function, until it
+    // returns, before the microtasks that it queued run.
+    std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+    if (incumbent && incumbent->IsWindow()) {
+      v8::Local<v8::Context> incumbent_context;
+      if (static_cast<Window*>(incumbent.Get())
+              ->ContextOfGlobalProxy(isolate)
+              .ToLocal(&incumbent_context)) {
+        incumbent_scope.emplace(incumbent_context);
+      }
+    }
+    v8::Local<v8::Value> arguments[] = {bindings::ToV8String(isolate, data)};
+    std::ignore = callback->Call(context, v8::Undefined(isolate), 1, arguments);
+  }
+  if (try_catch.HasCaught() && try_catch.CanContinue()) {
     bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
   }
 }

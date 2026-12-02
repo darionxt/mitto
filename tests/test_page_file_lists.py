@@ -6,12 +6,19 @@ an input's files and their value, a copy's files, a structured clone of a FileLi
 made, with its items, types, data and files. docs/runtime.md, "Forms", says what a Page does.
 """
 
+import http.server
 import json
 import os
 import subprocess
+import threading
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+import mitto
+from mitto import _native
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -50,3 +57,64 @@ def test_a_file_list_case_gives_what_chrome_gives(cases: dict[str, str], name: s
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+# What a page and its about:blank frame hear of DataTransferItem.getAsString()'s callbacks, as headless Chrome for Testing
+# 157.0.8103.79 gave it: the frame gives the parent's bound postMessage, which no script frame runs, so the frame is its
+# sender, and a function of the parent that the frame gives queues the parent's bound postMessage as a microtask, which
+# runs once the callback has returned, when the parent is the incumbent again.
+_INCUMBENT_SCRIPT = """
+  (async () => {
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const heard = [];
+    window.addEventListener("message", (e) =>
+      heard.push(`${e.data}:${e.source === window ? "parent" : e.source === frame.contentWindow ? "frame" : "other"}`));
+    const transfer = new DataTransfer();
+    transfer.items.add("x", "text/plain");
+    const item = transfer.items[0];
+    frame.contentWindow.Function(
+      "item", "target", 'item.getAsString(target.postMessage.bind(target, "direct", "*", []));')(item, window);
+    function parentCallback() {
+      queueMicrotask(window.postMessage.bind(window, "microtask", "*"));
+    }
+    frame.contentWindow.Function("item", "callback", "item.getAsString(callback);")(item, parentCallback);
+    for (let i = 0; i < 50 && heard.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    return heard.sort().join(",");
+  })()
+"""
+
+
+@pytest.fixture
+def page_url(native_library: Any) -> Iterator[str]:
+    """The URL of an empty page on a server on 127.0.0.1, or skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    body = b'<!DOCTYPE html><meta charset="utf-8"><body>'
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/page"
+    server.shutdown()
+    server.server_close()
+
+
+def test_get_as_string_calls_back_with_the_incumbent_that_gave_the_callback(page_url: str) -> None:
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(_INCUMBENT_SCRIPT, timeout=_TIMEOUT_SECONDS) == "direct:frame,microtask:parent"
