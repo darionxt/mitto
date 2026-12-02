@@ -151,13 +151,13 @@ jobs:
           # What the job runs, and the libraries that each of those loads.
           - config: asan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test libsanitizer_shared_hooks.so
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test content_security_policy_test libsanitizer_shared_hooks.so
           - config: ubsan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test content_security_policy_test
           - config: fuzz
             tests: fuzz
-            files: client_hints_fuzzer cookies_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
+            files: client_hints_fuzzer content_security_policy_fuzzer cookies_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
     env:
       UV_LOCKED: "1"
       CONFIG: ${{ matrix.config }}
@@ -236,6 +236,13 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Run the network service's Content-Security-Policy tests
+        if: env.TESTS == 'library'
+        run: |
+          "$RUNNER_TEMP/native-core/content_security_policy_test"
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
         run: uv run pytest tests/test_page_program.py tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_common_members.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_known_gaps.py tests/test_page_media.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_sanitizer.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py -rs
@@ -250,11 +257,11 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
-      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, HTML, media queries, selectors and what a Page sends
+      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, a Content-Security-Policy, HTML, media queries, selectors and what a Page sends
         if: env.TESTS == 'fuzz'
         run: |
           mkdir "$RUNNER_TEMP/crashes"
-          for target in session_settings request_options cookies socks5_auth client_hints sri_message_signatures html_tokenizer media_query css_selector page_messages; do
+          for target in session_settings request_options cookies socks5_auth client_hints sri_message_signatures content_security_policy html_tokenizer media_query css_selector page_messages; do
             mkdir "$RUNNER_TEMP/corpus-$target"
             "$RUNNER_TEMP/native-core/${target}_fuzzer" \
               -max_total_time="$FUZZ_SECONDS" \

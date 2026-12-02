@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // X-Frame-Options and a Content-Security-Policy's frame-ancestors, which
 // Chrome's network service parses from the response of a frame's navigation
 // and its browser holds the frame's ancestors to, as the library does here.

@@ -1,0 +1,1 @@
+script-src 'sha256-YWJj' 'url-sha256-Y2Q=' 'eval-sha256-Y2Q=' 'unsafe-hashes'; require-trusted-types-for 'script'; trusted-types a b 'allow-duplicates'
