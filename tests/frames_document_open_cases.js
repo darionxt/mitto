@@ -174,8 +174,19 @@
     await loads(element, 1);
     const w = element.contentWindow;
     const heard = [];
-    requests(w, heard);
     w.location.href = `/held?${key}`;
+    // The navigation's request has come, and its response waits, or the case fails.
+    const asking = Date.now();
+    let asked = '';
+    while (Date.now() - asking < 3000 && (asked = await (await fetch(`/held-asked?${key}`)).text()) !== '1') {
+      await settle(10);
+    }
+    if (asked !== '1') {
+      await fetch(`/release?${key}`);
+      element.remove();
+      return `the navigation asked ${asked} times`;
+    }
+    requests(w, heard);
     element.contentDocument.open();
     heard.push('opened');
     const start = Date.now();
