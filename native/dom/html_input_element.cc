@@ -11,13 +11,18 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/known_gap.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_html_input_element.h"
+#include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -71,7 +76,8 @@ HTMLInputElement* HTMLInputElement::Create(Document& document) {
 }
 
 HTMLInputElement::HTMLInputElement(Document& document)
-    : HTMLFormControlElement(document, u"input") {}
+    : HTMLFormControlElement(document, u"input"),
+      input_type_(InputType::Create(*this, u"text")) {}
 
 const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLInputElement::kWrapperTypeInfo;
@@ -79,7 +85,216 @@ const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
 
 void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFormControlElement::Trace(visitor);
+  visitor->Trace(input_type_);
   visitor->Trace(radio_button_group_form_);
+}
+
+InputType& HTMLInputElement::GetInputType() const {
+  // Only the parser's attributes come before the type, and they ask nothing
+  // of it.
+  DCHECK(input_type_);
+  return *input_type_;
+}
+
+void HTMLInputElement::SetCreatedByParser() {
+  input_type_ = nullptr;
+}
+
+void HTMLInputElement::ParserDidSetAttributes() {
+  // InitializeTypeInParsing().
+  DCHECK(!input_type_);
+  input_type_ = InputType::Create(
+      *this, InputType::NormalizeTypeName(FindAttribute(u"type")));
+  if (input_type_->GetValueMode() == InputType::ValueMode::kValue) {
+    const std::u16string* const default_value = FindAttribute(u"value");
+    non_attribute_value_ = ConvertSanitizedValueToStateValue(
+        SanitizeValue(default_value ? *default_value : std::u16string()));
+  }
+  // Element::ParserSetAttributes() then tells the element of each attribute,
+  // after the type is made, which the parser here did as it set each one;
+  // what the type does with them comes now, in their order.
+  for (size_t i = 0; i < attributes().size(); ++i) {
+    const QualifiedName name = attributes()[i].name;
+    ValueAttributeChanged(name);
+  }
+}
+
+std::u16string HTMLInputElement::Value() const {
+  switch (GetInputType().GetValueMode()) {
+    case InputType::ValueMode::kFilename:
+      return GetInputType().ValueInFilenameValueMode();
+    case InputType::ValueMode::kDefault: {
+      const std::u16string* const value = FindAttribute(u"value");
+      return value ? *value : std::u16string();
+    }
+    case InputType::ValueMode::kDefaultOn:
+      return DefaultOnValue();
+    case InputType::ValueMode::kValue:
+      return non_attribute_value_;
+  }
+  NOTREACHED();
+}
+
+void HTMLInputElement::SetValueForBinding(
+    const std::u16string& value,
+    bindings::ExceptionState& exception_state) {
+  // FIXME: Remove type check.
+  if (GetInputType().IsFileInputType() && !value.empty()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "This input element accepts a filename, which may only be "
+        "programmatically set to the empty string.");
+    return;
+  }
+  SetValue(value);
+}
+
+void HTMLInputElement::SetValue(const std::u16string& value) {
+  if (!GetInputType().CanSetValue(value)) {
+    return;
+  }
+  const std::u16string sanitized_value = SanitizeValue(value);
+  const bool value_changed = sanitized_value != Value();
+  GetInputType().SetValue(sanitized_value, value_changed);
+}
+
+void HTMLInputElement::SetNonAttributeValue(
+    const std::u16string& sanitized_value) {
+  // This is a common code for ValueMode::kValue.
+  DCHECK_EQ(GetInputType().GetValueMode(), InputType::ValueMode::kValue);
+  non_attribute_value_ = sanitized_value;
+  has_dirty_value_ = true;
+}
+
+void HTMLInputElement::SetNonDirtyValue(const std::u16string& value) {
+  SetValue(value);
+  has_dirty_value_ = false;
+}
+
+void HTMLInputElement::SetValueFromRenderer(const std::u16string& value) {
+  // File upload controls will never use this.
+  DCHECK(!GetInputType().IsFileInputType());
+  // Renderer and our event handler are responsible for sanitizing values.
+  DCHECK(value == SanitizeValue(value) || SanitizeValue(value).empty());
+  non_attribute_value_ = value;
+  has_dirty_value_ = true;
+  // The input event that the control fires on its own, a text field's
+  // default event handler, is not for a change that no one typed.
+}
+
+std::u16string HTMLInputElement::SanitizeValue(
+    std::u16string_view proposed) const {
+  return GetInputType().SanitizeValue(proposed);
+}
+
+std::u16string HTMLInputElement::ConvertSanitizedValueToStateValue(
+    const std::u16string& sanitized_value) const {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  // Stable has the feature, which an isolate without the bindings' data, as
+  // the tree builder's tests make, takes.
+  const bool sanitize_idn_email =
+      !features ||
+      features->IsEnabled(bindings::RuntimeFeature::kSanitizeIDNEmailFormInput);
+  if (sanitize_idn_email && GetInputType().IsEmailInputType()) {
+    // `sanitized_value` is already in canonical state-value form. Running
+    // visible-value conversion for non-email types can corrupt it, e.g.
+    // locale-aware number parsing may reinterpret "." in "1.5". The IDN
+    // domain normalization is email-specific.
+    return static_cast<const EmailInputType&>(GetInputType())
+        .ConvertFromVisibleValue(sanitized_value);
+  }
+  return sanitized_value;
+}
+
+void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"value") {
+    // We only need to setChanged if the form is looking at the default value
+    // right now.
+    if (!HasDirtyValue() &&
+        GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
+      const std::u16string* const value = FindAttribute(u"value");
+      non_attribute_value_ = ConvertSanitizedValueToStateValue(
+          SanitizeValue(value ? *value : std::u16string()));
+    }
+  } else if (name.local_name == u"min" || name.local_name == u"max") {
+    GetInputType().SanitizeValueInResponseToMinOrMaxAttributeChange();
+  } else if (name.local_name == u"multiple") {
+    GetInputType().MultipleAttributeChanged();
+  } else if (name.local_name == u"step") {
+    GetInputType().StepAttributeChanged();
+  }
+}
+
+void HTMLInputElement::UpdateType() {
+  const std::u16string_view new_type_name =
+      InputType::NormalizeTypeName(FindAttribute(u"type"));
+  if (GetInputType().FormControlTypeAsString() == new_type_name) {
+    return;
+  }
+
+  InputType* const new_type = InputType::Create(*this, new_type_name);
+  const InputType::ValueMode old_value_mode = GetInputType().GetValueMode();
+  input_type_ = new_type;
+  const InputType::ValueMode new_value_mode = GetInputType().GetValueMode();
+
+  // https://html.spec.whatwg.org/C/#input-type-change
+  //
+  // 1. If the previous state of the element's type attribute put the value IDL
+  // attribute in the value mode, and the element's value is not the empty
+  // string, and the new state of the element's type attribute puts the value
+  // IDL attribute in either the default mode or the default/on mode, then set
+  // the element's value content attribute to the element's value.
+  if (old_value_mode == InputType::ValueMode::kValue &&
+      (new_value_mode == InputType::ValueMode::kDefault ||
+       new_value_mode == InputType::ValueMode::kDefaultOn)) {
+    if (HasDirtyValue() && !non_attribute_value_.empty()) {
+      SetAttributeWithoutValidation(u"value", non_attribute_value_);
+    }
+    non_attribute_value_.clear();
+    has_dirty_value_ = false;
+  }
+  // 2. Otherwise, if the previous state of the element's type attribute put the
+  // value IDL attribute in any mode other than the value mode, and the new
+  // state of the element's type attribute puts the value IDL attribute in the
+  // value mode, then set the value of the element to the value of the value
+  // content attribute, if there is one, or the empty string otherwise, and then
+  // set the control's dirty value flag to false.
+  else if (old_value_mode != InputType::ValueMode::kValue &&
+           new_value_mode == InputType::ValueMode::kValue) {
+    const std::u16string* const value_string = FindAttribute(u"value");
+    non_attribute_value_ = ConvertSanitizedValueToStateValue(
+        SanitizeValue(value_string ? *value_string : std::u16string()));
+    has_dirty_value_ = false;
+  }
+  // 3. Otherwise, if the previous state of the element's type attribute put the
+  // value IDL attribute in any mode other than the filename mode, and the new
+  // state of the element's type attribute puts the value IDL attribute in the
+  // filename mode, then set the value of the element to the empty string.
+  else if (old_value_mode != InputType::ValueMode::kFilename &&
+           new_value_mode == InputType::ValueMode::kFilename) {
+    non_attribute_value_.clear();
+    has_dirty_value_ = false;
+  } else {
+    // ValueMode wasn't changed, or kDefault <-> kDefaultOn.
+    if (new_value_mode == InputType::ValueMode::kValue) {
+      std::u16string new_value = SanitizeValue(non_attribute_value_);
+      if (!HasDirtyValue()) {
+        new_value = ConvertSanitizedValueToStateValue(new_value);
+      }
+      if (new_value != non_attribute_value_) {
+        if (HasDirtyValue()) {
+          SetValue(new_value);
+        } else {
+          SetNonDirtyValue(new_value);
+        }
+      }
+    }
+  }
 }
 
 bool HTMLInputElement::Checked() const {
@@ -210,7 +425,14 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
     // ParseAttribute() and UpdateType(): it leaves its group for the one of
     // its new name or type.
     RemoveFromRadioButtonGroup();
+    // The parser's type attribute makes no new type: the type waits for all
+    // of the parser's attributes.
+    if (name.local_name == u"type" && input_type_) {
+      UpdateType();
+    }
     AddToRadioButtonGroup();
+  } else if (input_type_) {
+    ValueAttributeChanged(name);
   }
 }
 
@@ -223,6 +445,13 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   // The copy has the same name in the same namespace, so it is an input
   // element too.
   auto* const input = static_cast<HTMLInputElement*>(copy);
+  // Element::CloneAttributesFrom() tells the copy of each attribute, so its
+  // type follows its type attribute, before CloneNonAttributePropertiesFrom()
+  // gives it the value.
+  input->input_type_ = InputType::Create(
+      *input, InputType::NormalizeTypeName(input->FindAttribute(u"type")));
+  input->non_attribute_value_ = non_attribute_value_;
+  input->has_dirty_value_ = has_dirty_value_;
   input->is_checked_ = Checked();
   input->dirty_checkedness_ = dirty_checkedness_;
   input->is_indeterminate_ = is_indeterminate_;

@@ -18,6 +18,7 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/email_input_type.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_form_element.h"
@@ -78,16 +79,6 @@ std::u16string StripHTMLSpace(std::u16string_view text) {
     --end;
   }
   return std::u16string(text.substr(start, end - start));
-}
-
-std::u16string RemoveLineBreaks(std::u16string_view text) {
-  std::u16string result;
-  for (const char16_t c : text) {
-    if (c != '\n' && c != '\r') {
-      result += c;
-    }
-  }
-  return result;
 }
 
 // Calls `visit` with each piece of `text` between commas.
@@ -411,84 +402,21 @@ StepRange StepRangeOf(const Element& input, std::u16string_view type) {
   return range;
 }
 
-// Blink's RangeInputType::SanitizeValue(): the value, or the middle of the
-// range, held in the range and rounded onto the step grid, which refuses
-// "any", from the minimum, or the value attribute without one.
-double SanitizedRangeValue(const Element& input, std::u16string_view raw) {
-  const StepRange range = StepRangeOf(input, u"range");
-  const double value = ParseNumber(raw).value_or(
-      range.minimum + (range.maximum - range.minimum) / 2);
-  const double in_range =
-      std::min(std::max(value, range.minimum), range.maximum);
-  const std::u16string* step_attribute = input.FindAttribute(u"step");
-  std::optional<double> step =
-      step_attribute ? ParseNumber(*step_attribute) : std::nullopt;
-  if (!step || *step <= 0) {
-    step = 1;
-  }
-  const std::u16string* min_attribute = input.FindAttribute(u"min");
-  const std::u16string* value_attribute = input.FindAttribute(u"value");
-  std::optional<double> base =
-      min_attribute ? ParseNumber(*min_attribute) : std::nullopt;
-  if (!base) {
-    base = value_attribute ? ParseNumber(*value_attribute) : std::nullopt;
-  }
-  const double step_base = base.value_or(0);
-  const double rounded =
-      step_base + std::round((in_range - step_base) / *step) * *step;
-  const double clamped = rounded > range.maximum   ? rounded - *step
-                         : rounded < range.minimum ? rounded + *step
-                                                   : rounded;
-  // A step larger than the range leaves the value where it was held.
-  return clamped < range.minimum || clamped > range.maximum ? in_range
-                                                            : clamped;
+// An input element, which keeps its checkedness, its indeterminate flag and
+// its value, as Blink's does.
+const HTMLInputElement& AsInput(const Element& input) {
+  return static_cast<const HTMLInputElement&>(input);
 }
 
-// D2: the value of an untouched input, null where the value attribute is
-// for a type whose value is the attribute itself.
+// D2: the value of an input, null where the value attribute is for a type
+// whose value is the attribute itself and it has none.
 std::optional<std::u16string> InputValue(const Element& input,
                                          std::u16string_view type) {
-  const std::u16string* attribute = input.FindAttribute(u"value");
   if (IsOneOf(type, {u"hidden", u"submit", u"reset", u"button", u"image"})) {
+    const std::u16string* attribute = input.FindAttribute(u"value");
     return attribute ? std::optional<std::u16string>(*attribute) : std::nullopt;
   }
-  if (type == u"checkbox" || type == u"radio") {
-    return attribute ? *attribute : u"on";
-  }
-  if (type == u"file") {
-    return std::u16string();
-  }
-  const std::u16string raw = attribute ? *attribute : std::u16string();
-  if (IsOneOf(type, {u"text", u"search", u"tel", u"password"})) {
-    return RemoveLineBreaks(raw);
-  }
-  if (type == u"url") {
-    return RemoveLineBreaks(StripHTMLSpace(raw));
-  }
-  if (type == u"email") {
-    const std::u16string value = StripHTMLSpace(RemoveLineBreaks(raw));
-    if (!HasAttribute(input, u"multiple")) {
-      return value;
-    }
-    // Each address stripped, joined again with commas.
-    std::u16string joined;
-    AnyCommaSeparated(value, [&joined](std::u16string_view piece) {
-      joined += StripHTMLSpace(piece);
-      joined += u',';
-      return false;
-    });
-    joined.pop_back();
-    return joined;
-  }
-  if (type == u"range") {
-    return base::UTF8ToUTF16(
-        base::NumberToString(SanitizedRangeValue(input, raw)));
-  }
-  if (IsSteppableType(type)) {
-    return ParseForType(type, raw) ? raw : std::u16string();
-  }
-  // color.
-  return raw;
+  return AsInput(input).Value();
 }
 
 // A textarea's text: its Text children's data, with CR LF and CR as LF.
@@ -671,12 +599,6 @@ bool IsOptionSelected(const Element& option) {
   return false;
 }
 
-// An input element's checkedness and indeterminate flag, which
-// HTMLInputElement keeps, as Blink's does.
-const HTMLInputElement& AsInput(const Element& input) {
-  return static_cast<const HTMLInputElement&>(input);
-}
-
 // D6: a radio's group, the radios of its name in its form owner's group or,
 // with no form, its tree's, as HTMLInputElement::RadioButtonGroup() gives
 // them to checkedness, and the one of them that is checked.
@@ -856,44 +778,6 @@ bool IsSelectValueMissing(const Element& select) {
   return false;
 }
 
-// Whether an email address is valid, as the HTML Standard's pattern takes
-// one. A non-ASCII domain, which Blink converts with UTS 46 before checking,
-// is not valid here.
-bool IsValidEmailAddress(std::u16string_view address) {
-  const size_t at = address.find('@');
-  if (at == std::u16string_view::npos || at == 0) {
-    return false;
-  }
-  for (const char16_t c : address.substr(0, at)) {
-    if (!base::IsAsciiAlphaNumeric(c) &&
-        std::u16string_view(u"!#$%&'*+/=?^_`{|}~.-").find(c) ==
-            std::u16string_view::npos) {
-      return false;
-    }
-  }
-  const std::u16string_view domain = address.substr(at + 1);
-  size_t start = 0;
-  while (true) {
-    const size_t dot = domain.find('.', start);
-    const std::u16string_view label = domain.substr(
-        start, dot == std::u16string_view::npos ? dot : dot - start);
-    if (label.empty() || label.size() > 63 ||
-        !base::IsAsciiAlphaNumeric(label.front()) ||
-        !base::IsAsciiAlphaNumeric(label.back())) {
-      return false;
-    }
-    for (const char16_t c : label) {
-      if (!base::IsAsciiAlphaNumeric(c) && c != '-') {
-        return false;
-      }
-    }
-    if (dot == std::u16string_view::npos) {
-      return true;
-    }
-    start = dot + 1;
-  }
-}
-
 bool IsTypeMismatch(const Element& input,
                     std::u16string_view type,
                     std::u16string_view value) {
@@ -902,10 +786,10 @@ bool IsTypeMismatch(const Element& input,
   }
   if (type == u"email") {
     if (!HasAttribute(input, u"multiple")) {
-      return !IsValidEmailAddress(value);
+      return !EmailInputType::IsValidEmailAddress(value);
     }
     return AnyCommaSeparated(value, [](std::u16string_view piece) {
-      return !IsValidEmailAddress(StripHTMLSpace(piece));
+      return !EmailInputType::IsValidEmailAddress(StripHTMLSpace(piece));
     });
   }
   if (type == u"url") {
@@ -974,41 +858,41 @@ bool IsPatternMismatch(const Element& input,
   return MismatchesPattern(*pattern, value);
 }
 
-// The step of a steppable type, scaled as the type's values are, as Blink's
-// StepRange has it, or nullopt for "any".
-std::optional<double> StepOf(const Element& input, std::u16string_view type) {
-  double default_step = 1;
-  double scale = 1;
-  bool integral = false;
+// Whether `value` of a type of dates and times mismatches its step from
+// `base`, as Blink's StepRange::StepMismatch() works it out in decimal
+// arithmetic, with the step that StepRange::ParseStep() reads with the type's
+// StepDescription, none for "any".
+bool IsTemporalStepMismatch(const Element& input,
+                            std::u16string_view type,
+                            double value,
+                            double base) {
+  using Description = mitto::StepRange::StepDescription;
+  Description description;
   if (type == u"date") {
-    scale = kMsPerDay;
-    integral = true;
+    description = Description(
+        1, 0, 86400000, mitto::StepRange::kParsedStepValueShouldBeInteger);
   } else if (type == u"month") {
-    integral = true;
+    description =
+        Description(1, 0, 1, mitto::StepRange::kParsedStepValueShouldBeInteger);
   } else if (type == u"week") {
-    scale = 7 * kMsPerDay;
-    integral = true;
+    description =
+        Description(1, -259200000, 604800000,
+                    mitto::StepRange::kParsedStepValueShouldBeInteger);
   } else if (type == u"time" || type == u"datetime-local") {
-    default_step = 60;
-    scale = 1000;
+    description = Description(
+        60, 0, 1000, mitto::StepRange::kScaledStepValueShouldBeInteger);
   }
   const std::u16string* attribute = input.FindAttribute(u"step");
-  if (attribute && base::EqualsCaseInsensitiveASCII(*attribute, u"any")) {
-    return std::nullopt;
-  }
-  std::optional<double> step =
-      attribute ? ParseNumber(*attribute) : std::nullopt;
-  if (!step || *step <= 0) {
-    step = default_step;
-  }
-  if (integral) {
-    step = std::max(1.0, std::round(*step));
-  }
-  double scaled = *step * scale;
-  if (type == u"time" || type == u"datetime-local") {
-    scaled = std::max(1.0, std::round(scaled));
-  }
-  return scaled;
+  const Decimal step = mitto::StepRange::ParseStep(
+      kRejectAny, description,
+      attribute ? std::u16string_view(*attribute) : std::u16string_view());
+  // The range's limits play no part in a step mismatch.
+  const Decimal decimal_base = Decimal::FromDouble(base);
+  const mitto::StepRange range(decimal_base, decimal_base, decimal_base,
+                               /*has_min=*/false, /*has_max=*/false,
+                               /*supports_reversed_range=*/false, step,
+                               description);
+  return range.StepMismatch(Decimal::FromDouble(value));
 }
 
 bool IsRadioValueMissing(const Element& radio) {
@@ -1050,17 +934,23 @@ bool IsInputValid(const Element& input) {
                      : (*parsed < range.minimum || *parsed > range.maximum)) {
     return false;
   }
-  // A step mismatch needs a base, which is the minimum: the base of an
-  // untouched input without one is its own value.
-  const std::optional<double> minimum = ParsedAttribute(input, type, u"min");
-  const std::optional<double> step = StepOf(input, type);
-  if (!minimum || !step) {
-    return true;
+  if (type == u"number" || type == u"range") {
+    // Blink's InputType::StepMismatch(): its type's step range, whose base is
+    // the minimum, else the value attribute, else 0.
+    const mitto::InputType& input_type = AsInput(input).GetInputType();
+    return !input_type.CreateStepRange(kRejectAny)
+                .StepMismatch(input_type.ParseToNumber(value, Decimal::Nan()));
   }
-  const double steps = (*parsed - *minimum) / *step;
-  const double tolerance =
-      (type == u"number" || type == u"range") ? std::pow(2.0, -24) : 0;
-  return std::abs(steps - std::round(steps)) <= tolerance;
+  // FindStepBase(): the minimum, else the value attribute, else the type's
+  // default, the first day of 1970-W01 for a week.
+  std::optional<double> base = ParsedAttribute(input, type, u"min");
+  if (!base) {
+    base = ParsedAttribute(input, type, u"value");
+  }
+  if (!base) {
+    base = type == u"week" ? -259200000.0 : 0.0;
+  }
+  return !IsTemporalStepMismatch(input, type, *parsed, *base);
 }
 
 // Whether a candidate for constraint validation is valid.
@@ -1262,6 +1152,10 @@ const std::optional<std::u16string>& DocumentContentLanguage(
 }
 
 }  // namespace
+
+bool IsValidTemporalValue(std::u16string_view type, std::u16string_view value) {
+  return IsTemporalType(type) && ParseForType(type, value).has_value();
+}
 
 bool IsLink(const Element& element) {
   if (element.HasHTMLTagName(u"a") || element.HasHTMLTagName(u"area")) {
