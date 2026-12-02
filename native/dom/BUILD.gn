@@ -642,8 +642,6 @@ source_set("dom") {
     "resource_load_scheduler.h",
     "response.cc",
     "response.h",
-    "sandbox_flags.cc",
-    "sandbox_flags.h",
     "sanitizer.cc",
     "sanitizer.h",
     "sanitizer_builtins.cc",
@@ -881,6 +879,8 @@ source_set("dom") {
   }
   sources += get_target_outputs(":sanitizer_builtin_tables")
   public_deps = [
+    # Frame and HTMLFrameOwnerElement hold sandbox flags.
+    "//mitto:content_security_policy",
     "//mitto:page_channel",
     "//mitto/bindings",
     "//mitto/css:parser",

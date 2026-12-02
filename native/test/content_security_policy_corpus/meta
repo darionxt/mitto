@@ -1,0 +1,1 @@
+frame-ancestors 'none'; sandbox allow-scripts; upgrade-insecure-requests; block-all-mixed-content; report-to g
