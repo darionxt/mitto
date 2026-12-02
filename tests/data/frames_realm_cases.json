@@ -36,6 +36,11 @@
       ],
       "createdAfterRemoval": "null"
     },
+    "walkerOfClonedDocument": {
+      "clone": "frame",
+      "ofFrame": "frame",
+      "ofPage": "frame"
+    },
     "filterArgument": [
       [
         "P",
@@ -98,7 +103,8 @@
     },
     "promiseJobIncumbent": {
       "timer": "top",
-      "listener": "top"
+      "listener": "top",
+      "dialogClose": "holder"
     },
     "namedFrame": {
       "window": true,

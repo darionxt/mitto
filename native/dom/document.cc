@@ -1745,6 +1745,11 @@ Document& Document::EnsureTemplateDocument() {
 
 Node* Document::CloneWithoutChildren(Document& document) const {
   Document* const copy = CloneDocumentWithoutChildren();
+  // CloneDocumentWithoutChildren() gives the copy the document's execution
+  // context, whichever window's cloneNode() made it.
+  if (Window* const window = ContextWindow()) {
+    copy->SetCreator(window);
+  }
   copy->SetCompatibilityMode(compat_mode_);
   // Blink's CloneDataFromDocument() copies the encoding and the MIME type too.
   copy->encoding_ = encoding_;

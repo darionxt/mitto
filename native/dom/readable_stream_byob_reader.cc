@@ -103,7 +103,11 @@ class ReadableStreamBYOBReader::BYOBReaderReadIntoRequest final
   }
 
   void ErrorSteps(v8::Isolate* isolate, v8::Local<v8::Value> e) const override {
-    // Reject promise with e.
+    // Reject promise with e, unless its realm's context has gone.
+    const ResultRealmScope result_realm(isolate, *resolver_);
+    if (!result_realm.live()) {
+      return;
+    }
     resolver_->Reject(isolate, e);
   }
 

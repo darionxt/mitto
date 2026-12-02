@@ -226,20 +226,21 @@ void AnimationFrameController::RunWorkerFrameCallbacks(void* data) {
 }
 
 // ScriptedAnimationController::DispatchEvents(): the events that wait now,
-// each at its target, with its microtasks run before the next.
+// each at its target, with its microtasks run before the next. Each listener
+// runs those that it queues as it returns, while its incumbent is still
+// backed up, as nothing encloses it, and what the dispatch queued otherwise
+// runs after it.
 void AnimationFrameController::DispatchEvents() {
   std::vector<std::unique_ptr<QueuedEvent>> events;
   events.swap(events_);
-  const v8::Local<v8::Context> context = context_->Get(isolate_);
   const base::WeakPtr<AnimationFrameController> self =
       weak_factory_.GetWeakPtr();
   for (const std::unique_ptr<QueuedEvent>& queued : events) {
-    const v8::MicrotasksScope microtasks_scope(
-        context, v8::MicrotasksScope::kRunMicrotasks);
     queued->target->DispatchEvent(queued->event.Get());
     if (!self) {
       return;
     }
+    v8::MicrotasksScope::PerformCheckpoint(isolate_);
   }
 }
 

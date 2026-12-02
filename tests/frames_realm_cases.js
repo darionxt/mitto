@@ -90,6 +90,20 @@
       createdAfterRemoval: later === null ? 'null' : [later.nodeName, realmOf(later, w)],
     };
   });
+  // A document that the page's cloneNode() copies of a frame's document
+  // shares that document's realm.
+  await caseOf('walkerOfClonedDocument', async () => {
+    const frame = await frameOf('<!doctype html><p>x</p>');
+    const f = frame.contentWindow;
+    const w = {top: window, frame: f};
+    const clone = Node.prototype.cloneNode.call(frame.contentDocument, true);
+    const ofFrame = f.document.createTreeWalker(clone, NodeFilter.SHOW_ELEMENT).nextNode();
+    const again = Node.prototype.cloneNode.call(frame.contentDocument, true);
+    const ofPage = document.createTreeWalker(again, NodeFilter.SHOW_ELEMENT).nextNode();
+    const r = {clone: realmOf(clone, w), ofFrame: realmOf(ofFrame, w), ofPage: realmOf(ofPage, w)};
+    frame.remove();
+    return r;
+  });
   // A filter of the page gets the frame's nodes in the frame's realm.
   await caseOf('filterArgument', async () => {
     const frame = await frameOf('<!doctype html><p>x</p>');
@@ -218,8 +232,16 @@
       addEventListener('message', onMessage);
       postMessage('go', '*');
     });
+    const dialogClose = await sourceOf(() => {
+      const dialog = document.createElement('dialog');
+      document.body.appendChild(dialog);
+      h.eval('(d) => d.addEventListener("close", () => runBound(Promise.resolve()), {once: true})')(dialog);
+      dialog.showModal();
+      dialog.close();
+      setTimeout(() => dialog.remove(), 500);
+    });
     holder.remove();
-    return {timer, listener};
+    return {timer, listener, dialogClose};
   });
   // A frame is a named item of its parent's document as its window.
   await caseOf('namedFrame', async () => {
