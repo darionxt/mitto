@@ -61,6 +61,8 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -121,6 +123,29 @@ bool ContainsJavaApplet(const Element& object,
 // recurses nowhere, where Blink's ContainsJavaApplet() asks each object's
 // object children again, so that the work grows with the square of their
 // depth, as does the stack.
+// kFormControls: a form's listed elements that its elements collection lists,
+// all but its image buttons, as Blink's HTMLFormControlsCollection reads
+// them, or the listed elements under a fieldset, as Blink's ElementMatches()
+// of kFormControls takes them.
+void AppendFormControls(Node& root, HeapVector<Element>& elements) {
+  if (root.IsElementNode() &&
+      static_cast<Element&>(root).HasHTMLTagName(u"form")) {
+    for (ListedElement* const listed :
+         static_cast<HTMLFormElement&>(root).ListedElements().ToVector()) {
+      if (listed->IsEnumeratable()) {
+        elements.push_back(&listed->ToHTMLElement());
+      }
+    }
+    return;
+  }
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (node->IsElementNode() &&
+        ListedElement::From(static_cast<Element&>(*node))) {
+      elements.push_back(static_cast<Element*>(node));
+    }
+  }
+}
+
 void AppendJavaAppletObjects(Node& root, HeapVector<Element>& elements) {
   std::vector<Element*> objects;
   for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
@@ -303,6 +328,9 @@ bool HTMLCollection::Matches(const Element& element) const {
     case Type::kDocApplets:
       // Elements() finds them itself, each object after its object children.
       NOTREACHED();
+    case Type::kFormControls:
+      // Elements() finds them itself, from the form's listed elements.
+      NOTREACHED();
     case Type::kDocImages:
       return element.HasHTMLTagName(u"img");
     case Type::kDocEmbeds:
@@ -423,6 +451,10 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
     AppendJavaAppletObjects(*root_, elements_);
     return elements_;
   }
+  if (type_ == Type::kFormControls) {
+    AppendFormControls(*root_, elements_);
+    return elements_;
+  }
   if (type_ == Type::kChildren || type_ == Type::kTBodies ||
       type_ == Type::kSectionRows || type_ == Type::kRowCells) {
     for (Node* child = root_->FirstChild(); child;
@@ -440,6 +472,11 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
     }
   }
   return elements_;
+}
+
+void HTMLCollection::InvalidateCache() const {
+  elements_.clear();
+  elements_version_.reset();
 }
 
 uint32_t HTMLCollection::Length() const {

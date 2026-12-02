@@ -12,6 +12,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_stream.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -39,8 +40,79 @@ void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(registry_);
   visitor->Trace(slot_name_map_);
   visitor->Trace(first_slot_cache_);
+  visitor->Trace(reference_target_id_observer_);
+  visitor->Trace(id_target_observer_registry_);
   visitor->RegisterWeakCallbackMethod<ShadowRoot,
                                       &ShadowRoot::ProcessDetachedAttrs>(this);
+}
+
+namespace {
+
+// Blink's ReferenceTargetIdObserver: a change of the element of the reference
+// target's ID in the shadow tree changes what the root's host stands for.
+class ReferenceTargetIdObserver final : public IdTargetObserver {
+ public:
+  ReferenceTargetIdObserver(const std::u16string& id, ShadowRoot& root)
+      : IdTargetObserver(root, id), root_(&root) {}
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    IdTargetObserver::Trace(visitor);
+    visitor->Trace(root_);
+  }
+
+  void IdTargetChanged() override { root_->ReferenceTargetChanged(); }
+
+ private:
+  cppgc::Member<ShadowRoot> root_;
+};
+
+}  // namespace
+
+void ShadowRoot::SetReferenceTarget(
+    const std::optional<std::u16string>& target) {
+  if (reference_target_ == target) {
+    return;
+  }
+  const Element* const previous_element = ReferenceTargetElement();
+  if (reference_target_id_observer_) {
+    reference_target_id_observer_->Unregister();
+  }
+  reference_target_ = target;
+  reference_target_id_observer_ =
+      target ? bindings::MakeGarbageCollected<ReferenceTargetIdObserver>(
+                   *target, *this)
+             : nullptr;
+  if (previous_element != ReferenceTargetElement()) {
+    ReferenceTargetChanged();
+  }
+}
+
+Element* ShadowRoot::ReferenceTargetElement() const {
+  return reference_target_ ? GetElementById(*reference_target_) : nullptr;
+}
+
+void ShadowRoot::ReferenceTargetChanged() {
+  // The observers of the host's ID in the host's tree.
+  Element& host = *Host();
+  if (const std::u16string* const id = host.FindAttribute(u"id");
+      id && !id->empty()) {
+    Node& host_scope = host.ContainingShadowRoot()
+                           ? static_cast<Node&>(*host.ContainingShadowRoot())
+                           : static_cast<Node&>(host.GetDocument());
+    if (IdTargetObserverRegistry* const registry =
+            IdTargetObserverRegistry::Of(host_scope, /*create=*/false)) {
+      const std::u16string copy = *id;
+      registry->NotifyObservers(copy);
+    }
+  }
+}
+
+IdTargetObserverRegistry& ShadowRoot::EnsureIdTargetObserverRegistry() {
+  if (!id_target_observer_registry_) {
+    id_target_observer_registry_ =
+        bindings::MakeGarbageCollected<IdTargetObserverRegistry>();
+  }
+  return *id_target_observer_registry_;
 }
 
 void ShadowRoot::AddDetachedAttr(Attr& attr) {
