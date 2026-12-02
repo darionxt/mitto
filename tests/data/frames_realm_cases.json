@@ -121,6 +121,10 @@
       "microtaskOfFrame": "current",
       "microtaskOfPage": "top"
     },
+    "timerIncumbent": {
+      "pageSetsFramesTimer": "top",
+      "frameSetsPagesTimer": "frame"
+    },
     "namedFrame": {
       "window": true,
       "indexLike": true,

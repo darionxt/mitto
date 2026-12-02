@@ -279,6 +279,22 @@
     holder.remove();
     return {timer, listener, dialogClose, microtaskOfFrameTimer, microtaskOfFrame, microtaskOfPage};
   });
+  // A bound postMessage that a timer calls takes the incumbent of the call
+  // that set the timer, whichever window's timer it is.
+  await caseOf('timerIncumbent', async () => {
+    const frame = await frameOf();
+    const w = frame.contentWindow;
+    const sourceOf = (start) => {
+      const got = new Promise((resolve) =>
+        addEventListener('message', (e) => resolve(e.source === window ? 'top' : e.source === w ? 'frame' : String(e.source)), {once: true}));
+      start();
+      return Promise.race([got, settle(1000).then(() => 'none')]);
+    };
+    const pageSetsFramesTimer = await sourceOf(() => w.setTimeout(postMessage.bind(window, 't', '*')));
+    const frameSetsPagesTimer = await sourceOf(() => w.eval('(t) => t.setTimeout(t.postMessage.bind(t, "t", "*"))')(window));
+    frame.remove();
+    return {pageSetsFramesTimer, frameSetsPagesTimer};
+  });
   // A frame is a named item of its parent's document as its window.
   await caseOf('namedFrame', async () => {
     const frame = await frameOf();
