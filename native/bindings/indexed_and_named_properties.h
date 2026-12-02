@@ -28,8 +28,8 @@
 namespace mitto::bindings {
 
 // IndexedAndNamedProperties::flags.
-// [LegacyUnenumerableNamedProperties]: the named properties are not
-// enumerable.
+// [LegacyUnenumerableNamedProperties], or a [NotEnumerable] named getter: the
+// named properties are not enumerable.
 inline constexpr uint8_t kNamedPropertiesUnenumerable = 1 << 0;
 // The getters have side effects, [Affects=Everything], so V8's inspector does
 // not call them to preview an object.
@@ -56,7 +56,8 @@ struct IndexedAndNamedProperties {
                                        v8::Local<v8::Object> holder,
                                        const std::u16string& name);
   // The supported property names, in order, as Blink's
-  // NamedPropertyEnumerator() gives them.
+  // NamedPropertyEnumerator() gives them, or null for a [NotEnumerable]
+  // named getter, which gives none.
   std::vector<std::u16string> (*names)(v8::Isolate* isolate,
                                        v8::Local<v8::Object> holder);
   // Whether `name` is a supported property name, as Blink's

@@ -20,9 +20,11 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
@@ -512,46 +514,11 @@ std::u16string TextAreaValue(const Element& textarea) {
   return value;
 }
 
-// D3: the form owner, by the form attribute or the nearest form ancestor.
-// The parser's form element pointer, which can own a control outside its
-// form in misnested markup, is not followed.
+// D3: the form owner of a listed element (listed_element.h).
 const Element* FormOwner(const Element& control) {
-  if (const std::u16string* form_id = control.FindAttribute(u"form")) {
-    if (!control.IsConnected()) {
-      return nullptr;
-    }
-    const Node& root = control.TreeRoot();
-    for (const Node* node = root.FirstChild(); node;
-         node = node->NextInTree(&root)) {
-      if (!node->IsElementNode()) {
-        continue;
-      }
-      const auto& element = static_cast<const Element&>(*node);
-      const std::u16string* id = element.FindAttribute(u"id");
-      if (id && *id == *form_id) {
-        return element.HasHTMLTagName(u"form") ? &element : nullptr;
-      }
-    }
-    return nullptr;
-  }
-  for (const Element* ancestor = control.ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"form")) {
-      return ancestor;
-    }
-  }
-  return nullptr;
-}
-
-bool IsListedElement(const Element& element) {
-  for (const std::u16string_view name :
-       {u"button", u"fieldset", u"input", u"object", u"output", u"select",
-        u"textarea"}) {
-    if (element.HasHTMLTagName(name)) {
-      return true;
-    }
-  }
-  return false;
+  ListedElement* const listed =
+      ListedElement::From(const_cast<Element&>(control));
+  return listed ? listed->Form() : nullptr;
 }
 
 bool IsFormControl(const Element& element) {
@@ -710,8 +677,9 @@ const HTMLInputElement& AsInput(const Element& input) {
   return static_cast<const HTMLInputElement&>(input);
 }
 
-// D6: a radio's group, the radios of its name in its form or tree, and the
-// one of them that is checked.
+// D6: a radio's group, the radios of its name in its form owner's group or,
+// with no form, its tree's, as HTMLInputElement::RadioButtonGroup() gives
+// them to checkedness, and the one of them that is checked.
 struct RadioGroup {
   std::vector<const Element*> members;
   raw_ptr<const Element> checked = nullptr;
@@ -722,22 +690,12 @@ std::optional<RadioGroup> RadioGroupOf(const Element& radio) {
   if (!name || name->empty()) {
     return std::nullopt;
   }
-  const Element* const owner = FormOwner(radio);
   RadioGroup group;
-  const Node& root = radio.TreeRoot();
-  for (const Node* node = &root; node; node = node->NextInTree(&root)) {
-    if (!IsHTML(node, u"input")) {
-      continue;
-    }
-    const auto& input = static_cast<const Element&>(*node);
-    const std::u16string* input_name = input.FindAttribute(u"name");
-    if (InputType(input) != u"radio" || !input_name || *input_name != *name ||
-        FormOwner(input) != owner) {
-      continue;
-    }
-    group.members.push_back(&input);
-    if (AsInput(input).Checked()) {
-      group.checked = &input;
+  for (const HTMLInputElement* const input :
+       const_cast<HTMLInputElement&>(AsInput(radio)).RadioButtonGroup()) {
+    group.members.push_back(input);
+    if (input->Checked()) {
+      group.checked = input;
     }
   }
   return group;
@@ -784,14 +742,12 @@ bool IsDefaultButton(const Element& element) {
   if (!form) {
     return false;
   }
-  const Node& root = element.TreeRoot();
-  for (const Node* node = &root; node; node = node->NextInTree(&root)) {
-    if (!node->IsElementNode()) {
-      continue;
-    }
-    const auto& candidate = static_cast<const Element&>(*node);
-    if (IsListedElement(candidate) && FormOwner(candidate) == form &&
-        CanBeSuccessfulSubmitButton(candidate)) {
+  // The form's listed elements, in tree order, those of the shadow trees
+  // whose host's reference target it is too.
+  for (ListedElement* const listed :
+       static_cast<const HTMLFormElement*>(form)->ListedElements().ToVector()) {
+    const HTMLElement& candidate = listed->ToHTMLElement();
+    if (CanBeSuccessfulSubmitButton(candidate)) {
       return &candidate == &element;
     }
   }
@@ -1124,20 +1080,28 @@ bool IsCandidateValid(const Element& element) {
 
 // Whether a fieldset holds, or a form owns, an invalid candidate.
 bool HasInvalidControl(const Element& container) {
-  const bool is_form = container.HasHTMLTagName(u"form");
-  const Node& root =
-      is_form ? container.TreeRoot() : static_cast<const Node&>(container);
-  for (const Node* node = root.FirstChild(); node;
-       node = node->NextInTree(&root)) {
+  // A form's listed elements, a fieldset's descendants.
+  if (container.HasHTMLTagName(u"form")) {
+    for (ListedElement* const listed :
+         static_cast<const HTMLFormElement&>(container)
+             .ListedElements()
+             .ToVector()) {
+      const HTMLElement& element = listed->ToHTMLElement();
+      if (IsFormControl(element) && WillValidate(element) &&
+          !IsCandidateValid(element)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const Node* node = container.FirstChild(); node;
+       node = node->NextInTree(&container)) {
     if (!node->IsElementNode()) {
       continue;
     }
     const auto& element = static_cast<const Element&>(*node);
-    if (!IsFormControl(element) ||
-        (is_form && FormOwner(element) != &container)) {
-      continue;
-    }
-    if (WillValidate(element) && !IsCandidateValid(element)) {
+    if (IsFormControl(element) && WillValidate(element) &&
+        !IsCandidateValid(element)) {
       return true;
     }
   }

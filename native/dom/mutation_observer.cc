@@ -242,7 +242,9 @@ void MutationObserver::Observe(Node* target,
     return;
   }
   // Blink's Node::RegisterMutationObserver(): the observer's registration on
-  // the node observes anew, or a new one comes.
+  // the node observes anew, or a new one comes, and either way the node's
+  // document has had an observer.
+  target->GetDocument().AddMutationObserver();
   NodeMutationObserverData& data = target->EnsureMutationObserverData();
   HeapVector<MutationObserverRegistration>& registry = data.registry();
   for (size_t i = 0; i < registry.size(); ++i) {

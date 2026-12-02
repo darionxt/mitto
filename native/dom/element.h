@@ -449,6 +449,14 @@ class Element : public Node {
   void RemoveSynchronizedLazyAttribute(const QualifiedName& name);
   // Its shadow root, open or closed, or null.
   ShadowRoot* GetShadowRoot() const { return shadow_root_.Get(); }
+  // With ShadowRootReferenceTarget, the element of its shadow root that the
+  // root's reference target names by ID, or that element's own target in
+  // turn, which stands for it where an attribute such as for or form names
+  // it, as Blink's GetShadowReferenceTarget() gives it, or null; and as
+  // GetShadowReferenceTargetOrSelf() gives it, the element itself without a
+  // reference target, or null for one that names no element.
+  Element* GetShadowReferenceTarget() const;
+  Element* GetShadowReferenceTargetOrSelf();
   // Whether attachShadow() may attach a shadow root to it: an element of a
   // valid custom element name or of one of the HTML Standard's names, of the
   // HTML namespace only while the Page has ShadowRootNamespaceCheck, as

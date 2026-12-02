@@ -153,7 +153,11 @@ v8::Intercepted NamedDeleter(
     return v8::Intercepted::kYes;
   }
   // Web IDL's [[Delete]]: without a named property deleter, false for a
-  // visible named property.
+  // visible named property. For a [NotEnumerable] named getter, bind_gen
+  // cannot tell whether one is visible and leaves it to an ordinary delete.
+  if (!properties.names) {
+    return v8::Intercepted::kNo;
+  }
   if (!properties.has_name(isolate, info.Holder(), StringOf(isolate, name))) {
     return v8::Intercepted::kNo;
   }
@@ -495,9 +499,12 @@ void InstallIndexedAndNamedProperties(
     if (!(properties.flags & kNamedGetterHasSideEffects)) {
       flags |= static_cast<int>(v8::PropertyHandlerFlags::kHasNoSideEffect);
     }
+    // A [NotEnumerable] named getter, which gives no names, has neither a
+    // query nor an enumerator, as bind_gen leaves them out.
     instance_template->SetHandler(v8::NamedPropertyHandlerConfiguration(
-        &NamedGetter, &NamedSetter, &NamedQuery, &NamedDeleter,
-        &NamedEnumerator, &NamedDefiner, &NamedDescriptor, data,
+        &NamedGetter, &NamedSetter, properties.names ? &NamedQuery : nullptr,
+        &NamedDeleter, properties.names ? &NamedEnumerator : nullptr,
+        &NamedDefiner, &NamedDescriptor, data,
         static_cast<v8::PropertyHandlerFlags>(flags)));
   }
   const bool indexed_has_no_side_effect =

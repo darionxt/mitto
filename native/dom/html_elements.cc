@@ -8,7 +8,6 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/bindings/v8_html_button_element.h"
 #include "mitto/bindings/v8_html_camera_element.h"
 #include "mitto/bindings/v8_html_credential_element.h"
 #include "mitto/bindings/v8_html_data_element.h"
@@ -17,17 +16,13 @@
 #include "mitto/bindings/v8_html_dlist_element.h"
 #include "mitto/bindings/v8_html_embed_element.h"
 #include "mitto/bindings/v8_html_fenced_frame_element.h"
-#include "mitto/bindings/v8_html_field_set_element.h"
 #include "mitto/bindings/v8_html_font_element.h"
-#include "mitto/bindings/v8_html_form_element.h"
 #include "mitto/bindings/v8_html_frame_element.h"
 #include "mitto/bindings/v8_html_frame_set_element.h"
 #include "mitto/bindings/v8_html_geolocation_element.h"
 #include "mitto/bindings/v8_html_hr_element.h"
 #include "mitto/bindings/v8_html_iframe_element.h"
 #include "mitto/bindings/v8_html_install_element.h"
-#include "mitto/bindings/v8_html_label_element.h"
-#include "mitto/bindings/v8_html_legend_element.h"
 #include "mitto/bindings/v8_html_login_element.h"
 #include "mitto/bindings/v8_html_map_element.h"
 #include "mitto/bindings/v8_html_marquee_element.h"
@@ -41,7 +36,6 @@
 #include "mitto/bindings/v8_html_object_element.h"
 #include "mitto/bindings/v8_html_opt_group_element.h"
 #include "mitto/bindings/v8_html_option_element.h"
-#include "mitto/bindings/v8_html_output_element.h"
 #include "mitto/bindings/v8_html_param_element.h"
 #include "mitto/bindings/v8_html_persistent_widget_element.h"
 #include "mitto/bindings/v8_html_picture_element.h"
@@ -61,6 +55,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -69,26 +64,6 @@
 #include "mitto/dom/window.h"
 
 namespace mitto {
-
-// static
-HTMLButtonElement* HTMLButtonElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLButtonElement>(document);
-}
-
-HTMLButtonElement::HTMLButtonElement(Document& document)
-    : HTMLElement(document, u"button") {}
-
-const bindings::WrapperTypeInfo* HTMLButtonElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLButtonElement::kWrapperTypeInfo;
-}
-
-bool HTMLButtonElement::HasActivationBehavior() const {
-  return true;
-}
-
-int32_t HTMLButtonElement::DefaultTabIndex() const {
-  return 0;
-}
 
 // static
 HTMLDListElement* HTMLDListElement::Create(Document& document) {
@@ -157,19 +132,6 @@ Element::NamedItemType HTMLEmbedElement::GetNamedItemType() const {
 }
 
 // static
-HTMLFieldSetElement* HTMLFieldSetElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLFieldSetElement>(document);
-}
-
-HTMLFieldSetElement::HTMLFieldSetElement(Document& document)
-    : HTMLElement(document, u"fieldset") {}
-
-const bindings::WrapperTypeInfo* HTMLFieldSetElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLFieldSetElement::kWrapperTypeInfo;
-}
-
-// static
 HTMLFontElement* HTMLFontElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLFontElement>(document);
 }
@@ -179,22 +141,6 @@ HTMLFontElement::HTMLFontElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLFontElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLFontElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLFormElement* HTMLFormElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLFormElement>(document);
-}
-
-HTMLFormElement::HTMLFormElement(Document& document)
-    : HTMLElement(document, u"form") {}
-
-const bindings::WrapperTypeInfo* HTMLFormElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLFormElement::kWrapperTypeInfo;
-}
-
-Element::NamedItemType HTMLFormElement::GetNamedItemType() const {
-  return NamedItemType::kName;
 }
 
 // static
@@ -261,30 +207,6 @@ Element::NamedItemType HTMLIFrameElement::GetNamedItemType() const {
 
 int32_t HTMLIFrameElement::DefaultTabIndex() const {
   return 0;
-}
-
-// static
-HTMLLabelElement* HTMLLabelElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLLabelElement>(document);
-}
-
-HTMLLabelElement::HTMLLabelElement(Document& document)
-    : HTMLElement(document, u"label") {}
-
-const bindings::WrapperTypeInfo* HTMLLabelElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLLabelElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLLegendElement* HTMLLegendElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLLegendElement>(document);
-}
-
-HTMLLegendElement::HTMLLegendElement(Document& document)
-    : HTMLElement(document, u"legend") {}
-
-const bindings::WrapperTypeInfo* HTMLLegendElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLLegendElement::kWrapperTypeInfo;
 }
 
 // static
@@ -370,6 +292,42 @@ int32_t HTMLObjectElement::DefaultTabIndex() const {
   return 0;
 }
 
+void HTMLObjectElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLElement::Trace(visitor);
+  ListedElement::Trace(visitor);
+}
+
+Element* HTMLObjectElement::FormOwner() const {
+  return Form();
+}
+
+Node::InsertionNotificationRequest HTMLObjectElement::InsertedInto(
+    Node& insertion_point) {
+  const InsertionNotificationRequest request =
+      HTMLElement::InsertedInto(insertion_point);
+  ListedElement::InsertedInto(insertion_point);
+  return request;
+}
+
+void HTMLObjectElement::RemovedFrom(Node& insertion_point) {
+  HTMLElement::RemovedFrom(insertion_point);
+  ListedElement::RemovedFrom(insertion_point);
+}
+
+void HTMLObjectElement::DidMoveToNewDocument(Document& old_document) {
+  ListedElement::DidMoveToNewDocument(old_document);
+  HTMLElement::DidMoveToNewDocument(old_document);
+}
+
+void HTMLObjectElement::AttributeChanged(const QualifiedName& name,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri && name.local_name == u"form") {
+    FormAttributeChanged();
+  }
+}
+
 // static
 HTMLOptGroupElement* HTMLOptGroupElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLOptGroupElement>(document);
@@ -393,18 +351,6 @@ HTMLOptionElement::HTMLOptionElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLOptionElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLOptionElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLOutputElement* HTMLOutputElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLOutputElement>(document);
-}
-
-HTMLOutputElement::HTMLOutputElement(Document& document)
-    : HTMLElement(document, u"output") {}
-
-const bindings::WrapperTypeInfo* HTMLOutputElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLOutputElement::kWrapperTypeInfo;
 }
 
 // static
@@ -476,7 +422,7 @@ HTMLSelectElement* HTMLSelectElement::Create(Document& document) {
 }
 
 HTMLSelectElement::HTMLSelectElement(Document& document)
-    : HTMLElement(document, u"select") {}
+    : HTMLFormControlElement(document, u"select") {}
 
 const bindings::WrapperTypeInfo* HTMLSelectElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLSelectElement::kWrapperTypeInfo;
@@ -531,7 +477,7 @@ HTMLTextAreaElement* HTMLTextAreaElement::Create(Document& document) {
 }
 
 HTMLTextAreaElement::HTMLTextAreaElement(Document& document)
-    : HTMLElement(document, u"textarea") {}
+    : HTMLFormControlElement(document, u"textarea") {}
 
 const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
     const {
@@ -790,167 +736,7 @@ void SetNumber(Element& element, std::u16string_view name, double value) {
   element.SetAttributeWithoutValidation(name, SerializeForNumberType(value));
 }
 
-// A button's TypeFromString(): its type in lower case, or nothing.
-std::optional<std::u16string_view> ButtonType(const std::u16string* value) {
-  if (!value) {
-    return std::nullopt;
-  }
-  for (const std::u16string_view type : {u"reset", u"button", u"submit"}) {
-    if (base::EqualsCaseInsensitiveASCII(*value, type)) {
-      return type;
-    }
-  }
-  return std::nullopt;
-}
-
 }  // namespace
-
-// HTMLButtonElement.
-
-std::u16string HTMLButtonElement::Type() const {
-  if (const std::optional<std::u16string_view> type =
-          ButtonType(FindAttribute(u"type"))) {
-    return std::u16string(*type);
-  }
-  return command_seen_ || FindAttribute(u"command") ||
-                 FindAttribute(u"commandfor")
-             ? u"button"
-             : u"submit";
-}
-
-void HTMLButtonElement::SetType(const std::u16string& type) {
-  SetAttributeWithoutValidation(u"type", type);
-}
-
-std::u16string HTMLButtonElement::FormAction() const {
-  return FormActionOf(*this, u"formaction");
-}
-
-void HTMLButtonElement::SetFormAction(const std::u16string& action) {
-  SetAttributeWithoutValidation(u"formaction", action);
-}
-
-std::u16string HTMLButtonElement::FormEnctype() const {
-  return FormEnctypeOf(*this);
-}
-
-void HTMLButtonElement::SetFormEnctype(const std::u16string& enctype) {
-  SetAttributeWithoutValidation(u"formenctype", enctype);
-}
-
-std::u16string HTMLButtonElement::FormMethod() const {
-  return FormMethodOf(*this);
-}
-
-void HTMLButtonElement::SetFormMethod(const std::u16string& method) {
-  SetAttributeWithoutValidation(u"formmethod", method);
-}
-
-namespace {
-
-// The keywords of Blink's GetCommandEventType() that Chrome enables: the
-// popover and dialog commands. Those of HTMLCommandActionsV2 and
-// OverscrollAreas are behind flags that Chrome Releases leave off.
-constexpr std::u16string_view kCommandKeywords[] = {
-    u"toggle-popover", u"show-popover", u"hide-popover",
-    u"close",          u"show-modal",   u"request-close"};
-
-}  // namespace
-
-bool HTMLButtonElement::CanBeCommandInvoker() const {
-  // IsFormAssociatedSubmitButton(), of the form that it is in; the form
-  // attribute comes with forms.
-  if (Type() != u"submit") {
-    return true;
-  }
-  for (Element* ancestor = ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"form")) {
-      return false;
-    }
-  }
-  return true;
-}
-
-std::u16string HTMLButtonElement::Command() const {
-  if (!CanBeCommandInvoker()) {
-    return std::u16string();
-  }
-  const std::u16string* const action = FindAttribute(u"command");
-  if (!action || action->empty()) {
-    return std::u16string();
-  }
-  if (action->starts_with(u"--")) {
-    return *action;
-  }
-  for (const std::u16string_view keyword : kCommandKeywords) {
-    if (base::EqualsCaseInsensitiveASCII(*action, keyword)) {
-      return std::u16string(keyword);
-    }
-  }
-  return std::u16string();
-}
-
-void HTMLButtonElement::SetCommand(const std::u16string& command) {
-  SetAttributeWithoutValidation(u"command", command);
-}
-
-Element* HTMLButtonElement::CommandForElement() const {
-  // [Reflect=commandfor]: the element, whatever the button is, as the
-  // bindings give it in Blink, unlike HTMLElement::commandForElement(), which
-  // a command's activation reads.
-  return GetElementAttribute(u"commandfor");
-}
-
-void HTMLButtonElement::SetCommandForElement(Element* element) {
-  SetElementAttribute(u"commandfor", element);
-}
-
-// A command or commandfor attribute makes a button of no valid type a button,
-// which removing it leaves, until the type attribute changes.
-void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
-                                         const std::u16string* old_value,
-                                         const std::u16string* new_value) {
-  HTMLElement::AttributeChanged(name, old_value, new_value);
-  if (name.namespace_uri) {
-    return;
-  }
-  if (name.local_name == u"type") {
-    command_seen_ = false;
-  } else if ((name.local_name == u"command" ||
-              name.local_name == u"commandfor") &&
-             new_value && !ButtonType(FindAttribute(u"type"))) {
-    command_seen_ = true;
-  }
-}
-
-// HTMLFormElement.
-
-std::u16string HTMLFormElement::Method() const {
-  const std::u16string* const value = FindAttribute(u"method");
-  return std::u16string(ParseFormMethod(value ? *value : u""));
-}
-
-void HTMLFormElement::SetMethod(const std::u16string& method) {
-  SetAttributeWithoutValidation(u"method", method);
-}
-
-std::u16string HTMLFormElement::Enctype() const {
-  const std::u16string* const value = FindAttribute(u"enctype");
-  return std::u16string(ParseFormEncodingType(value ? *value : u""));
-}
-
-void HTMLFormElement::SetEnctype(const std::u16string& enctype) {
-  SetAttributeWithoutValidation(u"enctype", enctype);
-}
-
-std::u16string HTMLFormElement::Action() const {
-  return FormActionOf(*this, u"action");
-}
-
-void HTMLFormElement::SetAction(const std::u16string& action) {
-  SetAttributeWithoutValidation(u"action", action);
-}
 
 // HTMLTextAreaElement.
 
@@ -1300,6 +1086,66 @@ void HTMLSourceElement::AttributeChanged(const QualifiedName& name,
       picture->SourceChanged();
     }
   }
+}
+
+// HTMLOptionElement's owning select, as Blink's
+// HTMLSelectElement::WalkAncestorsForRelatedParts() finds it: the nearest
+// select ancestor, unless an option, an hr, a datalist or a second optgroup
+// comes first. Selects keep it with their options.
+HTMLElement* HTMLOptionElement::FormForBinding() const {
+  bool seen_optgroup = false;
+  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto* const ancestor = static_cast<Element*>(node);
+    if (ancestor->HasHTMLTagName(u"option") ||
+        ancestor->HasHTMLTagName(u"hr") ||
+        ancestor->HasHTMLTagName(u"datalist")) {
+      return nullptr;
+    }
+    if (ancestor->HasHTMLTagName(u"optgroup")) {
+      if (seen_optgroup) {
+        return nullptr;
+      }
+      seen_optgroup = true;
+    } else if (ancestor->HasHTMLTagName(u"select")) {
+      return static_cast<HTMLSelectElement*>(ancestor)->FormForBinding();
+    }
+  }
+  return nullptr;
+}
+
+// Labelable elements, as Blink's IsLabelable() of each class says.
+
+bool HTMLMeterElement::IsLabelable() const {
+  return true;
+}
+
+bool HTMLProgressElement::IsLabelable() const {
+  return true;
+}
+
+bool HTMLSelectElement::IsLabelable() const {
+  return true;
+}
+
+bool HTMLTextAreaElement::IsLabelable() const {
+  return true;
+}
+
+// HTMLObjectElement's ListedElement.
+
+const HTMLElement& HTMLObjectElement::ToHTMLElement() const {
+  return *this;
+}
+
+bool HTMLObjectElement::IsEnumeratable() const {
+  return true;
+}
+
+ListedElement* HTMLObjectElement::ToListedElementOrNull() {
+  return this;
 }
 
 }  // namespace mitto

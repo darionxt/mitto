@@ -12,14 +12,16 @@
 #include <string>
 
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/node_list.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class HTMLElement;
+class HTMLFormElement;
 class Node;
-class NodeList;
 
 class NodeListsNodeData final
     : public cppgc::GarbageCollected<NodeListsNodeData> {
@@ -42,6 +44,13 @@ class NodeListsNodeData final
                              HTMLCollection::Type type,
                              const std::u16string& name);
   NodeList* NameNodeList(Node& root, const std::u16string& name);
+  // The labels of `owner`, and a form's radio node list of `name`, of its
+  // controls or of its images, as Blink's EnsureCachedCollection() keeps
+  // them.
+  NodeList* Labels(HTMLElement& owner);
+  NodeList* RadioNodeList(HTMLFormElement& form,
+                          const std::u16string& name,
+                          bool only_match_images);
 
  private:
   struct Entry;
@@ -52,6 +61,9 @@ class NodeListsNodeData final
       HTMLCollection::Type type,
       const std::u16string& name,
       const std::optional<std::u16string>& namespace_uri);
+  // The list of `type` made for `name`, if a page still keeps it. Drops the
+  // entries of those it no longer keeps.
+  NodeList* FindList(NodeList::Type type, const std::u16string& name);
   void Add(HTMLCollection* collection, NodeList* list);
 
   cppgc::Member<Entry> first_;
