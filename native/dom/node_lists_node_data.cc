@@ -128,12 +128,27 @@ NodeList* NodeListsNodeData::NameNodeList(Node& root,
   return list;
 }
 
-NodeList* NodeListsNodeData::Labels(HTMLElement& owner) {
-  for (Entry* entry = first_.Get(); entry; entry = entry->next.Get()) {
-    NodeList* const list = entry->list.Get();
-    if (list && list->type() == NodeList::Type::kLabels) {
-      return list;
+NodeList* NodeListsNodeData::FindList(NodeList::Type type,
+                                      const std::u16string& name) {
+  NodeList* found = nullptr;
+  cppgc::Member<Entry>* link = &first_;
+  while (Entry* const entry = link->Get()) {
+    if (!entry->collection && !entry->list) {
+      *link = entry->next;
+      continue;
     }
+    NodeList* const list = entry->list.Get();
+    if (!found && list && list->type() == type && list->name() == name) {
+      found = list;
+    }
+    link = &entry->next;
+  }
+  return found;
+}
+
+NodeList* NodeListsNodeData::Labels(HTMLElement& owner) {
+  if (NodeList* const found = FindList(NodeList::Type::kLabels, u"")) {
+    return found;
   }
   NodeList* const list = LabelsNodeList::Create(owner);
   Add(nullptr, list);
@@ -145,11 +160,8 @@ NodeList* NodeListsNodeData::RadioNodeList(HTMLFormElement& form,
                                            bool only_match_images) {
   const NodeList::Type type =
       only_match_images ? NodeList::Type::kRadioImg : NodeList::Type::kRadio;
-  for (Entry* entry = first_.Get(); entry; entry = entry->next.Get()) {
-    NodeList* const list = entry->list.Get();
-    if (list && list->type() == type && list->name() == name) {
-      return list;
-    }
+  if (NodeList* const found = FindList(type, name)) {
+    return found;
   }
   NodeList* const list =
       mitto::RadioNodeList::Create(form, name, only_match_images);

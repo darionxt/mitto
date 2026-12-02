@@ -36,6 +36,7 @@
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
+#include "mitto/dom/shadow_root.h"
 
 namespace mitto {
 
@@ -62,6 +63,28 @@ void CollectListedElements(const Node& root,
         ListedElement::From(static_cast<Element&>(*node));
     if (listed && listed->Form() == &form) {
       elements.push_back(listed);
+    }
+  }
+}
+
+// CollectListedElementsForReferenceTarget(): the same, also in the shadow
+// tree of each host whose reference target is `form`, right after the host.
+void CollectListedElementsForReferenceTarget(
+    const Node& root,
+    const HTMLFormElement& form,
+    HeapVector<ListedElement>& elements) {
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto& element = static_cast<Element&>(*node);
+    ListedElement* const listed = ListedElement::From(element);
+    if (listed && listed->Form() == &form) {
+      elements.push_back(listed);
+    }
+    if (ShadowRoot* const shadow_root = element.GetShadowRoot();
+        shadow_root && element.GetShadowReferenceTarget() == &form) {
+      CollectListedElementsForReferenceTarget(*shadow_root, form, elements);
     }
   }
 }
@@ -168,10 +191,26 @@ const Node& HTMLFormElement::ListedElementsScope() const {
   return *scope;
 }
 
+const Node* HTMLFormElement::ReferenceTargetScope() const {
+  // GetReferenceTargetScope(): the tree of each host whose reference target
+  // it is, outwards.
+  const Node* scope = nullptr;
+  for (Element* host = OwnerShadowHost();
+       host && host->GetShadowReferenceTarget() == this;
+       host = host->OwnerShadowHost()) {
+    scope = &EventPath::TreeScopeRootOf(*host);
+  }
+  return scope;
+}
+
 const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
   if (listed_elements_version_ != DomTreeVersion()) {
     listed_elements_.clear();
-    CollectListedElements(ListedElementsScope(), *this, listed_elements_);
+    if (const Node* const scope = ReferenceTargetScope()) {
+      CollectListedElementsForReferenceTarget(*scope, *this, listed_elements_);
+    } else {
+      CollectListedElements(ListedElementsScope(), *this, listed_elements_);
+    }
     listed_elements_version_ = DomTreeVersion();
   }
   return listed_elements_;
@@ -190,7 +229,12 @@ const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {
 }
 
 void HTMLFormElement::Associate(ListedElement& element) {
+  // The elements found before go, so that the list keeps none that left.
   listed_elements_version_.reset();
+  listed_elements_.clear();
+  if (elements_) {
+    elements_->InvalidateCache();
+  }
   if (element.ToHTMLElement().FindAttribute(u"form")) {
     has_elements_associated_by_form_attribute_ = true;
   }
@@ -198,15 +242,21 @@ void HTMLFormElement::Associate(ListedElement& element) {
 
 void HTMLFormElement::Disassociate(ListedElement& element) {
   listed_elements_version_.reset();
+  listed_elements_.clear();
+  if (elements_) {
+    elements_->InvalidateCache();
+  }
   RemoveFromPastNamesMap(element.ToHTMLElement());
 }
 
 void HTMLFormElement::Associate(HTMLImageElement& image) {
   image_elements_version_.reset();
+  image_elements_.clear();
 }
 
 void HTMLFormElement::Disassociate(HTMLImageElement& image) {
   image_elements_version_.reset();
+  image_elements_.clear();
   RemoveFromPastNamesMap(image);
 }
 

@@ -36,6 +36,18 @@
     }
   };
 
+  // The same with markup whose declarative shadow roots attach, as setHTMLUnsafe() parses it.
+  const holdingShadows = (markup, f) => {
+    const div = document.createElement("div");
+    div.setHTMLUnsafe(markup);
+    document.body.appendChild(div);
+    try {
+      return f(div);
+    } finally {
+      div.remove();
+    }
+  };
+
   // What the parser associated, in the page's own markup.
   run("parser: a control in its form", () => formOf($("p1i")));
   run("parser: a control in a table's form", () => formOf($("p2i")));
@@ -54,6 +66,7 @@
     parent.insertBefore(form, next);
     return away + "/" + formOf($("p5i"));
   });
+  run("parser: two checked radio buttons", () => $("p7a").checked + "," + $("p7b").checked);
   run("parser: the control moved within the tree", () => {
     const input = $("p6i");
     document.body.appendChild(input);
@@ -152,10 +165,30 @@
       return formOf(root.querySelector("input")) + "," + div.querySelector("#s2").length;
     }));
   run("form attribute: through a reference target", () =>
-    holding(
+    holdingShadows(
       "<div id=rt><template shadowrootmode=open shadowrootreferencetarget=real><form id=real></form></template></div>" +
         "<input id=rti form=rt>",
       (div) => show(div.querySelector("#rti").form),
+    ));
+  run("form attribute: a reference target's form comes later", () =>
+    holding("<div id=rt2></div><input id=rt2i form=rt2>", (div) => {
+      const root = div.querySelector("#rt2").attachShadow({ mode: "open" });
+      root.referenceTarget = "late";
+      const input = div.querySelector("#rt2i");
+      const before = show(input.form);
+      root.innerHTML = "<form id=late></form>";
+      const after = show(input.form);
+      root.referenceTarget = null;
+      return before + "," + after + "," + show(input.form);
+    }));
+  run("a reference target form's elements", () =>
+    holdingShadows(
+      "<input id=out1 form=rt3><div id=rt3><template shadowrootmode=open shadowrootreferencetarget=f3>" +
+        "<form id=f3><input id=in3></form></template></div><input id=out2 form=rt3>",
+      (div) => {
+        const form = div.querySelector("#rt3").shadowRoot.querySelector("form");
+        return ids(form.elements) + "," + form.length + "," + show(div.querySelector("#out2").form);
+      },
     ));
 
   // A form's elements and named properties.
@@ -325,12 +358,37 @@
     return ids(root.querySelector("input").labels);
   }));
   run("labels: through a reference target", () =>
-    holding(
+    holdingShadows(
       "<label for=lrt id=lrl>t</label><div id=lrt><template shadowrootmode=open shadowrootreferencetarget=inner>" +
         "<input id=inner></template></div>",
       (div) => {
         const inner = div.querySelector("#lrt").shadowRoot.querySelector("input");
-        return ids(inner.labels) + "," + show(div.querySelector("#lrl").control);
+        return ids(inner.labels) + "," + show(div.querySelector("#lrl").control) + "," + formOf(div.querySelector("#lrl"));
+      },
+    ));
+  run("labels: through nested reference targets", () =>
+    holdingShadows(
+      "<label for=outer id=lnl>t</label><div id=outer><template shadowrootmode=open shadowrootreferencetarget=mid>" +
+        "<label for=mid id=lml>m</label><div id=mid><template shadowrootmode=open shadowrootreferencetarget=deep>" +
+        "<input id=deep></template></div></template></div>",
+      (div) => {
+        const mid = div.querySelector("#outer").shadowRoot.querySelector("#mid");
+        const deep = mid.shadowRoot.querySelector("input");
+        return ids(deep.labels) + "," + show(div.querySelector("#lnl").control);
+      },
+    ));
+  run("labels: after the reference target changes", () =>
+    holdingShadows(
+      "<label for=lch id=lcl>t</label><div id=lch><template shadowrootmode=open shadowrootreferencetarget=one>" +
+        "<input id=one><input id=two></template></div>",
+      (div) => {
+        const root = div.querySelector("#lch").shadowRoot;
+        const one = root.querySelector("#one");
+        const two = root.querySelector("#two");
+        const list = one.labels;
+        const before = list.length;
+        root.referenceTarget = "two";
+        return before + "," + list.length + "," + one.labels.length + "," + two.labels.length + "," + (list === one.labels);
       },
     ));
 

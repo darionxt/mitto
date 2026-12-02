@@ -2270,7 +2270,9 @@ def test_a_not_enumerable_named_getter_gives_no_names() -> None:
     assert "  if (!result) {\n    return v8::Local<v8::Value>();\n  }" in source
     assert "NamedPropertyEnumerator" not in source
     assert "return HolderOf(isolate, holder)->NamedPropertyQuery(name);" in source
-    assert "    &NamedPropertyGetter,\n    nullptr,\n    &NamedPropertyQuery,\n    kNamedPropertiesUnenumerable," in source
+    assert (
+        "    &NamedPropertyGetter,\n    nullptr,\n    &NamedPropertyQuery,\n    kNamedPropertiesUnenumerable," in source
+    )
 
 
 def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> None:

@@ -28,27 +28,39 @@
 
 #include <vector>
 
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
 
 namespace mitto {
 
 IdTargetObserver::IdTargetObserver(Node& scope, const std::u16string& id)
-    : scope_(&scope), id_(id) {
-  scope.GetDocument().EnsureIdTargetObserverRegistry().AddObserver(*this);
+    : registry_(IdTargetObserverRegistry::Of(scope, /*create=*/true)), id_(id) {
+  registry_->AddObserver(*this);
 }
 
 IdTargetObserver::~IdTargetObserver() = default;
 
 void IdTargetObserver::Trace(cppgc::Visitor* visitor) const {
-  visitor->Trace(scope_);
+  visitor->Trace(registry_);
 }
 
 void IdTargetObserver::Unregister() {
-  if (IdTargetObserverRegistry* const registry =
-          scope_->GetDocument().GetIdTargetObserverRegistry()) {
-    registry->RemoveObserver(*this);
+  registry_->RemoveObserver(*this);
+}
+
+// static
+IdTargetObserverRegistry* IdTargetObserverRegistry::Of(Node& scope,
+                                                       bool create) {
+  if (scope.IsShadowRoot()) {
+    auto& shadow_root = static_cast<ShadowRoot&>(scope);
+    return create ? &shadow_root.EnsureIdTargetObserverRegistry()
+                  : shadow_root.GetIdTargetObserverRegistry();
   }
+  Document& document = scope.GetDocument();
+  return create ? &document.EnsureIdTargetObserverRegistry()
+                : document.GetIdTargetObserverRegistry();
 }
 
 IdTargetObserverRegistry::IdTargetObserverRegistry() = default;
@@ -61,50 +73,42 @@ void IdTargetObserverRegistry::Trace(cppgc::Visitor* visitor) const {
 
 void IdTargetObserverRegistry::AddObserver(IdTargetObserver& observer) {
   // AddObserver(): an empty ID names nothing.
-  if (observer.id().empty()) {
+  if (observer.id().empty() || observer.registered_) {
     return;
   }
+  observer.registered_ = true;
   observers_.push_back(&observer);
   ++counts_[observer.id()];
 }
 
 void IdTargetObserverRegistry::RemoveObserver(IdTargetObserver& observer) {
-  bool removed = false;
-  observers_.EraseIf([&](IdTargetObserver* registered) {
-    if (registered != &observer) {
-      return false;
-    }
-    removed = true;
-    return true;
-  });
-  if (!removed) {
+  if (!observer.registered_) {
     return;
   }
+  observer.registered_ = false;
+  observers_.EraseIf(
+      [&](IdTargetObserver* registered) { return registered == &observer; });
   if (const auto found = counts_.find(observer.id());
       found != counts_.end() && --found->second == 0) {
     counts_.erase(found);
   }
 }
 
-void IdTargetObserverRegistry::NotifyObservers(const Node& scope,
-                                               const std::u16string& id) {
+void IdTargetObserverRegistry::NotifyObservers(const std::u16string& id) {
   if (id.empty() || !counts_.contains(id)) {
     return;
   }
-  const std::vector<IdTargetObserver*> copy = observers_.ToVector();
-  for (IdTargetObserver* const observer : copy) {
-    if (&observer->scope() != &scope || observer->id() != id) {
-      continue;
+  // The observers of the ID, in a list that the collector traces from the
+  // stack, so that one that an earlier observer unregisters stays alive to
+  // be skipped.
+  HeapVector<IdTargetObserver> copy;
+  for (IdTargetObserver* const observer : observers_.ToVector()) {
+    if (observer->id() == id) {
+      copy.push_back(observer);
     }
-    // One that an earlier observer's change unregistered hears nothing.
-    bool registered = false;
-    for (size_t i = 0; i < observers_.size(); ++i) {
-      if (observers_[i] == observer) {
-        registered = true;
-        break;
-      }
-    }
-    if (registered) {
+  }
+  for (IdTargetObserver* const observer : copy.ToVector()) {
+    if (observer->registered()) {
       observer->IdTargetChanged();
     }
   }

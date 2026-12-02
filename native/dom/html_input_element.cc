@@ -110,15 +110,15 @@ void HTMLInputElement::AddToRadioButtonGroup() {
 
 Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
     Node& insertion_point) {
-  // Blink's InsertedInto(): the form owner's change joins the group of the
-  // form it is now in (DidChangeForm()), and one of no form joins the group
-  // of the tree it is now connected to, in tree order, so the last checked
-  // radio button of an insertion stays checked.
+  // Blink's InsertedInto(): it joins the group of the form it is in or the
+  // tree it is now connected to, in tree order, so the last checked radio
+  // button of an insertion stays checked. Blink's group of a form holds a
+  // radio button that the parser associated with the form before its
+  // attributes and its insertion, which a Page's group, made of the tree,
+  // finds only now, so one that the parser associated joins here too.
   const InsertionNotificationRequest request =
       HTMLFormControlElement::InsertedInto(insertion_point);
-  if (insertion_point.IsConnected() && !Form()) {
-    AddToRadioButtonGroup();
-  }
+  AddToRadioButtonGroup();
   return request;
 }
 

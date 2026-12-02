@@ -32,6 +32,8 @@ class Attr;
 class CustomElementRegistry;
 class Element;
 class FirstSlotCache;
+class IdTargetObserver;
+class IdTargetObserverRegistry;
 class SlotNameMap;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
@@ -62,8 +64,19 @@ class ShadowRoot final : public DocumentFragment {
   const std::optional<std::u16string>& ReferenceTarget() const {
     return reference_target_;
   }
-  void SetReferenceTarget(const std::optional<std::u16string>& target) {
-    reference_target_ = target;
+  // Blink's setReferenceTarget(): the root observes the ID of its new
+  // reference target, and what observes its host's ID hears of a change of
+  // the element that the reference target names.
+  void SetReferenceTarget(const std::optional<std::u16string>& target);
+  // The element of the shadow tree that the reference target names, or null.
+  Element* ReferenceTargetElement() const;
+  // Blink's ReferenceTargetChanged(): the observers of the host's ID, in the
+  // host's tree, hear of it, as they may have named the reference target.
+  void ReferenceTargetChanged();
+  // The registry of the observers of IDs in its tree (id_target_observer.h).
+  IdTargetObserverRegistry& EnsureIdTargetObserverRegistry();
+  IdTargetObserverRegistry* GetIdTargetObserverRegistry() const {
+    return id_target_observer_registry_.Get();
   }
   std::u16string InnerHTML() const;
   void SetInnerHTML(const std::u16string& html,
@@ -220,6 +233,8 @@ class ShadowRoot final : public DocumentFragment {
   bool is_declarative_ = false;
   bool keep_custom_element_registry_null_ = false;
   std::optional<std::u16string> reference_target_;
+  cppgc::Member<IdTargetObserver> reference_target_id_observer_;
+  cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   RegistryAssignment assignment_ = RegistryAssignment::kInherit;
   cppgc::Member<mitto::CustomElementRegistry> registry_;
   cppgc::Member<SlotNameMap> slot_name_map_;

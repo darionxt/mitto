@@ -20,6 +20,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_slot_element.h"

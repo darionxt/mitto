@@ -474,6 +474,11 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
   return elements_;
 }
 
+void HTMLCollection::InvalidateCache() const {
+  elements_.clear();
+  elements_version_.reset();
+}
+
 uint32_t HTMLCollection::Length() const {
   return static_cast<uint32_t>(Elements().size());
 }

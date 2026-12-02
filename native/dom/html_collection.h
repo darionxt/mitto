@@ -127,6 +127,10 @@ class HTMLCollection : public bindings::ScriptWrappable {
     return namespace_uri_;
   }
 
+  // Lets go of the elements it found, which it finds again when read, as
+  // Blink's InvalidateCache() does.
+  void InvalidateCache() const;
+
  protected:
   Node* root() const { return root_.Get(); }
 

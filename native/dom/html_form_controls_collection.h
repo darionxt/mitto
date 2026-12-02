@@ -33,9 +33,12 @@
 
 #include <stdint.h>
 
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 
 namespace mitto {
@@ -62,8 +65,20 @@ class HTMLFormControlsCollection final : public HTMLCollection {
   // has, those of the ID first, then those of the name whose ID differs.
   std::vector<Element*> NamedItems(const std::u16string& name) const;
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
  private:
   HTMLFormElement& form() const;
+  // UpdateIdNameCache(): the index of the elements by ID and by name, found
+  // again once a tree changed.
+  void UpdateIdNameCache() const;
+
+  // The elements of the index, which `by_id_` and `by_name_` give the places
+  // of in it.
+  mutable HeapVector<Element> indexed_;
+  mutable std::map<std::u16string, std::vector<size_t>> by_id_;
+  mutable std::map<std::u16string, std::vector<size_t>> by_name_;
+  mutable std::optional<uint64_t> index_version_;
 };
 
 }  // namespace mitto

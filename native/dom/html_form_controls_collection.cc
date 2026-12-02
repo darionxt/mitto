@@ -27,6 +27,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_form_controls_collection.h"
+#include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
@@ -55,48 +56,70 @@ HTMLFormElement& HTMLFormControlsCollection::form() const {
   return static_cast<HTMLFormElement&>(*root());
 }
 
-std::vector<Element*> HTMLFormControlsCollection::NamedItems(
-    const std::u16string& name) const {
-  std::vector<Element*> by_id;
-  std::vector<Element*> by_name;
-  if (name.empty()) {
-    return by_id;
+void HTMLFormControlsCollection::Trace(cppgc::Visitor* visitor) const {
+  HTMLCollection::Trace(visitor);
+  indexed_.Trace(visitor);
+}
+
+void HTMLFormControlsCollection::UpdateIdNameCache() const {
+  if (index_version_ == DomTreeVersion()) {
+    return;
   }
-  // UpdateIdNameCache(): the IDs and names that the listed elements have.
+  indexed_.clear();
+  by_id_.clear();
+  by_name_.clear();
+  const auto add = [this](std::map<std::u16string, std::vector<size_t>>& index,
+                          const std::u16string& key, Element* element) {
+    index[key].push_back(indexed_.size());
+    indexed_.push_back(element);
+  };
+  // The IDs and names that the listed elements have.
   std::set<std::u16string> found_input_elements;
   const uint32_t length = Length();
   for (uint32_t i = 0; i < length; ++i) {
     Element* const element = Item(i);
     const std::u16string* const id = element->FindAttribute(u"id");
-    const std::u16string* const element_name = element->FindAttribute(u"name");
+    const std::u16string* const name = element->FindAttribute(u"name");
     if (id && !id->empty()) {
+      add(by_id_, *id, element);
       found_input_elements.insert(*id);
-      if (*id == name) {
-        by_id.push_back(element);
-      }
     }
-    if (element_name && !element_name->empty() &&
-        !(id && *id == *element_name)) {
-      found_input_elements.insert(*element_name);
-      if (*element_name == name) {
-        by_name.push_back(element);
-      }
+    if (name && !name->empty() && !(id && *id == *name)) {
+      add(by_name_, *name, element);
+      found_input_elements.insert(*name);
     }
   }
+  // The form's images, which only its named getter reads, of an ID or name
+  // that no listed element has.
   for (HTMLImageElement* const image : form().ImageElements().ToVector()) {
     const std::u16string* const id = image->FindAttribute(u"id");
-    const std::u16string* const image_name = image->FindAttribute(u"name");
-    if (id && !id->empty() && *id == name &&
-        !found_input_elements.contains(*id)) {
-      by_id.push_back(image);
+    const std::u16string* const name = image->FindAttribute(u"name");
+    if (id && !id->empty() && !found_input_elements.contains(*id)) {
+      add(by_id_, *id, image);
     }
-    if (image_name && !image_name->empty() && !(id && *id == *image_name) &&
-        *image_name == name && !found_input_elements.contains(*image_name)) {
-      by_name.push_back(image);
+    if (name && !name->empty() && !(id && *id == *name) &&
+        !found_input_elements.contains(*name)) {
+      add(by_name_, *name, image);
     }
   }
-  by_id.insert(by_id.end(), by_name.begin(), by_name.end());
-  return by_id;
+  index_version_ = DomTreeVersion();
+}
+
+std::vector<Element*> HTMLFormControlsCollection::NamedItems(
+    const std::u16string& name) const {
+  std::vector<Element*> named_items;
+  if (name.empty()) {
+    return named_items;
+  }
+  UpdateIdNameCache();
+  for (const auto* const index : {&by_id_, &by_name_}) {
+    if (const auto found = index->find(name); found != index->end()) {
+      for (const size_t place : found->second) {
+        named_items.push_back(indexed_[place]);
+      }
+    }
+  }
+  return named_items;
 }
 
 bindings::ScriptWrappable* HTMLFormControlsCollection::NamedGetter(

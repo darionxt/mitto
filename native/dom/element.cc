@@ -80,14 +80,13 @@ void SlotAttributeChanged(Element& element,
 
 // TreeScope::AddElementById() and RemoveElementById(): the observers of
 // the IDs in the tree whose root is `scope` hear of each change, as Blink's
-// registry tells them (id_target_observer.h). It reads copies, as an
-// observer may change what the pointers point to.
-void NotifyIdTargetObservers(const Element& element,
-                             const Node& scope,
+// registry of that tree tells them (id_target_observer.h). It reads copies,
+// as an observer may change what the pointers point to.
+void NotifyIdTargetObservers(Node& scope,
                              const std::u16string* old_value,
                              const std::u16string* new_value) {
   IdTargetObserverRegistry* const registry =
-      element.GetDocument().GetIdTargetObserverRegistry();
+      IdTargetObserverRegistry::Of(scope, /*create=*/false);
   if (!registry) {
     return;
   }
@@ -97,10 +96,10 @@ void NotifyIdTargetObservers(const Element& element,
     return;
   }
   if (!old_id.empty()) {
-    registry->NotifyObservers(scope, old_id);
+    registry->NotifyObservers(old_id);
   }
   if (!new_id.empty()) {
-    registry->NotifyObservers(scope, new_id);
+    registry->NotifyObservers(new_id);
   }
 }
 
@@ -109,8 +108,8 @@ void NotifyIdTargetObservers(const Element& element,
 void NotifyIdTargetObserversInShadowTree(const Element& element,
                                          const std::u16string* old_value,
                                          const std::u16string* new_value) {
-  if (const ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
-    NotifyIdTargetObservers(element, *shadow_root, old_value, new_value);
+  if (ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
+    NotifyIdTargetObservers(*shadow_root, old_value, new_value);
   }
 }
 
@@ -648,28 +647,43 @@ void Element::SetElementArrayAttribute(
   }
 }
 
-Element* Element::GetShadowReferenceTarget() const {
-  if (!shadow_root_) {
-    return nullptr;
-  }
+namespace {
+
+// Whether the Page has ShadowRootReferenceTarget, or on an isolate without
+// the bindings' data, such as the tree builder's tests make, stable's setting.
+bool HasShadowRootReferenceTarget() {
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
   const bindings::RuntimeFeatureSet* const features =
       isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
-  if (features && !features->IsEnabled(
-                      bindings::RuntimeFeature::kShadowRootReferenceTarget)) {
+  return !features || features->IsEnabled(
+                          bindings::RuntimeFeature::kShadowRootReferenceTarget);
+}
+
+}  // namespace
+
+Element* Element::GetShadowReferenceTarget() const {
+  if (!shadow_root_ || !HasShadowRootReferenceTarget()) {
     return nullptr;
   }
-  // ShadowRoot::referenceTargetElement().
-  const std::optional<std::u16string>& target = shadow_root_->ReferenceTarget();
-  return target ? shadow_root_->GetElementById(*target) : nullptr;
+  Element* const target = shadow_root_->ReferenceTargetElement();
+  if (!target) {
+    return nullptr;
+  }
+  // The innermost target, when the target's own shadow root has one.
+  if (Element* const inner_target = target->GetShadowReferenceTarget()) {
+    return inner_target;
+  }
+  return target;
 }
 
 Element* Element::GetShadowReferenceTargetOrSelf() {
-  Element* element = this;
-  while (Element* const target = element->GetShadowReferenceTarget()) {
-    element = target;
+  if (!shadow_root_ || !HasShadowRootReferenceTarget() ||
+      !shadow_root_->ReferenceTarget()) {
+    return this;
   }
-  return element;
+  // A reference target that names no element stands for nothing.
+  Element* const target = shadow_root_->ReferenceTargetElement();
+  return target ? target->GetShadowReferenceTargetOrSelf() : nullptr;
 }
 
 Element::NamedItemType Element::GetNamedItemType() const {
@@ -770,10 +784,9 @@ void Element::RemovedFrom(Node& insertion_point) {
     return;
   }
   if (!insertion_point.IsInDocumentTree()) {
-    if (const ShadowRoot* const shadow_root =
+    if (ShadowRoot* const shadow_root =
             insertion_point.ContainingShadowRoot()) {
-      NotifyIdTargetObservers(*this, *shadow_root, FindAttribute(u"id"),
-                              nullptr);
+      NotifyIdTargetObservers(*shadow_root, FindAttribute(u"id"), nullptr);
     }
     return;
   }
@@ -812,7 +825,7 @@ void Element::UpdateId(const std::u16string* old_value,
   if (new_value && !new_value->empty()) {
     document.AddElementById(*new_value);
   }
-  NotifyIdTargetObservers(*this, document, old_value, new_value);
+  NotifyIdTargetObservers(document, old_value, new_value);
   const NamedItemType type = GetNamedItemType();
   if (type == NamedItemType::kNameOrId ||
       type == NamedItemType::kNameOrIdWithName) {

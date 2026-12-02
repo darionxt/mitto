@@ -118,8 +118,10 @@ class HTMLFormElement final : public HTMLElement {
 
  private:
   // The root of where its listed elements may be, Blink's
-  // GetListedElementsScope().
+  // GetListedElementsScope(), unless it is a host's reference target, when
+  // the tree of the outermost such host is, ReferenceTargetScope().
   const Node& ListedElementsScope() const;
+  const Node* ReferenceTargetScope() const;
   // GetNamedElements(): the elements of the name, or the past names map's.
   std::vector<Element*> GetNamedElements(const std::u16string& name);
   Element* ElementFromPastNamesMap(const std::u16string& name) const;

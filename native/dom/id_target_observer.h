@@ -22,12 +22,11 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // What hears when the first element of an ID in a tree may have changed, as
-// Blink's IdTargetObserver and its registry have it: an observer names a tree,
-// a document's or a shadow tree's, and an ID, and the registry tells it each
-// time an element of that ID enters or leaves the tree, or gains or loses the
-// ID there. A form control's form attribute observes so, to find its form
-// owner again. A Page's documents keep no map of IDs, so the registry is the
-// document's, for its own tree and its shadow trees.
+// Blink's IdTargetObserver and its registry have it: each tree, a document's
+// or a shadow tree's, has its registry, and an observer of an ID in it hears
+// each time an element of that ID enters or leaves the tree, or gains or
+// loses the ID there. A form control's form attribute observes so, to find its
+// form owner again, and a shadow root its reference target.
 //
 // Upstream: third_party/blink/renderer/core/dom/id_target_observer.cc
 // Upstream: third_party/blink/renderer/core/dom/id_target_observer_registry.cc
@@ -47,6 +46,7 @@
 
 namespace mitto {
 
+class IdTargetObserverRegistry;
 class Node;
 
 class IdTargetObserver : public cppgc::GarbageCollected<IdTargetObserver> {
@@ -63,22 +63,29 @@ class IdTargetObserver : public cppgc::GarbageCollected<IdTargetObserver> {
   // It hears no more.
   void Unregister();
 
-  const Node& scope() const { return *scope_; }
   const std::u16string& id() const { return id_; }
+  bool registered() const { return registered_; }
 
  protected:
-  // Registers with the registry of the document of `scope`, the root of the
-  // tree that it observes: a document or a shadow root.
+  // Registers with the registry of the tree whose root is `scope`, a
+  // document or a shadow root.
   IdTargetObserver(Node& scope, const std::u16string& id);
 
  private:
-  cppgc::Member<Node> scope_;
+  friend class IdTargetObserverRegistry;
+
+  cppgc::Member<IdTargetObserverRegistry> registry_;
   const std::u16string id_;
+  bool registered_ = false;
 };
 
 class IdTargetObserverRegistry final
     : public cppgc::GarbageCollected<IdTargetObserverRegistry> {
  public:
+  // The registry of the tree whose root is `scope`, a document or a shadow
+  // root, made if `create`, else null while it has none.
+  static IdTargetObserverRegistry* Of(Node& scope, bool create);
+
   IdTargetObserverRegistry();
   ~IdTargetObserverRegistry();
 
@@ -87,15 +94,14 @@ class IdTargetObserverRegistry final
   void AddObserver(IdTargetObserver& observer);
   void RemoveObserver(IdTargetObserver& observer);
 
-  // Tells each observer of `id` in the tree whose root is `scope`, those
-  // still registered as each one's turn comes, as Blink's
-  // NotifyObserversInternal() does with its copy.
-  void NotifyObservers(const Node& scope, const std::u16string& id);
+  // Tells each observer of `id`, those still registered as each one's turn
+  // comes, as Blink's NotifyObserversInternal() does with its copy.
+  void NotifyObservers(const std::u16string& id);
 
  private:
   HeapVector<IdTargetObserver> observers_;
-  // How many observers each ID has, in any tree, so that a change of an ID
-  // that none observes takes no walk of the observers.
+  // How many observers each ID has, so that a change of an ID that none
+  // observes takes no walk of the observers.
   std::map<std::u16string, size_t> counts_;
 };
 
