@@ -523,6 +523,21 @@
         new MutationObserver(() => {}).observe(node, { childList: true });
         doc.body.appendChild(node);
       }),
+      // An attribute that left an element of a shadow tree takes the document that its host moves to, with nothing
+      // of its own moving, and observing it anew marks that document.
+      keeps((doc) => {
+        const other = document.implementation.createHTMLDocument("");
+        const host = other.createElement("div");
+        const inner = other.createElement("span");
+        inner.setAttribute("a", "1");
+        host.attachShadow({ mode: "open" }).appendChild(inner);
+        const attr = inner.getAttributeNode("a");
+        const observer = new MutationObserver(() => {});
+        observer.observe(attr, { characterData: true });
+        inner.removeAttributeNode(attr);
+        doc.body.appendChild(host);
+        observer.observe(attr, { characterData: true });
+      }),
     ].join(",");
   });
   run("output: textContent in the default mode", () => holding("<output>a</output>", (div) => {

@@ -91,7 +91,7 @@
   "output: value set": "string:new,text,new",
   "output: defaultValue set": "string:def,v,other",
   "output: the same default keeps its text": "string:false,false,",
-  "output: the same default and the document's observers": "string:true,true,false,false",
+  "output: the same default and the document's observers": "string:true,true,false,false,false",
   "output: textContent in the default mode": "string:b",
   "output: htmlFor": "string:3,a b c",
   "output: :disabled": "string:false,false",
