@@ -5,7 +5,8 @@
 // entry of a timer's callback, which is the callback's own realm; and the
 // fetches that it stops, while a navigation or a refresh due now waits, with
 // the Navigation API's navigation, and those that it leaves otherwise, a
-// traversal's among them. It runs in a top-level page at an HTTP
+// traversal's among them, and the old load event of a document whose load
+// waits only for its frame, which the stop of that frame fires. It runs in a top-level page at an HTTP
 // origin, on the server of tests/test_page_frames.py, and gives a promise of
 // what each case saw, which that test compares with what Chrome 157 gave for
 // it, with the page's origin and URL taken out.
@@ -232,21 +233,58 @@
     const heard = [];
     const w = element.contentWindow;
     w.history.back();
-    // The traversal's request has come, and its response waits.
+    // The traversal's request has come, and its response waits, or the case fails.
     const start = Date.now();
-    while (Date.now() - start < 3000 && (await (await fetch(`/held-asked?${key}`)).text()) !== '2') {
+    let asked = '';
+    while (Date.now() - start < 3000 && (asked = await (await fetch(`/held-asked?${key}`)).text()) !== '2') {
       await settle(10);
+    }
+    if (asked !== '2') {
+      await fetch(`/release?${key}`);
+      element.remove();
+      return `the traversal asked ${asked} times`;
     }
     requests(w, heard, '/child?open-fetch');
     element.contentDocument.open();
     heard.push('opened');
-    await settle(300);
+    // Both requests end before the traversal's response comes.
+    const ending = Date.now();
+    while (Date.now() - ending < 3000 && heard.length < 3) {
+      await settle(10);
+    }
     const traversed = new Promise((resolve) => element.addEventListener('load', resolve, {once: true}));
     await fetch(`/release?${key}`);
     await Promise.race([traversed, settle(2000)]);
     await settle(100);
     const seen = [heard[0], heard.slice(1).map((item) => JSON.stringify(item)).sort(),
       named(element.contentWindow.location.href).replace(key, 'KEY')];
+    element.remove();
+    return seen;
+  });
+
+  await caseOf('openWithChildLoading', async () => {
+    // A frame's document whose load waits only for its own frame, with a refresh of no delay due, which the page
+    // opens: whether its old load event fires as the stop reaches its frame.
+    window.openHeard = [];
+    const element = counted(null);
+    element.srcdoc = '<meta http-equiv=refresh content="0; url=/child?open-child-refreshed">' +
+      '<iframe src="/slow?open-child-inner"></iframe>' +
+      '<script>addEventListener("load", () => parent.openHeard.push("old load"));<\/script>';
+    document.body.append(element);
+    const start = Date.now();
+    while (Date.now() - start < 2000 && !(element.contentDocument && element.contentDocument.URL === 'about:srcdoc' &&
+      element.contentDocument.readyState === 'interactive')) {
+      await settle(5);
+    }
+    window.openHeard.push('before ' + element.contentDocument.readyState + ' ' + element.loads);
+    const d = element.contentDocument;
+    d.open();
+    window.openHeard.push('opened ' + d.readyState + ' ' + element.loads);
+    d.write('<p>reopened</p>');
+    d.close();
+    window.openHeard.push('closed ' + d.readyState + ' ' + element.loads);
+    await settle(600);
+    const seen = [window.openHeard.slice(), element.loads, named(element.contentDocument.URL)];
     element.remove();
     return seen;
   });

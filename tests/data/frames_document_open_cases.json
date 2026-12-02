@@ -78,6 +78,16 @@
       ],
       "ORIGIN/held?KEY"
     ],
+    "openWithChildLoading": [
+      [
+        "before interactive 0",
+        "old load",
+        "opened loading 1",
+        "closed complete 2"
+      ],
+      2,
+      "PAGE"
+    ],
     "openNotNavigating": [
       "opened",
       [
