@@ -480,8 +480,7 @@ class Node : public EventTarget {
 // is then, while that window is its frame's, and none after for a document
 // that the window made, where Blink gives null.
 // Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/interface.py
-// Upstream:
-// third_party/blink/renderer/bindings/scripts/bind_gen/blink_v8_bridge.py
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/blink_v8_bridge.py
 v8::MaybeLocal<v8::Context> NodeWrapContext(v8::Isolate* isolate,
                                             const Node& node,
                                             v8::Local<v8::Context> context);
