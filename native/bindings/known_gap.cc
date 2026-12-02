@@ -998,6 +998,9 @@ void IteratorStep(const v8::FunctionCallbackInfo<v8::Value>& info) {
     // Web IDL's steps with its source (async_iterable.h).
     if (AsyncIterationSourceBase* const source =
             AsyncIterationSourceOf(isolate, info.This())) {
+      // Its promises are of the iterator's realm, as Blink makes them with
+      // the receiver's ScriptState, whatever call of another receiver runs.
+      const ReceiverRealmScope receiver_realm(isolate, info.This());
       const v8::Local<v8::Promise> promise =
           (member.flags & kMemberIteratorReturn)
               ? source->Return(isolate, info[0])

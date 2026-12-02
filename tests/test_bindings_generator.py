@@ -2003,7 +2003,7 @@ def test_a_call_with_a_receiver_makes_the_wrappers_it_returns_in_the_receivers_r
 
 def test_a_node_wrap_in_own_context_member_wraps_its_node_in_the_realm_of_its_roots_document() -> None:
     # bind_gen's [NodeWrapInOwnContext]: the node that TreeWalker or NodeIterator gives goes in the realm of the root's
-    # document, null once that window is no frame's, while what the call itself makes stays in the receiver's.
+    # document, null without a call where that realm has no context, while what the call makes stays in the receiver's.
     node = IdlType(TypeKind.INTERFACE, "Node", nullable=True)
     own = _extended("NodeWrapInOwnContext")
     next_node = Operation("nextNode", (), node, False, own, ALWAYS)
@@ -2024,7 +2024,8 @@ def test_a_node_wrap_in_own_context_member_wraps_its_node_in_the_realm_of_its_ro
         wrap = body.index("NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))")
         null = body.index("info.GetReturnValue().SetNull();")
         scope = body.index("const ReceiverRealmScope node_realm(isolate, node_context);")
-        assert receiver < body.index(call) < wrap < null < scope < body.index("info.GetReturnValue().Set(ToV8(")
+        # The realm of the root first, and null without calling the class where it has no context.
+        assert receiver < wrap < null < body.index(call) < scope < body.index("info.GetReturnValue().Set(ToV8(")
 
 
 def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_it() -> None:

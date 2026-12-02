@@ -79,11 +79,24 @@
     const createdWalker = document.createTreeWalker(created.body);
     const createdFirst = createdWalker.firstChild();
     const laterWalker = document.createTreeWalker(created);
+    let filterCalls = 0;
+    const countingWalker = document.createTreeWalker(created, NodeFilter.SHOW_ELEMENT, {
+      acceptNode() {
+        ++filterCalls;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
     frame.remove();
     const current = walker.currentNode;
     const next = walker.nextNode();
     const later = laterWalker.nextNode();
+    const counted = countingWalker.nextNode();
     return {
+      countingAfterRemoval: [
+        counted === null ? 'null' : counted.nodeName,
+        filterCalls,
+        countingWalker.currentNode === null ? 'null' : countingWalker.currentNode.nodeName,
+      ],
       current: [current.nodeName, realmOf(current, w)],
       next: [next.nodeName, realmOf(next, w)],
       createdBeforeRemoval: [createdFirst.nodeName, realmOf(createdFirst, w)],
@@ -477,6 +490,27 @@
       'v',
     );
     const r = [realmOf(writer, w), realmOf(writer.ready, w), realmOf(writer.closed, w)];
+    frame.remove();
+    return r;
+  });
+  // An async iterator's next() called while a member of another realm's
+  // receiver runs gives a promise of the iterator's realm.
+  await caseOf('asyncIteratorWithinMember', async () => {
+    const frame = await frameOf();
+    const w = {top: window, frame: frame.contentWindow};
+    const iterator = new ReadableStream({start(c) { c.enqueue(1); }})[Symbol.asyncIterator]();
+    let promise;
+    Element.prototype.setAttribute.call(
+      frame.contentDocument.body,
+      {
+        toString() {
+          promise = iterator.next();
+          return 'data-z';
+        },
+      },
+      'v',
+    );
+    const r = [realmOf(promise, w), realmOf(await promise, w)];
     frame.remove();
     return r;
   });

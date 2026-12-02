@@ -22,6 +22,11 @@
       "own": "top"
     },
     "walkerOfRemovedFrame": {
+      "countingAfterRemoval": [
+        "null",
+        0,
+        "null"
+      ],
       "current": [
         "#document",
         "frame"
@@ -221,6 +226,10 @@
     },
     "constructorWithinMember": [
       "top",
+      "top",
+      "top"
+    ],
+    "asyncIteratorWithinMember": [
       "top",
       "top"
     ],

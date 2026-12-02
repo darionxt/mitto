@@ -515,16 +515,20 @@ class _InterfaceWriter:
         self.uses_ce_reactions = True
         return ["CEReactionsScope ce_reactions_scope(isolate);"]
 
-    def _node_wrap_in_own_context(self, member: Attribute | Operation, idl_type: IdlType, where: str) -> list[str]:
-        """[NodeWrapInOwnContext]: the scope in which the node that a member returns, `result`, is wrapped: the realm
-        of the receiver's root's document where that is another window's, and null once that window is no frame's, as
-        bind_gen wraps it with the ScriptState of the root's execution context. Blink names the root root(), on
-        TreeWalker and NodeIterator, the only interfaces that use it."""
+    def _node_wrap_in_own_context(
+        self, member: Attribute | Operation, idl_type: IdlType, where: str
+    ) -> tuple[list[str], list[str]]:
+        """[NodeWrapInOwnContext]: what goes before the call of a member that returns a node and what goes before its
+        result, `result`, is wrapped. Before the call, the realm of the receiver's root's document, where that is
+        another window's, and null without calling the class where that realm has no context, as bind_gen finds the
+        ScriptState of the root's execution context before its return value is defined; before the wrapping, the
+        scope of that realm. Blink names the root root(), on TreeWalker and NodeIterator, the only interfaces that use
+        it."""
         if "NodeWrapInOwnContext" not in member.extended_attributes:
-            return []
+            return [], []
         if self.types.reduce(idl_type).name != "Node":
             raise UnhandledError(f"{where}: [NodeWrapInOwnContext] on a member that does not return a Node")
-        return [
+        before_call = [
             "// [NodeWrapInOwnContext]",
             "v8::Local<v8::Context> node_context;",
             "if (!NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))",
@@ -532,8 +536,8 @@ class _InterfaceWriter:
             "  info.GetReturnValue().SetNull();",
             "  return;",
             "}",
-            "const ReceiverRealmScope node_realm(isolate, node_context);",
         ]
+        return before_call, ["const ReceiverRealmScope node_realm(isolate, node_context);"]
 
     def _lenient_receiver(self) -> list[str]:
         """[LegacyLenientThis]: with no signature, a receiver of another kind gets undefined and no error."""
@@ -942,16 +946,17 @@ class _InterfaceWriter:
             # that returns one, so a receiver of another kind gives a rejected promise, as bind_gen's getter does.
             receiver = ["ExceptionToRejectPromiseScope reject_promise_scope(info);", *self._promise_receiver()]
         raises = attribute.extended_attributes.values_of("RaisesException")
-        own_context = self._node_wrap_in_own_context(attribute, attribute.idl_type, where)
+        before_call, before_wrap = self._node_wrap_in_own_context(attribute, attribute.idl_type, where)
         if "RaisesException" not in attribute.extended_attributes or (raises and "Getter" not in raises):
             call = f"impl->{cpp_name}()"
-            if own_context:
+            if before_call:
                 return self._add_callback(
                     name,
                     [
                         *receiver,
+                        *before_call,
                         f"{return_type} result = {call};",
-                        *own_context,
+                        *before_wrap,
                         f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
                     ],
                 )
@@ -962,12 +967,13 @@ class _InterfaceWriter:
             name,
             [
                 *receiver,
+                *before_call,
                 self._exception_state(),
                 f"{return_type} result = impl->{cpp_name}(exception_state);",
                 "if (exception_state.HadException()) {",
                 "  return;",
                 "}",
-                *own_context,
+                *before_wrap,
                 f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
             ],
         )
@@ -1266,10 +1272,12 @@ class _InterfaceWriter:
         if return_type == "void":
             body.append(f"{call};")
         else:
+            before_call, before_wrap = self._node_wrap_in_own_context(operation, operation.return_type, where)
+            body += before_call
             body.append(f"{return_type} result = {call};")
             if raises:
                 body += ["if (exception_state.HadException()) {", "  return;", "}"]
-            body += self._node_wrap_in_own_context(operation, operation.return_type, where)
+            body += before_wrap
             body.append(f"info.GetReturnValue().Set({self.types.to_v8(operation.return_type, 'result')});")
         return body
 
