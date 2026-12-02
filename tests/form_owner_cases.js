@@ -342,6 +342,15 @@
         return before + "/" + one.checked + "/" + two.checked;
       }),
     ).join(","));
+  run("a canceled click restores the radio of its name of no namespace", () =>
+    holding("<input type=radio name=g id=cr1 checked><input type=radio id=cr2>", (div) => {
+      const [one, two] = [div.querySelector("#cr1"), div.querySelector("#cr2")];
+      two.setAttributeNS("urn:test", "name", "other");
+      two.setAttributeNS(null, "name", "g");
+      two.addEventListener("click", (event) => event.preventDefault());
+      two.click();
+      return one.checked + "/" + two.checked;
+    }));
   run("a reference target form's default button", () =>
     holdingShadows(
       "<button id=dout form=rd></button><div id=rd><template shadowrootmode=open shadowrootreferencetarget=df>" +

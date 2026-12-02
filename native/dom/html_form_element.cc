@@ -211,34 +211,34 @@ const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
   return listed_elements_;
 }
 
-void HTMLFormElement::CollectRadioButtonGroupCandidates(
-    HeapVector<ListedElement>& elements) const {
-  Node* root = nullptr;
+const HeapVector<ListedElement>& HTMLFormElement::RadioButtonGroupCandidates(
+    HeapVector<ListedElement>& scratch) const {
+  Element* outermost = nullptr;
   for (Element* host = OwnerShadowHost();
        host && host->GetShadowReferenceTarget() == this;
        host = host->OwnerShadowHost()) {
-    root = &host->TreeRoot();
+    outermost = host;
   }
-  if (!root) {
-    for (ListedElement* const listed : ListedElements().ToVector()) {
-      elements.push_back(listed);
-    }
-    return;
+  if (!outermost ||
+      &outermost->TreeRoot() == &EventPath::TreeScopeRootOf(*outermost)) {
+    return ListedElements();
   }
-  // The root of a tree that has left its document may be the host itself,
+  // The root of the tree that the host took along may be the host itself,
   // or another listed element.
-  if (root->IsElementNode()) {
-    auto& element = static_cast<Element&>(*root);
+  Node& root = outermost->TreeRoot();
+  if (root.IsElementNode()) {
+    auto& element = static_cast<Element&>(root);
     if (ListedElement* const listed = ListedElement::From(element);
         listed && listed->Form() == this) {
-      elements.push_back(listed);
+      scratch.push_back(listed);
     }
     if (ShadowRoot* const shadow_root = element.GetShadowRoot();
         shadow_root && element.GetShadowReferenceTarget() == this) {
-      CollectListedElementsForReferenceTarget(*shadow_root, *this, elements);
+      CollectListedElementsForReferenceTarget(*shadow_root, *this, scratch);
     }
   }
-  CollectListedElementsForReferenceTarget(*root, *this, elements);
+  CollectListedElementsForReferenceTarget(root, *this, scratch);
+  return scratch;
 }
 
 const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {

@@ -57,6 +57,12 @@ void FireBubblingEvent(Node& target,
   target.DispatchEvent(event.Get());
 }
 
+// Blink's GetName(): the name attribute of no namespace, or none.
+std::optional<std::u16string_view> NameOf(const Element& element) {
+  const std::u16string* const name = element.FindAttribute(u"name");
+  return name ? std::optional<std::u16string_view>(*name) : std::nullopt;
+}
+
 }  // namespace
 
 // static
@@ -255,16 +261,14 @@ HTMLInputElement::CheckableType HTMLInputElement::GetCheckableType() const {
 
 std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
   std::vector<HTMLInputElement*> group;
-  // GetName(): the name attribute of no namespace.
-  const std::u16string* const name = FindAttribute(u"name");
+  const std::optional<std::u16string_view> name = NameOf(*this);
   if (!name || name->empty()) {
     group.push_back(this);
     return group;
   }
-  const auto is_peer = [name](const HTMLInputElement& input) {
-    const std::u16string* const input_name = input.FindAttribute(u"name");
-    return input.GetCheckableType() == CheckableType::kRadio && input_name &&
-           *input_name == *name;
+  const auto is_peer = [&name](const HTMLInputElement& input) {
+    return input.GetCheckableType() == CheckableType::kRadio &&
+           NameOf(input) == name;
   };
   Element* const form = FormOwner();
   if (form) {
@@ -272,9 +276,10 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
     // its listed elements that have joined its group, of the shadow trees
     // whose host's reference target it is too, and this one, which the
     // parser may have associated before inserting it.
-    HeapVector<ListedElement> candidates;
-    static_cast<HTMLFormElement*>(form)->CollectRadioButtonGroupCandidates(
-        candidates);
+    HeapVector<ListedElement> scratch;
+    const HeapVector<ListedElement>& candidates =
+        static_cast<HTMLFormElement*>(form)->RadioButtonGroupCandidates(
+            scratch);
     for (ListedElement* const listed : candidates.ToVector()) {
       HTMLElement& element = listed->ToHTMLElement();
       if (!element.HasHTMLTagName(u"input")) {
@@ -393,7 +398,7 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
           SetChecked(false);
         } else if (checked->GetCheckableType() == CheckableType::kRadio &&
                    checked->FormOwner() == FormOwner() &&
-                   checked->GetAttribute(u"name") == GetAttribute(u"name")) {
+                   NameOf(*checked) == NameOf(*this)) {
           checked->SetChecked(true);
         }
       } else if (state.checked != Checked()) {
