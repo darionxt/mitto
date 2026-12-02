@@ -21,6 +21,9 @@
 namespace mitto {
 
 class ElementInternals;
+class HTMLFormElement;
+class ListedElement;
+class NodeList;
 
 class HTMLElement : public Element {
  public:
@@ -131,6 +134,26 @@ class HTMLElement : public Element {
   // content attribute set runs in, as Blink's HTMLElement::formOwner() gives
   // it: none but for a form-associated element.
   virtual Element* FormOwner() const;
+  // The listed element that it is (listed_element.h), or null.
+  virtual ListedElement* ToListedElementOrNull();
+  // Whether it is a form control, as Blink's IsFormControlElement() says,
+  // which inherits autocorrect from its form owner.
+  virtual bool IsFormControlElement() const;
+  // Its nearest form ancestor, of the HTML namespace, up to its tree's root,
+  // as Blink's FindFormAncestor() finds it.
+  HTMLFormElement* FindFormAncestor() const;
+  // Whether a label can label it, as Blink's IsLabelable() says: an element
+  // of a class that says so, or one whose shadow root's reference target
+  // names one that is.
+  virtual bool IsLabelable() const;
+  // The labels that label it, a live list (labels_node_list.h), or null for
+  // an element that a label cannot label, as Blink's labels() gives them.
+  NodeList* Labels();
+  // The used autocorrection state: off for a URL, email or password input,
+  // else its autocorrect attribute's, else its form owner's for a form
+  // control, else on, as Blink's autocorrect() says.
+  bool Autocorrect() const;
+  void SetAutocorrect(bool enable);
 
   // Element's: an event handler content attribute, such as onclick, sets the
   // handler, as Blink's HTMLElement::ParseAttribute() does, and the popover

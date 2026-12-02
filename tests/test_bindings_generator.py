@@ -2281,6 +2281,61 @@ def test_a_named_getter_alone_leaves_the_indices_to_it() -> None:
     assert "kArrayProto_values" not in source
 
 
+def test_a_not_enumerable_named_getter_gives_no_names() -> None:
+    # HTMLFormElement's `[NotEnumerable] getter (RadioNodeList or Element) (DOMString name)`: bind_gen writes neither a
+    # query nor an enumerator for it, its properties are not enumerable, and the class still says whether a name is
+    # supported, for [[Set]].
+    # Its return type is a union of classes that is not nullable, whose class gives null for no such property.
+    union = IdlType(
+        TypeKind.UNION,
+        "(Thing or Window)",
+        members=(IdlType(TypeKind.INTERFACE, "Thing"), IdlType(TypeKind.INTERFACE, "Window")),
+    )
+    collection = _collection("named getter", unenumerable=False)
+    getter = collection.special_operations[0]
+    operation = dataclasses.replace(getter.operation, return_type=union, extended_attributes=_extended("NotEnumerable"))
+    not_enumerable = dataclasses.replace(
+        collection, special_operations=(dataclasses.replace(getter, operation=operation),)
+    )
+
+    source = _bindings_of(not_enumerable, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "  if (!result) {\n    return v8::Local<v8::Value>();\n  }" in source
+    assert "NamedPropertyEnumerator" not in source
+    assert "return HolderOf(isolate, holder)->NamedPropertyQuery(name);" in source
+    assert (
+        "    &NamedPropertyGetter,\n    nullptr,\n    &NamedPropertyQuery,\n    kNamedPropertiesUnenumerable," in source
+    )
+
+
+def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> None:
+    # HTMLFormControlsCollection's `getter Node (unsigned long index)`, of an interface whose length is HTMLCollection's.
+    collection = _collection("indexed getter")
+    base = _interface(name="Base", tag=3, max_subclass_tag=4, attributes=collection.attributes)
+    thing = dataclasses.replace(collection, parent="Base", tag=4, max_subclass_tag=4, attributes=())
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Base", "Thing", "Window"),
+        exposed=tuple(ExposedConstruct(name, "interface", name, ALWAYS) for name in ("Base", "Thing", "Window")),
+    )
+    definitions = Definitions({"Base": base, "Thing": thing, "Window": window}, {}, {}, {}, frozenset())
+    thing_class = ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("item", "indexed getter"))
+    window_class = ImplementedInterface("Window", "mitto/dom/window.h")
+
+    files = write_bindings(
+        definitions, [], [ImplementedInterface("Base", "mitto/dom/base.h"), thing_class, window_class]
+    )
+
+    assert "return HolderOf(isolate, holder)->Length();" in files["v8_thing.cc"]
+    # The base's class, whose length is a Known Gap, gives the getter none.
+    base_without_length = ImplementedInterface("Base", "mitto/dom/base.h", implemented=())
+    with pytest.raises(UnhandledError, match="indexed getter of Thing: the C\\+\\+ writer needs the class's length"):
+        write_bindings(definitions, [], [base_without_length, thing_class, window_class])
+
+
 def test_a_getter_that_is_a_known_gap_has_no_interceptor() -> None:
     implemented = ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("length", "item", "namedItem"))
 

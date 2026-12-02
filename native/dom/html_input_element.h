@@ -11,21 +11,28 @@
 #ifndef MITTO_DOM_HTML_INPUT_ELEMENT_H_
 #define MITTO_DOM_HTML_INPUT_ELEMENT_H_
 
+#include <stddef.h>
+
 #include <string>
 #include <vector>
 
-#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/qualified_name.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
-class HTMLInputElement final : public HTMLElement {
+class HTMLFormElement;
+
+class HTMLInputElement final : public HTMLFormControlElement {
  public:
   static HTMLInputElement* Create(Document& document);
 
   explicit HTMLInputElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface beyond its reflected attributes.
   //
@@ -73,7 +80,6 @@ class HTMLInputElement final : public HTMLElement {
   void RunActivationBehaviorBeforeDOMActivate(
       Event& event,
       EventDispatchHandlingState* state) override;
-  bool IsDisabledFormControl() const override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
   // Element:
@@ -82,6 +88,16 @@ class HTMLInputElement final : public HTMLElement {
                         const std::u16string* new_value) override;
   int32_t DefaultTabIndex() const override;
 
+  // ListedElement: an image button is not in the elements collection.
+  bool IsEnumeratable() const override;
+  // HTMLElement: a hidden input is not labelable.
+  bool IsLabelable() const override;
+
+  // The value attribute, or "on" without one, the value of a checkbox or a
+  // radio button in Blink's default/on mode, which the values of the other
+  // types come with forms beside.
+  std::u16string DefaultOnValue() const;
+
   // What the bindings, a click and the pseudo-classes read and set.
   bool Checked() const;
   void SetChecked(bool checked);
@@ -89,6 +105,13 @@ class HTMLInputElement final : public HTMLElement {
   // field, which turns spellcheck off by default, as Blink's
   // HasBeenPasswordField() has it.
   bool HasBeenPasswordField() const { return has_been_password_field_; }
+  // The radio buttons of its group, itself among them: those of the same
+  // name of no namespace, not empty, that have joined the group of its form
+  // owner, wherever they are, or of its connected tree for one of no form,
+  // as Blink's RadioButtonGroupScope keeps them, so the radio buttons of an
+  // insertion join it one by one in tree order; or those of its tree with no
+  // form, for one of neither. Selectors read the same group.
+  std::vector<HTMLInputElement*> RadioButtonGroup();
 
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the
@@ -96,16 +119,12 @@ class HTMLInputElement final : public HTMLElement {
   Node* CloneWithoutChildren(Document& document) const override;
 
  private:
+  friend class HTMLFormElement;
+
   enum class CheckableType { kCheckbox, kRadio, kOther };
 
   // What its type attribute makes it, as far as checkedness goes.
   CheckableType GetCheckableType() const;
-  // The radio buttons of its group, itself among them: those of the same
-  // name, not empty, in the same tree and with the same form. For one in a
-  // form or a connected tree, only those that have joined the group, as
-  // Blink's RadioButtonGroupScope has them, so the radio buttons of an
-  // insertion join it one by one in tree order.
-  std::vector<HTMLInputElement*> RadioButtonGroup();
   // Blink's RadioInputType::CheckedRadioButtonForGroup().
   HTMLInputElement* CheckedRadioButtonForGroup();
   // The others of its group that are checked get unchecked, as Blink's
@@ -117,9 +136,14 @@ class HTMLInputElement final : public HTMLElement {
   // a new name or type, and if it is checked, unchecks the one that was
   // checked there. Blink keeps no group for a radio button of neither.
   void AddToRadioButtonGroup();
-  // The form element that it is in, which a radio button group shares.
-  // Forms' own rules, such as the form attribute, come with forms.
-  Element* FormOwner() const override;
+  // Blink's RemoveFromRadioButtonGroup(): it leaves the group it joined, as
+  // its form owner goes, or before a new name or type.
+  void RemoveFromRadioButtonGroup();
+  // ListedElement: it leaves its radio button group as its form owner goes,
+  // and joins that of the new one, as Blink's WillChangeForm() and
+  // DidChangeForm() have it.
+  void WillChangeForm() override;
+  void DidChangeForm() override;
   // Blink's DispatchInputAndChangeEventIfNeeded(): input, then change, at a
   // connected checkbox or a radio button that is checked.
   void DispatchInputAndChangeEventIfNeeded();
@@ -133,6 +157,10 @@ class HTMLInputElement final : public HTMLElement {
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;
+  // The form whose radio button groups it has joined, and its place among
+  // that form's radio buttons, which the form keeps.
+  cppgc::Member<HTMLFormElement> radio_button_group_form_;
+  size_t radio_button_place_ = 0;
   bool has_been_password_field_ = false;
 };
 

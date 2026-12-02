@@ -63,6 +63,7 @@ class HTMLElement;
 class HTMLHeadElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
+class IdTargetObserverRegistry;
 class Location;
 class NodeIterator;
 class PermissionsPolicy;
@@ -382,6 +383,18 @@ class Document : public Node {
   void RemoveElementById(const std::u16string& id);
   bool HasElementWithId(const std::u16string& id) const;
   bool ContainsMultipleElementsWithId(const std::u16string& id) const;
+  // Whether a MutationObserver has observed a node of it, or a node that a
+  // registration came with, ever since, as Blink's MayHaveMutationObservers()
+  // and AddMutationObserverTypes() keep it, which never forgets.
+  bool MayHaveMutationObservers() const { return may_have_mutation_observers_; }
+  void AddMutationObserver() { may_have_mutation_observers_ = true; }
+  // What observes the IDs of its tree and of its shadow trees, as Blink's
+  // TreeScope::EnsureIdTargetObserverRegistry() gives each tree's
+  // (id_target_observer.h), made once something observes.
+  IdTargetObserverRegistry& EnsureIdTargetObserverRegistry();
+  IdTargetObserverRegistry* GetIdTargetObserverRegistry() const {
+    return id_target_observer_registry_.Get();
+  }
   // The elements of `name` that the window's named properties object finds,
   // and that document[name] finds, each the same collection for the same
   // name, as Blink's WindowNamedItems() and DocumentNamedItems() cache them.
@@ -1101,6 +1114,7 @@ class Document : public Node {
   std::vector<std::u16string> named_items_;
   // How many elements of the tree have each ID.
   std::map<std::u16string, int> id_counts_;
+  bool may_have_mutation_observers_ = false;
   const base::TimeTicks start_time_ = base::TimeTicks::Now();
   bool design_mode_ = false;
   CompatibilityMode compat_mode_ = CompatibilityMode::kNoQuirks;
@@ -1137,6 +1151,7 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> anchors_;
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
+  cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;
   std::unique_ptr<TransformSource> transform_source_;
