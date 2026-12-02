@@ -32,6 +32,7 @@
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/mutation_observer.h"
@@ -74,6 +75,42 @@ void SlotAttributeChanged(Element& element,
                           const std::u16string* new_value) {
   if (!name.namespace_uri && name.local_name == u"slot") {
     slot_assignment::SlotAttributeChanged(element, old_value, new_value);
+  }
+}
+
+// TreeScope::AddElementById() and RemoveElementById(): the observers of
+// the IDs in the tree whose root is `scope` hear of each change, as Blink's
+// registry tells them (id_target_observer.h). It reads copies, as an
+// observer may change what the pointers point to.
+void NotifyIdTargetObservers(const Element& element,
+                             const Node& scope,
+                             const std::u16string* old_value,
+                             const std::u16string* new_value) {
+  IdTargetObserverRegistry* const registry =
+      element.GetDocument().GetIdTargetObserverRegistry();
+  if (!registry) {
+    return;
+  }
+  const std::u16string old_id = old_value ? *old_value : std::u16string();
+  const std::u16string new_id = new_value ? *new_value : std::u16string();
+  if (old_id == new_id) {
+    return;
+  }
+  if (!old_id.empty()) {
+    registry->NotifyObservers(scope, old_id);
+  }
+  if (!new_id.empty()) {
+    registry->NotifyObservers(scope, new_id);
+  }
+}
+
+// The same for an element of a shadow tree, whose IDs the document's tree
+// does not count.
+void NotifyIdTargetObserversInShadowTree(const Element& element,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  if (const ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
+    NotifyIdTargetObservers(element, *shadow_root, old_value, new_value);
   }
 }
 
@@ -348,6 +385,8 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   }
   if (IsInDocumentTree() && IsIdAttribute(added.name)) {
     UpdateId(nullptr, &added.value);
+  } else if (IsIdAttribute(added.name) && IsInShadowTree()) {
+    NotifyIdTargetObserversInShadowTree(*this, nullptr, &added.value);
   }
 }
 
@@ -377,6 +416,9 @@ void Element::SetAttributeValueInternal(size_t index,
       std::exchange(attributes_[index].value, value);
   if (in_document_tree && IsIdAttribute(attributes_[index].name)) {
     UpdateId(&old_value, &attributes_[index].value);
+  } else if (IsIdAttribute(attributes_[index].name) && IsInShadowTree()) {
+    const std::u16string new_value = attributes_[index].value;
+    NotifyIdTargetObserversInShadowTree(*this, &old_value, &new_value);
   }
   // The hook reads a copy, as when one is added.
   const Attribute changed = attributes_[index];
@@ -416,6 +458,8 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   attributes_.erase(attributes_.begin() + index);
   if (in_document_tree && IsIdAttribute(removed.name)) {
     UpdateId(&removed.value, nullptr);
+  } else if (IsIdAttribute(removed.name) && IsInShadowTree()) {
+    NotifyIdTargetObserversInShadowTree(*this, &removed.value, nullptr);
   }
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
@@ -604,6 +648,30 @@ void Element::SetElementArrayAttribute(
   }
 }
 
+Element* Element::GetShadowReferenceTarget() const {
+  if (!shadow_root_) {
+    return nullptr;
+  }
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  if (features && !features->IsEnabled(
+                      bindings::RuntimeFeature::kShadowRootReferenceTarget)) {
+    return nullptr;
+  }
+  // ShadowRoot::referenceTargetElement().
+  const std::optional<std::u16string>& target = shadow_root_->ReferenceTarget();
+  return target ? shadow_root_->GetElementById(*target) : nullptr;
+}
+
+Element* Element::GetShadowReferenceTargetOrSelf() {
+  Element* element = this;
+  while (Element* const target = element->GetShadowReferenceTarget()) {
+    element = target;
+  }
+  return element;
+}
+
 Element::NamedItemType Element::GetNamedItemType() const {
   return NamedItemType::kNone;
 }
@@ -652,8 +720,14 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // Blink's Element::InsertedInto(): an element that goes into a document's
   // tree adds its ID and then its name, copied, as what the document does
   // with them may change the attributes. One of a shadow tree adds neither
-  // to the document.
-  if (IsNotifyingShadowTree() || !insertion_point.IsInDocumentTree()) {
+  // to the document, but its tree's observers of its ID hear of it.
+  if (IsNotifyingShadowTree()) {
+    return InsertionNotificationRequest::kInsertionDone;
+  }
+  if (!insertion_point.IsInDocumentTree()) {
+    if (insertion_point.IsInShadowTree()) {
+      NotifyIdTargetObserversInShadowTree(*this, nullptr, FindAttribute(u"id"));
+    }
     return InsertionNotificationRequest::kInsertionDone;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -690,8 +764,17 @@ void Element::RemovedFrom(Node& insertion_point) {
   }
   // Element::RemovedFrom(): one that leaves a document's tree takes them
   // away from the document it is still in. One of a shadow tree that its
-  // host took out with it was in no document tree.
-  if (IsNotifyingShadowTree() || !insertion_point.IsInDocumentTree()) {
+  // host took out with it was in no document tree. The observers of the ID
+  // in a shadow tree that it leaves hear of it.
+  if (IsNotifyingShadowTree()) {
+    return;
+  }
+  if (!insertion_point.IsInDocumentTree()) {
+    if (const ShadowRoot* const shadow_root =
+            insertion_point.ContainingShadowRoot()) {
+      NotifyIdTargetObservers(*this, *shadow_root, FindAttribute(u"id"),
+                              nullptr);
+    }
     return;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -729,6 +812,7 @@ void Element::UpdateId(const std::u16string* old_value,
   if (new_value && !new_value->empty()) {
     document.AddElementById(*new_value);
   }
+  NotifyIdTargetObservers(*this, document, old_value, new_value);
   const NamedItemType type = GetNamedItemType();
   if (type == NamedItemType::kNameOrId ||
       type == NamedItemType::kNameOrIdWithName) {

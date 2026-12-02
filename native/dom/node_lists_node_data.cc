@@ -2,8 +2,12 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/labels_node_list.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_list.h"
+#include "mitto/dom/radio_node_list.h"
 
 namespace mitto {
 
@@ -120,6 +124,35 @@ NodeList* NodeListsNodeData::NameNodeList(Node& root,
     }
   }
   NodeList* const list = NodeList::CreateName(&root, name);
+  Add(nullptr, list);
+  return list;
+}
+
+NodeList* NodeListsNodeData::Labels(HTMLElement& owner) {
+  for (Entry* entry = first_.Get(); entry; entry = entry->next.Get()) {
+    NodeList* const list = entry->list.Get();
+    if (list && list->type() == NodeList::Type::kLabels) {
+      return list;
+    }
+  }
+  NodeList* const list = LabelsNodeList::Create(owner);
+  Add(nullptr, list);
+  return list;
+}
+
+NodeList* NodeListsNodeData::RadioNodeList(HTMLFormElement& form,
+                                           const std::u16string& name,
+                                           bool only_match_images) {
+  const NodeList::Type type =
+      only_match_images ? NodeList::Type::kRadioImg : NodeList::Type::kRadio;
+  for (Entry* entry = first_.Get(); entry; entry = entry->next.Get()) {
+    NodeList* const list = entry->list.Get();
+    if (list && list->type() == type && list->name() == name) {
+      return list;
+    }
+  }
+  NodeList* const list =
+      mitto::RadioNodeList::Create(form, name, only_match_images);
   Add(nullptr, list);
   return list;
 }

@@ -759,8 +759,9 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLButtonElement"
     file = "html_button_element"
-    header = "html_elements"
     implemented = [
+      "form",
+      "labels",
       "type",
       "formAction",
       "formEnctype",
@@ -888,6 +889,7 @@ mitto_bindings_interfaces = [
       "hidePopover",
       "writingSuggestions",
       "attachInternals",
+      "autocorrect",
     ]
   },
   {
@@ -907,8 +909,11 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLFieldSetElement"
     file = "html_field_set_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "form",
+      "type",
+      "elements",
+    ]
   },
   {
     name = "HTMLFontElement"
@@ -917,15 +922,27 @@ mitto_bindings_interfaces = [
     implemented = []
   },
   {
+    name = "HTMLFormControlsCollection"
+    file = "html_form_controls_collection"
+    implemented = [
+      "namedItem",
+      "named getter",
+      "indexed getter",
+    ]
+  },
+  {
     name = "HTMLFormElement"
     file = "html_form_element"
-    header = "html_elements"
     implemented = [
       "relList",
       "method",
       "enctype",
       "encoding",
       "action",
+      "elements",
+      "length",
+      "indexed getter",
+      "named getter",
     ]
   },
   {
@@ -1012,6 +1029,8 @@ mitto_bindings_interfaces = [
       "autocomplete",
       "width",
       "height",
+      "form",
+      "labels",
     ]
   },
   {
@@ -1028,14 +1047,17 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLLabelElement"
     file = "html_label_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "form",
+      "control",
+    ]
   },
   {
     name = "HTMLLegendElement"
     file = "html_legend_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "form",
+    ]
   },
   {
     name = "HTMLLinkElement"
@@ -1112,6 +1134,7 @@ mitto_bindings_interfaces = [
       "low",
       "high",
       "optimum",
+      "labels",
     ]
   },
   {
@@ -1140,6 +1163,7 @@ mitto_bindings_interfaces = [
     implemented = [
       "data",
       "codeBase",
+      "form",
     ]
   },
   {
@@ -1161,8 +1185,14 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLOutputElement"
     file = "html_output_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "htmlFor",
+      "form",
+      "type",
+      "defaultValue",
+      "value",
+      "labels",
+    ]
   },
   {
     name = "HTMLParagraphElement"
@@ -1200,6 +1230,7 @@ mitto_bindings_interfaces = [
       "value",
       "max",
       "position",
+      "labels",
     ]
   },
   {
@@ -1225,6 +1256,8 @@ mitto_bindings_interfaces = [
     header = "html_elements"
     implemented = [
       "autocomplete",
+      "form",
+      "labels",
     ]
   },
   {
@@ -1345,6 +1378,8 @@ mitto_bindings_interfaces = [
       "maxLength",
       "minLength",
       "autocomplete",
+      "form",
+      "labels",
     ]
   },
   {
@@ -1979,6 +2014,14 @@ mitto_bindings_interfaces = [
   {
     name = "QuotaExceededError"
     file = "quota_exceeded_error"
+  },
+  {
+    name = "RadioNodeList"
+    file = "radio_node_list"
+    implemented = [
+      "value",
+      "indexed getter",
+    ]
   },
   {
     name = "Range"

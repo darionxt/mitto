@@ -18,6 +18,8 @@
 
 namespace mitto {
 
+class HTMLElement;
+class HTMLFormElement;
 class Node;
 class NodeList;
 
@@ -42,6 +44,13 @@ class NodeListsNodeData final
                              HTMLCollection::Type type,
                              const std::u16string& name);
   NodeList* NameNodeList(Node& root, const std::u16string& name);
+  // The labels of `owner`, and a form's radio node list of `name`, of its
+  // controls or of its images, as Blink's EnsureCachedCollection() keeps
+  // them.
+  NodeList* Labels(HTMLElement& owner);
+  NodeList* RadioNodeList(HTMLFormElement& form,
+                          const std::u16string& name,
+                          bool only_match_images);
 
  private:
   struct Entry;

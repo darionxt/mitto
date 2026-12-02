@@ -3,8 +3,9 @@
 // change, as Blink's StaticNodeList, which querySelectorAll() and a
 // MutationRecord's addedNodes give; and the live list of getElementsByName(),
 // as Blink's NameNodeList, which keeps the elements it found until a tree
-// changes (dom_tree_version.h). RadioNodeList, which has no class, inherits
-// from it, so it is not final.
+// changes (dom_tree_version.h). LabelsNodeList and RadioNodeList inherit
+// from it, live lists whose subclass finds their nodes, which it keeps the
+// same way.
 //
 // Upstream: third_party/blink/renderer/core/dom/child_node_list.cc
 // Upstream: third_party/blink/renderer/core/dom/node_list.h
@@ -34,6 +35,12 @@ class NodeList : public bindings::ScriptWrappable {
     kChildNodes,
     kStatic,
     kName,
+    // The labels of an element (labels_node_list.h).
+    kLabels,
+    // A form's radio node list of a name, of its controls or of its images
+    // (radio_node_list.h).
+    kRadio,
+    kRadioImg,
   };
 
   // The children of `root`.
@@ -59,10 +66,17 @@ class NodeList : public bindings::ScriptWrappable {
   Type type() const { return type_; }
   const std::u16string& name() const { return name_; }
 
+ protected:
+  // A live list's nodes, which a subclass finds, in order.
+  virtual void CollectLiveNodes(HeapVector<Node>& nodes) const {}
+  Node* root() const { return root_.Get(); }
+  void set_name(const std::u16string& name) { name_ = name; }
+
  private:
-  // The elements of a name list, found again if a tree changed since the
-  // last time.
+  // The elements of a name list, or a subclass's nodes, found again if a tree
+  // changed since the last time.
   const HeapVector<Node>& NamedElements() const;
+  const HeapVector<Node>& LiveNodes() const;
 
   const Type type_;
   cppgc::Member<Node> root_;

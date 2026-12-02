@@ -1,0 +1,318 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/html_form_element.cc
+
+#include "mitto/dom/html_form_element.h"
+
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_html_form_element.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/event_path.h"
+#include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/html_form_controls_collection.h"
+#include "mitto/dom/html_image_element.h"
+#include "mitto/dom/listed_element.h"
+#include "mitto/dom/node_list.h"
+#include "mitto/dom/node_lists_node_data.h"
+
+namespace mitto {
+
+const Node& HighestAncestorOrSelf(const Node& node) {
+  const Node* highest = &node;
+  while (const Node* const parent = highest->ParentNode()) {
+    highest = parent;
+  }
+  return *highest;
+}
+
+namespace {
+
+// CollectListedElements(): the listed elements under `root`, not in shadow
+// trees, whose form owner is `form`, in tree order.
+void CollectListedElements(const Node& root,
+                           const HTMLFormElement& form,
+                           HeapVector<ListedElement>& elements) {
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    ListedElement* const listed =
+        ListedElement::From(static_cast<Element&>(*node));
+    if (listed && listed->Form() == &form) {
+      elements.push_back(listed);
+    }
+  }
+}
+
+// CollectImageElements(): the images under `root` whose form owner is
+// `form`.
+void CollectImageElements(const Node& root,
+                          const HTMLFormElement& form,
+                          HeapVector<HTMLImageElement>& images) {
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->HasHTMLTagName(u"img")) {
+      auto* const image = static_cast<HTMLImageElement*>(node);
+      if (image->FormOwner() == &form) {
+        images.push_back(image);
+      }
+    }
+  }
+}
+
+}  // namespace
+
+// static
+HTMLFormElement* HTMLFormElement::Create(Document& document) {
+  return bindings::MakeGarbageCollected<HTMLFormElement>(document);
+}
+
+HTMLFormElement::HTMLFormElement(Document& document)
+    : HTMLElement(document, u"form") {}
+
+HTMLFormElement::~HTMLFormElement() = default;
+
+const bindings::WrapperTypeInfo* HTMLFormElement::GetWrapperTypeInfo() const {
+  return &bindings::V8HTMLFormElement::kWrapperTypeInfo;
+}
+
+Element::NamedItemType HTMLFormElement::GetNamedItemType() const {
+  return NamedItemType::kName;
+}
+
+void HTMLFormElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLElement::Trace(visitor);
+  visitor->Trace(elements_);
+  listed_elements_.Trace(visitor);
+  image_elements_.Trace(visitor);
+  past_name_elements_.Trace(visitor);
+}
+
+std::u16string HTMLFormElement::Method() const {
+  const std::u16string* const value = FindAttribute(u"method");
+  return std::u16string(ParseFormMethod(value ? *value : u""));
+}
+
+void HTMLFormElement::SetMethod(const std::u16string& method) {
+  SetAttributeWithoutValidation(u"method", method);
+}
+
+std::u16string HTMLFormElement::Enctype() const {
+  const std::u16string* const value = FindAttribute(u"enctype");
+  return std::u16string(ParseFormEncodingType(value ? *value : u""));
+}
+
+void HTMLFormElement::SetEnctype(const std::u16string& enctype) {
+  SetAttributeWithoutValidation(u"enctype", enctype);
+}
+
+std::u16string HTMLFormElement::Action() const {
+  return FormActionOf(*this, u"action");
+}
+
+void HTMLFormElement::SetAction(const std::u16string& action) {
+  SetAttributeWithoutValidation(u"action", action);
+}
+
+HTMLFormControlsCollection* HTMLFormElement::Elements() {
+  if (!elements_) {
+    elements_ = HTMLFormControlsCollection::Create(*this);
+  }
+  return elements_.Get();
+}
+
+int32_t HTMLFormElement::Length() const {
+  int32_t length = 0;
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    if (element->IsEnumeratable()) {
+      ++length;
+    }
+  }
+  return length;
+}
+
+Element* HTMLFormElement::AnonymousIndexedGetter(uint32_t index) {
+  return Elements()->Item(index);
+}
+
+const Node& HTMLFormElement::ListedElementsScope() const {
+  const Node* scope = this;
+  if (has_elements_associated_by_parser_) {
+    scope = &HighestAncestorOrSelf(*this);
+  }
+  if (IsConnected() && has_elements_associated_by_form_attribute_) {
+    scope = &EventPath::TreeScopeRootOf(*this);
+  }
+  return *scope;
+}
+
+const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
+  if (listed_elements_version_ != DomTreeVersion()) {
+    listed_elements_.clear();
+    CollectListedElements(ListedElementsScope(), *this, listed_elements_);
+    listed_elements_version_ = DomTreeVersion();
+  }
+  return listed_elements_;
+}
+
+const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {
+  if (image_elements_version_ != DomTreeVersion()) {
+    image_elements_.clear();
+    CollectImageElements(has_elements_associated_by_parser_
+                             ? HighestAncestorOrSelf(*this)
+                             : static_cast<const Node&>(*this),
+                         *this, image_elements_);
+    image_elements_version_ = DomTreeVersion();
+  }
+  return image_elements_;
+}
+
+void HTMLFormElement::Associate(ListedElement& element) {
+  listed_elements_version_.reset();
+  if (element.ToHTMLElement().FindAttribute(u"form")) {
+    has_elements_associated_by_form_attribute_ = true;
+  }
+}
+
+void HTMLFormElement::Disassociate(ListedElement& element) {
+  listed_elements_version_.reset();
+  RemoveFromPastNamesMap(element.ToHTMLElement());
+}
+
+void HTMLFormElement::Associate(HTMLImageElement& image) {
+  image_elements_version_.reset();
+}
+
+void HTMLFormElement::Disassociate(HTMLImageElement& image) {
+  image_elements_version_.reset();
+  RemoveFromPastNamesMap(image);
+}
+
+void HTMLFormElement::DidAssociateByParser() {
+  if (!did_finish_parsing_children_) {
+    return;
+  }
+  has_elements_associated_by_parser_ = true;
+}
+
+NodeList* HTMLFormElement::GetRadioNodeList(const std::u16string& name,
+                                            bool only_match_images) {
+  return EnsureNodeLists().RadioNodeList(*this, name, only_match_images);
+}
+
+void HTMLFormElement::RemovedFrom(Node& insertion_point) {
+  // The elements that a form attribute associated hear of it through the
+  // observers of its ID. Those that the parser associated, which may be in
+  // the tree it left or in its own, lose it unless they are in its tree
+  // still, as Blink's RemovedFrom() collects them from both.
+  if (has_elements_associated_by_parser_) {
+    const Node& root = HighestAncestorOrSelf(*this);
+    for (const Node* const tree :
+         {&HighestAncestorOrSelf(insertion_point), &root}) {
+      HeapVector<ListedElement> elements;
+      CollectListedElements(*tree, *this, elements);
+      for (ListedElement* const element : elements.ToVector()) {
+        element->FormRemovedFromTree(root);
+      }
+      HeapVector<HTMLImageElement> images;
+      CollectImageElements(*tree, *this, images);
+      for (HTMLImageElement* const image : images.ToVector()) {
+        image->FormRemovedFromTree(root);
+      }
+    }
+  }
+  HTMLElement::RemovedFrom(insertion_point);
+}
+
+Element* HTMLFormElement::ElementFromPastNamesMap(
+    const std::u16string& name) const {
+  if (name.empty()) {
+    return nullptr;
+  }
+  for (size_t i = 0; i < past_names_.size(); ++i) {
+    if (past_names_[i] == name) {
+      return past_name_elements_[i];
+    }
+  }
+  return nullptr;
+}
+
+void HTMLFormElement::AddToPastNamesMap(Element* element,
+                                        const std::u16string& name) {
+  if (name.empty()) {
+    return;
+  }
+  for (size_t i = 0; i < past_names_.size(); ++i) {
+    if (past_names_[i] == name) {
+      past_name_elements_.set(i, element);
+      return;
+    }
+  }
+  past_names_.push_back(name);
+  past_name_elements_.push_back(element);
+}
+
+void HTMLFormElement::RemoveFromPastNamesMap(const Element& element) {
+  // An element may have several names: each that names it goes.
+  for (size_t i = 0; i < past_name_elements_.size(); ++i) {
+    if (past_name_elements_[i] == &element) {
+      past_name_elements_.set(i, nullptr);
+    }
+  }
+}
+
+std::vector<Element*> HTMLFormElement::GetNamedElements(
+    const std::u16string& name) {
+  std::vector<Element*> named_items = Elements()->NamedItems(name);
+  Element* const element_from_past = ElementFromPastNamesMap(name);
+  if (!named_items.empty() && named_items.front() != element_from_past) {
+    AddToPastNamesMap(named_items.front(), name);
+  } else if (element_from_past && named_items.empty()) {
+    named_items.push_back(element_from_past);
+  }
+  return named_items;
+}
+
+bindings::ScriptWrappable* HTMLFormElement::AnonymousNamedGetter(
+    const std::u16string& name) {
+  // GetNamedElements() runs twice, as in Blink, the first time for the past
+  // names map's update.
+  if (GetNamedElements(name).empty()) {
+    return nullptr;
+  }
+  const std::vector<Element*> elements = GetNamedElements(name);
+  if (elements.size() == 1) {
+    return elements[0];
+  }
+  const bool only_match_images = elements.front()->HasHTMLTagName(u"img");
+  return GetRadioNodeList(name, only_match_images);
+}
+
+bool HTMLFormElement::NamedPropertyQuery(const std::u16string& name) {
+  // HasNamedElements().
+  return !Elements()->NamedItems(name).empty() || ElementFromPastNamesMap(name);
+}
+
+}  // namespace mitto

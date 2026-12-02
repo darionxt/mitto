@@ -7,8 +7,8 @@
 // elements it found until a tree changes (dom_tree_version.h), as Blink's
 // collections keep their caches until they are invalidated.
 //
-// HTMLFormControlsCollection and HTMLOptionsCollection, which have no class,
-// inherit from it, so it is not final.
+// HTMLFormControlsCollection inherits from it, and so will
+// HTMLOptionsCollection, so it is not final.
 //
 // Upstream: third_party/blink/renderer/core/html/html_collection.cc
 // Upstream: third_party/blink/renderer/core/dom/tag_collection.cc
@@ -74,6 +74,10 @@ class HTMLCollection : public bindings::ScriptWrappable {
     // object finds, and those that document[name] finds.
     kWindowNamedItems,
     kDocumentNamedItems,
+    // A form's listed elements that its elements collection lists, as Blink's
+    // HTMLFormControlsCollection has them (html_form_controls_collection.h),
+    // or a fieldset's listed descendants.
+    kFormControls,
   };
 
   static HTMLCollection* Create(Node* root, Type type);
@@ -122,6 +126,9 @@ class HTMLCollection : public bindings::ScriptWrappable {
   const std::optional<std::u16string>& namespace_uri() const {
     return namespace_uri_;
   }
+
+ protected:
+  Node* root() const { return root_.Get(); }
 
  private:
   bool Matches(const Element& element) const;

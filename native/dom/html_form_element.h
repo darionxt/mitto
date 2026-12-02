@@ -1,0 +1,149 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// The form element, as Blink's HTMLFormElement: its listed elements, those
+// whose form owner it is (listed_element.h), in tree order, which its
+// elements collection, its length and its indexed getter give
+// (html_form_controls_collection.h), and its named getter, which gives the
+// element of an ID or name, or a RadioNodeList of the name for more than one,
+// or the element that last had the name while it stays associated, as
+// Blink's past names map keeps it. Its images, those whose form owner it is,
+// count for its named getter. Submission, reset and validation come later.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/html_form_element.cc
+
+#ifndef MITTO_DOM_HTML_FORM_ELEMENT_H_
+#define MITTO_DOM_HTML_FORM_ELEMENT_H_
+
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "mitto/dom/dom_token_list.h"
+#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_element.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class HTMLFormControlsCollection;
+class HTMLImageElement;
+class ListedElement;
+class NodeList;
+
+class HTMLFormElement final : public HTMLElement {
+ public:
+  static HTMLFormElement* Create(Document& document);
+
+  explicit HTMLFormElement(Document& document);
+  ~HTMLFormElement() override;
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  NamedItemType GetNamedItemType() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  DOMTokenList* RelList() {
+    return EnsureTokenList(u"rel", DOMTokenList::SupportedTokens::kRel);
+  }
+
+  // The members of the interface beyond its reflected attributes, which an
+  // attribute that is missing or that is not one of their values gives as
+  // get, application/x-www-form-urlencoded and the document's URL.
+  std::u16string Method() const;
+  void SetMethod(const std::u16string& method);
+  std::u16string Enctype() const;
+  void SetEnctype(const std::u16string& enctype);
+  std::u16string Encoding() const { return Enctype(); }
+  void SetEncoding(const std::u16string& encoding) { SetEnctype(encoding); }
+  std::u16string Action() const;
+  void SetAction(const std::u16string& action);
+  // The elements collection, the same object on every read.
+  HTMLFormControlsCollection* Elements();
+  // How many of its listed elements the collection lists.
+  int32_t Length() const;
+  Element* AnonymousIndexedGetter(uint32_t index);
+  // The named getter, Blink's AnonymousNamedGetter(): the one element of an
+  // ID or name, a RadioNodeList of the name for more, or the element of the
+  // past names map, which a name that an element had gives while that
+  // element stays associated.
+  bindings::ScriptWrappable* AnonymousNamedGetter(const std::u16string& name);
+  bool NamedPropertyQuery(const std::u16string& name);
+
+  // A listed element or an image took it as its form owner, or left it.
+  void Associate(ListedElement& element);
+  void Disassociate(ListedElement& element);
+  void Associate(HTMLImageElement& image);
+  void Disassociate(HTMLImageElement& image);
+  // The parser associated an element with it, which, once it has finished
+  // parsing its children, may be outside it.
+  void DidAssociateByParser();
+  // The parser popped it.
+  void FinishParsingChildren() { did_finish_parsing_children_ = true; }
+
+  // Its listed elements and its images, in tree order, found again once a
+  // tree changed, in its own subtree, or in its tree for elements that the
+  // parser or a form attribute associated with it.
+  const HeapVector<ListedElement>& ListedElements() const;
+  const HeapVector<HTMLImageElement>& ImageElements() const;
+  // The RadioNodeList of `name`, of its controls or of its images, the same
+  // object while a page keeps it.
+  NodeList* GetRadioNodeList(const std::u16string& name,
+                             bool only_match_images);
+
+  // Node: the elements that the parser associated with it lose it if it
+  // leaves their tree.
+  void RemovedFrom(Node& insertion_point) override;
+
+ private:
+  // The root of where its listed elements may be, Blink's
+  // GetListedElementsScope().
+  const Node& ListedElementsScope() const;
+  // GetNamedElements(): the elements of the name, or the past names map's.
+  std::vector<Element*> GetNamedElements(const std::u16string& name);
+  Element* ElementFromPastNamesMap(const std::u16string& name) const;
+  void AddToPastNamesMap(Element* element, const std::u16string& name);
+  void RemoveFromPastNamesMap(const Element& element);
+
+  cppgc::Member<HTMLFormControlsCollection> elements_;
+  mutable HeapVector<ListedElement> listed_elements_;
+  mutable std::optional<uint64_t> listed_elements_version_;
+  mutable HeapVector<HTMLImageElement> image_elements_;
+  mutable std::optional<uint64_t> image_elements_version_;
+  // The past names map: each name and the element it last named, null once
+  // the element has left.
+  std::vector<std::u16string> past_names_;
+  HeapVector<Element> past_name_elements_;
+  bool has_elements_associated_by_parser_ = false;
+  bool has_elements_associated_by_form_attribute_ = false;
+  bool did_finish_parsing_children_ = false;
+};
+
+// The root of the tree that `node` is in, as Blink's
+// NodeTraversal::HighestAncestorOrSelf() gives it.
+const Node& HighestAncestorOrSelf(const Node& node);
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_HTML_FORM_ELEMENT_H_

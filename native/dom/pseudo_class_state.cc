@@ -23,6 +23,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
@@ -512,35 +513,11 @@ std::u16string TextAreaValue(const Element& textarea) {
   return value;
 }
 
-// D3: the form owner, by the form attribute or the nearest form ancestor.
-// The parser's form element pointer, which can own a control outside its
-// form in misnested markup, is not followed.
+// D3: the form owner of a listed element (listed_element.h).
 const Element* FormOwner(const Element& control) {
-  if (const std::u16string* form_id = control.FindAttribute(u"form")) {
-    if (!control.IsConnected()) {
-      return nullptr;
-    }
-    const Node& root = control.TreeRoot();
-    for (const Node* node = root.FirstChild(); node;
-         node = node->NextInTree(&root)) {
-      if (!node->IsElementNode()) {
-        continue;
-      }
-      const auto& element = static_cast<const Element&>(*node);
-      const std::u16string* id = element.FindAttribute(u"id");
-      if (id && *id == *form_id) {
-        return element.HasHTMLTagName(u"form") ? &element : nullptr;
-      }
-    }
-    return nullptr;
-  }
-  for (const Element* ancestor = control.ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"form")) {
-      return ancestor;
-    }
-  }
-  return nullptr;
+  ListedElement* const listed =
+      ListedElement::From(const_cast<Element&>(control));
+  return listed ? listed->Form() : nullptr;
 }
 
 bool IsListedElement(const Element& element) {

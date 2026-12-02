@@ -511,6 +511,11 @@ class TypeMapper:
             return f"ToV8Array(isolate, {expression})"
         raise AssertionError(idl_type.syntax)
 
+    def is_union_of_classes(self, idl_type: IdlType) -> bool:
+        """Whether the type is a union whose members are all interfaces with a class, which the class gives as one of
+        their objects or null."""
+        return self._is_union_of_classes(idl_type)
+
     def _is_union_of_classes(self, idl_type: IdlType) -> bool:
         """Whether the type is a union whose members are all interfaces with a class."""
         return idl_type.kind is TypeKind.UNION and all(

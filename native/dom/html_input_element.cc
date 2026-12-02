@@ -62,7 +62,7 @@ HTMLInputElement* HTMLInputElement::Create(Document& document) {
 }
 
 HTMLInputElement::HTMLInputElement(Document& document)
-    : HTMLElement(document, u"input") {}
+    : HTMLFormControlElement(document, u"input") {}
 
 const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLInputElement::kWrapperTypeInfo;
@@ -110,28 +110,56 @@ void HTMLInputElement::AddToRadioButtonGroup() {
 
 Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
     Node& insertion_point) {
+  // Blink's InsertedInto(): the form owner's change joins the group of the
+  // form it is now in (DidChangeForm()), and one of no form joins the group
+  // of the tree it is now connected to, in tree order, so the last checked
+  // radio button of an insertion stays checked.
   const InsertionNotificationRequest request =
-      HTMLElement::InsertedInto(insertion_point);
-  // Blink's InsertedInto() and DidChangeForm(): it joins the group of the
-  // tree it is now connected to, or of the form it is now in, in tree order,
-  // so the last checked radio button of an insertion stays checked.
-  AddToRadioButtonGroup();
+      HTMLFormControlElement::InsertedInto(insertion_point);
+  if (insertion_point.IsConnected() && !Form()) {
+    AddToRadioButtonGroup();
+  }
   return request;
 }
 
 void HTMLInputElement::RemovedFrom(Node& insertion_point) {
-  HTMLElement::RemovedFrom(insertion_point);
-  // Blink's RemovedFrom() and WillChangeForm(): it leaves its group, unless
-  // its form left with it.
-  if (!FormOwner() && !IsConnected()) {
+  // Blink's RemovedFrom(): one of no form leaves the group of the tree it
+  // was connected to, and the form owner's change takes it out of its form's
+  // (WillChangeForm()), unless its form left with it.
+  if (insertion_point.IsConnected() && !Form()) {
     in_radio_button_group_ = false;
   }
+  HTMLFormControlElement::RemovedFrom(insertion_point);
+}
+
+void HTMLInputElement::WillChangeForm() {
+  // RemoveFromRadioButtonGroup().
+  in_radio_button_group_ = false;
+  HTMLFormControlElement::WillChangeForm();
+}
+
+void HTMLInputElement::DidChangeForm() {
+  HTMLFormControlElement::DidChangeForm();
+  AddToRadioButtonGroup();
+}
+
+bool HTMLInputElement::IsEnumeratable() const {
+  return Type() != u"image";
+}
+
+bool HTMLInputElement::IsLabelable() const {
+  return Type() != u"hidden";
+}
+
+std::u16string HTMLInputElement::DefaultOnValue() const {
+  const std::u16string* const value = FindAttribute(u"value");
+  return value ? *value : std::u16string(u"on");
 }
 
 void HTMLInputElement::AttributeChanged(const QualifiedName& name,
                                         const std::u16string* old_value,
                                         const std::u16string* new_value) {
-  HTMLElement::AttributeChanged(name, old_value, new_value);
+  HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
   if (name.namespace_uri) {
     return;
   }
@@ -159,7 +187,7 @@ int32_t HTMLInputElement::DefaultTabIndex() const {
 }
 
 Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
-  Node* const copy = HTMLElement::CloneWithoutChildren(document);
+  Node* const copy = HTMLFormControlElement::CloneWithoutChildren(document);
   // The copy has the same name in the same namespace, so it is an input
   // element too.
   auto* const input = static_cast<HTMLInputElement*>(copy);
@@ -220,16 +248,6 @@ HTMLInputElement::CheckableType HTMLInputElement::GetCheckableType() const {
     return CheckableType::kRadio;
   }
   return CheckableType::kOther;
-}
-
-Element* HTMLInputElement::FormOwner() const {
-  for (Element* ancestor = ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"form")) {
-      return ancestor;
-    }
-  }
-  return nullptr;
 }
 
 std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
@@ -355,11 +373,6 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
       return;
   }
   event.SetDefaultHandled();
-}
-
-bool HTMLInputElement::IsDisabledFormControl() const {
-  // A disabled fieldset's controls come with forms.
-  return HasAttribute(u"disabled");
 }
 
 void HTMLInputElement::DispatchInputAndChangeEventIfNeeded() {

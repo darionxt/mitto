@@ -16,6 +16,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
@@ -108,6 +109,7 @@ const bindings::WrapperTypeInfo* HTMLImageElement::GetWrapperTypeInfo() const {
 void HTMLImageElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(image_loader_);
   visitor->Trace(source_);
+  visitor->Trace(form_);
   HTMLElement::Trace(visitor);
 }
 
@@ -278,8 +280,47 @@ void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
   }
 }
 
+Element* HTMLImageElement::FormOwner() const {
+  return form_.Get();
+}
+
+void HTMLImageElement::AssociateByParser(HTMLFormElement* form) {
+  // AssociateWith().
+  if (form && form->IsConnected()) {
+    form_ = form;
+    form_was_set_by_parser_ = true;
+    form_->Associate(*this);
+    form_->DidAssociateByParser();
+  }
+}
+
+void HTMLImageElement::FormRemovedFromTree(const Node& form_root) {
+  if (&HighestAncestorOrSelf(*this) != &form_root) {
+    ResetFormOwner();
+  }
+}
+
+void HTMLImageElement::ResetFormOwner() {
+  form_was_set_by_parser_ = false;
+  HTMLFormElement* const nearest_form = FindFormAncestor();
+  if (form_) {
+    if (nearest_form == form_.Get()) {
+      return;
+    }
+    form_->Disassociate(*this);
+  }
+  form_ = nearest_form;
+  if (nearest_form) {
+    nearest_form->Associate(*this);
+  }
+}
+
 Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
     Node& insertion_point) {
+  if (!form_was_set_by_parser_ || &HighestAncestorOrSelf(insertion_point) !=
+                                      &HighestAncestorOrSelf(*form_)) {
+    ResetFormOwner();
+  }
   // An img that goes into a picture picks its source anew.
   Node* const parent = ParentNode();
   if (parent && parent == &insertion_point &&
@@ -293,6 +334,10 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
 }
 
 void HTMLImageElement::RemovedFrom(Node& insertion_point) {
+  if (!form_ ||
+      &HighestAncestorOrSelf(*form_) != &HighestAncestorOrSelf(*this)) {
+    ResetFormOwner();
+  }
   // One that leaves its picture picks its source anew.
   if (!ParentNode() &&
       AsHtmlElement<HTMLPictureElement>(&insertion_point, u"picture")) {
