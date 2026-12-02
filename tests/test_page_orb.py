@@ -6,8 +6,9 @@ responses go over the MIME types, X-Content-Type-Options, statuses and first byt
 HTTP/1.1 with keep-alive and logs the connection of each request, and whether the client closes it, as Chrome's network
 service closes the connection of a response that ORB blocks. The expected values in tests/data/orb_cases.json are what
 headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice: what the page found, its console,
-its uncaught errors, and the requests after which the client closed its connection, of every request but the last,
-whose connection Chrome may close as the case ends. Chrome's console lines of failed loads, which no Page writes, are
+its uncaught errors, the requests that B had, in order, which an HTTP cache that kept a response spares, and the
+requests after which the client closed its connection, of every request but the last, whose connection Chrome may close
+as the case ends. Chrome's console lines of failed loads, which no Page writes, are
 left out, and so is the favicon's entry in the Resource Timing that a page reads, which the Page asks for as soon as
 the window's load event has been dispatched and Chrome later.
 """
@@ -82,6 +83,10 @@ _RESOURCES: dict[str, _Response] = {
     "/r/empty-html": _resource("text/html", ""),
     "/r/range": _resource("text/plain", "abcdef", ("Content-Range", "bytes 5-10/100"), status=206),
     "/r/gif-404": _resource("image/gif", _GIF, status=404, latin1=True),
+    "/r/cached-html": _resource(
+        "text/html", "<!doctype html><title>x</title><p>page", ("Cache-Control", "max-age=600")
+    ),
+    "/r/cached-gif": _resource("image/gif", _GIF, ("Cache-Control", "max-age=600"), latin1=True),
     "/favicon.ico": _Response(_GIF, (("Content-Type", "image/gif"),), latin1=True),
 }
 # What a case's page reads of the Resource Timing of each resource.
@@ -156,6 +161,14 @@ _CASES: dict[str, str] = {
     ".then(r => window.out.r = [r.type, r.status], e => window.out.r = String(e));</script>",
     "img-404-gif": "<script>window.out = {}; const i = new Image(); i.onload = () => window.out.r = 'load';"
     " i.onerror = () => window.out.r = 'error'; i.src = 'http://{B}/r/gif-404';</script>",
+    # A response that the HTTP cache may keep: one that ORB blocks closes its connection before the cache has it all, so
+    # each fetch asks again, and one that it lets through is asked for once.
+    **{
+        name: "<script>window.out = {r: []}; (async () => { for (let i = 0; i < 5; ++i) {"
+        f" const r = await fetch('http://{{B}}/r/{name}#' + i, {{mode: 'no-cors'}}); window.out.r.push([r.type, r.status]);"
+        " await new Promise(r => setTimeout(r, 100)); } })()</script>"
+        for name in ("cached-html", "cached-gif")
+    },
 }
 
 
@@ -275,7 +288,7 @@ def _page_of(name: str) -> Generator[tuple[Any, _Server]]:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with (
-            mitto.Session() as session,
+            mitto.Session(cache="memory") as session,
             session._open_page(f"http://127.0.0.1:{a.server_port}/p", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
         ):
             yield page, b
@@ -303,4 +316,5 @@ def test_a_page_s_responses_of_mode_no_cors_are_blocked_as_chrome_blocks_them(na
         log = list(b.log)
     assert console == expected["console"]
     assert uncaught == expected["uncaught"]
+    assert [path for _, kind, path in log if kind == "request"] == expected["requests"]
     assert closed_after(log) == expected["closed_after"]

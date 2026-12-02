@@ -451,6 +451,11 @@ class PageHost final : public PageChannel::Delegate {
     // module that imports it, or a style sheet the sheet that imports it, in
     // Chrome, whose browser takes the renderer's word for a referrer.
     std::set<GURL> response_urls;
+    // What Opaque Response Blocking remembers of its requests, as Chrome keeps
+    // it for the URLLoaderFactory of each document: the URLs that it sniffed
+    // as media, which a request shares while ORB decides on it.
+    std::shared_ptr<network::orb::PerFactoryState> orb_state =
+        std::make_shared<network::orb::PerFactoryState>();
   };
 
   // What a document's cookie calls are made for, as its frame's
@@ -776,6 +781,12 @@ class PageHost final : public PageChannel::Delegate {
   // Returns whether the response reached the Page: a frame's navigation that
   // its parent's embedder policy blocks ended instead.
   bool StartResponse(Request& request, const RequestEvent& event);
+  // The same, with the header lines that URLLoader parsed into the response's
+  // head, `parsed_lines`, before Opaque Response Blocking stripped its lines,
+  // the Unencoded-Digest that Blink checks the body against among them.
+  bool StartResponse(Request& request,
+                     const RequestEvent& event,
+                     std::string_view parsed_lines);
   // Ends the sniffing of a navigation's response: a download, or the
   // response with what was read of its body.
   void FinishSniffing(Request& request);
@@ -919,11 +930,7 @@ class PageHost final : public PageChannel::Delegate {
   // frame's document takes, by that document, for a navigation that its
   // frame-ancestors or X-Frame-Options blocked.
   std::map<uint64_t, std::vector<std::string>> error_page_console_;
-  // What Opaque Response Blocking remembers of each document's or worker's
-  // requests, as Chrome keeps it for the URLLoaderFactory of each document: the
-  // URLs that it sniffed as media. They stay while the Page runs, so that a
-  // request that outlives its document still has its own.
-  std::map<uint64_t, network::orb::PerFactoryState> orb_states_;
+
   // The navigations of frames to about:blank that have started and not
   // committed yet, by the frame's document that the about:blank takes the
   // place of: the document that started it, and what of it the about:blank

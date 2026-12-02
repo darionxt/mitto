@@ -144,6 +144,22 @@
    },
    "console": [],
    "uncaught": [],
+   "requests": [
+    "/r/html",
+    "/r/html-nosniff",
+    "/r/json-nosniff",
+    "/r/json",
+    "/r/json-breaker",
+    "/r/zip",
+    "/r/gif",
+    "/r/gif-as-plain",
+    "/r/gif-as-html",
+    "/r/svg",
+    "/r/xml",
+    "/r/html-404",
+    "/r/empty-html",
+    "/r/css"
+   ],
    "closed_after": [
     "/r/html",
     "/r/html-404",
@@ -256,6 +272,18 @@
    "console": [],
    "uncaught": [
     "Uncaught SyntaxError: Unexpected token '{'"
+   ],
+   "requests": [
+    "/r/js",
+    "/r/js-as-plain",
+    "/r/js-as-html",
+    "/r/html",
+    "/r/json",
+    "/r/json-breaker",
+    "/r/breaker-as-js",
+    "/r/zip",
+    "/r/css",
+    "/r/html-nosniff"
    ],
    "closed_after": [
     "/r/breaker-as-js",
@@ -377,6 +405,16 @@
    },
    "console": [],
    "uncaught": [],
+   "requests": [
+    "/r/html",
+    "/r/html-nosniff",
+    "/r/json-nosniff",
+    "/r/zip",
+    "/r/gif",
+    "/r/js",
+    "/r/html-404",
+    "/r/range"
+   ],
    "closed_after": [
     "/r/html",
     "/r/html-404",
@@ -397,6 +435,13 @@
    },
    "console": [],
    "uncaught": [],
+   "requests": [
+    "/r/gif",
+    "/r/html",
+    "/r/gif2",
+    "/r/zip",
+    "/r/js"
+   ],
    "closed_after": [
     "/r/html",
     "/r/zip"
@@ -408,6 +453,9 @@
    },
    "console": [],
    "uncaught": [],
+   "requests": [
+    "/r/html-404"
+   ],
    "closed_after": []
   },
   "fetch-404": {
@@ -419,6 +467,9 @@
    },
    "console": [],
    "uncaught": [],
+   "requests": [
+    "/r/html-404"
+   ],
    "closed_after": []
   },
   "img-404-gif": {
@@ -427,6 +478,82 @@
    },
    "console": [],
    "uncaught": [],
+   "requests": [
+    "/r/gif-404"
+   ],
+   "closed_after": []
+  },
+  "cached-html": {
+   "value": {
+    "r": [
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ]
+    ]
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html"
+   ],
+   "closed_after": [
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html"
+   ]
+  },
+  "cached-gif": {
+   "value": {
+    "r": [
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ]
+    ]
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/cached-gif"
+   ],
    "closed_after": []
   }
  }
