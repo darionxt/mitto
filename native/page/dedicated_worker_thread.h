@@ -137,11 +137,6 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     std::string body;
     // net::OK once all of the body came.
     int net_error = 0;
-    // Its creator's Content-Security-Policies as the script's load started,
-    // those of the worker's outside settings, which a worker of a local URL
-    // takes as its own too.
-    std::vector<network::ContentSecurityPolicy>
-        outside_content_security_policies;
   };
 
   // Starts the thread, which makes the worker's isolate and context.
@@ -154,6 +149,13 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
   // thread to end.
   ~DedicatedWorkerThread() override;
 
+  // Gives the worker its creator's Content-Security-Policies as its script's
+  // load started, those of its outside settings, which a worker of a local
+  // URL takes as its own too, from a task of the worker's, as
+  // CreateOutsideSettingsFetcher() binds them before the script's body is
+  // read.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   // Runs `response`'s script, from a task of the worker's, as
   // WorkerGlobalScope::DidFetchClassicScript() does once its checks pass.
   void RunClassicScript(ScriptResponse response);

@@ -133,6 +133,10 @@ class DedicatedWorkerThread::Scope final : public base::TaskObserver,
   // InitContentSecurityPolicyFromVector(): the worker's
   // Content-Security-Policies, whose parser's messages its console hears.
   void InitContentSecurityPolicy(const ScriptResponse& response);
+  // CreateOutsideSettingsFetcher(): the policies of the worker's outside
+  // settings, whose parser's messages its console hears.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   void RunModuleScript(ScriptResponse response);
   void OnModuleTreeFetched(ModuleScript* module_script);
   // PrepareForShutdownOnWorkerThread(): the context goes, which ends the
@@ -457,15 +461,18 @@ void DedicatedWorkerThread::Scope::InitContentSecurityPolicy(
   scope_->GetContentSecurityPolicy()->AddPolicies(std::move(policies));
 }
 
+void DedicatedWorkerThread::Scope::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  if (shut_down_) {
+    return;
+  }
+  scope_->SetOutsideContentSecurityPolicies(std::move(policies));
+}
+
 void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
   if (shut_down_) {
     return;
   }
-  // CreateOutsideSettingsFetcher(): the policies of the outside settings,
-  // whose parser's messages the worker's console hears before its script's
-  // response is taken or refused.
-  scope_->SetOutsideContentSecurityPolicies(
-      std::move(response.outside_content_security_policies));
   if (params_.module) {
     RunModuleScript(std::move(response));
     return;
@@ -842,6 +849,20 @@ void DedicatedWorkerThread::ThreadMain() {
     scope_ = nullptr;
   }
   scheduler.reset();
+}
+
+void DedicatedWorkerThread::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  script_runner_->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](DedicatedWorkerThread* thread,
+                        std::vector<network::ContentSecurityPolicy> policies) {
+                       if (thread->scope_) {
+                         thread->scope_->SetOutsideContentSecurityPolicies(
+                             std::move(policies));
+                       }
+                     },
+                     base::Unretained(this), std::move(policies)));
 }
 
 void DedicatedWorkerThread::RunClassicScript(ScriptResponse response) {

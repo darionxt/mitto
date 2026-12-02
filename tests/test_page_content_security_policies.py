@@ -28,9 +28,9 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 120
 # How long a case may go on saying more once it has said as much as Chrome did.
 _SETTLE_SECONDS = 0.5
-_AS_CHROME: dict[str, Any] = json.loads((Path(__file__).parent / "data" / "csp_policies_cases.json").read_text())[
-    "record"
-]
+_AS_CHROME: dict[str, Any] = json.loads(
+    (Path(__file__).parent / "data" / "csp_policies_cases.json").read_text(encoding="utf-8")
+)["record"]
 _HEAD = "<!doctype html><html><head>"
 _START = "<script>console.log('page start')</script>"
 _PARENT_CSP = (("Content-Security-Policy", "img-src 'parent-err'"),)
@@ -314,6 +314,30 @@ _CASES: dict[str, _Case] = {
             "const a=d.createElement('meta');a.httpEquiv='Content-Security-Policy';a.content=\"img-src 'gone-body'\";"
             "d.body.appendChild(a);const b=d.createElement('meta');b.httpEquiv='Content-Security-Policy';"
             "b.content=\"img-src 'gone-head'\";d.head.appendChild(b);console.log('page end')</script></body></html>"
+        )
+    ),
+    # The parser's messages as a document commits: after its permissions policy's, before the sandbox's warning.
+    "order-network-frame": _Case(
+        _page(_START + "</head><body><iframe sandbox='allow-scripts allow-same-origin' src=/c></iframe></body></html>")
+        | {
+            "/c": _Response(
+                "<!doctype html><script>console.log('child ran')</script>",
+                (("Content-Security-Policy", "img-src 'child-err'"), ("Permissions-Policy", "bogus-feature=()")),
+            )
+        }
+    ),
+    "order-top": _Case(
+        _page(
+            _START + "</head></html>",
+            ("Content-Security-Policy", "img-src 'top-err'"),
+            ("Permissions-Policy", "bogus-feature=()"),
+        )
+    ),
+    "order-srcdoc": _Case(
+        _page(
+            _START + "</head><body><iframe sandbox='allow-scripts allow-same-origin' "
+            "srcdoc=\"<script>console.log('srcdoc ran')</script>\"></iframe></body></html>",
+            *_PARENT_CSP,
         )
     ),
     # Header lines of bytes that are not UTF-8, which a document's message quotes as Blink's String::FromUTF8() takes the

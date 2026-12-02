@@ -96,7 +96,13 @@ class DocumentLoader final : public PageRequests::Client,
   // a local URL's document takes in place of its response's.
   void SetInheritedContentSecurityPolicies(
       std::vector<network::ContentSecurityPolicy> policies) {
-    inherited_content_security_policies_ = std::move(policies);
+    content_security_policies_ = std::move(policies);
+  }
+  // The policies that the document takes as it commits, which its frame gives
+  // it once it shows it, as Blink's DocumentLoader::CreateCSP() makes them
+  // before the window binds them.
+  std::vector<network::ContentSecurityPolicy> TakeContentSecurityPolicies() {
+    return std::move(content_security_policies_);
   }
   bool answered_by_page() const { return answered_by_page_; }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
@@ -148,8 +154,8 @@ class DocumentLoader final : public PageRequests::Client,
   bool answered_by_page_ = false;
   FetchReferrerPolicy inherited_referrer_policy_ =
       FetchReferrerPolicy::kDefault;
-  std::vector<network::ContentSecurityPolicy>
-      inherited_content_security_policies_;
+  // The initiator's, or the response's once it starts.
+  std::vector<network::ContentSecurityPolicy> content_security_policies_;
   bool response_started_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;

@@ -602,8 +602,6 @@ void PageFrame::CommitReplacement(std::u16string source,
   const std::u16string referrer = old_document->Referrer();
   const FetchReferrerPolicy referrer_policy = old_document->GetReferrerPolicy();
   const bool embedder_policy_isolates = old_document->EmbedderPolicyIsolates();
-  std::vector<network::ContentSecurityPolicy> content_security_policies =
-      old_document->GetContentSecurityPolicy()->GetParsedPolicies();
   const GURL about_base_url = old_document->AboutBaseUrl();
   const bool agent_isolated = window_->AgentCrossOriginIsolated();
   const bool isolated = window_->CrossOriginIsolatedCapability();
@@ -777,9 +775,11 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->SetReferrer(referrer);
   document->SetReferrerPolicy(referrer_policy);
   document->SetEmbedderPolicyIsolates(embedder_policy_isolates);
-  // It keeps the old document's Content-Security-Policies, as Blink's
-  // CreateCSP() does from the cloned policy container.
-  document->InitContentSecurityPolicies(std::move(content_security_policies));
+  // It keeps the old document's Content-Security-Policies as its unload
+  // listeners left them, as Blink's CreateCSP() takes them from the previous
+  // window's policy container.
+  document->InitContentSecurityPolicies(
+      old_document->GetContentSecurityPolicy()->GetParsedPolicies());
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
@@ -1052,13 +1052,13 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetInSandboxedProcess(navigation.sandboxed_process);
   document->SetCanNavigateTop(CanNavigateTop(origin, navigation.sandbox));
   ApplyPermissionsPolicy(*document, url, navigation.container_policy);
+  document->InitContentSecurityPolicies(
+      std::move(navigation.content_security_policies));
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();
   document->SetReferrer(navigation.referrer);
   document->SetReferrerPolicy(navigation.referrer_policy);
   document->SetEmbedderPolicyIsolates(navigation.embedder_policy_isolates);
-  document->InitContentSecurityPolicies(
-      std::move(navigation.content_security_policies));
   document->SetAboutBaseUrl(navigation.about_base_url);
   // A srcdoc takes its parent's cookie URL as it commits, as Blink's
   // DocumentInit does from its owner document, and as the Session does.
@@ -3537,6 +3537,11 @@ Document& PageFrame::CommitDocument(
         message.is_error ? ConsoleLevel::kError : ConsoleLevel::kWarning,
         std::move(message.text));
   }
+  // Its Content-Security-Policies, whose parser's messages come after those
+  // of its permissions policy and before the sandbox's warning, as Blink's
+  // DidInstallNewDocument() binds them.
+  document->InitContentSecurityPolicies(
+      current_->TakeContentSecurityPolicies());
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();
   // The reused window's CookieStore listens as its new document.

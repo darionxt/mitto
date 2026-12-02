@@ -157,6 +157,16 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
                              mime_type == "application/atom+xml")) {
     mime_type = "text/plain";
   }
+  // DocumentLoader::CreateCSP(): the Content-Security-Policies of the policy
+  // container that the browser gives the document as it commits, those of
+  // the initiator's for a local URL's document, which a Page answers, and
+  // otherwise those that the network service parsed from the response's
+  // header lines, 'self' being the response's origin, which the frame gives
+  // the document as it shows it.
+  if (!answered_by_page_) {
+    network::AddContentSecurityPolicyFromHeaders(response.headers, url_,
+                                                 content_security_policies_);
+  }
   const DocumentKind document_kind = DocumentKindOf(mime_type);
   // An XML, XHTML or SVG response makes an XMLDocument of its MIME type, as
   // Blink's DocumentInit does, which the XML parser reads.
@@ -306,19 +316,6 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
     }
     document_->SetContentLanguage(std::move(latin1));
   }
-  // DocumentLoader::CreateCSP(): the Content-Security-Policies of the policy
-  // container that the browser gives the document as it commits, those of
-  // the initiator's for a local URL's document, which a Page answers, and
-  // otherwise those that the network service parsed from the response's
-  // header lines, 'self' being the response's origin. What their parser found
-  // wrong goes to the console before anything the document runs.
-  std::vector<network::ContentSecurityPolicy> policies =
-      std::move(inherited_content_security_policies_);
-  if (!answered_by_page_) {
-    network::AddContentSecurityPolicyFromHeaders(response.headers, url_,
-                                                 policies);
-  }
-  document_->InitContentSecurityPolicies(std::move(policies));
   // The response's Referrer-Policy, which the browser's policy container
   // gives the document as it commits, or else the initiator's for a local
   // URL's document.

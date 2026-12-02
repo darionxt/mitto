@@ -797,6 +797,74 @@
      "page end"
     ]
    ]
+  },
+  "order-network-frame": {
+   "console": [
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "warning",
+     "Error with Permissions-Policy header: Unrecognized feature: 'bogus-feature'."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''child-err''. It will be ignored."
+    ],
+    [
+     "warning",
+     "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+    ],
+    [
+     "log",
+     "child ran"
+    ]
+   ]
+  },
+  "order-top": {
+   "console": [
+    [
+     "warning",
+     "Error with Permissions-Policy header: Unrecognized feature: 'bogus-feature'."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''top-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ]
+   ]
+  },
+  "order-srcdoc": {
+   "console": [
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "log",
+     "page start"
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "error",
+     "The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''parent-err''. It will be ignored."
+    ],
+    [
+     "warning",
+     "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+    ],
+    [
+     "log",
+     "srcdoc ran"
+    ]
+   ]
   }
  }
 }
