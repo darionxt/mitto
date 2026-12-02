@@ -247,16 +247,21 @@
     requests(w, heard, '/child?open-fetch');
     element.contentDocument.open();
     heard.push('opened');
-    // Both requests end before the traversal's response comes.
+    // Both requests end before the traversal's response comes, or the case fails.
     const ending = Date.now();
     while (Date.now() - ending < 3000 && heard.length < 3) {
       await settle(10);
     }
+    const ended = heard.slice();
     const traversed = new Promise((resolve) => element.addEventListener('load', resolve, {once: true}));
     await fetch(`/release?${key}`);
+    if (ended.length < 3) {
+      element.remove();
+      return `${ended.length - 1} requests ended`;
+    }
     await Promise.race([traversed, settle(2000)]);
     await settle(100);
-    const seen = [heard[0], heard.slice(1).map((item) => JSON.stringify(item)).sort(),
+    const seen = [ended[0], ended.slice(1).map((item) => JSON.stringify(item)).sort(),
       named(element.contentWindow.location.href).replace(key, 'KEY')];
     element.remove();
     return seen;
@@ -266,9 +271,10 @@
     // A frame's document whose load waits only for its own frame, with a refresh of no delay due, which the page
     // opens: whether its old load event fires as the stop reaches its frame.
     window.openHeard = [];
+    const key = `open-child-${Date.now()}`;
     const element = counted(null);
     element.srcdoc = '<meta http-equiv=refresh content="0; url=/child?open-child-refreshed">' +
-      '<iframe src="/slow?open-child-inner"></iframe>' +
+      `<iframe src="/held?${key}"></iframe>` +
       '<script>addEventListener("load", () => parent.openHeard.push("old load"));<\/script>';
     document.body.append(element);
     const start = Date.now();
@@ -283,7 +289,9 @@
     d.write('<p>reopened</p>');
     d.close();
     window.openHeard.push('closed ' + d.readyState + ' ' + element.loads);
-    await settle(600);
+    // The frame's response, which the server held until now, goes nowhere.
+    await fetch(`/release?${key}`);
+    await settle(300);
     const seen = [window.openHeard.slice(), element.loads, named(element.contentDocument.URL)];
     element.remove();
     return seen;
@@ -299,8 +307,12 @@
     requests(w, heard);
     element.contentDocument.open();
     heard.push('opened');
-    await settle(800);
-    const seen = heard.slice();
+    // Both requests end, in whichever order their responses come.
+    const start = Date.now();
+    while (Date.now() - start < 3000 && heard.length < 3) {
+      await settle(10);
+    }
+    const seen = [heard[0], heard.slice(1).map((item) => JSON.stringify(item)).sort()];
     element.remove();
     return seen;
   });

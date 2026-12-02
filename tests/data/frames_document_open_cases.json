@@ -91,11 +91,9 @@
     "openNotNavigating": [
       "opened",
       [
-        "xhr load",
-        4,
-        200
-      ],
-      "fetch text"
+        "\"fetch text\"",
+        "[\"xhr load\",4,200]"
+      ]
     ]
   }
 }
