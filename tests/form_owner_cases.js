@@ -284,6 +284,28 @@
     holding("<form><input type=radio name=n value=a><input type=radio name=n value=b></form>", (div) =>
       show(div.querySelector("form").n.value)));
 
+  run("a reference target form's radio buttons", () =>
+    holdingShadows(
+      "<div id=rr><template shadowrootmode=open shadowrootreferencetarget=rf>" +
+        "<form id=rf><input type=radio name=g id=rin checked></form></template></div>" +
+        "<input type=radio name=g id=rout form=rr>",
+      (div) => {
+        const inner = div.querySelector("#rr").shadowRoot.querySelector("#rin");
+        const outer = div.querySelector("#rout");
+        outer.checked = true;
+        return inner.checked + "," + outer.checked;
+      },
+    ));
+  run("a reference target form's default button", () =>
+    holdingShadows(
+      "<button id=dout form=rd></button><div id=rd><template shadowrootmode=open shadowrootreferencetarget=df>" +
+        "<form id=df><button id=din></button></form></template></div>",
+      (div) => {
+        const inner = div.querySelector("#rd").shadowRoot.querySelector("#din");
+        return div.querySelector("#dout").matches(":default") + "," + inner.matches(":default");
+      },
+    ));
+
   // Fieldsets and legends.
   const sets =
     "<form id=f1><fieldset id=fsa disabled name=fsn><legend id=lg1><input id=in1></legend>" +
@@ -410,6 +432,15 @@
     output.defaultValue = "other";
     return first + "," + output.value + "," + output.defaultValue;
   }));
+  run("output: the same default keeps its text", () => holding("<output>abc</output>", (div) => {
+    const output = div.querySelector("output");
+    const text = output.firstChild;
+    output.defaultValue = "abc";
+    output.defaultValue = "";
+    const kept = text.parentNode === output;
+    output.value = "abc";
+    return kept + "," + (text.parentNode === output) + "," + output.defaultValue;
+  }));
   run("output: textContent in the default mode", () => holding("<output>a</output>", (div) => {
     const output = div.querySelector("output");
     output.textContent = "b";
@@ -422,6 +453,16 @@
   }));
   run("output: :disabled", () => holding("<fieldset disabled><output></output></fieldset>", (div) =>
     div.querySelector("output").matches(":disabled") + "," + div.querySelector("output").matches(":enabled")));
+
+  run("option: form", () =>
+    holding(
+      "<form id=opf><select><option id=op1></option><optgroup><option id=op2></option></optgroup>" +
+        "<hr><div><option id=op3></option></div></select></form>",
+      (div) => {
+        const detached = document.createElement("option");
+        return ["op1", "op2", "op3"].map((id) => formOf(div.querySelector("#" + id))).join(",") + "," + formOf(detached);
+      },
+    ));
 
   // Objects, buttons, autocorrect and handler scopes.
   run("object: form", () => holding("<form id=of><object id=oo></object></form>", (div) =>

@@ -283,6 +283,8 @@ class HTMLOptionElement final : public HTMLElement {
   void SetLabel(const std::u16string& label);
   std::u16string Value() const;
   void SetValue(const std::u16string& value);
+  // Its owning select's form, as Blink's formForBinding() gives it.
+  HTMLElement* FormForBinding() const;
 
  private:
   // CollectOptionInnerText() with its HTML spaces stripped and collapsed.

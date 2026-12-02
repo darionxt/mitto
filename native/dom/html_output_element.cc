@@ -34,6 +34,7 @@
 #include "mitto/bindings/v8_html_output_element.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/text.h"
 
 namespace mitto {
@@ -53,6 +54,14 @@ const bindings::WrapperTypeInfo* HTMLOutputElement::GetWrapperTypeInfo() const {
 }
 
 void HTMLOutputElement::ReplaceAllWithText(const std::u16string& text) {
+  // Blink's setTextContent() keeps a sole text child of the same text that
+  // is not empty, while no mutation observer could tell.
+  if (Node* const child = FirstChild();
+      child && !child->NextSibling() && child->IsTextNode() && !text.empty() &&
+      static_cast<Text*>(child)->Data() == text &&
+      !MayHaveMutationObservers()) {
+    return;
+  }
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
   if (!text.empty()) {

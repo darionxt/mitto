@@ -31,6 +31,9 @@
 #ifndef MITTO_DOM_LABELS_NODE_LIST_H_
 #define MITTO_DOM_LABELS_NODE_LIST_H_
 
+#include <set>
+#include <string>
+
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node_list.h"
 
@@ -51,8 +54,10 @@ class LabelsNodeList final : public NodeList {
 
  private:
   // The labels under `root`, not in shadow trees but those of hosts whose
-  // reference target is the owner.
-  void CollectUnder(const Node& root, HeapVector<Node>& nodes) const;
+  // reference target is the owner, of no for attribute or one of `ids`.
+  void CollectUnder(const Node& root,
+                    const std::set<std::u16string>& ids,
+                    HeapVector<Node>& nodes) const;
 };
 
 }  // namespace mitto

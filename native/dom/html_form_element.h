@@ -36,6 +36,7 @@
 
 #include <stdint.h>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -82,7 +83,7 @@ class HTMLFormElement final : public HTMLElement {
   // The elements collection, the same object on every read.
   HTMLFormControlsCollection* Elements();
   // How many of its listed elements the collection lists.
-  int32_t Length() const;
+  int32_t Length();
   Element* AnonymousIndexedGetter(uint32_t index);
   // The named getter, Blink's AnonymousNamedGetter(): the one element of an
   // ID or name, a RadioNodeList of the name for more, or the element of the
@@ -133,9 +134,9 @@ class HTMLFormElement final : public HTMLElement {
   mutable std::optional<uint64_t> listed_elements_version_;
   mutable HeapVector<HTMLImageElement> image_elements_;
   mutable std::optional<uint64_t> image_elements_version_;
-  // The past names map: each name and the element it last named, null once
-  // the element has left.
-  std::vector<std::u16string> past_names_;
+  // The past names map: each name, by its place in `past_name_elements_`,
+  // which holds the element it last named, null once the element has left.
+  std::map<std::u16string, size_t> past_names_;
   HeapVector<Element> past_name_elements_;
   bool has_elements_associated_by_parser_ = false;
   bool has_elements_associated_by_form_attribute_ = false;

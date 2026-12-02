@@ -1088,6 +1088,34 @@ void HTMLSourceElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
+// HTMLOptionElement's owning select, as Blink's
+// HTMLSelectElement::WalkAncestorsForRelatedParts() finds it: the nearest
+// select ancestor, unless an option, an hr, a datalist or a second optgroup
+// comes first. Selects keep it with their options.
+HTMLElement* HTMLOptionElement::FormForBinding() const {
+  bool seen_optgroup = false;
+  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto* const ancestor = static_cast<Element*>(node);
+    if (ancestor->HasHTMLTagName(u"option") ||
+        ancestor->HasHTMLTagName(u"hr") ||
+        ancestor->HasHTMLTagName(u"datalist")) {
+      return nullptr;
+    }
+    if (ancestor->HasHTMLTagName(u"optgroup")) {
+      if (seen_optgroup) {
+        return nullptr;
+      }
+      seen_optgroup = true;
+    } else if (ancestor->HasHTMLTagName(u"select")) {
+      return static_cast<HTMLSelectElement*>(ancestor)->FormForBinding();
+    }
+  }
+  return nullptr;
+}
+
 // Labelable elements, as Blink's IsLabelable() of each class says.
 
 bool HTMLMeterElement::IsLabelable() const {

@@ -1180,6 +1180,7 @@ mitto_bindings_interfaces = [
       "label",
       "value",
       "Option",
+      "form",
     ]
   },
   {

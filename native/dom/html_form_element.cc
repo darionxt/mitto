@@ -166,14 +166,9 @@ HTMLFormControlsCollection* HTMLFormElement::Elements() {
   return elements_.Get();
 }
 
-int32_t HTMLFormElement::Length() const {
-  int32_t length = 0;
-  for (ListedElement* const element : ListedElements().ToVector()) {
-    if (element->IsEnumeratable()) {
-      ++length;
-    }
-  }
-  return length;
+int32_t HTMLFormElement::Length() {
+  // The collection's, which it keeps until a tree changes.
+  return static_cast<int32_t>(Elements()->Length());
 }
 
 Element* HTMLFormElement::AnonymousIndexedGetter(uint32_t index) {
@@ -233,7 +228,7 @@ void HTMLFormElement::Associate(ListedElement& element) {
   listed_elements_version_.reset();
   listed_elements_.clear();
   if (elements_) {
-    elements_->InvalidateCache();
+    elements_->InvalidateFormControls();
   }
   if (element.ToHTMLElement().FindAttribute(u"form")) {
     has_elements_associated_by_form_attribute_ = true;
@@ -244,7 +239,7 @@ void HTMLFormElement::Disassociate(ListedElement& element) {
   listed_elements_version_.reset();
   listed_elements_.clear();
   if (elements_) {
-    elements_->InvalidateCache();
+    elements_->InvalidateFormControls();
   }
   RemoveFromPastNamesMap(element.ToHTMLElement());
 }
@@ -252,11 +247,17 @@ void HTMLFormElement::Disassociate(ListedElement& element) {
 void HTMLFormElement::Associate(HTMLImageElement& image) {
   image_elements_version_.reset();
   image_elements_.clear();
+  if (elements_) {
+    elements_->InvalidateFormControls();
+  }
 }
 
 void HTMLFormElement::Disassociate(HTMLImageElement& image) {
   image_elements_version_.reset();
   image_elements_.clear();
+  if (elements_) {
+    elements_->InvalidateFormControls();
+  }
   RemoveFromPastNamesMap(image);
 }
 
@@ -301,12 +302,9 @@ Element* HTMLFormElement::ElementFromPastNamesMap(
   if (name.empty()) {
     return nullptr;
   }
-  for (size_t i = 0; i < past_names_.size(); ++i) {
-    if (past_names_[i] == name) {
-      return past_name_elements_[i];
-    }
-  }
-  return nullptr;
+  const auto found = past_names_.find(name);
+  return found != past_names_.end() ? past_name_elements_[found->second]
+                                    : nullptr;
 }
 
 void HTMLFormElement::AddToPastNamesMap(Element* element,
@@ -314,18 +312,17 @@ void HTMLFormElement::AddToPastNamesMap(Element* element,
   if (name.empty()) {
     return;
   }
-  for (size_t i = 0; i < past_names_.size(); ++i) {
-    if (past_names_[i] == name) {
-      past_name_elements_.set(i, element);
-      return;
-    }
+  if (const auto found = past_names_.find(name); found != past_names_.end()) {
+    past_name_elements_.set(found->second, element);
+    return;
   }
-  past_names_.push_back(name);
+  past_names_.emplace(name, past_name_elements_.size());
   past_name_elements_.push_back(element);
 }
 
 void HTMLFormElement::RemoveFromPastNamesMap(const Element& element) {
-  // An element may have several names: each that names it goes.
+  // An element may have several names: each that names it goes, as Blink
+  // nulls the map's values.
   for (size_t i = 0; i < past_name_elements_.size(); ++i) {
     if (past_name_elements_[i] == &element) {
       past_name_elements_.set(i, nullptr);

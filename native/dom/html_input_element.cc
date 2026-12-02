@@ -15,7 +15,9 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -258,6 +260,29 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
     return group;
   }
   Element* const form = FormOwner();
+  if (form) {
+    // RadioButtonGroupScope of the form: the radio buttons of the name among
+    // its listed elements that have joined its group, of the shadow trees
+    // whose host's reference target it is too, and this one, which the
+    // parser may have associated before inserting it.
+    for (ListedElement* const listed :
+         static_cast<HTMLFormElement*>(form)->ListedElements().ToVector()) {
+      HTMLElement& element = listed->ToHTMLElement();
+      if (!element.HasHTMLTagName(u"input")) {
+        continue;
+      }
+      auto* const input = static_cast<HTMLInputElement*>(&element);
+      if (input->GetCheckableType() == CheckableType::kRadio &&
+          input->GetAttribute(u"name") == name &&
+          (input == this || input->in_radio_button_group_)) {
+        group.push_back(input);
+      }
+    }
+    if (std::ranges::find(group, this) == group.end()) {
+      group.push_back(this);
+    }
+    return group;
+  }
   // Without a form or a connected tree, Blink's
   // RadioInputType::CheckedRadioButtonForGroup() walks the tree for the radio
   // buttons of the name that have no form either.

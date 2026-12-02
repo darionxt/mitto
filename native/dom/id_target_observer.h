@@ -38,6 +38,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -77,6 +78,8 @@ class IdTargetObserver : public cppgc::GarbageCollected<IdTargetObserver> {
   cppgc::Member<IdTargetObserverRegistry> registry_;
   const std::u16string id_;
   bool registered_ = false;
+  // Its place in its ID's bucket of the registry while registered.
+  size_t place_ = 0;
 };
 
 class IdTargetObserverRegistry final
@@ -99,10 +102,19 @@ class IdTargetObserverRegistry final
   void NotifyObservers(const std::u16string& id);
 
  private:
-  HeapVector<IdTargetObserver> observers_;
-  // How many observers each ID has, so that a change of an ID that none
-  // observes takes no walk of the observers.
-  std::map<std::u16string, size_t> counts_;
+  // The observers of one ID, as Blink's ObserverSet.
+  struct Bucket final : public cppgc::GarbageCollected<Bucket> {
+    Bucket();
+    ~Bucket();
+    void Trace(cppgc::Visitor* visitor) const;
+    HeapVector<IdTargetObserver> observers;
+  };
+
+  // The buckets, and the place of each ID's among them, which a bucket
+  // leaves once it is empty, for the next ID to take.
+  HeapVector<Bucket> buckets_;
+  std::map<std::u16string, size_t> bucket_of_;
+  std::vector<size_t> free_buckets_;
 };
 
 }  // namespace mitto

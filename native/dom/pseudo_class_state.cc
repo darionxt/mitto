@@ -521,17 +521,6 @@ const Element* FormOwner(const Element& control) {
   return listed ? listed->Form() : nullptr;
 }
 
-bool IsListedElement(const Element& element) {
-  for (const std::u16string_view name :
-       {u"button", u"fieldset", u"input", u"object", u"output", u"select",
-        u"textarea"}) {
-    if (element.HasHTMLTagName(name)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool IsFormControl(const Element& element) {
   return element.HasHTMLTagName(u"button") ||
          element.HasHTMLTagName(u"input") ||
@@ -762,14 +751,12 @@ bool IsDefaultButton(const Element& element) {
   if (!form) {
     return false;
   }
-  const Node& root = element.TreeRoot();
-  for (const Node* node = &root; node; node = node->NextInTree(&root)) {
-    if (!node->IsElementNode()) {
-      continue;
-    }
-    const auto& candidate = static_cast<const Element&>(*node);
-    if (IsListedElement(candidate) && FormOwner(candidate) == form &&
-        CanBeSuccessfulSubmitButton(candidate)) {
+  // The form's listed elements, in tree order, those of the shadow trees
+  // whose host's reference target it is too.
+  for (ListedElement* const listed :
+       static_cast<const HTMLFormElement*>(form)->ListedElements().ToVector()) {
+    const HTMLElement& candidate = listed->ToHTMLElement();
+    if (CanBeSuccessfulSubmitButton(candidate)) {
       return &candidate == &element;
     }
   }
@@ -1102,20 +1089,28 @@ bool IsCandidateValid(const Element& element) {
 
 // Whether a fieldset holds, or a form owns, an invalid candidate.
 bool HasInvalidControl(const Element& container) {
-  const bool is_form = container.HasHTMLTagName(u"form");
-  const Node& root =
-      is_form ? container.TreeRoot() : static_cast<const Node&>(container);
-  for (const Node* node = root.FirstChild(); node;
-       node = node->NextInTree(&root)) {
+  // A form's listed elements, a fieldset's descendants.
+  if (container.HasHTMLTagName(u"form")) {
+    for (ListedElement* const listed :
+         static_cast<const HTMLFormElement&>(container)
+             .ListedElements()
+             .ToVector()) {
+      const HTMLElement& element = listed->ToHTMLElement();
+      if (IsFormControl(element) && WillValidate(element) &&
+          !IsCandidateValid(element)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const Node* node = container.FirstChild(); node;
+       node = node->NextInTree(&container)) {
     if (!node->IsElementNode()) {
       continue;
     }
     const auto& element = static_cast<const Element&>(*node);
-    if (!IsFormControl(element) ||
-        (is_form && FormOwner(element) != &container)) {
-      continue;
-    }
-    if (WillValidate(element) && !IsCandidateValid(element)) {
+    if (IsFormControl(element) && WillValidate(element) &&
+        !IsCandidateValid(element)) {
       return true;
     }
   }

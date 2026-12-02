@@ -61,6 +61,14 @@ void HTMLFormControlsCollection::Trace(cppgc::Visitor* visitor) const {
   indexed_.Trace(visitor);
 }
 
+void HTMLFormControlsCollection::InvalidateFormControls() const {
+  InvalidateCache();
+  indexed_.clear();
+  by_id_.clear();
+  by_name_.clear();
+  index_version_.reset();
+}
+
 void HTMLFormControlsCollection::UpdateIdNameCache() const {
   if (index_version_ == DomTreeVersion()) {
     return;

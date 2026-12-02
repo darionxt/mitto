@@ -67,6 +67,10 @@ class HTMLFormControlsCollection final : public HTMLCollection {
 
   void Trace(cppgc::Visitor* visitor) const override;
 
+  // Lets go of what it found, its index of names too, as the form's listed
+  // elements or images changed.
+  void InvalidateFormControls() const;
+
  private:
   HTMLFormElement& form() const;
   // UpdateIdNameCache(): the index of the elements by ID and by name, found

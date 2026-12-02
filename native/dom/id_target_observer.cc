@@ -63,12 +63,20 @@ IdTargetObserverRegistry* IdTargetObserverRegistry::Of(Node& scope,
                 : document.GetIdTargetObserverRegistry();
 }
 
+IdTargetObserverRegistry::Bucket::Bucket() = default;
+
+IdTargetObserverRegistry::Bucket::~Bucket() = default;
+
+void IdTargetObserverRegistry::Bucket::Trace(cppgc::Visitor* visitor) const {
+  observers.Trace(visitor);
+}
+
 IdTargetObserverRegistry::IdTargetObserverRegistry() = default;
 
 IdTargetObserverRegistry::~IdTargetObserverRegistry() = default;
 
 void IdTargetObserverRegistry::Trace(cppgc::Visitor* visitor) const {
-  observers_.Trace(visitor);
+  buckets_.Trace(visitor);
 }
 
 void IdTargetObserverRegistry::AddObserver(IdTargetObserver& observer) {
@@ -76,9 +84,24 @@ void IdTargetObserverRegistry::AddObserver(IdTargetObserver& observer) {
   if (observer.id().empty() || observer.registered_) {
     return;
   }
+  size_t place;
+  if (const auto found = bucket_of_.find(observer.id());
+      found != bucket_of_.end()) {
+    place = found->second;
+  } else {
+    if (free_buckets_.empty()) {
+      place = buckets_.size();
+      buckets_.push_back(bindings::MakeGarbageCollected<Bucket>());
+    } else {
+      place = free_buckets_.back();
+      free_buckets_.pop_back();
+    }
+    bucket_of_.emplace(observer.id(), place);
+  }
+  HeapVector<IdTargetObserver>& observers = buckets_[place]->observers;
   observer.registered_ = true;
-  observers_.push_back(&observer);
-  ++counts_[observer.id()];
+  observer.place_ = observers.size();
+  observers.push_back(&observer);
 }
 
 void IdTargetObserverRegistry::RemoveObserver(IdTargetObserver& observer) {
@@ -86,26 +109,30 @@ void IdTargetObserverRegistry::RemoveObserver(IdTargetObserver& observer) {
     return;
   }
   observer.registered_ = false;
-  observers_.EraseIf(
-      [&](IdTargetObserver* registered) { return registered == &observer; });
-  if (const auto found = counts_.find(observer.id());
-      found != counts_.end() && --found->second == 0) {
-    counts_.erase(found);
+  const auto found = bucket_of_.find(observer.id());
+  HeapVector<IdTargetObserver>& observers = buckets_[found->second]->observers;
+  // The last observer of the bucket takes its place.
+  IdTargetObserver* const last = observers.back();
+  observers.set(observer.place_, last);
+  last->place_ = observer.place_;
+  observers.pop_back();
+  if (observers.empty()) {
+    free_buckets_.push_back(found->second);
+    bucket_of_.erase(found);
   }
 }
 
 void IdTargetObserverRegistry::NotifyObservers(const std::u16string& id) {
-  if (id.empty() || !counts_.contains(id)) {
+  const auto found = bucket_of_.find(id);
+  if (found == bucket_of_.end()) {
     return;
   }
-  // The observers of the ID, in a list that the collector traces from the
-  // stack, so that one that an earlier observer unregisters stays alive to
-  // be skipped.
+  // A copy of the bucket, which the collector traces from the stack, so that
+  // an observer that an earlier one unregisters stays alive to be skipped.
   HeapVector<IdTargetObserver> copy;
-  for (IdTargetObserver* const observer : observers_.ToVector()) {
-    if (observer->id() == id) {
-      copy.push_back(observer);
-    }
+  for (IdTargetObserver* const observer :
+       buckets_[found->second]->observers.ToVector()) {
+    copy.push_back(observer);
   }
   for (IdTargetObserver* const observer : copy.ToVector()) {
     if (observer->registered()) {
