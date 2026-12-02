@@ -116,7 +116,10 @@
     "promiseJobIncumbent": {
       "timer": "top",
       "listener": "top",
-      "dialogClose": "holder"
+      "dialogClose": "holder",
+      "microtaskOfFrameTimer": "current",
+      "microtaskOfFrame": "current",
+      "microtaskOfPage": "top"
     },
     "namedFrame": {
       "window": true,

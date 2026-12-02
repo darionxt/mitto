@@ -456,6 +456,17 @@ void ExecutionContext::RunQueuedMicrotask(void* data) {
   if (!execution_context || !execution_context->HasContext()) {
     return;
   }
+  // CallbackInvokeHelper: the realm that queued the callback is the backup
+  // incumbent of what it calls, as a timer's is, so that a bound function,
+  // with no script of a page's on the stack, takes it. The microtasks that
+  // the callback queues run after it, in the checkpoint that runs it, as
+  // V8ScriptRunner's MicrotasksScope runs none within a checkpoint.
+  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+  if (v8::Local<v8::Context> incumbent_context;
+      V8ContextOf(isolate, held->realms.incumbent())
+          .ToLocal(&incumbent_context)) {
+    incumbent_scope.emplace(incumbent_context);
+  }
   const v8::TryCatch try_catch(isolate);
   if (callback->Call(context, v8::Undefined(isolate), 0, nullptr).IsEmpty() &&
       try_catch.HasCaught() && try_catch.CanContinue()) {

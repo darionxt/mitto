@@ -1,11 +1,12 @@
 // Which realm a frame's objects, errors and callbacks belong to: a node that a
 // walker of the page gives of a frame's document, a filter's argument and the
 // errors of its lookup, a listener of a frame's realm whose lookup fails, the
-// incumbent of a promise job that no script of the page runs, a frame as a
-// named item of its parent's document, reportError() called on a frame's
-// window, the window, self and frames of a removed frame's window, the
-// promises, chunks and errors of streams made with another realm's
-// constructor or methods, and import.meta.resolve() once its frame has gone.
+// incumbent of a promise job that no script of the page runs and of a bound
+// function that queueMicrotask() queued, a frame as a named item of its
+// parent's document, reportError() called on a frame's window, the window,
+// self and frames of a removed frame's window, the promises, chunks and
+// errors of streams made with another realm's constructor or methods, and
+// import.meta.resolve() once its frame has gone.
 // It runs in a top-level page at an HTTP origin, on the server of
 // tests/test_page_frames.py, and gives a promise of what each case saw, which
 // that test compares with what Chrome 157 gave for it, with the page's origin
@@ -230,7 +231,10 @@
   });
   // A promise job that calls a bound postMessage, with no script of the page
   // on the stack, takes the incumbent that the callback which ran before it
-  // backed up: the page that set the timer, or that added the listener.
+  // backed up: the page that set the timer, or that added the listener. A
+  // bound postMessage that queueMicrotask() queued takes the incumbent of the
+  // call that queued it: the frame whose timer or function queued it, or the
+  // page.
   await caseOf('promiseJobIncumbent', async () => {
     const holder = await frameOf(
       '<!doctype html><iframe id=r srcdoc="<p>r"></iframe><iframe id=c srcdoc="<p>c"></iframe><script>' +
@@ -267,8 +271,13 @@
       dialog.close();
       setTimeout(() => dialog.remove(), 500);
     });
+    const microtaskOfFrameTimer = await sourceOf(() =>
+      current.eval('(target) => setTimeout(() => queueMicrotask(target.postMessage.bind(target, "q", "*")))')(relevant));
+    const microtaskOfFrame = await sourceOf(() =>
+      current.eval('(target) => queueMicrotask(target.postMessage.bind(target, "q", "*"))')(relevant));
+    const microtaskOfPage = await sourceOf(() => queueMicrotask(current.postMessage.bind(relevant, 'q', '*')));
     holder.remove();
-    return {timer, listener, dialogClose};
+    return {timer, listener, dialogClose, microtaskOfFrameTimer, microtaskOfFrame, microtaskOfPage};
   });
   // A frame is a named item of its parent's document as its window.
   await caseOf('namedFrame', async () => {
