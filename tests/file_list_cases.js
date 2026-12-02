@@ -183,6 +183,15 @@
     transfer.setData("text/uri-list", "# comment\r\n\r\n  not a url  \nHTTP://A.example:80/p q\nhttp://b.example/\n");
     return JSON.stringify([transfer.getData("url"), transfer.getData("URL"), transfer.getData("text/uri-list")]);
   });
+  run("DataTransfer: url parses as Blink's URLs do", () => {
+    const transfer = new DataTransfer();
+    const urls = [];
+    for (const list of ["\u0001data:t\rX", "\tHTTP://h\u00e9.example/\u00a0x", "javascript:a\tb"]) {
+      transfer.setData("url", list);
+      urls.push(transfer.getData("url"));
+    }
+    return JSON.stringify(urls);
+  });
   run("DataTransfer: url of none", () => {
     const transfer = new DataTransfer();
     transfer.setData("url", "relative/path\n#x");

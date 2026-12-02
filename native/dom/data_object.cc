@@ -123,7 +123,8 @@ void DataObject::ClearData(const std::u16string& type) {
 std::vector<std::u16string> DataObject::Types() const {
   std::vector<std::u16string> results;
   bool contains_files = false;
-  for (DataObjectItem* item : item_list_.ToVector()) {
+  for (size_t i = 0; i < item_list_.size(); ++i) {
+    DataObjectItem* const item = item_list_[i];
     switch (item->Kind()) {
       case DataObjectItem::kStringKind:
         // Per the spec, type must be unique among all items of kind 'string'.
@@ -144,7 +145,8 @@ std::vector<std::u16string> DataObject::Types() const {
 }
 
 const std::u16string* DataObject::GetData(const std::u16string& type) const {
-  for (DataObjectItem* item : item_list_.ToVector()) {
+  for (size_t i = 0; i < item_list_.size(); ++i) {
+    DataObjectItem* const item = item_list_[i];
     if (item->Kind() == DataObjectItem::kStringKind &&
         item->GetType() == type) {
       return &item->GetAsString();
@@ -161,7 +163,8 @@ void DataObject::SetData(const std::u16string& type,
 
 bool DataObject::InternalAddStringItem(DataObjectItem* new_item) {
   DCHECK_EQ(new_item->Kind(), DataObjectItem::kStringKind);
-  for (DataObjectItem* item : item_list_.ToVector()) {
+  for (size_t i = 0; i < item_list_.size(); ++i) {
+    DataObjectItem* const item = item_list_[i];
     if (item->Kind() == DataObjectItem::kStringKind &&
         item->GetType() == new_item->GetType()) {
       return false;

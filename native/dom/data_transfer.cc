@@ -58,7 +58,6 @@
 #include <vector>
 
 #include "base/strings/string_util.h"
-#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_data_transfer.h"
 #include "mitto/dom/data_object_item.h"
@@ -66,9 +65,9 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/file.h"
 #include "mitto/dom/file_list.h"
+#include "mitto/dom/resolved_url.h"
 #include "mitto/dom/script_values.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
-#include "url/gurl.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -134,9 +133,9 @@ std::u16string ConvertURIListToURL(std::u16string_view uri_list) {
     if (line.empty() || line[0] == '#') {
       continue;
     }
-    const GURL url(line);
-    if (url.is_valid()) {
-      return base::UTF8ToUTF16(url.spec());
+    const ResolvedURL url(line);
+    if (url.IsValid()) {
+      return url.GetString();
     }
   }
   return std::u16string();

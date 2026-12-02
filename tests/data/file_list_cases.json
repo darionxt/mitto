@@ -24,6 +24,7 @@
   "DataTransfer: setDragImage of null": "threw TypeError: Failed to execute 'setDragImage' on 'DataTransfer': parameter 1 is not of type 'Element'.",
   "DataTransfer: setData, getData and types": "string:[[\"text/html\",\"application/x-custom\",\"text/plain\"],\"again\",\"again\",\"<b>x</b>\",\"c\",\"\"]",
   "DataTransfer: url reads the first URL": "string:[\"http://a.example/p%20q\",\"http://a.example/p%20q\",\"# comment\\r\\n\\r\\n  not a url  \\nHTTP://A.example:80/p q\\nhttp://b.example/\\n\"]",
+  "DataTransfer: url parses as Blink's URLs do": "string:[\"data:tX\",\"http://xn--h-bga.example/%C2%A0x\",\"javascript:ab\"]",
   "DataTransfer: url of none": "string:[\"\",[\"text/uri-list\"]]",
   "DataTransfer: types stay the same array until a change": "string:true,false,true,true,[\"text/plain\"]",
   "DataTransfer: clearData": "string:[\"text/html\",\"Files\"] [\"Files\"] 1 1",

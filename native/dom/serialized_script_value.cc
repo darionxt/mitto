@@ -99,7 +99,8 @@ constexpr size_t kTrailerOffsetSize = sizeof(uint64_t) + sizeof(uint32_t);
 // Runtime without their class has with nothing behind them, each with the tag
 // that Blink requires the receiving context to expose, each before those it
 // inherits from. Its copy is another such object. Giving one of them a class
-// means writing what Blink writes.
+// means writing what Blink writes, and its place here stays for what a Runtime
+// without the class stored, as FileList's does.
 struct CopiedWithoutClass {
   // RAW_PTR_EXCLUSION: #global-scope, as WrapperTypeInfo's own.
   RAW_PTR_EXCLUSION const bindings::WrapperTypeInfo* info;
@@ -1220,6 +1221,11 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
         const auto& interfaces = CopiedWithoutClassInterfaces();
         if (!deserializer_.ReadUint32(&index) || index >= interfaces.size()) {
           return {};
+        }
+        // A FileList that a Runtime without its class stored, as IndexedDB
+        // keeps one, which was always empty: an empty FileList now.
+        if (interfaces[index].info == &bindings::V8FileList::kWrapperTypeInfo) {
+          return NewWrapper(bindings::MakeGarbageCollected<FileList>());
         }
         // An object of the interface with nothing behind it, as
         // NewObjectOfInterface() makes one, from the template alone.
