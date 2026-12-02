@@ -136,7 +136,7 @@
   "clone: a copy keeps a clean value": "string:60",
   "clone: a copy of a number keeps a dirty value": "string:7",
   "clone: a copy has its type": "string:[\"on\",\"InvalidStateError\",\"\",\"10\"]",
-  "selectors: a step mismatch from the value attribute or 0": "string:true,false,false,false,false,true,false,true,false,true",
+  "selectors: a step mismatch from the value attribute or 0": "string:true,false,false,false,false,true,false,true,false,true,false,true",
   "selectors: :placeholder-shown follows a script's value": "string:true,false,true",
   "selectors: :dir() follows a script's value": "string:true,false",
   "selectors: :in-range and :out-of-range follow a script's value": "string:true/false,false/true,true/false,true/false",

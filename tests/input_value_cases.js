@@ -348,6 +348,14 @@
       values.push(time.matches(":invalid"));
     }
     time.remove();
+    // A step too large for a double once scaled to milliseconds still mismatches.
+    const huge = input("week", { step: "2.97237621505012537e299" });
+    document.body.appendChild(huge);
+    for (const value of ["1970-W01", "1970-W02"]) {
+      huge.value = value;
+      values.push(huge.matches(":invalid"));
+    }
+    huge.remove();
     return values.join(",");
   });
   run("selectors: :placeholder-shown follows a script's value", () => {

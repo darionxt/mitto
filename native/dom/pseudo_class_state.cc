@@ -858,10 +858,14 @@ bool IsPatternMismatch(const Element& input,
   return MismatchesPattern(*pattern, value);
 }
 
-// The step of a type of dates and times, in the units of its numbers, or
-// none for "any", as Blink's StepRange::ParseStep() reads it with the type's
-// StepDescription, in decimal arithmetic.
-std::optional<double> StepOf(const Element& input, std::u16string_view type) {
+// Whether `value` of a type of dates and times mismatches its step from
+// `base`, as Blink's StepRange::StepMismatch() works it out in decimal
+// arithmetic, with the step that StepRange::ParseStep() reads with the type's
+// StepDescription, none for "any".
+bool IsTemporalStepMismatch(const Element& input,
+                            std::u16string_view type,
+                            double value,
+                            double base) {
   using Description = mitto::StepRange::StepDescription;
   Description description;
   if (type == u"date") {
@@ -882,10 +886,13 @@ std::optional<double> StepOf(const Element& input, std::u16string_view type) {
   const Decimal step = mitto::StepRange::ParseStep(
       kRejectAny, description,
       attribute ? std::u16string_view(*attribute) : std::u16string_view());
-  if (!step.IsFinite()) {
-    return std::nullopt;
-  }
-  return step.ToDouble();
+  // The range's limits play no part in a step mismatch.
+  const Decimal decimal_base = Decimal::FromDouble(base);
+  const mitto::StepRange range(decimal_base, decimal_base, decimal_base,
+                               /*has_min=*/false, /*has_max=*/false,
+                               /*supports_reversed_range=*/false, step,
+                               description);
+  return range.StepMismatch(Decimal::FromDouble(value));
 }
 
 bool IsRadioValueMissing(const Element& radio) {
@@ -943,12 +950,7 @@ bool IsInputValid(const Element& input) {
   if (!base) {
     base = type == u"week" ? -259200000.0 : 0.0;
   }
-  const std::optional<double> step = StepOf(input, type);
-  if (!step) {
-    return true;
-  }
-  const double steps = (*parsed - *base) / *step;
-  return std::abs(steps - std::round(steps)) == 0;
+  return !IsTemporalStepMismatch(input, type, *parsed, *base);
 }
 
 // Whether a candidate for constraint validation is valid.
