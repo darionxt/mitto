@@ -117,6 +117,22 @@
     return [copy.files === list, copy.files.length, copy.files[0] === list[0], names(copy.files),
       copy.files[0].lastModified, copy.value].join(",");
   });
+  run("files: a required input is valid with a file", () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.required = true;
+    document.body.appendChild(input);
+    try {
+      const states = [input.matches(":invalid")];
+      input.files = listOf(file("a.txt"));
+      states.push(input.matches(":invalid"), input.matches(":valid"));
+      input.value = "";
+      states.push(input.matches(":invalid"));
+      return states.join(",");
+    } finally {
+      input.remove();
+    }
+  });
   run("files: the parser's input", () => [$("f1").files.length, JSON.stringify($("f1").value), show($("t1").files)].join(","));
 
   // A structured clone.

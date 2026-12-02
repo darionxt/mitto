@@ -59,6 +59,7 @@
 
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_data_transfer.h"
 #include "mitto/dom/data_object_item.h"
 #include "mitto/dom/data_transfer_item_list.h"
@@ -309,6 +310,10 @@ v8::Local<v8::Value> DataTransfer::Types() {
     data_store_item_list_changed_ = false;
     types = data_object_->Types();
   }
+  // Of the receiver's realm, as Blink converts the frozen array with the
+  // receiver's ScriptState.
+  const v8::Context::Scope context_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   const v8::Local<v8::Array> array = FrozenArrayOfStrings(isolate, types);
   types_.Reset(isolate, array);
   return array;

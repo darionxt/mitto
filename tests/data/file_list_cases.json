@@ -13,6 +13,7 @@
   "files: the value of no files is empty": "string:\"\"",
   "files: a change of type drops them": "string:null,false,0,\"\"",
   "files: a copy has copies of them": "string:false,1,false,a.txt:text/plain:3,1000000000000,C:\\fakepath\\a.txt",
+  "files: a required input is valid with a file": "string:true,false,true,true",
   "files: the parser's input": "string:0,\"\",null",
   "clone: a FileList": "string:[object FileList],false,2,a.txt:text/plain:3,b.png:image/png:4,false,1000000000000,true",
   "clone: an empty FileList": "string:[object FileList],0",

@@ -30,6 +30,7 @@
 
 #include "mitto/dom/data_transfer_item.h"
 
+#include <optional>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -42,6 +43,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/file.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -73,6 +75,17 @@ void RunGetAsStringTask(v8::Isolate* isolate,
   if (!ExecutionContext::IsCallbackRunnable(isolate, context,
                                             incumbent.Get())) {
     return;
+  }
+  // CallbackInvokeHelper: the realm that gave the callback is the backup
+  // incumbent of what it calls, as for a timer's function.
+  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+  if (incumbent && incumbent->IsWindow()) {
+    v8::Local<v8::Context> incumbent_context;
+    if (static_cast<Window*>(incumbent.Get())
+            ->ContextOfGlobalProxy(isolate)
+            .ToLocal(&incumbent_context)) {
+      incumbent_scope.emplace(incumbent_context);
+    }
   }
   v8::Local<v8::Value> arguments[] = {bindings::ToV8String(isolate, data)};
   const v8::MicrotasksScope microtasks_scope(

@@ -31,8 +31,7 @@
 // over the same entries, and which adds a string of a type or a file.
 //
 // Upstream: third_party/blink/renderer/core/clipboard/data_transfer_item_list.h
-// Upstream:
-// third_party/blink/renderer/core/clipboard/data_transfer_item_list.cc
+// Upstream: third_party/blink/renderer/core/clipboard/data_transfer_item_list.cc
 
 #ifndef MITTO_DOM_DATA_TRANSFER_ITEM_LIST_H_
 #define MITTO_DOM_DATA_TRANSFER_ITEM_LIST_H_
