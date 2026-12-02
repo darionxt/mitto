@@ -9,6 +9,7 @@ made, with its items, types, data and files. docs/runtime.md, "Forms", says what
 import http.server
 import json
 import os
+import sqlite3
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -118,3 +119,48 @@ def page_url(native_library: Any) -> Iterator[str]:
 def test_get_as_string_calls_back_with_the_incumbent_that_gave_the_callback(page_url: str) -> None:
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         assert page.evaluate(_INCUMBENT_SCRIPT, timeout=_TIMEOUT_SECONDS) == "direct:frame,microtask:parent"
+
+
+_STORE_FILE_LIST = """
+  new Promise((resolve) => {
+    const request = indexedDB.open("legacy", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("s");
+    request.onsuccess = () => {
+      const transaction = request.result.transaction("s", "readwrite");
+      transaction.objectStore("s").put({ files: new DataTransfer().files }, 1);
+      transaction.oncomplete = () => resolve("stored");
+    };
+  })
+"""
+_READ_FILE_LIST = """
+  new Promise((resolve) => {
+    const request = indexedDB.open("legacy", 1);
+    request.onsuccess = () => {
+      const get = request.result.transaction("s").objectStore("s").get(1);
+      get.onsuccess = () => {
+        const files = get.result.files;
+        resolve([Object.prototype.toString.call(files), files instanceof FileList, files.length, String(files.item(0)),
+          String(files[0])].join(","));
+      };
+    };
+  })
+"""
+
+
+def test_a_file_list_that_a_runtime_without_its_class_stored_reads_back_empty(page_url: str, tmp_path: Path) -> None:
+    # A Runtime without FileList's class wrote an empty FileList as its object of no class, the host object '?' with
+    # index 0, where it now writes Blink's tag 'l' with a length of 0: both require 'l' in the trailer.
+    storage = tmp_path / "storage"
+    with mitto.Session(_storage=storage) as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(_STORE_FILE_LIST, timeout=_TIMEOUT_SECONDS) == "stored"
+    with sqlite3.connect(storage / "IndexedDB") as database:
+        rows = [
+            (rowid, value)
+            for rowid, value in database.execute("SELECT rowid, value FROM entries")
+            if value.count(b"\\l\x00") == 1
+        ]
+        assert len(rows) == 1
+        rowid, value = rows[0]
+        database.execute("UPDATE entries SET value = ? WHERE rowid = ?", (value.replace(b"\\l\x00", b"\\?\x00"), rowid))
+    with mitto.Session(_storage=storage) as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(_READ_FILE_LIST, timeout=_TIMEOUT_SECONDS) == "[object FileList],true,0,null,undefined"
