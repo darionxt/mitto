@@ -83,6 +83,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
 
@@ -1708,6 +1709,8 @@ SVGScriptElement::SVGScriptElement(Document& document)
     : SVGElement(document, u"script"),
       loader_(bindings::MakeGarbageCollected<ScriptLoader>(*this)) {}
 
+SVGScriptElement::~SVGScriptElement() = default;
+
 const bindings::WrapperTypeInfo* SVGScriptElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGScriptElement::kWrapperTypeInfo;
 }
@@ -1874,8 +1877,21 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
+void SVGScriptElement::SetScriptText(const std::u16string& text) {
+  child_text_is_script_text_ = true;
+  script_text_is_empty_ = text.empty();
+  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
+    script_text_ = text;
+  } else {
+    script_text_.reset();
+  }
+}
+
 bool SVGScriptElement::ChildTextIsScriptText(
     const std::u16string& child_text) const {
+  if (script_text_) {
+    return child_text == *script_text_;
+  }
   return child_text_is_script_text_ ||
          (script_text_is_empty_ && child_text.empty());
 }
@@ -1885,10 +1901,17 @@ std::string_view SVGScriptElement::InterfaceName() const {
 }
 
 void SVGScriptElement::FinishParsingChildren() {
-  if (!children_changed_by_api_) {
-    child_text_is_script_text_ = true;
-    script_text_is_empty_ = !HasChildTextContent();
+  if (children_changed_by_api_) {
+    return;
   }
+  // Only a policy that checks script text needs a copy of it.
+  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
+    SetScriptText(ChildTextContent());
+    return;
+  }
+  script_text_.reset();
+  child_text_is_script_text_ = true;
+  script_text_is_empty_ = !HasChildTextContent();
 }
 
 Node* SVGScriptElement::CloneWithoutChildren(Document& document) const {

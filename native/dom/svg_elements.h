@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -833,6 +834,7 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   static SVGScriptElement* Create(Document& document);
 
   explicit SVGScriptElement(Document& document);
+  ~SVGScriptElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
@@ -865,6 +867,9 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   void DispatchLoadEvent() override;
   void DispatchErrorEvent() override;
   bool ChildTextIsScriptText(const std::u16string& child_text) const override;
+  // Gives [[ScriptText]] `text`, a copy of it where a policy requires
+  // Trusted Types.
+  void SetScriptText(const std::u16string& text);
   std::string_view InterfaceName() const override;
   // Blink's FinishParsingChildren(), as HTMLScriptElement's.
   void FinishParsingChildren();
@@ -887,7 +892,9 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   cppgc::Member<ScriptLoader> loader_;
   int start_line_ = 0;
   int start_column_ = 0;
-  // Whether the children still hold [[ScriptText]], and whether it is empty.
+  // [[ScriptText]], kept while a policy requires Trusted Types as it is set;
+  // otherwise whether the children still hold it, and whether it is empty.
+  std::optional<std::u16string> script_text_;
   bool child_text_is_script_text_ = true;
   bool script_text_is_empty_ = true;
   bool children_changed_by_api_ = false;

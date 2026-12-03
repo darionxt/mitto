@@ -39,6 +39,8 @@ HTMLScriptElement::HTMLScriptElement(Document& document)
     : HTMLElement(document, u"script"),
       loader_(bindings::MakeGarbageCollected<ScriptLoader>(*this)) {}
 
+HTMLScriptElement::~HTMLScriptElement() = default;
+
 const bindings::WrapperTypeInfo* HTMLScriptElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLScriptElement::kWrapperTypeInfo;
 }
@@ -102,7 +104,6 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
-  script_text_is_empty_ = text.empty();
   {
     // A script that the replacement prepares runs this text only, whatever
     // a callback that the removal runs puts in.
@@ -115,6 +116,7 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
       ParserAppendChild(mitto::Text::Create(GetDocument(), text));
     }
   }
+  SetScriptText(text);
   child_text_is_script_text_ = ChildTextContent() == text;
 }
 
@@ -150,10 +152,23 @@ void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
   loader_->SetCreatedByParser(parser_document);
 }
 
+void HTMLScriptElement::SetScriptText(const std::u16string& text) {
+  child_text_is_script_text_ = true;
+  script_text_is_empty_ = text.empty();
+  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
+    script_text_ = text;
+  } else {
+    script_text_.reset();
+  }
+}
+
 bool HTMLScriptElement::ChildTextIsScriptText(
     const std::u16string& child_text) const {
   if (approved_script_text_) {
     return child_text == *approved_script_text_;
+  }
+  if (script_text_) {
+    return child_text == *script_text_;
   }
   return child_text_is_script_text_ ||
          (script_text_is_empty_ && child_text.empty());
@@ -164,10 +179,17 @@ std::string_view HTMLScriptElement::InterfaceName() const {
 }
 
 void HTMLScriptElement::FinishParsingChildren() {
-  if (!children_changed_by_api_) {
-    child_text_is_script_text_ = true;
-    script_text_is_empty_ = !HasChildTextContent();
+  if (children_changed_by_api_) {
+    return;
   }
+  // Only a policy that checks script text needs a copy of it.
+  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
+    SetScriptText(ChildTextContent());
+    return;
+  }
+  script_text_.reset();
+  child_text_is_script_text_ = true;
+  script_text_is_empty_ = !HasChildTextContent();
 }
 
 void HTMLScriptElement::SetAlreadyStarted() {

@@ -27,6 +27,7 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   static HTMLScriptElement* Create(Document& document);
 
   explicit HTMLScriptElement(Document& document);
+  ~HTMLScriptElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
@@ -86,6 +87,9 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
   bool ChildTextIsScriptText(const std::u16string& child_text) const override;
+  // Gives [[ScriptText]] `text`, a copy of it where a policy requires
+  // Trusted Types.
+  void SetScriptText(const std::u16string& text);
   std::string_view InterfaceName() const override;
   int StartLine() const override;
   int StartColumn() const override;
@@ -114,7 +118,9 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   void SetTextContent(const std::u16string& text);
 
   cppgc::Member<ScriptLoader> loader_;
-  // Whether the children still hold [[ScriptText]], and whether it is empty.
+  // [[ScriptText]], kept while a policy requires Trusted Types as it is set;
+  // otherwise whether the children still hold it, and whether it is empty.
+  std::optional<std::u16string> script_text_;
   bool child_text_is_script_text_ = true;
   bool script_text_is_empty_ = true;
   bool children_changed_by_api_ = false;
