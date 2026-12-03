@@ -16,6 +16,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/date_components.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/email_input_type.h"
@@ -44,8 +45,6 @@
 namespace mitto::pseudo_class_state {
 
 namespace {
-
-constexpr double kMsPerDay = 86400000.0;
 
 bool IsHTMLSpace(char16_t c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
@@ -164,159 +163,31 @@ std::optional<double> ParseNumber(std::u16string_view text) {
   return value == 0 ? 0 : value;
 }
 
-std::optional<int> ParseDigits(std::u16string_view text) {
-  if (text.empty() || text.size() > 9) {
+// A value of a type of dates and times, parsed by Blink's DateComponents as
+// the type parses it (base_temporal_input_type.h): milliseconds since the
+// epoch in UTC, months since 1970-01 for a month, and milliseconds since
+// midnight for a time.
+std::optional<double> ParseTemporal(std::u16string_view type,
+                                    std::u16string_view text) {
+  DateComponents date;
+  size_t end = 0;
+  bool parsed = false;
+  if (type == u"date") {
+    parsed = date.ParseDate(text, 0, end);
+  } else if (type == u"month") {
+    parsed = date.ParseMonth(text, 0, end);
+  } else if (type == u"week") {
+    parsed = date.ParseWeek(text, 0, end);
+  } else if (type == u"time") {
+    parsed = date.ParseTime(text, 0, end);
+  } else if (type == u"datetime-local") {
+    parsed = date.ParseDateTimeLocal(text, 0, end);
+  }
+  if (!parsed || end != text.length()) {
     return std::nullopt;
   }
-  int value = 0;
-  for (const char16_t c : text) {
-    if (!base::IsAsciiDigit(c)) {
-      return std::nullopt;
-    }
-    value = value * 10 + (c - '0');
-  }
-  return value;
-}
-
-bool IsLeapYear(int year) {
-  return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-}
-
-int DaysInMonth(int year, int month) {
-  constexpr std::array<int, 12> kDays = {31, 28, 31, 30, 31, 30,
-                                         31, 31, 30, 31, 30, 31};
-  return month == 2 && IsLeapYear(year) ? 29 : kDays[month - 1];
-}
-
-// Days from 1970-01-01.
-int64_t DaysFromCivil(int64_t year, int month, int day) {
-  year -= month <= 2;
-  const int64_t era = (year >= 0 ? year : year - 399) / 400;
-  const int64_t year_of_era = year - era * 400;
-  const int64_t day_of_year =
-      (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
-  const int64_t day_of_era =
-      year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-  return era * 146097 + day_of_era - 719468;
-}
-
-int64_t MondayOfFirstWeek(int64_t year) {
-  const int64_t january_4 = DaysFromCivil(year, 1, 4);
-  // 1970-01-01 was a Thursday, day 3 counting from Monday.
-  return january_4 - ((january_4 + 3) % 7 + 7) % 7;
-}
-
-// Four digits or more, 1 to 275760, as Blink's DateComponents reads a year.
-std::optional<int> ParseYear(std::u16string_view text) {
-  if (text.size() < 4) {
-    return std::nullopt;
-  }
-  const std::optional<int> year = ParseDigits(text);
-  if (!year || *year < 1 || *year > 275760) {
-    return std::nullopt;
-  }
-  return year;
-}
-
-// The HTML Standard's date string, as milliseconds at UTC midnight.
-std::optional<double> ParseDate(std::u16string_view text) {
-  const size_t dash = text.find('-');
-  if (dash == std::u16string_view::npos || text.size() != dash + 6 ||
-      text[dash + 3] != '-') {
-    return std::nullopt;
-  }
-  const std::optional<int> year = ParseYear(text.substr(0, dash));
-  const std::optional<int> month = ParseDigits(text.substr(dash + 1, 2));
-  const std::optional<int> day = ParseDigits(text.substr(dash + 4, 2));
-  if (!year || !month || !day || *month < 1 || *month > 12 || *day < 1 ||
-      *day > DaysInMonth(*year, *month) ||
-      (*year == 275760 && (*month > 9 || (*month == 9 && *day > 13)))) {
-    return std::nullopt;
-  }
-  return DaysFromCivil(*year, *month, *day) * kMsPerDay;
-}
-
-// Months since 1970-01.
-std::optional<double> ParseMonth(std::u16string_view text) {
-  const size_t dash = text.find('-');
-  if (dash == std::u16string_view::npos || text.size() != dash + 3) {
-    return std::nullopt;
-  }
-  const std::optional<int> year = ParseYear(text.substr(0, dash));
-  const std::optional<int> month = ParseDigits(text.substr(dash + 1, 2));
-  if (!year || !month || *month < 1 || *month > 12 ||
-      (*year == 275760 && *month > 9)) {
-    return std::nullopt;
-  }
-  return (*year - 1970) * 12.0 + (*month - 1);
-}
-
-// Milliseconds since midnight: HH:MM, then :SS and a fraction if given.
-std::optional<double> ParseTime(std::u16string_view text) {
-  if (text.size() < 5 || text[2] != ':') {
-    return std::nullopt;
-  }
-  const std::optional<int> hour = ParseDigits(text.substr(0, 2));
-  const std::optional<int> minute = ParseDigits(text.substr(3, 2));
-  if (!hour || !minute || *hour > 23 || *minute > 59) {
-    return std::nullopt;
-  }
-  double ms = (*hour * 60.0 + *minute) * 60000.0;
-  if (text.size() == 5) {
-    return ms;
-  }
-  if (text.size() < 8 || text[5] != ':') {
-    return std::nullopt;
-  }
-  const std::optional<int> second = ParseDigits(text.substr(6, 2));
-  if (!second || *second > 59) {
-    return std::nullopt;
-  }
-  ms += *second * 1000.0;
-  if (text.size() == 8) {
-    return ms;
-  }
-  if (text[8] != '.' || text.size() < 10 || text.size() > 12) {
-    return std::nullopt;
-  }
-  const std::u16string_view fraction = text.substr(9);
-  const std::optional<int> digits = ParseDigits(fraction);
-  if (!digits) {
-    return std::nullopt;
-  }
-  return ms + *digits * std::pow(10.0, 3 - static_cast<int>(fraction.size()));
-}
-
-std::optional<double> ParseDateTimeLocal(std::u16string_view text) {
-  const size_t separator = text.find_first_of(u"T ");
-  if (separator == std::u16string_view::npos) {
-    return std::nullopt;
-  }
-  const std::optional<double> date = ParseDate(text.substr(0, separator));
-  const std::optional<double> time = ParseTime(text.substr(separator + 1));
-  if (!date || !time) {
-    return std::nullopt;
-  }
-  return *date + *time;
-}
-
-// Milliseconds of the week's Monday at UTC midnight.
-std::optional<double> ParseWeek(std::u16string_view text) {
-  const size_t dash = text.find(u"-W");
-  if (dash == std::u16string_view::npos || text.size() != dash + 4) {
-    return std::nullopt;
-  }
-  const std::optional<int> year = ParseYear(text.substr(0, dash));
-  const std::optional<int> week = ParseDigits(text.substr(dash + 2, 2));
-  if (!year || !week || *week < 1) {
-    return std::nullopt;
-  }
-  const int64_t first_monday = MondayOfFirstWeek(*year);
-  const int64_t weeks = (MondayOfFirstWeek(*year + 1) - first_monday) / 7;
-  if (*week > weeks) {
-    return std::nullopt;
-  }
-  return (first_monday + (*week - 1) * 7) * kMsPerDay;
+  return type == u"month" ? date.MonthsSinceEpoch()
+                          : date.MillisecondsSinceEpoch();
 }
 
 // A value of a steppable type, parsed for the type.
@@ -325,22 +196,7 @@ std::optional<double> ParseForType(std::u16string_view type,
   if (type == u"number" || type == u"range") {
     return ParseNumber(text);
   }
-  if (type == u"date") {
-    return ParseDate(text);
-  }
-  if (type == u"month") {
-    return ParseMonth(text);
-  }
-  if (type == u"week") {
-    return ParseWeek(text);
-  }
-  if (type == u"time") {
-    return ParseTime(text);
-  }
-  if (type == u"datetime-local") {
-    return ParseDateTimeLocal(text);
-  }
-  return std::nullopt;
+  return ParseTemporal(type, text);
 }
 
 std::optional<double> ParsedAttribute(const Element& input,
@@ -357,10 +213,17 @@ double DefaultMinimum(std::u16string_view type) {
   if (type == u"range" || type == u"time") {
     return 0;
   }
+  // Blink's CreateStepRange() of each type.
   if (type == u"month") {
-    return (1 - 1970) * 12.0;
+    return DateComponents::MinimumMonth();
   }
-  return DaysFromCivil(1, 1, 1) * kMsPerDay;
+  if (type == u"week") {
+    return DateComponents::MinimumWeek();
+  }
+  if (type == u"datetime-local") {
+    return DateComponents::MinimumDateTime();
+  }
+  return DateComponents::MinimumDate();
 }
 
 double DefaultMaximum(std::u16string_view type) {
@@ -371,12 +234,18 @@ double DefaultMaximum(std::u16string_view type) {
     return 100;
   }
   if (type == u"time") {
-    return kMsPerDay - 1;
+    return DateComponents::MaximumTime();
   }
   if (type == u"month") {
-    return (275760 - 1970) * 12.0 + 8;
+    return DateComponents::MaximumMonth();
   }
-  return DaysFromCivil(275760, 9, 13) * kMsPerDay;
+  if (type == u"week") {
+    return DateComponents::MaximumWeek();
+  }
+  if (type == u"datetime-local") {
+    return DateComponents::MaximumDateTime();
+  }
+  return DateComponents::MaximumDate();
 }
 
 struct StepRange {

@@ -12,6 +12,7 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/known_gap.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -168,7 +169,10 @@ v8::Local<v8::Value> HTMLInputElement::ValueAsDate() const {
   if (!std::isfinite(date)) {
     return v8::Null(isolate);
   }
-  return v8::Date::New(isolate->GetCurrentContext(), date)
+  // A Date of the receiver's realm, as Blink makes it with the receiver's
+  // ScriptState.
+  return v8::Date::New(bindings::ReceiverRealmScope::CreationContext(isolate),
+                       date)
       .FromMaybe(v8::Local<v8::Value>());
 }
 

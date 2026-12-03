@@ -189,6 +189,31 @@
     return JSON.stringify(element.value);
   });
 
+  run("valueAsNumber: bounds", () =>
+    [["week", 1e30], ["week", -1e300], ["week", 8640000000000001], ["time", -1e-10], ["time", -0.4], ["time", 1e300],
+      ["date", 1e300], ["month", -1e300]].map(([type, n]) => {
+      const element = input(type, type === "time" ? { step: "0.001" } : {});
+      element.valueAsNumber = n;
+      return `${type} ${n}=${JSON.stringify(element.value)}`;
+    }).join(","),
+  );
+
+  // What the selectors read of a value.
+  run("selectors: a long year", () =>
+    [["date", "0000002026-12-03", { max: "2000-01-01" }], ["month", "0000002026-12", { min: "2030-01" }],
+      ["week", "0000002026-W49", { max: "2026-W01" }], ["datetime-local", "0000002026-12-03T10:00", { max: "2026-12-03T09:00" }],
+      ["time", "10:00:00.5", { max: "10:00", step: "any" }], ["date", "2026-12-03", { min: "0000002026-12-04" }]].map(
+      ([type, value, attributes]) => {
+        const element = input(type, attributes);
+        element.value = value;
+        document.body.append(element);
+        const result = [JSON.stringify(element.value), element.valueAsNumber, element.matches(":valid"),
+          element.matches(":out-of-range"), element.matches(":in-range")].join("|");
+        element.remove();
+        return `${type}=${result}`;
+      }).join(","),
+  );
+
   // Stepping.
   const step = (type, value, attributes, calls) => {
     const element = input(type, attributes);

@@ -38,6 +38,8 @@
   "valueAsDate: set undefined": "undefined",
   "valueAsDate: set null on text": "threw InvalidStateError: Failed to set the 'valueAsDate' property on 'HTMLInputElement': This input element does not support Date values.",
   "valueAsDate: a Date beyond the range": "string:\"275760-09-13\"",
+  "valueAsNumber: bounds": "string:week 1e+30=\"\",week -1e+300=\"\",week 8640000000000001=\"275760-W37\",time -1e-10=\"\",time -0.4=\"23:59:59.999\",time 1e+300=\"23:42:20.160\",date 1e+300=\"\",month -1e+300=\"\"",
+  "selectors: a long year": "string:date=\"0000002026-12-03\"|1796256000000|false|true|false,month=\"0000002026-12\"|683|false|true|false,week=\"0000002026-W49\"|1795996800000|false|true|false,datetime-local=\"2026-12-03T10:00\"|1796292000000|false|true|false,time=\"10:00:00.5\"|36000500|false|true|false,date=\"2026-12-03\"|1796256000000|false|true|false",
   "stepUp: date": "string:2026-12-04,2027-01-03,2027-01-01,2026-12-31",
   "stepUp: date step 7": "string:2026-12-10,2026-12-03,2026-11-26",
   "stepUp: date with min": "string:2026-12-08,2026-12-01",

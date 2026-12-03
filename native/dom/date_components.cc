@@ -789,6 +789,12 @@ bool DateComponents::SetMillisecondsSinceEpochForWeek(double ms) {
   }
   ms = round(ms);
 
+  // Not in Blink: a year past the range anyway, which MsToYear() would convert
+  // to an int that overflows far beyond, as Blink returns false for it below.
+  if (std::fabs(ms) > 1e18) {
+    return false;
+  }
+
   year_ = MsToYear(ms);
   if (year_ < MinimumYear() || year_ > MaximumYear()) {
     return false;
