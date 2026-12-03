@@ -593,32 +593,15 @@ void ContentSecurityPolicy::LogInfoToConsole(std::string message) {
 }
 
 bool ContentSecurityPolicy::ShouldCheckEval() const {
-  for (const network::ContentSecurityPolicy& policy : policies_) {
-    if (CSPDirectiveListShouldCheckEval(policy)) {
-      return true;
-    }
-  }
-  return TrustedTypesRequired();
+  return should_check_eval_ || TrustedTypesRequired();
 }
 
 std::u16string ContentSecurityPolicy::EvalDisabledErrorMessage() const {
-  for (const network::ContentSecurityPolicy& policy : policies_) {
-    std::u16string message;
-    if (CSPDirectiveListShouldDisableEval(policy, message)) {
-      return message;
-    }
-  }
-  return std::u16string();
+  return disable_eval_error_message_.value_or(std::u16string());
 }
 
 std::u16string ContentSecurityPolicy::WasmEvalDisabledErrorMessage() const {
-  for (const network::ContentSecurityPolicy& policy : policies_) {
-    std::u16string message;
-    if (CSPDirectiveListShouldDisableWasmEval(policy, message)) {
-      return message;
-    }
-  }
-  return std::u16string();
+  return disable_wasm_eval_error_message_.value_or(std::u16string());
 }
 
 void ContentSecurityPolicy::UpdateCodeGenerationOfDelegate() {
@@ -1159,6 +1142,20 @@ void ContentSecurityPolicy::ComputeInternalStateForParsedPolicy(
   if (policy.require_trusted_types_for ==
       network::CSPRequireTrustedTypesFor::kScript) {
     require_trusted_types_ = true;
+  }
+  // ShouldCheckEval()'s loop over the policies, kept as each comes.
+  should_check_eval_ |= CSPDirectiveListShouldCheckEval(policy);
+  // The first policy's messages, as Blink keeps them.
+  std::u16string disable_eval_message;
+  if (CSPDirectiveListShouldDisableEval(policy, disable_eval_message) &&
+      !disable_eval_error_message_) {
+    disable_eval_error_message_ = std::move(disable_eval_message);
+  }
+  std::u16string disable_wasm_eval_message;
+  if (CSPDirectiveListShouldDisableWasmEval(policy,
+                                            disable_wasm_eval_message) &&
+      !disable_wasm_eval_error_message_) {
+    disable_wasm_eval_error_message_ = std::move(disable_wasm_eval_message);
   }
   // Since hashes are per-directive, but inline content is checked against
   // every directive that could apply, the algorithms of the script and style

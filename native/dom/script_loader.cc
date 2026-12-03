@@ -336,15 +336,17 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // [CSP]</spec>
   //
   // The script's place, which a violation names, resets for a write, as
-  // Blink's does.
-  if (!src) {
+  // Blink's does. Without policies, which allow everything, the document's URL,
+  // which a data: URL's document holds whole, is not copied for each script.
+  ContentSecurityPolicy* const csp = context_window->GetContentSecurityPolicy();
+  if (!src && !csp->GetParsedPolicies().empty()) {
     ContentSecurityPolicy::ContextLocation location{
         .url = element_document.UrlForBinding(), .line = 1, .column = 1};
     if (!element_document.IsInDocumentWrite()) {
       location.line = ScriptElement().StartLine() + 1;
       location.column = ScriptElement().StartColumn() + 1;
     }
-    if (!context_window->GetContentSecurityPolicy()->AllowInline(
+    if (!csp->AllowInline(
             // HTMLScriptElement::AllowInlineScriptForCSP(); an SVG script's
             // is always a script's.
             script_type_ == ScriptTypeAtPrepare::kSpeculationRules &&

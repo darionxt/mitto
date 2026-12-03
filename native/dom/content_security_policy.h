@@ -46,6 +46,7 @@
 #ifndef MITTO_DOM_CONTENT_SECURITY_POLICY_H_
 #define MITTO_DOM_CONTENT_SECURITY_POLICY_H_
 
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -272,6 +273,12 @@ class ContentSecurityPolicy final
   std::vector<std::string> console_messages_;
   bool header_delivered_ = false;
   bool require_trusted_types_ = false;
+  // Whether a policy's directive for scripts lacks 'unsafe-eval'.
+  bool should_check_eval_ = false;
+  // The messages of the first policy that disables eval, or WebAssembly, as
+  // Blink's disable_eval_error_message_ and disable_wasm_eval_error_message_.
+  std::optional<std::u16string> disable_eval_error_message_;
+  std::optional<std::u16string> disable_wasm_eval_error_message_;
   // The algorithms of the hashes of the script and style directives, whose
   // digests of inline content an inline check computes.
   std::set<network::IntegrityAlgorithm> hash_algorithms_used_;
