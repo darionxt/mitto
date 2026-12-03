@@ -2591,22 +2591,22 @@ void Document::SetContent(const std::u16string& content,
   content_sanitizer_ = nullptr;
 }
 
-void Document::Write(const std::vector<std::u16string>& text,
+void Document::Write(const std::vector<bindings::TrustedString>& text,
                      bindings::ExceptionState& exception_state) {
   // The strings are one, as a TrustedHTML is its string with no policy to
   // check it against.
   std::u16string string;
-  for (const std::u16string& piece : text) {
-    string += piece;
+  for (const bindings::TrustedString& piece : text) {
+    string += piece.value;
   }
   Write(string, Window::Entered(), exception_state);
 }
 
-void Document::Writeln(const std::vector<std::u16string>& text,
+void Document::Writeln(const std::vector<bindings::TrustedString>& text,
                        bindings::ExceptionState& exception_state) {
   std::u16string string;
-  for (const std::u16string& piece : text) {
-    string += piece;
+  for (const bindings::TrustedString& piece : text) {
+    string += piece.value;
   }
   string += u'\n';
   Write(string, Window::Entered(), exception_state);

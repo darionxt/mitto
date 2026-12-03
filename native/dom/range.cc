@@ -965,8 +965,9 @@ Range* Range::CloneRange() const {
 // for none or the html element, with html, head and body elements dropped and
 // their children kept.
 DocumentFragment* Range::CreateContextualFragment(
-    const std::u16string& fragment_markup,
+    const bindings::TrustedString& trusted_fragment_markup,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& fragment_markup = trusted_fragment_markup.value;
   Node* const node = start_container_.Get();
   Element* element = nullptr;
   if (!start_offset_ &&

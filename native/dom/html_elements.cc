@@ -1022,8 +1022,9 @@ std::u16string HTMLIFrameElement::Srcdoc() const {
   return srcdoc ? *srcdoc : u"";
 }
 
-void HTMLIFrameElement::SetSrcdoc(const std::u16string& srcdoc,
+void HTMLIFrameElement::SetSrcdoc(const bindings::TrustedString& trusted_srcdoc,
                                   bindings::ExceptionState& exception_state) {
+  const std::u16string& srcdoc = trusted_srcdoc.value;
   SetAttributeWithoutValidation(u"srcdoc", srcdoc);
 }
 

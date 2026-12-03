@@ -26,6 +26,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
@@ -128,13 +129,13 @@ class Document : public Node {
   // about:blank, of the current window's origin and of no window, made of
   // `html` with its declarative shadow roots, as Blink's parseHTMLInternal()
   // makes it, sanitized as the options say (dom_parser.cc).
-  static Document* ParseHTMLUnsafe(const std::u16string& html,
+  static Document* ParseHTMLUnsafe(const bindings::TrustedString& html,
                                    bindings::ExceptionState& exception_state);
   static Document* ParseHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::ParseHTMLUnsafeOptions& options,
       bindings::ExceptionState& exception_state);
-  static Document* ParseHTMLUnsafe(const std::u16string& html,
+  static Document* ParseHTMLUnsafe(const bindings::TrustedString& html,
                                    TrustedHTMLParserOptions* options,
                                    bindings::ExceptionState& exception_state);
   static Document* ParseHTML(const std::u16string& html,
@@ -415,9 +416,9 @@ class Document : public Node {
                const std::u16string& features,
                bindings::ExceptionState& exception_state);
   void Close(bindings::ExceptionState& exception_state);
-  void Write(const std::vector<std::u16string>& text,
+  void Write(const std::vector<bindings::TrustedString>& text,
              bindings::ExceptionState& exception_state);
-  void Writeln(const std::vector<std::u16string>& text,
+  void Writeln(const std::vector<bindings::TrustedString>& text,
                bindings::ExceptionState& exception_state);
   // The script element whose classic script runs, and null outside one: an
   // HTMLOrSVGScriptElement, as the bindings return a union of interfaces.

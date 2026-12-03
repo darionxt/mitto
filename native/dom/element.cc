@@ -1653,8 +1653,9 @@ bool HasNonInBodyInsertionMode(const Element& element) {
 
 }  // namespace
 
-void Element::SetInnerHTML(const std::u16string& html,
+void Element::SetInnerHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   // Blink's SetInnerHTMLInternal(): empty markup clears the children as
   // textContent does, with no fragment parse, which would set the document's
   // declarative flag.
@@ -1670,21 +1671,24 @@ void Element::SetInnerHTML(const std::u16string& html,
   ReplaceChildrenWithNodes(nodes);
 }
 
-void Element::SetHTMLUnsafe(const std::u16string& html,
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                             bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
 }
 
-void Element::SetHTMLUnsafe(const std::u16string& html,
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                             const bindings::SetHTMLUnsafeOptions& options,
                             bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
                   exception_state);
 }
 
-void Element::SetHTMLUnsafe(const std::u16string& html,
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                             TrustedHTMLParserOptions* options,
                             bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
                   exception_state);
 }
@@ -1705,9 +1709,10 @@ void Element::AppendHTML(const std::u16string& html,
 }
 
 void Element::AppendHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kAppend, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -1722,9 +1727,10 @@ void Element::PrependHTML(const std::u16string& html,
 }
 
 void Element::PrependHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -1739,9 +1745,10 @@ void Element::BeforeHTML(const std::u16string& html,
 }
 
 void Element::BeforeHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kBefore, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -1756,9 +1763,10 @@ void Element::AfterHTML(const std::u16string& html,
 }
 
 void Element::AfterHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kAfter, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -1773,9 +1781,10 @@ void Element::ReplaceWithHTML(const std::u16string& html,
 }
 
 void Element::ReplaceWithHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -1912,8 +1921,9 @@ void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
   }
 }
 
-void Element::SetOuterHTML(const std::u16string& html,
+void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   Node* const parent = ParentNode();
   if (!parent) {
     return;
@@ -2022,8 +2032,9 @@ void Element::InsertAdjacentText(const std::u16string& where,
 }
 
 void Element::InsertAdjacentHTML(const std::u16string& position,
-                                 const std::u16string& text,
+                                 const bindings::TrustedString& trusted_text,
                                  bindings::ExceptionState& exception_state) {
+  const std::u16string& text = trusted_text.value;
   // Blink's ContextNodeForInsertion() and InsertAdjacentHTMLInternal(): a
   // parent that is not an element, or the html element of an HTML document,
   // parses in a new body element.

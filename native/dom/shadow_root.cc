@@ -174,8 +174,9 @@ std::u16string ShadowRoot::InnerHTML() const {
   return SerializeChildren(*this);
 }
 
-void ShadowRoot::SetInnerHTML(const std::u16string& html,
+void ShadowRoot::SetInnerHTML(const bindings::TrustedString& trusted_html,
                               bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   // Blink's SetInnerHTMLInternal(): the markup parses as a fragment of the
   // host, with no declarative shadow roots, whose elements take this root's
   // registry, and takes the children's place in one record.
@@ -191,21 +192,24 @@ void ShadowRoot::SetInnerHTML(const std::u16string& html,
   }
 }
 
-void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
 }
 
-void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                const bindings::SetHTMLUnsafeOptions& options,
                                bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
                   exception_state);
 }
 
-void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                TrustedHTMLParserOptions* options,
                                bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
                   exception_state);
 }
@@ -226,9 +230,10 @@ void ShadowRoot::AppendHTML(const std::u16string& html,
 }
 
 void ShadowRoot::AppendHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kAppend, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -243,9 +248,10 @@ void ShadowRoot::PrependHTML(const std::u16string& html,
 }
 
 void ShadowRoot::PrependHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);

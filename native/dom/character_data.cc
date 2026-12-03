@@ -98,9 +98,10 @@ void CharacterData::BeforeHTML(const std::u16string& html,
 }
 
 void CharacterData::BeforeHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kBefore, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -115,9 +116,10 @@ void CharacterData::AfterHTML(const std::u16string& html,
 }
 
 void CharacterData::AfterHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kAfter, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);
@@ -132,9 +134,10 @@ void CharacterData::ReplaceWithHTML(const std::u16string& html,
 }
 
 void CharacterData::ReplaceWithHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
                SanitizerConfiguration::Mode::kUnsafe,
                HtmlSettingOptions(options), exception_state);

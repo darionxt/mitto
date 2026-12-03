@@ -31,9 +31,10 @@ void DOMParser::Trace(cppgc::Visitor* visitor) const {
 }
 
 Document* DOMParser::ParseFromString(
-    const std::u16string& string,
+    const bindings::TrustedString& trusted_string,
     const std::u16string& type,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& string = trusted_string.value;
   // DocumentInit with the window's URL and the window as its execution
   // context, which gives the window's origin, and no frame: an HTML document,
   // or an XML document whose MIME type is the one given, which the parser
@@ -86,22 +87,25 @@ Document* ParseHTMLWithOptions(const std::u16string& html,
 
 }  // namespace
 
-Document* Document::ParseHTMLUnsafe(const std::u16string& html,
+Document* Document::ParseHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   return ParseHTMLInternal(html, std::nullopt);
 }
 
 Document* Document::ParseHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::ParseHTMLUnsafeOptions& options,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
                               HtmlSettingOptions(options), exception_state);
 }
 
-Document* Document::ParseHTMLUnsafe(const std::u16string& html,
+Document* Document::ParseHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                     TrustedHTMLParserOptions* options,
                                     bindings::ExceptionState& exception_state) {
+  const std::u16string& html = trusted_html.value;
   return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
                               HtmlSettingOptions(*options), exception_state);
 }

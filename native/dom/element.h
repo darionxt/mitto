@@ -22,6 +22,7 @@
 
 #include "base/containers/span.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
@@ -171,7 +172,7 @@ class Element : public Node {
                             bindings::ExceptionState& exception_state);
   bool HasAttributes() const { return !attributes_.empty(); }
   std::u16string InnerHTML() const;
-  void SetInnerHTML(const std::u16string& html,
+  void SetInnerHTML(const bindings::TrustedString& html,
                     bindings::ExceptionState& exception_state);
   std::u16string OuterHTML() const;
   // The markup of its children, as innerHTML gives it, with the shadow roots
@@ -194,12 +195,12 @@ class Element : public Node {
   // name a Sanitizer, with removeUnsafe(), and setHTMLUnsafe() only by a
   // Sanitizer that they name. Empty markup clears the children, as innerHTML's
   // does, before any Sanitizer.
-  void SetHTMLUnsafe(const std::u16string& html,
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
                      bindings::ExceptionState& exception_state);
-  void SetHTMLUnsafe(const std::u16string& html,
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
                      const bindings::SetHTMLUnsafeOptions& options,
                      bindings::ExceptionState& exception_state);
-  void SetHTMLUnsafe(const std::u16string& html,
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
                      TrustedHTMLParserOptions* options,
                      bindings::ExceptionState& exception_state);
   void SetHTML(const std::u16string& html,
@@ -211,35 +212,35 @@ class Element : public Node {
                   const bindings::SetHTMLOptions& options,
                   bindings::ExceptionState& exception_state);
   void AppendHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void PrependHTML(const std::u16string& html,
                    const bindings::SetHTMLOptions& options,
                    bindings::ExceptionState& exception_state);
   void PrependHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void BeforeHTML(const std::u16string& html,
                   const bindings::SetHTMLOptions& options,
                   bindings::ExceptionState& exception_state);
   void BeforeHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void AfterHTML(const std::u16string& html,
                  const bindings::SetHTMLOptions& options,
                  bindings::ExceptionState& exception_state);
   void AfterHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void ReplaceWithHTML(const std::u16string& html,
                        const bindings::SetHTMLOptions& options,
                        bindings::ExceptionState& exception_state);
   void ReplaceWithHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   // The stream methods, in it and around it (html_stream.h).
@@ -274,7 +275,7 @@ class Element : public Node {
   WritableStream* StreamReplaceWithHTMLUnsafe(
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
-  void SetOuterHTML(const std::u16string& html,
+  void SetOuterHTML(const bindings::TrustedString& html,
                     bindings::ExceptionState& exception_state);
   Element* Closest(const std::u16string& selectors,
                    bindings::ExceptionState& exception_state);
@@ -287,7 +288,7 @@ class Element : public Node {
                           const std::u16string& data,
                           bindings::ExceptionState& exception_state);
   void InsertAdjacentHTML(const std::u16string& position,
-                          const std::u16string& text,
+                          const bindings::TrustedString& text,
                           bindings::ExceptionState& exception_state);
   // HTMLOrForeignElement's tabIndex: the attribute's integer, or else the
   // element's default, as Blink's Element::tabIndex() reads it.
