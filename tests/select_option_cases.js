@@ -509,11 +509,14 @@
     select.setAttributeNS("urn:x", "required", "");
     const group = document.createElement("optgroup");
     group.setAttributeNS("urn:x", "disabled", "");
+    const placeholder = make('<option value="">x</option><option>a</option>');
+    placeholder.setAttributeNS("urn:x", "required", "");
     return [
       select.options[0].matches(":disabled"),
       select.options[1].matches(":default"),
       select.matches(":required"),
       group.matches(":disabled"),
+      placeholder.matches(":invalid"),
       state(select),
     ].join(",");
   });
