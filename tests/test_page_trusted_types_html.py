@@ -101,5 +101,7 @@ def test_the_sinks_of_html_hold_markup_to_trusted_types_as_chrome_s_do(name: str
             time.sleep(0.05)
             found = json.loads(page.evaluate("JSON.stringify(window.out)", timeout=_TIMEOUT_SECONDS))
         time.sleep(_SETTLE_SECONDS)
+        settled = json.loads(page.evaluate("JSON.stringify(window.out)", timeout=_TIMEOUT_SECONDS))
         console = [[message.level, message.text] for message in page.console_messages]
+    assert settled == expected["value"]
     assert console == expected["console"]

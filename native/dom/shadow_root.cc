@@ -178,21 +178,18 @@ std::u16string ShadowRoot::InnerHTML() const {
 
 void ShadowRoot::SetInnerHTML(const bindings::TrustedString& trusted_html,
                               bindings::ExceptionState& exception_state) {
-  // The options that a default policy's createParserOptions() gives it are
-  // a Known Gap.
-  const std::u16string html =
-      TrustedTypesCheckForLegacyFragment(
-          trusted_html, GetDocument().ContextWindow(), "ShadowRoot",
-          "innerHTML", !GetDocument().IsHTMLDocument(), exception_state)
-          .first;
+  const auto [html, resolved_options] = TrustedTypesCheckForLegacyFragment(
+      trusted_html, GetDocument().ContextWindow(), "ShadowRoot", "innerHTML",
+      !GetDocument().IsHTMLDocument(), exception_state);
   if (exception_state.HadException()) {
     return;
   }
   // Blink's SetInnerHTMLInternal(): the markup parses as a fragment of the
   // host, with no declarative shadow roots, whose elements take this root's
   // registry, and takes the children's place in one record.
-  const NodeVector nodes = Host()->ParseFragment(
-      html, *Host(), CustomElementRegistry(), exception_state);
+  const NodeVector nodes =
+      Host()->ParseFragment(html, *Host(), CustomElementRegistry(),
+                            resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }

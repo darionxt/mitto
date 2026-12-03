@@ -969,9 +969,8 @@ Range* Range::CloneRange() const {
 DocumentFragment* Range::CreateContextualFragment(
     const bindings::TrustedString& trusted_fragment_markup,
     bindings::ExceptionState& exception_state) {
-  // Blink's options of a contextual fragment, whose scripts may run; the
-  // options that a default policy's createParserOptions() gives it are a Known
-  // Gap.
+  // Blink's options of a contextual fragment, whose scripts may run, which a
+  // default policy's createParserOptions() may vet.
   HtmlSettingOptions resolved_options;
   resolved_options.run_scripts = true;
   const std::u16string fragment_markup = TrustedTypesCheckForFragment(
@@ -1017,10 +1016,16 @@ DocumentFragment* Range::CreateContextualFragment(
       fragment->ParserAppendChild(child.Get());
     }
   } else {
-    // Its scripts run once they are connected, unlike innerHTML's.
-    for (const cppgc::Persistent<Node>& child : ParseHtmlFragment(
-             *element, fragment_markup, FragmentParserOptions(*element),
-             FragmentScripts::kRunnable)) {
+    // Its scripts run once they are connected, unlike innerHTML's, unless
+    // the options that a default policy vetted say otherwise.
+    const NodeVector nodes = element->ParseFragment(
+        fragment_markup, *element,
+        FragmentParserOptions(*element).fragment_registry, resolved_options,
+        exception_state);
+    if (exception_state.HadException()) {
+      return nullptr;
+    }
+    for (const cppgc::Persistent<Node>& child : nodes) {
       fragment->ParserAppendChild(child.Get());
     }
   }

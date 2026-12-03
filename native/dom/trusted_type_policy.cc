@@ -227,9 +227,14 @@ TrustedTypePolicy::CreateParserOptionsInternal(
   if (out->IsNullOrUndefined()) {
     return nullptr;
   }
+  // What a getter of the result throws goes to the caller too, as Blink's
+  // TryRethrowScope around SetHTMLUnsafeOptions::Create() has it.
   bindings::SetHTMLUnsafeOptions options;
-  if (!bindings::FromV8(isolate, out, exception_state, &options)) {
-    return std::nullopt;
+  {
+    const bindings::TryRethrowScope rethrow(isolate, exception_state);
+    if (!bindings::FromV8(isolate, out, exception_state, &options)) {
+      return std::nullopt;
+    }
   }
   std::optional<SanitizerConfiguration> sanitizer;
   if (!SanitizerOf(options, sanitizer, exception_state)) {

@@ -41,6 +41,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/page_messages.h"
+#include "third_party/icu/source/common/unicode/uchar.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-debug.h"
@@ -54,6 +55,23 @@ namespace {
 
 // Blink's kMaxSampleLength.
 constexpr size_t kMaxSampleLength = 40;
+
+// Blink's StringView::StripWhiteSpace(), with IsSpaceOrNewline(): ASCII
+// whitespace with the vertical tab, and beyond ASCII each character whose
+// bidirectional class is white space.
+std::u16string_view StripWhiteSpace(std::u16string_view text) {
+  const auto is_space = [](char16_t c) {
+    return c <= 0x7F ? c == u' ' || (c >= u'\t' && c <= u'\r')
+                     : u_charDirection(c) == U_WHITE_SPACE_NEUTRAL;
+  };
+  while (!text.empty() && is_space(text.front())) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && is_space(text.back())) {
+    text.remove_suffix(1);
+  }
+  return text;
+}
 
 // Blink's StripURLForUseInReport() for a directive other than frame-src,
 // object-src or fenced-frame-src: the scheme of a URL that is not http, https,
@@ -79,13 +97,11 @@ std::u16string ViolationSample(std::u16string_view sample_prefix,
                                std::u16string_view sample) {
   std::u16string result;
   if (!sample_prefix.empty()) {
-    result += base::TrimWhitespace(sample_prefix, base::TRIM_ALL)
-                  .substr(0, kMaxSampleLength);
+    result += StripWhiteSpace(sample_prefix).substr(0, kMaxSampleLength);
     result += u'|';
   }
   if (!sample.empty()) {
-    result += base::TrimWhitespace(sample, base::TRIM_ALL)
-                  .substr(0, kMaxSampleLength);
+    result += StripWhiteSpace(sample).substr(0, kMaxSampleLength);
   }
   return result;
 }
@@ -248,8 +264,11 @@ void ContentSecurityPolicy::ReportTrustedTypesSinkViolation(
             if (!target) {
               return;
             }
-            target->DispatchEvent(SecurityPolicyViolationEvent::Create(
-                u"securitypolicyviolation", init));
+            SecurityPolicyViolationEvent* const event =
+                SecurityPolicyViolationEvent::Create(u"securitypolicyviolation",
+                                                     init);
+            event->SetTrusted(true);
+            target->DispatchEvent(event);
           },
           cppgc::WeakPersistent<ExecutionContext>(delegate_.Get()),
           std::move(init)));

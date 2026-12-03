@@ -12,6 +12,8 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/content_security_policy.h"
@@ -102,6 +104,13 @@ bool TrustedTypeFail(TrustedTypeViolationKind kind,
     exception_state.ThrowTypeError(GetMessage(kind));
   }
   return !allow;
+}
+
+// Whether the Persona's runtime features have TrustedTypesCreateParserOptions,
+// off for Chrome 155 and 156, as Blink's RuntimeEnabledFeatures ask.
+bool CreateParserOptionsEnabled(v8::Isolate* isolate) {
+  return bindings::PerIsolateData::From(isolate)->features().IsEnabled(
+      bindings::RuntimeFeature::kTrustedTypesCreateParserOptions);
 }
 
 TrustedTypePolicy* GetDefaultPolicy(ExecutionContext* context) {
@@ -246,7 +255,10 @@ std::u16string TrustedTypesCheckForFragment(
     std::string_view property_name,
     bool is_xml_document,
     bindings::ExceptionState& exception_state) {
-  if (!is_xml_document) {
+  const bool parser_options =
+      !is_xml_document &&
+      CreateParserOptionsEnabled(exception_state.GetIsolate());
+  if (parser_options) {
     std::optional<HtmlSettingOptions> trusted_options =
         TrustedTypesCheckForParserOptions(
             resolved_options, /*fail_if_default_policy_is_missing=*/false,
@@ -259,7 +271,7 @@ std::u16string TrustedTypesCheckForFragment(
   if (html.is_trusted) {
     return html.value;
   }
-  if (!is_xml_document && resolved_options.trusted) {
+  if (parser_options && resolved_options.trusted) {
     return html.value;
   }
   return TrustedTypesCheckForHTML(html.value, context, interface_name,

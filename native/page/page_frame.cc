@@ -780,6 +780,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   // window's policy container.
   document->InitContentSecurityPolicies(
       old_document->GetContentSecurityPolicy()->GetParsedPolicies());
+  document->SetHttpStatusCode(old_document->HttpStatusCode());
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);

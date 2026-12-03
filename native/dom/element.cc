@@ -1622,6 +1622,15 @@ NodeVector Element::ParseFragment(const std::u16string& html,
                                   Element& context,
                                   mitto::CustomElementRegistry* registry,
                                   bindings::ExceptionState& exception_state) {
+  return ParseFragment(html, context, registry, HtmlSettingOptions(),
+                       exception_state);
+}
+
+NodeVector Element::ParseFragment(const std::u16string& html,
+                                  Element& context,
+                                  mitto::CustomElementRegistry* registry,
+                                  const HtmlSettingOptions& settings,
+                                  bindings::ExceptionState& exception_state) {
   // A document that is not HTML parses markup as XML, on libxml2, and takes
   // no declarative shadow roots afterwards, as Blink's
   // ParseHTMLFragmentInternal() sets it for any fragment.
@@ -1632,9 +1641,20 @@ NodeVector Element::ParseFragment(const std::u16string& html,
         .SetAllowDeclarativeShadowRoots(false);
     return ParseXmlFragment(context, html, exception_state);
   }
+  // A Sanitizer of the options parses inert, of no registry, as the
+  // HTML-setting methods' parse does (ParseFragmentForHTMLMethod()).
+  std::optional<StreamingSanitizer> sanitizer = CreateStreamingSanitizer(
+      SanitizerConfiguration::Mode::kUnsafe, settings, exception_state);
+  if (exception_state.HadException()) {
+    return NodeVector();
+  }
   HtmlParserOptions options = FragmentParserOptions(context);
-  options.fragment_registry = registry;
-  return ParseHtmlFragment(context, html, options);
+  options.fragment_registry = sanitizer ? nullptr : registry;
+  options.sanitizer = sanitizer ? &*sanitizer : nullptr;
+  return ParseHtmlFragment(context, html, options,
+                           settings.run_scripts
+                               ? FragmentScripts::kRunnable
+                               : FragmentScripts::kAlreadyStarted);
 }
 
 namespace {
@@ -1656,13 +1676,9 @@ bool HasNonInBodyInsertionMode(const Element& element) {
 
 void Element::SetInnerHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
-  // The options that a default policy's createParserOptions() gives it are
-  // a Known Gap.
-  const std::u16string html =
-      TrustedTypesCheckForLegacyFragment(
-          trusted_html, GetDocument().ContextWindow(), "Element", "innerHTML",
-          !GetDocument().IsHTMLDocument(), exception_state)
-          .first;
+  const auto [html, resolved_options] = TrustedTypesCheckForLegacyFragment(
+      trusted_html, GetDocument().ContextWindow(), "Element", "innerHTML",
+      !GetDocument().IsHTMLDocument(), exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -1674,7 +1690,9 @@ void Element::SetInnerHTML(const bindings::TrustedString& trusted_html,
     RemoveChildren();
     return;
   }
-  const NodeVector nodes = ParseFragment(html, *this, exception_state);
+  const NodeVector nodes =
+      ParseFragment(html, *this, FragmentParserOptions(*this).fragment_registry,
+                    resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -1979,13 +1997,9 @@ void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
 
 void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
-  // The options that a default policy's createParserOptions() gives it are
-  // a Known Gap.
-  const std::u16string html =
-      TrustedTypesCheckForLegacyFragment(
-          trusted_html, GetDocument().ContextWindow(), "Element", "outerHTML",
-          !GetDocument().IsHTMLDocument(), exception_state)
-          .first;
+  const auto [html, resolved_options] = TrustedTypesCheckForLegacyFragment(
+      trusted_html, GetDocument().ContextWindow(), "Element", "outerHTML",
+      !GetDocument().IsHTMLDocument(), exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -2011,8 +2025,8 @@ void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
       parent->IsElementNode()
           ? static_cast<Element*>(parent)->CustomElementRegistry()
           : custom_element::RegistryOfTree(*parent);
-  const NodeVector nodes =
-      ParseFragment(html, *context, registry, exception_state);
+  const NodeVector nodes = ParseFragment(html, *context, registry,
+                                         resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -2143,8 +2157,8 @@ void Element::InsertAdjacentHTML(const std::u16string& position,
       context_node->IsElementNode()
           ? static_cast<Element*>(context_node)->CustomElementRegistry()
           : custom_element::RegistryOfTree(*context_node);
-  const NodeVector nodes =
-      ParseFragment(text, *context, registry, exception_state);
+  const NodeVector nodes = ParseFragment(text, *context, registry,
+                                         resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }

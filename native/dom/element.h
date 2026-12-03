@@ -489,6 +489,15 @@ class Element : public Node {
                            Element& context,
                            mitto::CustomElementRegistry* registry,
                            bindings::ExceptionState& exception_state);
+  // The same with the options that a default policy's createParserOptions()
+  // vetted for innerHTML, outerHTML or insertAdjacentHTML(), which Blink's
+  // SetInnerHTMLInternal() parses with: their Sanitizer, unsafe, and their
+  // runScripts.
+  NodeVector ParseFragment(const std::u16string& html,
+                           Element& context,
+                           mitto::CustomElementRegistry* registry,
+                           const HtmlSettingOptions& settings,
+                           bindings::ExceptionState& exception_state);
   // Blink's AttachDeclarativeShadowRoot(): attaches the shadow root that the
   // parser's template with a shadowrootmode of `mode` declares, and returns
   // whether it did. One that cannot attach, such as a second, logs Blink's
