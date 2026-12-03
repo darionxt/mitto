@@ -31,31 +31,15 @@
 #include "mitto/dom/color_input_type.h"
 
 #include "base/strings/string_util.h"
+#include "mitto/css/color.h"
+#include "mitto/css/css_parser.h"
 
 namespace mitto {
 
 namespace {
 
-// https://html.spec.whatwg.org/C/#valid-simple-colour
-bool IsValidColorString(std::u16string_view value) {
-  if (value.empty()) {
-    return false;
-  }
-  if (value[0] != '#') {
-    return false;
-  }
-
-  // We don't accept #rgb and #aarrggbb formats.
-  if (value.size() != 7) {
-    return false;
-  }
-  for (const char16_t c : value.substr(1)) {
-    if (!base::IsHexDigit(c)) {
-      return false;
-    }
-  }
-  return true;
-}
+constexpr char16_t kBlackColorValue[] = u"#000000";
+constexpr char16_t kFallbackColorValue[] = u"#000000";
 
 }  // namespace
 
@@ -68,10 +52,24 @@ InputType::ValueMode ColorInputType::GetValueMode() const {
 
 std::u16string ColorInputType::SanitizeValue(
     std::u16string_view proposed) const {
-  if (!IsValidColorString(proposed)) {
-    return u"#000000";
+  // ColorInputAcceptsCSSColors is on in stable, and
+  // InputTypeColorEnhancements off.
+  //
+  // 'currentcolor' is resolved to black.
+  if (base::EqualsCaseInsensitiveASCII(proposed, u"currentcolor")) {
+    return kBlackColorValue;
   }
-  return base::ToLowerASCII(proposed);
+
+  Color color;
+  // Handle most color formats (hex, rgb, hsl, etc.) and System Colors (e.g.
+  // "ActiveBorder").
+  if (ParseColor(color, proposed) || ParseSystemColor(color, proposed)) {
+    // If the input color has transparency, we drop the alpha channel (make
+    // it opaque). Convert to sRGB and serialize as #rrggbb.
+    return base::ToLowerASCII(
+        Color::FromRGBA32(color.MakeOpaque().Rgb()).SerializeAsCanvasColor());
+  }
+  return kFallbackColorValue;
 }
 
 }  // namespace mitto
