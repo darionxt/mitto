@@ -62,6 +62,14 @@ struct HtmlSettingOptions {
   bool run_scripts = false;
   std::optional<bindings::SanitizerOrSanitizerConfigOrSanitizerPresets>
       sanitizer_init;
+  // Whether a policy's createParserOptions() vetted them, as Blink's
+  // IsTrusted() says.
+  bool trusted = false;
+  // Blink's RequiresDefaultPolicy(): whether options that no policy vetted ask
+  // for what a page's default policy has to vet once Trusted Types hold the
+  // document, scripts that run or a Sanitizer that is not empty, even for a
+  // TrustedHTML.
+  bool requires_default_policy = false;
   // The configuration of a TrustedHTMLParserOptions' Sanitizer, if it names
   // one, which the options hold for as long as the call that takes them.
   raw_ptr<const SanitizerConfiguration> vetted_sanitizer;

@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -148,7 +149,7 @@ class HTMLIFrameElement final : public HTMLFrameOwnerElement {
   }
 
   std::u16string Srcdoc() const;
-  void SetSrcdoc(const std::u16string& srcdoc,
+  void SetSrcdoc(const bindings::TrustedString& srcdoc,
                  bindings::ExceptionState& exception_state);
 };
 

@@ -2329,6 +2329,7 @@ class _InterfaceWriter:
             "mitto/bindings/runtime_feature_set.h",
             "mitto/bindings/runtime_features.h",
             "mitto/bindings/script_wrappable.h",
+            "mitto/bindings/trusted_string.h",
             "mitto/bindings/v8_conversions.h",
             self.implemented.header,
         }

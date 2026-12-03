@@ -48,6 +48,7 @@ class ContentSecurityPolicy;
 class IndexedDbHost;
 class Modulator;
 class StorageBucketHost;
+class TrustedTypePolicyFactory;
 class DOMTimerCoordinator;
 class Performance;
 class Request;
@@ -132,6 +133,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // GetContentSecurityPolicy(): the document's, or the worker's, which its
   // script's response or, for a local URL's script, its creator gave it.
   virtual ContentSecurityPolicy* GetContentSecurityPolicy() = 0;
+  // The context's policy factory of Trusted Types, as Blink's
+  // GetTrustedTypes(): the window's or the worker's trustedTypes, made the
+  // first time.
+  virtual TrustedTypePolicyFactory* GetTrustedTypes() = 0;
   // The context's origin, as Blink's GetSecurityOrigin(): the document's, or
   // the worker's, its creator's.
   virtual url::Origin GetSecurityOrigin() const = 0;

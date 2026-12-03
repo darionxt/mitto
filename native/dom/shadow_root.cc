@@ -15,6 +15,8 @@
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/window.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/liveness-broker.h"
 #include "v8/include/cppgc/persistent.h"
@@ -174,13 +176,23 @@ std::u16string ShadowRoot::InnerHTML() const {
   return SerializeChildren(*this);
 }
 
-void ShadowRoot::SetInnerHTML(const std::u16string& html,
+void ShadowRoot::SetInnerHTML(const bindings::TrustedString& trusted_html,
                               bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForLegacyFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "innerHTML", !GetDocument().IsHTMLDocument(),
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   // Blink's SetInnerHTMLInternal(): the markup parses as a fragment of the
   // host, with no declarative shadow roots, whose elements take this root's
   // registry, and takes the children's place in one record.
-  const NodeVector nodes = Host()->ParseFragment(
-      html, *Host(), CustomElementRegistry(), exception_state);
+  const NodeVector nodes =
+      Host()->ParseFragment(html, *Host(), CustomElementRegistry(),
+                            resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -191,23 +203,48 @@ void ShadowRoot::SetInnerHTML(const std::u16string& html,
   }
 }
 
-void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                bindings::ExceptionState& exception_state) {
-  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
 }
 
-void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                const bindings::SetHTMLUnsafeOptions& options,
                                bindings::ExceptionState& exception_state) {
-  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
-                  exception_state);
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
 }
 
-void ShadowRoot::SetHTMLUnsafe(const std::u16string& html,
+void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                TrustedHTMLParserOptions* options,
                                bindings::ExceptionState& exception_state) {
-  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
-                  exception_state);
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(*options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
 }
 
 void ShadowRoot::SetHTML(const std::u16string& html,
@@ -226,12 +263,21 @@ void ShadowRoot::AppendHTML(const std::u16string& html,
 }
 
 void ShadowRoot::AppendHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "appendHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kAppend, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void ShadowRoot::PrependHTML(const std::u16string& html,
@@ -243,12 +289,21 @@ void ShadowRoot::PrependHTML(const std::u16string& html,
 }
 
 void ShadowRoot::PrependHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "prependHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 WritableStream* ShadowRoot::StreamHTML(

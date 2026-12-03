@@ -127,6 +127,10 @@ StorageBucketHost* WorkerGlobalScope::GetStorageBucketHost() const {
 }
 
 // Bound to the worker, whose console hears what their parser found wrong.
+TrustedTypePolicyFactory* WorkerGlobalScope::GetTrustedTypes() {
+  return TrustedTypes();
+}
+
 ContentSecurityPolicy* WorkerGlobalScope::GetContentSecurityPolicy() {
   if (!content_security_policy_) {
     content_security_policy_ =

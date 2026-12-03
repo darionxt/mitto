@@ -6,8 +6,10 @@ the interfaces it writes use, and refuses the others, naming them.
 
 No value can be an object of an interface that has no class in the Runtime, so a union loses such members before it
 converts, and an overload that needs such an object can never be chosen. A union also loses the trusted types beside a
-string, such as (TrustedHTML or DOMString), which converts as DOMString does after an object of a trusted type gives its
-data, as Blink's union takes the trusted type's member, so that a class takes its string in either case.
+string, such as (TrustedScript or DOMString), which converts as DOMString does after an object of a trusted type gives its
+data, as Blink's union takes the trusted type's member, so that a class takes its string in either case. A sink of HTML,
+(TrustedHTML or DOMString), converts to a bindings::TrustedString, the string or the TrustedHTML's data and which of
+the two it was, as Blink's sinks hold Trusted Types to a string but not to a TrustedHTML.
 """
 
 # Upstream: third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.h
@@ -255,8 +257,29 @@ class TypeMapper:
         if name not in self.used_dictionaries:
             self.used_dictionaries.append(name)
 
+    def trusted_html_string(self, idl_type: IdlType) -> IdlType | None:
+        """The string of a sink of HTML, a union of TrustedHTML and a string alone, such as (TrustedHTML or
+        [LegacyNullToEmptyString] DOMString), which converts to a bindings::TrustedString; None for any other type."""
+        if idl_type.kind is not TypeKind.UNION or idl_type.nullable or "TrustedHTML" not in self._implemented:
+            return None
+        members = flat_members(idl_type)
+        strings = [member for member in members if member.kind is TypeKind.STRING]
+        others = [member for member in members if member.kind is not TypeKind.STRING]
+        if (
+            len(strings) != 1
+            or strings[0].nullable
+            or strings[0].name not in ("DOMString", "USVString")
+            or [(member.kind, member.name, member.nullable) for member in others]
+            != [(TypeKind.INTERFACE, "TrustedHTML", False)]
+        ):
+            return None
+        return strings[0]
+
     def argument_type(self, idl_type: IdlType, where: str) -> str:
         """The C++ type that a class's method takes for a value of the type."""
+        if self.trusted_html_string(idl_type) is not None:
+            self.used_interfaces.add("TrustedHTML")
+            return "const bindings::TrustedString&"
         idl_type = self.reduce(idl_type)
         self._check_annotations(idl_type, where)
         kind = idl_type.kind
@@ -661,6 +684,22 @@ class TypeMapper:
 
     def from_v8(self, idl_type: IdlType, value: str, target: str, site: Site, where: str) -> list[str]:
         """The statements that convert `value` to a new variable `target`, and leave with site.fail if that throws."""
+        html_string = self.trusted_html_string(idl_type)
+        if html_string is not None:
+            # Blink's union takes a TrustedHTML as that member, whose data its sink takes as it is, and converts
+            # anything else to the string, with the string's extended attributes.
+            self.used_interfaces.add("TrustedHTML")
+            string = self._name("html_string")
+            return [
+                f"bindings::TrustedString {target};",
+                f"if (mitto::TrustedHTML* const trusted = V8TrustedHTML::ToWrappable(isolate, {value})) {{",
+                f"  {target}.value = trusted->Data();",
+                f"  {target}.is_trusted = true;",
+                "} else {",
+                *["  " + line for line in self.from_v8(html_string, value, string, site, where)],
+                f"  {target}.value = std::move({string});",
+                "}",
+            ]
         trusted = self.trusted_members_beside_a_string(idl_type)
         if trusted:
             # Blink's union takes an object of a trusted type as that member, which gives its data, whatever its
