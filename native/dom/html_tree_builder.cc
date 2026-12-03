@@ -67,6 +67,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
@@ -1934,6 +1935,8 @@ class HtmlTreeBuilder {
       static_cast<HTMLFormElement&>(element).FinishParsingChildren();
     } else if (element.HasHTMLTagName(u"object")) {
       static_cast<HTMLObjectElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"option")) {
+      static_cast<HTMLOptionElement&>(element).FinishParsingChildren();
     }
     shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);

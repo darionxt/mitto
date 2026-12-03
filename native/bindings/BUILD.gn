@@ -217,6 +217,7 @@ source_set("bindings") {
     "script_promise.h",
     "script_wrappable.cc",
     "script_wrappable.h",
+    "trusted_string.h",
     "v8_conversions.cc",
     "v8_conversions.h",
     "wrapper_type_info.h",

@@ -5,9 +5,10 @@
 // Each answer comes from the element's tag name, attributes and tree, as
 // Blink's classes of form controls, links and media work it out until a
 // script changes their state, where the Runtime has no such classes yet; an
-// input's checkedness, form owner and value come from the input itself. As
-// the forms of the HTML Standard come (roadmap, M8), each function here asks
-// the element instead.
+// input's checkedness, form owner and value, an option's selectedness and
+// disabledness, and a select's missing value come from those elements
+// themselves. As the forms of the HTML Standard come (roadmap, M8), each
+// function here asks the element instead.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc

@@ -17,6 +17,7 @@
 #include <string>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/trusted_string.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto {
@@ -40,7 +41,7 @@ class DOMParser final : public bindings::ScriptWrappable {
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface. `type` is one of SupportedType's strings.
-  Document* ParseFromString(const std::u16string& string,
+  Document* ParseFromString(const bindings::TrustedString& string,
                             const std::u16string& type,
                             bindings::ExceptionState& exception_state);
 

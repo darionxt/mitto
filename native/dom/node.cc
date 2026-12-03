@@ -4,6 +4,7 @@
 #include <utility>
 #include <variant>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/memory/raw_ptr_exclusion.h"
@@ -37,6 +38,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -755,11 +757,17 @@ void Node::MoveBefore(Node* node,
   }
   // No script runs during the move, so no move nests in another.
   Document& document = GetDocument();
+  Node* const old_parent = node->ParentNode();
   document.SetStatePreservingAtomicMoveInProgress(true);
   InsertBefore(node, child, exception_state);
   document.SetStatePreservingAtomicMoveInProgress(false);
-  // Element::MovedFrom() fixes :focus-within, which needs focus, which a Page
-  // does not have yet.
+  if (exception_state.HadException()) {
+    return;
+  }
+  DCHECK(old_parent);
+  // Element::MovedFrom()'s part that fixes :focus-within stays out, since it
+  // needs focus, which a Page does not have yet.
+  node->MovedFrom(*old_parent);
 }
 
 Node* Node::AppendChild(Node* node, bindings::ExceptionState& exception_state) {
@@ -899,11 +907,10 @@ NodeVector Node::ConvertNodeUnionsIntoNodes(
   if (result.size() > 1) {
     // Each leaves its parent once, and a node given twice keeps its last place,
     // as in Blink, which erases the first of a pair.
-    std::vector<Node*> seen;
+    absl::flat_hash_set<const Node*> seen;
     std::vector<Node*> duplicates;
     for (const cppgc::Persistent<Node>& node : result) {
-      if (std::find(seen.begin(), seen.end(), node.Get()) == seen.end()) {
-        seen.push_back(node.Get());
+      if (seen.insert(node.Get()).second) {
         if (Node* const parent = node->ParentNode()) {
           parent->ParserRemoveChild(*node);
         }
@@ -978,13 +985,23 @@ void Node::ReplaceChildren(const std::vector<bindings::NodeOrDOMString>& nodes,
   if (exception_state.HadException()) {
     return;
   }
-  if (!EnsurePreInsertionValidity(converted, nullptr, nullptr,
-                                  exception_state)) {
+  ReplaceChildren(converted, exception_state);
+}
+
+void Node::ReplaceChildren(const NodeVector& nodes,
+                           bindings::ExceptionState& exception_state) {
+  if (!IsContainerNode()) {
+    exception_state.ThrowDOMException(kHierarchyRequestError,
+                                      kUnsupportedMethod);
     return;
   }
+  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state)) {
+    return;
+  }
+  // 3. Replace all with node within this.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  InsertNodes(converted, nullptr);
+  InsertNodes(nodes, nullptr);
 }
 
 void Node::Before(const std::vector<bindings::NodeOrDOMString>& nodes,
@@ -1567,6 +1584,8 @@ void Node::RemoveChildren() {
   // checks the slots of all of them before any leaves.
   const ChildListMutationScope mutation(*this);
   slot_assignment::WillRemoveChildren(*this);
+  const base::AutoReset<bool> removing_all_children(&removing_all_children_,
+                                                    true);
   while (Node* const child = FirstChild()) {
     RemoveChildChecking(*child, /*check_slot_change=*/false);
   }

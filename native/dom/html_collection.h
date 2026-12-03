@@ -7,8 +7,8 @@
 // elements it found until a tree changes (dom_tree_version.h), as Blink's
 // collections keep their caches until they are invalidated.
 //
-// HTMLFormControlsCollection inherits from it, and so will
-// HTMLOptionsCollection, so it is not final.
+// HTMLFormControlsCollection and HTMLOptionsCollection inherit from it, so it
+// is not final.
 //
 // Upstream: third_party/blink/renderer/core/html/html_collection.cc
 // Upstream: third_party/blink/renderer/core/dom/tag_collection.cc
@@ -78,6 +78,13 @@ class HTMLCollection : public bindings::ScriptWrappable {
     // HTMLFormControlsCollection has them (html_form_controls_collection.h),
     // or a fieldset's listed descendants.
     kFormControls,
+    // A select's options (html_options_collection.h), and those of them that
+    // are selected.
+    kSelectOptions,
+    kSelectedOptions,
+    // A datalist's options, its option descendants, as Blink's
+    // HTMLDataListOptionsCollection has them.
+    kDataListOptions,
   };
 
   static HTMLCollection* Create(Node* root, Type type);

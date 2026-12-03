@@ -821,6 +821,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   // window's policy container.
   document->InitContentSecurityPolicies(
       old_document->GetContentSecurityPolicy()->GetParsedPolicies());
+  document->SetHttpStatusCode(old_document->HttpStatusCode());
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
@@ -3677,6 +3678,7 @@ Document& PageFrame::CommitDocument(
   // DidInstallNewDocument() binds them.
   document->InitContentSecurityPolicies(
       current_->TakeContentSecurityPolicies());
+  document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();
   // The reused window's CookieStore listens as its new document.

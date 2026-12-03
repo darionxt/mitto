@@ -1,10 +1,10 @@
 // The elements of the HTML Standard whose classes have little of their own
 // beyond their interface: their reflected attributes, with those that Blink's
 // classes read by hand, such as a form control's formAction and a meter's
-// numbers. Each other member of theirs is a Known Gap. The select and
-// textarea form controls among them have their form owners
-// (html_form_control_element.h) and get the rest of their behaviour with
-// forms; the other form controls have files of their own.
+// numbers. Each other member of theirs is a Known Gap. The textarea form
+// control among them has its form owner (html_form_control_element.h) and
+// gets the rest of its behaviour with forms; the other form controls have
+// files of their own.
 //
 // Upstream: third_party/blink/renderer/core/html/html_tag_names.json5
 
@@ -16,14 +16,19 @@
 #include <optional>
 #include <string>
 
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_media_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/listed_element.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class HTMLSelectElement;
 
 class HTMLDListElement final : public HTMLElement {
  public:
@@ -39,15 +44,6 @@ class HTMLDataElement final : public HTMLElement {
   static HTMLDataElement* Create(Document& document);
 
   explicit HTMLDataElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLDataListElement final : public HTMLElement {
- public:
-  static HTMLDataListElement* Create(Document& document);
-
-  explicit HTMLDataListElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
@@ -136,6 +132,15 @@ class HTMLHRElement final : public HTMLElement {
   explicit HTMLHRElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // Node: it tells the select that it belongs to as it comes and goes, so
+  // that the select counts its list items again (html_select_element.h).
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void RemovedFrom(Node& insertion_point) override;
+
+ private:
+  cppgc::Member<HTMLSelectElement> nearest_ancestor_select_;
 };
 
 class HTMLIFrameElement final : public HTMLFrameOwnerElement {
@@ -154,7 +159,7 @@ class HTMLIFrameElement final : public HTMLFrameOwnerElement {
   }
 
   std::u16string Srcdoc() const;
-  void SetSrcdoc(const std::u16string& srcdoc,
+  void SetSrcdoc(const bindings::TrustedString& srcdoc,
                  bindings::ExceptionState& exception_state);
 };
 
@@ -310,47 +315,6 @@ class HTMLObjectElement final : public HTMLPlugInElement, public ListedElement {
   bool use_fallback_content_ = false;
 };
 
-class HTMLOptGroupElement final : public HTMLElement {
- public:
-  static HTMLOptGroupElement* Create(Document& document);
-
-  explicit HTMLOptGroupElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLOptionElement final : public HTMLElement {
- public:
-  static HTMLOptionElement* Create(Document& document);
-
-  // new Option(data, value, defaultSelected, selected), in the current
-  // window's document: a text child of the data, the value and selected
-  // attributes, as Blink's CreateForJSConstructor() makes it. Its
-  // selectedness comes with forms.
-  static HTMLOptionElement* CreateForJSConstructor(
-      const std::u16string& data,
-      const std::optional<std::u16string>& value,
-      bool default_selected,
-      bool selected);
-
-  explicit HTMLOptionElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // The members of the interface beyond its reflected attributes: each is
-  // its content attribute, or the option's text while that is missing.
-  std::u16string Label() const;
-  void SetLabel(const std::u16string& label);
-  std::u16string Value() const;
-  void SetValue(const std::u16string& value);
-  // Its owning select's form, as Blink's formForBinding() gives it.
-  HTMLElement* FormForBinding() const;
-
- private:
-  // CollectOptionInnerText() with its HTML spaces stripped and collapsed.
-  std::u16string CollapsedText() const;
-};
-
 class HTMLParamElement final : public HTMLElement {
  public:
   static HTMLParamElement* Create(Document& document);
@@ -400,29 +364,6 @@ class HTMLQuoteElement final : public HTMLElement {
                                   const std::u16string& local_name);
 
   HTMLQuoteElement(Document& document, const std::u16string& local_name);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLSelectElement final : public HTMLFormControlElement {
- public:
-  static HTMLSelectElement* Create(Document& document);
-
-  explicit HTMLSelectElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  int32_t DefaultTabIndex() const override;
-  bool IsLabelable() const override;
-
-  std::u16string IDLExposedAutofillValue() const;
-  void SetIDLExposedAutofillValue(const std::u16string& value);
-};
-
-class HTMLSelectedContentElement final : public HTMLElement {
- public:
-  static HTMLSelectedContentElement* Create(Document& document);
-
-  explicit HTMLSelectedContentElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };

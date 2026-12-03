@@ -15,6 +15,7 @@
 #include <string>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/document_fragment.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
@@ -79,18 +80,18 @@ class ShadowRoot final : public DocumentFragment {
     return id_target_observer_registry_.Get();
   }
   std::u16string InnerHTML() const;
-  void SetInnerHTML(const std::u16string& html,
+  void SetInnerHTML(const bindings::TrustedString& html,
                     bindings::ExceptionState& exception_state);
   // setHTMLUnsafe() and setHTML(): the markup replaces the children, as a
   // fragment of the host in HTML that attaches declarative shadow roots,
   // sanitized as Element's are, with no shortcut for empty markup, as Blink's
   // ShadowRoot::SetInnerHTMLInternal() has none.
-  void SetHTMLUnsafe(const std::u16string& html,
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
                      bindings::ExceptionState& exception_state);
-  void SetHTMLUnsafe(const std::u16string& html,
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
                      const bindings::SetHTMLUnsafeOptions& options,
                      bindings::ExceptionState& exception_state);
-  void SetHTMLUnsafe(const std::u16string& html,
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
                      TrustedHTMLParserOptions* options,
                      bindings::ExceptionState& exception_state);
   void SetHTML(const std::u16string& html,
@@ -102,14 +103,14 @@ class ShadowRoot final : public DocumentFragment {
                   const bindings::SetHTMLOptions& options,
                   bindings::ExceptionState& exception_state);
   void AppendHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void PrependHTML(const std::u16string& html,
                    const bindings::SetHTMLOptions& options,
                    bindings::ExceptionState& exception_state);
   void PrependHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   // The stream methods, in it (html_stream.h).

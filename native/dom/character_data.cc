@@ -12,6 +12,8 @@
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
+#include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -98,12 +100,21 @@ void CharacterData::BeforeHTML(const std::u16string& html,
 }
 
 void CharacterData::BeforeHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "beforeHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kBefore, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void CharacterData::AfterHTML(const std::u16string& html,
@@ -115,12 +126,21 @@ void CharacterData::AfterHTML(const std::u16string& html,
 }
 
 void CharacterData::AfterHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "afterHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kAfter, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void CharacterData::ReplaceWithHTML(const std::u16string& html,
@@ -132,12 +152,21 @@ void CharacterData::ReplaceWithHTML(const std::u16string& html,
 }
 
 void CharacterData::ReplaceWithHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "replaceWithHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 WritableStream* CharacterData::StreamBeforeHTML(

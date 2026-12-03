@@ -84,6 +84,7 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
@@ -223,18 +224,19 @@ std::u16string StripAndCollapseWhitespace(const std::u16string& text) {
 
 // static
 Document* Document::Create() {
-  // new Document(): the origin of the current window's document. A context
-  // that is no window's, as the XML fuzz target's, whose fragments make
-  // template documents, gives none.
+  // new Document(): the origin of the current window's document, and that
+  // window as its execution context, as Blink's DocumentInit gives it, whose
+  // policies its sinks of HTML hold to. A context that is no window's, as the
+  // XML fuzz target's, whose fragments make template documents, gives none.
   Document* const document = bindings::MakeGarbageCollected<Document>(false);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   if (!isolate || !isolate->InContext()) {
     return document;
   }
-  const Window* const window =
-      Window::From(isolate, isolate->GetCurrentContext());
+  Window* const window = Window::From(isolate, isolate->GetCurrentContext());
   if (window && window->HasDocument()) {
     document->SetOrigin(window->GetDocument().GetOrigin());
+    document->SetCreator(window);
   }
   return document;
 }
@@ -2623,25 +2625,56 @@ void Document::SetContent(const std::u16string& content,
   content_sanitizer_ = nullptr;
 }
 
-void Document::Write(const std::vector<std::u16string>& text,
-                     bindings::ExceptionState& exception_state) {
-  // The strings are one, as a TrustedHTML is its string with no policy to
-  // check it against.
+namespace {
+
+// Blink's Document::Write(), steps 1 to 4: the strings as one, which, unless
+// each was a TrustedHTML, Trusted Types hold as the sink `sink` of Document;
+// nothing once that threw.
+std::optional<std::u16string> WrittenString(
+    const std::vector<bindings::TrustedString>& text,
+    ExecutionContext* context,
+    std::string_view sink,
+    bindings::ExceptionState& exception_state) {
   std::u16string string;
-  for (const std::u16string& piece : text) {
-    string += piece;
+  bool is_trusted = true;
+  for (const bindings::TrustedString& piece : text) {
+    string += piece.value;
+    is_trusted = is_trusted && piece.is_trusted;
   }
-  Write(string, Window::Entered(), exception_state);
+  if (is_trusted) {
+    return string;
+  }
+  std::u16string compliant;
+  const std::u16string& checked = TrustedTypesCheckForHTML(
+      string, context, "Document", sink, compliant, exception_state);
+  if (exception_state.HadException()) {
+    return std::nullopt;
+  }
+  return &checked == &string ? std::move(string) : std::move(compliant);
 }
 
-void Document::Writeln(const std::vector<std::u16string>& text,
-                       bindings::ExceptionState& exception_state) {
-  std::u16string string;
-  for (const std::u16string& piece : text) {
-    string += piece;
+}  // namespace
+
+void Document::Write(const std::vector<bindings::TrustedString>& text,
+                     bindings::ExceptionState& exception_state) {
+  std::optional<std::u16string> string = WrittenString(
+      text, TrustedTypesContextOf(*this), "write", exception_state);
+  if (!string) {
+    return;
   }
-  string += u'\n';
-  Write(string, Window::Entered(), exception_state);
+  Write(*string, Window::Entered(), exception_state);
+}
+
+void Document::Writeln(const std::vector<bindings::TrustedString>& text,
+                       bindings::ExceptionState& exception_state) {
+  std::optional<std::u16string> string = WrittenString(
+      text, TrustedTypesContextOf(*this), "writeln", exception_state);
+  if (!string) {
+    return;
+  }
+  // Step 5, after the default policy, which may see the string.
+  *string += u'\n';
+  Write(*string, Window::Entered(), exception_state);
 }
 
 void Document::Write(const std::u16string& text,

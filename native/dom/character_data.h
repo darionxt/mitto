@@ -14,6 +14,7 @@
 
 #include "base/functional/function_ref.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/node.h"
 
 namespace mitto {
@@ -47,21 +48,21 @@ class CharacterData : public Node {
                   const bindings::SetHTMLOptions& options,
                   bindings::ExceptionState& exception_state);
   void BeforeHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void AfterHTML(const std::u16string& html,
                  const bindings::SetHTMLOptions& options,
                  bindings::ExceptionState& exception_state);
   void AfterHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   void ReplaceWithHTML(const std::u16string& html,
                        const bindings::SetHTMLOptions& options,
                        bindings::ExceptionState& exception_state);
   void ReplaceWithHTMLUnsafe(
-      const std::u16string& html,
+      const bindings::TrustedString& html,
       const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
       bindings::ExceptionState& exception_state);
   // The stream methods, around it (html_stream.h).

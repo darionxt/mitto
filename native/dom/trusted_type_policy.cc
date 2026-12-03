@@ -172,14 +172,40 @@ TrustedHTMLParserOptions* TrustedTypePolicy::CreateParserOptions(
     const bindings::SetHTMLUnsafeOptions& input,
     const std::vector<v8::Local<v8::Value>>& args,
     bindings::ExceptionState& exception_state) {
+  const std::optional<TrustedHTMLParserOptions*> options =
+      CreateParserOptionsInternal(input, args, exception_state);
+  if (!options) {
+    return nullptr;
+  }
+  if (!*options) {
+    return bindings::MakeGarbageCollected<TrustedHTMLParserOptions>(
+        std::nullopt, false);
+  }
+  return *options;
+}
+
+std::optional<std::optional<std::u16string>>
+TrustedTypePolicy::CreateHTMLInternal(
+    const std::u16string& input,
+    const std::vector<v8::Local<v8::Value>>& args,
+    bindings::ExceptionState& exception_state) {
+  return Invoke(create_html_, "createHTML", "CreateHTMLCallback", input, args,
+                false, exception_state);
+}
+
+std::optional<TrustedHTMLParserOptions*>
+TrustedTypePolicy::CreateParserOptionsInternal(
+    const bindings::SetHTMLUnsafeOptions& input,
+    const std::vector<v8::Local<v8::Value>>& args,
+    bindings::ExceptionState& exception_state) {
   v8::Isolate* const isolate = exception_state.GetIsolate();
   if (!HasCallback(create_parser_options_, "createParserOptions",
                    exception_state)) {
-    return nullptr;
+    return std::nullopt;
   }
   std::optional<SanitizerConfiguration> input_sanitizer;
   if (!SanitizerOf(input, input_sanitizer, exception_state)) {
-    return nullptr;
+    return std::nullopt;
   }
   v8::Local<v8::Value> out;
   if (!Call(
@@ -194,21 +220,25 @@ TrustedHTMLParserOptions* TrustedTypePolicy::CreateParserOptions(
             return true;
           },
           exception_state)) {
-    return nullptr;
+    return std::nullopt;
   }
   // The callback gives any; what is not null or undefined converts here, in
   // the operation's context, as Blink's SetHTMLUnsafeOptions::Create().
   if (out->IsNullOrUndefined()) {
-    return bindings::MakeGarbageCollected<TrustedHTMLParserOptions>(
-        std::nullopt, false);
-  }
-  bindings::SetHTMLUnsafeOptions options;
-  if (!bindings::FromV8(isolate, out, exception_state, &options)) {
     return nullptr;
+  }
+  // What a getter of the result throws goes to the caller too, as Blink's
+  // TryRethrowScope around SetHTMLUnsafeOptions::Create() has it.
+  bindings::SetHTMLUnsafeOptions options;
+  {
+    const bindings::TryRethrowScope rethrow(isolate, exception_state);
+    if (!bindings::FromV8(isolate, out, exception_state, &options)) {
+      return std::nullopt;
+    }
   }
   std::optional<SanitizerConfiguration> sanitizer;
   if (!SanitizerOf(options, sanitizer, exception_state)) {
-    return nullptr;
+    return std::nullopt;
   }
   return bindings::MakeGarbageCollected<TrustedHTMLParserOptions>(
       std::move(sanitizer), options.run_scripts);

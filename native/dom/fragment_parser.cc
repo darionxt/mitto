@@ -26,6 +26,21 @@ namespace mitto {
 
 namespace {
 
+// Blink's HasNonEmptySanitizer(): whether options name a Sanitizer or a preset,
+// which a default policy always vets, or a configuration that names something.
+bool HasNonEmptySanitizer(
+    const std::optional<bindings::SanitizerOrSanitizerConfigOrSanitizerPresets>&
+        sanitizer) {
+  if (!sanitizer) {
+    return false;
+  }
+  if (const auto* const config =
+          std::get_if<bindings::SanitizerConfig>(&*sanitizer)) {
+    return !SanitizerConfiguration::IsEmpty(config);
+  }
+  return true;
+}
+
 // Blink's SanitizerFromOptions(): the configuration that the options name, or
 // the built-in default of `mode`.
 std::optional<SanitizerConfiguration> ConfigurationFromOptions(
@@ -111,11 +126,15 @@ HtmlSettingOptions::HtmlSettingOptions(const bindings::SetHTMLOptions& options)
 
 HtmlSettingOptions::HtmlSettingOptions(
     const bindings::SetHTMLUnsafeOptions& options)
-    : run_scripts(options.run_scripts), sanitizer_init(options.sanitizer) {}
+    : run_scripts(options.run_scripts),
+      sanitizer_init(options.sanitizer),
+      requires_default_policy(run_scripts ||
+                              HasNonEmptySanitizer(sanitizer_init)) {}
 
 HtmlSettingOptions::HtmlSettingOptions(
     const bindings::ParseHTMLUnsafeOptions& options)
-    : sanitizer_init(options.sanitizer) {}
+    : sanitizer_init(options.sanitizer),
+      requires_default_policy(HasNonEmptySanitizer(sanitizer_init)) {}
 
 HtmlSettingOptions::HtmlSettingOptions(
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options) {
@@ -129,6 +148,7 @@ HtmlSettingOptions::HtmlSettingOptions(
 
 HtmlSettingOptions::HtmlSettingOptions(const TrustedHTMLParserOptions& options)
     : run_scripts(options.RunScripts()),
+      trusted(true),
       vetted_sanitizer(options.EffectiveSanitizer()
                            ? &*options.EffectiveSanitizer()
                            : nullptr) {}

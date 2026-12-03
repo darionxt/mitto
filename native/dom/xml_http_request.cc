@@ -366,6 +366,9 @@ void XMLHttpRequest::InitResponseDocument() {
     response_document_->SetUrl(base::UTF8ToUTF16(response_->url));
   }
   response_document_->SetOrigin(creator.GetOrigin());
+  // The request's window is its execution context, as Blink's DocumentInit
+  // gives it.
+  response_document_->SetCreator(static_cast<Window*>(context));
   response_document_->SetContentType(content_type);
 }
 

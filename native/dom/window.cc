@@ -595,6 +595,10 @@ FetchReferrerPolicy Window::GetReferrerPolicy() const {
   return GetDocument().GetReferrerPolicy();
 }
 
+TrustedTypePolicyFactory* Window::GetTrustedTypes() {
+  return TrustedTypes();
+}
+
 ContentSecurityPolicy* Window::GetContentSecurityPolicy() {
   return GetDocument().GetContentSecurityPolicy();
 }

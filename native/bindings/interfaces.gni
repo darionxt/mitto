@@ -835,8 +835,9 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLDataListElement"
     file = "html_data_list_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "options",
+    ]
   },
   {
     name = "HTMLDetailsElement"
@@ -1062,6 +1063,8 @@ mitto_bindings_interfaces = [
       "height",
       "form",
       "labels",
+      "list",
+      "showPicker",
     ]
   },
   {
@@ -1205,19 +1208,14 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLOptGroupElement"
     file = "html_opt_group_element"
-    header = "html_elements"
-    implemented = []
   },
   {
     name = "HTMLOptionElement"
     file = "html_option_element"
-    header = "html_elements"
-    implemented = [
-      "label",
-      "value",
-      "Option",
-      "form",
-    ]
+  },
+  {
+    name = "HTMLOptionsCollection"
+    file = "html_options_collection"
   },
   {
     name = "HTMLOutputElement"
@@ -1290,17 +1288,28 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLSelectElement"
     file = "html_select_element"
-    header = "html_elements"
     implemented = [
       "autocomplete",
       "form",
+      "type",
+      "options",
+      "length",
+      "item",
+      "namedItem",
+      "add",
+      "remove",
+      "indexed getter",
+      "indexed setter",
+      "selectedOptions",
+      "selectedIndex",
+      "value",
       "labels",
+      "showPicker",
     ]
   },
   {
     name = "HTMLSelectedContentElement"
     file = "html_selected_content_element"
-    header = "html_elements"
     implemented = []
   },
   {

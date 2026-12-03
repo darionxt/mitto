@@ -24,6 +24,9 @@
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_opt_group_element.h"
+#include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
@@ -497,108 +500,6 @@ bool IsActuallyDisabled(const Element& element) {
          HasDisabledFieldSetAncestor(element);
 }
 
-struct SelectParts {
-  raw_ptr<const Element> select = nullptr;
-  raw_ptr<const Element> optgroup = nullptr;
-};
-
-// D7: the select and optgroup of an option or optgroup.
-SelectParts RelatedSelectParts(const Element& element) {
-  SelectParts parts;
-  const bool is_optgroup = element.HasHTMLTagName(u"optgroup");
-  for (const Node* node = element.ParentNode(); node;
-       node = node->ParentNode()) {
-    if (IsHTML(node, u"option") || IsHTML(node, u"hr") ||
-        IsHTML(node, u"datalist")) {
-      return {nullptr, parts.optgroup};
-    }
-    if (IsHTML(node, u"optgroup")) {
-      if (is_optgroup || parts.optgroup) {
-        return {nullptr, parts.optgroup};
-      }
-      parts.optgroup = static_cast<const Element*>(node);
-    }
-    if (IsHTML(node, u"select")) {
-      parts.select = static_cast<const Element*>(node);
-      return parts;
-    }
-  }
-  return parts;
-}
-
-bool IsOptionDisabledForSelection(const Element& option) {
-  if (HasAttribute(option, u"disabled")) {
-    return true;
-  }
-  const SelectParts parts = RelatedSelectParts(option);
-  return parts.optgroup && HasAttribute(*parts.optgroup, u"disabled");
-}
-
-// A select's option list: its option descendants, not inside an option or
-// an hr.
-std::vector<const Element*> OptionsOf(const Element& select) {
-  std::vector<const Element*> options;
-  for (const Node* node = select.FirstChild(); node;) {
-    if (IsHTML(node, u"option")) {
-      options.push_back(static_cast<const Element*>(node));
-      node = node->NextInTreeSkippingChildren(&select);
-    } else if (IsHTML(node, u"hr")) {
-      node = node->NextInTreeSkippingChildren(&select);
-    } else {
-      node = node->NextInTree(&select);
-    }
-  }
-  return options;
-}
-
-// Blink's ParseHTMLNonNegativeInteger() of the size attribute, 0 for none.
-int SelectSize(const Element& select) {
-  const std::u16string* size = select.FindAttribute(u"size");
-  if (!size) {
-    return 0;
-  }
-  const std::u16string text = StripHTMLSpace(*size);
-  size_t start = text.starts_with(u"+") ? 1 : 0;
-  size_t end = start;
-  while (end < text.size() && base::IsAsciiDigit(text[end])) {
-    ++end;
-  }
-  int value = 0;
-  if (end == start ||
-      !base::StringToInt(base::UTF16ToUTF8(text.substr(start, end - start)),
-                         &value)) {
-    return 0;
-  }
-  return value;
-}
-
-// D7: whether an option is selected after parsing.
-bool IsOptionSelected(const Element& option) {
-  const SelectParts parts = RelatedSelectParts(option);
-  if (!parts.select || HasAttribute(*parts.select, u"multiple")) {
-    return HasAttribute(option, u"selected");
-  }
-  const std::vector<const Element*> options = OptionsOf(*parts.select);
-  const Element* last_selected = nullptr;
-  for (const Element* candidate : options) {
-    if (HasAttribute(*candidate, u"selected")) {
-      last_selected = candidate;
-    }
-  }
-  if (last_selected) {
-    return last_selected == &option;
-  }
-  if (SelectSize(*parts.select) > 1) {
-    return false;
-  }
-  for (const Element* candidate : options) {
-    if (!IsOptionDisabledForSelection(*candidate)) {
-      return candidate == &option;
-    }
-  }
-  return false;
-}
-
 // D6: a radio's group, the radios of its name in its form owner's group or,
 // with no form, its tree's, as HTMLInputElement::RadioButtonGroup() gives
 // them to checkedness, and the one of them that is checked.
@@ -654,7 +555,7 @@ bool CanBeSuccessfulSubmitButton(const Element& element) {
   const Element* const parent = element.ParentElement();
   return !(parent && parent->HasHTMLTagName(u"select") &&
            parent->FirstElementChild() == &element &&
-           !HasAttribute(*parent, u"multiple") && SelectSize(*parent) <= 1);
+           static_cast<const HTMLSelectElement*>(parent)->UsesMenuList());
 }
 
 // Whether `element` is its form's default button: the first control, in
@@ -710,72 +611,6 @@ bool WillValidate(const Element& element) {
 bool SupportsRequired(std::u16string_view type) {
   return IsTextFieldType(type) || IsTemporalType(type) ||
          IsOneOf(type, {u"checkbox", u"radio", u"file"});
-}
-
-// Blink's HTMLOptionElement::value(): its value attribute, or its text,
-// stripped and with runs of whitespace as one space.
-std::u16string OptionValue(const Element& option) {
-  // An explicit value is the option's value as it is.
-  if (const std::u16string* value = option.FindAttribute(u"value")) {
-    return *value;
-  }
-  std::u16string text;
-  for (const Node* node = option.FirstChild(); node;) {
-    if (node->IsElementNode() &&
-        static_cast<const Element*>(node)->LocalName() == u"script") {
-      node = node->NextInTreeSkippingChildren(&option);
-      continue;
-    }
-    if (node->IsTextNode()) {
-      text += static_cast<const CharacterData*>(node)->Data();
-    }
-    node = node->NextInTree(&option);
-  }
-  std::u16string collapsed;
-  bool in_space = false;
-  for (const char16_t c : StripHTMLSpace(text)) {
-    if (IsHTMLSpace(c)) {
-      in_space = true;
-      continue;
-    }
-    if (in_space) {
-      collapsed += u' ';
-      in_space = false;
-    }
-    collapsed += c;
-  }
-  return collapsed;
-}
-
-bool IsSelectValueMissing(const Element& select) {
-  if (!HasAttribute(select, u"required")) {
-    return false;
-  }
-  const Element* selected = nullptr;
-  for (const Element* option : OptionsOf(select)) {
-    if (IsOptionSelected(*option)) {
-      selected = option;
-      break;
-    }
-  }
-  if (!selected) {
-    return true;
-  }
-  // A placeholder label option: the first of the select's list items, an
-  // option whose value is empty, in a select that is neither multiple nor a
-  // list box.
-  if (HasAttribute(select, u"multiple") || SelectSize(select) > 1) {
-    return false;
-  }
-  for (const Node* node = select.FirstChild(); node;
-       node = node->NextInTree(&select)) {
-    if (IsHTML(node, u"option") || IsHTML(node, u"hr") ||
-        IsHTML(node, u"optgroup")) {
-      return node == selected &&
-             OptionValue(static_cast<const Element&>(*node)).empty();
-    }
-  }
-  return false;
 }
 
 bool IsTypeMismatch(const Element& input,
@@ -964,7 +799,7 @@ bool IsCandidateValid(const Element& element) {
              TextAreaValue(element).empty());
   }
   if (element.HasHTMLTagName(u"select")) {
-    return !IsSelectValueMissing(element);
+    return !static_cast<const HTMLSelectElement&>(element).ValueMissing();
   }
   return true;
 }
@@ -1175,9 +1010,15 @@ bool IsLink(const Element& element) {
 }
 
 bool MatchesEnabled(const Element& element) {
-  if (IsFormControl(element) || element.HasHTMLTagName(u"fieldset") ||
-      element.HasHTMLTagName(u"option") ||
-      element.HasHTMLTagName(u"optgroup")) {
+  if (element.HasHTMLTagName(u"option")) {
+    return static_cast<const HTMLOptionElement&>(element)
+        .MatchesEnabledPseudoClass();
+  }
+  if (element.HasHTMLTagName(u"optgroup")) {
+    return static_cast<const HTMLOptGroupElement&>(element)
+        .MatchesEnabledPseudoClass();
+  }
+  if (IsFormControl(element) || element.HasHTMLTagName(u"fieldset")) {
     return !MatchesDisabled(element);
   }
   return false;
@@ -1187,17 +1028,15 @@ bool MatchesDisabled(const Element& element) {
   if (IsFormControl(element) || element.HasHTMLTagName(u"fieldset")) {
     return IsActuallyDisabled(element);
   }
-  const bool is_option = element.HasHTMLTagName(u"option");
-  if (!is_option && !element.HasHTMLTagName(u"optgroup")) {
-    return false;
+  if (element.HasHTMLTagName(u"option")) {
+    return static_cast<const HTMLOptionElement&>(element)
+        .MatchesDisabledPseudoClass();
   }
-  if (HasAttribute(element, u"disabled")) {
-    return true;
+  if (element.HasHTMLTagName(u"optgroup")) {
+    return static_cast<const HTMLOptGroupElement&>(element)
+        .MatchesDisabledPseudoClass();
   }
-  const SelectParts parts = RelatedSelectParts(element);
-  return (is_option && parts.optgroup &&
-          HasAttribute(*parts.optgroup, u"disabled")) ||
-         (parts.select && IsActuallyDisabled(*parts.select));
+  return false;
 }
 
 bool IsChecked(const Element& element) {
@@ -1207,7 +1046,8 @@ bool IsChecked(const Element& element) {
     return IsInputChecked(element, InputType(element)) &&
            !IsIndeterminate(element);
   }
-  return element.HasHTMLTagName(u"option") && IsOptionSelected(element);
+  return element.HasHTMLTagName(u"option") &&
+         static_cast<const HTMLOptionElement&>(element).Selected();
 }
 
 bool IsDefault(const Element& element) {
@@ -1222,7 +1062,8 @@ bool IsDefault(const Element& element) {
     return IsDefaultButton(element);
   }
   return element.HasHTMLTagName(u"option") &&
-         HasAttribute(element, u"selected");
+         static_cast<const HTMLOptionElement&>(element)
+             .MatchesDefaultPseudoClass();
 }
 
 bool IsIndeterminate(const Element& element) {
