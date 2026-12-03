@@ -1300,15 +1300,13 @@ class PageHost::Request final : public RequestClient {
   // Opaque Response Blocking's analysis of the response of a request of mode
   // no-cors, as URLLoader keeps one until it has decided.
   network::orb::ResponseAnalyzer* orb() { return orb_.get(); }
-  network::orb::ResponseAnalyzer& StartOrb(
-      std::shared_ptr<network::orb::PerFactoryState> state) {
-    orb_state_ = std::move(state);
+  network::orb::ResponseAnalyzer& StartOrb() {
     orb_ = std::make_unique<network::orb::ResponseAnalyzer>(*orb_state_);
     return *orb_;
   }
-  void EndOrb() {
-    orb_.reset();
-    orb_state_.reset();
+  void EndOrb() { orb_.reset(); }
+  void set_orb_state(std::shared_ptr<network::orb::PerFactoryState> state) {
+    orb_state_ = std::move(state);
   }
   // The response held back while ORB sniffs the start of its body, with what
   // has been read of it.
@@ -1444,7 +1442,7 @@ class PageHost::Request final : public RequestClient {
   // A body that streams from the document, of which the library does not
   // have all yet, fails from a later task, as Blink's BytesUploader answers
   // GetSize() with ERR_FAILED once its context is destroyed.
-  void DetachJob(std::shared_ptr<network::orb::PerFactoryState> orb_state) {
+  void DetachJob() {
     if (job_) {
       // A response of mode no-cors that has yet to start is held to Opaque
       // Response Blocking's check of its head too, as the network service's
@@ -1452,7 +1450,7 @@ class PageHost::Request final : public RequestClient {
       // ERR_BLOCKED_BY_ORB, on which the job closes its connection, as
       // URLLoader::BlockResponseForOrb() does. One that ORB would block only
       // once it had sniffed the body is read to its end, a Known Gap. It
-      // keeps to `orb_state`, its context's, as a keepalive request's
+      // keeps to its context's state, as a keepalive request's
       // URLLoaderFactory is a clone of its frame's.
       const bool orb = checks().no_cors && !is_navigation();
       job_->Detach(base::BindRepeating(
@@ -1478,7 +1476,7 @@ class PageHost::Request final : public RequestClient {
             return static_cast<int>(net::OK);
           },
           base::Owned(std::make_unique<ResponseChecks>(response_checks_)),
-          std::move(orb_state), orb, base::Owned(std::move(keepalive_share_))));
+          orb_state_, orb, base::Owned(std::move(keepalive_share_))));
       if (body_channel_ && !end_written_) {
         base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
             FROM_HERE, base::BindOnce(&RunningRequest::FailBody, job_));
@@ -1684,8 +1682,9 @@ class PageHost::Request final : public RequestClient {
   FetchParams navigation_fetch_;
   bool keeps_document_ = false;
   std::optional<Sniffing> sniffing_;
-  // The state of its context's ORB, which the analyzer refers to, and the
-  // analyzer, both while ORB decides.
+  // The state of its context's ORB, as its URLLoaderFactory keeps it, which
+  // the request holds from its start, as a URLLoader its factory, and the
+  // analyzer, while ORB decides.
   std::shared_ptr<network::orb::PerFactoryState> orb_state_;
   std::unique_ptr<network::orb::ResponseAnalyzer> orb_;
   std::optional<OrbSniffing> orb_sniffing_;
@@ -1891,6 +1890,11 @@ void PageHost::StartRequest(uint64_t number,
   auto request =
       std::make_unique<Request>(*this, number, document_origin, url, checks);
   request->set_context(context_id);
+  // Its context's ORB state, or one of its own if its context has gone.
+  Context* const context = FindContext(context_id);
+  request->set_orb_state(
+      context ? context->orb_state
+              : std::make_shared<network::orb::PerFactoryState>());
   request->set_follows_redirects(options.follow_redirects);
   if (body_channel) {
     request->set_body_channel(body_channel);
@@ -2383,7 +2387,7 @@ void PageHost::SendDeferredRequest(uint64_t number) {
                /*body_channel=*/nullptr, deferred.checks);
   // It may have ended as it started.
   if (const auto found = requests_.find(number); found != requests_.end()) {
-    found->second->DetachJob(OrbStateOf(found->second->context()));
+    found->second->DetachJob();
     requests_.erase(found);
   }
 }
@@ -2572,11 +2576,10 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   if (request.checks().no_cors && !request.is_navigation()) {
     using Decision = network::orb::ResponseAnalyzer::Decision;
     const scoped_refptr<net::HttpResponseHeaders> headers = OrbHeadersOf(event);
-    const Decision decision =
-        request.StartOrb(OrbStateOf(request.context()))
-            .Init(GURL(event.url), request.document_origin(),
-                  /*no_cors=*/true, request.checks().empty_destination,
-                  *headers, network::orb::ContentLengthOf(*headers));
+    const Decision decision = request.StartOrb().Init(
+        GURL(event.url), request.document_origin(),
+        /*no_cors=*/true, request.checks().empty_destination, *headers,
+        network::orb::ContentLengthOf(*headers));
     if (decision == Decision::kBlock) {
       BlockForOrb(request, std::move(event), /*finished=*/false);
       return;
@@ -3128,7 +3131,7 @@ void PageHost::AbandonRequests() {
   // gone worker's that //net has yet to send.
   for (auto& [number, request] : requests_) {
     if (request->checks().keepalive && !IsOfWorker(*request)) {
-      request->DetachJob(OrbStateOf(request->context()));
+      request->DetachJob();
     }
   }
   requests_.clear();
@@ -5022,13 +5025,6 @@ PageHost::Context* PageHost::FindContext(uint64_t id) {
   return stored != stored_documents_.end() ? &stored->second.context : nullptr;
 }
 
-std::shared_ptr<network::orb::PerFactoryState> PageHost::OrbStateOf(
-    uint64_t id) {
-  Context* const context = FindContext(id);
-  return context ? context->orb_state
-                 : std::make_shared<network::orb::PerFactoryState>();
-}
-
 const PageHost::Context* PageHost::ContextOf(uint64_t id, uint32_t type) {
   const auto found = contexts_.find(id);
   // What a document that the back/forward cache keeps sends while it is
@@ -5129,7 +5125,7 @@ void PageHost::LetKeepaliveRequestsGo(const std::set<uint64_t>* ids) {
         sending_jobs_.push_back(std::move(job));
       }
     } else {
-      request.DetachJob(OrbStateOf(request.context()));
+      request.DetachJob();
     }
     PageResponseEnded ended;
     ended.number = it->first;
