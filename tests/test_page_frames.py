@@ -72,6 +72,8 @@ _REALM_CASES = (_TESTS / "frames_realm_cases.js").read_text()
 _REALM_AS_CHROME = json.loads((_TESTS / "data" / "frames_realm_cases.json").read_text())
 _HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
 _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
+_LOADING_CASES = (_TESTS / "frames_loading_cases.js").read_text()
+_LOADING_AS_CHROME = json.loads((_TESTS / "data" / "frames_loading_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -583,6 +585,19 @@ def test_the_realms_of_a_frames_objects_and_callbacks_are_chrome_s(page_url: str
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_REALM_CASES, timeout=_TIMEOUT_SECONDS)
     as_chrome = _REALM_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_load_as_chrome_s_where_a_reload_or_an_svg_link_decides(page_url: str) -> None:
+    # tests/frames_loading_cases.js against tests/data/frames_loading_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_LOADING_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _LOADING_AS_CHROME["record"]
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
