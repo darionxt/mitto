@@ -1061,6 +1061,10 @@ mitto_bindings_interfaces = [
       "labels",
       "list",
       "showPicker",
+      "valueAsDate",
+      "valueAsNumber",
+      "stepUp",
+      "stepDown",
     ]
   },
   {

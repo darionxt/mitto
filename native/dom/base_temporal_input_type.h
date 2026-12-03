@@ -27,11 +27,14 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The input types of dates and times, date, datetime-local, month, time
-// and week, as Blink's BaseTemporalInputType has them: a value that is a
-// valid string of the type, or empty. Until the Runtime has Blink's
-// DateComponents and a class for each type (#281), one class serves the
-// five and checks a value as the selectors parse it; valueAsDate,
-// valueAsNumber and stepping come with them.
+// and week, as Blink's BaseTemporalInputType is the base of a class for each:
+// a value that is a valid string of the type, or empty, and the number of
+// it, milliseconds since the epoch in UTC or, for a month, months since
+// 1970-01, which valueAsNumber, valueAsDate and stepping read and write
+// through Blink's DateComponents (date_components.h). The pickers, the
+// fields that keys edit and the localized text of a value are rendering and
+// input, which a Page does not have, and so is the stepping that keys and the
+// mouse do from the time now (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc
@@ -39,21 +42,53 @@
 #ifndef MITTO_DOM_BASE_TEMPORAL_INPUT_TYPE_H_
 #define MITTO_DOM_BASE_TEMPORAL_INPUT_TYPE_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include "base/time/time.h"
 #include "mitto/dom/input_type.h"
 
 namespace mitto {
 
-class BaseTemporalInputType final : public InputType {
- public:
-  BaseTemporalInputType(Type type, HTMLInputElement& element);
+class DateComponents;
 
+class BaseTemporalInputType : public InputType {
+ public:
   // InputType:
   ValueMode GetValueMode() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   bool SupportsReadOnly() const override;
+  double ValueAsDate() const override;
+  void SetValueAsDate(const std::optional<base::Time>& value,
+                      bindings::ExceptionState& exception_state) const override;
+  double ValueAsDouble() const override;
+  void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
+      const override;
+  Decimal ParseToNumber(std::u16string_view source,
+                        const Decimal& default_value) const override;
+  std::u16string Serialize(const Decimal& value) const override;
+
+  // Parses the specified string for this InputType, and returns true if it
+  // is successfully parsed. An instance pointed by the DateComponents*
+  // parameter will have parsed values and be modified even if the parsing
+  // fails. The DateComponents* parameter may be 0.
+  bool ParseToDateComponents(std::u16string_view source,
+                             DateComponents* out) const;
+  virtual bool SetMillisecondToDateComponents(double value,
+                                              DateComponents* date) const = 0;
+  bool TypeMismatchFor(std::u16string_view value) const;
+
+ protected:
+  BaseTemporalInputType(Type type, HTMLInputElement& element);
+
+  std::u16string SerializeWithComponents(const DateComponents& date) const;
+
+ private:
+  virtual bool ParseToDateComponentsInternal(std::u16string_view source,
+                                             DateComponents* out) const = 0;
+  virtual std::u16string SerializeWithDate(
+      const std::optional<base::Time>& value) const;
 };
 
 }  // namespace mitto

@@ -30,9 +30,21 @@
 
 #include "mitto/dom/base_temporal_input_type.h"
 
-#include "mitto/dom/pseudo_class_state.h"
+#include <cmath>
+
+#include "base/check.h"
+#include "base/time/time.h"
+#include "mitto/dom/date_components.h"
+#include "mitto/dom/html_input_element.h"
 
 namespace mitto {
+
+namespace {
+
+constexpr int kMsecPerMinute = base::Minutes(1).InMilliseconds();
+constexpr int kMsecPerSecond = base::Seconds(1).InMilliseconds();
+
+}  // namespace
 
 BaseTemporalInputType::BaseTemporalInputType(Type type,
                                              HTMLInputElement& element)
@@ -42,13 +54,95 @@ InputType::ValueMode BaseTemporalInputType::GetValueMode() const {
   return ValueMode::kValue;
 }
 
+double BaseTemporalInputType::ValueAsDate() const {
+  return ValueAsDouble();
+}
+
+void BaseTemporalInputType::SetValueAsDate(
+    const std::optional<base::Time>& value,
+    bindings::ExceptionState&) const {
+  GetElement().SetValue(SerializeWithDate(value));
+}
+
+double BaseTemporalInputType::ValueAsDouble() const {
+  const Decimal value = ParseToNumber(GetElement().Value(), Decimal::Nan());
+  return value.IsFinite() ? value.ToDouble()
+                          : DateComponents::InvalidMilliseconds();
+}
+
+void BaseTemporalInputType::SetValueAsDouble(
+    double new_value,
+    bindings::ExceptionState& exception_state) const {
+  SetValueAsDecimal(Decimal::FromDouble(new_value));
+}
+
+bool BaseTemporalInputType::TypeMismatchFor(std::u16string_view value) const {
+  return !value.empty() && !ParseToDateComponents(value, nullptr);
+}
+
+Decimal BaseTemporalInputType::ParseToNumber(
+    std::u16string_view source,
+    const Decimal& default_value) const {
+  DateComponents date;
+  if (!ParseToDateComponents(source, &date)) {
+    return default_value;
+  }
+  double msec = date.MillisecondsSinceEpoch();
+  DCHECK(std::isfinite(msec));
+  return Decimal::FromDouble(msec);
+}
+
+bool BaseTemporalInputType::ParseToDateComponents(std::u16string_view source,
+                                                  DateComponents* out) const {
+  if (source.empty()) {
+    return false;
+  }
+  DateComponents ignored_result;
+  if (!out) {
+    out = &ignored_result;
+  }
+  return ParseToDateComponentsInternal(source, out);
+}
+
+std::u16string BaseTemporalInputType::Serialize(const Decimal& value) const {
+  if (!value.IsFinite()) {
+    return std::u16string();
+  }
+  DateComponents date;
+  if (!SetMillisecondToDateComponents(value.ToDouble(), &date)) {
+    return std::u16string();
+  }
+  return SerializeWithComponents(date);
+}
+
+std::u16string BaseTemporalInputType::SerializeWithComponents(
+    const DateComponents& date) const {
+  Decimal step;
+  if (!GetAllowedValueStep(&step)) {
+    return date.ToString();
+  }
+  if (step.Remainder(kMsecPerMinute).IsZero()) {
+    return date.ToString(DateComponents::SecondFormat::kNone);
+  }
+  if (step.Remainder(kMsecPerSecond).IsZero()) {
+    return date.ToString(DateComponents::SecondFormat::kSecond);
+  }
+  return date.ToString(DateComponents::SecondFormat::kMillisecond);
+}
+
+std::u16string BaseTemporalInputType::SerializeWithDate(
+    const std::optional<base::Time>& value) const {
+  if (!value) {
+    return std::u16string();
+  }
+  return Serialize(
+      Decimal::FromDouble(value->InMillisecondsFSinceUnixEpochIgnoringNull()));
+}
+
 std::u16string BaseTemporalInputType::SanitizeValue(
-    std::u16string_view proposed) const {
-  // TypeMismatchFor(): an empty value is no mismatch.
-  return proposed.empty() || pseudo_class_state::IsValidTemporalValue(
-                                 FormControlTypeAsString(), proposed)
-             ? std::u16string(proposed)
-             : std::u16string();
+    std::u16string_view proposed_value) const {
+  return TypeMismatchFor(proposed_value) ? std::u16string()
+                                         : std::u16string(proposed_value);
 }
 
 bool BaseTemporalInputType::SupportsReadOnly() const {

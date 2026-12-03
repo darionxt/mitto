@@ -42,9 +42,11 @@
 #ifndef MITTO_DOM_INPUT_TYPE_H_
 #define MITTO_DOM_INPUT_TYPE_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include "base/time/time.h"
 #include "mitto/dom/decimal.h"
 #include "mitto/dom/step_range.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -55,6 +57,10 @@ namespace mitto {
 
 class FileList;
 class HTMLInputElement;
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
 
 class InputType : public cppgc::GarbageCollected<InputType> {
  public:
@@ -185,6 +191,30 @@ class InputType : public cppgc::GarbageCollected<InputType> {
                                 const Decimal& default_value) const;
   virtual std::u16string Serialize(const Decimal& value) const;
 
+  // valueAsDate and valueAsNumber of the type, as Blink's ValueAsDate(),
+  // SetValueAsDate(), ValueAsDouble(), SetValueAsDouble() and
+  // SetValueAsDecimal() have them: NaN for a type that has none, whose setters
+  // throw Chrome's InvalidStateError. valueAsDate is milliseconds since the
+  // epoch in UTC.
+  virtual double ValueAsDate() const;
+  virtual void SetValueAsDate(const std::optional<base::Time>& value,
+                              bindings::ExceptionState& exception_state) const;
+  virtual double ValueAsDouble() const;
+  virtual void SetValueAsDouble(
+      double value,
+      bindings::ExceptionState& exception_state) const;
+  virtual void SetValueAsDecimal(const Decimal& value) const;
+  // stepUp(n) and, with -n, stepDown(n), as Blink's StepUp() runs them for a
+  // script, which fires no event: the stepping that keys and the mouse do
+  // comes with input (roadmap, M9).
+  void StepUp(double n, bindings::ExceptionState& exception_state);
+  // Whether the type has an allowed value step, and that step, as Blink's
+  // GetAllowedValueStep() gives them.
+  bool GetAllowedValueStep(Decimal* step) const;
+  // ParseToNumber() of `value`, NaN for one that does not parse, as Blink's
+  // ParseToNumberOrNaN().
+  Decimal ParseToNumberOrNaN(std::u16string_view value) const;
+
  protected:
   InputType(Type type, HTMLInputElement& element);
 
@@ -199,8 +229,23 @@ class InputType : public cppgc::GarbageCollected<InputType> {
                             const Decimal& maximum_default,
                             const StepRange::StepDescription& description,
                             bool supports_reversed_range = false) const;
+  // The same for a type whose maximum may come before its minimum, as
+  // Blink's CreateReversibleStepRange() makes it for time.
+  StepRange CreateReversibleStepRange(
+      AnyStepHandling any_step_handling,
+      const Decimal& step_base_default,
+      const Decimal& minimum_default,
+      const Decimal& maximum_default,
+      const StepRange::StepDescription& description) const;
 
  private:
+  // Blink's ApplyStep() for a script's stepUp() and stepDown().
+  void ApplyStep(const Decimal& current,
+                 bool current_was_invalid,
+                 double count,
+                 AnyStepHandling any_step_handling,
+                 bindings::ExceptionState& exception_state);
+
   const Type type_;
   cppgc::Member<HTMLInputElement> element_;
 };

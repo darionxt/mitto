@@ -931,6 +931,15 @@ def test_a_nullable_object_argument_is_empty_for_null_and_undefined_and_refuses_
     assert 'ExceptionMessages::ArgumentNotOfType(4, "object")' in converted
 
 
+def test_an_object_attribute_s_setter_refuses_a_primitive_with_native_value_s_message() -> None:
+    # HTMLInputElement's valueAsDate, an object?, and an object as Blink's NativeValueTraits<IDLObject> converts it.
+    types = TypeMapper(frozenset(), frozenset())
+    for idl_type in (IdlType(TypeKind.OBJECT, "object", nullable=True), IdlType(TypeKind.OBJECT, "object")):
+        converted = "\n".join(types.from_v8(idl_type, "value", "date", Site(fail="return;"), "a"))
+        assert 'ExceptionMessages::FailedToConvertJSValue("object")' in converted
+        assert "ValueNotOfType" not in converted
+
+
 def test_a_nullable_reflected_attribute_reads_its_keywords() -> None:
     def attribute(*keys: tuple[str, tuple[str, ...]]) -> Attribute:
         idl_type = IdlType(TypeKind.STRING, "DOMString", nullable=True)
