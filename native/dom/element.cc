@@ -42,6 +42,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
 #include "v8/include/v8-context.h"
@@ -1621,6 +1622,15 @@ NodeVector Element::ParseFragment(const std::u16string& html,
                                   Element& context,
                                   mitto::CustomElementRegistry* registry,
                                   bindings::ExceptionState& exception_state) {
+  return ParseFragment(html, context, registry, HtmlSettingOptions(),
+                       exception_state);
+}
+
+NodeVector Element::ParseFragment(const std::u16string& html,
+                                  Element& context,
+                                  mitto::CustomElementRegistry* registry,
+                                  const HtmlSettingOptions& settings,
+                                  bindings::ExceptionState& exception_state) {
   // A document that is not HTML parses markup as XML, on libxml2, and takes
   // no declarative shadow roots afterwards, as Blink's
   // ParseHTMLFragmentInternal() sets it for any fragment.
@@ -1631,9 +1641,20 @@ NodeVector Element::ParseFragment(const std::u16string& html,
         .SetAllowDeclarativeShadowRoots(false);
     return ParseXmlFragment(context, html, exception_state);
   }
+  // A Sanitizer of the options parses inert, of no registry, as the
+  // HTML-setting methods' parse does (ParseFragmentForHTMLMethod()).
+  std::optional<StreamingSanitizer> sanitizer = CreateStreamingSanitizer(
+      SanitizerConfiguration::Mode::kUnsafe, settings, exception_state);
+  if (exception_state.HadException()) {
+    return NodeVector();
+  }
   HtmlParserOptions options = FragmentParserOptions(context);
-  options.fragment_registry = registry;
-  return ParseHtmlFragment(context, html, options);
+  options.fragment_registry = sanitizer ? nullptr : registry;
+  options.sanitizer = sanitizer ? &*sanitizer : nullptr;
+  return ParseHtmlFragment(context, html, options,
+                           settings.run_scripts
+                               ? FragmentScripts::kRunnable
+                               : FragmentScripts::kAlreadyStarted);
 }
 
 namespace {
@@ -1653,8 +1674,17 @@ bool HasNonInBodyInsertionMode(const Element& element) {
 
 }  // namespace
 
-void Element::SetInnerHTML(const std::u16string& html,
+void Element::SetInnerHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForLegacyFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "innerHTML", !GetDocument().IsHTMLDocument(), compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   // Blink's SetInnerHTMLInternal(): empty markup clears the children as
   // textContent does, with no fragment parse, which would set the document's
   // declarative flag.
@@ -1663,30 +1693,57 @@ void Element::SetInnerHTML(const std::u16string& html,
     RemoveChildren();
     return;
   }
-  const NodeVector nodes = ParseFragment(html, *this, exception_state);
+  const NodeVector nodes =
+      ParseFragment(html, *this, FragmentParserOptions(*this).fragment_registry,
+                    resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
   ReplaceChildrenWithNodes(nodes);
 }
 
-void Element::SetHTMLUnsafe(const std::u16string& html,
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                             bindings::ExceptionState& exception_state) {
-  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(), exception_state);
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
 }
 
-void Element::SetHTMLUnsafe(const std::u16string& html,
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                             const bindings::SetHTMLUnsafeOptions& options,
                             bindings::ExceptionState& exception_state) {
-  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(options),
-                  exception_state);
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
 }
 
-void Element::SetHTMLUnsafe(const std::u16string& html,
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                             TrustedHTMLParserOptions* options,
                             bindings::ExceptionState& exception_state) {
-  SetHTMLInternal(html, /*safe=*/false, HtmlSettingOptions(*options),
-                  exception_state);
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(*options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
 }
 
 void Element::SetHTML(const std::u16string& html,
@@ -1705,12 +1762,21 @@ void Element::AppendHTML(const std::u16string& html,
 }
 
 void Element::AppendHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "appendHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kAppend, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void Element::PrependHTML(const std::u16string& html,
@@ -1722,12 +1788,21 @@ void Element::PrependHTML(const std::u16string& html,
 }
 
 void Element::PrependHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "prependHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void Element::BeforeHTML(const std::u16string& html,
@@ -1739,12 +1814,21 @@ void Element::BeforeHTML(const std::u16string& html,
 }
 
 void Element::BeforeHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "beforeHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kBefore, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void Element::AfterHTML(const std::u16string& html,
@@ -1756,12 +1840,21 @@ void Element::AfterHTML(const std::u16string& html,
 }
 
 void Element::AfterHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "afterHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kAfter, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 void Element::ReplaceWithHTML(const std::u16string& html,
@@ -1773,12 +1866,21 @@ void Element::ReplaceWithHTML(const std::u16string& html,
 }
 
 void Element::ReplaceWithHTMLUnsafe(
-    const std::u16string& html,
+    const bindings::TrustedString& trusted_html,
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "replaceWithHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
-               SanitizerConfiguration::Mode::kUnsafe,
-               HtmlSettingOptions(options), exception_state);
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
 }
 
 WritableStream* Element::StreamHTML(const bindings::SetHTMLOptions& options,
@@ -1912,8 +2014,17 @@ void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
   }
 }
 
-void Element::SetOuterHTML(const std::u16string& html,
+void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForLegacyFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "outerHTML", !GetDocument().IsHTMLDocument(), compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   Node* const parent = ParentNode();
   if (!parent) {
     return;
@@ -1936,8 +2047,8 @@ void Element::SetOuterHTML(const std::u16string& html,
       parent->IsElementNode()
           ? static_cast<Element*>(parent)->CustomElementRegistry()
           : custom_element::RegistryOfTree(*parent);
-  const NodeVector nodes =
-      ParseFragment(html, *context, registry, exception_state);
+  const NodeVector nodes = ParseFragment(html, *context, registry,
+                                         resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -2022,8 +2133,17 @@ void Element::InsertAdjacentText(const std::u16string& where,
 }
 
 void Element::InsertAdjacentHTML(const std::u16string& position,
-                                 const std::u16string& text,
+                                 const bindings::TrustedString& trusted_text,
                                  bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_text;
+  const std::u16string& text = TrustedTypesCheckForFragment(
+      trusted_text, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "insertAdjacentHTML", !GetDocument().IsHTMLDocument(),
+      compliant_text, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   // Blink's ContextNodeForInsertion() and InsertAdjacentHTMLInternal(): a
   // parent that is not an element, or the html element of an HTML document,
   // parses in a new body element.
@@ -2061,8 +2181,8 @@ void Element::InsertAdjacentHTML(const std::u16string& position,
       context_node->IsElementNode()
           ? static_cast<Element*>(context_node)->CustomElementRegistry()
           : custom_element::RegistryOfTree(*context_node);
-  const NodeVector nodes =
-      ParseFragment(text, *context, registry, exception_state);
+  const NodeVector nodes = ParseFragment(text, *context, registry,
+                                         resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }

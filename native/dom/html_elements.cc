@@ -57,6 +57,7 @@
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -890,8 +891,15 @@ std::u16string HTMLIFrameElement::Srcdoc() const {
   return srcdoc ? *srcdoc : u"";
 }
 
-void HTMLIFrameElement::SetSrcdoc(const std::u16string& srcdoc,
+void HTMLIFrameElement::SetSrcdoc(const bindings::TrustedString& trusted_srcdoc,
                                   bindings::ExceptionState& exception_state) {
+  std::u16string compliant_srcdoc;
+  const std::u16string& srcdoc = TrustedTypesCheckForHTML(
+      trusted_srcdoc, TrustedTypesContextOf(GetDocument()), "HTMLIFrameElement",
+      "srcdoc", compliant_srcdoc, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   SetAttributeWithoutValidation(u"srcdoc", srcdoc);
 }
 

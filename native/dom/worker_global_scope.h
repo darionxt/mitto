@@ -98,6 +98,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   std::u16string Url() const override;
   EventTarget* ErrorEventTarget() override;
   ContentSecurityPolicy* GetContentSecurityPolicy() override;
+  TrustedTypePolicyFactory* GetTrustedTypes() override;
   url::Origin GetSecurityOrigin() const override;
   url::Origin AgentClusterOrigin() const override;
   std::string StorageKey() const override;

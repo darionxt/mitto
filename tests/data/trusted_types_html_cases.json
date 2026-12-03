@@ -1,0 +1,2455 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "cases": {
+  "enforce-no-policy": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\n\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
+  },
+  "report-only-no-policy": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\n\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
+  },
+  "meta-enforce": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head><meta http-equiv=Content-Security-Policy content=\"require-trusted-types-for 'script'\"></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nattempt('innerHTML', () => { document.body.innerHTML += ''; return 'x'; });attempt('DOMParser', () => new DOMParser().parseFromString('<p>m', 'text/html').body.innerHTML);</script></body></html>"
+   }
+  },
+  "default-policy": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return s.toUpperCase(); }, createParserOptions: (o, type, sink) => { out.args.push([JSON.stringify({runScripts: o.runScripts}), type, sink]); return {runScripts: false}; }});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
+  },
+  "default-null": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return null; }});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
+  },
+  "default-no-createHTML": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createScript: s => s});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
+  },
+  "default-throws": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s) => { throw new RangeError('nope ' + s); }});const d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });attempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);</script></body></html>"
+   }
+  },
+  "report-only-default-null": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: () => undefined});const d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });</script></body></html>"
+   }
+  },
+  "trusted-passes": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s, createParserOptions: o => o});const d = document.createElement('div'); document.body.append(d);attempt('innerHTML', () => { d.innerHTML = p.createHTML('<b>t</b>'); return d.innerHTML; });attempt('setHTMLUnsafe trusted options', () => { d.setHTMLUnsafe('<i>raw</i>', p.createParserOptions({runScripts: true})); return d.innerHTML; });attempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = p.createHTML('<p>s'); return f.getAttribute('srcdoc'); });</script></body></html>"
+   }
+  },
+  "document-write": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s});trustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return s.replace('b', 'B'); }});attempt('write mixed', () => { document.write(p.createHTML('<i>a</i>'), '<b>b</b>'); return 'w'; });attempt('write trusted', () => { document.write(p.createHTML('<i>c</i>'), p.createHTML('<b>d</b>')); return 'w'; });attempt('writeln string', () => { document.writeln('<b>e</b>'); return 'w'; });attempt('write none', () => { document.write(); return 'w'; });</script><script>out.body = document.body.innerHTML.replace(/<script>[\\s\\S]*?<\\/script>/g, '');</script></body></html>"
+   }
+  },
+  "parser-options-no-create": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: s => s});const d = document.createElement('div'); document.body.append(d);attempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>a', {runScripts: true}); return d.innerHTML; });attempt('setHTMLUnsafe empty sanitizer', () => { d.setHTMLUnsafe('<p>b', {sanitizer: {}}); return d.innerHTML; });attempt('setHTMLUnsafe preset', () => { d.setHTMLUnsafe('<p>c', {sanitizer: 'default'}); return d.innerHTML; });attempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });attempt('innerHTML', () => { d.innerHTML = '<p>d'; return d.innerHTML; });</script></body></html>"
+   }
+  },
+  "frame-removed": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst f = document.createElement('iframe'); f.src = '/f';f.onload = () => { const el = f.contentDocument.body.firstElementChild; attempt('before removal', () => { el.innerHTML = '<b>1</b>'; return el.innerHTML; }); f.remove(); attempt('after removal', () => { el.innerHTML = '<b>2</b>'; return el.innerHTML; }); out.done = true; }; document.body.append(f);</script></body></html>"
+   },
+   "/f": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><div>x</div></body></html>"
+   }
+  },
+  "invalid-utf8-header": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'; img-src 'self' ÿ"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });</script></body></html>"
+   }
+  }
+ },
+ "record": {
+  "enforce-no-policy": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      12,
+      42,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element outerHTML|<u>2</u>",
+      200,
+      "/p",
+      13,
+      94,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element insertAdjacentHTML|<s>3</s>",
+      200,
+      "/p",
+      14,
+      41,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "HTMLIFrameElement srcdoc|<p>4",
+      200,
+      "/p",
+      15,
+      80,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "DOMParser parseFromString|<p>5",
+      200,
+      "/p",
+      16,
+      44,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Range createContextualFragment|<p>6",
+      200,
+      "/p",
+      17,
+      59,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|<p>7",
+      200,
+      "/p",
+      18,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element appendHTMLUnsafe|<p>8",
+      200,
+      "/p",
+      19,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element prependHTMLUnsafe|<p>9",
+      200,
+      "/p",
+      20,
+      40,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node beforeHTMLUnsafe|<a>10</a>",
+      200,
+      "/p",
+      21,
+      50,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node afterHTMLUnsafe|<a>11</a>",
+      200,
+      "/p",
+      22,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node replaceWithHTMLUnsafe|<a>12</a>",
+      200,
+      "/p",
+      23,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node beforeHTMLUnsafe|<a>13</a>",
+      200,
+      "/p",
+      24,
+      82,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Document parseHTMLUnsafe|<p>14",
+      200,
+      "/p",
+      25,
+      43,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot innerHTML|<p>15",
+      200,
+      "/p",
+      27,
+      52,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot setHTMLUnsafe|<p>16",
+      200,
+      "/p",
+      28,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot appendHTMLUnsafe|<p>17",
+      200,
+      "/p",
+      29,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element streamHTMLUnsafe|",
+      200,
+      "/p",
+      30,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node streamBeforeHTMLUnsafe|",
+      200,
+      "/p",
+      31,
+      56,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot streamAppendHTMLUnsafe|",
+      200,
+      "/p",
+      32,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      33,
+      47,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      34,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment.",
+     "outerHTML TypeError: Failed to set the 'outerHTML' property on 'Element': This document requires 'TrustedHTML' assignment.",
+     "insertAdjacentHTML TypeError: Failed to execute 'insertAdjacentHTML' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "srcdoc TypeError: Failed to set the 'srcdoc' property on 'HTMLIFrameElement': This document requires 'TrustedHTML' assignment.",
+     "DOMParser TypeError: Failed to execute 'parseFromString' on 'DOMParser': This document requires 'TrustedHTML' assignment.",
+     "Range TypeError: Failed to execute 'createContextualFragment' on 'Range': This document requires 'TrustedHTML' assignment.",
+     "setHTMLUnsafe TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "appendHTMLUnsafe TypeError: Failed to execute 'appendHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "prependHTMLUnsafe TypeError: Failed to execute 'prependHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "beforeHTMLUnsafe TypeError: Failed to execute 'beforeHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "afterHTMLUnsafe TypeError: Failed to execute 'afterHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "replaceWithHTMLUnsafe TypeError: Failed to execute 'replaceWithHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment.",
+     "text beforeHTMLUnsafe TypeError: Failed to execute 'beforeHTMLUnsafe' on 'CharacterData': This document requires 'TrustedHTML' assignment.",
+     "parseHTMLUnsafe TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': This document requires 'TrustedHTML' assignment.",
+     "shadow innerHTML TypeError: Failed to set the 'innerHTML' property on 'ShadowRoot': This document requires 'TrustedHTML' assignment.",
+     "shadow setHTMLUnsafe TypeError: Failed to execute 'setHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTML' assignment.",
+     "shadow appendHTMLUnsafe TypeError: Failed to execute 'appendHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTML' assignment.",
+     "streamHTMLUnsafe TypeError: Failed to execute 'streamHTMLUnsafe' on 'Element': This document requires 'TrustedHTMLParserOptions' assignment.",
+     "streamBeforeHTMLUnsafe TypeError: Failed to execute 'streamBeforeHTMLUnsafe' on 'Element': This document requires 'TrustedHTMLParserOptions' assignment.",
+     "shadow streamAppendHTMLUnsafe TypeError: Failed to execute 'streamAppendHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTMLParserOptions' assignment.",
+     "setHTMLUnsafe runScripts TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': This document requires 'TrustedHTMLParserOptions' assignment.",
+     "setHTMLUnsafe sanitizer TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': This document requires 'TrustedHTMLParserOptions' assignment.",
+     "setHTML safe ok <p>20</p>"
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "report-only-no-policy": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      12,
+      42,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element outerHTML|<u>2</u>",
+      200,
+      "/p",
+      13,
+      94,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element insertAdjacentHTML|<s>3</s>",
+      200,
+      "/p",
+      14,
+      41,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "HTMLIFrameElement srcdoc|<p>4",
+      200,
+      "/p",
+      15,
+      80,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "DOMParser parseFromString|<p>5",
+      200,
+      "/p",
+      16,
+      44,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Range createContextualFragment|<p>6",
+      200,
+      "/p",
+      17,
+      59,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element setHTMLUnsafe|<p>7",
+      200,
+      "/p",
+      18,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element appendHTMLUnsafe|<p>8",
+      200,
+      "/p",
+      19,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element prependHTMLUnsafe|<p>9",
+      200,
+      "/p",
+      20,
+      40,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Node beforeHTMLUnsafe|<a>10</a>",
+      200,
+      "/p",
+      21,
+      50,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Node afterHTMLUnsafe|<a>11</a>",
+      200,
+      "/p",
+      22,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Node replaceWithHTMLUnsafe|<a>12</a>",
+      200,
+      "/p",
+      23,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Node beforeHTMLUnsafe|<a>13</a>",
+      200,
+      "/p",
+      24,
+      82,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Document parseHTMLUnsafe|<p>14",
+      200,
+      "/p",
+      25,
+      43,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "ShadowRoot innerHTML|<p>15",
+      200,
+      "/p",
+      27,
+      52,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "ShadowRoot setHTMLUnsafe|<p>16",
+      200,
+      "/p",
+      28,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "ShadowRoot appendHTMLUnsafe|<p>17",
+      200,
+      "/p",
+      29,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element streamHTMLUnsafe|",
+      200,
+      "/p",
+      30,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "ShadowRoot streamAppendHTMLUnsafe|",
+      200,
+      "/p",
+      32,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      33,
+      47,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element setHTMLUnsafe|<p>18",
+      200,
+      "/p",
+      33,
+      47,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      34,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element setHTMLUnsafe|<p>19<b>x</b>",
+      200,
+      "/p",
+      34,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML ok <b>1</b>",
+     "outerHTML ok <b>1</b><u>2</u>",
+     "insertAdjacentHTML ok <b>1</b><u>2</u><s>3</s>",
+     "srcdoc ok <p>4",
+     "DOMParser ok <p>5</p>",
+     "Range ok <p>6</p>",
+     "setHTMLUnsafe ok <p>7</p>",
+     "appendHTMLUnsafe ok <p>7</p><p>8</p>",
+     "prependHTMLUnsafe ok <p>9</p><p>7</p><p>8</p>",
+     "beforeHTMLUnsafe ok <a>10</a><p>9</p><p>7</p><p>8</p>",
+     "afterHTMLUnsafe ok <a>10</a><a>11</a><p>9</p><p>7</p><p>8</p>",
+     "replaceWithHTMLUnsafe ok <a>12</a><a>11</a><p>9</p><p>7</p><p>8</p>",
+     "text beforeHTMLUnsafe ok <a>12</a><a>11</a><p>9</p><p>7</p><p>8</p><a>13</a>t",
+     "parseHTMLUnsafe ok <p>14</p>",
+     "shadow innerHTML ok <p>15</p>",
+     "shadow setHTMLUnsafe ok <p>16</p>",
+     "shadow appendHTMLUnsafe ok <p>16</p><p>17</p>",
+     "streamHTMLUnsafe ok stream",
+     "streamBeforeHTMLUnsafe TypeError: Cannot read properties of null (reading 'streamBeforeHTMLUnsafe')",
+     "shadow streamAppendHTMLUnsafe ok stream",
+     "setHTMLUnsafe runScripts ok <p>18</p>",
+     "setHTMLUnsafe sanitizer ok <p>19</p>",
+     "setHTML safe ok <p>20</p>"
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTMLParserOptions' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ]
+  },
+  "meta-enforce": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element innerHTML|<script>\nwindow.out = {events: [], log: ",
+      200,
+      "/p",
+      10,
+      54,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "DOMParser parseFromString|<p>m",
+      200,
+      "/p",
+      10,
+      119,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment.",
+     "DOMParser TypeError: Failed to execute 'parseFromString' on 'DOMParser': This document requires 'TrustedHTML' assignment."
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "default-policy": {
+   "value": {
+    "events": [],
+    "log": [
+     "innerHTML ok <b>1</b>",
+     "outerHTML ok <b>1</b><u>2</u>",
+     "insertAdjacentHTML ok <b>1</b><u>2</u><s>3</s>",
+     "srcdoc ok <P>4",
+     "DOMParser ok <p>5</p>",
+     "Range ok <p>6</p>",
+     "setHTMLUnsafe ok <p>7</p>",
+     "appendHTMLUnsafe ok <p>7</p><p>8</p>",
+     "prependHTMLUnsafe ok <p>9</p><p>7</p><p>8</p>",
+     "beforeHTMLUnsafe ok <a>10</a><p>9</p><p>7</p><p>8</p>",
+     "afterHTMLUnsafe ok <a>10</a><a>11</a><p>9</p><p>7</p><p>8</p>",
+     "replaceWithHTMLUnsafe ok <a>12</a><a>11</a><p>9</p><p>7</p><p>8</p>",
+     "text beforeHTMLUnsafe ok <a>12</a><a>11</a><p>9</p><p>7</p><p>8</p><a>13</a>t",
+     "parseHTMLUnsafe ok <p>14</p>",
+     "shadow innerHTML ok <p>15</p>",
+     "shadow setHTMLUnsafe ok <p>16</p>",
+     "shadow appendHTMLUnsafe ok <p>16</p><p>17</p>",
+     "streamHTMLUnsafe ok stream",
+     "streamBeforeHTMLUnsafe TypeError: Cannot read properties of null (reading 'streamBeforeHTMLUnsafe')",
+     "shadow streamAppendHTMLUnsafe ok stream",
+     "setHTMLUnsafe runScripts ok <p>18</p>",
+     "setHTMLUnsafe sanitizer ok <p>19<b>x</b></p>",
+     "setHTML safe ok <p>20</p>"
+    ],
+    "args": [
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element innerHTML"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element outerHTML"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element insertAdjacentHTML"
+     ],
+     [
+      "<p>4",
+      "TrustedHTML",
+      "HTMLIFrameElement srcdoc"
+     ],
+     [
+      "<p>5",
+      "TrustedHTML",
+      "DOMParser parseFromString"
+     ],
+     [
+      "{\"runScripts\":true}",
+      "TrustedHTMLParserOptions",
+      "Range createContextualFragment"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element setHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element appendHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element prependHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Node beforeHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Node afterHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Node replaceWithHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Node beforeHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Document parseHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "ShadowRoot innerHTML"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "ShadowRoot setHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "ShadowRoot appendHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element streamHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "ShadowRoot streamAppendHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":true}",
+      "TrustedHTMLParserOptions",
+      "Element setHTMLUnsafe"
+     ],
+     [
+      "{\"runScripts\":false}",
+      "TrustedHTMLParserOptions",
+      "Element setHTMLUnsafe"
+     ]
+    ]
+   },
+   "console": []
+  },
+  "default-null": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      12,
+      42,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element outerHTML|<u>2</u>",
+      200,
+      "/p",
+      13,
+      94,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element insertAdjacentHTML|<s>3</s>",
+      200,
+      "/p",
+      14,
+      41,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "HTMLIFrameElement srcdoc|<p>4",
+      200,
+      "/p",
+      15,
+      80,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "DOMParser parseFromString|<p>5",
+      200,
+      "/p",
+      16,
+      44,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Range createContextualFragment|<p>6",
+      200,
+      "/p",
+      17,
+      59,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|<p>7",
+      200,
+      "/p",
+      18,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element appendHTMLUnsafe|<p>8",
+      200,
+      "/p",
+      19,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element prependHTMLUnsafe|<p>9",
+      200,
+      "/p",
+      20,
+      40,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node beforeHTMLUnsafe|<a>10</a>",
+      200,
+      "/p",
+      21,
+      50,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node afterHTMLUnsafe|<a>11</a>",
+      200,
+      "/p",
+      22,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node replaceWithHTMLUnsafe|<a>12</a>",
+      200,
+      "/p",
+      23,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node beforeHTMLUnsafe|<a>13</a>",
+      200,
+      "/p",
+      24,
+      82,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Document parseHTMLUnsafe|<p>14",
+      200,
+      "/p",
+      25,
+      43,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot innerHTML|<p>15",
+      200,
+      "/p",
+      27,
+      52,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot setHTMLUnsafe|<p>16",
+      200,
+      "/p",
+      28,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot appendHTMLUnsafe|<p>17",
+      200,
+      "/p",
+      29,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element streamHTMLUnsafe|",
+      200,
+      "/p",
+      30,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node streamBeforeHTMLUnsafe|",
+      200,
+      "/p",
+      31,
+      56,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot streamAppendHTMLUnsafe|",
+      200,
+      "/p",
+      32,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      33,
+      47,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      34,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "outerHTML TypeError: Failed to set the 'outerHTML' property on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "insertAdjacentHTML TypeError: Failed to execute 'insertAdjacentHTML' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "srcdoc TypeError: Failed to set the 'srcdoc' property on 'HTMLIFrameElement': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "DOMParser TypeError: Failed to execute 'parseFromString' on 'DOMParser': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "Range TypeError: Failed to execute 'createContextualFragment' on 'Range': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "setHTMLUnsafe TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "appendHTMLUnsafe TypeError: Failed to execute 'appendHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "prependHTMLUnsafe TypeError: Failed to execute 'prependHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "beforeHTMLUnsafe TypeError: Failed to execute 'beforeHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "afterHTMLUnsafe TypeError: Failed to execute 'afterHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "replaceWithHTMLUnsafe TypeError: Failed to execute 'replaceWithHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "text beforeHTMLUnsafe TypeError: Failed to execute 'beforeHTMLUnsafe' on 'CharacterData': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "parseHTMLUnsafe TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "shadow innerHTML TypeError: Failed to set the 'innerHTML' property on 'ShadowRoot': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "shadow setHTMLUnsafe TypeError: Failed to execute 'setHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "shadow appendHTMLUnsafe TypeError: Failed to execute 'appendHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute.",
+     "streamHTMLUnsafe TypeError: Failed to execute 'streamHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "streamBeforeHTMLUnsafe TypeError: Failed to execute 'streamBeforeHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "shadow streamAppendHTMLUnsafe TypeError: Failed to execute 'streamAppendHTMLUnsafe' on 'ShadowRoot': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTMLUnsafe runScripts TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTMLUnsafe sanitizer TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTML safe ok <p>20</p>"
+    ],
+    "args": [
+     [
+      "<b>1</b>",
+      "TrustedHTML",
+      "Element innerHTML"
+     ],
+     [
+      "<u>2</u>",
+      "TrustedHTML",
+      "Element outerHTML"
+     ],
+     [
+      "<s>3</s>",
+      "TrustedHTML",
+      "Element insertAdjacentHTML"
+     ],
+     [
+      "<p>4",
+      "TrustedHTML",
+      "HTMLIFrameElement srcdoc"
+     ],
+     [
+      "<p>5",
+      "TrustedHTML",
+      "DOMParser parseFromString"
+     ],
+     [
+      "<p>6",
+      "TrustedHTML",
+      "Range createContextualFragment"
+     ],
+     [
+      "<p>7",
+      "TrustedHTML",
+      "Element setHTMLUnsafe"
+     ],
+     [
+      "<p>8",
+      "TrustedHTML",
+      "Element appendHTMLUnsafe"
+     ],
+     [
+      "<p>9",
+      "TrustedHTML",
+      "Element prependHTMLUnsafe"
+     ],
+     [
+      "<a>10</a>",
+      "TrustedHTML",
+      "Node beforeHTMLUnsafe"
+     ],
+     [
+      "<a>11</a>",
+      "TrustedHTML",
+      "Node afterHTMLUnsafe"
+     ],
+     [
+      "<a>12</a>",
+      "TrustedHTML",
+      "Node replaceWithHTMLUnsafe"
+     ],
+     [
+      "<a>13</a>",
+      "TrustedHTML",
+      "Node beforeHTMLUnsafe"
+     ],
+     [
+      "<p>14",
+      "TrustedHTML",
+      "Document parseHTMLUnsafe"
+     ],
+     [
+      "<p>15",
+      "TrustedHTML",
+      "ShadowRoot innerHTML"
+     ],
+     [
+      "<p>16",
+      "TrustedHTML",
+      "ShadowRoot setHTMLUnsafe"
+     ],
+     [
+      "<p>17",
+      "TrustedHTML",
+      "ShadowRoot appendHTMLUnsafe"
+     ]
+    ]
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ]
+   ]
+  },
+  "default-no-createHTML": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      12,
+      42,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element outerHTML|<u>2</u>",
+      200,
+      "/p",
+      13,
+      94,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element insertAdjacentHTML|<s>3</s>",
+      200,
+      "/p",
+      14,
+      41,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "HTMLIFrameElement srcdoc|<p>4",
+      200,
+      "/p",
+      15,
+      80,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "DOMParser parseFromString|<p>5",
+      200,
+      "/p",
+      16,
+      44,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Range createContextualFragment|<p>6",
+      200,
+      "/p",
+      17,
+      59,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|<p>7",
+      200,
+      "/p",
+      18,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element appendHTMLUnsafe|<p>8",
+      200,
+      "/p",
+      19,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element prependHTMLUnsafe|<p>9",
+      200,
+      "/p",
+      20,
+      40,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node beforeHTMLUnsafe|<a>10</a>",
+      200,
+      "/p",
+      21,
+      50,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node afterHTMLUnsafe|<a>11</a>",
+      200,
+      "/p",
+      22,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node replaceWithHTMLUnsafe|<a>12</a>",
+      200,
+      "/p",
+      23,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node beforeHTMLUnsafe|<a>13</a>",
+      200,
+      "/p",
+      24,
+      82,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Document parseHTMLUnsafe|<p>14",
+      200,
+      "/p",
+      25,
+      43,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot innerHTML|<p>15",
+      200,
+      "/p",
+      27,
+      52,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot setHTMLUnsafe|<p>16",
+      200,
+      "/p",
+      28,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot appendHTMLUnsafe|<p>17",
+      200,
+      "/p",
+      29,
+      49,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element streamHTMLUnsafe|",
+      200,
+      "/p",
+      30,
+      39,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Node streamBeforeHTMLUnsafe|",
+      200,
+      "/p",
+      31,
+      56,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "ShadowRoot streamAppendHTMLUnsafe|",
+      200,
+      "/p",
+      32,
+      55,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      33,
+      47,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      34,
+      46,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "outerHTML TypeError: Failed to set the 'outerHTML' property on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "insertAdjacentHTML TypeError: Failed to execute 'insertAdjacentHTML' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "srcdoc TypeError: Failed to set the 'srcdoc' property on 'HTMLIFrameElement': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "DOMParser TypeError: Failed to execute 'parseFromString' on 'DOMParser': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "Range TypeError: Failed to execute 'createContextualFragment' on 'Range': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "setHTMLUnsafe TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "appendHTMLUnsafe TypeError: Failed to execute 'appendHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "prependHTMLUnsafe TypeError: Failed to execute 'prependHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "beforeHTMLUnsafe TypeError: Failed to execute 'beforeHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "afterHTMLUnsafe TypeError: Failed to execute 'afterHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "replaceWithHTMLUnsafe TypeError: Failed to execute 'replaceWithHTMLUnsafe' on 'Element': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "text beforeHTMLUnsafe TypeError: Failed to execute 'beforeHTMLUnsafe' on 'CharacterData': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "parseHTMLUnsafe TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "shadow innerHTML TypeError: Failed to set the 'innerHTML' property on 'ShadowRoot': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "shadow setHTMLUnsafe TypeError: Failed to execute 'setHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "shadow appendHTMLUnsafe TypeError: Failed to execute 'appendHTMLUnsafe' on 'ShadowRoot': This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined.",
+     "streamHTMLUnsafe TypeError: Failed to execute 'streamHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "streamBeforeHTMLUnsafe TypeError: Failed to execute 'streamBeforeHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "shadow streamAppendHTMLUnsafe TypeError: Failed to execute 'streamAppendHTMLUnsafe' on 'ShadowRoot': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTMLUnsafe runScripts TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTMLUnsafe sanitizer TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTML safe ok <p>20</p>"
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment and no 'default' policy for 'TrustedHTML' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ]
+   ]
+  },
+  "default-throws": {
+   "value": {
+    "events": [],
+    "log": [
+     "innerHTML RangeError: nope <b>1</b>",
+     "DOMParser RangeError: nope <p>5"
+    ],
+    "args": []
+   },
+   "console": []
+  },
+  "report-only-default-null": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      10,
+      151,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML ok <b>1</b>"
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "info",
+     "This document requires 'TrustedHTML' assignment and the 'default' policy failed to execute. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ]
+  },
+  "trusted-passes": {
+   "value": {
+    "events": [],
+    "log": [
+     "innerHTML ok <b>t</b>",
+     "setHTMLUnsafe trusted options ok <i>raw</i>",
+     "srcdoc ok <p>s"
+    ],
+    "args": []
+   },
+   "console": []
+  },
+  "document-write": {
+   "value": {
+    "events": [],
+    "log": [
+     "write mixed ok w",
+     "write trusted ok w",
+     "writeln string ok w",
+     "write none ok w"
+    ],
+    "args": [
+     [
+      "<i>a</i><b>b</b>",
+      "TrustedHTML",
+      "Document write"
+     ],
+     [
+      "<b>e</b>",
+      "TrustedHTML",
+      "Document writeln"
+     ]
+    ],
+    "body": "<i>a</i><b>b</b><i>c</i><b>d</b><b>e</b>\n"
+   },
+   "console": []
+  },
+  "parser-options-no-create": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      10,
+      171,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element setHTMLUnsafe|",
+      200,
+      "/p",
+      10,
+      393,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ],
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element streamHTMLUnsafe|",
+      200,
+      "/p",
+      10,
+      501,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "setHTMLUnsafe runScripts TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "setHTMLUnsafe empty sanitizer ok <p>b</p>",
+     "setHTMLUnsafe preset TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "streamHTMLUnsafe TypeError: Failed to execute 'streamHTMLUnsafe' on 'Element': The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined.",
+     "innerHTML ok <p>d</p>"
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ],
+    [
+     "error",
+     "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ]
+   ]
+  },
+  "frame-removed": {
+   "value": {
+    "events": [],
+    "log": [
+     "before removal TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment.",
+     "after removal ok <b>2</b>"
+    ],
+    "args": [],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "invalid-utf8-header": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      10,
+      83,
+      "/p",
+      "",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment."
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "error",
+     "The value for the Content-Security-Policy directive 'img-src' contains one or more invalid characters. In a source expression, non-whitespace characters outside ASCII 0x21-0x7E must be Punycode-encoded, as described in RFC 3492 (https://tools.ietf.org/html/rfc3492), if part of the hostname and percent-encoded, as described in RFC 3986, section 2.1 (http://tools.ietf.org/html/rfc3986#section-2.1), if part of the path."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ]
+   ]
+  }
+ }
+}

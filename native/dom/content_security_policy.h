@@ -27,7 +27,11 @@
 // parser makes them (mitto/content_security_policy.h). Adding policies writes
 // what the parser found wrong to the console of the document or worker that
 // they are bound to, or keeps it until they are bound, as Blink's
-// LogToConsole() does. Nothing holds a request or a script to them yet.
+// LogToConsole() does. Their require-trusted-types-for holds the sinks of
+// HTML to Trusted Types (trusted_types_util.h), and a violation goes to the
+// console and fires securitypolicyviolation, as Blink's ReportViolation()
+// does; no report goes to report-uri or report-to. Nothing else holds a
+// request or a script to them yet.
 //
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.h
 
@@ -83,7 +87,25 @@ class ContentSecurityPolicy final
   // Writes `message` to the console as an error, or keeps it until bound.
   void LogToConsole(std::string message);
 
+  // Blink's AllowTrustedTypeAssignmentFailure(): reports a sink's failed
+  // Trusted Type assignment, which `message` describes, of `sample` at the
+  // sink `sample_prefix`, such as "Element innerHTML", to each policy that
+  // requires Trusted Types, and gives whether each of them is report-only.
+  bool AllowTrustedTypeAssignmentFailure(std::string_view message,
+                                         std::u16string_view sample,
+                                         std::u16string_view sample_prefix);
+
  private:
+  // Blink's ReportViolation() of `policy` for a sink of Trusted Types: the
+  // console's line, an error or for a report-only policy information, and
+  // the securitypolicyviolation event that a networking task fires at the
+  // document or the worker.
+  void ReportTrustedTypesSinkViolation(
+      const network::ContentSecurityPolicy& policy,
+      std::string_view console_message,
+      std::u16string_view sample,
+      std::u16string_view sample_prefix);
+
   void ComputeInternalStateForParsedPolicy(
       const network::ContentSecurityPolicy& policy);
 

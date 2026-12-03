@@ -77,6 +77,27 @@ class TrustedTypePolicy final : public bindings::ScriptWrappable {
       const std::vector<v8::Local<v8::Value>>& args,
       bindings::ExceptionState& exception_state);
 
+  // What the default policy's checks of Trusted Types ask
+  // (trusted_types_util.h): whether the options gave createHTML or
+  // createParserOptions, as Blink's HasCreateHTML() and
+  // HasCreateParserOptions(), and Blink's createHTMLInternal() and
+  // createParserOptionsInternal(), which keep a callback's null or undefined
+  // apart: what createHTML gives, null for null or undefined, or nothing once
+  // it threw; and the options that createParserOptions gives, null for null or
+  // undefined, or nothing once it threw.
+  bool HasCreateHTML() const { return !create_html_.function.IsEmpty(); }
+  bool HasCreateParserOptions() const {
+    return !create_parser_options_.function.IsEmpty();
+  }
+  std::optional<std::optional<std::u16string>> CreateHTMLInternal(
+      const std::u16string& input,
+      const std::vector<v8::Local<v8::Value>>& args,
+      bindings::ExceptionState& exception_state);
+  std::optional<TrustedHTMLParserOptions*> CreateParserOptionsInternal(
+      const bindings::SetHTMLUnsafeOptions& input,
+      const std::vector<v8::Local<v8::Value>>& args,
+      bindings::ExceptionState& exception_state);
+
  private:
   // A callback of the options, and the realms that it came from.
   struct Callback {
