@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>selectedcontent, datalist and showPicker</title>
+<body>
+<select id="p1"><button><selectedcontent id="sc1"></selectedcontent></button><option>one</option><option selected>t<b class="k">w</b>o</option></select>
+<select id="p2"><button><selectedcontent id="sc2"></selectedcontent></button><option>X<i>i</i></option></select>
+<select id="p3" multiple><button><selectedcontent id="sc3"></selectedcontent></button><option selected>m</option></select>
+<select id="p4"><option>a</option><button><selectedcontent id="sc4"></selectedcontent></button></select>
+<select id="p5"><button><selectedcontent id="sc5a"></selectedcontent><span><selectedcontent id="sc5b"></selectedcontent></span></button><option>both</option></select>
+<select id="p6"><option><selectedcontent id="sc6"></selectedcontent>in option</option></select>
+<select id="p7"><button><selectedcontent id="sc7"></selectedcontent></button><option disabled>d</option><option>e</option></select>
+<select id="p8"><button><selectedcontent id="sc8"></selectedcontent></button></select>
+<select id="p9" disabled><button><selectedcontent id="sc9"></selectedcontent></button><option>off</option></select>
+<datalist id="dl1"><option value="a">A</option><span><option value="b"></option></span><select><option value="c"></option></select></datalist>
+<input id="in1" list="dl1">
+<fieldset id="fs1" disabled><select id="fsel"><option>f</option></select><input id="finput"></fieldset>
+</body>

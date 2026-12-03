@@ -835,8 +835,9 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLDataListElement"
     file = "html_data_list_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "options",
+    ]
   },
   {
     name = "HTMLDetailsElement"
@@ -1058,6 +1059,8 @@ mitto_bindings_interfaces = [
       "height",
       "form",
       "labels",
+      "list",
+      "showPicker",
     ]
   },
   {
@@ -1292,12 +1295,12 @@ mitto_bindings_interfaces = [
       "selectedIndex",
       "value",
       "labels",
+      "showPicker",
     ]
   },
   {
     name = "HTMLSelectedContentElement"
     file = "html_selected_content_element"
-    header = "html_elements"
     implemented = []
   },
   {

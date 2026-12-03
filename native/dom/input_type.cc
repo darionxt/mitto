@@ -206,6 +206,17 @@ bool InputType::SupportsReadOnly() const {
   return false;
 }
 
+bool InputType::ShouldRespectListAttribute() const {
+  // InputType's and its overrides: TextFieldInputType's but
+  // PasswordInputType's, BaseTemporalInputType's, RangeInputType's and
+  // ColorInputType's.
+  if (IsPasswordInputType()) {
+    return false;
+  }
+  return IsTextFieldInputType() || IsBaseTemporalInputType() ||
+         IsRangeInputType() || IsColorInputType();
+}
+
 bool InputType::IsCheckable() const {
   return false;
 }
