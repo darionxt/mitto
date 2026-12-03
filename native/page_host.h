@@ -27,6 +27,7 @@
 #include "base/unguessable_token.h"
 #include "mitto/cross_origin_policies.h"
 #include "mitto/network_quality.h"
+#include "mitto/orb.h"
 #include "mitto/page_channel.h"
 #include "mitto/page_launcher.h"
 #include "mitto/page_messages.h"
@@ -450,6 +451,11 @@ class PageHost final : public PageChannel::Delegate {
     // module that imports it, or a style sheet the sheet that imports it, in
     // Chrome, whose browser takes the renderer's word for a referrer.
     std::set<GURL> response_urls;
+    // What Opaque Response Blocking remembers of its requests, as Chrome keeps
+    // it for the URLLoaderFactory of each document: the URLs that it sniffed
+    // as media, which a request shares while ORB decides on it.
+    std::shared_ptr<network::orb::PerFactoryState> orb_state =
+        std::make_shared<network::orb::PerFactoryState>();
   };
 
   // What a document's cookie calls are made for, as its frame's
@@ -689,6 +695,11 @@ class PageHost final : public PageChannel::Delegate {
     bool top_level = false;
     // Whether its response is sniffed, as a navigation's is.
     bool sniffs = false;
+    // Whether its destination is the empty string, as a fetch()'s, a beacon's,
+    // a hyperlink's ping's and a prefetch's are, of which Opaque Response
+    // Blocking makes an empty response where it fails any other with
+    // ERR_BLOCKED_BY_ORB.
+    bool empty_destination = false;
     // A navigation whose response may not be a download, which then ends it:
     // as Chrome's download policy disallows it for the frame's sandbox as it
     // starts, from NavigationRequest::ComputeDownloadPolicy(), or that of the
@@ -770,9 +781,24 @@ class PageHost final : public PageChannel::Delegate {
   // Returns whether the response reached the Page: a frame's navigation that
   // its parent's embedder policy blocks ended instead.
   bool StartResponse(Request& request, const RequestEvent& event);
+  // The same, with the header lines that URLLoader parsed into the response's
+  // head, `parsed_lines`, before Opaque Response Blocking stripped its lines,
+  // the Unencoded-Digest that Blink checks the body against among them.
+  bool StartResponse(Request& request,
+                     const RequestEvent& event,
+                     std::string_view parsed_lines);
   // Ends the sniffing of a navigation's response: a download, or the
   // response with what was read of its body.
   void FinishSniffing(Request& request);
+  // Ends the sniffing of Opaque Response Blocking with `decision`: the
+  // response with what was read of its body, or BlockForOrb().
+  void FinishOrbSniffing(Request& request,
+                         network::orb::ResponseAnalyzer::Decision decision,
+                         bool finished);
+  // URLLoader::BlockResponseForOrb(): the Page gets the response with no
+  // header lines and an empty body, or ERR_BLOCKED_BY_ORB, and a request that
+  // has not `finished` closes its connection and goes, from a later task.
+  void BlockForOrb(Request& request, RequestEvent response, bool finished);
   // This deletes `request`.
   void OnRequestFinished(Request& request, int net_error);
   // Reads more of the body of `request` if the Page has given credit for it.
@@ -904,6 +930,7 @@ class PageHost final : public PageChannel::Delegate {
   // frame's document takes, by that document, for a navigation that its
   // frame-ancestors or X-Frame-Options blocked.
   std::map<uint64_t, std::vector<std::string>> error_page_console_;
+
   // The navigations of frames to about:blank that have started and not
   // committed yet, by the frame's document that the about:blank takes the
   // place of: the document that started it, and what of it the about:blank

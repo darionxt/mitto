@@ -517,6 +517,14 @@ class RequestJob final : public net::URLRequest::Delegate,
     Finish(net::ERR_ABORTED);
   }
 
+  void AbortAndCloseConnection() override {
+    client_ = nullptr;
+    if (request_) {
+      request_->AbortAndCloseConnection();
+    }
+    Finish(net::ERR_ABORTED);
+  }
+
   void AbandonOnceSent(base::ScopedClosureRunner on_end) override {
     client_ = nullptr;
     on_abandoned_end_ = std::move(on_end);
@@ -703,6 +711,12 @@ class RequestJob final : public net::URLRequest::Delegate,
     if (const int error =
             client_->CheckResponse(ResponseEvent(MITTO_EVENT_RESPONSE_STARTED));
         error != net::OK) {
+      // URLLoader::BlockResponseForOrb() closes the connection of a response
+      // that Opaque Response Blocking blocks, rather than letting //net drain
+      // it for the next request.
+      if (error == net::ERR_BLOCKED_BY_ORB) {
+        request_->AbortAndCloseConnection();
+      }
       Finish(error);
       return;
     }
