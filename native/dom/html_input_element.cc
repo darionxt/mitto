@@ -9,7 +9,9 @@
 #include <vector>
 
 #include "base/notreached.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_context_data.h"
@@ -85,7 +87,7 @@ HTMLInputElement* HTMLInputElement::Create(Document& document) {
 }
 
 HTMLInputElement::HTMLInputElement(Document& document)
-    : HTMLFormControlElement(document, u"input"),
+    : TextControlElement(document, u"input"),
       input_type_(InputType::Create(*this, u"text")) {}
 
 const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
@@ -93,7 +95,7 @@ const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
 }
 
 void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
-  HTMLFormControlElement::Trace(visitor);
+  TextControlElement::Trace(visitor);
   visitor->Trace(input_type_);
   visitor->Trace(radio_button_group_form_);
 }
@@ -290,13 +292,137 @@ void HTMLInputElement::StepDown(int32_t n,
   GetInputType().StepUp(-1.0 * n, exception_state);
 }
 
-void HTMLInputElement::SetValue(const std::u16string& value) {
+void HTMLInputElement::SetValue(const std::u16string& value,
+                                TextControlSetValueSelection selection) {
   if (!GetInputType().CanSetValue(value)) {
     return;
   }
   const std::u16string sanitized_value = SanitizeValue(value);
   const bool value_changed = sanitized_value != Value();
-  GetInputType().SetValue(sanitized_value, value_changed);
+  GetInputType().SetValue(sanitized_value, value_changed, selection);
+}
+
+bool HTMLInputElement::IsTextControl() const {
+  return GetInputType().IsTextFieldInputType();
+}
+
+std::u16string HTMLInputElement::InnerEditorValue() const {
+  // The visible value, which for the types with the selection API is the
+  // value.
+  return Value();
+}
+
+std::optional<uint32_t> HTMLInputElement::SelectionStartForBinding(
+    bindings::ExceptionState& exception_state) const {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    return std::nullopt;
+  }
+  return TextControlElement::SelectionStart();
+}
+
+std::optional<uint32_t> HTMLInputElement::SelectionEndForBinding(
+    bindings::ExceptionState& exception_state) const {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    return std::nullopt;
+  }
+  return TextControlElement::SelectionEnd();
+}
+
+std::optional<std::u16string> HTMLInputElement::SelectionDirectionForBinding(
+    bindings::ExceptionState& exception_state) const {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    return std::nullopt;
+  }
+  return TextControlElement::SelectionDirection();
+}
+
+void HTMLInputElement::SetSelectionStartForBinding(
+    std::optional<uint32_t> start,
+    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    ThrowDoesNotSupportSelection(exception_state);
+    return;
+  }
+  TextControlElement::SetSelectionStart(start.value_or(0));
+}
+
+void HTMLInputElement::SetSelectionEndForBinding(
+    std::optional<uint32_t> end,
+    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    ThrowDoesNotSupportSelection(exception_state);
+    return;
+  }
+  TextControlElement::SetSelectionEnd(end.value_or(0));
+}
+
+void HTMLInputElement::SetSelectionDirectionForBinding(
+    const std::optional<std::u16string>& direction,
+    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    ThrowDoesNotSupportSelection(exception_state);
+    return;
+  }
+  // Blink's null String, which matches neither direction.
+  TextControlElement::SetSelectionDirection(direction.value_or(u""));
+}
+
+void HTMLInputElement::SetSelectionRangeForBinding(
+    uint32_t start,
+    uint32_t end,
+    const std::optional<std::u16string>& direction,
+    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    ThrowDoesNotSupportSelection(exception_state);
+    return;
+  }
+  TextControlElement::SetSelectionRangeForBinding(start, end, direction);
+}
+
+void HTMLInputElement::SetRangeText(const std::u16string& replacement,
+                                    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    ThrowDoesNotSupportSelection(exception_state);
+    return;
+  }
+  TextControlElement::SetRangeText(replacement, exception_state);
+}
+
+void HTMLInputElement::SetRangeText(const std::u16string& replacement,
+                                    uint32_t start,
+                                    uint32_t end,
+                                    const std::u16string& selection_mode,
+                                    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    ThrowDoesNotSupportSelection(exception_state);
+    return;
+  }
+  TextControlElement::SetRangeText(replacement, start, end, selection_mode,
+                                   exception_state);
+}
+
+OpaqueRange* HTMLInputElement::CreateValueRange(
+    uint32_t start_offset,
+    uint32_t end_offset,
+    bindings::ExceptionState& exception_state) {
+  if (!GetInputType().SupportsSelectionAPI()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "<input> element must be of a text field type: text, search, url, tel, "
+        "or password.");
+    return nullptr;
+  }
+  return TextControlElement::CreateValueRange(start_offset, end_offset,
+                                              exception_state);
+}
+
+void HTMLInputElement::ThrowDoesNotSupportSelection(
+    bindings::ExceptionState& exception_state) const {
+  exception_state.ThrowDOMException(
+      "InvalidStateError",
+      base::StrCat({"The input element's type ('",
+                    base::UTF16ToUTF8(GetInputType().FormControlTypeAsString()),
+                    "') does not support selection."}));
 }
 
 void HTMLInputElement::SetNonAttributeValue(
@@ -380,6 +506,9 @@ void HTMLInputElement::UpdateType() {
 
   InputType* const new_type = InputType::Create(*this, new_type_name);
   const InputType::ValueMode old_value_mode = GetInputType().GetValueMode();
+  // 7. Let previouslySelectable be true if setRangeText() previously applied
+  // to the element, and false otherwise.
+  const bool previously_selectable = GetInputType().SupportsSelectionAPI();
   input_type_ = new_type;
   const InputType::ValueMode new_value_mode = GetInputType().GetValueMode();
 
@@ -435,6 +564,22 @@ void HTMLInputElement::UpdateType() {
         }
       }
     }
+  }
+
+  // 8. Let nowSelectable be true if setRangeText() now applies to the element,
+  // and false otherwise.
+  const bool now_selectable = GetInputType().SupportsSelectionAPI();
+
+  // 9. If previouslySelectable is false and nowSelectable is true, set the
+  // element's text entry cursor position to the beginning of the text control,
+  // and set its selection direction to "none".
+  if (!previously_selectable && now_selectable) {
+    SetSelectionRange(0, 0, kSelectionHasNoDirection);
+  }
+
+  // Disconnect all OpaqueRanges on any type change.
+  if (previously_selectable) {
+    DisconnectAllOpaqueRanges();
   }
 }
 
@@ -495,7 +640,7 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
   // insertion stays checked. One with a form joined the form's group as the
   // form became its owner (DidChangeForm()).
   const InsertionNotificationRequest request =
-      HTMLFormControlElement::InsertedInto(insertion_point);
+      TextControlElement::InsertedInto(insertion_point);
   if (insertion_point.IsConnected() && !Form()) {
     AddToRadioButtonGroup();
   }
@@ -509,7 +654,7 @@ void HTMLInputElement::RemovedFrom(Node& insertion_point) {
   if (insertion_point.IsConnected() && !Form()) {
     RemoveFromRadioButtonGroup();
   }
-  HTMLFormControlElement::RemovedFrom(insertion_point);
+  TextControlElement::RemovedFrom(insertion_point);
 }
 
 void HTMLInputElement::RemoveFromRadioButtonGroup() {
@@ -522,11 +667,11 @@ void HTMLInputElement::RemoveFromRadioButtonGroup() {
 
 void HTMLInputElement::WillChangeForm() {
   RemoveFromRadioButtonGroup();
-  HTMLFormControlElement::WillChangeForm();
+  TextControlElement::WillChangeForm();
 }
 
 void HTMLInputElement::DidChangeForm() {
-  HTMLFormControlElement::DidChangeForm();
+  TextControlElement::DidChangeForm();
   AddToRadioButtonGroup();
 }
 
@@ -546,7 +691,7 @@ std::u16string HTMLInputElement::DefaultOnValue() const {
 void HTMLInputElement::AttributeChanged(const QualifiedName& name,
                                         const std::u16string* old_value,
                                         const std::u16string* new_value) {
-  HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
+  TextControlElement::AttributeChanged(name, old_value, new_value);
   if (name.namespace_uri) {
     return;
   }
@@ -582,7 +727,7 @@ int32_t HTMLInputElement::DefaultTabIndex() const {
 }
 
 Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
-  Node* const copy = HTMLFormControlElement::CloneWithoutChildren(document);
+  Node* const copy = TextControlElement::CloneWithoutChildren(document);
   // The copy has the same name in the same namespace, so it is an input
   // element too.
   auto* const input = static_cast<HTMLInputElement*>(copy);
@@ -831,24 +976,6 @@ void HTMLInputElement::SetSize(uint32_t size,
   }
   SetReflectedUnsignedIntegerAttribute(
       u"size", size > kMaxReflectedUnsigned ? kDefaultSize : size);
-}
-
-int32_t HTMLInputElement::MaxLength() const {
-  return TextControlMaxLength(*this);
-}
-
-void HTMLInputElement::SetMaxLength(int32_t length,
-                                    bindings::ExceptionState& exception_state) {
-  SetTextControlMaxLength(*this, length, exception_state);
-}
-
-int32_t HTMLInputElement::MinLength() const {
-  return TextControlMinLength(*this);
-}
-
-void HTMLInputElement::SetMinLength(int32_t length,
-                                    bindings::ExceptionState& exception_state) {
-  SetTextControlMinLength(*this, length, exception_state);
 }
 
 std::u16string HTMLInputElement::FormAction() const {

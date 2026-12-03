@@ -41,7 +41,6 @@
 #include "mitto/bindings/v8_html_source_element.h"
 #include "mitto/bindings/v8_html_sub_menu_element.h"
 #include "mitto/bindings/v8_html_table_caption_element.h"
-#include "mitto/bindings/v8_html_text_area_element.h"
 #include "mitto/bindings/v8_html_time_element.h"
 #include "mitto/bindings/v8_html_track_element.h"
 #include "mitto/bindings/v8_html_user_media_element.h"
@@ -433,23 +432,6 @@ const bindings::WrapperTypeInfo* HTMLTableCaptionElement::GetWrapperTypeInfo()
 }
 
 // static
-HTMLTextAreaElement* HTMLTextAreaElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLTextAreaElement>(document);
-}
-
-HTMLTextAreaElement::HTMLTextAreaElement(Document& document)
-    : HTMLFormControlElement(document, u"textarea") {}
-
-const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLTextAreaElement::kWrapperTypeInfo;
-}
-
-int32_t HTMLTextAreaElement::DefaultTabIndex() const {
-  return 0;
-}
-
-// static
 HTMLTimeElement* HTMLTimeElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLTimeElement>(document);
 }
@@ -698,53 +680,6 @@ void SetNumber(Element& element, std::u16string_view name, double value) {
 }
 
 }  // namespace
-
-// HTMLTextAreaElement.
-
-uint32_t HTMLTextAreaElement::Cols() const {
-  return UnsignedOr(*this, u"cols", 20, /*zero_is_default=*/true);
-}
-
-void HTMLTextAreaElement::SetCols(uint32_t cols) {
-  SetUnsignedOr(*this, u"cols", cols ? cols : 20, 20);
-}
-
-uint32_t HTMLTextAreaElement::Rows() const {
-  return UnsignedOr(*this, u"rows", 2, /*zero_is_default=*/true);
-}
-
-void HTMLTextAreaElement::SetRows(uint32_t rows) {
-  SetUnsignedOr(*this, u"rows", rows ? rows : 2, 2);
-}
-
-int32_t HTMLTextAreaElement::MaxLength() const {
-  return TextControlMaxLength(*this);
-}
-
-void HTMLTextAreaElement::SetMaxLength(
-    int32_t length,
-    bindings::ExceptionState& exception_state) {
-  SetTextControlMaxLength(*this, length, exception_state);
-}
-
-int32_t HTMLTextAreaElement::MinLength() const {
-  return TextControlMinLength(*this);
-}
-
-void HTMLTextAreaElement::SetMinLength(
-    int32_t length,
-    bindings::ExceptionState& exception_state) {
-  SetTextControlMinLength(*this, length, exception_state);
-}
-
-std::u16string HTMLTextAreaElement::IDLExposedAutofillValue() const {
-  return ExposedAutofillValue(*this, /*is_hidden_input=*/false);
-}
-
-void HTMLTextAreaElement::SetIDLExposedAutofillValue(
-    const std::u16string& value) {
-  SetAttributeWithoutValidation(u"autocomplete", value);
-}
 
 // HTMLMeterElement.
 
@@ -996,10 +931,6 @@ bool HTMLMeterElement::IsLabelable() const {
 }
 
 bool HTMLProgressElement::IsLabelable() const {
-  return true;
-}
-
-bool HTMLTextAreaElement::IsLabelable() const {
   return true;
 }
 

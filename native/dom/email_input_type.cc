@@ -176,6 +176,10 @@ std::u16string EmailInputType::ConvertFromVisibleValue(
   return builder;
 }
 
+bool EmailInputType::SupportsSelectionAPI() const {
+  return false;
+}
+
 std::u16string EmailInputType::SanitizeValue(
     std::u16string_view proposed) const {
   std::u16string no_line_break_value;

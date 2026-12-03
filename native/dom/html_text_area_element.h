@@ -1,0 +1,101 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// The textarea element, as Blink's HTMLTextAreaElement: its value, which
+// follows the text of its children, its default value, until a script sets
+// it, with its line endings as line feeds, and the copy of it that a clone
+// keeps. What a user types, its rendering and the hard wrapping of its value
+// need input and layout (roadmap, M9); its constraint validation, reset and
+// entries come with forms (roadmap, M8).
+//
+// Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.h
+// Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
+
+#ifndef MITTO_DOM_HTML_TEXT_AREA_ELEMENT_H_
+#define MITTO_DOM_HTML_TEXT_AREA_ELEMENT_H_
+
+#include <stdint.h>
+
+#include <string>
+
+#include "mitto/dom/text_control_element.h"
+
+namespace mitto {
+
+class HTMLTextAreaElement final : public TextControlElement {
+ public:
+  static HTMLTextAreaElement* Create(Document& document);
+
+  explicit HTMLTextAreaElement(Document& document);
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // The members of the interface beyond its reflected attributes: cols and
+  // rows are the content attribute's positive integer, else 20 and 2, which
+  // setting 0 writes.
+  uint32_t Cols() const;
+  void SetCols(uint32_t cols);
+  uint32_t Rows() const;
+  void SetRows(uint32_t rows);
+  std::u16string IDLExposedAutofillValue() const;
+  void SetIDLExposedAutofillValue(const std::u16string& value);
+  std::u16string Type() const { return u"textarea"; }
+  // The text of its Text children; setting it sets its text content.
+  std::u16string DefaultValue() const;
+  void SetDefaultValue(const std::u16string& default_value);
+  std::u16string ValueForBinding() const { return Value(); }
+  void SetValueForBinding(const std::u16string& value);
+  // The length of its value, a CR LF counting as one.
+  uint32_t TextLength() const;
+
+  // TextControlElement:
+  bool IsTextControl() const override;
+  std::u16string Value() const override;
+  void SetValue(const std::u16string& value,
+                TextControlSetValueSelection selection) override;
+  std::u16string InnerEditorValue() const override;
+
+  // Node:
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+  // Element:
+  int32_t DefaultTabIndex() const override;
+  // HTMLElement:
+  bool IsLabelable() const override;
+
+ protected:
+  // Node: a copy keeps the value, which puts its selection at its start, and
+  // whether it is dirty, as Blink's CloneNonAttributePropertiesFrom() has it.
+  Node* CloneWithoutChildren(Document& document) const override;
+
+ private:
+  void SetNonDirtyValue(const std::u16string& value,
+                        TextControlSetValueSelection selection);
+  void SetValueCommon(const std::u16string& new_value,
+                      TextControlSetValueSelection selection);
+
+  std::u16string value_;
+  bool is_dirty_ = false;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_HTML_TEXT_AREA_ELEMENT_H_

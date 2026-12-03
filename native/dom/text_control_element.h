@@ -1,0 +1,200 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// The base of a textarea and an input, as Blink's TextControlElement: the
+// selection of a text control, setRangeText() and select(), the select and
+// selectionchange events that a change of the selection fires, maxLength and
+// minLength, and the OpaqueRanges of its value, which follow its edits.
+//
+// No element of a Page has focus, so the selection is always the one that
+// Blink keeps for a control while it has none, which its
+// ShouldApplySelectionCache() then reads, and there is no inner editor: what
+// Blink reads from one is the control's value. A document of a frame takes a
+// selection of no direction as forward, as Chrome on Windows does
+// (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
+//
+// Upstream: third_party/blink/renderer/core/html/forms/text_control_element.h
+// Upstream: third_party/blink/renderer/core/html/forms/text_control_element.cc
+
+#ifndef MITTO_DOM_TEXT_CONTROL_ELEMENT_H_
+#define MITTO_DOM_TEXT_CONTROL_ELEMENT_H_
+
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+
+#include "base/auto_reset.h"
+#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class OpaqueRange;
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
+
+enum TextFieldSelectionDirection {
+  kSelectionHasNoDirection,
+  kSelectionHasForwardDirection,
+  kSelectionHasBackwardDirection
+};
+
+enum class TextControlSetValueSelection {
+  kSetSelectionToEnd,
+  kSetSelectionToStart,
+  kClamp,
+  kDoNotSet,
+};
+
+class TextControlElement : public HTMLFormControlElement {
+ public:
+  ~TextControlElement() override;
+
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // Whether the control has a text value of its own, whose selection it
+  // keeps: a textarea, and an input of a text field type, number among them.
+  virtual bool IsTextControl() const = 0;
+
+  // The members of the interfaces: the selection, which a binding of an input
+  // of a type without the selection API does not reach.
+  uint32_t SelectionStart() const;
+  uint32_t SelectionEnd() const;
+  std::u16string SelectionDirection() const;
+  void SetSelectionStart(uint32_t start);
+  void SetSelectionEnd(uint32_t end);
+  void SetSelectionDirection(const std::u16string& direction);
+  void Select();
+  void SetRangeText(const std::u16string& replacement,
+                    bindings::ExceptionState& exception_state);
+  void SetRangeText(const std::u16string& replacement,
+                    uint32_t start,
+                    uint32_t end,
+                    const std::u16string& selection_mode,
+                    bindings::ExceptionState& exception_state);
+  void SetSelectionRangeForBinding(
+      uint32_t start,
+      uint32_t end,
+      const std::optional<std::u16string>& direction = std::nullopt);
+  // createValueRange(): an OpaqueRange of the value, which follows its edits.
+  OpaqueRange* CreateValueRange(uint32_t start_offset,
+                                uint32_t end_offset,
+                                bindings::ExceptionState& exception_state);
+
+  int32_t MaxLength() const;
+  void SetMaxLength(int32_t new_value,
+                    bindings::ExceptionState& exception_state);
+  int32_t MinLength() const;
+  void SetMinLength(int32_t new_value,
+                    bindings::ExceptionState& exception_state);
+
+  // Blink's SetSelectionRange(): the selection, clamped to the value, which
+  // schedules a selectionchange event if it changed, and whether it did. It
+  // does nothing for a control that is no text control.
+  bool SetSelectionRange(
+      uint32_t start,
+      uint32_t end,
+      TextFieldSelectionDirection direction = kSelectionHasNoDirection);
+
+  virtual std::u16string Value() const = 0;
+  // Sets the value as a script's setting of the value does, which fires no
+  // event, and the selection as `selection` says.
+  virtual void SetValue(const std::u16string& value,
+                        TextControlSetValueSelection selection) = 0;
+  // What Blink's inner editor would hold: the value, as the control shows it.
+  virtual std::u16string InnerEditorValue() const = 0;
+
+  // The OpaqueRanges of the control's value.
+  void RegisterOpaqueRange(OpaqueRange* range);
+  void UnregisterOpaqueRange(OpaqueRange* range);
+  void DisconnectAllOpaqueRanges();
+  // A programmatic edit of the value from `old_value`, within the selection
+  // from `old_selection_start` to `old_selection_end`, which moves the ranges
+  // by what changed.
+  void CommitProgrammaticOpaqueRangeEdit(const std::u16string& old_value,
+                                         uint32_t old_selection_start,
+                                         uint32_t old_selection_end);
+  // While set, the next setting of the value moves no range, as
+  // setRangeText() moves them by its own edit.
+  bool ShouldSkipNextSetValueAutoDiff() const {
+    return skip_next_set_value_auto_diff_;
+  }
+
+  // Node:
+  void RemovedFrom(Node& insertion_point) override;
+
+ protected:
+  TextControlElement(Document& document, const std::u16string& local_name);
+
+  // Sets the selection that Blink's RestoreCachedSelection() sets again,
+  // which schedules a select event if it changed.
+  void RestoreCachedSelection();
+  // A select event, which fires in the next animation frame.
+  void ScheduleSelectEvent();
+
+ private:
+  bool CacheSelection(uint32_t start,
+                      uint32_t end,
+                      TextFieldSelectionDirection direction);
+  // A selectionchange event at the control, or at its document for one in a
+  // shadow tree, in a task.
+  void ScheduleSelectionchangeEventOnThisOrDocument();
+  void ScheduleSelectionchangeEvent();
+  void NotifyOpaqueRangesOfTextChange(uint32_t change_offset,
+                                      uint32_t deleted_count,
+                                      uint32_t inserted_count) const;
+  void ApplyOpaqueRangeUpdate(const std::u16string& old_value,
+                              uint32_t selection_start,
+                              uint32_t selection_end);
+
+  // RAII helper that temporarily skips SetValue()'s automatic OpaqueRange
+  // full-value diff for this scope. The flag is restored on destruction.
+  class ScopedSkipValueAutoDiff final {
+   public:
+    explicit ScopedSkipValueAutoDiff(TextControlElement& element);
+    ScopedSkipValueAutoDiff(const ScopedSkipValueAutoDiff&) = delete;
+    ScopedSkipValueAutoDiff& operator=(const ScopedSkipValueAutoDiff&) = delete;
+    ~ScopedSkipValueAutoDiff();
+
+   private:
+    base::AutoReset<bool> auto_reset_;
+  };
+
+  uint32_t cached_selection_start_ = 0;
+  uint32_t cached_selection_end_ = 0;
+  TextFieldSelectionDirection cached_selection_direction_;
+  // Skip SetValue's automatic OpaqueRange full-value diff on the next
+  // call. Used by setRangeText(), which issues its own precise, range-scoped
+  // update. Cleared immediately after that SetValue() call.
+  bool skip_next_set_value_auto_diff_ = false;
+  // Indicate whether there is one scheduled selectionchange event.
+  bool has_scheduled_selectionchange_event_ = false;
+  HeapVector<OpaqueRange> opaque_ranges_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_TEXT_CONTROL_ELEMENT_H_

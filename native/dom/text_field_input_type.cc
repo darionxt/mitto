@@ -66,11 +66,37 @@ std::u16string TextFieldInputType::SanitizeValue(
   return value;
 }
 
-void TextFieldInputType::SetValue(const std::u16string& sanitized_value, bool) {
+void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
+                                  bool value_changed,
+                                  TextControlSetValueSelection selection) {
   // We don't use InputType::SetValue. TextFieldInputType dispatches events
   // different way from InputType::SetValue, and a script's setting fires
   // none.
+  const std::u16string old_value = GetElement().Value();
   GetElement().SetNonAttributeValue(sanitized_value);
+  // The following early-return can't be moved to the beginning of this
+  // function. We need to update non-attribute value even if the value is not
+  // changed.
+  if (!value_changed) {
+    return;
+  }
+
+  // Handles programmatic value changes by updating OpaqueRanges as a
+  // full-value replace. If the skip flag is set (e.g. by setRangeText), this
+  // automatic update is skipped since the caller issues its own targeted range
+  // update.
+  if (!GetElement().ShouldSkipNextSetValueAutoDiff()) {
+    GetElement().CommitProgrammaticOpaqueRangeEdit(
+        old_value, /*old_sel_start=*/0u,
+        /*old_sel_end=*/static_cast<uint32_t>(old_value.length()));
+  }
+
+  if (selection == TextControlSetValueSelection::kSetSelectionToEnd) {
+    // VisibleValue(), which is the value but for a number's localized form
+    // and an email address's domains, neither of which has the selection API.
+    const uint32_t max = static_cast<uint32_t>(GetElement().Value().length());
+    GetElement().SetSelectionRange(max, max);
+  }
 }
 
 bool TextFieldInputType::SupportsReadOnly() const {

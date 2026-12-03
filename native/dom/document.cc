@@ -328,6 +328,31 @@ mitto::Location* Document::Location() const {
   return window_ ? window_->Location() : nullptr;
 }
 
+void Document::ScheduleSelectionchangeEvent() {
+  // CoalesceSelectionchangeEvent is stable.
+  if (has_scheduled_selectionchange_event_on_document_) {
+    return;
+  }
+  has_scheduled_selectionchange_event_on_document_ = true;
+  // EnqueueEvent(): a task of the document's execution context, which resets
+  // the flag as the event fires (ResetEventQueueStatus()).
+  WindowTasks* const tasks = GetTasks();
+  if (!tasks) {
+    return;
+  }
+  const cppgc::Persistent<Event> event(Event::Create(u"selectionchange", {}));
+  event->SetTrusted(true);
+  tasks->PostTask(
+      TaskType::kMiscPlatformAPI,
+      base::BindOnce(
+          [](const cppgc::Persistent<Document>& document,
+             const cppgc::Persistent<Event>& event) {
+            document->has_scheduled_selectionchange_event_on_document_ = false;
+            document->DispatchEvent(event.Get());
+          },
+          cppgc::Persistent<Document>(this), event));
+}
+
 WindowTasks* Document::GetTasks() const {
   if (window_) {
     return window_->GetTasks();

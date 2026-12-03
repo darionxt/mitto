@@ -62,6 +62,7 @@ class EmailInputType final : public BaseTextInputType {
 
   // InputType:
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  bool SupportsSelectionAPI() const override;
   void MultipleAttributeChanged() override;
 
   // Blink's ConvertFromVisibleValue(), which turns the sanitized value of

@@ -60,7 +60,8 @@ class FileInputType final : public InputType {
   std::u16string ValueInFilenameValueMode() const override;
   bool CanSetValue(std::u16string_view value) override;
   void SetValue(const std::u16string& sanitized_value,
-                bool value_changed) override;
+                bool value_changed,
+                TextControlSetValueSelection selection) override;
   FileList* Files() override;
   bool SetFiles(FileList* files) override;
   void CopyNonAttributeProperties(const HTMLInputElement& source) override;

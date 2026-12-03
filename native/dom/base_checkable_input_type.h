@@ -50,7 +50,8 @@ class BaseCheckableInputType : public InputType {
   // InputType:
   ValueMode GetValueMode() const override;
   void SetValue(const std::u16string& sanitized_value,
-                bool value_changed) override;
+                bool value_changed,
+                TextControlSetValueSelection selection) override;
   bool IsCheckable() const override;
 
  protected:
