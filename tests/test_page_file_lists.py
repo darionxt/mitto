@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import threading
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -153,7 +154,9 @@ def test_a_file_list_that_a_runtime_without_its_class_stored_reads_back_empty(pa
     storage = tmp_path / "storage"
     with mitto.Session(_storage=storage) as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         assert page.evaluate(_STORE_FILE_LIST, timeout=_TIMEOUT_SECONDS) == "stored"
-    with sqlite3.connect(storage / "IndexedDB") as database:
+    # The connection's own context commits, and closing() closes it, which Windows needs before the next Session can
+    # take the directory.
+    with closing(sqlite3.connect(storage / "IndexedDB")) as database, database:
         rows = [
             (rowid, value)
             for rowid, value in database.execute("SELECT rowid, value FROM entries")
