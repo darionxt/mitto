@@ -58,7 +58,7 @@ _NO_CORS_METHODS = frozenset({"GET", "HEAD", "POST"})
 _NO_CORS_CONTENT_TYPES = frozenset({"application/x-www-form-urlencoded", "multipart/form-data", "text/plain"})
 
 # The kinds that navigate, whose mode is navigate and whose credentials are always included.
-_NAVIGATIONS = frozenset({RequestKind.NAVIGATION, RequestKind.IFRAME})
+_NAVIGATIONS = frozenset({RequestKind.NAVIGATION, RequestKind.IFRAME, RequestKind.OBJECT, RequestKind.EMBED})
 
 # What a hyperlink's ping always is, as Blink's PingLoader makes it: a POST of this text, which says where its link goes.
 _PING_METHOD = "POST"
