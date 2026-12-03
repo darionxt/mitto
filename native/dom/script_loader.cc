@@ -257,7 +257,7 @@ std::optional<std::u16string> ScriptLoader::GetScriptText() const {
   // called from § 4.1.3.3, step 4 of
   // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
   std::u16string child_text_content = element_->ChildTextContent();
-  if (child_text_content == ScriptElement().ScriptTextInternalSlot()) {
+  if (ScriptElement().ChildTextIsScriptText()) {
     return child_text_content;
   }
   return GetStringForScriptExecution(
@@ -309,7 +309,6 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     force_async_ = false;
   }
   already_started_ = true;
-  ScriptElement().ReleaseScriptTextInternalSlot();
   // Step 15.
   if (parser_inserted_ && parser_document_ != &element_document) {
     return nullptr;

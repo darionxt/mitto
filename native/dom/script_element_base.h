@@ -52,15 +52,14 @@ class ScriptElementBase {
   virtual void DispatchLoadEvent() = 0;
   virtual void DispatchErrorEvent() = 0;
 
-  // Trusted Types' [[ScriptText]] internal slot, as Blink's
-  // ScriptTextInternalSlot() gives it: the text that the parser gave the
-  // element at its end tag, unless something else changed its children
-  // first, or that a setter of a TrustedScript gave it. A script whose text
-  // is no longer that goes through Trusted Types before it runs.
-  virtual const std::u16string& ScriptTextInternalSlot() const = 0;
-  // Lets the slot go once the script has started, after which nothing reads
-  // it, so that an inline script's text is not held twice.
-  virtual void ReleaseScriptTextInternalSlot() = 0;
+  // Whether the children still hold Trusted Types' [[ScriptText]], which
+  // Blink's ScriptTextInternalSlot() keeps as a copy: the text that the
+  // parser gave the element at its end tag, unless something else changed its
+  // children first, or that a setter of a TrustedScript gave it. Any change of
+  // the children since makes it false, so that the script goes through
+  // Trusted Types before it runs, and no copy of an inline script's text, a
+  // data block's among them, is kept.
+  virtual bool ChildTextIsScriptText() const = 0;
   // The interface's name, "HTMLScriptElement" or "SVGScriptElement", as
   // Blink's GetElementName() gives it for that check's sink.
   virtual std::string_view InterfaceName() const = 0;

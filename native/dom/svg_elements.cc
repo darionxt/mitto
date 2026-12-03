@@ -1848,6 +1848,7 @@ void SVGScriptElement::ChildrenChanged(ChildrenChangeType type,
                                        bool by_parser) {
   SVGElement::ChildrenChanged(type, child, by_parser);
   children_changed_by_api_ |= !by_parser;
+  child_text_is_script_text_ = false;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||
@@ -1873,12 +1874,8 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
-const std::u16string& SVGScriptElement::ScriptTextInternalSlot() const {
-  return script_text_internal_slot_;
-}
-
-void SVGScriptElement::ReleaseScriptTextInternalSlot() {
-  script_text_internal_slot_ = std::u16string();
+bool SVGScriptElement::ChildTextIsScriptText() const {
+  return child_text_is_script_text_;
 }
 
 std::string_view SVGScriptElement::InterfaceName() const {
@@ -1886,8 +1883,8 @@ std::string_view SVGScriptElement::InterfaceName() const {
 }
 
 void SVGScriptElement::FinishParsingChildren() {
-  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
-    script_text_internal_slot_ = ChildTextContent();
+  if (!children_changed_by_api_) {
+    child_text_is_script_text_ = true;
   }
 }
 

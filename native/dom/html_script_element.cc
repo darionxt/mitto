@@ -1,5 +1,6 @@
 #include "mitto/dom/html_script_element.h"
 
+#include "base/auto_reset.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -101,9 +102,8 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
-  if (!loader_->AlreadyStarted()) {
-    script_text_internal_slot_ = text;
-  }
+  child_text_is_script_text_ = true;
+  const base::AutoReset<bool> setting(&setting_script_text_, true);
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
@@ -144,12 +144,8 @@ void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
   loader_->SetCreatedByParser(parser_document);
 }
 
-const std::u16string& HTMLScriptElement::ScriptTextInternalSlot() const {
-  return script_text_internal_slot_;
-}
-
-void HTMLScriptElement::ReleaseScriptTextInternalSlot() {
-  script_text_internal_slot_ = std::u16string();
+bool HTMLScriptElement::ChildTextIsScriptText() const {
+  return child_text_is_script_text_;
 }
 
 std::string_view HTMLScriptElement::InterfaceName() const {
@@ -157,8 +153,8 @@ std::string_view HTMLScriptElement::InterfaceName() const {
 }
 
 void HTMLScriptElement::FinishParsingChildren() {
-  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
-    script_text_internal_slot_ = ChildTextContent();
+  if (!children_changed_by_api_) {
+    child_text_is_script_text_ = true;
   }
 }
 
@@ -302,6 +298,9 @@ void HTMLScriptElement::ChildrenChanged(ChildrenChangeType type,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
   children_changed_by_api_ |= !by_parser;
+  if (!setting_script_text_) {
+    child_text_is_script_text_ = false;
+  }
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||

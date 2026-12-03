@@ -84,8 +84,7 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // HTMLScriptElement::IsPotentiallyRenderBlocking(): blocking="render", or a
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
-  const std::u16string& ScriptTextInternalSlot() const override;
-  void ReleaseScriptTextInternalSlot() override;
+  bool ChildTextIsScriptText() const override;
   std::string_view InterfaceName() const override;
   int StartLine() const override;
   int StartColumn() const override;
@@ -114,8 +113,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   void SetTextContent(const std::u16string& text);
 
   cppgc::Member<ScriptLoader> loader_;
-  std::u16string script_text_internal_slot_;
+  bool child_text_is_script_text_ = false;
   bool children_changed_by_api_ = false;
+  // Set while a setter replaces the children with a TrustedScript's text.
+  bool setting_script_text_ = false;
   int start_line_ = 0;
   int start_column_ = 0;
 };

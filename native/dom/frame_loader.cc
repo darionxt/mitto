@@ -332,7 +332,7 @@ void CommitFragmentFromBrowser(cppgc::WeakPersistent<Document> document,
 // took the frame or its document away, or started a navigation of the frame.
 void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   Window& window = Window::Current();
-  if (!window.CanExecuteScripts(/*about_to_execute=*/true)) {
+  if (!window.GetFrame()) {
     return;
   }
   const NavigationClient* const navigation = window.GetNavigationClient();
@@ -350,7 +350,8 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   // The default policy may have taken the frame or its document away, which
   // leaves the script nowhere to run, as
   // ClassicScript::RunScriptAndReturnValue() finds no script state of a window
-  // without a frame.
+  // without a frame, and a sandbox may keep the script from running after the
+  // check, as it does there.
   if (!window.GetFrame() || !window.HasDocument() ||
       &window.GetDocument() != &document ||
       !window.CanExecuteScripts(/*about_to_execute=*/true)) {
