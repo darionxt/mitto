@@ -13,6 +13,7 @@
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/idl_member_installer.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -787,6 +788,10 @@ v8::MaybeLocal<v8::Context> Window::ContextOfGlobalProxy(v8::Isolate* isolate) {
 void Window::AssociateWithContext(v8::Isolate* isolate,
                                   v8::Local<v8::Context> context) {
   AssociateWithGlobalProxy(isolate, context->Global());
+  // LocalWindowProxy::SetupWindowPrototypeChain():
+  // [CachedAccessor=kWindowProxy] reads the global proxy from itself.
+  std::ignore = context->Global()->SetPrivate(
+      context, bindings::WindowProxyCachedAccessor(isolate), context->Global());
 }
 
 }  // namespace mitto

@@ -1645,4 +1645,27 @@ void Node::DefaultEventHandler(Event& event) {
   }
 }
 
+v8::MaybeLocal<v8::Context> NodeWrapContext(v8::Isolate* isolate,
+                                            const Node& node,
+                                            v8::Local<v8::Context> context) {
+  // The node's execution context: its document's window, or for a document
+  // of no window the one that made it, as Blink's Document shares the
+  // execution context of the window that created it.
+  const Document& document = node.GetDocument();
+  Window* const window = document.ContextWindow();
+  if (!window || window == ExecutionContext::From(isolate, context)) {
+    return context;
+  }
+  if (!window->GetFrame()) {
+    // A window's own document has no execution context once the window has
+    // lost its frame, as Blink's shut down Document has none, while one that
+    // the window made keeps it, which ToScriptState() then finds no context
+    // of.
+    return document.DefaultView() == window ? context
+                                            : v8::MaybeLocal<v8::Context>();
+  }
+  // ToScriptState() of the window: its frame's context.
+  return window->ContextOfGlobalProxy(isolate);
+}
+
 }  // namespace mitto

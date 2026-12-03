@@ -328,9 +328,6 @@ void DOMTimerCoordinator::Execute(const Action& action) {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Local<v8::Context> context = context_->Get(isolate_);
   const v8::Context::Scope context_scope(context);
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate_);
   // ScheduledAction::Execute().
   Window* const window = Window::From(isolate_, context);
   if (window && !window->CanExecuteScripts(/*about_to_execute=*/true)) {
@@ -352,14 +349,10 @@ void DOMTimerCoordinator::Execute(const Action& action) {
     // incumbent, and the function runs in its own realm, the entry of what it
     // calls, as a listener does, with the window for `this`.
     std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
-    if (ExecutionContext* const incumbent = action.realms.incumbent();
-        incumbent && incumbent->IsWindow()) {
-      v8::Local<v8::Context> incumbent_context;
-      if (static_cast<Window*>(incumbent)
-              ->ContextOfGlobalProxy(isolate_)
-              .ToLocal(&incumbent_context)) {
-        incumbent_scope.emplace(incumbent_context);
-      }
+    if (v8::Local<v8::Context> incumbent_context;
+        ExecutionContext::V8ContextOf(isolate_, action.realms.incumbent())
+            .ToLocal(&incumbent_context)) {
+      incumbent_scope.emplace(incumbent_context);
     }
     const v8::Local<v8::Function> function = action.function.Get(isolate_);
     v8::Local<v8::Context> function_context;
@@ -367,37 +360,46 @@ void DOMTimerCoordinator::Execute(const Action& action) {
       function_context = context;
     }
     const v8::Context::Scope function_scope(function_context);
+    // V8ScriptRunner::CallFunction() runs the microtasks once the function
+    // returns, while the incumbent is still backed up, so that a promise job
+    // with no script of a page's on the stack takes it. After the TryCatch,
+    // so that what the function threw is reported first, as Blink's verbose
+    // TryCatch reports it as it is thrown.
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    const v8::TryCatch try_catch(isolate_);
     std::ignore = function->Call(function_context, context->Global(),
                                  base::checked_cast<int>(arguments.size()),
                                  arguments.data());
-  } else {
-    // Blink's ScheduledAction: a classic script of no URL whose errors are
-    // not muted (kDoNotSanitize), even when a script of another origin set
-    // it, so that an error reports the document's URL and its error object.
-    v8::Local<v8::String> source;
-    v8::Local<v8::Script> script;
-    v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate_),
-                                                  /*muted_errors=*/false);
-    if (action.code.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
-        v8::String::NewFromTwoByte(
-            isolate_, reinterpret_cast<const uint16_t*>(action.code.data()),
-            v8::NewStringType::kNormal,
-            base::checked_cast<int>(action.code.size()))
-            .ToLocal(&source) &&
-        v8::Script::Compile(context, source, &origin).ToLocal(&script)) {
-      std::ignore = script->Run(context);
+    // A function's exception goes to the function's realm.
+    if (try_catch.HasCaught() && try_catch.CanContinue()) {
+      bindings::ReportExceptionInCallbackRealm(isolate_, function, try_catch);
     }
+    return;
   }
-  // A function's exception goes to the function's realm, and a string's to
-  // the timer's window.
+  // Blink's ScheduledAction: a classic script of no URL whose errors are not
+  // muted (kDoNotSanitize), even when a script of another origin set it, so
+  // that an error reports the document's URL and its error object, which go
+  // to the timer's window.
+  const v8::MicrotasksScope microtasks_scope(
+      context, v8::MicrotasksScope::kRunMicrotasks);
+  const v8::TryCatch try_catch(isolate_);
+  v8::Local<v8::String> source;
+  v8::Local<v8::Script> script;
+  v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate_),
+                                                /*muted_errors=*/false);
+  if (action.code.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
+      v8::String::NewFromTwoByte(
+          isolate_, reinterpret_cast<const uint16_t*>(action.code.data()),
+          v8::NewStringType::kNormal,
+          base::checked_cast<int>(action.code.size()))
+          .ToLocal(&source) &&
+      v8::Script::Compile(context, source, &origin).ToLocal(&script)) {
+    std::ignore = script->Run(context);
+  }
   if (try_catch.HasCaught() && try_catch.CanContinue()) {
-    if (!action.function.IsEmpty()) {
-      bindings::ReportExceptionInCallbackRealm(
-          isolate_, action.function.Get(isolate_), try_catch);
-    } else {
-      bindings::ReportException(isolate_, try_catch.Exception(),
-                                try_catch.Message());
-    }
+    bindings::ReportException(isolate_, try_catch.Exception(),
+                              try_catch.Message());
   }
 }
 

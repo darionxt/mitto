@@ -3,6 +3,7 @@
 #include <tuple>
 
 #include "base/check.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_function.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-function.h"
@@ -12,9 +13,13 @@
 
 namespace mitto::bindings {
 
+// Made in the relevant realm of the current call's receiver, as Blink makes a
+// member's promises with the receiver's ScriptState, and otherwise in the
+// current one (per_context_data.h).
 ScriptPromiseResolver::ScriptPromiseResolver(v8::Isolate* isolate)
     : resolver_(isolate,
-                v8::Promise::Resolver::New(isolate->GetCurrentContext())
+                v8::Promise::Resolver::New(
+                    ReceiverRealmScope::CreationContext(isolate))
                     .ToLocalChecked()) {}
 
 ScriptPromiseResolver::~ScriptPromiseResolver() = default;
@@ -66,7 +71,8 @@ v8::Local<v8::Promise> PromiseResolve(v8::Isolate* isolate,
   if (value->IsPromise()) {
     return value.As<v8::Promise>();
   }
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  const v8::Local<v8::Context> context =
+      ReceiverRealmScope::CreationContext(isolate);
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kDoNotRunMicrotasks);
   const v8::Local<v8::Promise::Resolver> resolver =
@@ -78,7 +84,8 @@ v8::Local<v8::Promise> PromiseResolve(v8::Isolate* isolate,
 v8::Local<v8::Promise> RejectedPromise(v8::Isolate* isolate,
                                        v8::Local<v8::Value> reason) {
   CHECK(!reason.IsEmpty());
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  const v8::Local<v8::Context> context =
+      ReceiverRealmScope::CreationContext(isolate);
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kDoNotRunMicrotasks);
   const v8::Local<v8::Promise::Resolver> resolver =
@@ -91,7 +98,8 @@ v8::Local<v8::Promise> PromiseThen(v8::Isolate* isolate,
                                    v8::Local<v8::Promise> promise,
                                    ScriptFunction* on_fulfilled,
                                    ScriptFunction* on_rejected) {
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  const v8::Local<v8::Context> context =
+      ReceiverRealmScope::CreationContext(isolate);
   v8::Local<v8::Promise> result;
   if (on_fulfilled && on_rejected) {
     std::ignore =

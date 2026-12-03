@@ -1,0 +1,251 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "walkerNodes": {
+      "first": [
+        "HTML",
+        "frame"
+      ],
+      "current": "frame",
+      "p": [
+        "P",
+        "frame"
+      ],
+      "root": "frame",
+      "iterator": [
+        "BODY",
+        "frame",
+        "frame",
+        "frame"
+      ],
+      "own": "top"
+    },
+    "walkerOfRemovedFrame": {
+      "countingAfterRemoval": [
+        "null",
+        0,
+        "null"
+      ],
+      "current": [
+        "#document",
+        "frame"
+      ],
+      "next": [
+        "html",
+        "top"
+      ],
+      "createdBeforeRemoval": [
+        "P",
+        "frame"
+      ],
+      "createdAfterRemoval": "null"
+    },
+    "walkerOfClonedDocument": {
+      "clone": "frame",
+      "ofFrame": "frame",
+      "ofPage": "frame"
+    },
+    "walkerOfTemplateContents": {
+      "content": "frame",
+      "p": [
+        "P",
+        "frame"
+      ]
+    },
+    "filterArgument": [
+      [
+        "P",
+        "frame"
+      ]
+    ],
+    "filterOfFrameRealm": {
+      "noAcceptNode": [
+        "frame",
+        "TypeError"
+      ],
+      "notCallable": [
+        "frame",
+        "TypeError"
+      ],
+      "revokedAcceptNode": [
+        "frame",
+        "TypeError"
+      ],
+      "revokedObject": [
+        "frame",
+        "TypeError"
+      ],
+      "revokedFunction": [
+        "frame",
+        "TypeError"
+      ]
+    },
+    "listenerOfFrameRealm": {
+      "noHandleEvent": [
+        true,
+        []
+      ],
+      "notCallable": [
+        true,
+        []
+      ],
+      "revokedHandleEvent": [
+        true,
+        [
+          [
+            "frame",
+            "frame"
+          ]
+        ]
+      ],
+      "revokedObject": [
+        true,
+        []
+      ],
+      "revokedFunction": [
+        true,
+        [
+          [
+            "frame",
+            "frame"
+          ]
+        ]
+      ]
+    },
+    "promiseJobIncumbent": {
+      "timer": "top",
+      "listener": "top",
+      "dialogClose": "holder",
+      "microtaskOfFrameTimer": "current",
+      "microtaskOfFrame": "current",
+      "microtaskOfPage": "top"
+    },
+    "timerIncumbent": {
+      "pageSetsFramesTimer": "top",
+      "frameSetsPagesTimer": "frame"
+    },
+    "namedFrame": {
+      "window": true,
+      "indexLike": true,
+      "renamed": "undefined",
+      "removed": "undefined",
+      "img": true,
+      "both": "[object HTMLCollection]"
+    },
+    "reportErrorOfFrame": [
+      [
+        "frame",
+        "to frame"
+      ],
+      "top"
+    ],
+    "removedFrameWindow": {
+      "before": [
+        [
+          "itself",
+          "itself"
+        ],
+        [
+          "itself",
+          "itself"
+        ],
+        [
+          "itself",
+          "itself"
+        ]
+      ],
+      "after": [
+        [
+          "itself",
+          "itself",
+          "itself",
+          "null"
+        ],
+        [
+          "itself",
+          "itself",
+          "itself",
+          "null"
+        ],
+        [
+          "itself",
+          "itself",
+          "itself",
+          "null"
+        ]
+      ],
+      "top": "null",
+      "parent": "null",
+      "getterPrototype": false
+    },
+    "streams": {
+      "decoderWrongTypeWithRead": {
+        "write": "ctor",
+        "writeError": "ctor",
+        "readError": "ctor"
+      },
+      "decoderWrongType": {
+        "write": "ctor",
+        "read": "ctor",
+        "writeError": "ctor",
+        "readError": "ctor"
+      },
+      "encoderOutput": {
+        "read": "ctor",
+        "result": "ctor",
+        "chunk": "ctor"
+      },
+      "decoderOutput": [
+        "ctor",
+        "A"
+      ],
+      "cancel": "ctor",
+      "writer": [
+        "ctor",
+        "ctor",
+        "ctor"
+      ],
+      "json": [
+        "ctor",
+        "ctor"
+      ],
+      "releasedWriter": [
+        "method",
+        "method"
+      ]
+    },
+    "streamRealms": {
+      "queuedWriteAfterRemoval": [
+        "pending",
+        "rejected TypeError: Failed to execute 'read' on 'ReadableStreamDefaultReader': Context is detached"
+      ],
+      "readerOfPage": [
+        "top",
+        "top",
+        "frame"
+      ]
+    },
+    "readResultRealms": {
+      "reader": "top",
+      "chunk": "top",
+      "end": "frame"
+    },
+    "constructorWithinMember": [
+      "top",
+      "top",
+      "top"
+    ],
+    "asyncIteratorWithinMember": [
+      "top",
+      "top",
+      "top",
+      "top"
+    ],
+    "importMetaWithinMember": "top",
+    "importMetaResolve": {
+      "before": "ORIGIN/x",
+      "after": "ORIGIN/y"
+    }
+  }
+}
