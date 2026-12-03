@@ -104,6 +104,8 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
+  SetScriptText(text);
+  const uint64_t generation = script_text_generation_;
   {
     // A script that the replacement prepares runs this text only, whatever
     // a callback that the removal runs puts in.
@@ -116,8 +118,11 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
       ParserAppendChild(mitto::Text::Create(GetDocument(), text));
     }
   }
-  SetScriptText(text);
-  child_text_is_script_text_ = ChildTextContent() == text;
+  // The replacement's own changes leave the children holding the slot,
+  // unless a setter that a callback ran wrote the slot last.
+  if (script_text_generation_ == generation) {
+    child_text_is_script_text_ = ChildTextContent() == text;
+  }
 }
 
 std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
@@ -153,13 +158,20 @@ void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
 }
 
 void HTMLScriptElement::SetScriptText(const std::u16string& text) {
+  ++script_text_generation_;
   child_text_is_script_text_ = true;
   script_text_is_empty_ = text.empty();
-  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
+  // A script that has started reads the slot no more.
+  if (!loader_->AlreadyStarted() &&
+      RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
     script_text_ = text;
   } else {
     script_text_.reset();
   }
+}
+
+void HTMLScriptElement::ReleaseScriptText() {
+  script_text_.reset();
 }
 
 bool HTMLScriptElement::ChildTextIsScriptText(

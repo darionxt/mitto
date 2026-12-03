@@ -63,6 +63,9 @@ class ScriptElementBase {
   // it, any change of the children since counts as a change of the text.
   virtual bool ChildTextIsScriptText(
       const std::u16string& child_text) const = 0;
+  // Lets the copy of the slot go once the script has started, after which
+  // nothing reads it.
+  virtual void ReleaseScriptText() = 0;
   // The interface's name, "HTMLScriptElement" or "SVGScriptElement", as
   // Blink's GetElementName() gives it for that check's sink.
   virtual std::string_view InterfaceName() const = 0;

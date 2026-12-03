@@ -309,6 +309,7 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     force_async_ = false;
   }
   already_started_ = true;
+  ScriptElement().ReleaseScriptText();
   // Step 15.
   if (parser_inserted_ && parser_document_ != &element_document) {
     return nullptr;

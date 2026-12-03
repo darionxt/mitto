@@ -1880,11 +1880,17 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
 void SVGScriptElement::SetScriptText(const std::u16string& text) {
   child_text_is_script_text_ = true;
   script_text_is_empty_ = text.empty();
-  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
+  // A script that has started reads the slot no more.
+  if (!loader_->AlreadyStarted() &&
+      RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
     script_text_ = text;
   } else {
     script_text_.reset();
   }
+}
+
+void SVGScriptElement::ReleaseScriptText() {
+  script_text_.reset();
 }
 
 bool SVGScriptElement::ChildTextIsScriptText(

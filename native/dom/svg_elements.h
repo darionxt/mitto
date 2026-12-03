@@ -867,8 +867,9 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   void DispatchLoadEvent() override;
   void DispatchErrorEvent() override;
   bool ChildTextIsScriptText(const std::u16string& child_text) const override;
+  void ReleaseScriptText() override;
   // Gives [[ScriptText]] `text`, a copy of it where a policy requires
-  // Trusted Types.
+  // Trusted Types and the script has not started.
   void SetScriptText(const std::u16string& text);
   std::string_view InterfaceName() const override;
   // Blink's FinishParsingChildren(), as HTMLScriptElement's.

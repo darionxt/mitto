@@ -8,6 +8,8 @@
 #ifndef MITTO_DOM_HTML_SCRIPT_ELEMENT_H_
 #define MITTO_DOM_HTML_SCRIPT_ELEMENT_H_
 
+#include <stdint.h>
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -87,8 +89,9 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
   bool ChildTextIsScriptText(const std::u16string& child_text) const override;
+  void ReleaseScriptText() override;
   // Gives [[ScriptText]] `text`, a copy of it where a policy requires
-  // Trusted Types.
+  // Trusted Types and the script has not started.
   void SetScriptText(const std::u16string& text);
   std::string_view InterfaceName() const override;
   int StartLine() const override;
@@ -123,6 +126,9 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   std::optional<std::u16string> script_text_;
   bool child_text_is_script_text_ = true;
   bool script_text_is_empty_ = true;
+  // Counts the writes of the slot, so that a setter knows whether a nested one
+  // wrote it last.
+  uint64_t script_text_generation_ = 0;
   bool children_changed_by_api_ = false;
   // The text that a setter of a TrustedScript gives the children while it
   // replaces them.
