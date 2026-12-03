@@ -27,6 +27,8 @@ on:
       - tests/data/parse_html_cases.json
       - tests/data/positional_html_cases.json
       - tests/data/sanitizer_cases.json
+      - tests/data/selected_content_cases.json
+      - tests/data/selected_content_page.html
       - tests/data/set_html_cases.json
       - tests/data/shadow_dom_cases.json
       - tests/data/shadow_event_cases.json
@@ -40,6 +42,7 @@ on:
       - tests/positional_html_cases.js
       - tests/page_protocol.py
       - tests/sanitizer_cases.js
+      - tests/selected_content_cases.js
       - tests/set_html_cases.js
       - tests/shadow_dom_cases.js
       - tests/shadow_event_cases.js
@@ -63,6 +66,7 @@ on:
       - tests/test_page_program.py
       - tests/test_page_reachable_objects.py
       - tests/test_page_sanitizer.py
+      - tests/test_page_selected_content.py
       - tests/test_page_set_html.py
       - tests/test_page_shadow_dom.py
       - tests/test_page_stream_html.py
