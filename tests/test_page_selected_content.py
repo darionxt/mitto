@@ -76,6 +76,9 @@ _TIMING_SCRIPT = """(() => {
 })()"""
 _COPY_BUDGET_MS = 1000
 _REPLACE_BUDGET_MS = 500
+# The sanitizer jobs set these for their builds, which run five to ten times as slowly, so the budgets don't hold there;
+# the cases above copy as many children there all the same.
+_SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
 
 
 @pytest.mark.alone
@@ -84,6 +87,8 @@ def test_copying_and_replacing_many_children_takes_time_in_proportion() -> None:
     program = os.environ.get(_PROGRAM_ENV_VAR)
     if not program:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    if any(name in os.environ for name in _SANITIZER_ENV_VARS):
+        pytest.skip("a sanitizer build, whose clock these budgets don't fit")
     result = subprocess.run(
         [program, "--html=<!DOCTYPE html><body>", "-"],
         input=_TIMING_SCRIPT,
