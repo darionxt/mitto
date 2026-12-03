@@ -339,6 +339,15 @@ bool TextControlElement::PostSelectionchangeEvent() {
                 task <= element->selectionchange_fired_through_) {
               return;
             }
+            // DispatchEnqueuedEvent(): a target whose document has lost its
+            // window cancels the event and leaves the flag set, so no posting
+            // of it fires.
+            if (!element->GetDocument().GetTasks()) {
+              element->selectionchange_fired_through_ =
+                  element->selectionchange_task_;
+              element->selectionchange_posted_ = false;
+              return;
+            }
             element->selectionchange_fired_through_ =
                 element->selectionchange_task_;
             element->has_scheduled_selectionchange_event_ = false;

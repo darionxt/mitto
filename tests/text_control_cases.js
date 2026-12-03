@@ -705,6 +705,27 @@
     element.remove();
     return log.join(" ");
   });
+  await runAsync("events: a control that loses its window before the event", async () => {
+    const element = textarea("hello");
+    const log = [];
+    element.addEventListener("selectionchange", () => log.push(`selectionchange@${element.selectionStart}`));
+    await frame();
+    log.push("fired");
+    element.setSelectionRange(1, 2);
+    const holder = document.createElement("iframe");
+    document.body.append(holder);
+    holder.contentDocument.body.append(element);
+    holder.remove();
+    log.push("moved");
+    await frame();
+    document.body.append(element);
+    log.push("back");
+    element.setSelectionRange(2, 3);
+    await frame();
+    log.push("changed again");
+    element.remove();
+    return log.join(" ");
+  });
   await runAsync("events: coalesced until dispatched", async () => {
     const element = textarea("hello");
     const log = [];

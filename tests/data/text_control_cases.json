@@ -76,6 +76,7 @@
   "events: another document": "string:ta:selectionchange:self:truefalsefalsetrue",
   "events: a task that its frame drops": "string:ta:selectionchange:self:truefalsefalsetrue ta:selectionchange:self:truefalsefalsetrue ta:select:self:truefalsefalsetrue",
   "events: a round trip through a removed frame": "string:selectionchange@5 fired changed back changed again",
+  "events: a control that loses its window before the event": "string:selectionchange@5 fired moved back changed again",
   "events: coalesced until dispatched": "string:selectionchange@2,3,forward selectionchange@0,1,forward select@0,1,forward select@0,1,forward select@0,1,forward"
  }
 }
