@@ -83,7 +83,11 @@ _SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
 
 @pytest.mark.alone
 def test_copying_and_replacing_many_children_takes_time_in_proportion() -> None:
-    """A selectedcontent copy and replaceChildren() do no step that compares each node with those before it."""
+    """A selectedcontent copy and replaceChildren() do no step that compares each node with those before it.
+
+    On a sanitizer build it skips: the hosted sanitizer runners run five to ten times as slowly, so the budgets don't
+    fit there. Only the budgets skip; the cases above copy 200,000 children and replace 100,000 nodes there all the same.
+    """
     program = os.environ.get(_PROGRAM_ENV_VAR)
     if not program:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
