@@ -110,9 +110,17 @@ class HTMLOptionElement final : public HTMLElement {
   bool MatchesEnabledPseudoClass() const;
   bool MatchesDisabledPseudoClass() const;
 
-  // Node: it finds its select and optgroup again, and tells its select.
+  // Node: it finds its select and optgroup again, and tells its select. A
+  // selected one that comes into a select updates the select's
+  // selectedcontent elements once its subtree is in, or in a microtask if
+  // it moved there.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
+
+  // FinishParsingChildren(): the parser has put in all of its children, so
+  // a selected one updates its select's selectedcontent elements.
+  void FinishParsingChildren();
 
   // Element: the selected attribute sets a clean option's selectedness, a
   // copy's too.

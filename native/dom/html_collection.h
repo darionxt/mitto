@@ -82,6 +82,9 @@ class HTMLCollection : public bindings::ScriptWrappable {
     // are selected.
     kSelectOptions,
     kSelectedOptions,
+    // A datalist's options, its option descendants, as Blink's
+    // HTMLDataListOptionsCollection has them.
+    kDataListOptions,
   };
 
   static HTMLCollection* Create(Node* root, Type type);

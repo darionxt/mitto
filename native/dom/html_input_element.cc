@@ -17,15 +17,18 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_html_input_element.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/dom/window.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -161,6 +164,68 @@ FileList* HTMLInputElement::Files() const {
 
 void HTMLInputElement::SetFiles(FileList* files) {
   GetInputType().SetFiles(files);
+}
+
+HTMLDataListElement* HTMLInputElement::DataList() const {
+  const std::u16string* const list = FindAttribute(u"list");
+  if (!list || list->empty()) {
+    return nullptr;
+  }
+
+  if (!GetInputType().ShouldRespectListAttribute()) {
+    return nullptr;
+  }
+
+  // GetElementAttributeResolvingReferenceTarget().
+  Element* const element = GetElementAttribute(u"list");
+  Element* const target =
+      element ? element->GetShadowReferenceTargetOrSelf() : nullptr;
+  return target && target->HasHTMLTagName(u"datalist")
+             ? static_cast<HTMLDataListElement*>(target)
+             : nullptr;
+}
+
+HTMLElement* HTMLInputElement::ListForBinding() const {
+  if (!DataList()) {
+    return nullptr;
+  }
+  // Return the host to avoid exposing the shadow dom.
+  Element* const element = GetElementAttribute(u"list");
+  return element && element->IsHTMLElement()
+             ? static_cast<HTMLElement*>(element)
+             : nullptr;
+}
+
+bool HTMLInputElement::IsMutable() const {
+  return !IsDisabledFormControl() &&
+         !(GetInputType().SupportsReadOnly() && FindAttribute(u"readonly"));
+}
+
+void HTMLInputElement::ShowPicker(bindings::ExceptionState& exception_state) {
+  const Window* const frame = GetDocument().DefaultView();
+  // In cross-origin iframes it should throw a "SecurityError" DOMException
+  // except on file and color. In same-origin iframes it should work fine.
+  // https://github.com/whatwg/html/issues/6909#issuecomment-917138991
+  if (!GetInputType().IsFileInputType() && !GetInputType().IsColorInputType() &&
+      frame) {
+    if (frame->IsCrossOriginToTop()) {
+      exception_state.ThrowDOMException(
+          "SecurityError", "showPicker() called from cross-origin iframe.");
+      return;
+    }
+  }
+
+  if (!IsMutable()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "HTMLInputElement::showPicker() cannot be used on immutable controls.");
+    return;
+  }
+
+  // LocalFrame::HasTransientUserActivation(): a Page has no user activation.
+  exception_state.ThrowDOMException(
+      "NotAllowedError",
+      "HTMLInputElement::showPicker() requires user activation.");
 }
 
 v8::Local<v8::Value> HTMLInputElement::ValueAsDate() const {

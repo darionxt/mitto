@@ -29,6 +29,7 @@
 namespace mitto {
 
 class FileList;
+class HTMLDataListElement;
 class HTMLFormElement;
 class InputType;
 
@@ -62,6 +63,18 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // the input's own, and null changes nothing.
   FileList* Files() const;
   void SetFiles(FileList* files);
+  // The datalist that its list attribute names by ID in its tree, connected
+  // or not, for a type that takes a list, or the host whose shadow root's
+  // reference target that datalist is, as Blink's listForBinding() gives it,
+  // and DataList(), the datalist itself.
+  HTMLElement* ListForBinding() const;
+  HTMLDataListElement* DataList() const;
+  // isMutable(): neither disabled nor read-only, for a type that has
+  // read-only.
+  bool IsMutable() const;
+  // showPicker(): Blink's checks, the last of which always throws, since a
+  // Page has no user activation (roadmap, M9), and so no picker.
+  void ShowPicker(bindings::ExceptionState& exception_state);
   // valueAsDate, a Date of the type's milliseconds in UTC or null, and
   // setting it from a Date, null or a Date of NaN, which empties the value,
   // with Blink's TypeError for anything else; valueAsNumber, NaN for a type
