@@ -1,0 +1,344 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2011 Motorola Mobility, Inc.  All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/html_option_element.cc
+
+#include "mitto/dom/html_option_element.h"
+
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_html_option_element.h"
+#include "mitto/dom/character_data.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/html_names.h"
+#include "mitto/dom/html_opt_group_element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_select_element.h"
+#include "mitto/dom/option_list.h"
+#include "mitto/dom/qualified_name.h"
+#include "mitto/dom/text.h"
+#include "mitto/dom/window.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+// static
+HTMLOptionElement* HTMLOptionElement::Create(Document& document) {
+  return bindings::MakeGarbageCollected<HTMLOptionElement>(document);
+}
+
+HTMLOptionElement::HTMLOptionElement(Document& document)
+    : HTMLElement(document, u"option") {}
+
+HTMLOptionElement::~HTMLOptionElement() = default;
+
+const bindings::WrapperTypeInfo* HTMLOptionElement::GetWrapperTypeInfo() const {
+  return &bindings::V8HTMLOptionElement::kWrapperTypeInfo;
+}
+
+void HTMLOptionElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLElement::Trace(visitor);
+  visitor->Trace(nearest_ancestor_select_);
+  visitor->Trace(nearest_ancestor_optgroup_);
+}
+
+// static
+HTMLOptionElement* HTMLOptionElement::CreateForJSConstructor(
+    const std::u16string& data,
+    const std::optional<std::u16string>& value,
+    bool default_selected,
+    bool selected) {
+  Document& document = Window::Current().GetDocument();
+  HTMLOptionElement* const element = Create(document);
+  // A new option takes a text child without the checks that could throw.
+  if (!data.empty()) {
+    element->ParserAppendChild(document.CreateTextNode(data));
+  }
+  if (value) {
+    element->SetValue(*value);
+  }
+  if (default_selected) {
+    element->SetAttributeWithoutValidation(u"selected", u"");
+  }
+  element->SetSelected(selected);
+  return element;
+}
+
+bool HTMLOptionElement::MatchesDefaultPseudoClass() const {
+  return FindAttribute(u"selected") != nullptr;
+}
+
+// The :enabled and :disabled selectors have special behavior for option
+// elements which is separate from their normal disabledness state. The
+// selectors depend on whether the ancestor select is disabled, but the internal
+// state does not. See https://github.com/w3c/csswg-drafts/issues/13383
+bool HTMLOptionElement::MatchesEnabledPseudoClass() const {
+  return !MatchesDisabledPseudoClass();
+}
+
+bool HTMLOptionElement::MatchesDisabledPseudoClass() const {
+  if (IsDisabledFormControl()) {
+    return true;
+  }
+  if (nearest_ancestor_select_ &&
+      nearest_ancestor_select_->IsDisabledFormControl()) {
+    return true;
+  }
+  return false;
+}
+
+std::u16string HTMLOptionElement::Text() const {
+  return CollapsedText();
+}
+
+void HTMLOptionElement::SetText(const std::u16string& text) {
+  // Changing the text causes a recalc of a select's items, which will reset the
+  // selected index to the first item if the select is single selection with a
+  // menu list.  We attempt to preserve the selected item.
+  HTMLSelectElement* const select = OwnerSelectElement();
+  const bool select_is_menu_list = select && select->UsesMenuList();
+  const int32_t old_selected_index =
+      select_is_menu_list ? select->SelectedIndex() : -1;
+
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  SetTextContentForBinding(text, exception_state);
+
+  if (select_is_menu_list && select->SelectedIndex() != old_selected_index) {
+    select->SetSelectedIndex(old_selected_index);
+  }
+}
+
+int32_t HTMLOptionElement::Index() const {
+  // It would be faster to cache the index, but harder to get it right in all
+  // cases.
+
+  HTMLSelectElement* const select_element = OwnerSelectElement();
+  if (!select_element) {
+    return 0;
+  }
+
+  int32_t option_index = 0;
+  for (const HTMLOptionElement& option : select_element->GetOptionList()) {
+    if (&option == this) {
+      return option_index;
+    }
+    ++option_index;
+  }
+
+  return 0;
+}
+
+int32_t HTMLOptionElement::ListIndex() const {
+  if (HTMLSelectElement* const select_element = OwnerSelectElement()) {
+    return select_element->ListIndexForOption(*this);
+  }
+  return -1;
+}
+
+void HTMLOptionElement::AttributeChanged(const QualifiedName& name,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  // ParseAttribute().
+  if (!name.namespace_uri && name.local_name == u"selected") {
+    if (!old_value != !new_value && !is_dirty_) {
+      SetSelected(new_value != nullptr);
+    }
+  }
+}
+
+void HTMLOptionElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  // Blink's CloneAttributesFrom() passes each attribute of the copy through
+  // AttributeChanged(), whose selected attribute selects the clean copy.
+  if (FindAttribute(u"selected") && !is_dirty_) {
+    SetSelected(true);
+  }
+}
+
+std::u16string HTMLOptionElement::Value() const {
+  if (const std::u16string* const value = FindAttribute(u"value")) {
+    return *value;
+  }
+  return CollapsedText();
+}
+
+void HTMLOptionElement::SetValue(const std::u16string& value) {
+  SetAttributeWithoutValidation(u"value", value);
+}
+
+void HTMLOptionElement::SetSelected(bool selected) {
+  if (is_selected_ == selected) {
+    return;
+  }
+
+  SetSelectedState(selected);
+
+  if (HTMLSelectElement* const select = OwnerSelectElement()) {
+    select->OptionSelectionStateChanged(this, selected);
+  }
+}
+
+void HTMLOptionElement::SetSelectedForBinding(bool selected) {
+  const bool was_selected = is_selected_;
+  SetSelected(selected);
+
+  // As of December 2015, the HTML specification says the dirtiness becomes
+  // true by |selected| setter unconditionally. However it caused a real bug,
+  // crbug.com/570367, and is not compatible with other browsers.
+  // Firefox seems not to set dirtiness if an option is owned by a select
+  // element and selectedness is not changed.
+  if (OwnerSelectElement() && was_selected == is_selected_) {
+    return;
+  }
+
+  is_dirty_ = true;
+}
+
+void HTMLOptionElement::SetSelectedState(bool selected) {
+  if (is_selected_ == selected) {
+    return;
+  }
+
+  is_selected_ = selected;
+
+  if (HTMLSelectElement* const select = OwnerSelectElement()) {
+    select->InvalidateSelectedItems();
+  }
+}
+
+std::u16string HTMLOptionElement::Label() const {
+  if (const std::u16string* const label = FindAttribute(u"label")) {
+    return *label;
+  }
+  return CollapsedText();
+}
+
+void HTMLOptionElement::SetLabel(const std::u16string& label) {
+  SetAttributeWithoutValidation(u"label", label);
+}
+
+bool HTMLOptionElement::OwnElementDisabled() const {
+  return FindAttribute(u"disabled") != nullptr;
+}
+
+bool HTMLOptionElement::IsDisabledFormControl() const {
+  if (OwnElementDisabled()) {
+    return true;
+  }
+  return nearest_ancestor_optgroup_ &&
+         nearest_ancestor_optgroup_->IsDisabledFormControl();
+}
+
+std::u16string HTMLOptionElement::CollectOptionInnerText() const {
+  std::u16string text;
+  for (const Node* node = FirstChild(); node;) {
+    if (node->IsTextNode()) {
+      text += static_cast<const CharacterData*>(node)->Data();
+    }
+    // Text nodes inside script elements are not part of the option text.
+    const auto* const element =
+        node->IsElementNode() ? static_cast<const Element*>(node) : nullptr;
+    const bool is_script =
+        element && element->LocalName() == u"script" &&
+        element->NamespaceURI() &&
+        (*element->NamespaceURI() == html_names::kXhtmlNamespace ||
+         *element->NamespaceURI() == html_names::kSvgNamespace);
+    node = is_script ? node->NextInTreeSkippingChildren(this)
+                     : node->NextInTree(this);
+  }
+  return text;
+}
+
+std::u16string HTMLOptionElement::CollapsedText() const {
+  // StripWhiteSpace() and SimplifyWhiteSpace() of HTML spaces.
+  std::u16string collapsed;
+  bool space = false;
+  for (const char16_t c : StripHTMLSpaces(CollectOptionInnerText())) {
+    if (IsHTMLSpace(c)) {
+      space = true;
+      continue;
+    }
+    if (space) {
+      collapsed += u' ';
+      space = false;
+    }
+    collapsed += c;
+  }
+  return collapsed;
+}
+
+HTMLElement* HTMLOptionElement::FormForBinding() const {
+  if (HTMLSelectElement* const select_element = OwnerSelectElement()) {
+    return select_element->FormForBinding();
+  }
+
+  return nullptr;
+}
+
+void HTMLOptionElement::WalkAncestorsAndUpdate() {
+  const HTMLSelectElement::SelectOptgroupDatalist ancestors =
+      HTMLSelectElement::WalkAncestorsForRelatedParts(*this);
+  nearest_ancestor_select_ = ancestors.select;
+  nearest_ancestor_optgroup_ = ancestors.optgroup;
+}
+
+Node::InsertionNotificationRequest HTMLOptionElement::InsertedInto(
+    Node& insertion_point) {
+  const InsertionNotificationRequest return_value =
+      HTMLElement::InsertedInto(insertion_point);
+
+  HTMLSelectElement* const old_ancestor_select = nearest_ancestor_select_;
+  WalkAncestorsAndUpdate();
+
+  if (nearest_ancestor_select_ &&
+      nearest_ancestor_select_ != old_ancestor_select) {
+    CHECK(!old_ancestor_select);
+    nearest_ancestor_select_->OptionInserted(*this, Selected());
+  }
+  return return_value;
+}
+
+void HTMLOptionElement::RemovedFrom(Node& insertion_point) {
+  HTMLElement::RemovedFrom(insertion_point);
+
+  HTMLSelectElement* const old_ancestor_select = nearest_ancestor_select_;
+  WalkAncestorsAndUpdate();
+
+  if (nearest_ancestor_select_ != old_ancestor_select) {
+    // We should only get here if we are being removed from a <select>
+    CHECK(!nearest_ancestor_select_);
+    CHECK(old_ancestor_select);
+    const bool should_skip_option_removed =
+        !ParentNode() && &insertion_point == old_ancestor_select;
+    if (!should_skip_option_removed) {
+      // If this option was removed from a select element as a direct child,
+      // then let HTMLSelectElement::ChildrenChanged make the call to
+      // OptionRemoved in order to avoid
+      // https://issues.chromium.org/issues/444330901
+      old_ancestor_select->OptionRemoved(*this);
+    }
+  }
+}
+
+}  // namespace mitto

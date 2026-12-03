@@ -300,11 +300,12 @@ void Location::Replace(const std::u16string& url,
 // LocalFrame::Reload(): the document's URL again, validating what the cache
 // holds, with no rate limit, and nothing for a javascript: URL, nor for the
 // initial about:blank that FrameLoader::Init() commits, whose DocumentLoader
-// has no HistoryItem, so that a lazy frame's deferred navigation goes on. The
-// about:blank that a frame with no URL commits at once reloads.
+// has no HistoryItem, so that a lazy frame's deferred navigation goes on,
+// unless a navigation within it gave it one, which document.open() does not.
+// The about:blank that a frame with no URL commits at once reloads.
 void Location::Reload() {
   if (!window_ || !window_->HasContext() ||
-      window_->GetDocument().IsInitialEmptyDocument()) {
+      !window_->GetDocument().LoaderHasHistoryItem()) {
     return;
   }
   const GURL url(window_->GetDocument().UrlForBinding());

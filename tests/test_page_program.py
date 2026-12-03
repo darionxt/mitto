@@ -1314,6 +1314,22 @@ def test_a_page_takes_a_response_whose_sniffed_type_is_the_longest_that_chrome_s
     assert session.close() == 0
 
 
+def test_a_document_takes_the_mime_type_that_the_session_sniffed(session: _Session) -> None:
+    # URLLoader::DidRead() gives the head the type that it sniffed, which Blink's document takes in place of the
+    # Content-Type line's: HTML, here, for text/plain.
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/plain", sniffed_mime_type="text/html")
+    _body(session, 0, b"<link rel=icon href='data:,'><p>fetch</p>")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    session.send(
+        _EVALUATE, struct.pack("<Q", 1) + b"document.contentType + ' ' + document.querySelector('p').localName"
+    )
+    assert session.evaluated() == (1, False, '"text/html p"')
+    assert session.close() == 0
+
+
 _WORKER_KIND = 9
 _WORKER_STARTED = 100
 _CONTEXT_GONE = 101

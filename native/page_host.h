@@ -782,10 +782,13 @@ class PageHost final : public PageChannel::Delegate {
   bool StartResponse(Request& request, const RequestEvent& event);
   // The same, with the header lines that URLLoader parsed into the response's
   // head, `parsed_lines`, before Opaque Response Blocking stripped its lines,
-  // the Unencoded-Digest that Blink checks the body against among them.
+  // the Unencoded-Digest that Blink checks the body against among them, and
+  // the MIME type that sniffing gave the head, `sniffed_mime_type`, empty for
+  // none.
   bool StartResponse(Request& request,
                      const RequestEvent& event,
-                     std::string_view parsed_lines);
+                     std::string_view parsed_lines,
+                     std::string_view sniffed_mime_type = {});
   // Ends the sniffing of a navigation's response: a download, or the
   // response with what was read of its body.
   void FinishSniffing(Request& request);
@@ -1048,6 +1051,11 @@ class PageHost final : public PageChannel::Delegate {
     url::Origin origin;
   };
   std::map<uint64_t, NavigationRecord> records_;
+  // What a traversal to the entry of a frame's error page repeats, as
+  // Chrome's FrameNavigationEntry keeps the URL that failed: the navigation
+  // that failed, by the frame's document that the error page takes the place
+  // of, until a document does or the frame navigates again.
+  std::map<uint64_t, NavigationRecord> failed_frame_navigations_;
   // The records that the bound took the place of, whose traversals go
   // nowhere, until the Page releases them, as an entry may still hold them,
   // such as one of a page of more frames than the bound.
@@ -1061,6 +1069,11 @@ class PageHost final : public PageChannel::Delegate {
   // session history may go back to, until the Page releases it, the oldest
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // Keeps, for the error page that the failure of `request`, the frame's
+  // navigation that `frame` stands for, commits, what a traversal to its
+  // entry repeats: the request as it went first.
+  void KeepFailedFrameNavigation(const Request& request,
+                                 const FrameNavigationResponse& frame);
   // Gives document `to` the record of document `from`, or the bound's
   // eviction of it, as a replacement takes its place, while `from` keeps it
   // for the entries that the replaced document made before, until the Page

@@ -60,6 +60,11 @@
 namespace mitto {
 namespace {
 
+// content::kBlockedURL, which Chrome's browser navigates to in place of a URL
+// that it refuses.
+// Upstream: content/public/common/url_constants.h
+constexpr char kBlockedUrl[] = "about:blank#blocked";
+
 // The rate limiter of `window`'s frame, or of the Page program's own window,
 // which has no frame.
 NavigationRateLimiter& RateLimiterOf(Window& window) {
@@ -514,10 +519,8 @@ void StartNavigation(Window& window,
                      FrameLoadType type) {
   CancelPendingLazyLoad(window);
   Document& document = window.GetDocument();
-  const GURL& url = request.url;
-  if (!url.is_valid()) {
-    return;
-  }
+  // One that does not parse goes on, as Blink's does, to the browser.
+  GURL url = request.url;
   if (!CanDisplay(request.origin_window ? *request.origin_window : window,
                   url)) {
     return;
@@ -581,6 +584,10 @@ void StartNavigation(Window& window,
     return;
   }
   if (url.SchemeIs(url::kJavaScriptScheme)) {
+    // Nor one that does not parse.
+    if (!url.is_valid()) {
+      return;
+    }
     // Not one that a document of another origin or agent cluster starts, as a
     // parent's of a frame that has navigated elsewhere, as Blink's FrameLoader
     // checks the origin window can reach the frame's, nor one that a document
@@ -609,6 +616,18 @@ void StartNavigation(Window& window,
   // always fits in a frame.
   if (url.possibly_invalid_spec().size() > url::kMaxURLChars) {
     return;
+  }
+  // RenderProcessHostImpl::FilterURL(): Chrome's browser makes one to a URL
+  // that does not parse a navigation to about:blank#blocked, whichever element
+  // or script starts it, which commits about:blank with a load event. The
+  // navigate event names about:blank#blocked, where Blink's names what does
+  // not parse. The top-level frame's starts nothing, as a navigation of it to
+  // about:blank keeps the document, a Known Gap.
+  if (!url.is_valid()) {
+    if (!frame || !frame->Parent()) {
+      return;
+    }
+    url = GURL(kBlockedUrl);
   }
   // FrameLoadRequest::SetFrameType(): a blob: URL names its Blob now, before
   // any listener can revoke it, as PublicURLManager::ResolveAsBlobURLToken()
@@ -812,6 +831,9 @@ void UpdateForSameDocumentNavigation(
     item.protect_url_in_navigation_api = document.ProtectsUrlInNavigationApi();
   }
   window.SetCurrentHistoryItem(item);
+  // SetHistoryItemStateForCommit(): the loader has the entry now, even the
+  // initial about:blank's, which a reload then reloads.
+  document.SetLoaderHasHistoryItem();
   document.SetUrlKeepingOrigin(base::UTF8ToUTF16(url.spec()));
   if (NavigationClient* const client = window.GetNavigationClient()) {
     client->DidCommitSameDocumentNavigation(item, type);

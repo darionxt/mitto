@@ -879,6 +879,13 @@ class Document : public Node {
   // was made, as Blink's initial empty document's does.
   bool IsInitialEmptyDocument() const { return initial_empty_; }
   void SetInitialEmptyDocument();
+  // Whether Blink's DocumentLoader::GetHistoryItem() would give one for it,
+  // which LocalFrame::Reload() needs: not for the initial about:blank, which
+  // FrameLoader::Init() commits with none, until a navigation within it gives
+  // it one, as UpdateForSameDocumentNavigation() does, which document.open()
+  // does not.
+  bool LoaderHasHistoryItem() const { return loader_has_history_item_; }
+  void SetLoaderHasHistoryItem() { loader_has_history_item_ = true; }
   // Blink's Document::SetTransformSource(): the tree that the document's
   // xml-stylesheet transform reads, its source as the parser received it,
   // which the parser leaves it at its end (document_xslt.h).
@@ -1145,6 +1152,7 @@ class Document : public Node {
   int32_t http_status_code_ = 0;
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
+  bool loader_has_history_item_ = true;
   bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;

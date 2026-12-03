@@ -340,6 +340,29 @@ def test_a_response_that_chrome_sniffs_as_binary_is_a_download(session: mitto.Se
             assert page.url == server.url(path)
 
 
+def test_mhtml_is_a_download_and_a_document_of_any_type_takes_the_type_that_chrome_sniffs(
+    session: mitto.Session, server: _Server
+) -> None:
+    server.routes["/mhtml"] = _Route(b"MIME-Version: 1.0\r\n\r\n", headers=[("Content-Type", "multipart/related")])
+    server.routes["/rfc822"] = _Route(b"From: a\r\n\r\nb", headers=[("Content-Type", "message/rfc822")])
+    server.routes["/star"] = _Route(b"Hello World!", headers=[("Content-Type", "*/*")])
+    server.routes["/star-utf-8"] = _Route(b"Hello again!", headers=[("Content-Type", "*/*; charset=utf-8")])
+    url = server.page("/", "<body>still here")
+
+    with _open_page(session, url) as page:
+        # download_utils::MustDownload(): MHTML over HTTP is a download, as Chrome renders it nowhere.
+        for path in ("/mhtml", "/rfc822"):
+            page.evaluate(f"location.href = '{path}'")
+            assert _next(page) == PageNavigation(url=server.url(path), status=200, kept_document=True)
+        assert page.url == url
+        # The network service sniffs */*, with a charset too, and the document takes the type that it sniffed,
+        # text/plain for text.
+        for path, text in (("/star", "Hello World!"), ("/star-utf-8", "Hello again!")):
+            page.evaluate(f"location.href = '{path}'")
+            assert _next(page).url == server.url(path)
+            assert page.evaluate("[document.contentType, document.body.textContent]") == ["text/plain", text]
+
+
 def test_a_navigation_whose_response_is_held_to_be_sniffed_ends_when_another_takes_its_place(
     session: mitto.Session, server: _Server
 ) -> None:

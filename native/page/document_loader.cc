@@ -106,6 +106,14 @@ bool DocumentLoader::CommitsWithFirstPiece(
   if (answered_by_page_ || !GURL(response.url).SchemeIsHTTPOrHTTPS()) {
     return false;
   }
+  // The type that the Session sniffed, which it sends only for a response that
+  // it held back: one of XML, such as text/xml for a response of no type that
+  // starts with <?xml, commits with what came first.
+  if (!response.sniffed_mime_type.empty()) {
+    const DocumentKind kind = DocumentKindOf(response.sniffed_mime_type);
+    return kind == DocumentKind::kXhtml || kind == DocumentKind::kSvg ||
+           kind == DocumentKind::kXml;
+  }
   const std::string mime_type =
       GetMimeTypeAndCharset(HeaderField(response.headers, "content-type"))
           .mime_type;
@@ -148,13 +156,19 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   url_ = GURL(response.url);
   const MimeTypeAndCharset content_type =
       GetMimeTypeAndCharset(HeaderField(response.headers, "content-type"));
+  // The type that the network service sniffed, which the response's head
+  // gives in place of the Content-Type line's, as it does a document of
+  // */* that holds text the type text/plain.
   std::string mime_type =
-      content_type.mime_type.empty() ? "text/html" : content_type.mime_type;
+      !response.sniffed_mime_type.empty() ? response.sniffed_mime_type
+      : content_type.mime_type.empty()    ? "text/html"
+                                          : content_type.mime_type;
   // URLLoader::StartReading(): Chrome's network service gives a feed's
   // response as text/plain, which a data: URL's, which the browser answers
-  // itself, does not go through.
-  if (!answered_by_page_ && (mime_type == "application/rss+xml" ||
-                             mime_type == "application/atom+xml")) {
+  // itself, does not go through, nor a type that DidRead() sniffed.
+  if (!answered_by_page_ && response.sniffed_mime_type.empty() &&
+      (mime_type == "application/rss+xml" ||
+       mime_type == "application/atom+xml")) {
     mime_type = "text/plain";
   }
   // DocumentLoader::CreateCSP(): the Content-Security-Policies of the policy

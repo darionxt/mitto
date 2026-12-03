@@ -34,14 +34,11 @@
 #include "mitto/bindings/v8_html_microphone_element.h"
 #include "mitto/bindings/v8_html_mod_element.h"
 #include "mitto/bindings/v8_html_object_element.h"
-#include "mitto/bindings/v8_html_opt_group_element.h"
-#include "mitto/bindings/v8_html_option_element.h"
 #include "mitto/bindings/v8_html_param_element.h"
 #include "mitto/bindings/v8_html_persistent_widget_element.h"
 #include "mitto/bindings/v8_html_picture_element.h"
 #include "mitto/bindings/v8_html_progress_element.h"
 #include "mitto/bindings/v8_html_quote_element.h"
-#include "mitto/bindings/v8_html_select_element.h"
 #include "mitto/bindings/v8_html_selected_content_element.h"
 #include "mitto/bindings/v8_html_source_element.h"
 #include "mitto/bindings/v8_html_sub_menu_element.h"
@@ -59,6 +56,7 @@
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
@@ -188,6 +186,38 @@ HTMLHRElement::HTMLHRElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLHRElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLHRElement::kWrapperTypeInfo;
+}
+
+void HTMLHRElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLElement::Trace(visitor);
+  visitor->Trace(nearest_ancestor_select_);
+}
+
+// Upstream: third_party/blink/renderer/core/html/html_hr_element.cc
+Node::InsertionNotificationRequest HTMLHRElement::InsertedInto(
+    Node& insertion_point) {
+  HTMLElement::InsertedInto(insertion_point);
+  // UpdateAncestors().
+  nearest_ancestor_select_ =
+      HTMLSelectElement::WalkAncestorsForRelatedParts(*this).select;
+  if (nearest_ancestor_select_) {
+    nearest_ancestor_select_->HrInsertedOrRemoved(*this);
+  }
+  return InsertionNotificationRequest::kInsertionDone;
+}
+
+// Upstream: third_party/blink/renderer/core/html/html_hr_element.cc
+void HTMLHRElement::RemovedFrom(Node& insertion_point) {
+  HTMLElement::RemovedFrom(insertion_point);
+  HTMLSelectElement* const old_ancestor_select = nearest_ancestor_select_;
+  nearest_ancestor_select_ =
+      HTMLSelectElement::WalkAncestorsForRelatedParts(*this).select;
+  if (old_ancestor_select != nearest_ancestor_select_) {
+    // When removing, we can only lose an associated <select>
+    CHECK(old_ancestor_select);
+    CHECK(!nearest_ancestor_select_);
+    old_ancestor_select->HrInsertedOrRemoved(*this);
+  }
 }
 
 // static
@@ -330,31 +360,6 @@ void HTMLObjectElement::AttributeChanged(const QualifiedName& name,
 }
 
 // static
-HTMLOptGroupElement* HTMLOptGroupElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLOptGroupElement>(document);
-}
-
-HTMLOptGroupElement::HTMLOptGroupElement(Document& document)
-    : HTMLElement(document, u"optgroup") {}
-
-const bindings::WrapperTypeInfo* HTMLOptGroupElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLOptGroupElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLOptionElement* HTMLOptionElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLOptionElement>(document);
-}
-
-HTMLOptionElement::HTMLOptionElement(Document& document)
-    : HTMLElement(document, u"option") {}
-
-const bindings::WrapperTypeInfo* HTMLOptionElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLOptionElement::kWrapperTypeInfo;
-}
-
-// static
 HTMLParamElement* HTMLParamElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLParamElement>(document);
 }
@@ -415,22 +420,6 @@ HTMLQuoteElement::HTMLQuoteElement(Document& document,
 
 const bindings::WrapperTypeInfo* HTMLQuoteElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLQuoteElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLSelectElement* HTMLSelectElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLSelectElement>(document);
-}
-
-HTMLSelectElement::HTMLSelectElement(Document& document)
-    : HTMLFormControlElement(document, u"select") {}
-
-const bindings::WrapperTypeInfo* HTMLSelectElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLSelectElement::kWrapperTypeInfo;
-}
-
-int32_t HTMLSelectElement::DefaultTabIndex() const {
-  return 0;
 }
 
 // static
@@ -786,98 +775,6 @@ void HTMLTextAreaElement::SetIDLExposedAutofillValue(
   SetAttributeWithoutValidation(u"autocomplete", value);
 }
 
-// HTMLSelectElement.
-
-std::u16string HTMLSelectElement::IDLExposedAutofillValue() const {
-  return ExposedAutofillValue(*this, /*is_hidden_input=*/false);
-}
-
-void HTMLSelectElement::SetIDLExposedAutofillValue(
-    const std::u16string& value) {
-  SetAttributeWithoutValidation(u"autocomplete", value);
-}
-
-// HTMLOptionElement.
-
-// static
-HTMLOptionElement* HTMLOptionElement::CreateForJSConstructor(
-    const std::u16string& data,
-    const std::optional<std::u16string>& value,
-    bool default_selected,
-    bool selected) {
-  Document& document = Window::Current().GetDocument();
-  HTMLOptionElement* const option = Create(document);
-  // A new option takes a text child without the checks that could throw.
-  if (!data.empty()) {
-    option->ParserAppendChild(document.CreateTextNode(data));
-  }
-  if (value) {
-    option->SetValue(*value);
-  }
-  if (default_selected) {
-    option->SetAttributeWithoutValidation(u"selected", u"");
-  }
-  return option;
-}
-
-// The text of its descendants but those of a script, HTML's or SVG's.
-std::u16string HTMLOptionElement::CollapsedText() const {
-  std::u16string text;
-  const Node* node = FirstChild();
-  while (node) {
-    const Element* const element =
-        node->IsElementNode() ? static_cast<const Element*>(node) : nullptr;
-    const bool is_script =
-        element && element->LocalName() == u"script" &&
-        element->NamespaceURI() &&
-        (*element->NamespaceURI() == html_names::kXhtmlNamespace ||
-         *element->NamespaceURI() == html_names::kSvgNamespace);
-    if (node->IsTextNode()) {
-      text += static_cast<const CharacterData*>(node)->Data();
-    }
-    if (!is_script && node->FirstChild()) {
-      node = node->FirstChild();
-      continue;
-    }
-    while (node && node != this && !node->NextSibling()) {
-      node = node->ParentNode();
-    }
-    node = node && node != this ? node->NextSibling() : nullptr;
-  }
-  std::u16string collapsed;
-  bool space = false;
-  for (const char16_t c : StripHTMLSpaces(text)) {
-    if (IsHTMLSpace(c)) {
-      space = true;
-      continue;
-    }
-    if (space) {
-      collapsed += u' ';
-      space = false;
-    }
-    collapsed += c;
-  }
-  return collapsed;
-}
-
-std::u16string HTMLOptionElement::Label() const {
-  const std::u16string* const label = FindAttribute(u"label");
-  return label ? *label : CollapsedText();
-}
-
-void HTMLOptionElement::SetLabel(const std::u16string& label) {
-  SetAttributeWithoutValidation(u"label", label);
-}
-
-std::u16string HTMLOptionElement::Value() const {
-  const std::u16string* const value = FindAttribute(u"value");
-  return value ? *value : CollapsedText();
-}
-
-void HTMLOptionElement::SetValue(const std::u16string& value) {
-  SetAttributeWithoutValidation(u"value", value);
-}
-
 // HTMLMeterElement.
 
 double HTMLMeterElement::Min() const {
@@ -1096,34 +993,6 @@ void HTMLSourceElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
-// HTMLOptionElement's owning select, as Blink's
-// HTMLSelectElement::WalkAncestorsForRelatedParts() finds it: the nearest
-// select ancestor, unless an option, an hr, a datalist or a second optgroup
-// comes first. Selects keep it with their options.
-HTMLElement* HTMLOptionElement::FormForBinding() const {
-  bool seen_optgroup = false;
-  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
-    if (!node->IsElementNode()) {
-      continue;
-    }
-    auto* const ancestor = static_cast<Element*>(node);
-    if (ancestor->HasHTMLTagName(u"option") ||
-        ancestor->HasHTMLTagName(u"hr") ||
-        ancestor->HasHTMLTagName(u"datalist")) {
-      return nullptr;
-    }
-    if (ancestor->HasHTMLTagName(u"optgroup")) {
-      if (seen_optgroup) {
-        return nullptr;
-      }
-      seen_optgroup = true;
-    } else if (ancestor->HasHTMLTagName(u"select")) {
-      return static_cast<HTMLSelectElement*>(ancestor)->FormForBinding();
-    }
-  }
-  return nullptr;
-}
-
 // Labelable elements, as Blink's IsLabelable() of each class says.
 
 bool HTMLMeterElement::IsLabelable() const {
@@ -1131,10 +1000,6 @@ bool HTMLMeterElement::IsLabelable() const {
 }
 
 bool HTMLProgressElement::IsLabelable() const {
-  return true;
-}
-
-bool HTMLSelectElement::IsLabelable() const {
   return true;
 }
 

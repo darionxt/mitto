@@ -251,6 +251,28 @@ def test_another_frame_sees_an_xml_document_with_each_piece_of_its_body_parsed(
     assert all(s in (["loading:r,a,b", "complete:r,a,b"], ["complete:r,a,b"]) for s in states), states
 
 
+def test_another_frame_sees_a_sniffed_xml_document_with_each_piece_of_its_body_parsed(
+    session: mitto.Session, server: _Server
+) -> None:
+    # A response of no type whose body starts with <?xml, which Chrome sniffs as text/xml, commits with its first piece
+    # as one of that type does, so its parent never sees it empty.
+    server.serve(
+        "/u.xml",
+        _Route(
+            "",
+            (
+                _Piece(b'<?xml version="1.0"?>\n<r ' + _XHTML + b"><a/>", wait=0.3),
+                _Piece(b"<b/>", after="loading:r,a"),
+                _Piece(b"</r>", after="loading:r,a,b"),
+            ),
+        ),
+    )
+    parent = server.serve("/untyped.html", _polling_parent(5, "u.xml", _TREE))
+
+    with _open_page(session, parent) as page:
+        assert _frame_states(page) == [["loading:r,a", "loading:r,a,b", "complete:r,a,b"]] * 5
+
+
 def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
     session: mitto.Session, server: _Server
 ) -> None:

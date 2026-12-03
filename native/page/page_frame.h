@@ -213,7 +213,8 @@ class PageFrame final : public NavigationClient, public Frame {
   // then.
   void GoToEntry(uint64_t entry_id,
                  std::optional<std::u16string> key,
-                 base::WeakPtr<PageFrame> asker);
+                 base::WeakPtr<PageFrame> asker,
+                 uint64_t ask);
   // Ends the traverseTo() of `key` in the frame's window, from a later task.
   void CancelTraverseTo(std::u16string key);
   // NotifyNavigationApiOfDisposedEntries(): each frame's document hears of
@@ -614,12 +615,28 @@ class PageFrame final : public NavigationClient, public Frame {
   // network or went to a data: URL, or a local one that the parent's embedder
   // policy blocks.
   // A traversal's, to `traversed_entry` of the entry at `traversed_index`,
-  // commits in that entry.
+  // commits in that entry. With `repeats_request`, for a navigation whose
+  // request failed, a new entry holds the error page as the record that a
+  // traversal to it repeats.
   void CommitErrorPageSoon(
       SandboxFlags sandbox,
       ParsedPolicy container_policy,
       scoped_refptr<FrameNavigationEntry> traversed_entry = nullptr,
-      std::optional<size_t> traversed_index = std::nullopt);
+      std::optional<size_t> traversed_index = std::nullopt,
+      bool repeats_request = false);
+  // The same for `failed`, a navigation that the frame began and that failed
+  // without the network, such as a srcdoc that may not show or a blob: URL of
+  // no Blob, whose entry repeats nothing.
+  void CommitLocalErrorPageSoon(const NavigationRequest& failed,
+                                SandboxFlags sandbox,
+                                ParsedPolicy container_policy);
+  void CommitErrorPageOfSoon(
+      const NavigationRequest& failed,
+      SandboxFlags sandbox,
+      ParsedPolicy container_policy,
+      scoped_refptr<FrameNavigationEntry> traversed_entry,
+      std::optional<size_t> traversed_index,
+      bool repeats_request);
   // NavigationRequest::CheckResponseAdherenceToCoep(): whether the frame's
   // parent has an embedder policy that is compatible with cross-origin
   // isolation and a document that the frame makes without the network would
@@ -754,6 +771,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // as Chrome's pending entry, which the next go() counts from.
   std::optional<size_t> pending_traversal_index_;
   int waiting_traversals_ = 0;
+  // How many traversals the page has asked for, and which of them runs, as
+  // Chrome's browser makes the frames' history navigations when the ask
+  // comes, each in place of its frame's navigation that began before then,
+  // which a traversal within the document so stops. Top-level only.
+  uint64_t traversal_asks_ = 0;
+  uint64_t running_traversal_ask_ = 0;
+  // The ask that the frame's latest navigation to another document began
+  // after.
+  uint64_t navigation_began_at_ask_ = 0;
   // The entry that the traversal whose navigate event runs goes to, until it
   // commits, and the one that each document's commit of the traversal that
   // runs goes to, for the top-level frame and its frames alike.
@@ -778,6 +804,8 @@ class PageFrame final : public NavigationClient, public Frame {
     // The traverseTo() that asked for the traversal, if any.
     std::optional<std::u16string> key;
     base::WeakPtr<PageFrame> asker;
+    // The ask that the traversal comes from.
+    uint64_t ask = 0;
   };
   std::optional<DeferredFrameTraversals> deferred_frame_traversals_;
   // How the old document leaves, as its last events run.

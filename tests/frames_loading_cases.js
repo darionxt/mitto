@@ -1,8 +1,13 @@
-// How a frame loads where its reload or a link of SVG decides it: a reload of
-// a lazy frame's initial about:blank before its own URL loads and of the
-// about:blank of a frame with no URL, and SVG's a, which follows its href to
-// its target, begins an animation element that its fragment names, and
-// downloads with download.
+// How a frame loads where its URL, its response, its reload, its history or a
+// link of SVG decides it: a URL that does not parse, from an iframe's src or a
+// link, a response of type */* that is sniffed and one of MHTML, which Chrome
+// downloads, a reload of a lazy frame's initial about:blank before its own URL
+// loads, after replaceState() and after document.open(), and of the
+// about:blank of a frame with no URL, SVG's a, which follows its href to its
+// target, begins an animation element that its fragment names, and downloads
+// with download, a redirect to a URL that does not parse, which a traversal
+// asks for again, and a traversal within the document that stops a navigation
+// to another.
 // It runs in a top-level page at an HTTP origin, on the server of
 // tests/test_page_frames.py, and gives a promise of what each case saw, which
 // that test compares with what Chrome 157 gave for it, with the page's origin
@@ -32,6 +37,75 @@
     }
   };
 
+  // FrameLoader::StartNavigation() hands a URL that does not parse to the
+  // browser, whose RenderProcessHostImpl::FilterURL() commits
+  // about:blank#blocked in its place, with a load event: a new iframe's src,
+  // its src set again once it shows a document, and a link of that document.
+  await caseOf('invalidSrc', async () => {
+    const results = {};
+    {
+      const frame = document.createElement('iframe');
+      const counted = countLoads(frame);
+      frame.src = 'http://:80/invalid-url';
+      document.body.appendChild(frame);
+      await settle(1000);
+      results.src = {loads: counted.loads, href: hrefOf(frame)};
+      frame.remove();
+    }
+    const loaded = async () => {
+      const frame = document.createElement('iframe');
+      frame.src = '/child?invalid-host';
+      document.body.appendChild(frame);
+      await new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}));
+      return frame;
+    };
+    const after = async (frame, navigate) => {
+      const counted = countLoads(frame);
+      navigate();
+      await settle(1000);
+      const result = {loads: counted.loads, href: hrefOf(frame)};
+      frame.remove();
+      return result;
+    };
+    {
+      const frame = await loaded();
+      results.srcAgain = await after(frame, () => {
+        frame.src = 'http://:80/invalid-again';
+      });
+    }
+    {
+      const frame = await loaded();
+      const a = frame.contentDocument.createElement('a');
+      a.href = 'http://:80/invalid-link';
+      frame.contentDocument.body.appendChild(a);
+      results.link = await after(frame, () => a.click());
+    }
+    return results;
+  });
+
+  // The network service sniffs a response of type */*, and Blink makes the
+  // document of the type that it sniffed; it downloads MHTML, which makes no
+  // document.
+  await caseOf('responseType', async () => {
+    const results = {};
+    for (const path of ['/star', '/mhtml', '/rfc822']) {
+      const frame = document.createElement('iframe');
+      const counted = countLoads(frame);
+      frame.src = path;
+      document.body.appendChild(frame);
+      await settle(1000);
+      let contentType;
+      try {
+        contentType = frame.contentDocument.contentType;
+      } catch (e) {
+        contentType = `threw ${e.name}`;
+      }
+      results[path] = {loads: counted.loads, href: hrefOf(frame), contentType};
+      frame.remove();
+    }
+    return results;
+  });
+
   // LocalFrame::Reload() does nothing for the initial about:blank, whose
   // DocumentLoader has no HistoryItem, so a lazy frame loads its own URL once
   // it shows; the about:blank that a frame with no URL commits reloads.
@@ -56,6 +130,34 @@
     lazy.remove();
     blank.remove();
     return result;
+  });
+
+  // A same-document commit gives the initial about:blank's loader a history
+  // item, which a reload then has; document.open() gives it none.
+  await caseOf('reloadAfterCommit', async () => {
+    const results = {};
+    for (const how of ['replaceState', 'pushState', 'fragment', 'open']) {
+      const lazy = document.createElement('iframe');
+      lazy.loading = 'lazy';
+      lazy.hidden = true;
+      lazy.src = `/child?lazy-${how}`;
+      document.body.appendChild(lazy);
+      const counted = countLoads(lazy);
+      const w = lazy.contentWindow;
+      if (how === 'replaceState') w.history.replaceState(null, '');
+      if (how === 'pushState') w.history.pushState(null, '');
+      if (how === 'fragment') w.location.hash = 'x';
+      if (how === 'open') {
+        lazy.contentDocument.open();
+        lazy.contentDocument.close();
+      }
+      w.location.reload();
+      lazy.hidden = false;
+      await settle(1500);
+      results[how] = {loads: counted.loads, href: hrefOf(lazy)};
+      lazy.remove();
+    }
+    return results;
   });
 
   // SVGAElement::DefaultEventHandler(): a click follows href, or xlink:href,
@@ -178,6 +280,87 @@
       results.linkItself = {...(await after(frame, () => a.dispatchEvent(event))), seen};
     }
     return results;
+  });
+
+  // The error page of a redirect to a URL that does not parse keeps the URL
+  // that redirected in its entry, which a traversal to it asks for again.
+  await caseOf('unparseableRedirect', async () => {
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const loaded = () =>
+      new Promise((resolve) => {
+        frame.addEventListener('load', () => setTimeout(() => resolve('load'), 0), {once: true});
+        setTimeout(() => resolve('no load'), 3000);
+      });
+    let next = loaded();
+    frame.src = '/child?before-unparseable';
+    await next;
+    const before = history.length;
+    next = loaded();
+    frame.src = '/unparseable?1';
+    const error = await next;
+    const afterError = {
+      load: error,
+      entries: history.length - before,
+      contentDocument: frame.contentDocument === null ? 'null' : 'document',
+    };
+    next = loaded();
+    history.back();
+    const back = await next;
+    next = loaded();
+    history.forward();
+    const forward = await next;
+    let text;
+    try {
+      text = frame.contentDocument.querySelector('#c').textContent;
+    } catch (e) {
+      text = `threw ${e.name}`;
+    }
+    const result = {afterError, back, forward, text, href: hrefOf(frame)};
+    frame.remove();
+    return result;
+  });
+
+  // A traversal within the frame's document stops its navigation to another
+  // document that has not committed.
+  await caseOf('sameDocumentTraversal', async () => {
+    const frame = document.createElement('iframe');
+    frame.src = '/child?traversed';
+    document.body.appendChild(frame);
+    await new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}));
+    await settle(0);
+    const w = frame.contentWindow;
+    w.location.hash = '#1';
+    await settle(0);
+    w.location.hash = '#2';
+    await settle(0);
+    const counted = countLoads(frame);
+    // The navigation's request has come, and its response waits until the
+    // traversal has gone to #1, and then comes, which it may no longer commit.
+    const key = `traversal-${Math.random()}`;
+    w.location.href = `/held?${key}`;
+    const asking = performance.now();
+    let asked = '';
+    while (performance.now() - asking < 3000 && (asked = await (await fetch(`/held-asked?${key}`)).text()) !== '1') {
+      await settle(10);
+    }
+    if (asked !== '1') {
+      await fetch(`/release?${key}`);
+      frame.remove();
+      return `the navigation asked ${asked} times`;
+    }
+    w.history.back();
+    const sync = [w.location.search, w.location.hash];
+    const start = performance.now();
+    while (frame.contentWindow.location.hash !== '#1' && performance.now() - start < 3000) {
+      await settle(50);
+    }
+    await fetch(`/release?${key}`);
+    await settle(1000);
+    const after = frame.contentWindow.location;
+    const result = {sync, after: [after.search, after.hash], loads: counted.loads};
+    frame.remove();
+    return result;
   });
 
   return record;

@@ -270,6 +270,10 @@ class Node : public EventTarget {
   void ParserRemoveChild(Node& child);
   // Takes out every child.
   void RemoveChildren();
+  // Whether RemoveChildren() is taking out this node's children, all of
+  // which Blink takes out before it tells the node, once, by ChildrenChanged()
+  // of kAllChildrenRemoved.
+  bool IsRemovingAllChildren() const { return removing_all_children_; }
 
   // The DOM standard's "ensure pre-insertion validity" of `node` before
   // `next`, with Blink's checks and messages, as Range's insertNode() runs it.
@@ -472,6 +476,7 @@ class Node : public EventTarget {
   cppgc::Member<NodeListsNodeData> node_lists_;
   cppgc::Member<NodeMutationObserverData> mutation_observer_data_;
   cppgc::WeakMember<HTMLSlotElement> manually_assigned_slot_;
+  bool removing_all_children_ = false;
 };
 
 // [NodeWrapInOwnContext]: the context in which a binding wraps a node whose
