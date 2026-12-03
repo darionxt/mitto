@@ -4,6 +4,7 @@
 //
 // Upstream: third_party/blink/common/mime_util/mime_util.cc
 // Upstream: media/base/mime_util_internal.cc
+// Upstream: net/base/mime_util.cc
 
 #ifndef MITTO_MIME_TYPES_H_
 #define MITTO_MIME_TYPES_H_

@@ -1,3 +1,9 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// Upstream: net/base/mime_util.cc
+
 #include "mitto/mime_types.h"
 
 #include <string>
@@ -166,8 +172,7 @@ bool IsJsonMimeType(std::string_view mime_type) {
 
 // net/base/mime_util.cc's kPrimaryMappings and kSecondaryMappings: each
 // type and its extensions, the first match winning, which the platform's
-// mappings do not change.
-// Upstream: net/base/mime_util.cc
+// mappings do not change. A copy, as //mitto/dom may not depend on //net.
 struct ExtensionMapping {
   std::string_view mime_type;
   std::string_view extensions;
