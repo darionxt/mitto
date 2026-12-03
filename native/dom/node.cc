@@ -375,17 +375,20 @@ std::optional<std::u16string> Node::TextContentForBinding() const {
   return NodeValue();
 }
 
-void Node::SetTextContentForBinding(const std::optional<std::u16string>& value,
-                                    bindings::ExceptionState& exception_state) {
+void Node::SetTextContentForBinding(
+    const std::optional<bindings::TrustedString>& value,
+    bindings::ExceptionState& exception_state) {
   if (!IsElementNode() && !IsDocumentFragmentNode()) {
-    SetNodeValue(value, exception_state);
+    SetNodeValue(
+        value ? std::optional<std::u16string>(value->value) : std::nullopt,
+        exception_state);
     return;
   }
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  if (value && !value->empty()) {
-    ParserAppendChild(Text::Create(GetDocument(), *value));
+  if (value && !value->value.empty()) {
+    ParserAppendChild(Text::Create(GetDocument(), value->value));
   }
 }
 

@@ -126,7 +126,7 @@ void AddClasses(Element& element, std::u16string_view classes) {
 
 void SetText(Node& node, const std::u16string& text) {
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  node.SetTextContentForBinding(text, exception_state);
+  node.SetTextContentForBinding(bindings::TrustedString{text}, exception_state);
 }
 
 Element* CreateLine(Document& document) {

@@ -433,11 +433,6 @@ def test_a_trusted_type_beside_a_string_gives_its_data_to_the_strings_conversion
     nodes = IdlType(TypeKind.UNION, "y", members=(node, string, script))
     assert types.reduce(nodes).members == (node, string)
     assert types.trusted_members_beside_a_string(nodes) == ["TrustedScript"]
-    scripts = IdlType(TypeKind.UNION, "x", members=(script, string))
-    assert types.argument_type(scripts, "a") == "const std::u16string&"
-    lines = "\n".join(types.from_v8(scripts, "info[0]", "value", Site(fail="return;"), "a"))
-    assert "if (mitto::TrustedScript* const trusted = V8TrustedScript::ToWrappable(isolate, info[0])) {" in lines
-    assert lines.index("trusted->Data()") < lines.index("FromV8StringNullToEmpty(isolate, trusted_or_value")
     # In a union nested in one with a string too, as Web IDL flattens it: one string, and each unwrap once.
     nested = IdlType(TypeKind.UNION, "w", members=(IdlType(TypeKind.UNION, "v", members=(html, script)), string))
     assert types.reduce(nested) == string
@@ -454,7 +449,6 @@ def test_a_sink_of_html_takes_the_string_or_the_trusted_htmls_data_and_which() -
     # as Blink's sinks hold Trusted Types to a string but not to a TrustedHTML.
     types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript"}), frozenset())
     html = IdlType(TypeKind.INTERFACE, "TrustedHTML")
-    script = IdlType(TypeKind.INTERFACE, "TrustedScript")
     string = IdlType(TypeKind.STRING, "DOMString", extended_attributes=_extended("LegacyNullToEmptyString"))
     plain = IdlType(TypeKind.STRING, "DOMString")
     union = IdlType(TypeKind.UNION, "x", members=(html, string))
@@ -465,16 +459,64 @@ def test_a_sink_of_html_takes_the_string_or_the_trusted_htmls_data_and_which() -
     assert lines.startswith("bindings::TrustedString value;\n")
     assert "if (mitto::TrustedHTML* const trusted = V8TrustedHTML::ToWrappable(isolate, info[0])) {" in lines
     assert lines.index("value.is_trusted = true;") < lines.index("FromV8StringNullToEmpty(isolate, info[0]")
-    assert "  value.value = std::move(html_string" in lines
+    assert "  value.value = std::move(trusted_string" in lines
     assert "TrustedHTML" in types.used_interfaces
     # DOMParser's parseFromString((DOMString or TrustedHTML) str) converts the same.
     flipped = IdlType(TypeKind.UNION, "y", members=(plain, html))
     assert types.argument_type(flipped, "a") == "const bindings::TrustedString&"
-    # Without TrustedHTML's class, or beside another trusted type, as Element's setAttribute() value is once its
-    # overloads fold, the union converts as its string does.
+    # Without TrustedHTML's class, the union converts as its string does.
     assert TypeMapper(frozenset({"TrustedScript"}), frozenset()).argument_type(union, "a") == "const std::u16string&"
-    mixed = IdlType(TypeKind.UNION, "z", members=(html, script, plain))
-    assert types.argument_type(mixed, "a") == "const std::u16string&"
+
+
+def test_a_sink_of_scripts_or_urls_takes_the_string_or_the_trusted_types_data_and_which() -> None:
+    # HTMLScriptElement's text, (TrustedScript or DOMString), and src, (TrustedScriptURL or USVString), convert as a sink
+    # of HTML does, and say which trusted type came.
+    types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"}), frozenset())
+    script = IdlType(TypeKind.INTERFACE, "TrustedScript")
+    url = IdlType(TypeKind.INTERFACE, "TrustedScriptURL")
+    text = IdlType(TypeKind.UNION, "x", members=(script, IdlType(TypeKind.STRING, "DOMString")))
+    src = IdlType(TypeKind.UNION, "y", members=(url, IdlType(TypeKind.STRING, "USVString")))
+    assert types.argument_type(text, "a") == "const bindings::TrustedString&"
+    assert types.argument_type(src, "a") == "const bindings::TrustedString&"
+    text_lines = "\n".join(types.from_v8(text, "info[0]", "value", Site(fail="return;"), "a"))
+    assert "if (mitto::TrustedScript* const trusted = V8TrustedScript::ToWrappable(isolate, info[0])) {" in text_lines
+    assert "  value.type = bindings::TrustedString::Type::kScript;" in text_lines
+    src_lines = "\n".join(types.from_v8(src, "info[0]", "value", Site(fail="return;"), "a"))
+    assert "  value.type = bindings::TrustedString::Type::kScriptURL;" in src_lines
+    assert "FromV8USVString(isolate, info[0]" in src_lines or "USV" in src_lines
+    # setAttribute()'s folded value, (TrustedHTML or TrustedScript or TrustedScriptURL or DOMString), tries each type
+    # in turn.
+    mixed = IdlType(
+        TypeKind.UNION,
+        "z",
+        members=(IdlType(TypeKind.INTERFACE, "TrustedHTML"), script, url, IdlType(TypeKind.STRING, "DOMString")),
+    )
+    assert types.argument_type(mixed, "a") == "const bindings::TrustedString&"
+    mixed_lines = "\n".join(types.from_v8(mixed, "info[1]", "value", Site(fail="return;"), "a"))
+    assert mixed_lines.count("::ToWrappable(isolate, info[1])") == 3
+    assert "} else if (mitto::TrustedScriptURL* const trusted" in mixed_lines
+    # Each type's variable has a name of its own, as the chain's conditions share one scope.
+    assert (
+        len({line.split("* const ")[1].split(" ")[0] for line in mixed_lines.splitlines() if "* const " in line}) == 3
+    )
+    assert {"TrustedHTML", "TrustedScript", "TrustedScriptURL"} <= types.used_interfaces
+    # Node's and HTMLScriptElement's textContent, (DOMString or TrustedScript)?, is null for null and undefined, and
+    # otherwise converts as the union does.
+    content = dataclasses.replace(text, nullable=True)
+    assert types.argument_type(content, "a") == "const std::optional<bindings::TrustedString>&"
+    content_lines = types.from_v8(content, "info[0]", "value", Site(fail="return;"), "a")
+    assert content_lines[:2] == [
+        "std::optional<bindings::TrustedString> value;",
+        "if (!info[0]->IsNullOrUndefined()) {",
+    ]
+    assert any(line.endswith(".type = bindings::TrustedString::Type::kScript;") for line in content_lines)
+    assert content_lines[-2].startswith("  value = std::move(trusted_string")
+    assert content_lines[-1] == "}"
+    # A union with any other member, such as (Node or DOMString or TrustedScript), still converts as its string does
+    # after the trusted type gives its data.
+    node = IdlType(TypeKind.INTERFACE, "Node")
+    with_node = IdlType(TypeKind.UNION, "w", members=(node, IdlType(TypeKind.STRING, "DOMString"), script))
+    assert TypeMapper(frozenset({"Node", "TrustedScript"}), frozenset()).trusted_string(with_node) is None
 
 
 def test_an_overload_of_trusted_types_folds_into_the_one_of_a_string() -> None:
@@ -505,8 +547,8 @@ def test_an_overload_of_trusted_types_folds_into_the_one_of_a_string() -> None:
         "DOMString",
     ]
     types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"}), frozenset())
-    assert types.argument_type(value, "a") == "const std::u16string&"
-    assert types.trusted_members_beside_a_string(value) == ["TrustedHTML", "TrustedScript", "TrustedScriptURL"]
+    assert types.argument_type(value, "a") == "const bindings::TrustedString&"
+    assert types.trusted_string(value) is not None
     # Overloads that differ elsewhere too stay apart.
     other = Operation(
         "setAttribute",

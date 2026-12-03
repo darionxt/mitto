@@ -48,10 +48,8 @@ std::u16string Attr::Value() const {
 
 void Attr::SetValue(const std::u16string& value,
                     bindings::ExceptionState& exception_state) {
-  // Blink's Element::SetAttributeWithValidation(), with no trusted types to
-  // check.
   if (element_) {
-    element_->SetAttributeWithoutValidation(name_, value);
+    element_->SetAttributeWithValidation(*this, value, exception_state);
     return;
   }
   standalone_value_ = value;
@@ -78,9 +76,13 @@ std::optional<std::u16string> Attr::TextContentForBinding() const {
   return Value();
 }
 
-void Attr::SetTextContentForBinding(const std::optional<std::u16string>& value,
-                                    bindings::ExceptionState& exception_state) {
-  SetNodeValue(value, exception_state);
+void Attr::SetTextContentForBinding(
+    const std::optional<bindings::TrustedString>& value,
+    bindings::ExceptionState& exception_state) {
+  // A TrustedScript gives its data, as any other string, as Blink's does.
+  SetNodeValue(
+      value ? std::optional<std::u16string>(value->value) : std::nullopt,
+      exception_state);
 }
 
 void Attr::AttachToElement(Element& element) {

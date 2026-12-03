@@ -123,7 +123,7 @@ void HTMLOptionElement::SetText(const std::u16string& text) {
       select_is_menu_list ? select->SelectedIndex() : -1;
 
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  SetTextContentForBinding(text, exception_state);
+  SetTextContentForBinding(bindings::TrustedString{text}, exception_state);
 
   if (select_is_menu_list && select->SelectedIndex() != old_selected_index) {
     select->SetSelectedIndex(old_selected_index);

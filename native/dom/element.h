@@ -131,11 +131,11 @@ class Element : public Node {
       const std::u16string& local_name) const;
   std::vector<std::u16string> GetAttributeNamesForBindings() const;
   void SetAttribute(const std::u16string& name,
-                    const std::u16string& value,
+                    const bindings::TrustedString& value,
                     bindings::ExceptionState& exception_state);
   void SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
                       const std::u16string& qualified_name,
-                      const std::u16string& value,
+                      const bindings::TrustedString& value,
                       bindings::ExceptionState& exception_state);
   void RemoveAttribute(const std::u16string& name);
   void RemoveAttributeNS(const std::optional<std::u16string>& namespace_uri,
@@ -416,6 +416,12 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
+  // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
+  // node of this element's, to what Trusted Types give for `value`, unless
+  // the check, which may run script, took the node away.
+  void SetAttributeWithValidation(Attr& attribute,
+                                  const std::u16string& value,
+                                  bindings::ExceptionState& exception_state);
   // Removes the attribute of `name`'s local name and namespace, if any.
   void RemoveAttribute(const QualifiedName& name);
   // The node of the attribute of `name`'s local name and namespace, the same
@@ -662,6 +668,12 @@ class Element : public Node {
       std::u16string_view name,
       std::u16string_view lowered) const;
   std::optional<size_t> FindAttributeIndex(const QualifiedName& name) const;
+  // `index` if it still finds the attribute of `name`'s local name and
+  // namespace, or else that attribute's index found again, as Blink's
+  // ValidateAttributeIndex() does after a check of Trusted Types, whose
+  // default policy may have changed the attributes.
+  std::optional<size_t> ValidateAttributeIndex(std::optional<size_t> index,
+                                               const QualifiedName& name) const;
   // Every change to the attributes goes through these, as through Blink's
   // AppendAttributeInternal(), SetAttributeInternal() and
   // RemoveAttributeInternal().

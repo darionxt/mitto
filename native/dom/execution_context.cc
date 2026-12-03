@@ -300,10 +300,11 @@ int32_t ExecutionContext::SetTimeout(
 }
 
 int32_t ExecutionContext::SetTimeout(
-    const std::u16string& handler,
+    const bindings::TrustedString& trusted_handler,
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& handler = trusted_handler.value;
   // As Chrome, a string handler gets none of the arguments.
   return timers_ ? timers_->SetTimeout(handler, timeout) : 0;
 }
@@ -322,10 +323,11 @@ int32_t ExecutionContext::SetInterval(
 }
 
 int32_t ExecutionContext::SetInterval(
-    const std::u16string& handler,
+    const bindings::TrustedString& trusted_handler,
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments,
     bindings::ExceptionState& exception_state) {
+  const std::u16string& handler = trusted_handler.value;
   return timers_ ? timers_->SetInterval(handler, timeout) : 0;
 }
 

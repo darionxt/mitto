@@ -86,10 +86,24 @@ class TrustedTypePolicy final : public bindings::ScriptWrappable {
   // it threw; and the options that createParserOptions gives, null for null or
   // undefined, or nothing once it threw.
   bool HasCreateHTML() const { return !create_html_.function.IsEmpty(); }
+  bool HasCreateScript() const { return !create_script_.function.IsEmpty(); }
+  bool HasCreateScriptURL() const {
+    return !create_script_url_.function.IsEmpty();
+  }
   bool HasCreateParserOptions() const {
     return !create_parser_options_.function.IsEmpty();
   }
   std::optional<std::optional<std::u16string>> CreateHTMLInternal(
+      const std::u16string& input,
+      const std::vector<v8::Local<v8::Value>>& args,
+      bindings::ExceptionState& exception_state);
+  // The same for createScript and createScriptURL, the latter's result a
+  // USVString?.
+  std::optional<std::optional<std::u16string>> CreateScriptInternal(
+      const std::u16string& input,
+      const std::vector<v8::Local<v8::Value>>& args,
+      bindings::ExceptionState& exception_state);
+  std::optional<std::optional<std::u16string>> CreateScriptURLInternal(
       const std::u16string& input,
       const std::vector<v8::Local<v8::Value>>& args,
       bindings::ExceptionState& exception_state);

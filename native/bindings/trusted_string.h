@@ -1,7 +1,8 @@
-// What a Trusted Types sink of HTML takes, a (TrustedHTML or DOMString): the
-// string that the value converted to, or the data of the TrustedHTML that came
-// in its place, as Blink's union holds either, so that the sink holds only a
-// string to Trusted Types (dom/trusted_types_util.h).
+// What a sink of Trusted Types takes, such as a (TrustedHTML or DOMString) or
+// the union that setAttribute() folds its overloads into: the string that the
+// value converted to, or the data of the trusted type that came in its place,
+// and which type that was, as Blink's union holds either, so that the sink
+// holds only a string to Trusted Types (dom/trusted_types_util.h).
 
 #ifndef MITTO_BINDINGS_TRUSTED_STRING_H_
 #define MITTO_BINDINGS_TRUSTED_STRING_H_
@@ -11,9 +12,13 @@
 namespace mitto::bindings {
 
 struct TrustedString {
+  // The trusted type that gave the value, or none for a string.
+  enum class Type { kNone, kHTML, kScript, kScriptURL };
+
   std::u16string value;
-  // Whether `value` is a TrustedHTML's data.
+  // Whether `value` is a trusted type's data.
   bool is_trusted = false;
+  Type type = Type::kNone;
 };
 
 }  // namespace mitto::bindings
