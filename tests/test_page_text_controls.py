@@ -12,9 +12,10 @@ direction in a document of a frame is forward there and none on macOS (Blink's
 EditingBehavior::ShouldConsiderSelectionAsDirectional()). Chrome for Testing 157.0.8103.79 on macOS gave the same values
 for the same script but that direction. docs/runtime.md, "Forms", says what a Page does.
 
-A recording over the DevTools protocol finds a mutation observer in every document, so what a defaultValue of the same
-text does there is not what a user's Chrome does. That case runs on its own in the Page program, against what Chrome for
-Testing 157.0.8103.79 wrote with --dump-dom for a page that ran the same script itself, with nothing attached.
+A recording over the DevTools protocol makes Blink's MayHaveMutationObservers() true in every document, so what a
+defaultValue or a textContent of the same text does there, whether the Text node stays, is not what a user's Chrome does.
+Those cases run on their own in the Page program, against what Chrome for Testing 157.0.8103.79 wrote with --dump-dom for
+a page that ran the same script itself, with no DevTools protocol attached.
 """
 
 import http.server
@@ -121,3 +122,42 @@ def test_a_default_value_of_the_same_text_keeps_the_text_node_until_an_observer(
         check=False,
     )
     assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|2,3,backward|1,4 false|0,0|0,0\n")
+
+
+# textContent of the same text as a sole Text child keeps that node, a div's and a textarea's, whose selection stays, and
+# a div's is replaced once a mutation observer has observed a node of the document, as Blink's setTextContent() has it.
+# Chrome for Testing 157.0.8103.79 wrote "true|true|2,backward false" for this script, run by the page itself, with
+# --dump-dom and no DevTools protocol attached.
+_SAME_TEXT_CONTENT_SCRIPT = """(() => {
+  const results = [];
+  const d = document.createElement("div");
+  d.textContent = "same";
+  const first = d.firstChild;
+  d.textContent = "same";
+  const t = document.createElement("textarea");
+  t.textContent = "abc";
+  const tc = t.firstChild;
+  t.setSelectionRange(2, 2, "backward");
+  t.textContent = "abc";
+  results.push(`${d.firstChild === first}|${t.firstChild === tc}|${t.selectionStart},${t.selectionDirection}`);
+  new MutationObserver(() => {}).observe(document.createElement("div"), { childList: true });
+  const second = d.firstChild;
+  d.textContent = "same";
+  results.push(`${d.firstChild === second}`);
+  return results.join(" ");
+})()"""
+
+
+def test_a_text_content_of_the_same_text_keeps_the_text_node_until_an_observer() -> None:
+    program = os.environ.get("MITTO_PAGE_PROGRAM")
+    if not program:
+        pytest.skip("no Page program; set MITTO_PAGE_PROGRAM to run this test")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_SAME_TEXT_CONTENT_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|true|2,backward false\n")

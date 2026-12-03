@@ -202,8 +202,10 @@ class TextControlElement : public HTMLFormControlElement {
   bool skip_next_set_value_auto_diff_ = false;
   // Indicate whether there is one scheduled selectionchange event.
   bool has_scheduled_selectionchange_event_ = false;
-  // Which posting of it is the one to fire.
+  // Which posting of it is the one to fire, and the tasks it went to, by
+  // their address alone, which nothing reads through.
   uint64_t selectionchange_task_ = 0;
+  uintptr_t selectionchange_tasks_ = 0;
   HeapVector<OpaqueRange> opaque_ranges_;
 };
 

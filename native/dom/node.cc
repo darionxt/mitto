@@ -384,11 +384,24 @@ void Node::SetTextContentForBinding(
         exception_state);
     return;
   }
+  SetTextContent(value ? value->value : std::u16string());
+}
+
+void Node::SetTextContent(const std::u16string& text) {
+  // Blink leaves a sole Text child of the same text, not empty, as it is
+  // while no mutation observer has observed a node of the document, which
+  // could tell (crbug.com/41095015).
+  if (Node* const child = FirstChild();
+      child && !child->NextSibling() && child->IsTextNode() &&
+      static_cast<const CharacterData*>(child)->Data() == text &&
+      !text.empty() && !GetDocument().MayHaveMutationObservers()) {
+    return;
+  }
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  if (value && !value->value.empty()) {
-    ParserAppendChild(Text::Create(GetDocument(), value->value));
+  if (!text.empty()) {
+    ParserAppendChild(Text::Create(GetDocument(), text));
   }
 }
 

@@ -47,8 +47,6 @@ on:
       - tests/data/slot_cases.json
       - tests/data/stream_html_cases.json
       - tests/data/stream_script_cases.json
-      - tests/data/text_control_cases.json
-      - tests/data/text_control_page.html
       - tests/data/trusted_types_cases.json
       - tests/declarative_shadow_dom_cases.js
       - tests/file_list_cases.js
@@ -69,7 +67,6 @@ on:
       - tests/slot_cases.js
       - tests/stream_html_cases.js
       - tests/stream_script_cases.js
-      - tests/text_control_cases.js
       - tests/trusted_types_cases.js
       - tests/test_core_test_program.py
       - tests/test_page_abort.py

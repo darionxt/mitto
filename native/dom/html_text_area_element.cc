@@ -31,7 +31,6 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
-#include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -212,20 +211,7 @@ std::u16string HTMLTextAreaElement::DefaultValue() const {
 }
 
 void HTMLTextAreaElement::SetDefaultValue(const std::u16string& default_value) {
-  // setTextContent(): no need to do anything if the text is identical *and*
-  // there are no mutation observer listeners attached.
-  if (Node* const child = FirstChild();
-      child && !child->NextSibling() && child->IsTextNode() &&
-      static_cast<Text*>(child)->Data() == default_value &&
-      !default_value.empty() && !GetDocument().MayHaveMutationObservers()) {
-    return;
-  }
-  // The DOM standard's "string replace all", one record for observers.
-  const ChildListMutationScope mutation(*this);
-  RemoveChildren();
-  if (!default_value.empty()) {
-    ParserAppendChild(Text::Create(GetDocument(), default_value));
-  }
+  SetTextContent(default_value);
 }
 
 uint32_t HTMLTextAreaElement::TextLength() const {

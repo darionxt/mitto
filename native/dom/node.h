@@ -106,6 +106,11 @@ class Node : public EventTarget {
   virtual void SetTextContentForBinding(
       const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state);
+  // Blink's setTextContent() of an element or a document fragment: its
+  // children replaced by a Text node of `text`, none for the empty string,
+  // but for a sole Text child of the same text while the document has had no
+  // mutation observer, which stays.
+  void SetTextContent(const std::u16string& text);
   Node* GetRootNode(const bindings::GetRootNodeOptions& options);
   void Normalize();
   Node* CloneNode(bool deep, bindings::ExceptionState& exception_state);

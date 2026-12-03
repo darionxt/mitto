@@ -330,6 +330,7 @@ void TextControlElement::PostSelectionchangeEvent() {
     return;
   }
   const uint64_t task = ++selectionchange_task_;
+  selectionchange_tasks_ = reinterpret_cast<uintptr_t>(tasks);
   tasks->PostTask(
       TaskType::kMiscPlatformAPI,
       base::BindOnce(
@@ -349,7 +350,8 @@ void TextControlElement::DidMoveToNewDocument(Document& old_document) {
   HTMLFormControlElement::DidMoveToNewDocument(old_document);
   // One posted to the same tasks stays where it is among them.
   if (has_scheduled_selectionchange_event_ &&
-      old_document.GetTasks() != GetDocument().GetTasks()) {
+      selectionchange_tasks_ !=
+          reinterpret_cast<uintptr_t>(GetDocument().GetTasks())) {
     PostSelectionchangeEvent();
   }
 }
