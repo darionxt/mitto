@@ -28,6 +28,8 @@
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -471,6 +473,17 @@ class Node : public EventTarget {
   cppgc::Member<NodeMutationObserverData> mutation_observer_data_;
   cppgc::WeakMember<HTMLSlotElement> manually_assigned_slot_;
 };
+
+// [NodeWrapInOwnContext]: the context in which a binding wraps a node whose
+// realm is that of `node`'s document, as bind_gen picks the ScriptState for
+// it: `context`, unless the document is of another window, whose context it
+// is then, while that window is its frame's, and none after for a document
+// that the window made, where Blink gives null.
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/interface.py
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/blink_v8_bridge.py
+v8::MaybeLocal<v8::Context> NodeWrapContext(v8::Isolate* isolate,
+                                            const Node& node,
+                                            v8::Local<v8::Context> context);
 
 }  // namespace mitto
 

@@ -67,6 +67,11 @@ class NodeIteratorBase {
   // its frame navigates.
   cppgc::Member<ExecutionContext> incumbent_;
   cppgc::Member<ExecutionContext> relevant_;
+  // Whether the filter has a relevant realm, as CallbackInterfaceBase gives
+  // it one: a function's own, or the creation context of an object that the
+  // incumbent realm could reach then, and none for an object of no creation
+  // context, as a revoked proxy may be, or of another origin.
+  bool has_relevant_realm_ = false;
   // The DOM standard's active flag, set while the filter runs.
   bool active_ = false;
 };

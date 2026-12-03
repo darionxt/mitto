@@ -73,7 +73,9 @@ __all__ = ["WRITTEN", "ImplementedInterface", "write_bindings"]
 # - CEReactions: a CEReactionsScope begins the callback of an operation, an attribute's setter or a named or indexed
 #   property's setter or deleter, as bind_gen's does, so that the custom element reactions that the call queues run
 #   once it returns (custom_element_reactions.h).
-# - CachedAccessor and CachedAttribute: a page sees the same value either way; caching only saves calls.
+# - CachedAccessor: kWindowProxy's getters are V8's cached accessors, which give what the window's global proxy holds
+#   when a script reads the property, as IDLMemberInstaller makes them (InstallWindowProxyCachedAttribute()); with any
+#   other value, as with CachedAttribute, a page sees the same value either way, and caching only saves calls.
 # - CrossOrigin: the receiver of a member that a caller of another origin may reach goes unchecked (_receiver_check()).
 # - NewObject: the class returns a new object, which Blink only checks.
 # - NoAllocDirectCall: the install plan puts the member where Blink does; V8's fast call itself only saves time.
@@ -126,7 +128,7 @@ WRITTEN = frozenset(
         "LegacyWindowAlias",
         "NewObject",
         "NoAllocDirectCall",
-        # A Page's window has one context, which is the node's own.
+        # The node goes in the realm of its walker's root's document (_node_wrap_in_own_context()).
         "NodeWrapInOwnContext",
         "NotEnumerable",
         "PutForwards",
@@ -229,7 +231,10 @@ def _check_written(where: str, extended: ExtendedAttributes) -> None:
 # value with the receiver's ScriptState (per_context_data.h).
 _RECEIVER_REALM = ["const ReceiverRealmScope receiver_realm(isolate, info.This());"]
 # A call that another origin may make, of a member that returns no wrapper of its own, has no receiver's realm to make
-# any in, nor for the scripts that run within it, whose receiver may be a window of another origin.
+# any in, nor for the scripts that run within it, whose receiver may be a window of another origin. A constructor or a
+# static member, which has no receiver, makes its wrappers and promises in the current realm too, as bind_gen gives it
+# the current ScriptState, even while it runs within a call of another realm's receiver, as from a toString() that such
+# a call's argument conversion runs.
 _CURRENT_REALM = ["const ReceiverRealmScope current_realm(isolate);"]
 
 
@@ -510,6 +515,30 @@ class _InterfaceWriter:
         self.uses_ce_reactions = True
         return ["CEReactionsScope ce_reactions_scope(isolate);"]
 
+    def _node_wrap_in_own_context(
+        self, member: Attribute | Operation, idl_type: IdlType, where: str
+    ) -> tuple[list[str], list[str]]:
+        """[NodeWrapInOwnContext]: what goes before the call of a member that returns a node and what goes before its
+        result, `result`, is wrapped. Before the call, the realm of the receiver's root's document, where that is
+        another window's, and null without calling the class where that realm has no context, as bind_gen finds the
+        ScriptState of the root's execution context before its return value is defined; before the wrapping, the
+        scope of that realm. Blink names the root root(), on TreeWalker and NodeIterator, the only interfaces that use
+        it."""
+        if "NodeWrapInOwnContext" not in member.extended_attributes:
+            return [], []
+        if self.types.reduce(idl_type).name != "Node":
+            raise UnhandledError(f"{where}: [NodeWrapInOwnContext] on a member that does not return a Node")
+        before_call = [
+            "// [NodeWrapInOwnContext]",
+            "v8::Local<v8::Context> node_context;",
+            "if (!NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))",
+            "         .ToLocal(&node_context)) {",
+            "  info.GetReturnValue().SetNull();",
+            "  return;",
+            "}",
+        ]
+        return before_call, ["const ReceiverRealmScope node_realm(isolate, node_context);"]
+
     def _lenient_receiver(self) -> list[str]:
         """[LegacyLenientThis]: with no signature, a receiver of another kind gets undefined and no error."""
         return [
@@ -775,8 +804,10 @@ class _InterfaceWriter:
         body = [*self._receiver(), self._exception_state()]
         conversions, passed = self._arguments(operation.arguments, f"operation {self.where(member.name)}")
         body += conversions
+        # The iterator is of the receiver's realm, as bind_gen makes it with the receiver's ScriptState, so that its
+        # steps make their promises there too.
         body += [
-            "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
+            "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
             "AsyncIterationSourceBase* const source =",
             f"    impl->CreateAsyncIterationSource({', '.join([*passed, 'exception_state'])});",
             "if (exception_state.HadException()) {",
@@ -929,8 +960,20 @@ class _InterfaceWriter:
             # that returns one, so a receiver of another kind gives a rejected promise, as bind_gen's getter does.
             receiver = ["ExceptionToRejectPromiseScope reject_promise_scope(info);", *self._promise_receiver()]
         raises = attribute.extended_attributes.values_of("RaisesException")
+        before_call, before_wrap = self._node_wrap_in_own_context(attribute, attribute.idl_type, where)
         if "RaisesException" not in attribute.extended_attributes or (raises and "Getter" not in raises):
             call = f"impl->{cpp_name}()"
+            if before_call:
+                return self._add_callback(
+                    name,
+                    [
+                        *receiver,
+                        *before_call,
+                        f"{return_type} result = {call};",
+                        *before_wrap,
+                        f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
+                    ],
+                )
             return self._add_callback(
                 name, [*receiver, f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, call)});"]
             )
@@ -938,11 +981,13 @@ class _InterfaceWriter:
             name,
             [
                 *receiver,
+                *before_call,
                 self._exception_state(),
                 f"{return_type} result = impl->{cpp_name}(exception_state);",
                 "if (exception_state.HadException()) {",
                 "  return;",
                 "}",
+                *before_wrap,
                 f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
             ],
         )
@@ -956,11 +1001,12 @@ class _InterfaceWriter:
         self.types.return_type(attribute.idl_type, where)
         value = self.types.to_v8(attribute.idl_type, f"{self.cls}::{self.method_name(attribute)}()")
         if "SaveSameObject" not in attribute.extended_attributes:
-            return self._add_callback(name, [f"info.GetReturnValue().Set({value});"])
+            return self._add_callback(name, [*_CURRENT_REALM, f"info.GetReturnValue().Set({value});"])
         key = f"mitto:{self.interface.name}.{attribute.name}"
         return self._add_callback(
             name,
             [
+                *_CURRENT_REALM,
                 "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
                 "const v8::Local<v8::Private> key =",
                 f'    v8::Private::ForApi(isolate, v8::String::NewFromUtf8Literal(isolate, "{key}"));',
@@ -1240,9 +1286,12 @@ class _InterfaceWriter:
         if return_type == "void":
             body.append(f"{call};")
         else:
+            before_call, before_wrap = self._node_wrap_in_own_context(operation, operation.return_type, where)
+            body += before_call
             body.append(f"{return_type} result = {call};")
             if raises:
                 body += ["if (exception_state.HadException()) {", "  return;", "}"]
+            body += before_wrap
             body.append(f"info.GetReturnValue().Set({self.types.to_v8(operation.return_type, 'result')});")
         return body
 
@@ -1276,8 +1325,12 @@ class _InterfaceWriter:
                 deferred_receiver = self._promise_receiver()
             elif not group.is_static:
                 body += self._promise_receiver()
+            else:
+                body += _CURRENT_REALM
         elif not group.is_static:
             body += self._receiver(group)
+        else:
+            body += _CURRENT_REALM
         body.append(self._exception_state())
         if len(overloads) == 1:
             body += self._call(overloads[0], where, check_length=True)
@@ -1474,8 +1527,9 @@ class _InterfaceWriter:
         if len(overloads) == 1 and "HTMLConstructor" in overloads[0].extended_attributes:
             _check_written(where, overloads[0].extended_attributes)
             # V8HTMLConstructor::HtmlConstructor(), which the DOM's custom elements answer (interface_table.h).
-            body.append(f"RunHTMLConstructor(info, {self.v8_class}::kWrapperTypeInfo);")
+            body += [*_CURRENT_REALM, f"RunHTMLConstructor(info, {self.v8_class}::kWrapperTypeInfo);"]
             return self._add_callback(name, body)
+        body += _CURRENT_REALM
         body.append(self._exception_state())
         if len(overloads) == 1:
             body += self._construct(overloads[0], where, True)
@@ -1521,6 +1575,7 @@ class _InterfaceWriter:
             "  ThrowTypeError(isolate, ExceptionMessages::ConstructorCalledAsFunction());",
             "  return;",
             "}",
+            *_CURRENT_REALM,
             self._exception_state(),
         ]
 
@@ -1968,6 +2023,12 @@ class _InterfaceWriter:
                 # class's, rejects for a receiver of another kind, as bind_gen's make_check_receiver() and its promise
                 # scope do.
                 signature = "v8::Local<v8::Signature>()"
+            if member.extended_attributes.value_of("CachedAccessor") == "kWindowProxy":
+                if on_objects or data:
+                    raise UnhandledError(
+                        f"{self._member_where(property_)}: [CachedAccessor=kWindowProxy] per context or as a Known Gap"
+                    )
+                install = "InstallWindowProxyCachedAttribute"
             return [
                 f"{install}({first}, {target}, {signature}, {_quote(member.name)}, kInterfaceName, {getter}, "
                 f"{setter}, {attributes}, {side_effect}, {self._receiver_check(property_)}{data});"

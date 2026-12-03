@@ -58,6 +58,9 @@ class ReceiverRealmScope final {
   // One of no receiver, for what a call makes in the current realm whatever
   // its receiver, such as a DOMException that it throws.
   explicit ReceiverRealmScope(v8::Isolate* isolate);
+  // One whose wrappers go in `realm`, as a node that [NodeWrapInOwnContext]
+  // returns goes in its own document's.
+  ReceiverRealmScope(v8::Isolate* isolate, v8::Local<v8::Context> realm);
 
   ReceiverRealmScope(const ReceiverRealmScope&) = delete;
   ReceiverRealmScope& operator=(const ReceiverRealmScope&) = delete;

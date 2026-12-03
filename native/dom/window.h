@@ -124,8 +124,14 @@ class Window final : public WindowProperties, public ExecutionContext {
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  Window* WindowForBinding() { return this; }
-  Window* Self() { return this; }
+  //
+  // DOMWindow::window(), self() and frames(): the window of its frame, which
+  // is itself, and none once it has lost its frame, as a removed frame's
+  // window has, but for the Page program's window given a script, which has
+  // none. A script that reads the property gets what the global proxy holds
+  // ([CachedAccessor=kWindowProxy]); only a call of the getter comes here.
+  Window* WindowForBinding() { return Self(); }
+  Window* Self() { return frame_ || HasContext() ? this : nullptr; }
   mitto::Document* Document() const { return document_.Get(); }
   mitto::Performance* Performance() override;
   // The document's.
@@ -158,9 +164,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // itself for frames, its top-level frame's window, its parent frame's, or
   // its own for a top-level window, which has no opener. A window that has
   // lost its frame, as one whose document a navigation replaced, has neither
-  // top nor parent, and no children. The Page program given a script has no
-  // frame, and its window is a top-level one.
-  Window* Frames() { return this; }
+  // frames, top nor parent, and no children. The Page program given a script
+  // has no frame, and its window is a top-level one.
+  Window* Frames() { return Self(); }
   uint32_t Length() const;
   Window* Top();
   Window* Parent();

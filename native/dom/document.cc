@@ -1749,12 +1749,22 @@ Document& Document::EnsureTemplateDocument() {
   if (!template_document_) {
     template_document_ = is_html_ ? CreateHTML() : Create();
     template_document_->template_document_host_ = this;
+    // Of the host's execution context, as Blink makes it, whichever window's
+    // content getter asked first.
+    if (Window* const window = ContextWindow()) {
+      template_document_->SetCreator(window);
+    }
   }
   return *template_document_;
 }
 
 Node* Document::CloneWithoutChildren(Document& document) const {
   Document* const copy = CloneDocumentWithoutChildren();
+  // CloneDocumentWithoutChildren() gives the copy the document's execution
+  // context, whichever window's cloneNode() made it.
+  if (Window* const window = ContextWindow()) {
+    copy->SetCreator(window);
+  }
   copy->SetCompatibilityMode(compat_mode_);
   // Blink's CloneDataFromDocument() copies the encoding and the MIME type too.
   copy->encoding_ = encoding_;

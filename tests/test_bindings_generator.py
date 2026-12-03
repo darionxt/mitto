@@ -1514,6 +1514,8 @@ def test_constructors_of_a_string_and_a_sequence_choose_the_sequence_for_an_iter
     assert "if (info[0]->IsArray() || IsIterableObject(isolate, info[0], &iterator_threw)) {" in body
     assert body.index("IsIterableObject") < body.index("if (iterator_threw) {") < body.rindex("FromV8USVString")
     assert body.count("mitto::Thing* const impl = mitto::Thing::Create(") == 2
+    # Its promises and wrappers are of the current realm, even within a call of another realm's receiver.
+    assert body.index("const ReceiverRealmScope current_realm(isolate);") < body.index("if (info.Length() < 1) {")
 
 
 def _post_message_overloads(
@@ -1991,8 +1993,39 @@ def test_a_call_with_a_receiver_makes_the_wrappers_it_returns_in_the_receivers_r
     scope = "const ReceiverRealmScope receiver_realm(isolate, info.This());"
     assert getter.index("if (!impl) {") < getter.index(scope) < getter.index("impl->Next()")
     static_getter = source[source.index("void FirstAttributeGetCallback") :]
-    assert "ReceiverRealmScope" not in static_getter[: static_getter.index("\n}")]
+    static_getter = static_getter[: static_getter.index("\n}")]
+    assert "receiver_realm" not in static_getter
+    assert static_getter.index("const ReceiverRealmScope current_realm(isolate);") < static_getter.index(
+        "Thing::First()"
+    )
     assert '#include "mitto/bindings/per_context_data.h"' in source
+
+
+def test_a_node_wrap_in_own_context_member_wraps_its_node_in_the_realm_of_its_roots_document() -> None:
+    # bind_gen's [NodeWrapInOwnContext]: the node that TreeWalker or NodeIterator gives goes in the realm of the root's
+    # document, null without a call where that realm has no context, while what the call makes stays in the receiver's.
+    node = IdlType(TypeKind.INTERFACE, "Node", nullable=True)
+    own = _extended("NodeWrapInOwnContext")
+    next_node = Operation("nextNode", (), node, False, own, ALWAYS)
+    interface = _interface(
+        attributes=(Attribute("currentNode", node, True, False, own, ALWAYS),),
+        operation_groups=(OperationGroup("nextNode", (next_node,), False, 0, own, ALWAYS),),
+    )
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    for callback, call in (
+        ("CurrentNodeAttributeGetCallback", "impl->CurrentNode()"),
+        ("NextNodeOperationCallback", "impl->NextNode()"),
+    ):
+        body = source[source.index(f"void {callback}") :]
+        body = body[: body.index("\n}")]
+        receiver = body.index("const ReceiverRealmScope receiver_realm(isolate, info.This());")
+        wrap = body.index("NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))")
+        null = body.index("info.GetReturnValue().SetNull();")
+        scope = body.index("const ReceiverRealmScope node_realm(isolate, node_context);")
+        # The realm of the root first, and null without calling the class where it has no context.
+        assert receiver < wrap < null < body.index(call) < scope < body.index("info.GetReturnValue().Set(ToV8(")
 
 
 def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_it() -> None:
@@ -2795,7 +2828,7 @@ def test_a_stringifier_operation_calls_the_classs_to_string() -> None:
 def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object_of_its_interface() -> None:
     # TreeWalker's currentNode: NativeValueTraitsInterfaceNotOfType() without an argument index.
     node = IdlType(TypeKind.INTERFACE, "Thing")
-    current = Attribute("current", node, False, False, _extended("NodeWrapInOwnContext"), ALWAYS)
+    current = Attribute("current", node, False, False, ExtendedAttributes(), ALWAYS)
     source = _bindings_of(_interface(attributes=(current,)), ImplementedInterface("Thing", "mitto/dom/thing.h"))
 
     assert 'ExceptionMessages::FailedToConvertJSValue("Thing")' in source
