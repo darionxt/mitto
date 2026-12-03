@@ -185,6 +185,24 @@ TrustedHTMLParserOptions* TrustedTypePolicy::CreateParserOptions(
 }
 
 std::optional<std::optional<std::u16string>>
+TrustedTypePolicy::CreateScriptInternal(
+    const std::u16string& input,
+    const std::vector<v8::Local<v8::Value>>& args,
+    bindings::ExceptionState& exception_state) {
+  return Invoke(create_script_, "createScript", "CreateScriptCallback", input,
+                args, false, exception_state);
+}
+
+std::optional<std::optional<std::u16string>>
+TrustedTypePolicy::CreateScriptURLInternal(
+    const std::u16string& input,
+    const std::vector<v8::Local<v8::Value>>& args,
+    bindings::ExceptionState& exception_state) {
+  return Invoke(create_script_url_, "createScriptURL", "CreateURLCallback",
+                input, args, true, exception_state);
+}
+
+std::optional<std::optional<std::u16string>>
 TrustedTypePolicy::CreateHTMLInternal(
     const std::u16string& input,
     const std::vector<v8::Local<v8::Value>>& args,

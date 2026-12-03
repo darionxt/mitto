@@ -3,12 +3,12 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Trusted Types' TrustedTypePolicyFactory, the trustedTypes of a window or a
-// worker, as Blink's: createPolicy(), which makes a policy of any name, as
-// with no Content-Security-Policy, which no Page enforces yet, but one named
-// "default" only once, the default policy, emptyHTML and emptyScript, Blink's
-// tables of the attributes and properties that take a trusted type, and
-// whether a value is an object of each trusted type. Nothing enforces trusted
-// types: each sink takes an object of one as its string.
+// worker, as Blink's: createPolicy(), which makes a policy of a name that the
+// trusted-types directive of each enforced Content-Security-Policy allows, and
+// one named "default" only once, the default policy, emptyHTML and
+// emptyScript, Blink's tables of the attributes and properties that take a
+// trusted type, and whether a value is an object of each trusted type. The
+// sinks hold strings to Trusted Types (trusted_types_util.h).
 //
 // Upstream: third_party/blink/renderer/core/trustedtypes/trusted_type_policy_factory.h
 // Upstream: third_party/blink/renderer/core/trustedtypes/trusted_type_policy_factory.cc
@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 
+#include "base/containers/flat_set.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "v8/include/cppgc/member.h"
@@ -77,6 +78,10 @@ class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
   bool IsHTML(v8::Local<v8::Value> checked_object) const;
   bool IsScript(v8::Local<v8::Value> checked_object) const;
   bool IsScriptURL(v8::Local<v8::Value> checked_object) const;
+  // Whether `name` is the content attribute of an event handler, which takes
+  // a TrustedScript on an element of HTML, SVG or MathML, as Blink's
+  // IsTrustedTypesEventHandlerAttribute() asks.
+  static bool IsEventHandlerAttributeName(std::u16string_view name);
   std::optional<std::u16string> GetAttributeType(
       const std::u16string& tag_name,
       const std::u16string& attribute,
@@ -87,6 +92,9 @@ class TrustedTypePolicyFactory final : public bindings::ScriptWrappable {
   // Weak, as Blink's ExecutionContextClient holds it.
   const cppgc::WeakMember<ExecutionContext> owner_;
   cppgc::Member<TrustedTypePolicy> default_policy_;
+  // The names of the policies made, which a trusted-types directive without
+  // 'allow-duplicates' lets no other policy have.
+  base::flat_set<std::u16string> policy_names_;
   cppgc::Member<TrustedHTML> empty_html_;
   cppgc::Member<TrustedScript> empty_script_;
 };

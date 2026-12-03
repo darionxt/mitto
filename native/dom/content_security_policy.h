@@ -21,6 +21,11 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2014 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Content-Security-Policies of a document or a worker, as Blink's
 // ContentSecurityPolicy holds them: the policies that its response's header
 // lines, its meta elements or its creator gave it, as the network service's
@@ -28,12 +33,15 @@
 // what the parser found wrong to the console of the document or worker that
 // they are bound to, or keeps it until they are bound, as Blink's
 // LogToConsole() does. Their require-trusted-types-for holds the sinks of
-// HTML to Trusted Types (trusted_types_util.h), and a violation goes to the
-// console and fires securitypolicyviolation, as Blink's ReportViolation()
-// does; no report goes to report-uri or report-to. Nothing else holds a
-// request or a script to them yet.
+// Trusted Types (trusted_types_util.h) and their trusted-types the names of
+// policies, and a violation goes to the console and fires
+// securitypolicyviolation, as Blink's ReportViolation() does; no report goes
+// to report-uri or report-to. Nothing else holds a request or a script to
+// them yet.
 //
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.h
+// Upstream: third_party/blink/renderer/core/frame/csp/csp_directive_list.cc
+// Upstream: third_party/blink/renderer/core/frame/csp/trusted_types_directive.cc
 
 #ifndef MITTO_DOM_CONTENT_SECURITY_POLICY_H_
 #define MITTO_DOM_CONTENT_SECURITY_POLICY_H_
@@ -54,6 +62,14 @@ class ExecutionContext;
 class ContentSecurityPolicy final
     : public cppgc::GarbageCollected<ContentSecurityPolicy> {
  public:
+  // Why a policy may not have a name, as Blink's
+  // AllowTrustedTypePolicyDetails has it.
+  enum class AllowTrustedTypePolicyDetails {
+    kAllowed,
+    kDisallowedName,
+    kDisallowedDuplicateName,
+  };
+
   ContentSecurityPolicy();
   ContentSecurityPolicy(const ContentSecurityPolicy&) = delete;
   ContentSecurityPolicy& operator=(const ContentSecurityPolicy&) = delete;
@@ -95,16 +111,34 @@ class ContentSecurityPolicy final
                                          std::u16string_view sample,
                                          std::u16string_view sample_prefix);
 
+  // Blink's AllowTrustedTypePolicy(): whether each policy's trusted-types
+  // lets createPolicy() make a policy named `policy_name`, which
+  // `is_duplicate` says one already has, reporting a violation of each that
+  // does not. `violation_details` tells why of the first enforced policy that
+  // refused it, or else of the first report-only one, or that none did.
+  bool AllowTrustedTypePolicy(std::u16string_view policy_name,
+                              bool is_duplicate,
+                              AllowTrustedTypePolicyDetails& violation_details);
+
  private:
-  // Blink's ReportViolation() of `policy` for a sink of Trusted Types: the
-  // console's line, an error or for a report-only policy information, and
-  // the securitypolicyviolation event that a networking task fires at the
+  // Blink's ReportViolation() of `policy` for Trusted Types, of the directive
+  // `directive` and the blockedURI `blocked_uri`: the console's line, an
+  // error or for a report-only policy information, and the
+  // securitypolicyviolation event that a networking task fires at the
   // document or the worker.
-  void ReportTrustedTypesSinkViolation(
+  void ReportTrustedTypesViolation(const network::ContentSecurityPolicy& policy,
+                                   std::u16string_view directive,
+                                   std::u16string_view blocked_uri,
+                                   std::string_view console_message,
+                                   std::u16string_view sample,
+                                   std::u16string_view sample_prefix);
+
+  // CSPDirectiveListAllowTrustedTypePolicy() of `policy`.
+  bool CSPDirectiveListAllowTrustedTypePolicy(
       const network::ContentSecurityPolicy& policy,
-      std::string_view console_message,
-      std::u16string_view sample,
-      std::u16string_view sample_prefix);
+      std::u16string_view policy_name,
+      bool is_duplicate,
+      AllowTrustedTypePolicyDetails& violation_details);
 
   void ComputeInternalStateForParsedPolicy(
       const network::ContentSecurityPolicy& policy);

@@ -48,10 +48,8 @@ std::u16string Attr::Value() const {
 
 void Attr::SetValue(const std::u16string& value,
                     bindings::ExceptionState& exception_state) {
-  // Blink's Element::SetAttributeWithValidation(), with no trusted types to
-  // check.
   if (element_) {
-    element_->SetAttributeWithoutValidation(name_, value);
+    element_->SetAttributeWithValidation(*this, value, exception_state);
     return;
   }
   standalone_value_ = value;

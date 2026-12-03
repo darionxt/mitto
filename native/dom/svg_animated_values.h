@@ -8,6 +8,7 @@
 //
 // Upstream: third_party/blink/renderer/core/svg/properties/svg_animated_property.h
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_href.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_animated_string.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_enumeration_base.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_number.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_number_optional_number.cc

@@ -101,6 +101,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   Node* CloneWithoutChildren(Document& document) const override;
 
  private:
+  // Replaces the children with a text of `text`, as Blink's setTextContent()
+  // does once Trusted Types passed it.
+  void SetTextContent(const std::u16string& text);
+
   cppgc::Member<ScriptLoader> loader_;
   int start_line_ = 0;
   int start_column_ = 0;

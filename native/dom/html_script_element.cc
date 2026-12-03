@@ -4,6 +4,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_script_element.h"
 #include "mitto/dom/child_list_mutation_scope.h"
@@ -11,6 +12,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -61,7 +63,14 @@ std::u16string HTMLScriptElement::Src() const {
 
 void HTMLScriptElement::SetSrc(const bindings::TrustedString& trusted_src,
                                bindings::ExceptionState& exception_state) {
-  const std::u16string& src = trusted_src.value;
+  std::u16string compliant;
+  const std::u16string& src = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScriptURL, trusted_src,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "src",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   SetAttributeWithoutValidation(u"src", src);
 }
 
@@ -76,7 +85,18 @@ void HTMLScriptElement::SetAsync(bool async) {
 
 void HTMLScriptElement::SetText(const bindings::TrustedString& trusted_text,
                                 bindings::ExceptionState& exception_state) {
-  const std::u16string& text = trusted_text.value;
+  std::u16string compliant;
+  const std::u16string& text = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, trusted_text,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "text",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetTextContent(text);
+}
+
+void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
@@ -93,7 +113,18 @@ std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
 void HTMLScriptElement::SetScriptTextContentForBinding(
     const std::optional<bindings::TrustedString>& value,
     bindings::ExceptionState& exception_state) {
-  SetTextContentForBinding(value, exception_state);
+  // Null is checked as the empty string, as Blink's
+  // TrustedTypesCheckForScript() takes it.
+  const bindings::TrustedString empty;
+  std::u16string compliant;
+  const std::u16string& text = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, value ? *value : empty,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "textContent",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetTextContent(text);
 }
 
 // static
