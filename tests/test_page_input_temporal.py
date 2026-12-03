@@ -7,12 +7,9 @@ number, its Date in UTC, and how stepUp() and stepDown() step it and the number 
 Date.UTC(), so that no time zone enters. docs/runtime.md, "Forms", says what a Page does.
 """
 
-import http.server
 import json
 import os
 import subprocess
-import threading
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -61,8 +58,8 @@ def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None
 
 
 # valueAsDate of an input of a frame, through the parent's getter: a Date of the input's realm, as Chrome for Testing
-# 157.0.8103.79 gave "true|false|2026-12-03T00:00:00.000Z" for this script on an empty page. It needs a frame, which a
-# Page that a Session opened has.
+# 157.0.8103.79 gave "true|false|2026-12-03T00:00:00.000Z" for this script on an empty page. It needs a frame's
+# document, which a Page that a Session opened has, on about:blank too.
 _REALM_SCRIPT = """(() => {
   const frame = document.createElement("iframe");
   document.body.append(frame);
@@ -78,35 +75,15 @@ _REALM_SCRIPT = """(() => {
 
 
 @pytest.fixture
-def page_url(native_library: Any) -> Iterator[str]:
-    """The URL of an empty page on a server on 127.0.0.1, or skip if no Page program lies beside the library."""
+def page_program(native_library: Any) -> None:
+    """Skip if no Page program lies beside the library."""
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
-    body = b'<!DOCTYPE html><meta charset="utf-8"><body>'
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-
-        def do_GET(self) -> None:
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format: str, *args: Any) -> None:
-            pass
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/page"
-    server.shutdown()
-    server.server_close()
 
 
-def test_value_as_date_is_a_date_of_the_input_s_realm(page_url: str) -> None:
-    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+@pytest.mark.usefixtures("page_program")
+def test_value_as_date_is_a_date_of_the_input_s_realm() -> None:
+    with mitto.Session() as session, session._open_page("about:blank", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         assert page.evaluate(_REALM_SCRIPT, timeout=_TIMEOUT_SECONDS) == "true|false|2026-12-03T00:00:00.000Z"
