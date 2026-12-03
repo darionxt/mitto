@@ -366,6 +366,12 @@ struct PageNetworkHint {
 // Page's that a document sends. The ID comes first in its payload.
 bool NamesDocument(PageMessage type);
 
+// Whether `type` is a MIME type that net::SniffMimeType() gives, such as
+// text/html, as message 13 carries one: a type and a subtype of a name's
+// characters in lower case, of at most 128 characters, more than the longest
+// that it gives, the 73 of OOXML's presentation type.
+bool IsSniffedMimeType(std::string_view type);
+
 // The Request Kinds that a Page asks its Session for, beside the navigation
 // that opens it: a navigation is one that its document starts.
 enum class PageRequestKind : uint8_t {
@@ -994,7 +1000,8 @@ inline constexpr char kErrorPageUrl[] = "chrome-error://chromewebdata/";
 
 // A document that a Page has made. Its payload is the ID, a 64-bit number, the
 // source, a byte, a byte of flags, 1 for a sandboxed origin, 2 for a
-// credentialless document and 4 for a sandbox that withholds downloads, the
+// credentialless document, 4 for a sandbox that withholds downloads and 8 for
+// an error page whose entry holds it as its record, the
 // parent, a 64-bit number, then for a navigation's
 // response
 // the navigation's number, for an about:blank the initiator and the document
@@ -1032,6 +1039,11 @@ struct PageDocumentCommitted {
   // container's is_credentialless says. The Page sends it for a document of
   // no network, and the library works it out for a navigation's response.
   bool credentialless = false;
+  // For kErrorPage: whether its frame's entry in the session history names it
+  // as the record of what a traversal to the entry repeats, the navigation
+  // that failed, as Chrome's FrameNavigationEntry keeps the URL that failed;
+  // not for a traversal's, whose entry keeps its own.
+  bool holds_record = false;
 };
 
 // Where a dedicated worker's script comes from.
@@ -1119,11 +1131,11 @@ struct PageResponseStarted {
   // //net kept it through each redirect, which the document gives as
   // document.referrer: empty for none and for every other request.
   std::string referrer;
-  // Reserved for the MIME type that the network service sniffed from the
-  // start of the body of a response that it held back, which its
-  // URLResponseHead gives Blink as the response's: a type and a subtype, in
-  // lower case, of at most 128 characters. The Session sends it empty for
-  // now, and the Page reads the Content-Type line.
+  // The MIME type that the network service sniffed from the start of the
+  // body of a response that it held back, which its URLResponseHead gives
+  // Blink as the response's, and which a document then takes in place of
+  // the Content-Type line's: IsSniffedMimeType(), or empty for a response
+  // that was not sniffed.
   std::string sniffed_mime_type;
   // The header lines, each "name: value" and a line feed, as the C API's
   // events hold them, but for Set-Cookie and Set-Cookie2.
