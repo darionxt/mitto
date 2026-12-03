@@ -70,7 +70,8 @@ void HTMLSelectedContentElement::CloneContentsFromOptionElement(
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::TryCatch try_catch(isolate);
   bindings::ExceptionState exception_state(isolate);
-  std::vector<bindings::NodeOrDOMString> nodes;
+  // Blink's VectorOf<Node>, which keeps the copies alive until they are in.
+  NodeVector copies;
   if (option) {
     // The owner select may be null if the option was removed from its select
     // after the caller resolved it.
@@ -78,8 +79,13 @@ void HTMLSelectedContentElement::CloneContentsFromOptionElement(
     CHECK(!owner_select || !owner_select->IsMultiple());
     for (Node* child = option->FirstChild(); child;
          child = child->NextSibling()) {
-      nodes.emplace_back(child->CloneNode(/*deep=*/true, exception_state));
+      copies.emplace_back(child->CloneNode(/*deep=*/true, exception_state));
     }
+  }
+  std::vector<bindings::NodeOrDOMString> nodes;
+  nodes.reserve(copies.size());
+  for (const cppgc::Persistent<Node>& copy : copies) {
+    nodes.emplace_back(copy.Get());
   }
 
   // ReplaceChildren() only throws exceptions when encountering DOM hierarchy

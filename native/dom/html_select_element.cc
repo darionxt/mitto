@@ -804,14 +804,18 @@ void HTMLSelectElement::UpdateAllSelectedcontentsSingle(
   // we have a DCHECK() that they did so correctly.
   DCHECK_EQ(selected_option, SelectedOption());
 
-  std::vector<HTMLSelectedContentElement*> enabled_selectedcontents;
+  // Blink's VectorOf<HTMLSelectedContentElement>, which keeps each alive
+  // while copying into one runs a script that removes another.
+  std::vector<cppgc::Persistent<HTMLSelectedContentElement>>
+      enabled_selectedcontents;
   for (HTMLSelectedContentElement* selectedcontent :
        descendant_selectedcontents_.ToVector()) {
     if (!selectedcontent->IsDisabled()) {
-      enabled_selectedcontents.push_back(selectedcontent);
+      enabled_selectedcontents.emplace_back(selectedcontent);
     }
   }
-  for (HTMLSelectedContentElement* selectedcontent : enabled_selectedcontents) {
+  for (const cppgc::Persistent<HTMLSelectedContentElement>& selectedcontent :
+       enabled_selectedcontents) {
     selectedcontent->CloneContentsFromOptionElement(selected_option);
   }
 }
