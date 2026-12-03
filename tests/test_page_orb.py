@@ -21,6 +21,8 @@ from __future__ import annotations
 import contextlib
 import http.server
 import json
+import select
+import socket
 import threading
 import time
 from collections.abc import Generator
@@ -214,7 +216,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         assert isinstance(self.server, _Server)
-        self.connection_id = self.server.new_connection()
+        self.connection_id = self.server.new_connection(self.connection)
 
     def do_GET(self) -> None:
         assert isinstance(self.server, _Server)
@@ -269,13 +271,15 @@ class _Server(QuietServer):
         # Set once the held responses may go.
         self.release = threading.Event()
         self.log: list[tuple[int, str, str]] = []
-        self._connections = 0
+        # Each connection's socket, by its number.
+        self.sockets: dict[int, socket.socket] = {}
         self._lock = threading.Lock()
 
-    def new_connection(self) -> int:
+    def new_connection(self, connection: socket.socket) -> int:
         with self._lock:
-            self._connections += 1
-            return self._connections
+            number = len(self.sockets) + 1
+            self.sockets[number] = connection
+            return number
 
     def note(self, handler: _Handler, event: list[str]) -> None:
         with self._lock:
@@ -362,14 +366,30 @@ def closed(log: list[tuple[int, str, str]]) -> list[str]:
     return sorted(paths[connection] for connection, kind, _ in log if kind == "closed" and connection in paths)
 
 
+def _still_open(connection: socket.socket) -> bool:
+    """Whether the client has yet to close `connection`, on which the server reads nothing while it holds a response."""
+    readable, _, _ = select.select([connection], [], [], 0)
+    return not readable or connection.recv(1, socket.MSG_PEEK) != b""
+
+
+def _requests(log: list[tuple[int, str, str]]) -> list[str]:
+    """The paths of the requests, sorted."""
+    return sorted(path for _, kind, path in log if kind == "request")
+
+
 @pytest.mark.usefixtures("page_program")
 def test_a_keepalive_fetch_that_its_page_left_closes_its_connection_if_orb_blocks_its_head() -> None:
     expected = _AS_CHROME["keepalive-detached"]
     with _page_of(_KEEPALIVE_PAGE, (_NO_STORE,)) as (page, b):
         deadline = time.monotonic() + _TIMEOUT_SECONDS
-        while page.evaluate("location.pathname", timeout=_TIMEOUT_SECONDS) != expected["location"]:
-            assert time.monotonic() < deadline
+        while (
+            page.evaluate("location.pathname", timeout=_TIMEOUT_SECONDS) != expected["location"]
+            or _requests(list(b.log)) != expected["requests"]
+        ):
+            assert time.monotonic() < deadline, b.log
             time.sleep(0.05)
+        # The page has gone, and each request still waits on its connection: it is the response that closes one.
+        assert all(_still_open(connection) for connection in list(b.sockets.values()))
         b.release.set()
         # The connections that Chrome closed in each recording.
         while not set(expected["closed"]) <= set(closed(list(b.log))):
@@ -377,5 +397,5 @@ def test_a_keepalive_fetch_that_its_page_left_closes_its_connection_if_orb_block
             time.sleep(0.05)
         console = [[message.level, message.text] for message in page.console_messages]
         log = list(b.log)
-    assert sorted(path for _, kind, path in log if kind == "request") == expected["requests"]
+    assert _requests(log) == expected["requests"]
     assert console == expected["console"]

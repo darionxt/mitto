@@ -554,6 +554,10 @@ class PageHost final : public PageChannel::Delegate {
                      bool restored = false);
   // Context `id`, a stored document's included, or null.
   Context* FindContext(uint64_t id);
+  // The state of Opaque Response Blocking of context `id`, as its
+  // URLLoaderFactory keeps it, or one of its own for a request that outlived
+  // its context.
+  std::shared_ptr<network::orb::PerFactoryState> OrbStateOf(uint64_t id);
   // Context `id`, or null after refusing a message of `type` that names a
   // context that is not the Page's. A message of a document that the
   // back/forward cache keeps goes unheard.

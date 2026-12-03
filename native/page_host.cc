@@ -1444,17 +1444,20 @@ class PageHost::Request final : public RequestClient {
   // A body that streams from the document, of which the library does not
   // have all yet, fails from a later task, as Blink's BytesUploader answers
   // GetSize() with ERR_FAILED once its context is destroyed.
-  void DetachJob() {
+  void DetachJob(std::shared_ptr<network::orb::PerFactoryState> orb_state) {
     if (job_) {
       // A response of mode no-cors that has yet to start is held to Opaque
       // Response Blocking's check of its head too, as the network service's
       // URLLoader goes on holding it there. One that it blocks fails with
       // ERR_BLOCKED_BY_ORB, on which the job closes its connection, as
       // URLLoader::BlockResponseForOrb() does. One that ORB would block only
-      // once it had sniffed the body is read to its end, a Known Gap.
+      // once it had sniffed the body is read to its end, a Known Gap. It
+      // keeps to `orb_state`, its context's, as a keepalive request's
+      // URLLoaderFactory is a clone of its frame's.
       const bool orb = checks().no_cors && !is_navigation();
       job_->Detach(base::BindRepeating(
-          [](ResponseChecks* checks, network::orb::PerFactoryState* state,
+          [](ResponseChecks* checks,
+             const std::shared_ptr<network::orb::PerFactoryState>& state,
              bool orb, const KeepaliveShare*, const RequestEvent& event) {
             if (const int net_error = checks->Check(event);
                 net_error != net::OK) {
@@ -1475,8 +1478,7 @@ class PageHost::Request final : public RequestClient {
             return static_cast<int>(net::OK);
           },
           base::Owned(std::make_unique<ResponseChecks>(response_checks_)),
-          base::Owned(std::make_unique<network::orb::PerFactoryState>()), orb,
-          base::Owned(std::move(keepalive_share_))));
+          std::move(orb_state), orb, base::Owned(std::move(keepalive_share_))));
       if (body_channel_ && !end_written_) {
         base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
             FROM_HERE, base::BindOnce(&RunningRequest::FailBody, job_));
@@ -2381,7 +2383,7 @@ void PageHost::SendDeferredRequest(uint64_t number) {
                /*body_channel=*/nullptr, deferred.checks);
   // It may have ended as it started.
   if (const auto found = requests_.find(number); found != requests_.end()) {
-    found->second->DetachJob();
+    found->second->DetachJob(OrbStateOf(found->second->context()));
     requests_.erase(found);
   }
 }
@@ -2570,13 +2572,8 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   if (request.checks().no_cors && !request.is_navigation()) {
     using Decision = network::orb::ResponseAnalyzer::Decision;
     const scoped_refptr<net::HttpResponseHeaders> headers = OrbHeadersOf(event);
-    // The context's state, or one of its own for a request that outlived it.
-    Context* const context = FindContext(request.context());
     const Decision decision =
-        request
-            .StartOrb(context
-                          ? context->orb_state
-                          : std::make_shared<network::orb::PerFactoryState>())
+        request.StartOrb(OrbStateOf(request.context()))
             .Init(GURL(event.url), request.document_origin(),
                   /*no_cors=*/true, request.checks().empty_destination,
                   *headers, network::orb::ContentLengthOf(*headers));
@@ -3131,7 +3128,7 @@ void PageHost::AbandonRequests() {
   // gone worker's that //net has yet to send.
   for (auto& [number, request] : requests_) {
     if (request->checks().keepalive && !IsOfWorker(*request)) {
-      request->DetachJob();
+      request->DetachJob(OrbStateOf(request->context()));
     }
   }
   requests_.clear();
@@ -5025,6 +5022,13 @@ PageHost::Context* PageHost::FindContext(uint64_t id) {
   return stored != stored_documents_.end() ? &stored->second.context : nullptr;
 }
 
+std::shared_ptr<network::orb::PerFactoryState> PageHost::OrbStateOf(
+    uint64_t id) {
+  Context* const context = FindContext(id);
+  return context ? context->orb_state
+                 : std::make_shared<network::orb::PerFactoryState>();
+}
+
 const PageHost::Context* PageHost::ContextOf(uint64_t id, uint32_t type) {
   const auto found = contexts_.find(id);
   // What a document that the back/forward cache keeps sends while it is
@@ -5125,7 +5129,7 @@ void PageHost::LetKeepaliveRequestsGo(const std::set<uint64_t>* ids) {
         sending_jobs_.push_back(std::move(job));
       }
     } else {
-      request.DetachJob();
+      request.DetachJob(OrbStateOf(request.context()));
     }
     PageResponseEnded ended;
     ended.number = it->first;
