@@ -23,6 +23,7 @@
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
 #include "v8/include/v8-template.h"
 
 namespace mitto::bindings {
@@ -75,6 +76,27 @@ void InstallAttribute(v8::Isolate* isolate,
                       v8::SideEffectType getter_side_effect,
                       CrossOriginCheck getter_check,
                       v8::Local<v8::Value> data = {});
+
+// V8PrivateProperty::GetCachedAccessor(kWindowProxy): the private property of
+// a window's global proxy that holds the proxy itself, which the Page sets as
+// the window's context is made, and which V8 reads in place of calling a
+// getter of [CachedAccessor=kWindowProxy] when a script reads the property.
+v8::Local<v8::Private> WindowProxyCachedAccessor(v8::Isolate* isolate);
+
+// InstallAttribute() for [CachedAccessor=kWindowProxy]: a getter of
+// NewWithCache() with the private property above, and no prototype, as
+// IDLMemberInstaller makes it, so that reading the property gives what the
+// window's global proxy holds, and only a call of the getter itself calls it.
+void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
+                                       v8::Local<v8::Template> target,
+                                       v8::Local<v8::Signature> signature,
+                                       const char* name,
+                                       const char* interface_name,
+                                       v8::FunctionCallback getter,
+                                       v8::FunctionCallback setter,
+                                       v8::PropertyAttribute attributes,
+                                       v8::SideEffectType getter_side_effect,
+                                       CrossOriginCheck getter_check);
 
 void InstallOperation(v8::Isolate* isolate,
                       v8::Local<v8::Template> target,

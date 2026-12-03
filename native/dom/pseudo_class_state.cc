@@ -915,7 +915,8 @@ bool IsInputValid(const Element& input) {
   }
   if ((type == u"checkbox" && required && !IsInputChecked(input, type)) ||
       (type == u"radio" && IsRadioValueMissing(input)) ||
-      (type == u"file" && required)) {
+      // FileInputType::ValueMissing(): required, and no file in its list.
+      (type == u"file" && required && value.empty())) {
     return false;
   }
   if (IsTypeMismatch(input, type, value) ||

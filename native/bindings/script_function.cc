@@ -1,6 +1,7 @@
 #include "mitto/bindings/script_function.h"
 
 #include "base/notreached.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/wrapper_type_info.h"
@@ -22,7 +23,10 @@ class FunctionHolder final : public v8::Object::Wrappable {
  public:
   static v8::Local<v8::Function> Create(v8::Isolate* isolate,
                                         ScriptFunction* function) {
-    const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+    // In the realm of the current call's receiver, as Blink makes it with
+    // the ScriptState that it is given, the receiver's for a member.
+    const v8::Local<v8::Context> context =
+        ReceiverRealmScope::CreationContext(isolate);
     const v8::Local<v8::Object> data = PerIsolateData::From(isolate)
                                            ->HolderTemplate(isolate)
                                            ->NewInstance(context)

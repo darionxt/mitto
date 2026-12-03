@@ -53,6 +53,7 @@
 
 namespace mitto {
 
+class FileList;
 class HTMLInputElement;
 
 class InputType : public cppgc::GarbageCollected<InputType> {
@@ -164,6 +165,14 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // What a new multiple attribute does to the value, as the email type's
   // view has it.
   virtual void MultipleAttributeChanged();
+
+  // The files of a file input, which the others have none of: its FileList,
+  // and taking `files` as its own, whether they differ from the ones before.
+  virtual FileList* Files();
+  virtual bool SetFiles(FileList* files);
+  // What a copy of the element takes of the type's own state beyond the
+  // value, as a file input's copy takes copies of its files.
+  virtual void CopyNonAttributeProperties(const HTMLInputElement& source);
 
   // A number of the type's values, its range and its step, for the types
   // that are steppable, as Blink's CreateStepRange(), ParseToNumber() and

@@ -83,6 +83,10 @@ class RunningRequest {
   // body's pipe, ends a request when its loader goes: a body that has all
   // come keeps its connection, and a read that waits closes it.
   virtual void AbandonAfterReading() = 0;
+  // Ends the request as Abandon() does, and closes its connection, so that
+  // none of what is left of the response comes over it, as URLLoader's
+  // BlockResponseForOrb() calls URLRequest::AbortAndCloseConnection().
+  virtual void AbortAndCloseConnection() = 0;
 
   // Ends the request once //net has sent it, or at once if it has, and tells
   // its client nothing more, because the client is going: a dedicated worker

@@ -232,6 +232,48 @@ void InstallAttribute(v8::Isolate* isolate,
                               getter_function, setter_function, attributes);
 }
 
+v8::Local<v8::Private> WindowProxyCachedAccessor(v8::Isolate* isolate) {
+  return v8::Private::ForApi(
+      isolate,
+      v8::String::NewFromUtf8Literal(isolate, "CachedAccessor#WindowProxy"));
+}
+
+void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
+                                       v8::Local<v8::Template> target,
+                                       v8::Local<v8::Signature> signature,
+                                       const char* name,
+                                       const char* interface_name,
+                                       v8::FunctionCallback getter,
+                                       v8::FunctionCallback setter,
+                                       v8::PropertyAttribute attributes,
+                                       v8::SideEffectType getter_side_effect,
+                                       CrossOriginCheck getter_check) {
+  // IDLMemberInstaller's CreateFunctionTemplate() for a cached accessor.
+  const v8::Local<v8::FunctionTemplate> getter_function =
+      v8::FunctionTemplate::NewWithCache(
+          isolate, getter, WindowProxyCachedAccessor(isolate),
+          v8::Local<v8::Value>(), signature, /*length=*/0, getter_side_effect);
+  getter_function->RemovePrototype();
+  getter_function->SetClassName(
+      ToV8StringFromUtf8(isolate, base::StrCat({"get ", name})));
+  getter_function->SetInterfaceName(
+      ToV8StringFromUtf8(isolate, interface_name));
+  getter_function->SetExceptionContext(v8::ExceptionContext::kAttributeGet);
+  if (getter_check == CrossOriginCheck::kCheck) {
+    getter_function->SetAcceptAnyReceiver(false);
+  }
+  v8::Local<v8::FunctionTemplate> setter_function;
+  if (setter) {
+    setter_function =
+        MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
+                       interface_name, 1, v8::SideEffectType::kHasSideEffect,
+                       v8::ExceptionContext::kAttributeSet,
+                       CrossOriginCheck::kCheck, v8::Local<v8::Value>());
+  }
+  target->SetAccessorProperty(ToV8StringFromUtf8(isolate, name),
+                              getter_function, setter_function, attributes);
+}
+
 void InstallOperation(v8::Isolate* isolate,
                       v8::Local<v8::Template> target,
                       v8::Local<v8::Signature> signature,
