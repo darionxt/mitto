@@ -618,9 +618,8 @@ class PageHost final : public PageChannel::Delegate {
   bool InheritsResponseSandbox(uint64_t document) const;
   // An error on the Page's console.
   void PushConsoleError(std::string message);
-  // Pushes what was deferred to the console of a document as it commits, and
-  // counts those of them that were dropped before.
-  void PushDeferredConsole(std::vector<std::string> messages, size_t dropped);
+  // Pushes what was deferred to the console of a document as it commits.
+  void PushDeferredConsole(std::vector<std::string> messages);
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,
@@ -919,7 +918,6 @@ class PageHost final : public PageChannel::Delegate {
     // the errors that its document's console takes as it commits.
     bool sandboxes_origin = false;
     std::vector<std::string> console_errors;
-    size_t dropped_console_errors = 0;
     // What the navigation's last hop asked with, and its Referer, which the
     // record of the frame's document keeps for a traversal to repeat.
     FetchParams fetch;

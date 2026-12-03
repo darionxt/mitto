@@ -2777,13 +2777,9 @@ void PageHost::PushConsoleError(std::string message) {
   PushReport(std::move(event));
 }
 
-void PageHost::PushDeferredConsole(std::vector<std::string> messages,
-                                   size_t dropped) {
+void PageHost::PushDeferredConsole(std::vector<std::string> messages) {
   for (std::string& message : messages) {
     PushConsoleError(std::move(message));
-  }
-  if (dropped > 0) {
-    events_->CountDroppedReports(dropped);
   }
 }
 
@@ -2869,7 +2865,7 @@ bool PageHost::StartResponse(Request& request,
     // which are the page's here.
     FrameAncestorsCheck ancestors_check = CheckFrameAncestors(
         event.headers, GURL(event.url), event.redirected,
-        AncestorOrigins(frame->second.parent), kMaxWaitingReports,
+        AncestorOrigins(frame->second.parent),
         [this](std::string message) { PushConsoleError(std::move(message)); });
     if (ancestors_check.blocked) {
       if (!ancestors_check.document_errors.empty()) {
@@ -2880,8 +2876,6 @@ bool PageHost::StartResponse(Request& request,
       return false;
     }
     frame->second.console_errors = std::move(ancestors_check.document_errors);
-    frame->second.dropped_console_errors =
-        ancestors_check.dropped_document_errors;
     frame->second.url = GURL(event.url);
     frame->second.fetch = request.navigation_fetch();
     frame->second.referrer = event.referrer;
@@ -4021,7 +4015,6 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // commits: an error page's of a navigation that the frame's ancestors
   // blocked, whichever commits in place of that frame's document.
   std::vector<std::string> deferred_console;
-  size_t deferred_dropped = 0;
   // A replacement leaves it for the error page that commits after it.
   if (const auto blocked = error_page_console_.find(committed.replaces);
       blocked != error_page_console_.end() &&
@@ -4120,7 +4113,6 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.policy_headers = std::move(found->second.policy_headers);
         context.response_sandboxed_origin = found->second.sandboxes_origin;
         deferred_console = std::move(found->second.console_errors);
-        deferred_dropped = found->second.dropped_console_errors;
         replaced = found->second.target;
         frame_navigation_responses_.erase(found);
       }
@@ -4395,7 +4387,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.frame = ++last_frame_;
     }
     AddContext(committed.document, std::move(context));
-    PushDeferredConsole(std::move(deferred_console), deferred_dropped);
+    PushDeferredConsole(std::move(deferred_console));
     KeepRecord(committed.document, std::move(record));
     // A replacement takes a copy of the record of the document that it
     // replaces, as the top-level one's below.
@@ -4465,7 +4457,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     event.message = std::string(kDipIgnoredOnUntrustworthyOrigin);
     PushReport(std::move(event));
   }
-  PushDeferredConsole(std::move(deferred_console), deferred_dropped);
+  PushDeferredConsole(std::move(deferred_console));
 }
 
 void PageHost::WatchNoStoreCookies(uint64_t document, const GURL& url) {

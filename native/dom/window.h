@@ -305,6 +305,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   FetchReferrerPolicy GetReferrerPolicy() const override;
   std::u16string Url() const override;
   EventTarget* ErrorEventTarget() override;
+  ContentSecurityPolicy* GetContentSecurityPolicy() override;
   url::Origin GetSecurityOrigin() const override;
   url::Origin AgentClusterOrigin() const override;
   std::string StorageKey() const override;

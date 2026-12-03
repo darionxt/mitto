@@ -8,6 +8,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/error_event.h"
@@ -367,6 +368,13 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   started.module = options_.module;
   started.request = script_request_;
   StartThread(std::move(started));
+  GiveOutsideContentSecurityPolicies();
+}
+
+void DedicatedWorkerMessagingProxy::GiveOutsideContentSecurityPolicies() {
+  thread_->SetOutsideContentSecurityPolicies(
+      context_ ? context_->GetContentSecurityPolicy()->GetParsedPolicies()
+               : std::vector<network::ContentSecurityPolicy>());
 }
 
 void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
@@ -403,6 +411,12 @@ void DedicatedWorkerMessagingProxy::OnResponseEnded(int net_error) {
     return;
   }
   response_.net_error = net_error;
+  // A local URL's script, whose load starts as the browser hands its response
+  // over, from this later task.
+  if (response_.url.SchemeIsBlob() ||
+      response_.url.SchemeIs(url::kDataScheme)) {
+    GiveOutsideContentSecurityPolicies();
+  }
   thread_->RunClassicScript(std::move(response_));
 }
 

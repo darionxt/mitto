@@ -20,11 +20,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "base/containers/circular_deque.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
@@ -89,10 +92,17 @@ class DocumentLoader final : public PageRequests::Client,
     isolation_ = isolated ? PageCrossOriginIsolation::kDocumentIsolationPolicy
                           : PageCrossOriginIsolation::kNone;
   }
-  // Whether the initiator's policy container has a Content-Security-Policy
-  // that a header gave, which hides the nonces of the document's elements.
-  void SetInheritedHeaderCsp(bool header_csp) {
-    inherited_header_csp_ = header_csp;
+  // The Content-Security-Policies of the initiator's policy container, which
+  // a local URL's document takes in place of its response's.
+  void SetInheritedContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies) {
+    content_security_policies_ = std::move(policies);
+  }
+  // The policies that the document takes as it commits, which its frame gives
+  // it once it shows it, as Blink's DocumentLoader::CreateCSP() makes them
+  // before the window binds them.
+  std::vector<network::ContentSecurityPolicy> TakeContentSecurityPolicies() {
+    return std::move(content_security_policies_);
   }
   bool answered_by_page() const { return answered_by_page_; }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
@@ -144,7 +154,8 @@ class DocumentLoader final : public PageRequests::Client,
   bool answered_by_page_ = false;
   FetchReferrerPolicy inherited_referrer_policy_ =
       FetchReferrerPolicy::kDefault;
-  bool inherited_header_csp_ = false;
+  // The initiator's, or the response's once it starts.
+  std::vector<network::ContentSecurityPolicy> content_security_policies_;
   bool response_started_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;

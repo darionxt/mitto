@@ -32,6 +32,7 @@
 #include "base/thread_annotations.h"
 #include "base/threading/platform_thread.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/session_sender.h"
@@ -148,6 +149,13 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
   // thread to end.
   ~DedicatedWorkerThread() override;
 
+  // Gives the worker its creator's Content-Security-Policies as its script's
+  // load started, those of its outside settings, which a worker of a local
+  // URL takes as its own too, from a task of the worker's, as
+  // CreateOutsideSettingsFetcher() binds them before the script's body is
+  // read.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   // Runs `response`'s script, from a task of the worker's, as
   // WorkerGlobalScope::DidFetchClassicScript() does once its checks pass.
   void RunClassicScript(ScriptResponse response);

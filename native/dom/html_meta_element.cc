@@ -1,14 +1,65 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/html/html_meta_element.cc
+// Upstream: third_party/blink/renderer/core/loader/http_equiv.cc
+
 #include "mitto/dom/html_meta_element.h"
 
+#include <string>
+
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_meta_element.h"
+#include "mitto/content_security_policy.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether a head element holds it, wherever that head is.
+bool InDocumentHead(const HTMLMetaElement& element) {
+  if (!element.IsConnected()) {
+    return false;
+  }
+  for (const Node* node = element.ParentNode(); node;
+       node = node->ParentNode()) {
+    if (node->IsElementNode() &&
+        static_cast<const Element*>(node)->HasHTMLTagName(u"head")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
 
 // static
 HTMLMetaElement* HTMLMetaElement::Create(Document& document) {
@@ -87,6 +138,44 @@ void HTMLMetaElement::ProcessHttpEquiv() {
   } else if (base::EqualsCaseInsensitiveASCII(*http_equiv,
                                               u"content-language")) {
     GetDocument().SetContentLanguage(*content);
+  } else if (base::EqualsCaseInsensitiveASCII(*http_equiv,
+                                              u"content-security-policy") ||
+             base::EqualsCaseInsensitiveASCII(
+                 *http_equiv, u"content-security-policy-report-only")) {
+    ProcessContentSecurityPolicy(*http_equiv, *content);
+  }
+}
+
+void HTMLMetaElement::ProcessContentSecurityPolicy(
+    const std::u16string& http_equiv,
+    const std::u16string& content) {
+  // A document that a window shows, whose policies they are, while the window
+  // is its frame's: a window that its frame left has no console in Blink and
+  // takes no policy.
+  Document& document = GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window || &window->GetDocument() != &document || !window->GetFrame()) {
+    return;
+  }
+  ContentSecurityPolicy& csp = *document.GetContentSecurityPolicy();
+  if (!InDocumentHead(*this)) {
+    csp.ReportMetaOutsideHead(content);
+    return;
+  }
+  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(): an enforced policy,
+  // whose 'self' is the window's origin or, for an opaque one, the origin it
+  // was made from, as Blink's ParseContentSecurityPolicies() takes it.
+  if (base::EqualsCaseInsensitiveASCII(http_equiv,
+                                       u"content-security-policy")) {
+    csp.AddPolicies(network::ParseContentSecurityPolicies(
+        base::UTF16ToUTF8(content),
+        network::ContentSecurityPolicyType::kEnforce,
+        network::ContentSecurityPolicySource::kMeta,
+        window->GetSecurityOrigin()
+            .GetTupleOrPrecursorTupleIfOpaque()
+            .GetURL()));
+  } else {
+    csp.ReportReportOnlyInMeta(content);
   }
 }
 

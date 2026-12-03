@@ -3097,6 +3097,16 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "SecurityPolicyViolationEvent"
+    file = "security_policy_violation_event"
+
+    # evalHash and urlHash are behind CSPHashesV1, which is off in stable.
+    missing = [
+      "evalHash",
+      "urlHash",
+    ]
+  },
+  {
     # What needs style, the selection or the CSSOM waits for M9.
     name = "ShadowRoot"
     file = "shadow_root"

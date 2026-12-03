@@ -26,6 +26,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -46,6 +47,7 @@ class Attr;
 class CDATASection;
 class Comment;
 class CacheStorageHost;
+class ContentSecurityPolicy;
 class IndexedDbHost;
 class StorageBucketHost;
 class CookieJar;
@@ -1006,15 +1008,22 @@ class Document : public Node {
   // whose nodes count as connected meanwhile, as Blink's nodes are until
   // their own RemovedFrom().
   Node* PopoverRemovalRoot() const { return popover_removal_root_.Get(); }
+  // The document's Content-Security-Policies, which its window's
+  // ExecutionContext gives, as Blink's DocumentLoader makes one for each
+  // document that a window shows.
+  ContentSecurityPolicy* GetContentSecurityPolicy();
+  // Gives the document the Content-Security-Policies that its policy container
+  // holds as it commits, as Blink's DocumentLoader::CreateCSP() does: its
+  // response's, or for a local URL's document its creator's or initiator's,
+  // which GetContentSecurityPolicy()->GetParsedPolicies() of that document
+  // gives. Every document that commits takes them here, and its console hears
+  // what their parser found wrong.
+  void InitContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   // Whether the document's response delivered a Content Security Policy in a
   // header, enforced or report-only, as Blink's HasHeaderDeliveredPolicy()
-  // says; a Page enforces none of it yet.
-  bool HasHeaderDeliveredContentSecurityPolicy() const {
-    return has_header_delivered_content_security_policy_;
-  }
-  void SetHasHeaderDeliveredContentSecurityPolicy(bool value) {
-    has_header_delivered_content_security_policy_ = value;
-  }
+  // says, or its creator's that it took did.
+  bool HasHeaderDeliveredContentSecurityPolicy();
   // Whether moveBefore() is moving a node, whose removal and insertion keep
   // its state, as Blink's StatePreservingAtomicMoveInProgress() says.
   bool StatePreservingAtomicMoveInProgress() const {
@@ -1223,7 +1232,7 @@ class Document : public Node {
   int popover_hiding_nesting_count_ = 0;
   cppgc::Member<Node> popover_removal_root_;
   bool state_preserving_atomic_move_in_progress_ = false;
-  bool has_header_delivered_content_security_policy_ = false;
+  cppgc::Member<ContentSecurityPolicy> content_security_policy_;
 };
 
 // The HTML Standard's ignore-destructive-writes counter of `document`, which

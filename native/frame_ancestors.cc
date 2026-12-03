@@ -34,28 +34,6 @@ using network::CSPDirectiveName;
 constexpr std::string_view kCspWhitespace =
     base::as_string_view(base::kInfraAsciiWhitespace);
 
-// The errors that the parser finds, of which the library keeps as many as the
-// Page could take, and counts the rest.
-class Errors {
- public:
-  explicit Errors(size_t cap) : cap_(cap) {}
-
-  void Add(std::string error) {
-    if (list_.size() < cap_) {
-      list_.push_back(std::move(error));
-    } else {
-      ++dropped_;
-    }
-  }
-  std::vector<std::string> Take() { return std::move(list_); }
-  size_t dropped() const { return dropped_; }
-
- private:
-  const size_t cap_;
-  std::vector<std::string> list_;
-  size_t dropped_ = 0;
-};
-
 // The pieces of `input` between `delimiter`s, without the whitespace around
 // them, but for empty ones, as content_security_policy.cc's SplitAndTrim()
 // gives them.
@@ -74,10 +52,8 @@ std::vector<std::string_view> SplitAndTrim(std::string_view input,
 }
 
 // A header value's policies, between its commas, each with only its
-// frame-ancestors directives, all that this check reads. The Page does not
-// parse its documents' policies yet, so the console of a frame's document
-// hears only what the parser finds wrong in those, and nothing builds the
-// errors of the other directives.
+// frame-ancestors directives, all that this check reads, which the document
+// that commits parses whole for itself.
 std::string FrameAncestorsDirectives(std::string_view value) {
   std::vector<std::string> policies;
   for (const std::string_view policy : SplitAndTrim(value, ",")) {
@@ -179,11 +155,11 @@ FrameAncestorsCheck CheckFrameAncestors(
     const GURL& url,
     bool redirected,
     const std::vector<url::Origin>& ancestors,
-    size_t max_document_errors,
     base::FunctionRef<void(std::string)> violation) {
   FrameAncestorsCheck check;
   // The browser takes the policies that the network service parsed from the
-  // response, 'self' being the response's origin.
+  // response, 'self' being the response's origin. What their parser found
+  // wrong the document that commits writes to its console as it takes them.
   std::vector<ContentSecurityPolicy> policies;
   for (const auto& [value, type] :
        network::ContentSecurityPolicyHeaderValues(lines)) {
@@ -191,13 +167,6 @@ FrameAncestorsCheck CheckFrameAncestors(
                           FrameAncestorsDirectives(value), type,
                           network::ContentSecurityPolicySource::kHTTP, url),
                       std::back_inserter(policies));
-  }
-  Errors parsing_errors(max_document_errors);
-  for (ContentSecurityPolicy& policy : policies) {
-    for (std::string& error : policy.parsing_errors) {
-      parsing_errors.Add(std::move(error));
-    }
-    policy.parsing_errors.clear();
   }
   // EvaluateFrameAncestors(): each ancestor, from the parent up, against all
   // policies, the report-only ones too, until one that an enforced policy
@@ -257,11 +226,6 @@ FrameAncestorsCheck CheckFrameAncestors(
       return check;
     }
   }
-  // The document that commits takes the policies, and its console what their
-  // parser found wrong.
-  std::ranges::move(parsing_errors.Take(),
-                    std::back_inserter(check.document_errors));
-  check.dropped_document_errors = parsing_errors.dropped();
   return check;
 }
 

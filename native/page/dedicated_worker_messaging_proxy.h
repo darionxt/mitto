@@ -121,6 +121,10 @@ class DedicatedWorkerMessagingProxy final : public WorkerMessagingProxy,
   // Tells the Session of the worker, which `started` describes, and starts
   // its thread.
   void StartThread(PageWorkerStarted started);
+  // DedicatedWorker::CreateGlobalScopeCreationParams(): the creator's
+  // Content-Security-Policies as the worker's script's load starts, those of
+  // its outside settings, which the worker takes once it has started.
+  void GiveOutsideContentSecurityPolicies();
   // Runs `run` in the creator's context, with the Worker, if both remain.
   void RunWithWorker(base::OnceCallback<void(Worker&)> run);
 
