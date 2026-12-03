@@ -1181,8 +1181,9 @@ void Element::SetAttribute(const std::u16string& name,
   std::u16string compliant;
   // Only an attribute that takes a trusted type is checked, which may run the
   // default policy, and with it script that changes the attributes.
-  if (AttributeTakesTrustedType(*this, q_name)) [[unlikely]] {
-    value = &TrustedTypesCheckForAttribute(*this, q_name, trusted_value,
+  const AttributeTrustedType data = TrustedTypeOfAttribute(*this, q_name);
+  if (data.type != bindings::TrustedString::Type::kNone) [[unlikely]] {
+    value = &TrustedTypesCheckForAttribute(*this, q_name, data, trusted_value,
                                            compliant, exception_state);
     if (exception_state.HadException()) {
       return;

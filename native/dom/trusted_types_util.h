@@ -99,10 +99,16 @@ const std::u16string& TrustedTypesCheckFor(
     std::u16string& compliant,
     bindings::ExceptionState& exception_state);
 
-// Whether the attribute `name` of `element` takes a trusted type, which
-// TrustedTypesCheckForAttribute() checks it against.
-bool AttributeTakesTrustedType(const Element& element,
-                               const QualifiedName& name);
+// The trusted type that the attribute `name` of `element` takes, none for
+// most, and the interface whose sink it is, as Blink's
+// GetTrustedTypeDataForAttribute() gives them, the sink being named after the
+// attribute's local name.
+struct AttributeTrustedType {
+  bindings::TrustedString::Type type = bindings::TrustedString::Type::kNone;
+  std::string_view interface_name = "Element";
+};
+AttributeTrustedType TrustedTypeOfAttribute(const Element& element,
+                                            const QualifiedName& name);
 
 // Blink's Element::TrustedTypesCheckForAttribute(): what the attribute `name`
 // of `element` takes for `value`, as TrustedTypesCheckFor() gives it for the
@@ -116,6 +122,14 @@ bool AttributeTakesTrustedType(const Element& element,
 const std::u16string& TrustedTypesCheckForAttribute(
     Element& element,
     const QualifiedName& name,
+    const bindings::TrustedString& value,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
+// The same for an attribute whose TrustedTypeOfAttribute() is `data`.
+const std::u16string& TrustedTypesCheckForAttribute(
+    Element& element,
+    const QualifiedName& name,
+    const AttributeTrustedType& data,
     const bindings::TrustedString& value,
     std::u16string& compliant,
     bindings::ExceptionState& exception_state);

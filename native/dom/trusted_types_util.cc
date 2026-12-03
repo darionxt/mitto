@@ -307,13 +307,17 @@ const std::u16string& CheckForType(const TypeCheck& check,
   return compliant;
 }
 
-// The trusted type that an attribute takes and the interface whose sink it
-// is, as Blink's GetTrustedTypeDataForAttribute() gives them, the sink being
-// named after the attribute's local name.
-struct AttributeTrustedType {
-  bindings::TrustedString::Type type = bindings::TrustedString::Type::kNone;
-  std::string_view interface_name = "Element";
-};
+}  // namespace
+
+ExecutionContext* TrustedTypesContextOf(Document& document) {
+  // A document that its window shows has that window as long as it has its
+  // context, as Blink's Document::Shutdown() clears it.
+  if (Window* const window = document.DefaultView()) {
+    return window->HasContext() && window->Document() == &document ? window
+                                                                   : nullptr;
+  }
+  return document.ContextWindow();
+}
 
 AttributeTrustedType TrustedTypeOfAttribute(const Element& element,
                                             const QualifiedName& name) {
@@ -356,24 +360,6 @@ AttributeTrustedType TrustedTypeOfAttribute(const Element& element,
     return {Type::kScriptURL, "SVGScriptElement"};
   }
   return {};
-}
-
-}  // namespace
-
-ExecutionContext* TrustedTypesContextOf(Document& document) {
-  // A document that its window shows has that window as long as it has its
-  // context, as Blink's Document::Shutdown() clears it.
-  if (Window* const window = document.DefaultView()) {
-    return window->HasContext() && window->Document() == &document ? window
-                                                                   : nullptr;
-  }
-  return document.ContextWindow();
-}
-
-bool AttributeTakesTrustedType(const Element& element,
-                               const QualifiedName& name) {
-  return TrustedTypeOfAttribute(element, name).type !=
-         bindings::TrustedString::Type::kNone;
 }
 
 bool RequireTrustedTypesCheck(ExecutionContext* context) {
@@ -450,7 +436,18 @@ const std::u16string& TrustedTypesCheckForAttribute(
     const bindings::TrustedString& value,
     std::u16string& compliant,
     bindings::ExceptionState& exception_state) {
-  const AttributeTrustedType data = TrustedTypeOfAttribute(element, name);
+  return TrustedTypesCheckForAttribute(element, name,
+                                       TrustedTypeOfAttribute(element, name),
+                                       value, compliant, exception_state);
+}
+
+const std::u16string& TrustedTypesCheckForAttribute(
+    Element& element,
+    const QualifiedName& name,
+    const AttributeTrustedType& data,
+    const bindings::TrustedString& value,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
   if (data.type == bindings::TrustedString::Type::kNone) {
     return value.value;
   }
