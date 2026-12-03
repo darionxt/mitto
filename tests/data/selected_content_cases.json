@@ -42,6 +42,8 @@
   "each selectedcontent": "string:b|b",
   "mutation records": "string:childList:2-1,childList:1-1",
   "a custom element copied": "string:",
+  "timing: an option of 200,000 children copied": "string:200000|true",
+  "timing: replaceChildren() of 100,000 nodes": "string:100000|true",
   "the selected option removed": "string:b|0|a",
   "an option removed": "string:b",
   "the last option removed": "string:a||0",

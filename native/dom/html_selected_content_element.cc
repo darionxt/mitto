@@ -82,15 +82,10 @@ void HTMLSelectedContentElement::CloneContentsFromOptionElement(
       copies.emplace_back(child->CloneNode(/*deep=*/true, exception_state));
     }
   }
-  std::vector<bindings::NodeOrDOMString> nodes;
-  nodes.reserve(copies.size());
-  for (const cppgc::Persistent<Node>& copy : copies) {
-    nodes.emplace_back(copy.Get());
-  }
 
   // ReplaceChildren() only throws exceptions when encountering DOM hierarchy
   // errors, which shouldn't happen here.
-  ReplaceChildren(nodes, exception_state);
+  ReplaceChildren(copies, exception_state);
   DCHECK(!exception_state.HadException());
 }
 

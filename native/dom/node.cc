@@ -38,6 +38,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -906,11 +907,10 @@ NodeVector Node::ConvertNodeUnionsIntoNodes(
   if (result.size() > 1) {
     // Each leaves its parent once, and a node given twice keeps its last place,
     // as in Blink, which erases the first of a pair.
-    std::vector<Node*> seen;
+    absl::flat_hash_set<const Node*> seen;
     std::vector<Node*> duplicates;
     for (const cppgc::Persistent<Node>& node : result) {
-      if (std::find(seen.begin(), seen.end(), node.Get()) == seen.end()) {
-        seen.push_back(node.Get());
+      if (seen.insert(node.Get()).second) {
         if (Node* const parent = node->ParentNode()) {
           parent->ParserRemoveChild(*node);
         }
@@ -985,13 +985,23 @@ void Node::ReplaceChildren(const std::vector<bindings::NodeOrDOMString>& nodes,
   if (exception_state.HadException()) {
     return;
   }
-  if (!EnsurePreInsertionValidity(converted, nullptr, nullptr,
-                                  exception_state)) {
+  ReplaceChildren(converted, exception_state);
+}
+
+void Node::ReplaceChildren(const NodeVector& nodes,
+                           bindings::ExceptionState& exception_state) {
+  if (!IsContainerNode()) {
+    exception_state.ThrowDOMException(kHierarchyRequestError,
+                                      kUnsupportedMethod);
     return;
   }
+  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state)) {
+    return;
+  }
+  // 3. Replace all with node within this.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  InsertNodes(converted, nullptr);
+  InsertNodes(nodes, nullptr);
 }
 
 void Node::Before(const std::vector<bindings::NodeOrDOMString>& nodes,

@@ -152,6 +152,11 @@ class Node : public EventTarget {
               bindings::ExceptionState& exception_state);
   void ReplaceChildren(const std::vector<bindings::NodeOrDOMString>& nodes,
                        bindings::ExceptionState& exception_state);
+  // The same for `nodes` that hold each node once, as Blink's
+  // ContainerNode::ReplaceChildren() of a VectorOf<Node> is: what
+  // replaceChildren() does once it has converted its arguments.
+  void ReplaceChildren(const NodeVector& nodes,
+                       bindings::ExceptionState& exception_state);
   void Before(const std::vector<bindings::NodeOrDOMString>& nodes,
               bindings::ExceptionState& exception_state);
   void After(const std::vector<bindings::NodeOrDOMString>& nodes,
