@@ -94,19 +94,25 @@ def _page_of(case: dict[str, Any]) -> Generator[Any]:
         server.server_close()
 
 
+def _out_of(page: Any) -> Any:
+    """What the page's script wrote, or None before it has run."""
+    return json.loads(page.evaluate("JSON.stringify(window.out ?? null)", timeout=_TIMEOUT_SECONDS))
+
+
 @pytest.mark.usefixtures("page_program")
 @pytest.mark.parametrize("name", list(_CASES))
 def test_the_sinks_of_scripts_and_policy_names_hold_to_trusted_types_as_chrome_s_do(name: str) -> None:
     expected = _AS_CHROME[name]
+    events = len(expected["value"]["events"])
     with _page_of(_CASES[name]) as page:
+        # Only the violation events come later, from tasks; the rest is there once the script has run.
         deadline = time.monotonic() + _TIMEOUT_SECONDS
-        found: Any = None
-        while found != expected["value"]:
-            assert time.monotonic() < deadline, found
+        found = _out_of(page)
+        while (found is None or len(found["events"]) < events) and time.monotonic() < deadline:
             time.sleep(0.05)
-            found = json.loads(page.evaluate("JSON.stringify(window.out)", timeout=_TIMEOUT_SECONDS))
+            found = _out_of(page)
         time.sleep(_SETTLE_SECONDS)
-        settled = json.loads(page.evaluate("JSON.stringify(window.out)", timeout=_TIMEOUT_SECONDS))
+        settled = _out_of(page)
         console = [[message.level, message.text] for message in page.console_messages]
     assert settled == expected["value"]
     assert console == expected["console"]
