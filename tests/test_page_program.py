@@ -881,9 +881,10 @@ def _respond(
     connection: tuple[int, float] = (0, 0.0),
     timing: bytes | None = None,
     referrer: str = "",
+    sniffed_mime_type: str = "",
 ) -> None:
     """Send the start of a response: for the navigation, `connection` is the rtt and downlink of its document, and
-    `referrer` the Referer that its last hop sent."""
+    `referrer` the Referer that its last hop sent; `sniffed_mime_type` the type that the Session sniffed, if any."""
     lines = f"Content-Type: {content_type}\n{headers}".encode()
     session.send(
         _RESPONSE_STARTED,
@@ -894,6 +895,7 @@ def _respond(
         + _sized(b"http/1.1")
         + _sized(b"unknown")
         + _sized(referrer.encode())
+        + _sized(sniffed_mime_type.encode())
         # No digests that an Unencoded-Digest line asserts.
         + b"\x00"
         + lines,
@@ -1289,6 +1291,26 @@ def test_a_fetch_asks_the_session_for_what_its_script_gives_and_resolves_with_th
     assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 8))
     _end(session, 1)
     assert session.evaluated() == (1, False, '[201,"Made",true,"2","the body"]')
+    assert session.close() == 0
+
+
+def test_a_page_takes_a_response_whose_sniffed_type_is_the_longest_that_chrome_sniffs(session: _Session) -> None:
+    # net::SniffMimeType() gives OOXML's presentation type, of 73 characters, for a held-back response.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/deck').then(r => r.text())")
+    assert session.receive()[0] == _REQUEST
+    _respond(
+        session,
+        1,
+        "http://www.example.test/deck",
+        "application/octet-stream",
+        sniffed_mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    )
+    _body(session, 1, b"PK")
+    assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 2))
+    _end(session, 1)
+    assert session.evaluated() == (1, False, '"PK"')
     assert session.close() == 0
 
 
@@ -1778,9 +1800,9 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
     assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
 
 
-def _started_with_digests(digests: bytes) -> bytes:
+def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> bytes:
     """The start of a response of request 1 whose digests of an Unencoded-Digest line are `digests`, as the Session
-    writes them, and which has no header lines after them."""
+    writes them, after the type that it sniffed, and which has no header lines after them."""
     return (
         struct.pack("<QiBBBBqId", 1, 200, 0, 0, 0, 0, 0, 0, 0.0)
         + _timing()
@@ -1789,6 +1811,7 @@ def _started_with_digests(digests: bytes) -> bytes:
         + _sized(b"http/1.1")
         + _sized(b"unknown")
         + _sized(b"")
+        + _sized(sniffed_mime_type)
         + digests
     )
 
@@ -1959,6 +1982,21 @@ def _started_with_digests(digests: bytes) -> bytes:
             _started_with_digests(b"\x02\x01" + bytes(32) + b"\x01" + bytes(32)),
             "a response that does not hold what it says",
             id="two-sha-256-digests",
+        ),
+        *(
+            pytest.param(
+                _RESPONSE_STARTED,
+                _started_with_digests(b"\x00", sniffed),
+                "a response whose sniffed type is not a type",
+                id=f"sniffed-type-{name}",
+            )
+            for name, sniffed in (
+                ("without-subtype", b"text"),
+                ("in-upper-case", b"Text/HTML"),
+                ("with-parameters", b"text/html; charset=utf-8"),
+                ("of-two-slashes", b"text/html/x"),
+                ("with-empty-subtype", b"text/"),
+            )
         ),
         pytest.param(_RESPONSE_ENDED, _ended(0, 1), "the end of a response with the net error 1", id="positive-error"),
         pytest.param(

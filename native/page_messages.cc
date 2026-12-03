@@ -367,6 +367,22 @@ bool IsProtocolName(std::string_view name) {
          });
 }
 
+// A MIME type that net::SniffMimeType() gives, such as text/html: a type and
+// a subtype of a name's characters in lower case, of at most 128 characters,
+// more than the longest that it gives, the 73 of OOXML's presentation type.
+bool IsSniffedMimeType(std::string_view type) {
+  constexpr size_t kMaxSniffedMimeTypeSize = 128;
+  const size_t slash = type.find('/');
+  return type.size() <= kMaxSniffedMimeTypeSize &&
+         slash != std::string_view::npos && slash > 0 &&
+         slash + 1 < type.size() &&
+         type.find('/', slash + 1) == std::string_view::npos &&
+         std::ranges::all_of(type, [](char c) {
+           return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '/' ||
+                  c == '.' || c == '-' || c == '_' || c == '+';
+         });
+}
+
 // A runtime-enabled feature's name, as runtime_enabled_features.json5 has
 // them, so that no comma can split one into two.
 bool IsFeatureName(std::string_view name) {
@@ -1905,12 +1921,13 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   std::string_view connection_info;
   std::string_view alpn_negotiated_protocol;
   std::string_view referrer;
+  std::string_view sniffed_mime_type;
   if (response.status < 0 || redirected > 1 || cors > 1 || spdy > 1 ||
       alpn > 1 || !IsConnection(response.connection) ||
       !TakeSized(bytes, url) || !TakeSized(bytes, status_text) ||
       !TakeSized(bytes, connection_info) ||
       !TakeSized(bytes, alpn_negotiated_protocol) ||
-      !TakeSized(bytes, referrer) ||
+      !TakeSized(bytes, referrer) || !TakeSized(bytes, sniffed_mime_type) ||
       !TakeUnencodedDigests(bytes, response.unencoded_digests)) {
     return base::unexpected("a response that does not hold what it says");
   }
@@ -1921,6 +1938,9 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
       !IsProtocolName(alpn_negotiated_protocol)) {
     return base::unexpected("a response whose protocol is not a name");
   }
+  if (!sniffed_mime_type.empty() && !IsSniffedMimeType(sniffed_mime_type)) {
+    return base::unexpected("a response whose sniffed type is not a type");
+  }
   response.redirected = redirected == 1;
   response.cors = cors == 1;
   response.was_fetched_via_spdy = spdy == 1;
@@ -1930,6 +1950,7 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   response.connection_info = std::string(connection_info);
   response.alpn_negotiated_protocol = std::string(alpn_negotiated_protocol);
   response.referrer = std::string(referrer);
+  response.sniffed_mime_type = std::string(sniffed_mime_type);
   response.headers = std::string(bytes);
   return response;
 }
@@ -2446,6 +2467,9 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
            response.alpn_negotiated_protocol,
            EncodeUint32(static_cast<uint32_t>(response.referrer.size())),
            response.referrer,
+           EncodeUint32(
+               static_cast<uint32_t>(response.sniffed_mime_type.size())),
+           response.sniffed_mime_type,
            EncodeUnencodedDigests(response.unencoded_digests),
            response.headers}));
 }
