@@ -41,9 +41,22 @@ enum class DeferredFetchPolicy {
   kDeferredFetchMinimal
 };
 
+// Blink's FrameOwnerElementType: the element that holds a frame, which
+// decides the destination of the frame's navigations.
+enum class FrameOwnerElementType { kIframe, kFrame, kObject, kEmbed };
+
 class HTMLFrameOwnerElement : public HTMLElement {
  public:
   ~HTMLFrameOwnerElement() override;
+
+  // Which element it is.
+  FrameOwnerElementType OwnerType() const;
+
+  // HTMLFrameOwnerElement::RenderFallbackContent(), which Chrome's browser
+  // asks of the element whose frame `frame` is, for an object's navigation
+  // that failed or whose response's status is not a success: an object shows
+  // its fallback content; another element does nothing.
+  virtual void RenderFallbackContent(Frame& frame);
 
   // contentWindow: the window of the element's frame, or null without one.
   Window* ContentWindow() const;
@@ -51,6 +64,10 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // the current window's, as the HTML Standard's getter and Blink's
   // [CheckSecurity=ReturnValue] check it, and otherwise null.
   mitto::Document* ContentDocument() const;
+  // getSVGDocument() of an embed, an iframe or an object: contentDocument,
+  // if it is an SVG document, as Blink's IsSVGDocument() says of one that an
+  // image/svg+xml response made.
+  mitto::Document* GetSVGDocument() const;
 
   // What the Page uses.
   //
@@ -100,6 +117,20 @@ class HTMLFrameOwnerElement : public HTMLElement {
   HTMLFrameOwnerElement(mitto::Document& document,
                         const std::u16string& local_name);
 
+  // HTMLFrameOwnerElement::LoadOrRedirectSubframe(), as a plugin element
+  // loads what it names: makes the element's frame, named `name`, if it has
+  // none, and navigates it to `url`, in place of its entry for
+  // `replace_current_item`. Returns whether the navigation started.
+  bool LoadOrRedirectSubframe(const GURL& url,
+                              std::u16string name,
+                              bool replace_current_item);
+  // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
+  // goes, with its documents.
+  void DisconnectContentFrame();
+  // HTMLFrameOwnerElement::ParseAttribute() of loading, which any frame's
+  // element has: a frame that waits loads now, unless it is still lazy.
+  void LoadingAttributeChanged(const std::u16string* new_value);
+
   // Element:
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
@@ -126,18 +157,17 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // HTMLFrameOwnerElement::LoadOrRedirectSubframe(): makes the element's frame
   // if it has none, and navigates it to its URL, about:blank for none.
   void OpenURL();
-  // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
-  // goes, with its documents.
-  void DisconnectContentFrame();
   // HTMLFrameOwnerElement::LazyLoadIfPossible(): whether the frame's
   // navigation to `url` waits until the frame comes near the viewport, as a
   // frame with loading=lazy does, for an HTTP or HTTPS URL of a document that
-  // runs scripts.
-  bool LazyLoadIfPossible(const GURL& url);
+  // runs scripts. The navigation that waits takes the place of the frame's
+  // entry for `replace_current_item`.
+  bool LazyLoadIfPossible(const GURL& url, bool replace_current_item = false);
   // LazyLoadFrameObserver::LoadImmediately(): the navigation that waits goes.
   void LoadLazyFrameImmediately();
   // HTMLFrameOwnerElement::ReferrerPolicyAttribute(): the referrer policy that
-  // referrerpolicy gives the navigation that the element starts.
+  // an iframe's referrerpolicy gives the navigation that it starts, which no
+  // other element has.
   FetchReferrerPolicy ReferrerPolicyAttribute() const;
   bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
 
@@ -164,6 +194,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::optional<GURL> lazy_load_url_;
   // Value-initialized, FetchReferrerPolicy::kDefault.
   FetchReferrerPolicy lazy_load_referrer_policy_{};
+  bool lazy_load_replace_current_item_ = false;
   uint64_t lazy_load_number_ = 0;
 };
 

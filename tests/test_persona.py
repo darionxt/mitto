@@ -249,6 +249,8 @@ def test_the_priority_gives_the_http3_priority_update_of_the_baseline(baseline: 
         (RequestKind.WORKER, FetchParams("same-origin", "worker", "same-origin")),
         (RequestKind.BEACON, FetchParams("no-cors", "empty", "include")),
         (RequestKind.IFRAME, FetchParams("navigate", "iframe", "include")),
+        (RequestKind.OBJECT, FetchParams("navigate", "object", "include")),
+        (RequestKind.EMBED, FetchParams("navigate", "embed", "include")),
         (RequestKind.FAVICON, FetchParams("no-cors", "image", "include")),
         (RequestKind.XSLT, FetchParams("same-origin", "xslt", "include")),
     ],

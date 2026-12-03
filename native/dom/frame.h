@@ -64,9 +64,12 @@ class Frame {
                                   std::u16string name) = 0;
   // FrameLoader::StartNavigation() for a navigation that the frame's element
   // starts to `url`, as its src gives it, from its parent's window, with the
-  // referrer policy that its referrerpolicy gave as the element asked.
+  // referrer policy that its referrerpolicy gave as the element asked, in
+  // place of the frame's entry for `replace_current_item`, as an object's and
+  // an embed's are.
   virtual void NavigateFromOwner(const GURL& url,
-                                 FetchReferrerPolicy referrer_policy) = 0;
+                                 FetchReferrerPolicy referrer_policy,
+                                 bool replace_current_item) = 0;
   // HTMLFrameOwnerElement::DisconnectContentFrame(): the frame's documents
   // unload, its window's context goes, and it leaves the frame tree, with
   // its own children. The frame lives on until the task ends, for a script

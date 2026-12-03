@@ -44,6 +44,7 @@
 namespace mitto {
 
 class AttachedTraversals;
+class PluginUpdates;
 class Attr;
 class CDATASection;
 class Comment;
@@ -999,6 +1000,14 @@ class Document : public Node {
   // Null while none was ever attached, so that a change costs nothing then.
   AttachedTraversals* ExistingTraversals() const { return traversals_.Get(); }
 
+  // The plugin updates of the document's object and embed elements, as
+  // Blink's Document and LocalFrameView keep them (html_plugin_element.h),
+  // made when one is first inserted into a document of a window.
+  PluginUpdates& GetPluginUpdates();
+  // Document::HaveRenderBlockingStylesheetsLoaded(): no style sheet that
+  // blocks rendering is left to load.
+  bool HaveRenderBlockingStylesheetsLoaded() const;
+
   // The open popovers of the auto and hint types, the topmost last, as
   // Blink's PopoverAutoStack() and PopoverHintStack() keep them, and the
   // popover that the hint stack opened from, if any.
@@ -1183,6 +1192,7 @@ class Document : public Node {
   bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
+  cppgc::Member<PluginUpdates> plugin_updates_;
   cppgc::Member<Document> template_document_;
   // The document whose template document this is.
   cppgc::Member<Document> template_document_host_;

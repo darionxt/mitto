@@ -1795,6 +1795,10 @@ class _InterfaceWriter:
         setter_fields = ["nullptr", "nullptr", "nullptr"]
         if named_setter is not None:
             setter_fields[0] = self._named_setter(named_setter)
+            # bind_gen's make_named_property_setter_callback() and definer: these interfaces abuse named properties,
+            # so their setter intercepts no assignment and their definer no definition.
+            if interface.name in _ABUSING_NAMED_PROPERTIES:
+                flags.append("kNamedPropertiesAbused")
         if named_deleter is not None:
             setter_fields[1] = self._named_deleter(named_deleter)
         if indexed_setter is not None:
@@ -3127,6 +3131,11 @@ def _interfaces_in(idl_type: IdlType) -> list[str]:
     if idl_type.kind is TypeKind.INTERFACE:
         return [idl_type.name]
     return [name for member in idl_type.members for name in _interfaces_in(member)]
+
+
+# The interfaces that bind_gen says abuse named properties, whose named setter runs for each assignment but
+# intercepts none, and whose definer intercepts nothing.
+_ABUSING_NAMED_PROPERTIES = frozenset({"CSSStyleDeclaration", "HTMLEmbedElement", "HTMLObjectElement"})
 
 
 # The intrinsic that an iterator's prototype inherits from, by the kind of declaration, as bind_gen's

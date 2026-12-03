@@ -18,6 +18,7 @@
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/window.h"
+#include "mitto/mime_types.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -54,6 +55,19 @@ void HTMLFrameOwnerElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(feature_policy_);
 }
 
+FrameOwnerElementType HTMLFrameOwnerElement::OwnerType() const {
+  if (HasHTMLTagName(u"object")) {
+    return FrameOwnerElementType::kObject;
+  }
+  if (HasHTMLTagName(u"embed")) {
+    return FrameOwnerElementType::kEmbed;
+  }
+  return HasHTMLTagName(u"frame") ? FrameOwnerElementType::kFrame
+                                  : FrameOwnerElementType::kIframe;
+}
+
+void HTMLFrameOwnerElement::RenderFallbackContent(Frame& frame) {}
+
 Window* HTMLFrameOwnerElement::ContentWindow() const {
   return content_frame_ ? content_frame_->DomWindow() : nullptr;
 }
@@ -73,6 +87,15 @@ mitto::Document* HTMLFrameOwnerElement::ContentDocument() const {
     return nullptr;
   }
   return &window->GetDocument();
+}
+
+mitto::Document* HTMLFrameOwnerElement::GetSVGDocument() const {
+  mitto::Document* const document = ContentDocument();
+  return document &&
+                 DocumentKindOf(base::UTF16ToUTF8(document->ContentType())) ==
+                     DocumentKind::kSvg
+             ? document
+             : nullptr;
 }
 
 void HTMLFrameOwnerElement::DispatchLoad() {
@@ -172,19 +195,7 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
              HasHTMLTagName(u"iframe")) {
     UpdateContainerPolicy();
   } else if (name.local_name == u"loading") {
-    // HTMLFrameOwnerElement::ParseAttribute(): eager, or anything but lazy in
-    // a page in front, loads a frame that waits now.
-    const bool eager =
-        new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"eager");
-    const bool lazy =
-        new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"lazy");
-    if (GetDocument().DefaultView() &&
-        (eager || !lazy || GetDocument().Hidden())) {
-      should_lazy_load_children_ = false;
-      if (IsLazyLoadPending()) {
-        LoadLazyFrameImmediately();
-      }
-    }
+    LoadingAttributeChanged(new_value);
   } else if (name.local_name == u"credentialless" &&
              HasHTMLTagName(u"iframe")) {
     // HTMLIFrameElement::ParseAttribute(): its frame tells the browser of a
@@ -238,9 +249,14 @@ url::Origin HTMLFrameOwnerElement::OriginForPermissionsPolicy() const {
 void HTMLFrameOwnerElement::UpdateContainerPolicy() {
   container_policy_.clear();
   if (!HasHTMLTagName(u"iframe")) {
-    // GetLegacyFramePolicies(): a frame element's documents have no fullscreen.
+    // GetLegacyFramePolicies(): the documents of a frame, object or embed
+    // element have no fullscreen, and may have unload for any origin, which
+    // the parent's own policy still decides, as they have no allow.
     container_policy_.emplace_back(PolicyFeatureNamed("fullscreen"),
                                    PolicyAllowlist());
+    container_policy_.emplace_back(
+        PolicyFeatureNamed("unload"),
+        PolicyAllowlist{.all_origins = true, .opaque_source = true});
     return;
   }
   // HTMLIFrameElement::ConstructContainerPolicy().
@@ -318,16 +334,86 @@ void HTMLFrameOwnerElement::OpenURL() {
              LazyLoadIfPossible(url)) {
     return;
   }
-  content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute());
+  content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
+                                    /*replace_current_item=*/false);
+}
+
+bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
+                                                   std::u16string name,
+                                                   bool replace_current_item) {
+  Window* const window = GetDocument().DefaultView();
+  Frame* const parent = window ? window->GetFrame() : nullptr;
+  if (!parent) {
+    return false;
+  }
+  frame_name_ = std::move(name);
+  // loading=eager holds for the frames under the element's frame at once.
+  if (should_lazy_load_children_) {
+    const std::u16string* const loading = FindAttribute(u"loading");
+    if (loading && base::EqualsCaseInsensitiveASCII(*loading, u"eager")) {
+      should_lazy_load_children_ = false;
+    }
+  }
+  UpdateContainerPolicy();
+  if (content_frame_) {
+    // The frame that the element has navigates, or waits to, as Blink's
+    // ContentFrame()->Navigate() does.
+    if (!CanNavigate(*parent, *content_frame_, url)) {
+      return false;
+    }
+    if (!LazyLoadIfPossible(url, replace_current_item)) {
+      content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
+                                        replace_current_item);
+    }
+    return true;
+  }
+  content_frame_ = parent->CreateChildFrame(*this, frame_name_);
+  if (!content_frame_) {
+    return false;
+  }
+  if (!has_lazy_load_observer_ &&
+      LazyLoadIfPossible(url, replace_current_item)) {
+    return true;
+  }
+  // FrameLoader::AllowRequestForThisFrame(): a URL that the parent's window
+  // may not display starts nothing, which the element hears of, as an
+  // object falls back for it.
+  if (!CanDisplay(*window, url)) {
+    return false;
+  }
+  content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
+                                    replace_current_item);
+  return true;
+}
+
+void HTMLFrameOwnerElement::LoadingAttributeChanged(
+    const std::u16string* new_value) {
+  // HTMLFrameOwnerElement::ParseAttribute(): eager, or anything but lazy in
+  // a page in front, loads a frame that waits now.
+  const bool eager =
+      new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"eager");
+  const bool lazy =
+      new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"lazy");
+  if (GetDocument().DefaultView() &&
+      (eager || !lazy || GetDocument().Hidden())) {
+    should_lazy_load_children_ = false;
+    if (IsLazyLoadPending()) {
+      LoadLazyFrameImmediately();
+    }
+  }
 }
 
 FetchReferrerPolicy HTMLFrameOwnerElement::ReferrerPolicyAttribute() const {
+  if (!HasHTMLTagName(u"iframe")) {
+    return FetchReferrerPolicy::kDefault;
+  }
   const std::u16string* const policy = FindAttribute(u"referrerpolicy");
   return policy ? FetchReferrerPolicyFromString(*policy)
                 : FetchReferrerPolicy::kDefault;
 }
 
-bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url) {
+bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
+                                               bool replace_current_item) {
   const std::u16string* const loading = FindAttribute(u"loading");
   const bool loading_lazy =
       loading && base::EqualsCaseInsensitiveASCII(*loading, u"lazy");
@@ -360,6 +446,7 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url) {
   // had then.
   lazy_load_url_ = url;
   lazy_load_referrer_policy_ = ReferrerPolicyAttribute();
+  lazy_load_replace_current_item_ = replace_current_item;
   const uint64_t number = ++lazy_load_number_;
   window->RequestPostLifecycleSteps(base::BindOnce(
       [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element,
@@ -379,7 +466,8 @@ void HTMLFrameOwnerElement::LoadLazyFrameImmediately() {
   // Its frame stays the one it waited in, as the element's disconnect cancels
   // the wait.
   if (content_frame_) {
-    content_frame_->NavigateFromOwner(url, lazy_load_referrer_policy_);
+    content_frame_->NavigateFromOwner(url, lazy_load_referrer_policy_,
+                                      lazy_load_replace_current_item_);
   }
 }
 

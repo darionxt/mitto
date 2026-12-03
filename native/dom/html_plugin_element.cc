@@ -1,0 +1,771 @@
+#include "mitto/dom/html_plugin_element.h"
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/functional/bind.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/flash_embed_rewrite.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
+#include "mitto/mime_types.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "url/gurl.h"
+#include "url/third_party/mozilla/url_parse.h"
+#include "url/url_constants.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+namespace {
+
+// GetMIMETypeFromURL(): the well-known type of the extension of the URL's
+// last path component, as MIMETypeRegistry::GetWellKnownMIMETypeForExtension()
+// asks //net.
+std::string MimeTypeFromUrl(const GURL& url) {
+  // KURL::LastPathComponent(): url::ExtractFileName() of the path less a last
+  // slash, which ends the name at a semicolon, and none of a URL that does
+  // not parse.
+  if (!url.is_valid()) {
+    return std::string();
+  }
+  const std::string& spec = url.spec();
+  url::Component path = url.parsed_for_possibly_invalid_spec().path;
+  if (path.is_nonempty() && spec[path.end() - 1] == '/') {
+    --path.len;
+  }
+  url::Component file;
+  url::ExtractFileName(spec, path, &file);
+  const std::string_view name =
+      file.is_nonempty() ? std::string_view(spec).substr(file.begin, file.len)
+                         : std::string_view();
+  const size_t dot = name.rfind('.');
+  if (dot == std::string_view::npos) {
+    return std::string();
+  }
+  return WellKnownMimeTypeForExtension(name.substr(dot + 1));
+}
+
+// MIMETypeRegistry::IsJavaAppletMIMEType().
+bool IsJavaAppletMimeType(std::u16string_view mime_type) {
+  constexpr std::u16string_view kPrefixes[] = {u"application/x-java-applet",
+                                               u"application/x-java-bean",
+                                               u"application/x-java-vm"};
+  for (const std::u16string_view prefix : kPrefixes) {
+    if (base::StartsWith(mime_type, prefix,
+                         base::CompareCase::INSENSITIVE_ASCII)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The plugin updates of the element's document, if it is a window's, which
+// alone loads anything into a frame.
+PluginUpdates* PluginUpdatesOf(const Element& element) {
+  Document& document = element.GetDocument();
+  return document.DefaultView() ? &document.GetPluginUpdates() : nullptr;
+}
+
+// The places of the nodes in the lists of flat-tree children that a batch
+// meets, each list counted once: those of a node, which a shadow root is
+// too, and the nodes that a slot takes.
+struct ChildPlaces {
+  absl::flat_hash_map<const Node*, absl::flat_hash_map<const Node*, size_t>>
+      children;
+  absl::flat_hash_map<const Node*, absl::flat_hash_map<const Node*, size_t>>
+      assigned;
+};
+
+// The place of `node` in flat tree order, as Blink's style recalc and layout
+// walk the tree: its place and each of its flat-tree ancestors' among the
+// flat-tree children of their parents, from the document down. A node out of
+// the flat tree is placed by what of it is in none, which keeps the order
+// strict.
+std::vector<size_t> TreeOrderKey(const Node& node, ChildPlaces& places) {
+  std::vector<size_t> key;
+  const Node* current = &node;
+  while (const Node* const parent = current->FlatTreeParent()) {
+    const Node* const dom_parent = current->ParentNode();
+    const bool slotted =
+        dom_parent != parent && !(dom_parent && dom_parent->IsShadowRoot());
+    const Node* const owner = slotted ? parent : dom_parent;
+    auto [found, inserted] =
+        (slotted ? places.assigned : places.children).try_emplace(owner);
+    if (inserted) {
+      size_t index = 0;
+      if (slotted) {
+        for (const Node* const assigned :
+             static_cast<const HTMLSlotElement*>(parent)->AssignedNodes()) {
+          found->second.emplace(assigned, ++index);
+        }
+      } else {
+        for (const Node* child = owner->FirstChild(); child;
+             child = child->NextSibling()) {
+          found->second.emplace(child, ++index);
+        }
+      }
+    }
+    const auto place = found->second.find(current);
+    key.push_back(place != found->second.end() ? place->second : 0);
+    current = parent;
+  }
+  std::ranges::reverse(key);
+  return key;
+}
+
+// The elements of `elements` that are still connected to `document`, each
+// once, in flat tree order, held while a script that one's update runs may
+// remove another.
+std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
+    const WeakHeapVector<HTMLPlugInElement>& elements,
+    const Document& document) {
+  // Each once, before any is placed.
+  std::vector<HTMLPlugInElement*> unique = elements.ToVector();
+  std::erase_if(unique, [&document](const HTMLPlugInElement* element) {
+    return !element || !element->IsConnected() ||
+           &element->GetDocument() != &document;
+  });
+  std::ranges::sort(unique);
+  unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
+  // One, which has no order to take.
+  if (unique.size() == 1) {
+    return {cppgc::Persistent<HTMLPlugInElement>(unique.front())};
+  }
+  ChildPlaces places;
+  std::vector<
+      std::pair<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>>
+      keyed;
+  keyed.reserve(unique.size());
+  for (HTMLPlugInElement* const element : unique) {
+    keyed.emplace_back(TreeOrderKey(*element, places), element);
+  }
+  std::ranges::sort(keyed, {},
+                    [](const auto& item) -> const auto& { return item.first; });
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> items;
+  items.reserve(keyed.size());
+  for (auto& [key, element] : keyed) {
+    items.push_back(std::move(element));
+  }
+  return items;
+}
+
+}  // namespace
+
+HTMLPlugInElement::HTMLPlugInElement(Document& document,
+                                     const std::u16string& local_name)
+    : HTMLFrameOwnerElement(document, local_name) {}
+
+HTMLPlugInElement::~HTMLPlugInElement() = default;
+
+void HTMLPlugInElement::SetUrl(std::u16string url) {
+  url_ = std::move(url);
+  UpdateServiceTypeIfEmpty();
+}
+
+void HTMLPlugInElement::SetServiceType(const std::u16string& type) {
+  std::u16string lower = base::ToLowerASCII(type);
+  if (const size_t semicolon = lower.find(u';');
+      semicolon != std::u16string::npos) {
+    lower.resize(semicolon);
+  }
+  service_type_ = std::move(lower);
+  UpdateServiceTypeIfEmpty();
+}
+
+void HTMLPlugInElement::UpdateServiceTypeIfEmpty() {
+  // ProtocolIs(url_, "data"), past what comes before a scheme, then
+  // MimeTypeFromDataURL(), which takes the type from after "data:" up to the
+  // first semicolon, else comma, text/plain for none.
+  if (!service_type_.empty()) {
+    return;
+  }
+  size_t start = 0;
+  while (start < url_.size() && url_[start] <= u' ') {
+    ++start;
+  }
+  if (!base::StartsWith(std::u16string_view(url_).substr(start), u"data:",
+                        base::CompareCase::INSENSITIVE_ASCII)) {
+    return;
+  }
+  size_t index = url_.find(u';');
+  if (index == std::u16string::npos) {
+    index = url_.find(u',');
+  }
+  if (index == std::u16string::npos) {
+    return;
+  }
+  service_type_ =
+      index > 5 ? base::ToLowerASCII(url_.substr(5, index - 5)) : u"text/plain";
+}
+
+void HTMLPlugInElement::ReattachOnPluginChangeIfNeeded(bool require_layout) {
+  if (UsesFallbackContent() || !NeedsPluginUpdate() ||
+      (require_layout && !has_layout_object_)) {
+    return;
+  }
+  if (PluginUpdates* const updates = PluginUpdatesOf(*this)) {
+    updates->ScheduleAttach(*this);
+  }
+  // The frame, if any, is not the new layout object's view.
+  dispose_view_ = true;
+}
+
+void HTMLPlugInElement::SetNeedsLayout() {
+  if (PluginUpdates* const updates = PluginUpdatesOf(*this)) {
+    updates->ScheduleLayout(*this);
+  }
+}
+
+void HTMLPlugInElement::ReattachSubtree() {
+  ReattachPluginElementsIn(*this);
+}
+
+// static
+void HTMLPlugInElement::ReattachPluginElementsIn(Node& root) {
+  Document& document = root.GetDocument();
+  if (root.IsConnected() && document.DefaultView()) {
+    document.GetPluginUpdates().ScheduleSubtreeAttach(root);
+  }
+}
+
+Node::InsertionNotificationRequest HTMLPlugInElement::InsertedInto(
+    Node& insertion_point) {
+  // The element gets its layout object at the next layout tree update, which
+  // the load event waits for.
+  if (IsConnected()) {
+    if (PluginUpdates* const updates = PluginUpdatesOf(*this)) {
+      updates->DelayLoadEventUntilLayoutTreeUpdate();
+      updates->ScheduleAttach(*this);
+    }
+  }
+  return HTMLFrameOwnerElement::InsertedInto(insertion_point);
+}
+
+void HTMLPlugInElement::DidNotifySubtreeInsertionsToDocument() {
+  // Not an iframe's: the element's frame comes from its plugin update.
+}
+
+void HTMLPlugInElement::RemovedFrom(Node& insertion_point) {
+  // The layout object goes with the element, and its frame after it.
+  if (!IsConnected()) {
+    DetachLayoutTree();
+  }
+  HTMLFrameOwnerElement::RemovedFrom(insertion_point);
+}
+
+void HTMLPlugInElement::AttachLayoutTree() {
+  if (has_layout_object_) {
+    DetachLayoutTree();
+  }
+  Window* const window = GetDocument().DefaultView();
+  if (!IsConnected() || !window || !window->GetFrame() ||
+      !LayoutObjectIsNeeded()) {
+    return;
+  }
+  has_layout_object_ = true;
+  if (UsesFallbackContent()) {
+    return;
+  }
+  // An image's layout object, or else an embedded object's, which stays what
+  // it is until the next attach, whatever the type becomes.
+  layout_object_is_image_ = IsImageType();
+  PluginUpdates& updates = GetDocument().GetPluginUpdates();
+  if (ContentFrame() && !dispose_view_) {
+    // The frame that the element kept, which loads nothing again.
+    has_embedded_view_ = true;
+  } else if (!layout_object_is_image_ && NeedsPluginUpdate() &&
+             GetObjectContentType() != ObjectContentType::kPlugin &&
+             !is_delaying_load_event_) {
+    is_delaying_load_event_ = true;
+    GetDocument().IncrementLoadEventDelayCount();
+    updates.LoadPluginsSoon();
+  }
+  // An image's layout object, which a Page has no image loader for, is laid
+  // out with no plugin update.
+  if (!layout_object_is_image_) {
+    updates.ScheduleLayout(*this);
+  }
+  dispose_view_ = false;
+}
+
+void HTMLPlugInElement::DetachLayoutTree() {
+  // The next attach updates the plugin again.
+  if (has_layout_object_ && !UsesFallbackContent()) {
+    SetNeedsPluginUpdate(true);
+  }
+  has_layout_object_ = false;
+  layout_object_is_image_ = false;
+  has_embedded_view_ = false;
+  if (is_delaying_load_event_) {
+    is_delaying_load_event_ = false;
+    GetDocument().DecrementLoadEventDelayCount();
+  }
+}
+
+void HTMLPlugInElement::UpdateAfterLayout() {
+  if (!has_layout_object_ || UsesFallbackContent() || layout_object_is_image_ ||
+      has_embedded_view_) {
+    return;
+  }
+  GetDocument().GetPluginUpdates().AddPartToUpdate(*this);
+}
+
+void HTMLPlugInElement::UpdatePlugin() {
+  UpdatePluginInternal();
+  // The frame that the update made or navigated is the layout object's view.
+  has_embedded_view_ = has_layout_object_ && ContentFrame();
+  if (is_delaying_load_event_) {
+    is_delaying_load_event_ = false;
+    GetDocument().DecrementLoadEventDelayCount();
+  }
+}
+
+void HTMLPlugInElement::UpdateForJSBindings() {
+  // GetDocument().UpdateStyleAndLayout(), then the plugin updates that its
+  // layout asked for, at once.
+  Document& document = GetDocument();
+  if (!document.DefaultView()) {
+    return;
+  }
+  PluginUpdates& updates = document.GetPluginUpdates();
+  updates.UpdateLayout();
+  updates.FlushAnyPendingPostLayoutTasks();
+}
+
+v8::Local<v8::Value> HTMLPlugInElement::AnonymousNamedGetter(
+    const std::u16string& name) {
+  UpdateForJSBindings();
+  return v8::Local<v8::Value>();
+}
+
+bool HTMLPlugInElement::NamedPropertyQuery(const std::u16string& name) {
+  UpdateForJSBindings();
+  return false;
+}
+
+void HTMLPlugInElement::AnonymousNamedSetter(const std::u16string& name,
+                                             v8::Local<v8::Value> value) {
+  UpdateForJSBindings();
+}
+
+bool HTMLPlugInElement::UsesFallbackContent() const {
+  return false;
+}
+
+bool HTMLPlugInElement::LayoutObjectIsNeeded() const {
+  // Only an element of the flat tree, which a host's child that no slot takes
+  // is not, under ancestors that lay out their children, is laid out.
+  for (const Node* ancestor = FlatTreeParent(); ancestor;
+       ancestor = ancestor->FlatTreeParent()) {
+    if (ancestor->IsDocumentNode()) {
+      return true;
+    }
+    if (ancestor->IsElementNode() &&
+        !LaysOutChildren(*static_cast<const Element*>(ancestor))) {
+      return false;
+    }
+  }
+  return false;
+}
+
+// static
+bool HTMLPlugInElement::LaysOutChildren(const Element& element) {
+  // LayoutReplaced::CanHaveChildren(): an image's, a frame's, an embed's and
+  // an object's that shows what it loaded lay out no child of the element;
+  // LayoutMedia::IsChildAllowed() takes only its controls; and
+  // LayoutHTMLCanvas::IsChildAllowed() only those of a canvas whose content
+  // is drawable.
+  if (element.HasHTMLTagName(u"object")) {
+    return static_cast<const HTMLPlugInElement&>(element).UsesFallbackContent();
+  }
+  if (element.HasHTMLTagName(u"canvas")) {
+    // HTMLCanvasElement::CreateLayoutObject(): a canvas of a document that
+    // runs no scripts is laid out as any element is, with its children.
+    if (Window* const window = element.GetDocument().DefaultView();
+        !window || !window->CanExecuteScripts(/*about_to_execute=*/false)) {
+      return true;
+    }
+    // Only where the Persona's CanvasDrawElement is on, which gives content
+    // its drawable state.
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+    const std::u16string* const content = element.FindAttribute(u"content");
+    return features &&
+           features->IsEnabled(bindings::RuntimeFeature::kCanvasDrawElement) &&
+           content && base::EqualsCaseInsensitiveASCII(*content, u"drawable");
+  }
+  return !element.HasHTMLTagName(u"embed") &&
+         !element.HasHTMLTagName(u"iframe") &&
+         !element.HasHTMLTagName(u"frame") && !element.HasHTMLTagName(u"img") &&
+         !element.HasHTMLTagName(u"video") && !element.HasHTMLTagName(u"audio");
+}
+
+bool HTMLPlugInElement::AllowedToLoadFrameUrl() const {
+  const Frame* const frame = ContentFrame();
+  if (!frame ||
+      !GetDocument().CompleteUrl(url_).SchemeIs(url::kJavaScriptScheme)) {
+    return true;
+  }
+  const Window* const window = GetDocument().ContextWindow();
+  const Window* const frame_window = frame->DomWindow();
+  return window && frame_window &&
+         window->GetSecurityOrigin().IsSameOriginWith(
+             frame_window->GetSecurityOrigin());
+}
+
+bool HTMLPlugInElement::IsImageType() const {
+  if (const Window* const window = GetDocument().DefaultView();
+      window && window->GetFrame()) {
+    return GetObjectContentType() == ObjectContentType::kImage;
+  }
+  return IsSupportedImageMimeType(base::UTF16ToUTF8(service_type_));
+}
+
+HTMLPlugInElement::ObjectContentType HTMLPlugInElement::GetObjectContentType()
+    const {
+  const GURL url = GetDocument().CompleteUrl(url_);
+  const std::string mime_type = service_type_.empty()
+                                    ? MimeTypeFromUrl(url)
+                                    : base::UTF16ToUTF8(service_type_);
+  if (mime_type.empty()) {
+    return ObjectContentType::kFrame;
+  }
+  // A Page has no plugins, as Chrome started with --disable-plugins has no
+  // PluginData, so a plugin's type, PDF's among them, which Chrome's viewer
+  // shows, is none that the element loads: a Known Gap.
+  if (IsSupportedImageMimeType(mime_type)) {
+    return ObjectContentType::kImage;
+  }
+  if (IsSupportedNonImageMimeType(mime_type)) {
+    return ObjectContentType::kFrame;
+  }
+  return ObjectContentType::kNone;
+}
+
+bool HTMLPlugInElement::RequestObject() {
+  if (url_.empty() && service_type_.empty()) {
+    return false;
+  }
+  // ProtocolIsJavaScript(), which skips what the URL parser skips, so the
+  // resolved URL's scheme decides, as the frame's loader sees it.
+  const GURL url = url_.empty() ? GURL() : GetDocument().CompleteUrl(url_);
+  if (url.SchemeIs(url::kJavaScriptScheme)) {
+    return false;
+  }
+  if (!AllowedToLoadObject(url, service_type_)) {
+    return false;
+  }
+  // A plugin's type and one that nothing shows load nothing, as the Page
+  // has no plugin to load.
+  const ObjectContentType type = GetObjectContentType();
+  if (type != ObjectContentType::kFrame && type != ObjectContentType::kImage) {
+    return false;
+  }
+  // LoadOrRedirectSubframe(), named by the name attribute, in place of the
+  // frame's entry. No URL, with a type, is about:blank.
+  const std::u16string* const name = FindAttribute(u"name");
+  return LoadOrRedirectSubframe(
+      url.is_empty() ? GURL(url::kAboutBlankURL) : url,
+      name ? *name : std::u16string(),
+      /*replace_current_item=*/true);
+}
+
+void HTMLPlugInElement::OverrideFlashEmbedWithHtml() {
+  const GURL overridden =
+      mitto::OverrideFlashEmbedWithHtml(GetDocument().CompleteUrl(url_));
+  if (overridden.is_empty()) {
+    return;
+  }
+  url_ = base::UTF8ToUTF16(overridden.spec());
+  SetServiceType(u"text/html");
+}
+
+void HTMLPlugInElement::DispatchErrorEvent() {
+  bindings::EventInit init;
+  Event* const event = Event::Create(u"error", init);
+  event->SetTrusted(true);
+  DispatchEvent(event);
+}
+
+bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
+                                            const std::u16string& mime_type) {
+  if (url.is_empty() && mime_type.empty()) {
+    return false;
+  }
+  // A URL, if the element gives one, has to parse, which a URL that
+  // CompleteUrl() could not resolve, empty here, does not.
+  if (!url_.empty() && !url.is_valid()) {
+    return false;
+  }
+  if (IsJavaAppletMimeType(mime_type)) {
+    return false;
+  }
+  // ContentSecurityPolicy::AllowObjectFromSource(): the document's object-src
+  // allows the URL, or reports its violation and refuses it. No request of a
+  // Page is held to a fetch directive yet: a Known Gap of #503's.
+  //
+  // MixedContentChecker::ShouldBlockFetch() of the request context OBJECT,
+  // which is blockable: no request of a Page is held to mixed content yet,
+  // a Known Gap of #503's.
+  return true;
+}
+
+PluginUpdates::PluginUpdates(Document& document) : document_(&document) {
+  // The Page's main thread makes them all.
+  static uint64_t last_id = 0;
+  id_ = ++last_id;
+}
+
+void PluginUpdates::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
+  awaiting_subtree_attach_.Trace(visitor);
+  awaiting_attach_.Trace(visitor);
+  awaiting_layout_.Trace(visitor);
+  part_update_set_.Trace(visitor);
+}
+
+void PluginUpdates::DelayLoadEventUntilLayoutTreeUpdate() {
+  if (delay_load_event_until_layout_tree_update_) {
+    return;
+  }
+  delay_load_event_until_layout_tree_update_ = true;
+  document_->IncrementLoadEventDelayCount();
+}
+
+void PluginUpdates::UnblockLoadEventAfterLayoutTreeUpdate() {
+  if (!delay_load_event_until_layout_tree_update_) {
+    return;
+  }
+  delay_load_event_until_layout_tree_update_ = false;
+  document_->DecrementLoadEventDelayCount();
+}
+
+void PluginUpdates::ScheduleAttach(HTMLPlugInElement& element) {
+  awaiting_attach_.push_back(&element);
+  RequestLayoutUpdate();
+}
+
+void PluginUpdates::ScheduleLayout(HTMLPlugInElement& element) {
+  awaiting_layout_.push_back(&element);
+  RequestLayoutUpdate();
+}
+
+void PluginUpdates::AddPartToUpdate(HTMLPlugInElement& element) {
+  // Once, in the place that it first took, as in Blink's linked set.
+  if (element.queued_in_updates_ == id_) {
+    return;
+  }
+  element.queued_in_updates_ = id_;
+  part_update_set_.push_back(&element);
+}
+
+void PluginUpdates::RequestLayoutUpdate() {
+  Window* const window = document_->DefaultView();
+  if (layout_update_requested_ || !window) {
+    return;
+  }
+  layout_update_requested_ = true;
+  window->RequestPostLifecycleSteps(base::BindOnce(
+      [](const cppgc::WeakPersistent<PluginUpdates>& updates) {
+        if (updates) {
+          updates->layout_update_requested_ = false;
+          updates->UpdateLayout();
+        }
+      },
+      cppgc::WeakPersistent<PluginUpdates>(this)));
+}
+
+void PluginUpdates::ScheduleSubtreeAttach(Node& root) {
+  // Once for each root until the update, however often it changes.
+  for (const Node* const waiting : awaiting_subtree_attach_.ToVector()) {
+    if (waiting == &root) {
+      return;
+    }
+  }
+  awaiting_subtree_attach_.push_back(&root);
+  RequestLayoutUpdate();
+}
+
+void PluginUpdates::CollectSubtreeAttaches() {
+  // The object and embed elements of each root's flat tree, which the
+  // reattach takes: those of its shadow trees and those that its slots take,
+  // at their places now.
+  const std::vector<Node*> roots = awaiting_subtree_attach_.ToVector();
+  awaiting_subtree_attach_.clear();
+  NodeVector pending;
+  for (Node* const root : roots) {
+    if (root && root->IsConnected() && &root->GetDocument() == document_) {
+      pending.emplace_back(root);
+    }
+  }
+  while (!pending.empty()) {
+    const cppgc::Persistent<Node> root = std::move(pending.back());
+    pending.pop_back();
+    NodeVector nodes;
+    root->CollectShadowIncludingInclusiveDescendants(nodes);
+    for (Node* const node : nodes) {
+      if (!node->IsElementNode()) {
+        continue;
+      }
+      auto* const element = static_cast<Element*>(node);
+      if (element->HasHTMLTagName(u"object") ||
+          element->HasHTMLTagName(u"embed")) {
+        awaiting_attach_.push_back(static_cast<HTMLPlugInElement*>(element));
+      } else if (element->HasHTMLTagName(u"slot")) {
+        for (Node* const assigned :
+             static_cast<HTMLSlotElement*>(element)->AssignedNodes()) {
+          pending.emplace_back(assigned);
+        }
+      }
+    }
+  }
+}
+
+void PluginUpdates::UpdateLayoutTree() {
+  CollectSubtreeAttaches();
+  const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
+      InTreeOrder(awaiting_attach_, *document_);
+  awaiting_attach_.clear();
+  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
+    element->AttachLayoutTree();
+  }
+  UnblockLoadEventAfterLayoutTreeUpdate();
+}
+
+void PluginUpdates::UpdateLayout() {
+  UpdateLayoutTree();
+  const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
+      InTreeOrder(awaiting_layout_, *document_);
+  awaiting_layout_.clear();
+  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
+    element->UpdateAfterLayout();
+  }
+  ScheduleUpdatePluginsIfNecessary();
+}
+
+void PluginUpdates::LoadPluginsSoon() {
+  Window* const window = document_->DefaultView();
+  WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
+  if (plugin_loading_task_ || !tasks) {
+    return;
+  }
+  const uint64_t task = plugin_loading_task_ = ++last_task_;
+  tasks->PostTask(TaskType::kInternalLoading,
+                  base::BindOnce(
+                      [](const cppgc::WeakPersistent<PluginUpdates>& updates,
+                         uint64_t task) {
+                        if (updates && updates->plugin_loading_task_ == task) {
+                          updates->plugin_loading_task_ = 0;
+                          updates->UpdateLayout();
+                        }
+                      },
+                      cppgc::WeakPersistent<PluginUpdates>(this), task));
+}
+
+void PluginUpdates::ScheduleUpdatePluginsIfNecessary() {
+  Window* const window = document_->DefaultView();
+  WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
+  if (update_plugins_task_ || part_update_set_.empty() || !tasks) {
+    return;
+  }
+  const uint64_t task = update_plugins_task_ = ++last_task_;
+  tasks->PostTask(TaskType::kInternalLoading,
+                  base::BindOnce(
+                      [](const cppgc::WeakPersistent<PluginUpdates>& updates,
+                         uint64_t task) {
+                        if (updates && updates->update_plugins_task_ == task) {
+                          updates->update_plugins_task_ = 0;
+                          updates->UpdatePluginsTimerFired();
+                        }
+                      },
+                      cppgc::WeakPersistent<PluginUpdates>(this), task));
+}
+
+void PluginUpdates::FlushAnyPendingPostLayoutTasks() {
+  if (!update_plugins_task_) {
+    return;
+  }
+  update_plugins_task_ = 0;
+  UpdatePluginsTimerFired();
+}
+
+void PluginUpdates::UpdatePluginsTimerFired() {
+  constexpr int kMaxUpdatePluginsIterations = 2;
+  for (int i = 0; i < kMaxUpdatePluginsIterations; ++i) {
+    if (UpdatePlugins()) {
+      return;
+    }
+  }
+}
+
+bool PluginUpdates::UpdatePlugins() {
+  if (part_update_set_.empty()) {
+    return true;
+  }
+  // Scripts that the updates run may ask for more, which wait for the next
+  // round, and may remove an element that waits, which is held until then.
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> elements;
+  for (HTMLPlugInElement* const element : part_update_set_.ToVector()) {
+    if (element) {
+      element->queued_in_updates_ = 0;
+      elements.emplace_back(element);
+    }
+  }
+  part_update_set_.clear();
+  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
+    if (element->NeedsPluginUpdate() && element->HasLayoutObject()) {
+      element->UpdatePlugin();
+    }
+    // One that asked for itself again waits no more.
+    if (element->queued_in_updates_ == id_) {
+      element->queued_in_updates_ = 0;
+      HTMLPlugInElement* const updated = element.Get();
+      part_update_set_.EraseIf([updated](HTMLPlugInElement* item) {
+        return !item || item == updated;
+      });
+    }
+  }
+  return part_update_set_.empty();
+}
+
+bool PluginUpdates::MayUpdateLayoutTree() const {
+  const Window* const window = document_->DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  if (!frame || !document_->HaveRenderBlockingStylesheetsLoaded()) {
+    return false;
+  }
+  return !frame->Parent() || !document_->IsInitialOrSynchronousAboutBlank();
+}
+
+void PluginUpdates::DidFinishParsing() {
+  if (!document_->IsInitialEmptyDocument() && MayUpdateLayoutTree()) {
+    UpdateLayoutTree();
+  }
+}
+
+void PluginUpdates::DidDispatchLoadEvent() {
+  // A frame's view is visible while the Page's is, which a Page's always is
+  // while it runs scripts.
+  if (MayUpdateLayoutTree()) {
+    UpdateLayout();
+  }
+}
+
+}  // namespace mitto

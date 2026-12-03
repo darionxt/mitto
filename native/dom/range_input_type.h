@@ -57,6 +57,9 @@ class RangeInputType final : public InputType {
   Decimal ParseToNumber(std::u16string_view value,
                         const Decimal& default_value) const override;
   std::u16string Serialize(const Decimal& value) const override;
+  double ValueAsDouble() const override;
+  void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
+      const override;
 };
 
 }  // namespace mitto
