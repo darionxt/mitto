@@ -115,15 +115,19 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // content in place of what it loaded, which an embed has none of.
   virtual bool UsesFallbackContent() const;
 
-  // Whether the element would have a layout object: none inside an object
-  // that shows what it loaded rather than its fallback content, as that
-  // object's layout lays none of its children out, and, for an embed, none
-  // without src or type (HTMLEmbedElement::LayoutObjectIsNeeded()). Its style,
-  // display:none among it, is a Known Gap until a Page has styles.
+  // Whether the element would have a layout object: none inside an element
+  // whose layout lays none of its children out, such as an object that shows
+  // what it loaded rather than its fallback content, a frame, an image or a
+  // video, and, for an embed, none without src or type
+  // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its style, display:none among
+  // it, is a Known Gap until a Page has styles.
   virtual bool LayoutObjectIsNeeded() const;
 
  private:
   enum class ObjectContentType { kNone, kImage, kFrame, kPlugin };
+
+  // Whether the layout of `element`, an ancestor, lays out its children.
+  static bool LaysOutChildren(const Element& element);
 
   // HTMLPlugInElement::GetObjectContentType(), for the type that the element
   // gives, else its URL's well-known one.

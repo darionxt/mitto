@@ -2583,7 +2583,8 @@ void PageHost::OnRequestBodyEnded(const PageRequestBodyEnded& ended) {
 void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_started();
   request.set_response_url(GURL(event.url));
-  if (request.is_navigation() && !MakesDocument(event)) {
+  if (request.is_navigation() && !MakesDocument(event) &&
+      !RendersObjectFallback(request, event)) {
     DropNavigation(request, event);
     return;
   }
@@ -2618,6 +2619,18 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     }
   }
   StartResponse(request, event);
+}
+
+bool PageHost::RendersObjectFallback(const Request& request,
+                                     const RequestEvent& event) const {
+  // NavigationRequest::ShouldRenderFallbackContentForResponse(), which
+  // decides before a download: an object's response whose status is not a
+  // success reaches the Page, which reads its body to the end and shows the
+  // object's fallback content, whatever its type or Content-Disposition.
+  const auto frame = frame_navigation_responses_.find(request.number());
+  return frame != frame_navigation_responses_.end() &&
+         frame->second.kind == PageRequestKind::kObject &&
+         (event.status < 200 || event.status > 299);
 }
 
 void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
@@ -2667,8 +2680,10 @@ void PageHost::FinishSniffing(Request& request) {
   // download_utils::IsDownload() decides from the type that the network
   // service sniffed. Any other sniffed type reaches the Page as the
   // response's own, which its document takes.
-  if (request.is_navigation() && (MustDownloadMimeType(sniffing.sniffed) ||
-                                  !IsSupportedMimeType(sniffing.sniffed))) {
+  if (request.is_navigation() &&
+      !RendersObjectFallback(request, sniffing.response) &&
+      (MustDownloadMimeType(sniffing.sniffed) ||
+       !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     DropNavigation(request, sniffing.response);

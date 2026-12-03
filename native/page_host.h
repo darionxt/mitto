@@ -776,6 +776,10 @@ class PageHost final : public PageChannel::Delegate {
   // A navigation whose response the Page makes no document of: it keeps its
   // document, and the library reads the body to its end and drops it.
   void DropNavigation(Request& request, const RequestEvent& event);
+  // Whether `event`, the response to `request`, is an object's frame's whose
+  // status is not a success, which makes no document and no download.
+  bool RendersObjectFallback(const Request& request,
+                             const RequestEvent& event) const;
   // Tells the Page that the response of `request` has started.
   // Returns whether the response reached the Page: a frame's navigation that
   // its parent's embedder policy blocks ended instead.

@@ -147,7 +147,7 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     event stream of one message, after 300 ms; /unparseable... a redirect to a URL of the request's host that does not
     parse for its first request and the document of /child... for each later one; /star a text body whose type is */*;
     /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML;
-    /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body; anything else the top-level page.
+    /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body, an attachment for a query that says download; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -212,7 +212,10 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
         body = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="5"><title>svg</title></svg>'
         return 200, {"Content-Type": "image/svg+xml", "Cache-Control": "no-store"}, body
     if path.startswith("/missing"):
-        return 404, {**html_type, "Cache-Control": "no-store"}, b"<!doctype html><p id=c>missing</p>"
+        missing_headers = {**html_type, "Cache-Control": "no-store"}
+        if "download" in path:
+            missing_headers["Content-Disposition"] = "attachment"
+        return 404, missing_headers, b"<!doctype html><p id=c>missing</p>"
     if path in {"/mhtml", "/rfc822"}:
         content_type = "multipart/related" if path == "/mhtml" else "message/rfc822"
         return 200, {"Content-Type": content_type}, b"<!doctype html><p>archived"

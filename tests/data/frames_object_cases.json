@@ -76,6 +76,12 @@
         ],
         "shown": "no window"
       },
+      "javascriptWithATab": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
       "badUrl": {
         "events": [
           "error"
@@ -89,6 +95,12 @@
         "shown": "no window"
       },
       "missingFallback": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "missingDownload": {
         "events": [
           "error"
         ],
@@ -155,6 +167,9 @@
           "embed load"
         ],
         "object": "no window"
+      },
+      "video": {
+        "frames": 0
       }
     },
     "changes": {

@@ -58,7 +58,12 @@ REDIRECTED_KINDS = [*ALL_KINDS, PING]
 SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 # The kinds whose hints go in a navigation's order, which the browser adds.
-NAVIGATIONS = [mitto.RequestKind.NAVIGATION, mitto.RequestKind.IFRAME]
+NAVIGATIONS = [
+    mitto.RequestKind.NAVIGATION,
+    mitto.RequestKind.IFRAME,
+    mitto.RequestKind.OBJECT,
+    mitto.RequestKind.EMBED,
+]
 
 CLIENT_HINTS = ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"]
 FETCH_METADATA = {kind: ["Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"] for kind in mitto.RequestKind} | {
@@ -784,9 +789,10 @@ def test_a_cross_site_navigation_says_nothing_of_storage_access_because_it_becom
     assert servers.received[0].header("Sec-Fetch-Storage-Access") is None
 
 
-def test_a_cross_site_frame_says_its_storage_access(servers: Servers) -> None:
+@pytest.mark.parametrize("kind", ["iframe", "object", "embed"])
+def test_a_cross_site_frame_says_its_storage_access(servers: Servers, kind: str) -> None:
     with new_session() as session:
-        session.get(servers.https(CROSS_SITE), kind="iframe", initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE), kind=kind, initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Sec-Fetch-Storage-Access") == "active"
     names = servers.received[0].names
@@ -1099,9 +1105,12 @@ def _cookie_names(received: Received) -> set[str]:
         ("beacon", CROSS_SITE, {"none"}),
         ("favicon", CROSS_SITE, {"none"}),
         ("worker", HOST, {"strict", "lax", "none"}),
-        # A frame stays in its page, so a frame of another site gets no cookie that keeps to its site.
+        # A frame stays in its page, so a frame of another site gets no cookie that keeps to its site, whichever
+        # element holds it.
         ("iframe", SAME_SITE, {"strict", "lax", "none"}),
         ("iframe", CROSS_SITE, {"none"}),
+        ("object", CROSS_SITE, {"none"}),
+        ("embed", CROSS_SITE, {"none"}),
     ],
 )
 def test_which_samesite_cookies_a_request_sends(servers: Servers, kind: str, host: str, expected: set[str]) -> None:
@@ -1154,6 +1163,8 @@ def test_a_navigation_the_browser_started_sends_every_cookie(servers: Servers) -
         ("fetch", CROSS_SITE, set[str]()),
         ("iframe", SAME_SITE, {"strict", "lax", "none"}),
         ("iframe", CROSS_SITE, {"none"}),
+        ("object", CROSS_SITE, {"none"}),
+        ("embed", CROSS_SITE, {"none"}),
     ],
 )
 def test_which_samesite_cookies_a_response_sets(servers: Servers, kind: str, host: str, expected: set[str]) -> None:

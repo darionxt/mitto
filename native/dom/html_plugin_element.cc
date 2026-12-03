@@ -59,21 +59,31 @@ PluginUpdates* PluginUpdatesOf(const Element& element) {
 }
 
 // The elements of `elements` that are still connected to `document`, each
-// once, in tree order, as Blink's style recalc and layout walk the tree.
-std::vector<HTMLPlugInElement*> InTreeOrder(
+// once, in tree order, as Blink's style recalc and layout walk the tree,
+// held while a script that one's update runs may remove another.
+std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
     const WeakHeapVector<HTMLPlugInElement>& elements,
     const Document& document) {
-  std::vector<HTMLPlugInElement*> items = elements.ToVector();
-  std::erase_if(items, [&document](const HTMLPlugInElement* element) {
-    return !element || !element->IsConnected() ||
-           &element->GetDocument() != &document;
-  });
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> items;
+  for (HTMLPlugInElement* const element : elements.ToVector()) {
+    if (element && element->IsConnected() &&
+        &element->GetDocument() == &document) {
+      items.emplace_back(element);
+    }
+  }
   std::stable_sort(items.begin(), items.end(),
-                   [](HTMLPlugInElement* a, HTMLPlugInElement* b) {
-                     return a != b && (a->CompareDocumentPosition(b) &
-                                       Node::kDocumentPositionFollowing);
+                   [](const cppgc::Persistent<HTMLPlugInElement>& a,
+                      const cppgc::Persistent<HTMLPlugInElement>& b) {
+                     return a.Get() != b.Get() &&
+                            (a->CompareDocumentPosition(b.Get()) &
+                             Node::kDocumentPositionFollowing);
                    });
-  items.erase(std::unique(items.begin(), items.end()), items.end());
+  items.erase(std::unique(items.begin(), items.end(),
+                          [](const cppgc::Persistent<HTMLPlugInElement>& a,
+                             const cppgc::Persistent<HTMLPlugInElement>& b) {
+                            return a.Get() == b.Get();
+                          }),
+              items.end());
   return items;
 }
 
@@ -245,13 +255,31 @@ bool HTMLPlugInElement::LayoutObjectIsNeeded() const {
   for (const Node* ancestor = ParentNode(); ancestor;
        ancestor = ancestor->ParentNode()) {
     if (ancestor->IsElementNode() &&
-        static_cast<const Element*>(ancestor)->HasHTMLTagName(u"object") &&
-        !static_cast<const HTMLPlugInElement*>(ancestor)
-             ->UsesFallbackContent()) {
+        !LaysOutChildren(*static_cast<const Element*>(ancestor))) {
       return false;
     }
   }
   return true;
+}
+
+// static
+bool HTMLPlugInElement::LaysOutChildren(const Element& element) {
+  // LayoutReplaced::CanHaveChildren(): an image's, a frame's, an embed's and
+  // an object's that shows what it loaded lay out no child of the element;
+  // LayoutMedia::IsChildAllowed() takes only its controls; and
+  // LayoutHTMLCanvas::IsChildAllowed() only those of a canvas whose content
+  // is drawable.
+  if (element.HasHTMLTagName(u"object")) {
+    return static_cast<const HTMLPlugInElement&>(element).UsesFallbackContent();
+  }
+  if (element.HasHTMLTagName(u"canvas")) {
+    const std::u16string* const content = element.FindAttribute(u"content");
+    return content && base::EqualsCaseInsensitiveASCII(*content, u"drawable");
+  }
+  return !element.HasHTMLTagName(u"embed") &&
+         !element.HasHTMLTagName(u"iframe") &&
+         !element.HasHTMLTagName(u"frame") && !element.HasHTMLTagName(u"img") &&
+         !element.HasHTMLTagName(u"video") && !element.HasHTMLTagName(u"audio");
 }
 
 bool HTMLPlugInElement::IsImageType() const {
@@ -287,11 +315,12 @@ bool HTMLPlugInElement::RequestObject() {
   if (url_.empty() && service_type_.empty()) {
     return false;
   }
-  if (base::StartsWith(url_, u"javascript:",
-                       base::CompareCase::INSENSITIVE_ASCII)) {
+  // ProtocolIsJavaScript(), which skips what the URL parser skips, so the
+  // resolved URL's scheme decides, as the frame's loader sees it.
+  const GURL url = url_.empty() ? GURL() : GetDocument().CompleteUrl(url_);
+  if (url.SchemeIs(url::kJavaScriptScheme)) {
     return false;
   }
-  const GURL url = url_.empty() ? GURL() : GetDocument().CompleteUrl(url_);
   if (!AllowedToLoadObject(url, service_type_)) {
     return false;
   }
@@ -399,10 +428,10 @@ void PluginUpdates::RequestLayoutUpdate() {
 }
 
 void PluginUpdates::UpdateLayoutTree() {
-  const std::vector<HTMLPlugInElement*> elements =
+  const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
       InTreeOrder(awaiting_attach_, *document_);
   awaiting_attach_.clear();
-  for (HTMLPlugInElement* const element : elements) {
+  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
     element->AttachLayoutTree();
   }
   UnblockLoadEventAfterLayoutTreeUpdate();
@@ -410,10 +439,10 @@ void PluginUpdates::UpdateLayoutTree() {
 
 void PluginUpdates::UpdateLayout() {
   UpdateLayoutTree();
-  const std::vector<HTMLPlugInElement*> elements =
+  const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
       InTreeOrder(awaiting_layout_, *document_);
   awaiting_layout_.clear();
-  for (HTMLPlugInElement* const element : elements) {
+  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
     element->UpdateAfterLayout();
   }
   ScheduleUpdatePluginsIfNecessary();
@@ -479,19 +508,22 @@ bool PluginUpdates::UpdatePlugins() {
     return true;
   }
   // Scripts that the updates run may ask for more, which wait for the next
-  // round.
-  const std::vector<HTMLPlugInElement*> elements = part_update_set_.ToVector();
-  part_update_set_.clear();
-  for (HTMLPlugInElement* const element : elements) {
-    if (!element) {
-      continue;
+  // round, and may remove an element that waits, which is held until then.
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> elements;
+  for (HTMLPlugInElement* const element : part_update_set_.ToVector()) {
+    if (element) {
+      elements.emplace_back(element);
     }
+  }
+  part_update_set_.clear();
+  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
     if (element->NeedsPluginUpdate() && element->HasLayoutObject()) {
       element->UpdatePlugin();
     }
     // One that asked for itself again waits no more.
-    part_update_set_.EraseIf([element](HTMLPlugInElement* item) {
-      return !item || item == element;
+    HTMLPlugInElement* const updated = element.Get();
+    part_update_set_.EraseIf([updated](HTMLPlugInElement* item) {
+      return !item || item == updated;
     });
   }
   return part_update_set_.empty();

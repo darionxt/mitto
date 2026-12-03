@@ -129,9 +129,11 @@
       unknownTypeFallback: [{data: '/child?object-unknown-fallback', type: 'application/x-mitto-unknown'}, true],
       typeOnly: [{type: 'text/html'}],
       javascript: [{data: 'javascript:"x"', type: 'text/html'}],
+      javascriptWithATab: [{data: 'java\tscript:"x"', type: 'text/html'}],
       badUrl: [{data: 'http://:80/object', type: 'text/html'}],
       missing: [{data: '/missing?object', type: 'text/html'}],
       missingFallback: [{data: '/missing?object-fallback', type: 'text/html'}, true],
+      missingDownload: [{data: '/missing?object-download', type: 'text/html'}],
     };
     const made = Object.entries(cases).map(([name, [attributes, fallback]]) => [
       name,
@@ -219,7 +221,8 @@ addEventListener('load', () => {
   });
 
   // An embed inside an object loads nothing while the object shows what it
-  // loaded, and loads once the object shows its fallback content.
+  // loaded, and loads once the object shows its fallback content; one inside
+  // a video loads nothing, as a video lays out none of its children.
   await caseOf('nested', async () => {
     const results = {};
     for (const [name, data] of [['shown', '/child?nested-outer'], ['fallback', '/missing?nested-outer']]) {
@@ -240,6 +243,16 @@ addEventListener('load', () => {
       results[name] = {frames: window.length - before, events, object: shown(object)};
       object.remove();
     }
+    const before = window.length;
+    const video = document.createElement('video');
+    const embed = document.createElement('embed');
+    embed.setAttribute('src', '/child?nested-video');
+    embed.setAttribute('type', 'text/html');
+    video.appendChild(embed);
+    document.body.appendChild(video);
+    await settle(2000);
+    results.video = {frames: window.length - before};
+    video.remove();
     return results;
   });
 
