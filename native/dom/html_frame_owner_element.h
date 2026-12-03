@@ -64,6 +64,10 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // the current window's, as the HTML Standard's getter and Blink's
   // [CheckSecurity=ReturnValue] check it, and otherwise null.
   mitto::Document* ContentDocument() const;
+  // getSVGDocument() of an embed, an iframe or an object: contentDocument,
+  // if it is an SVG document, as Blink's IsSVGDocument() says of one that an
+  // image/svg+xml response made.
+  mitto::Document* GetSVGDocument() const;
 
   // What the Page uses.
   //

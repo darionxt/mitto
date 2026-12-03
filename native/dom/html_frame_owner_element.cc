@@ -18,6 +18,7 @@
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/window.h"
+#include "mitto/mime_types.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -86,6 +87,15 @@ mitto::Document* HTMLFrameOwnerElement::ContentDocument() const {
     return nullptr;
   }
   return &window->GetDocument();
+}
+
+mitto::Document* HTMLFrameOwnerElement::GetSVGDocument() const {
+  mitto::Document* const document = ContentDocument();
+  return document &&
+                 DocumentKindOf(base::UTF16ToUTF8(document->ContentType())) ==
+                     DocumentKind::kSvg
+             ? document
+             : nullptr;
 }
 
 void HTMLFrameOwnerElement::DispatchLoad() {
