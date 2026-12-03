@@ -89,6 +89,17 @@
     "body": "<!doctype html><html><head></head><body><div id=parsed onclick=\"parsed()\"></div><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst SVG = 'http://www.w3.org/2000/svg', XLINK = 'http://www.w3.org/1999/xlink';\nconst MATHML = 'http://www.w3.org/1998/Math/MathML';\nconst d = document.createElement('div'); document.body.append(d);let step = '';trustedTypes.createPolicy('default', {createScript: (s, type, sink) => { out.args.push([s, type, sink]); const now = step; step = ''; if (now === 'remove') d.removeAttribute('onclick'); if (now === 'add') { d.setAttribute('title', 't'); d.setAttribute('onclick', 'early()'); } if (now === 'detach') d.removeAttributeNode(d.getAttributeNode('onclick')); if (now === 'move') { const a = d.getAttributeNode('onclick'); d.removeAttributeNode(a); other.setAttributeNode(a); } return s + ';'; }});const other = document.createElement('span');const names = e => Array.from(e.attributes, a => a.name + '=' + a.value).join(' ');attempt('set', () => { d.setAttribute('id', 'i'); d.setAttribute('onclick', 'a()'); return names(d); });attempt('remove', () => { step = 'remove'; d.setAttribute('onclick', 'b()'); return names(d); });attempt('add', () => { step = 'add'; d.removeAttribute('onclick'); d.removeAttribute('title'); d.setAttribute('onclick', 'c()'); return names(d); });attempt('detach', () => { step = ''; const a = d.getAttributeNode('onclick'); step = 'detach'; a.value = 'd()'; return names(d) + ' / ' + a.value + ' ' + a.ownerElement; });attempt('move', () => { step = ''; d.setAttribute('onclick', 'e()'); const a = d.getAttributeNode('onclick'); step = 'move'; a.value = 'f()'; return names(d) + ' / ' + names(other); });</script></body></html>"
    }
   },
+  "svg-href-backing": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><div id=parsed onclick=\"parsed()\"></div><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst SVG = 'http://www.w3.org/2000/svg', XLINK = 'http://www.w3.org/1999/xlink';\nconst MATHML = 'http://www.w3.org/1998/Math/MathML';\nconst p = trustedTypes.createPolicy('p', {createScriptURL: s => s});const s = document.createElementNS(SVG, 'script'); s.setAttributeNS(XLINK, 'xlink:href', p.createScriptURL('/first'));trustedTypes.createPolicy('default', {createScriptURL: (u, type, sink) => { out.args.push([u, type, sink]); s.setAttribute('href', p.createScriptURL('/callback')); return u + '?ok'; }});const hrefs = () => 'xlink:href=' + s.getAttributeNS(XLINK, 'href') + ' href=' + s.getAttribute('href');attempt('before', hrefs);attempt('href.baseVal', () => { s.href.baseVal = '/outer'; return hrefs(); });attempt('baseVal read', () => s.href.baseVal);</script></body></html>"
+   }
+  },
   "names-list": {
    "/p": {
     "headers": [
@@ -5118,6 +5129,24 @@
      "@x.y/z#1=%_- ok @x.y/z#1=%_-"
     ],
     "args": []
+   },
+   "console": []
+  },
+  "svg-href-backing": {
+   "value": {
+    "events": [],
+    "log": [
+     "before ok xlink:href=/first href=null",
+     "href.baseVal ok xlink:href=/outer?ok href=/callback",
+     "baseVal read ok /callback"
+    ],
+    "args": [
+     [
+      "/outer",
+      "TrustedScriptURL",
+      "SVGScriptElement href"
+     ]
+    ]
    },
    "console": []
   }

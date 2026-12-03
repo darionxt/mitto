@@ -7,8 +7,9 @@ SVG script's href, through setAttribute(), setAttributeNS(), setAttributeNode(),
 properties that take one, a script's src, text and textContent, an embed's src, an object's data and codeBase and an
 SVG script's href, and attributes and properties that take none, and makes policies of names that the trusted-types
 directive allows or refuses. Some make a default policy, whose createHTML(), createScript() and createScriptURL() see
-each sink's value, one of which changes the element while its attribute is checked, and some a policy of their own,
-whose trusted types pass where their type is the sink's. The expected values in
+each sink's value, one of which changes the element while its attribute is checked, and one gives an SVG script an href
+while its xlink:href takes a value, and some a policy of their own, whose trusted types pass where their type is the
+sink's. The expected values in
 tests/data/trusted_types_attributes_cases.json, which holds each case's page too, are what headless Chrome for Testing
 157.0.8103.79 gave for the same pages, the same twice: what each assignment gave or threw, what the default policy saw,
 the fields of each securitypolicyviolation event, and the console's lines.
