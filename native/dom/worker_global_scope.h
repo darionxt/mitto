@@ -20,6 +20,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
@@ -86,7 +87,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   // WorkerPerformance, made the first time, which counts from when the worker
   // started.
   mitto::Performance* Performance() override;
-  void ImportScripts(const std::vector<std::u16string>& urls,
+  void ImportScripts(const std::vector<bindings::TrustedString>& urls,
                      bindings::ExceptionState& exception_state);
   v8::Local<v8::Value> StructuredClone(
       v8::Local<v8::Value> value,

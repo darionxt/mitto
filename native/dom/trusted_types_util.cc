@@ -19,8 +19,11 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_names.h"
+#include "mitto/dom/qualified_name.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/trusted_html_parser_options.h"
 #include "mitto/dom/trusted_type_policy.h"
@@ -35,6 +38,12 @@ namespace {
 
 enum TrustedTypeViolationKind {
   kTrustedHTMLAssignment,
+  kTrustedScriptAssignment,
+  kTrustedScriptURLAssignment,
+  kTrustedScriptAssignmentAndDefaultPolicyFailed,
+  kTrustedScriptAssignmentAndNoDefaultPolicyExisted,
+  kTrustedScriptURLAssignmentAndDefaultPolicyFailed,
+  kTrustedScriptURLAssignmentAndNoDefaultPolicyExisted,
   kTrustedHTMLAssignmentAndDefaultPolicyFailed,
   kTrustedHTMLAssignmentAndNoDefaultPolicyExisted,
   kTrustedHTMLParserOptionsTransform,
@@ -46,6 +55,22 @@ const char* GetMessage(TrustedTypeViolationKind kind) {
   switch (kind) {
     case kTrustedHTMLAssignment:
       return "This document requires 'TrustedHTML' assignment.";
+    case kTrustedScriptAssignment:
+      return "This document requires 'TrustedScript' assignment.";
+    case kTrustedScriptURLAssignment:
+      return "This document requires 'TrustedScriptURL' assignment.";
+    case kTrustedScriptAssignmentAndDefaultPolicyFailed:
+      return "This document requires 'TrustedScript' assignment and the "
+             "'default' policy failed to execute.";
+    case kTrustedScriptAssignmentAndNoDefaultPolicyExisted:
+      return "This document requires 'TrustedScript' assignment and no "
+             "'default' policy for 'TrustedScript' has been defined.";
+    case kTrustedScriptURLAssignmentAndDefaultPolicyFailed:
+      return "This document requires 'TrustedScriptURL' assignment and the "
+             "'default' policy failed to execute.";
+    case kTrustedScriptURLAssignmentAndNoDefaultPolicyExisted:
+      return "This document requires 'TrustedScriptURL' assignment and no "
+             "'default' policy for 'TrustedScriptURL' has been defined.";
     case kTrustedHTMLAssignmentAndDefaultPolicyFailed:
       return "This document requires 'TrustedHTML' assignment and the "
              "'default' policy failed to execute.";
@@ -194,6 +219,94 @@ std::optional<HtmlSettingOptions> TrustedTypesCheckForParserOptions(
   return HtmlSettingOptions(**result);
 }
 
+// What a trusted type's check of a string asks of the default policy, and the
+// failures it reports, as Blink's TrustedTypesCheckForHTML(),
+// TrustedTypesCheckForScript() and TrustedTypesCheckForScriptURL() have them.
+struct TypeCheck {
+  const char* type_name;
+  TrustedTypeViolationKind assignment;
+  TrustedTypeViolationKind no_default_policy_method;
+  TrustedTypeViolationKind default_policy_failed;
+  bool (TrustedTypePolicy::*has_method)() const;
+  std::optional<std::optional<std::u16string>> (TrustedTypePolicy::*create)(
+      const std::u16string&,
+      const std::vector<v8::Local<v8::Value>>&,
+      bindings::ExceptionState&);
+};
+
+constexpr TypeCheck kHTMLCheck = {
+    "TrustedHTML",
+    kTrustedHTMLAssignment,
+    kTrustedHTMLAssignmentAndNoDefaultPolicyExisted,
+    kTrustedHTMLAssignmentAndDefaultPolicyFailed,
+    &TrustedTypePolicy::HasCreateHTML,
+    &TrustedTypePolicy::CreateHTMLInternal};
+constexpr TypeCheck kScriptCheck = {
+    "TrustedScript",
+    kTrustedScriptAssignment,
+    kTrustedScriptAssignmentAndNoDefaultPolicyExisted,
+    kTrustedScriptAssignmentAndDefaultPolicyFailed,
+    &TrustedTypePolicy::HasCreateScript,
+    &TrustedTypePolicy::CreateScriptInternal};
+constexpr TypeCheck kScriptURLCheck = {
+    "TrustedScriptURL",
+    kTrustedScriptURLAssignment,
+    kTrustedScriptURLAssignmentAndNoDefaultPolicyExisted,
+    kTrustedScriptURLAssignmentAndDefaultPolicyFailed,
+    &TrustedTypePolicy::HasCreateScriptURL,
+    &TrustedTypePolicy::CreateScriptURLInternal};
+
+// https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-process-value-with-a-default-policy
+// of the trusted type `check`: `value` while no policy requires Trusted
+// Types, or what the default policy gives for it, which goes to `compliant`;
+// empty once it failed or threw.
+const std::u16string& CheckForType(const TypeCheck& check,
+                                   const std::u16string& value,
+                                   ExecutionContext* context,
+                                   std::string_view interface_name,
+                                   std::string_view property_name,
+                                   std::u16string& compliant,
+                                   bindings::ExceptionState& exception_state) {
+  if (!RequireTrustedTypesCheck(context)) {
+    return value;
+  }
+  compliant.clear();
+  TrustedTypePolicy* const default_policy = GetDefaultPolicy(context);
+  if (!default_policy) {
+    if (TrustedTypeFail(check.assignment, context, interface_name,
+                        property_name, exception_state, value)) {
+      return compliant;
+    }
+    return value;
+  }
+  if (!(default_policy->*check.has_method)()) {
+    if (TrustedTypeFail(check.no_default_policy_method, context, interface_name,
+                        property_name, exception_state, value)) {
+      return compliant;
+    }
+    return value;
+  }
+  std::optional<std::optional<std::u16string>> result =
+      (default_policy->*check.create)(
+          value,
+          GetDefaultCallbackArgs(exception_state.GetIsolate(), check.type_name,
+                                 interface_name, property_name),
+          exception_state);
+  if (!result) {
+    return compliant;
+  }
+  // Step 4: Handle null-ish string result.
+  if (!*result) {
+    if (TrustedTypeFail(check.default_policy_failed, context, interface_name,
+                        property_name, exception_state, value)) {
+      return compliant;
+    }
+    return value;
+  }
+  compliant = **std::move(result);
+  return compliant;
+}
+
 }  // namespace
 
 ExecutionContext* TrustedTypesContextOf(Document& document) {
@@ -204,6 +317,49 @@ ExecutionContext* TrustedTypesContextOf(Document& document) {
                                                                    : nullptr;
   }
   return document.ContextWindow();
+}
+
+AttributeTrustedType TrustedTypeOfAttribute(const Element& element,
+                                            const QualifiedName& name) {
+  using Type = bindings::TrustedString::Type;
+  const std::u16string_view element_namespace =
+      element.NamespaceURI() ? std::u16string_view(*element.NamespaceURI())
+                             : std::u16string_view();
+  const std::u16string_view local_name = name.local_name;
+  // A QualifiedName of an empty namespace has none.
+  const bool no_namespace = !name.namespace_uri;
+  if (no_namespace && local_name.starts_with(u"on") &&
+      (element_namespace == html_names::kXhtmlNamespace ||
+       element_namespace == html_names::kSvgNamespace ||
+       element_namespace == html_names::kMathMlNamespace) &&
+      TrustedTypePolicyFactory::IsEventHandlerAttributeName(local_name)) {
+    return {Type::kScript, "Element"};
+  }
+  if (!no_namespace && !(*name.namespace_uri == html_names::kXlinkNamespace &&
+                         local_name == u"href")) {
+    return {};
+  }
+  // GetCheckedAttributeTypes() of the elements that have one.
+  const std::u16string_view tag = element.LocalName();
+  if (element_namespace == html_names::kXhtmlNamespace) {
+    if (tag == u"script" && local_name == u"src") {
+      return {Type::kScriptURL, "HTMLScriptElement"};
+    }
+    if (tag == u"embed" && local_name == u"src") {
+      return {Type::kScriptURL, "HTMLEmbedElement"};
+    }
+    if (tag == u"object" &&
+        (local_name == u"data" || local_name == u"codebase")) {
+      return {Type::kScriptURL, "HTMLObjectElement"};
+    }
+    if (tag == u"iframe" && local_name == u"srcdoc") {
+      return {Type::kHTML, "HTMLIFrameElement"};
+    }
+  } else if (element_namespace == html_names::kSvgNamespace &&
+             tag == u"script" && local_name == u"href") {
+    return {Type::kScriptURL, "SVGScriptElement"};
+  }
+  return {};
 }
 
 bool RequireTrustedTypesCheck(ExecutionContext* context) {
@@ -218,46 +374,87 @@ const std::u16string& TrustedTypesCheckForHTML(
     std::string_view property_name,
     std::u16string& compliant,
     bindings::ExceptionState& exception_state) {
-  // https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-process-value-with-a-default-policy
-  if (!RequireTrustedTypesCheck(context)) {
-    return html;
+  return CheckForType(kHTMLCheck, html, context, interface_name, property_name,
+                      compliant, exception_state);
+}
+
+const std::u16string& TrustedTypesCheckForScript(
+    const std::u16string& script,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
+  return CheckForType(kScriptCheck, script, context, interface_name,
+                      property_name, compliant, exception_state);
+}
+
+const std::u16string& TrustedTypesCheckForScriptURL(
+    const std::u16string& script_url,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
+  return CheckForType(kScriptURLCheck, script_url, context, interface_name,
+                      property_name, compliant, exception_state);
+}
+
+const std::u16string& TrustedTypesCheckFor(
+    bindings::TrustedString::Type type,
+    const bindings::TrustedString& value,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
+  // Blink's TrustedTypesCheckFor(): a value of the type the sink takes passes
+  // as its data, and one of another trusted type is checked as its data.
+  if (type == bindings::TrustedString::Type::kNone ||
+      (value.is_trusted && value.type == type)) {
+    return value.value;
   }
-  compliant.clear();
-  TrustedTypePolicy* const default_policy = GetDefaultPolicy(context);
-  if (!default_policy) {
-    if (TrustedTypeFail(kTrustedHTMLAssignment, context, interface_name,
-                        property_name, exception_state, html)) {
-      return compliant;
-    }
-    return html;
+  switch (type) {
+    case bindings::TrustedString::Type::kHTML:
+      return CheckForType(kHTMLCheck, value.value, context, interface_name,
+                          property_name, compliant, exception_state);
+    case bindings::TrustedString::Type::kScript:
+      return CheckForType(kScriptCheck, value.value, context, interface_name,
+                          property_name, compliant, exception_state);
+    case bindings::TrustedString::Type::kScriptURL:
+      return CheckForType(kScriptURLCheck, value.value, context, interface_name,
+                          property_name, compliant, exception_state);
+    case bindings::TrustedString::Type::kNone:
+      break;
   }
-  if (!default_policy->HasCreateHTML()) {
-    if (TrustedTypeFail(kTrustedHTMLAssignmentAndNoDefaultPolicyExisted,
-                        context, interface_name, property_name, exception_state,
-                        html)) {
-      return compliant;
-    }
-    return html;
+  NOTREACHED();
+}
+
+const std::u16string& TrustedTypesCheckForAttribute(
+    Element& element,
+    const QualifiedName& name,
+    const bindings::TrustedString& value,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
+  return TrustedTypesCheckForAttribute(element, name,
+                                       TrustedTypeOfAttribute(element, name),
+                                       value, compliant, exception_state);
+}
+
+const std::u16string& TrustedTypesCheckForAttribute(
+    Element& element,
+    const QualifiedName& name,
+    const AttributeTrustedType& data,
+    const bindings::TrustedString& value,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
+  if (data.type == bindings::TrustedString::Type::kNone) {
+    return value.value;
   }
-  std::optional<std::optional<std::u16string>> result =
-      default_policy->CreateHTMLInternal(
-          html,
-          GetDefaultCallbackArgs(exception_state.GetIsolate(), "TrustedHTML",
-                                 interface_name, property_name),
-          exception_state);
-  if (!result) {
-    return compliant;
-  }
-  // Step 4: Handle null-ish string result.
-  if (!*result) {
-    if (TrustedTypeFail(kTrustedHTMLAssignmentAndDefaultPolicyFailed, context,
-                        interface_name, property_name, exception_state, html)) {
-      return compliant;
-    }
-    return html;
-  }
-  compliant = **std::move(result);
-  return compliant;
+  return TrustedTypesCheckFor(
+      data.type, value, TrustedTypesContextOf(element.GetDocument()),
+      data.interface_name, base::UTF16ToUTF8(name.local_name), compliant,
+      exception_state);
 }
 
 const std::u16string& TrustedTypesCheckForHTML(
@@ -267,11 +464,9 @@ const std::u16string& TrustedTypesCheckForHTML(
     std::string_view property_name,
     std::u16string& compliant,
     bindings::ExceptionState& exception_state) {
-  if (html.is_trusted) {
-    return html.value;
-  }
-  return TrustedTypesCheckForHTML(html.value, context, interface_name,
-                                  property_name, compliant, exception_state);
+  return TrustedTypesCheckFor(bindings::TrustedString::Type::kHTML, html,
+                              context, interface_name, property_name, compliant,
+                              exception_state);
 }
 
 const std::u16string& TrustedTypesCheckForFragment(

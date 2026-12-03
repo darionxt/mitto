@@ -59,7 +59,7 @@ class Attr final : public Node {
                     bindings::ExceptionState& exception_state) override;
   std::optional<std::u16string> TextContentForBinding() const override;
   void SetTextContentForBinding(
-      const std::optional<std::u16string>& value,
+      const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state) override;
 
   // What the element uses. The name that the element's attribute is found

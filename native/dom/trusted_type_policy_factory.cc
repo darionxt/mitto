@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <string_view>
 
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -18,6 +19,7 @@
 #include "mitto/bindings/v8_trusted_script.h"
 #include "mitto/bindings/v8_trusted_script_url.h"
 #include "mitto/bindings/v8_trusted_type_policy_factory.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/trusted_html.h"
@@ -495,13 +497,35 @@ TrustedTypePolicy* TrustedTypePolicyFactory::CreatePolicy(
                                       "The document is detached.");
     return nullptr;
   }
+  // TT requires two validity checks: One against the CSP, and one for the
+  // default policy. Use |disallowed| (and |violation_details|) to aggregate
+  // these, so we can have unified error handling.
+  //
+  // Spec ref:
   // https://www.w3.org/TR/2022/WD-trusted-types-20220927/#create-trusted-type-policy-algorithm,
-  // steps 2 + 3. With no `trusted-types` directive, which only #503's
-  // Content-Security-Policy would give, the CSP allows any name, and only a
-  // second "default" is refused.
-  if (policy_name == u"default" && default_policy_) {
+  // steps 2 + 3
+  bool disallowed = false;
+  ContentSecurityPolicy::AllowTrustedTypePolicyDetails violation_details =
+      ContentSecurityPolicy::AllowTrustedTypePolicyDetails::kAllowed;
+  if (ContentSecurityPolicy* const csp = owner_->GetContentSecurityPolicy()) {
+    disallowed = !csp->AllowTrustedTypePolicy(
+        policy_name, policy_names_.contains(policy_name), violation_details);
+  }
+  if (!disallowed && policy_name == u"default" && default_policy_) {
+    disallowed = true;
+    violation_details = ContentSecurityPolicy::AllowTrustedTypePolicyDetails::
+        kDisallowedDuplicateName;
+  }
+  if (disallowed) {
+    // For a better error message, we'd like to disambiguate between
+    // "disallowed" and "disallowed because of a duplicate name".
+    const std::string name = base::UTF16ToUTF8(policy_name);
     exception_state.ThrowTypeError(
-        "Policy with name \"default\" already exists.");
+        violation_details ==
+                ContentSecurityPolicy::AllowTrustedTypePolicyDetails::
+                    kDisallowedDuplicateName
+            ? base::StrCat({"Policy with name \"", name, "\" already exists."})
+            : base::StrCat({"Policy \"", name, "\" disallowed."}));
     return nullptr;
   }
   auto* const policy = bindings::MakeGarbageCollected<TrustedTypePolicy>(
@@ -510,6 +534,7 @@ TrustedTypePolicy* TrustedTypePolicyFactory::CreatePolicy(
   if (policy_name == u"default") {
     default_policy_ = policy;
   }
+  policy_names_.insert(policy_name);
   return policy;
 }
 
@@ -627,6 +652,12 @@ bool TrustedTypePolicyFactory::IsScriptURL(
     v8::Local<v8::Value> checked_object) const {
   return IsInstance(checked_object,
                     bindings::V8TrustedScriptURL::kWrapperTypeInfo);
+}
+
+// static
+bool TrustedTypePolicyFactory::IsEventHandlerAttributeName(
+    std::u16string_view name) {
+  return std::ranges::binary_search(kEventHandlers, name);
 }
 
 std::optional<std::u16string> TrustedTypePolicyFactory::GetAttributeType(

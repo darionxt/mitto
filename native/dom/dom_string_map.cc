@@ -140,8 +140,8 @@ void DOMStringMap::AnonymousNamedSetter(
                                      "' is not a valid property name."}));
     return;
   }
-  element_->SetAttribute(ConvertPropertyNameToAttributeName(name), value,
-                         exception_state);
+  element_->SetAttribute(ConvertPropertyNameToAttributeName(name),
+                         bindings::TrustedString{value}, exception_state);
 }
 
 bool DOMStringMap::AnonymousNamedDeleter(const std::u16string& name) {

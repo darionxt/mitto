@@ -2,16 +2,17 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Trusted Types' checks of the sinks of HTML, as Blink's trusted_types_util
-// makes them: once a policy of the document or worker requires Trusted Types
-// for scripts, a string that reaches a sink goes through the page's default
-// policy, whose createHTML() gives what the sink takes, and fails the
-// assignment if there is none or it gives null; the options of an
-// HTML-setting method that ask for what a page has to vet go through its
+// Trusted Types' checks of the sinks of HTML, scripts and script URLs, the
+// attributes among them, as Blink's trusted_types_util makes them: once a
+// policy of the document or worker requires Trusted Types for scripts, a
+// string that reaches a sink goes through the page's default policy, whose
+// createHTML(), createScript() or createScriptURL() gives what the sink takes,
+// and fails the assignment if there is none or it gives null; the options of
+// an HTML-setting method that ask for what a page has to vet go through its
 // createParserOptions(). A failure reports a violation of each policy that
 // requires Trusted Types (ContentSecurityPolicy::
 // AllowTrustedTypeAssignmentFailure()) and throws Blink's TypeError unless
-// each is report-only. A TrustedHTML passes as its data.
+// each is report-only. A trusted type of the sink's type passes as its data.
 //
 // Upstream: third_party/blink/renderer/core/trustedtypes/trusted_types_util.h
 // Upstream: third_party/blink/renderer/core/trustedtypes/trusted_types_util.cc
@@ -23,16 +24,19 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/bindings/trusted_string.h"
+
 namespace mitto {
 
 namespace bindings {
 class ExceptionState;
-struct TrustedString;
 }  // namespace bindings
 
 class Document;
+class Element;
 class ExecutionContext;
 struct HtmlSettingOptions;
+struct QualifiedName;
 
 // The execution context whose policies the sinks of `document` follow, as
 // Blink's GetExecutionContext() gives it: the window that shows the document,
@@ -62,6 +66,71 @@ const std::u16string& TrustedTypesCheckForHTML(
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
+
+// The same for the sinks of scripts and of script URLs, whose strings go to the
+// default policy's createScript() and createScriptURL().
+const std::u16string& TrustedTypesCheckForScript(
+    const std::u16string& script,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
+const std::u16string& TrustedTypesCheckForScriptURL(
+    const std::u16string& script_url,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
+
+// Blink's TrustedTypesCheckFor(): what a sink of the trusted type `type`, such
+// as an attribute, takes for `value`: its data if it is of that type or the
+// sink takes none, or else what the type's check gives for its string, a
+// trusted type of another kind as its data.
+const std::u16string& TrustedTypesCheckFor(
+    bindings::TrustedString::Type type,
+    const bindings::TrustedString& value,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
+
+// The trusted type that the attribute `name` of `element` takes, none for
+// most, and the interface whose sink it is, as Blink's
+// GetTrustedTypeDataForAttribute() gives them, the sink being named after the
+// attribute's local name.
+struct AttributeTrustedType {
+  bindings::TrustedString::Type type = bindings::TrustedString::Type::kNone;
+  std::string_view interface_name = "Element";
+};
+AttributeTrustedType TrustedTypeOfAttribute(const Element& element,
+                                            const QualifiedName& name);
+
+// Blink's Element::TrustedTypesCheckForAttribute(): what the attribute `name`
+// of `element` takes for `value`, as TrustedTypesCheckFor() gives it for the
+// trusted type of Blink's GetTrustedTypeDataForAttribute(): a TrustedScript
+// for an event handler's content attribute of no namespace on an element of
+// HTML, SVG or MathML, the sink of Element named after the attribute, and for
+// a script's src, an embed's src, an object's data and codebase, an SVG
+// script's href or xlink:href and an iframe's srcdoc the type of that sink of
+// the element's interface; none for any other attribute, whose value passes.
+// A check that runs the default policy may change the element's attributes.
+const std::u16string& TrustedTypesCheckForAttribute(
+    Element& element,
+    const QualifiedName& name,
+    const bindings::TrustedString& value,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
+// The same for an attribute whose TrustedTypeOfAttribute() is `data`.
+const std::u16string& TrustedTypesCheckForAttribute(
+    Element& element,
+    const QualifiedName& name,
+    const AttributeTrustedType& data,
+    const bindings::TrustedString& value,
     std::u16string& compliant,
     bindings::ExceptionState& exception_state);
 
