@@ -562,8 +562,9 @@ std::u16string SVGAnimatedString::BaseVal() const {
   return value ? *value : std::u16string();
 }
 
-void SVGAnimatedString::SetBaseVal(const std::u16string& value,
+void SVGAnimatedString::SetBaseVal(const bindings::TrustedString& trusted_value,
                                    bindings::ExceptionState& exception_state) {
+  const std::u16string& value = trusted_value.value;
   ContextElement().SynchronizeAnimatedAttribute(BackingName(), value);
 }
 

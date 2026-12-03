@@ -194,8 +194,12 @@ bool WorkerGlobalScope::IsSecureContextForBindings() const {
 
 // WorkerGlobalScope::ImportScriptsInternal().
 void WorkerGlobalScope::ImportScripts(
-    const std::vector<std::u16string>& urls,
+    const std::vector<bindings::TrustedString>& trusted_urls,
     bindings::ExceptionState& exception_state) {
+  std::vector<std::u16string> urls;
+  for (const bindings::TrustedString& item : trusted_urls) {
+    urls.push_back(item.value);
+  }
   if (module_) {
     exception_state.ThrowTypeError(
         "Module scripts don't support importScripts().");

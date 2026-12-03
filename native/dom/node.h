@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/event_target.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -100,8 +101,10 @@ class Node : public EventTarget {
   virtual void SetNodeValue(const std::optional<std::u16string>& value,
                             bindings::ExceptionState& exception_state);
   virtual std::optional<std::u16string> TextContentForBinding() const;
+  // A TrustedScript gives its data, as any other string, as Blink's
+  // setTextContentForBinding() takes it.
   virtual void SetTextContentForBinding(
-      const std::optional<std::u16string>& value,
+      const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state);
   Node* GetRootNode(const bindings::GetRootNodeOptions& options);
   void Normalize();

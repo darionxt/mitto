@@ -900,18 +900,22 @@ void HTMLMarqueeElement::SetScrollDelay(uint32_t delay) {
 // HTMLSourceElement: a Trusted Type would be checked here, which no policy
 // asks for.
 
-void HTMLEmbedElement::SetSrc(const std::u16string& src,
+void HTMLEmbedElement::SetSrc(const bindings::TrustedString& trusted_src,
                               bindings::ExceptionState& exception_state) {
+  const std::u16string& src = trusted_src.value;
   SetAttributeWithoutValidation(u"src", src);
 }
 
-void HTMLObjectElement::SetData(const std::u16string& data,
+void HTMLObjectElement::SetData(const bindings::TrustedString& trusted_data,
                                 bindings::ExceptionState& exception_state) {
+  const std::u16string& data = trusted_data.value;
   SetAttributeWithoutValidation(u"data", data);
 }
 
-void HTMLObjectElement::SetCodeBase(const std::u16string& code_base,
-                                    bindings::ExceptionState& exception_state) {
+void HTMLObjectElement::SetCodeBase(
+    const bindings::TrustedString& trusted_code_base,
+    bindings::ExceptionState& exception_state) {
+  const std::u16string& code_base = trusted_code_base.value;
   SetAttributeWithoutValidation(u"codebase", code_base);
 }
 

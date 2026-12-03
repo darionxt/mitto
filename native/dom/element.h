@@ -131,11 +131,11 @@ class Element : public Node {
       const std::u16string& local_name) const;
   std::vector<std::u16string> GetAttributeNamesForBindings() const;
   void SetAttribute(const std::u16string& name,
-                    const std::u16string& value,
+                    const bindings::TrustedString& value,
                     bindings::ExceptionState& exception_state);
   void SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
                       const std::u16string& qualified_name,
-                      const std::u16string& value,
+                      const bindings::TrustedString& value,
                       bindings::ExceptionState& exception_state);
   void RemoveAttribute(const std::u16string& name);
   void RemoveAttributeNS(const std::optional<std::u16string>& namespace_uri,

@@ -59,8 +59,9 @@ std::u16string HTMLScriptElement::Src() const {
   return url.is_valid() ? base::UTF8ToUTF16(url.spec()) : *value;
 }
 
-void HTMLScriptElement::SetSrc(const std::u16string& src,
+void HTMLScriptElement::SetSrc(const bindings::TrustedString& trusted_src,
                                bindings::ExceptionState& exception_state) {
+  const std::u16string& src = trusted_src.value;
   SetAttributeWithoutValidation(u"src", src);
 }
 
@@ -73,8 +74,9 @@ void HTMLScriptElement::SetAsync(bool async) {
   loader_->HandleAsyncAttribute();
 }
 
-void HTMLScriptElement::SetText(const std::u16string& text,
+void HTMLScriptElement::SetText(const bindings::TrustedString& trusted_text,
                                 bindings::ExceptionState& exception_state) {
+  const std::u16string& text = trusted_text.value;
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
@@ -89,7 +91,7 @@ std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
 }
 
 void HTMLScriptElement::SetScriptTextContentForBinding(
-    const std::optional<std::u16string>& value,
+    const std::optional<bindings::TrustedString>& value,
     bindings::ExceptionState& exception_state) {
   SetTextContentForBinding(value, exception_state);
 }

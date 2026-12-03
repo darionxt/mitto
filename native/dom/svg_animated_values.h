@@ -33,6 +33,7 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -150,7 +151,7 @@ class SVGAnimatedString final : public SVGAnimatedPropertyBase {
 
   // The members of the interface.
   std::u16string BaseVal() const;
-  void SetBaseVal(const std::u16string& value,
+  void SetBaseVal(const bindings::TrustedString& value,
                   bindings::ExceptionState& exception_state);
   std::u16string AnimVal() const { return BaseVal(); }
 

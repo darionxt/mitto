@@ -1123,8 +1123,9 @@ void Element::RemoveAttribute(const QualifiedName& name) {
 }
 
 void Element::SetAttribute(const std::u16string& name,
-                           const std::u16string& value,
+                           const bindings::TrustedString& trusted_value,
                            bindings::ExceptionState& exception_state) {
+  const std::u16string& value = trusted_value.value;
   if (!IsValidAttributeLocalName(name)) {
     ThrowInvalidAttributeName(name, exception_state);
     return;
@@ -1142,8 +1143,9 @@ void Element::SetAttribute(const std::u16string& name,
 
 void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
                              const std::u16string& qualified_name,
-                             const std::u16string& value,
+                             const bindings::TrustedString& trusted_value,
                              bindings::ExceptionState& exception_state) {
+  const std::u16string& value = trusted_value.value;
   // Blink's ParseAttributeName().
   const std::optional<QualifiedName> name = QualifiedName::Parse(
       namespace_uri, qualified_name, QualifiedName::ParsingMode::kAttribute,

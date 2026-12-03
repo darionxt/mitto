@@ -77,7 +77,7 @@ class HTMLEmbedElement final : public HTMLElement {
   // The members of the interface beyond its reflected attributes: the URL
   // that src reflects, as Blink's GetURLAttribute() resolves it.
   std::u16string Src() const { return ReflectedURLAttribute(u"src"); }
-  void SetSrc(const std::u16string& src,
+  void SetSrc(const bindings::TrustedString& src,
               bindings::ExceptionState& exception_state);
 };
 
@@ -257,10 +257,10 @@ class HTMLObjectElement final : public HTMLElement, public ListedElement {
   // The members of the interface beyond its reflected attributes: the URLs
   // that data and codebase reflect.
   std::u16string Data() const { return ReflectedURLAttribute(u"data"); }
-  void SetData(const std::u16string& data,
+  void SetData(const bindings::TrustedString& data,
                bindings::ExceptionState& exception_state);
   std::u16string CodeBase() const { return ReflectedURLAttribute(u"codebase"); }
-  void SetCodeBase(const std::u16string& code_base,
+  void SetCodeBase(const bindings::TrustedString& code_base,
                    bindings::ExceptionState& exception_state);
 };
 

@@ -78,9 +78,13 @@ std::optional<std::u16string> Attr::TextContentForBinding() const {
   return Value();
 }
 
-void Attr::SetTextContentForBinding(const std::optional<std::u16string>& value,
-                                    bindings::ExceptionState& exception_state) {
-  SetNodeValue(value, exception_state);
+void Attr::SetTextContentForBinding(
+    const std::optional<bindings::TrustedString>& value,
+    bindings::ExceptionState& exception_state) {
+  // A TrustedScript gives its data, as any other string, as Blink's does.
+  SetNodeValue(
+      value ? std::optional<std::u16string>(value->value) : std::nullopt,
+      exception_state);
 }
 
 void Attr::AttachToElement(Element& element) {

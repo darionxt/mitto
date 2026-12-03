@@ -18,6 +18,7 @@
 
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/event_target.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
@@ -46,7 +47,7 @@ class WorkerMessagingProxy;
 class Worker final : public EventTarget {
  public:
   // `new Worker(scriptURL, options)`, in the current context.
-  static Worker* Create(const std::u16string& script_url,
+  static Worker* Create(const bindings::TrustedString& script_url,
                         const bindings::WorkerOptions& options,
                         bindings::ExceptionState& exception_state);
 

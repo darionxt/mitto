@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/script_element_base.h"
 #include "v8/include/cppgc/member.h"
@@ -30,16 +31,16 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
 
   // The members of the interface.
   std::u16string Src() const;
-  void SetSrc(const std::u16string& src,
+  void SetSrc(const bindings::TrustedString& src,
               bindings::ExceptionState& exception_state);
   bool Async() const;
   void SetAsync(bool async);
   std::u16string Text() const { return ChildTextContent(); }
-  void SetText(const std::u16string& text,
+  void SetText(const bindings::TrustedString& text,
                bindings::ExceptionState& exception_state);
   std::optional<std::u16string> ScriptTextContentForBinding() const;
   void SetScriptTextContentForBinding(
-      const std::optional<std::u16string>& value,
+      const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state);
   // HTMLScriptElement.supports(): the script types Chrome runs.
   static bool Supports(const std::u16string& type);
