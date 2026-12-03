@@ -1,0 +1,75 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "reload": {
+      "lazy": {
+        "loads": 1,
+        "href": "ORIGIN/child?lazy"
+      },
+      "blank": {
+        "loads": 1,
+        "href": "about:blank"
+      }
+    },
+    "svgLink": {
+      "href": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-href"
+      },
+      "xlinkHref": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-xlink"
+      },
+      "hrefOverXlink": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-both"
+      },
+      "target": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-target",
+        "own": "ORIGIN/child?host"
+      },
+      "showNew": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "animation": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "fragment": {
+        "loads": 0,
+        "href": "ORIGIN/child?host#nothing"
+      },
+      "download": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "noHref": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "canceled": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "domActivate": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-activate",
+        "seen": [
+          "DOMActivate"
+        ]
+      },
+      "domActivateCanceled": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "linkItself": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-self",
+        "seen": []
+      }
+    }
+  }
+}

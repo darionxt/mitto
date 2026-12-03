@@ -32,7 +32,8 @@
 //
 // The a element, a hyperlink, and the base of it and the area element, which
 // share the URL's parts of their href, and ping and follow it when a click
-// activates them, as Blink's HTMLAnchorElementBase::HandleClick() does.
+// activates them, as Blink's HTMLAnchorElementBase::HandleClick() does, with
+// the parts of it that SVG's a shares.
 //
 // Upstream: third_party/blink/renderer/core/html/html_anchor_element.h
 // Upstream: third_party/blink/renderer/core/html/html_anchor_element.cc
@@ -90,15 +91,24 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
   // HandleClick(): pings what the ping attribute names, and follows the link
   // that a click activated.
   void HandleClick(Event& event);
-  // AnchorElementUtils::SendPings(): sends a ping to each URL of the ping
-  // attribute, which says that the link to `destination`, the text of its
-  // URL, was followed in `window`.
-  void SendPings(Window& window, const std::string& destination) const;
-  // NavigateToHyperlink(): the frame that the link's target names navigates
-  // to `url`. A new window, which only the user's activation opens, does not
-  // open.
-  void NavigateToHyperlink(const GURL& url);
 };
+
+// What Blink's AnchorElementUtils does for a link that a click follows, an
+// a's, an area's or an SVG a's.
+//
+// SendPings(): sends a ping to each URL of the link's ping attribute, which
+// says that the link to `destination`, the text of its URL, was followed in
+// `window`.
+void SendLinkPings(const Element& link,
+                   Window& window,
+                   const std::string& destination);
+// HandleDownloadAttribute(): whether the link's download attribute takes the
+// place of its navigation to `url` in `window`.
+bool LinkDownloads(const Element& link, const Window& window, const GURL& url);
+// The frame that `target` names navigates to `url`, with the link's rel, as
+// FindOrCreateFrameForNavigation() finds it. A new window, which only the
+// user's activation opens, does not open.
+void FollowLink(Element& link, const GURL& url, std::u16string target);
 
 class HTMLAnchorElement final : public HTMLAnchorElementBase {
  public:

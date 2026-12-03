@@ -247,14 +247,14 @@ void SendLinkAuditPing(Window& window,
 
 }  // namespace
 
-void HTMLAnchorElementBase::SendPings(Window& window,
-                                      const std::string& destination) const {
+void SendLinkPings(const Element& link,
+                   Window& window,
+                   const std::string& destination) {
   // AnchorElementUtils::SendPings(): with hyperlink auditing on, as Chrome
   // has it by default, the URLs of the ping attribute, split at HTML spaces,
   // each resolved as the document resolves a URL, unless the value holds a
   // line break or a tab and a "<", which may be dangling markup.
-  // Upstream: third_party/blink/renderer/core/html/anchor_element_utils.cc
-  const std::u16string* const ping = FindAttribute(u"ping");
+  const std::u16string* const ping = link.FindAttribute(u"ping");
   if (!ping) {
     return;
   }
@@ -262,7 +262,7 @@ void HTMLAnchorElementBase::SendPings(Window& window,
       ping->find(u'<') != std::u16string::npos) {
     return;
   }
-  Document& document = GetDocument();
+  Document& document = link.GetDocument();
   // SpaceSplitString keeps each token once, in the order they first come.
   std::vector<std::u16string_view> tokens;
   std::set<std::u16string_view> seen;
@@ -280,6 +280,62 @@ void HTMLAnchorElementBase::SendPings(Window& window,
   for (const std::u16string_view token : tokens) {
     SendLinkAuditPing(window, document.CompleteUrl(token), destination);
   }
+}
+
+bool LinkDownloads(const Element& link, const Window& window, const GURL& url) {
+  // AnchorElementUtils::HandleDownloadAttribute(), for a URL whose content
+  // the window's origin can read, as SecurityOrigin::CanReadContent() has
+  // it: an opaque origin reads data: URLs and the blob: URLs that it made
+  // alone. A frame whose sandbox withholds downloads drops it, as
+  // ShouldInterveneDownloadByFramePolicy() has it; else Chrome hands it to
+  // its download manager, with no navigation, a Known Gap, which starts no
+  // request.
+  const url::Origin origin = window.GetSecurityOrigin();
+  return link.FindAttribute(u"download") &&
+         (url.SchemeIs("data") ||
+          (url.SchemeIsBlob()
+               ? BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(origin)
+               : origin.IsSameOriginWith(url)));
+}
+
+void FollowLink(Element& link, const GURL& url, std::u16string target) {
+  Window* const window = link.GetDocument().DefaultView();
+  if (!window) {
+    return;
+  }
+  // FrameLoadRequest::CleanNavigationTarget(): a target that may hold markup
+  // left open is a new window's. FindFrameForNavigation() looks for it, and
+  // any name of no frame, _blank among them, opens a new window, which
+  // Chrome's pop-up blocker refuses to a click that the user did not make,
+  // and then nothing navigates. The Page program's own window has no frame,
+  // and names itself alone.
+  if (target.find_first_of(u"\n\r\t") != std::u16string::npos &&
+      target.find(u'<') != std::u16string::npos) {
+    target = u"_blank";
+  }
+  Window* navigated = window;
+  if (Frame* const frame = window->GetFrame()) {
+    Frame* const found = FindFrameForNavigation(*frame, target, url);
+    navigated = found ? found->DomWindow() : nullptr;
+  } else if (!target.empty() &&
+             !base::EqualsCaseInsensitiveASCII(target, u"_self") &&
+             !base::EqualsCaseInsensitiveASCII(target, u"_top") &&
+             !base::EqualsCaseInsensitiveASCII(target, u"_parent")) {
+    navigated = nullptr;
+  }
+  if (!navigated) {
+    return;
+  }
+  FrameLoadRequest request;
+  request.url = url;
+  request.reason = ClientNavigationReason::kAnchorClick;
+  request.source_element = &link;
+  request.origin_window = window;
+  // AnchorElementUtils::HandleRelAttribute().
+  if (HasRel(link, u"noreferrer")) {
+    request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  }
+  Navigate(*navigated, request, FrameLoadType::kStandard);
 }
 
 void HTMLAnchorElementBase::HandleClick(Event& event) {
@@ -302,71 +358,20 @@ void HTMLAnchorElementBase::HandleClick(Event& event) {
   // them before the frame loads.
   // Blink's KURL::GetString(), which gives what a URL that does not resolve
   // keeps of its text.
-  SendPings(*window, url.is_valid()
-                         ? url.spec()
-                         : document.UnresolvedUrlSpec(StripHTMLSpaces(*href)));
+  SendLinkPings(*this, *window,
+                url.is_valid()
+                    ? url.spec()
+                    : document.UnresolvedUrlSpec(StripHTMLSpaces(*href)));
   // referrerpolicy changes no Referer: a Known Gap.
-  //
-  // download, for a URL whose content the window's origin can read, as
-  // SecurityOrigin::CanReadContent() has it: an opaque origin reads data:
-  // URLs and the blob: URLs that it made alone. A frame whose sandbox
-  // withholds downloads drops it, as ShouldInterveneDownloadByFramePolicy()
-  // has it; else Chrome hands it to its download manager, with no navigation,
-  // a Known Gap, which starts no request.
-  const url::Origin origin = window->GetSecurityOrigin();
-  if (FindAttribute(u"download") &&
-      (url.SchemeIs("data") ||
-       (url.SchemeIsBlob()
-            ? BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(origin)
-            : origin.IsSameOriginWith(url)))) {
+  if (LinkDownloads(*this, *window, url)) {
     return;
   }
-  NavigateToHyperlink(url);
-}
-
-void HTMLAnchorElementBase::NavigateToHyperlink(const GURL& url) {
-  Window* const window = GetDocument().DefaultView();
-  if (!window) {
-    return;
-  }
-  // GetEffectiveTarget(): the target attribute, else, or for an empty one, the
-  // document's base target, which FindFrameForNavigation() looks for, and a new
-  // window with a target that may hold markup left open. Any name of no frame,
-  // _blank among them, opens a new window, which Chrome's pop-up blocker
-  // refuses to a click that the user did not make, and then nothing navigates.
-  // The Page program's own window has no frame, and names itself alone.
+  // GetEffectiveTarget(): the target attribute, else, or for an empty one,
+  // the document's base target.
   const std::u16string* const attribute = FindAttribute(u"target");
   const bool named = attribute && !attribute->empty();
-  const std::u16string* const base =
-      named ? nullptr : BaseTarget(GetDocument());
-  std::u16string target = named ? *attribute : base ? *base : std::u16string();
-  if (target.find_first_of(u"\n\r\t") != std::u16string::npos &&
-      target.find(u'<') != std::u16string::npos) {
-    target = u"_blank";
-  }
-  Window* navigated = window;
-  if (Frame* const frame = window->GetFrame()) {
-    Frame* const found = FindFrameForNavigation(*frame, target, url);
-    navigated = found ? found->DomWindow() : nullptr;
-  } else if (!target.empty() &&
-             !base::EqualsCaseInsensitiveASCII(target, u"_self") &&
-             !base::EqualsCaseInsensitiveASCII(target, u"_top") &&
-             !base::EqualsCaseInsensitiveASCII(target, u"_parent")) {
-    navigated = nullptr;
-  }
-  if (!navigated) {
-    return;
-  }
-  FrameLoadRequest request;
-  request.url = url;
-  request.reason = ClientNavigationReason::kAnchorClick;
-  request.source_element = this;
-  request.origin_window = window;
-  // AnchorElementUtils::HandleRelAttribute().
-  if (HasRel(*this, u"noreferrer")) {
-    request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
-  }
-  Navigate(*navigated, request, FrameLoadType::kStandard);
+  const std::u16string* const base = named ? nullptr : BaseTarget(document);
+  FollowLink(*this, url, named ? *attribute : base ? *base : std::u16string());
 }
 
 // static

@@ -1119,6 +1119,12 @@ struct PageResponseStarted {
   // //net kept it through each redirect, which the document gives as
   // document.referrer: empty for none and for every other request.
   std::string referrer;
+  // Reserved for the MIME type that the network service sniffed from the
+  // start of the body of a response that it held back, which its
+  // URLResponseHead gives Blink as the response's: a type and a subtype, in
+  // lower case, of at most 128 characters. The Session sends it empty for
+  // now, and the Page reads the Content-Type line.
+  std::string sniffed_mime_type;
   // The header lines, each "name: value" and a line feed, as the C API's
   // events hold them, but for Set-Cookie and Set-Cookie2.
   std::string headers;
