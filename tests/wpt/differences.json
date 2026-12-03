@@ -31,7 +31,6 @@
 {"test": "IndexedDB/idbfactory-open-opaque-origin.html", "subtest": "IDBFactory.open() in sandboxed iframe should throw SecurityError", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"TypeError: no access\"", "owner": "#286"},
 {"test": "IndexedDB/idbfactory-origin-isolation.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "#286"},
 {"test": "IndexedDB/interleaved-cursors-large.any.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#291"},
-{"test": "IndexedDB/structured-clone.any.html?101-last", "subtest": "object: null", "chrome": "PASS", "mitto": "FAIL: assert_not_equals: got disallowed value null", "owner": "#281"},
 {"test": "content-security-policy/base-uri/base-uri-deny-url-encoded-host.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "content-security-policy/base-uri/base-uri-deny.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "content-security-policy/base-uri/base-uri_iframe_sandbox.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
