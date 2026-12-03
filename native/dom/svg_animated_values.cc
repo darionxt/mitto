@@ -570,6 +570,9 @@ void SVGAnimatedString::SetBaseVal(const bindings::TrustedString& trusted_value,
   // data go as they are.
   const bool is_script_url =
       ContextElement().LocalName() == u"script" && AttributeName() == u"href";
+  // The attribute that the value goes to is chosen first, as Blink's
+  // SVGAnimatedHref picks its backing string, whatever the policy then does.
+  const QualifiedName backing_name = BackingName();
   std::u16string compliant;
   const std::u16string& value = TrustedTypesCheckFor(
       is_script_url ? bindings::TrustedString::Type::kScriptURL
@@ -579,7 +582,7 @@ void SVGAnimatedString::SetBaseVal(const bindings::TrustedString& trusted_value,
   if (exception_state.HadException()) {
     return;
   }
-  ContextElement().SynchronizeAnimatedAttribute(BackingName(), value);
+  ContextElement().SynchronizeAnimatedAttribute(backing_name, value);
 }
 
 // static

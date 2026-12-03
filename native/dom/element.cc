@@ -1177,19 +1177,23 @@ void Element::SetAttribute(const std::u16string& name,
   std::optional<size_t> index = FindAttributeIndexHinted(name, lookup);
   const QualifiedName q_name =
       index ? attributes_[*index].name : QualifiedName{.local_name = lookup};
+  const std::u16string* value = &trusted_value.value;
   std::u16string compliant;
-  const std::u16string& value = TrustedTypesCheckForAttribute(
-      *this, q_name, trusted_value, compliant, exception_state);
-  if (exception_state.HadException()) {
-    return;
+  // Only an attribute that takes a trusted type is checked, which may run the
+  // default policy, and with it script that changes the attributes.
+  if (AttributeTakesTrustedType(*this, q_name)) [[unlikely]] {
+    value = &TrustedTypesCheckForAttribute(*this, q_name, trusted_value,
+                                           compliant, exception_state);
+    if (exception_state.HadException()) {
+      return;
+    }
+    index = ValidateAttributeIndex(index, q_name);
   }
-  // The default policy that the check ran may have changed the attributes.
-  index = ValidateAttributeIndex(index, q_name);
   if (index) {
-    SetAttributeValueInternal(*index, value);
+    SetAttributeValueInternal(*index, *value);
     return;
   }
-  AppendAttributeInternal(q_name, value);
+  AppendAttributeInternal(q_name, *value);
 }
 
 void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,

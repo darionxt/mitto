@@ -324,7 +324,7 @@ AttributeTrustedType TrustedTypeOfAttribute(const Element& element,
   const std::u16string_view local_name = name.local_name;
   // A QualifiedName of an empty namespace has none.
   const bool no_namespace = !name.namespace_uri;
-  if (no_namespace &&
+  if (no_namespace && local_name.starts_with(u"on") &&
       (element_namespace == html_names::kXhtmlNamespace ||
        element_namespace == html_names::kSvgNamespace ||
        element_namespace == html_names::kMathMlNamespace) &&
@@ -368,6 +368,12 @@ ExecutionContext* TrustedTypesContextOf(Document& document) {
                                                                    : nullptr;
   }
   return document.ContextWindow();
+}
+
+bool AttributeTakesTrustedType(const Element& element,
+                               const QualifiedName& name) {
+  return TrustedTypeOfAttribute(element, name).type !=
+         bindings::TrustedString::Type::kNone;
 }
 
 bool RequireTrustedTypesCheck(ExecutionContext* context) {

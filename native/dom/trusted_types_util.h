@@ -99,6 +99,11 @@ const std::u16string& TrustedTypesCheckFor(
     std::u16string& compliant,
     bindings::ExceptionState& exception_state);
 
+// Whether the attribute `name` of `element` takes a trusted type, which
+// TrustedTypesCheckForAttribute() checks it against.
+bool AttributeTakesTrustedType(const Element& element,
+                               const QualifiedName& name);
+
 // Blink's Element::TrustedTypesCheckForAttribute(): what the attribute `name`
 // of `element` takes for `value`, as TrustedTypesCheckFor() gives it for the
 // trusted type of Blink's GetTrustedTypeDataForAttribute(): a TrustedScript
