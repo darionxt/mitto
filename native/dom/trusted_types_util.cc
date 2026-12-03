@@ -14,11 +14,13 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/sanitizer.h"
 #include "mitto/dom/trusted_html_parser_options.h"
 #include "mitto/dom/trusted_type_policy.h"
 #include "mitto/dom/trusted_type_policy_factory.h"
@@ -156,6 +158,15 @@ std::optional<HtmlSettingOptions> TrustedTypesCheckForParserOptions(
       return std::nullopt;
     }
     return options;
+  }
+  // A page's Sanitizer is snapshotted first, so that what the options fall
+  // back to is the configuration that the policy saw, as Blink's clone is.
+  if (options.sanitizer_init) {
+    if (Sanitizer* const* const sanitizer =
+            std::get_if<Sanitizer*>(&*options.sanitizer_init)) {
+      options.sanitizer_init = bindings::MakeGarbageCollected<Sanitizer>(
+          (*sanitizer)->configuration());
+    }
   }
   bindings::SetHTMLUnsafeOptions unsafe_options_for_policy;
   unsafe_options_for_policy.run_scripts = options.run_scripts;

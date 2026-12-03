@@ -999,9 +999,12 @@ DocumentFragment* Range::CreateContextualFragment(
     }
   }
   // ParseHTMLFragmentInternal() makes a template's fragment in the template
-  // document, which has no window, so its elements have no registry.
+  // document, which has no window, so its elements have no registry, and so
+  // is one that a Sanitizer of the vetted options parses, inert.
   DocumentFragment* const fragment = DocumentFragment::Create(
-      element->HasHTMLTagName(u"template")
+      element->HasHTMLTagName(u"template") ||
+              (element->GetDocument().IsHTMLDocument() &&
+               resolved_options.WillSanitize())
           ? element->GetDocument().EnsureTemplateDocument()
           : element->GetDocument());
   if (!element->GetDocument().IsHTMLDocument()) {

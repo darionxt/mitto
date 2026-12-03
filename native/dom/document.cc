@@ -223,18 +223,19 @@ std::u16string StripAndCollapseWhitespace(const std::u16string& text) {
 
 // static
 Document* Document::Create() {
-  // new Document(): the origin of the current window's document. A context
-  // that is no window's, as the XML fuzz target's, whose fragments make
-  // template documents, gives none.
+  // new Document(): the origin of the current window's document, and that
+  // window as its execution context, as Blink's DocumentInit gives it, whose
+  // policies its sinks of HTML hold to. A context that is no window's, as the
+  // XML fuzz target's, whose fragments make template documents, gives none.
   Document* const document = bindings::MakeGarbageCollected<Document>(false);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   if (!isolate || !isolate->InContext()) {
     return document;
   }
-  const Window* const window =
-      Window::From(isolate, isolate->GetCurrentContext());
+  Window* const window = Window::From(isolate, isolate->GetCurrentContext());
   if (window && window->HasDocument()) {
     document->SetOrigin(window->GetDocument().GetOrigin());
+    document->SetCreator(window);
   }
   return document;
 }
