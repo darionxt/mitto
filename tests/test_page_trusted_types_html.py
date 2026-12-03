@@ -6,10 +6,9 @@ iframe's srcdoc, DOMParser, a Range's contextual fragment, the HTML-setting meth
 document.write(). One keeps an element of a frame whose policy enforces Trusted Types after removing the frame, whose
 document then holds it to nothing, and one sends a policy with a byte that is not UTF-8. Some make a default policy,
 whose createHTML() and createParserOptions() see each sink's value, and some a policy of their own, whose TrustedHTML
-passes. The expected values in tests/data/trusted_types_html_cases.json,
-which holds each case's page too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same
-twice: what each assignment gave or threw, what the default policy saw, the fields of each securitypolicyviolation
-event, and the console's lines.
+passes. The expected values in tests/data/trusted_types_html_cases.json, which holds each case's page too, are what
+headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice: what each assignment gave or threw,
+what the default policy saw, the fields of each securitypolicyviolation event, and the console's lines.
 """
 
 from __future__ import annotations
