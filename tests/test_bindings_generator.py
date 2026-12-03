@@ -2308,6 +2308,42 @@ def test_a_not_enumerable_named_getter_gives_no_names() -> None:
     )
 
 
+def test_the_plugin_elements_named_getter_sees_each_property_first() -> None:
+    # HTMLObjectElement's and HTMLEmbedElement's `[NotEnumerable] getter any (DOMString name)`, whose IDL has no
+    # [LegacyOverrideBuiltIns]: in Chrome 157 a look at any property of such an element runs it, so their interceptor
+    # masks the element's own properties and its prototype's, which the same getter of another interface does not.
+    name = Argument("name", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    getter = Operation("", (name,), IdlType(TypeKind.ANY, "any"), False, _extended("NotEnumerable"), ALWAYS)
+    sources = {}
+    for interface_name in ("HTMLObjectElement", "HTMLEmbedElement", "Thing"):
+        interface = _interface(name=interface_name, special_operations=(SpecialOperation("named getter", getter),))
+        window = _interface(
+            name="Window",
+            tag=2,
+            max_subclass_tag=2,
+            extended_attributes=_extended("Global"),
+            exposed_constructs=(interface_name, "Window"),
+            exposed=tuple(ExposedConstruct(each, "interface", each, ALWAYS) for each in (interface_name, "Window")),
+        )
+        definitions = Definitions({interface_name: interface, "Window": window}, {}, {}, {}, frozenset())
+        files = write_bindings(
+            definitions,
+            [],
+            [
+                ImplementedInterface(interface_name, "mitto/dom/thing.h"),
+                ImplementedInterface("Window", "mitto/dom/window.h"),
+            ],
+        )
+        sources[interface_name] = next(
+            text for file, text in files.items() if file.endswith(".cc") and file != "v8_window.cc"
+        )
+
+    assert "kNamedPropertiesOverrideBuiltIns" in sources["HTMLObjectElement"]
+    assert "kNamedPropertiesOverrideBuiltIns" in sources["HTMLEmbedElement"]
+    assert "kNamedPropertiesOverrideBuiltIns" not in sources["Thing"]
+    assert "kNamedPropertiesUnenumerable" in sources["Thing"]
+
+
 def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> None:
     # HTMLFormControlsCollection's `getter Node (unsigned long index)`, of an interface whose length is HTMLCollection's.
     collection = _collection("indexed getter")
