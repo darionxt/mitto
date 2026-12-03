@@ -683,6 +683,28 @@
     element.remove();
     return log.join(" ") || "none";
   });
+  await runAsync("events: a round trip through a removed frame", async () => {
+    const element = textarea("hello");
+    const log = [];
+    element.addEventListener("selectionchange", () => log.push(`selectionchange@${element.selectionStart}`));
+    await frame();
+    log.push("fired");
+    const holder = document.createElement("iframe");
+    document.body.append(holder);
+    holder.contentDocument.body.append(element);
+    holder.remove();
+    element.setSelectionRange(1, 2);
+    log.push("changed");
+    await frame();
+    document.body.append(element);
+    log.push("back");
+    await frame();
+    element.setSelectionRange(2, 3);
+    log.push("changed again");
+    await frame();
+    element.remove();
+    return log.join(" ");
+  });
   await runAsync("events: coalesced until dispatched", async () => {
     const element = textarea("hello");
     const log = [];

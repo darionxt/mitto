@@ -384,7 +384,11 @@ void Node::SetTextContentForBinding(
         exception_state);
     return;
   }
-  SetTextContent(value ? value->value : std::u16string());
+  if (value) {
+    SetTextContent(value->value);
+  } else {
+    SetTextContent(std::u16string());
+  }
 }
 
 void Node::SetTextContent(const std::u16string& text) {

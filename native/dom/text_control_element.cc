@@ -319,39 +319,39 @@ void TextControlElement::ScheduleSelectionchangeEvent() {
     return;
   }
   has_scheduled_selectionchange_event_ = true;
-  PostSelectionchangeEvent();
+  selectionchange_posted_ = PostSelectionchangeEvent();
 }
 
-void TextControlElement::PostSelectionchangeEvent() {
+bool TextControlElement::PostSelectionchangeEvent() {
   // EnqueueEvent(): a task of the element's execution context, which resets
   // the flag as the event fires (ResetEventQueueStatus()).
   WindowTasks* const tasks = GetDocument().GetTasks();
   if (!tasks) {
-    return;
+    return false;
   }
   const uint64_t task = ++selectionchange_task_;
-  selectionchange_tasks_ = reinterpret_cast<uintptr_t>(tasks);
   tasks->PostTask(
       TaskType::kMiscPlatformAPI,
       base::BindOnce(
           [](const cppgc::Persistent<TextControlElement>& element,
              const cppgc::Persistent<Event>& event, uint64_t task) {
-            if (element->selectionchange_task_ != task) {
+            if (!element->has_scheduled_selectionchange_event_ ||
+                task <= element->selectionchange_fired_through_) {
               return;
             }
+            element->selectionchange_fired_through_ =
+                element->selectionchange_task_;
             element->has_scheduled_selectionchange_event_ = false;
             element->DispatchEvent(event.Get());
           },
           cppgc::Persistent<TextControlElement>(this),
           cppgc::Persistent<Event>(CreateBubble(u"selectionchange")), task));
+  return true;
 }
 
 void TextControlElement::DidMoveToNewDocument(Document& old_document) {
   HTMLFormControlElement::DidMoveToNewDocument(old_document);
-  // One posted to the same tasks stays where it is among them.
-  if (has_scheduled_selectionchange_event_ &&
-      selectionchange_tasks_ !=
-          reinterpret_cast<uintptr_t>(GetDocument().GetTasks())) {
+  if (has_scheduled_selectionchange_event_ && selectionchange_posted_) {
     PostSelectionchangeEvent();
   }
 }
