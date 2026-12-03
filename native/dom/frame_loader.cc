@@ -831,6 +831,9 @@ void UpdateForSameDocumentNavigation(
     item.protect_url_in_navigation_api = document.ProtectsUrlInNavigationApi();
   }
   window.SetCurrentHistoryItem(item);
+  // SetHistoryItemStateForCommit(): the loader has the entry now, even the
+  // initial about:blank's, which a reload then reloads.
+  document.SetLoaderHasHistoryItem();
   document.SetUrlKeepingOrigin(base::UTF8ToUTF16(url.spec()));
   if (NavigationClient* const client = window.GetNavigationClient()) {
     client->DidCommitSameDocumentNavigation(item, type);

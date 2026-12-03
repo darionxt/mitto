@@ -146,7 +146,10 @@ void History::Go(int32_t delta, bindings::ExceptionState& exception_state) {
   }
   if (delta == 0) {
     // LocalFrame::Reload(): go(0) reloads the document, as location.reload()
-    // does.
+    // does, but not while its loader has no history item.
+    if (!window_->GetDocument().LoaderHasHistoryItem()) {
+      return;
+    }
     FrameLoadRequest request;
     request.url = GURL(window_->GetDocument().UrlForBinding());
     request.reason = ClientNavigationReason::kReload;
