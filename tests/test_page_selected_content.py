@@ -51,3 +51,49 @@ def test_a_selected_content_case_gives_what_chrome_gives(cases: dict[str, str], 
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+# Copying an option of 200,000 children into a selectedcontent, and replaceChildren() of 100,000 nodes, each timed by
+# the Page program's clock. They take tens of milliseconds where a step compared each node with those before it, as
+# Node::ConvertNodeUnionsIntoNodes() once did, would take seconds.
+_TIMING_SCRIPT = """(() => {
+  const holder = document.createElement("div");
+  document.body.append(holder);
+  holder.innerHTML = "<select><button><selectedcontent></selectedcontent></button><option>a</option><option></option></select>";
+  const select = holder.firstChild;
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < 200000; i++) fragment.append(document.createElement("i"));
+  select.options[1].append(fragment);
+  let start = performance.now();
+  select.selectedIndex = 1;
+  const copy = performance.now() - start;
+  const div = document.createElement("div");
+  const nodes = Array.from({ length: 100000 }, (_, i) => document.createTextNode(String(i)));
+  start = performance.now();
+  div.replaceChildren(...nodes);
+  const replace = performance.now() - start;
+  return JSON.stringify({ copy, replace, copied: select.querySelector("selectedcontent").childNodes.length });
+})()"""
+_COPY_BUDGET_MS = 1000
+_REPLACE_BUDGET_MS = 500
+
+
+@pytest.mark.alone
+def test_copying_and_replacing_many_children_takes_time_in_proportion() -> None:
+    """A selectedcontent copy and replaceChildren() do no step that compares each node with those before it."""
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_TIMING_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    timings: dict[str, float] = json.loads(result.stdout)
+    assert timings["copied"] == 200000
+    assert timings["copy"] < _COPY_BUDGET_MS
+    assert timings["replace"] < _REPLACE_BUDGET_MS

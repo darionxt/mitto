@@ -86,6 +86,46 @@ void AddConsoleWarning(Document& document, std::string text) {
   }
 }
 
+// Whether `node` comes after `other` in tree order, both descendants of
+// `select`, as TreeOrderedList::Add() asks compareDocumentPosition(): by their
+// ancestors up to the select and the order of the children where those part,
+// where Node::CompareDocumentPosition() would walk on to the end of the tree.
+bool FollowsWithinSelect(const Node& node,
+                         const Node& other,
+                         const HTMLSelectElement& select) {
+  std::vector<const Node*> node_ancestors;
+  for (const Node* ancestor = &node; ancestor && ancestor != &select;
+       ancestor = ancestor->ParentNode()) {
+    node_ancestors.push_back(ancestor);
+  }
+  std::vector<const Node*> other_ancestors;
+  for (const Node* ancestor = &other; ancestor && ancestor != &select;
+       ancestor = ancestor->ParentNode()) {
+    other_ancestors.push_back(ancestor);
+  }
+  auto node_it = node_ancestors.rbegin();
+  auto other_it = other_ancestors.rbegin();
+  while (node_it != node_ancestors.rend() &&
+         other_it != other_ancestors.rend() && *node_it == *other_it) {
+    ++node_it;
+    ++other_it;
+  }
+  if (node_it == node_ancestors.rend()) {
+    // `node` holds `other`, so it comes first.
+    return false;
+  }
+  if (other_it == other_ancestors.rend()) {
+    return true;
+  }
+  for (const Node* sibling = (*other_it)->NextSibling(); sibling;
+       sibling = sibling->NextSibling()) {
+    if (sibling == *node_it) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 // static
@@ -776,10 +816,9 @@ void HTMLSelectElement::SelectedContentElementInserted(
     HTMLSelectedContentElement* inserted_selectedcontent) {
   // TreeOrderedList::Add(): after the last one that it follows.
   size_t index = descendant_selectedcontents_.size();
-  while (index > 0 &&
-         !(descendant_selectedcontents_[index - 1]->CompareDocumentPosition(
-               inserted_selectedcontent) &
-           kDocumentPositionFollowing)) {
+  while (index > 0 && !FollowsWithinSelect(
+                          *inserted_selectedcontent,
+                          *descendant_selectedcontents_[index - 1], *this)) {
     --index;
   }
   descendant_selectedcontents_.insert(index, inserted_selectedcontent);

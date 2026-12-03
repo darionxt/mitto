@@ -281,25 +281,20 @@
     return log.join(",");
   });
 
-  // Copying an option of many children, and replaceChildren() of many nodes, take time in proportion to them, where a
-  // step that compared each node with those before it would take seconds.
-  run("timing: an option of 200,000 children copied", () => {
+  // Many children, whose copying tests/test_page_selected_content.py times by itself.
+  run("an option of 200,000 children copied", () => {
     const [s, sc] = make("<option>a</option><option></option>");
     const fragment = document.createDocumentFragment();
     for (let i = 0; i < 200000; i++) fragment.append(document.createElement("i"));
     s.options[1].append(fragment);
-    const start = performance.now();
     s.selectedIndex = 1;
-    const elapsed = performance.now() - start;
-    return `${sc.childNodes.length}|${elapsed < 1000}`;
+    return `${sc.childNodes.length}|${sc.lastChild.localName}`;
   });
-  run("timing: replaceChildren() of 100,000 nodes", () => {
+  run("replaceChildren() of 100,000 nodes", () => {
     const div = document.createElement("div");
     const nodes = Array.from({ length: 100000 }, (_, i) => document.createTextNode(String(i)));
-    const start = performance.now();
     div.replaceChildren(...nodes);
-    const elapsed = performance.now() - start;
-    return `${div.childNodes.length}|${elapsed < 400}`;
+    return `${div.childNodes.length}|${div.lastChild.data}`;
   });
 
   // What waits for a microtask.
