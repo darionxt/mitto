@@ -1877,12 +1877,16 @@ const std::u16string& SVGScriptElement::ScriptTextInternalSlot() const {
   return script_text_internal_slot_;
 }
 
+void SVGScriptElement::ReleaseScriptTextInternalSlot() {
+  script_text_internal_slot_ = std::u16string();
+}
+
 std::string_view SVGScriptElement::InterfaceName() const {
   return "SVGScriptElement";
 }
 
 void SVGScriptElement::FinishParsingChildren() {
-  if (!children_changed_by_api_) {
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
     script_text_internal_slot_ = ChildTextContent();
   }
 }

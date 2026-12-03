@@ -865,6 +865,7 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   void DispatchLoadEvent() override;
   void DispatchErrorEvent() override;
   const std::u16string& ScriptTextInternalSlot() const override;
+  void ReleaseScriptTextInternalSlot() override;
   std::string_view InterfaceName() const override;
   // Blink's FinishParsingChildren(), as HTMLScriptElement's.
   void FinishParsingChildren();

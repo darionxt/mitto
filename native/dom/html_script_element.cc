@@ -101,7 +101,9 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
-  script_text_internal_slot_ = text;
+  if (!loader_->AlreadyStarted()) {
+    script_text_internal_slot_ = text;
+  }
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
@@ -146,12 +148,16 @@ const std::u16string& HTMLScriptElement::ScriptTextInternalSlot() const {
   return script_text_internal_slot_;
 }
 
+void HTMLScriptElement::ReleaseScriptTextInternalSlot() {
+  script_text_internal_slot_ = std::u16string();
+}
+
 std::string_view HTMLScriptElement::InterfaceName() const {
   return "HTMLScriptElement";
 }
 
 void HTMLScriptElement::FinishParsingChildren() {
-  if (!children_changed_by_api_) {
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
     script_text_internal_slot_ = ChildTextContent();
   }
 }

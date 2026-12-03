@@ -101,6 +101,28 @@
     "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s});document.write(p.createHTML('<script>window.pieces = \\'a'));document.write(p.createHTML('b\\';<\\/script>'));</script><script>attempt('pieces', () => window.pieces ?? 'not run'); out.done = true;</script></body></html>"
    }
   },
+  "script-text-api-between-pieces": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s});document.write(p.createHTML('<script id=s>window.parser_part = \\'a\\';'));document.getElementById('s').append('window.api_part = \\'b\\';');document.write(p.createHTML('<\\/script>'));</script><script>attempt('parser part', () => window.parser_part ?? 'not run'); attempt('api part', () => window.api_part ?? 'not run'); out.done = true;</script></body></html>"
+   }
+  },
+  "javascript-url-window-open": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\ntrustedTypes.createPolicy('default', {createScript: (s, type, sink) => { out.args.push([s, type, sink]); return s; }});attempt('open', () => String(window.open('javascript:1')));out.done = true;</script></body></html>"
+   }
+  },
   "worker-policy": {
    "/p": {
     "headers": [],
@@ -1558,6 +1580,60 @@
      "pieces ok ab"
     ],
     "args": [],
+    "done": true
+   },
+   "console": []
+  },
+  "script-text-api-between-pieces": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "HTMLScriptElement text|window.parser_part = 'a';window.api_part",
+      200,
+      "/p",
+      11,
+      210,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "parser part ok not run",
+     "api part ok not run"
+    ],
+    "args": [],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. This script element was modified without use of TrustedScript assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. An HTMLScriptElement was directly modified and will not be executed."
+    ]
+   ]
+  },
+  "javascript-url-window-open": {
+   "value": {
+    "events": [],
+    "log": [
+     "open ok null"
+    ],
+    "args": [
+     [
+      "1",
+      "TrustedScript",
+      "Location href"
+     ]
+    ],
     "done": true
    },
    "console": []

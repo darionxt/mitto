@@ -58,6 +58,9 @@ class ScriptElementBase {
   // first, or that a setter of a TrustedScript gave it. A script whose text
   // is no longer that goes through Trusted Types before it runs.
   virtual const std::u16string& ScriptTextInternalSlot() const = 0;
+  // Lets the slot go once the script has started, after which nothing reads
+  // it, so that an inline script's text is not held twice.
+  virtual void ReleaseScriptTextInternalSlot() = 0;
   // The interface's name, "HTMLScriptElement" or "SVGScriptElement", as
   // Blink's GetElementName() gives it for that check's sink.
   virtual std::string_view InterfaceName() const = 0;

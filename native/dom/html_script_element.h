@@ -85,6 +85,7 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
   const std::u16string& ScriptTextInternalSlot() const override;
+  void ReleaseScriptTextInternalSlot() override;
   std::string_view InterfaceName() const override;
   int StartLine() const override;
   int StartColumn() const override;

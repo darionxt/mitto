@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -23,10 +24,14 @@
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/resolved_url.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/url_canon.h"
+#include "url/url_constants.h"
+#include "url/url_util.h"
 
 namespace mitto {
 
@@ -177,6 +182,18 @@ Window* Window::Open(const std::u16string& url,
     opened = this;
   }
   if (!opened) {
+    // CreateNewWindow(): a javascript: URL that the new window would run goes
+    // through the opener's Trusted Types first, which a default policy or a
+    // report shows though Chrome's pop-up blocker then opens nothing.
+    if (completed.SchemeIs(url::kJavaScriptScheme)) {
+      const std::string_view spec = completed.spec();
+      url::RawCanonOutputW<1024> decoded;
+      url::DecodeUrlEscapeSequences(
+          spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1),
+          url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
+      std::ignore = TrustedTypesCheckForJavascriptURLinNavigation(
+          std::u16string(decoded.view()), entered);
+    }
     return nullptr;
   }
   // A frame that is there is navigated, but not to an empty URL, with no
