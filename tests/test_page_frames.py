@@ -34,7 +34,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._native import PrivateSettings
-from mitto._persona import CHROME_155_WINDOWS, CHROME_157_WINDOWS
+from mitto._persona import WINDOWS_PERSONAS, load_persona
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
@@ -658,12 +658,11 @@ def test_object_and_embed_frames_load_as_chrome_s(page_url: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize(("persona", "frames"), [(CHROME_155_WINDOWS, 0), (CHROME_157_WINDOWS, 1)])
-def test_an_embed_in_a_drawable_canvas_loads_where_the_persona_draws_elements(
-    page_url: str, persona: str, frames: int
-) -> None:
+@pytest.mark.parametrize("persona", sorted(WINDOWS_PERSONAS.values()))
+def test_an_embed_in_a_drawable_canvas_loads_where_the_persona_draws_elements(page_url: str, persona: str) -> None:
     # LayoutHTMLCanvas lays out the children of a canvas whose content is drawable only with CanvasDrawElement, which
-    # the Personas of Chrome 155 and 156 turn off.
+    # the Personas of Chrome 155 and 156 turn off and that of Chrome 157 leaves on.
+    frames = 0 if "CanvasDrawElement" in load_persona(persona).page_features.disable_blink_features else 1
     script = """new Promise((resolve) => {
       const canvas = document.createElement('canvas');
       canvas.setAttribute('content', 'drawable');
