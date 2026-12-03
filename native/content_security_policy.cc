@@ -1256,8 +1256,10 @@ ContentSecurityPolicyHeaderValues(std::string_view lines) {
     const std::string_view name = type == ContentSecurityPolicyType::kReport
                                       ? "content-security-policy-report-only"
                                       : "content-security-policy";
-    for (const std::string_view line : base::SplitStringPieceUsingSubstr(
-             lines, "\r\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+    for (std::string_view line : base::SplitStringPiece(
+             lines, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+      // A line ends with CRLF as the library has it, or LF as a Page does.
+      line = base::TrimString(line, "\r", base::TRIM_TRAILING);
       const size_t colon = line.find(':');
       if (colon != std::string_view::npos &&
           base::EqualsCaseInsensitiveASCII(

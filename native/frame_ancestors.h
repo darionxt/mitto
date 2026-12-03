@@ -9,8 +9,6 @@
 #ifndef MITTO_FRAME_ANCESTORS_H_
 #define MITTO_FRAME_ANCESTORS_H_
 
-#include <stddef.h>
-
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,28 +30,23 @@ struct FrameAncestorsCheck {
   ~FrameAncestorsCheck();
 
   bool blocked = false;
-  // The errors that NavigationRequest defers to the console of the document
-  // that commits, the error page of one that is blocked: X-Frame-Options',
-  // and, for a document of the response, what the parser of its
-  // frame-ancestors found wrong.
+  // The errors of X-Frame-Options that NavigationRequest defers to the
+  // console of the document that commits, the error page of one that is
+  // blocked.
   std::vector<std::string> document_errors;
-  // How many more of them the parser found than were kept.
-  size_t dropped_document_errors = 0;
 };
 
 // `lines` are the response's header lines, `url` its URL after any
 // redirects, which `redirected` says it followed, and `ancestors` the origins
 // that the frame's ancestors' documents last committed, from its parent up.
 // Each violation of frame-ancestors goes to `violation` as it is found, for
-// the console of the ancestor that fails it, and at most
-// `max_document_errors` document errors are kept.
+// the console of the ancestor that fails it.
 // Upstream: content/browser/renderer_host/ancestor_throttle.cc
 FrameAncestorsCheck CheckFrameAncestors(
     std::string_view lines,
     const GURL& url,
     bool redirected,
     const std::vector<url::Origin>& ancestors,
-    size_t max_document_errors,
     base::FunctionRef<void(std::string)> violation);
 
 }  // namespace mitto

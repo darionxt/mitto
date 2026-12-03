@@ -107,9 +107,6 @@ _PAGE_LINES = {
     "csp-top-sandboxed": [("Content-Security-Policy", "sandbox allow-scripts")],
     "xfo-top-sandboxed": [("Content-Security-Policy", "sandbox allow-scripts")],
 }
-# How many source expressions that frame-ancestors does not support the case "many" sends, more than may wait as console
-# messages of a Page.
-_MANY = 1005
 _LINES = (
     ("xfo", "X-Frame-Options"),
     ("xfo2", "X-Frame-Options"),
@@ -162,8 +159,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         lines: list[tuple[str, str]] = []
         if path == "/child":
             lines = [(name, q[key][0]) for key, name in _LINES if key in q]
-            if "many" in q:
-                lines.append(("Content-Security-Policy", "frame-ancestors *" + " 'unsafe-inline'" * _MANY))
             if "todata" in q:
                 data_url = "data:text/html," + urllib.parse.quote(_mid(query, a))
                 body = f"<!doctype html><script>location.href = {json.dumps(data_url)};</script>"
@@ -178,11 +173,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 body = _CHILD
         elif path == "/sbmid":
             body = _mid(query, a)
-        elif path == "/many":
-            body = (
-                "<!doctype html><script>addEventListener('load', () => window.finished = true);</script>"
-                f"<iframe src='http://{a}/child?many=1'></iframe>"
-            )
         else:
             lines = _PAGE_LINES.get(path[1:], [])
             fid, host, frame_query = _CASES[path[1:]]
@@ -243,27 +233,3 @@ def test_a_frame_s_ancestors_are_held_to_its_response_as_chrome_holds_them(name:
         assert sorted(line for line in said if line.startswith(("child ran", "via ", "inner load"))) == expected["ran"]
         assert server.asked == expected["asked"]
         assert console == expected["console"]
-
-
-@pytest.mark.usefixtures("page_program")
-def test_what_the_parser_of_a_frame_s_policy_finds_past_the_limit_counts_as_dropped() -> None:
-    """The library keeps as many of the parser's errors as may wait untaken, and the note of dropped ones counts the rest."""
-    with _page_of("many") as (page, _):
-        deadline = time.monotonic() + _TIMEOUT_SECONDS
-        while not page.evaluate("window.finished === true", timeout=_TIMEOUT_SECONDS):
-            assert time.monotonic() < deadline
-            time.sleep(0.05)
-        kept = [(message.level, message.text) for message in page.console_messages]
-        page.evaluate("console.log('after')", timeout=_TIMEOUT_SECONDS)
-        messages = list(page.console_messages)
-    unsupported = "The Content-Security-Policy directive 'frame-ancestors' does not support the source expression ''unsafe-inline''"
-    dropped = _MANY - 1000
-    assert kept == [("error", unsupported)] * 1000
-    assert [(message.level, message.text) for message in messages[-2:]] == [
-        (
-            "warning",
-            f"the library dropped {dropped} console messages and uncaught errors of this Page, because too many waited"
-            " untaken",
-        ),
-        ("log", "after"),
-    ]

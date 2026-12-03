@@ -12,7 +12,9 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame_loader.h"
@@ -60,9 +62,10 @@ struct NavigationRequest {
   // Whether the initiator is in a process for sandboxed documents, which an
   // about:blank that it commits is in too.
   bool initiator_in_sandboxed_process = false;
-  // Whether a header gave the initiator a Content-Security-Policy, which a
-  // local URL's document that it commits takes with its policy container.
-  bool initiator_has_header_csp = false;
+  // The initiator's Content-Security-Policies, which a local URL's document
+  // that it commits takes with its policy container.
+  std::vector<network::ContentSecurityPolicy>
+      initiator_content_security_policies;
   // Whether the initiator's embedder policy, which such a document takes too,
   // is compatible with cross-origin isolation, and whether its document
   // isolation policy, which it takes too, isolates it.

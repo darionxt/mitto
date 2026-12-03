@@ -21,9 +21,11 @@
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_dedicated_worker_global_scope.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/dom_timer.h"
@@ -34,6 +36,7 @@
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/module_script.h"
+#include "mitto/dom/module_script_loader.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/public_url_manager.h"
@@ -127,6 +130,13 @@ class DedicatedWorkerThread::Scope final : public base::TaskObserver,
   // WorkerGlobalScope::Initialize(): the worker's URL is its script's final
   // one, and its referrer policy its response's.
   void Initialize(const ScriptResponse& response);
+  // InitContentSecurityPolicyFromVector(): the worker's
+  // Content-Security-Policies, whose parser's messages its console hears.
+  void InitContentSecurityPolicy(const ScriptResponse& response);
+  // CreateOutsideSettingsFetcher(): the policies of the worker's outside
+  // settings, whose parser's messages its console hears.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   void RunModuleScript(ScriptResponse response);
   void OnModuleTreeFetched(ModuleScript* module_script);
   // PrepareForShutdownOnWorkerThread(): the context goes, which ends the
@@ -430,6 +440,35 @@ void DedicatedWorkerThread::Scope::Initialize(const ScriptResponse& response) {
       HeaderField(response.headers, "referrer-policy")));
 }
 
+void DedicatedWorkerThread::Scope::InitContentSecurityPolicy(
+    const ScriptResponse& response) {
+  // Its creator's for a script of a local URL, as Chrome's browser gives a
+  // worker its policy container, and otherwise those of its script's
+  // response, which Blink parses from the header lines as it holds them, each
+  // byte a Latin-1 character.
+  std::vector<network::ContentSecurityPolicy> policies;
+  if (response.url.SchemeIsBlob() || response.url.SchemeIs(url::kDataScheme)) {
+    policies = scope_->OutsideContentSecurityPolicy()->GetParsedPolicies();
+  } else {
+    std::u16string lines;
+    lines.reserve(response.headers.size());
+    for (const char byte : response.headers) {
+      lines.push_back(static_cast<unsigned char>(byte));
+    }
+    network::AddContentSecurityPolicyFromHeaders(base::UTF16ToUTF8(lines),
+                                                 response.url, policies);
+  }
+  scope_->GetContentSecurityPolicy()->AddPolicies(std::move(policies));
+}
+
+void DedicatedWorkerThread::Scope::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  if (shut_down_) {
+    return;
+  }
+  scope_->SetOutsideContentSecurityPolicies(std::move(policies));
+}
+
 void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
   if (shut_down_) {
     return;
@@ -462,6 +501,7 @@ void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
     return;
   }
   Initialize(response);
+  InitContentSecurityPolicy(response);
   // WorkerClassicScriptLoader decodes as UTF-8, unless the response's charset
   // or a byte order mark names another.
   const std::unique_ptr<TextResourceDecoder> decoder =
@@ -521,6 +561,14 @@ void DedicatedWorkerThread::Scope::RunModuleScript(ScriptResponse response) {
     return;
   }
   Initialize(response);
+  // WorkerModuleScriptFetcher::NotifyFetchFinishedSuccess() gives the worker
+  // its policies once WasModuleLoadSuccessful() takes the response, which
+  // one of a MIME type that is no module's is not.
+  std::string mime_message;
+  if (ResolveFetchedModuleType(response.headers, ModuleType::kJavaScriptOrWasm,
+                               &mime_message)) {
+    InitContentSecurityPolicy(response);
+  }
   auto main_script = std::make_shared<ModuleWorkerMainScript>();
   main_script->url = response.url;
   // A data: URL's, which no request answered.
@@ -801,6 +849,20 @@ void DedicatedWorkerThread::ThreadMain() {
     scope_ = nullptr;
   }
   scheduler.reset();
+}
+
+void DedicatedWorkerThread::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  script_runner_->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](DedicatedWorkerThread* thread,
+                        std::vector<network::ContentSecurityPolicy> policies) {
+                       if (thread->scope_) {
+                         thread->scope_->SetOutsideContentSecurityPolicies(
+                             std::move(policies));
+                       }
+                     },
+                     base::Unretained(this), std::move(policies)));
 }
 
 void DedicatedWorkerThread::RunClassicScript(ScriptResponse response) {

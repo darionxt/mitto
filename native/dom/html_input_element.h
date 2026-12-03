@@ -25,6 +25,7 @@
 
 namespace mitto {
 
+class FileList;
 class HTMLFormElement;
 class InputType;
 
@@ -54,6 +55,10 @@ class HTMLInputElement final : public HTMLFormControlElement {
   std::u16string ValueForBinding() const { return Value(); }
   void SetValueForBinding(const std::u16string& value,
                           bindings::ExceptionState& exception_state);
+  // A file input's FileList, null for the other types; setting one makes it
+  // the input's own, and null changes nothing.
+  FileList* Files() const;
+  void SetFiles(FileList* files);
   bool Indeterminate() const { return is_indeterminate_; }
   void SetIndeterminate(bool indeterminate) {
     is_indeterminate_ = indeterminate;

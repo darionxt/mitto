@@ -221,6 +221,7 @@ jobs:
             html-tree-builder-test: html_tree_builder_test
             media-query-test: media_query_test
             csp-test: content_security_policy_test
+            orb-test: orb_test
     env: &uv-locked
       UV_LOCKED: "1"
     defaults: &bash
@@ -311,11 +312,12 @@ jobs:
           HTML_TOKENIZER_TEST: ${{ matrix.html-tokenizer-test }}
           MEDIA_QUERY_TEST: ${{ matrix.media-query-test }}
           CSP_TEST: ${{ matrix.csp-test }}
+          ORB_TEST: ${{ matrix.orb-test }}
         run: |
           uv run tools/workspace/export.py build "$RUNNER_TEMP/export"
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/mitto"
           mkdir "$RUNNER_TEMP/native-core"
-          for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST $CSP_TEST; do
+          for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST $CSP_TEST $ORB_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/native-core"
           done
           # The notices of what this library links, which the test of the wheel's notices compares with them.
@@ -379,6 +381,13 @@ jobs:
           CSP_TEST: ${{ matrix.csp-test }}
         run: |
           "$RUNNER_TEMP/native-core/$CSP_TEST"
+      # Opaque Response Blocking, which the library holds a Page's requests of mode no-cors to, against the cases of the
+      # network service's own tests.
+      - name: Run the network service's Opaque Response Blocking tests
+        env:
+          ORB_TEST: ${{ matrix.orb-test }}
+        run: |
+          "$RUNNER_TEMP/native-core/$ORB_TEST"
       # The Runtime's tree builder, on V8's C++ heap as the Page program has it.
       - name: Run html5lib's tree construction tests
         env:
@@ -431,6 +440,7 @@ jobs:
             html-tree-builder-test: html_tree_builder_test
             media-query-test: media_query_test
             csp-test: content_security_policy_test
+            orb-test: orb_test
     env: *uv-locked
     defaults: *bash
     steps: *build-steps
@@ -456,6 +466,7 @@ jobs:
             html-tree-builder-test: html_tree_builder_test.exe
             media-query-test: media_query_test.exe
             csp-test: content_security_policy_test.exe
+            orb-test: orb_test.exe
     env: *uv-locked
     defaults: *bash
     steps: *build-steps

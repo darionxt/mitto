@@ -20,6 +20,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
@@ -37,6 +38,7 @@ class ExceptionState;
 
 class CacheStorage;
 class CacheStorageHost;
+class ContentSecurityPolicy;
 class IDBFactory;
 class Modulator;
 class IndexedDbHost;
@@ -95,6 +97,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   FetchReferrerPolicy GetReferrerPolicy() const override;
   std::u16string Url() const override;
   EventTarget* ErrorEventTarget() override;
+  ContentSecurityPolicy* GetContentSecurityPolicy() override;
   url::Origin GetSecurityOrigin() const override;
   url::Origin AgentClusterOrigin() const override;
   std::string StorageKey() const override;
@@ -136,6 +139,14 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   }
   FetchReferrerPolicy OutsideReferrerPolicy() const {
     return outside_referrer_policy_;
+  }
+  // Its creator's Content-Security-Policies, those of the same outside
+  // settings, as Blink's CreateOutsideSettingsFetcher() gives them, whose
+  // parser's messages its console hears as they are set.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
+  ContentSecurityPolicy* OutsideContentSecurityPolicy() const {
+    return outside_content_security_policy_.Get();
   }
   // Its creator's origin, that of the same outside settings, which may read
   // its creator's blob: URLs where a worker of an opaque origin may not.
@@ -180,6 +191,8 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;
   cppgc::Member<Modulator> modulator_;
+  cppgc::Member<ContentSecurityPolicy> content_security_policy_;
+  cppgc::Member<ContentSecurityPolicy> outside_content_security_policy_;
   GURL url_;
   url::Origin origin_;
   raw_ptr<ImportedScriptLoader> imported_script_loader_ = nullptr;

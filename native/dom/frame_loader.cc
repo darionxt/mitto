@@ -23,6 +23,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
@@ -619,6 +620,18 @@ void StartNavigation(Window& window,
                          ? PublicUrlManager::Resolve(origin_window, url)
                          : BlobUrlRegistry::Get().ResolveEntry(url);
   }
+  // The initiator's policies, which a local URL's document takes as they are
+  // before any listener runs, as FrameLoadRequest keeps the state of its
+  // initiator's policy container, and which a document of a response does not
+  // take.
+  std::vector<network::ContentSecurityPolicy>
+      initiator_content_security_policies;
+  if (url.SchemeIs(url::kAboutScheme) || url.SchemeIs(url::kDataScheme) ||
+      url.SchemeIsBlob()) {
+    initiator_content_security_policies = origin_window.GetDocument()
+                                              .GetContentSecurityPolicy()
+                                              ->GetParsedPolicies();
+  }
   // The navigate event, which may cancel the navigation, or intercept it,
   // which makes it one within the document, committed already. It fires only
   // where the window that starts the navigation can reach the frame's, as
@@ -696,8 +709,8 @@ void StartNavigation(Window& window,
        navigation.initiator_origin.IsSameOriginWith(referrer));
   navigation.initiator_in_sandboxed_process =
       origin_window.GetDocument().IsInSandboxedProcess();
-  navigation.initiator_has_header_csp =
-      origin_window.GetDocument().HasHeaderDeliveredContentSecurityPolicy();
+  navigation.initiator_content_security_policies =
+      std::move(initiator_content_security_policies);
   navigation.initiator_embedder_policy_isolates =
       origin_window.GetDocument().EmbedderPolicyIsolates();
   navigation.initiator_isolated_by_document_policy =

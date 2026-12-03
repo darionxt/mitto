@@ -484,8 +484,9 @@ def test_cache_redirect_and_integrity_do_what_chrome_does(program: Path, script:
 @pytest.fixture
 def page_url(native_library: Any) -> Iterator[str]:
     """The URL of an empty page on 127.0.0.1, whose /referer gives any origin the Referer line that came, /requests says
-    how many requests came for /cached, which a cache may keep, and /names the names of the lines that came, in their
-    order, or skip if no Page program lies beside the library."""
+    how many requests came for /cached, which a cache may keep, as text/css, which Opaque Response Blocking lets through
+    to another origin's request of mode no-cors, and /names the names of the lines that came, in their order, or skip if
+    no Page program lies beside the library."""
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
@@ -525,7 +526,7 @@ def page_url(native_library: Any) -> Iterator[str]:
                 release.set()
             if self.path == "/preflights":
                 body = ",".join(preflights).encode()
-            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Type", "text/css" if self.path == "/cached" else "text/html")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.path == "/held":

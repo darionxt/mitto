@@ -44,6 +44,7 @@
 namespace mitto {
 
 class CacheStorageHost;
+class ContentSecurityPolicy;
 class IndexedDbHost;
 class Modulator;
 class StorageBucketHost;
@@ -127,6 +128,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // Where errors that the context's scripts leave uncaught fire, as Blink's
   // ErrorEventTarget(): the window, or the worker's global scope.
   virtual EventTarget* ErrorEventTarget() = 0;
+  // The context's Content-Security-Policies, as Blink's
+  // GetContentSecurityPolicy(): the document's, or the worker's, which its
+  // script's response or, for a local URL's script, its creator gave it.
+  virtual ContentSecurityPolicy* GetContentSecurityPolicy() = 0;
   // The context's origin, as Blink's GetSecurityOrigin(): the document's, or
   // the worker's, its creator's.
   virtual url::Origin GetSecurityOrigin() const = 0;
@@ -404,6 +409,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   using ConsoleSink =
       base::RepeatingCallback<void(ConsoleLevel level, std::string text)>;
   void SetConsoleSink(ConsoleSink sink) { console_sink_ = std::move(sink); }
+  bool HasConsoleSink() const { return !console_sink_.is_null(); }
   // ExecutionContext::AddConsoleMessage().
   void AddConsoleMessage(ConsoleLevel level, std::string text);
 

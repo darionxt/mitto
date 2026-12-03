@@ -261,6 +261,27 @@ mitto_bindings_interfaces = [
     file = "custom_event"
   },
   {
+    name = "DataTransfer"
+    file = "data_transfer"
+  },
+  {
+    name = "DataTransferItem"
+    file = "data_transfer_item"
+
+    # webkitGetAsEntry() and getAsFileSystemHandle() read a dropped file's
+    # file system, which comes with input (roadmap, M9).
+    implemented = [
+      "kind",
+      "type",
+      "getAsString",
+      "getAsFile",
+    ]
+  },
+  {
+    name = "DataTransferItemList"
+    file = "data_transfer_item_list"
+  },
+  {
     name = "DedicatedWorkerGlobalScope"
     file = "dedicated_worker_global_scope"
 
@@ -650,6 +671,10 @@ mitto_bindings_interfaces = [
     made_by_known_gaps = true
   },
   {
+    name = "FileList"
+    file = "file_list"
+  },
+  {
     name = "FileReader"
     file = "file_reader"
 
@@ -1021,6 +1046,7 @@ mitto_bindings_interfaces = [
       "indeterminate",
       "type",
       "value",
+      "files",
       "size",
       "maxLength",
       "minLength",
@@ -3074,6 +3100,16 @@ mitto_bindings_interfaces = [
     # The bindings run its event handler attribute.
     missing = [
       "onchange",
+    ]
+  },
+  {
+    name = "SecurityPolicyViolationEvent"
+    file = "security_policy_violation_event"
+
+    # evalHash and urlHash are behind CSPHashesV1, which is off in stable.
+    missing = [
+      "evalHash",
+      "urlHash",
     ]
   },
   {
