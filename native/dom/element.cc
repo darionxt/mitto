@@ -351,6 +351,16 @@ std::optional<size_t> Element::FindAttributeIndex(
   return std::nullopt;
 }
 
+std::optional<size_t> Element::ValidateAttributeIndex(
+    std::optional<size_t> index,
+    const QualifiedName& name) const {
+  if (index && *index < attributes_.size() &&
+      attributes_[*index].name.Matches(name)) {
+    return index;
+  }
+  return FindAttributeIndex(name);
+}
+
 void Element::AppendAttributeInternal(const QualifiedName& name,
                                       const std::u16string& value,
                                       bool record) {
@@ -984,8 +994,16 @@ Attr* Element::GetAttributeNodeNS(
 
 Attr* Element::SetAttributeNode(Attr* attr,
                                 bindings::ExceptionState& exception_state) {
-  // Blink's Element::setAttributeNode().
-  const QualifiedName& name = attr->GetQualifiedName();
+  // Blink's Element::setAttributeNode(), which holds the node's value to
+  // Trusted Types first.
+  const QualifiedName name = attr->GetQualifiedName();
+  const bindings::TrustedString attr_value{attr->Value()};
+  std::u16string compliant;
+  const std::u16string& value = TrustedTypesCheckForAttribute(
+      *this, name, attr_value, compliant, exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   Attr* old_attr = AttrIfExists(name);
   if (old_attr == attr) {
     return attr;
@@ -997,7 +1015,6 @@ Attr* Element::SetAttributeNode(Attr* attr,
         "of another Element; attribute nodes must be explicitly cloned.");
     return nullptr;
   }
-  const std::u16string value = attr->Value();
   const std::optional<size_t> index = FindAttributeIndex(name);
   if (index) {
     if (old_attr) {
@@ -1101,6 +1118,31 @@ void Element::SetAttributeWithoutValidation(const QualifiedName& name,
   AppendAttributeInternal(name, value);
 }
 
+void Element::SetAttributeWithValidation(
+    Attr& attribute,
+    const std::u16string& value,
+    bindings::ExceptionState& exception_state) {
+  // The DOM standard's "set an existing attribute value": the value that
+  // Trusted Types verify, which goes to the node alone if the check, which may
+  // run script, detached it, and nowhere if it moved to another element.
+  const QualifiedName name = attribute.GetQualifiedName();
+  const bindings::TrustedString unverified_value{value};
+  std::u16string compliant;
+  const std::u16string& verified_value = TrustedTypesCheckForAttribute(
+      *this, name, unverified_value, compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  if (!attribute.OwnerElement()) {
+    attribute.SetValue(verified_value, exception_state);
+    return;
+  }
+  if (attribute.OwnerElement() != this) {
+    return;
+  }
+  SetAttributeWithoutValidation(name, verified_value);
+}
+
 void Element::SetSynchronizedLazyAttribute(const QualifiedName& name,
                                            const std::u16string& value) {
   if (const std::optional<size_t> index = FindAttributeIndex(name)) {
@@ -1123,26 +1165,41 @@ void Element::RemoveAttribute(const QualifiedName& name) {
 }
 
 void Element::SetAttribute(const std::u16string& name,
-                           const std::u16string& value,
+                           const bindings::TrustedString& trusted_value,
                            bindings::ExceptionState& exception_state) {
   if (!IsValidAttributeLocalName(name)) {
     ThrowInvalidAttributeName(name, exception_state);
     return;
   }
   // Blink's SetAttributeHinted(): the attribute that the qualified name
-  // finds, or a new one of no namespace.
+  // finds, or a new one of no namespace, whose value Trusted Types check.
   const std::u16string lookup = AttributeNameForLookup(name);
-  if (const std::optional<size_t> index =
-          FindAttributeIndexHinted(name, lookup)) {
-    SetAttributeValueInternal(*index, value);
+  std::optional<size_t> index = FindAttributeIndexHinted(name, lookup);
+  const QualifiedName q_name =
+      index ? attributes_[*index].name : QualifiedName{.local_name = lookup};
+  const std::u16string* value = &trusted_value.value;
+  std::u16string compliant;
+  // Only an attribute that takes a trusted type is checked, which may run the
+  // default policy, and with it script that changes the attributes.
+  const AttributeTrustedType data = TrustedTypeOfAttribute(*this, q_name);
+  if (data.type != bindings::TrustedString::Type::kNone) [[unlikely]] {
+    value = &TrustedTypesCheckForAttribute(*this, q_name, data, trusted_value,
+                                           compliant, exception_state);
+    if (exception_state.HadException()) {
+      return;
+    }
+    index = ValidateAttributeIndex(index, q_name);
+  }
+  if (index) {
+    SetAttributeValueInternal(*index, *value);
     return;
   }
-  AppendAttributeInternal(QualifiedName{.local_name = lookup}, value);
+  AppendAttributeInternal(q_name, *value);
 }
 
 void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
                              const std::u16string& qualified_name,
-                             const std::u16string& value,
+                             const bindings::TrustedString& trusted_value,
                              bindings::ExceptionState& exception_state) {
   // Blink's ParseAttributeName().
   const std::optional<QualifiedName> name = QualifiedName::Parse(
@@ -1156,6 +1213,12 @@ void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
         "NamespaceError",
         base::StrCat({"'", base::UTF16ToUTF8(namespace_uri.value_or(u"")),
                       "' is an invalid namespace for attributes."}));
+    return;
+  }
+  std::u16string compliant;
+  const std::u16string& value = TrustedTypesCheckForAttribute(
+      *this, *name, trusted_value, compliant, exception_state);
+  if (exception_state.HadException()) {
     return;
   }
   SetAttributeWithoutValidation(*name, value);

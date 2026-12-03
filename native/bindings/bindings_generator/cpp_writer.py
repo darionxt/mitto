@@ -2445,8 +2445,9 @@ def _fold_trusted_overloads(overloads: list[Operation]) -> list[Operation]:
     string there, as Element's setAttribute(name, TrustedType value) into setAttribute(name, DOMString value).
 
     Blink chooses the first for an object of a trusted type, which gives its data, and the second for anything else,
-    which converts to a string. So the string's argument becomes a union of both, which converts as
-    TypeMapper.from_v8() converts a trusted type beside a string, and the class takes a string either way.
+    which converts to a string. So the string's argument becomes a union of both, which converts to a
+    bindings::TrustedString, as TypeMapper.from_v8() converts a sink of Trusted Types, so that the class knows which
+    trusted type came, as Blink's attribute check asks.
     """
 
     def members_of(idl_type: IdlType) -> list[IdlType]:

@@ -46,9 +46,10 @@ bool CanReadContent(const ExecutionContext& context, const GURL& url) {
 }  // namespace
 
 // static
-Worker* Worker::Create(const std::u16string& script_url,
+Worker* Worker::Create(const bindings::TrustedString& trusted_script_url,
                        const bindings::WorkerOptions& options,
                        bindings::ExceptionState& exception_state) {
+  const std::u16string& script_url = trusted_script_url.value;
   ExecutionContext& context = ExecutionContext::Current();
   // DedicatedWorker::Create().
   if (!context.HasContext()) {

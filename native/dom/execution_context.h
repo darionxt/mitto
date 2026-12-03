@@ -28,6 +28,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/page_messages.h"
@@ -222,7 +223,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   int32_t SetTimeout(v8::Local<v8::Function> handler,
                      int32_t timeout,
                      const std::vector<v8::Local<v8::Value>>& arguments);
-  int32_t SetTimeout(const std::u16string& handler,
+  int32_t SetTimeout(const bindings::TrustedString& handler,
                      int32_t timeout,
                      const std::vector<v8::Local<v8::Value>>& arguments,
                      bindings::ExceptionState& exception_state);
@@ -230,7 +231,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   int32_t SetInterval(v8::Local<v8::Function> handler,
                       int32_t timeout,
                       const std::vector<v8::Local<v8::Value>>& arguments);
-  int32_t SetInterval(const std::u16string& handler,
+  int32_t SetInterval(const bindings::TrustedString& handler,
                       int32_t timeout,
                       const std::vector<v8::Local<v8::Value>>& arguments,
                       bindings::ExceptionState& exception_state);

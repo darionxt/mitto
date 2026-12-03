@@ -1079,23 +1079,48 @@ void HTMLMarqueeElement::SetScrollDelay(uint32_t delay) {
   SetUnsignedOr(*this, u"scrolldelay", delay, 85);
 }
 
-// HTMLEmbedElement, HTMLObjectElement, HTMLIFrameElement and
-// HTMLSourceElement: a Trusted Type would be checked here, which no policy
-// asks for.
+namespace {
 
-void HTMLEmbedElement::SetSrc(const std::u16string& src,
+// The setter of an embed's or an object's URL, as Blink's setSrc(), setData()
+// and setCodeBase() are: the attribute `attribute` takes what Trusted Types
+// give for `value`, a TrustedScriptURL's data or a string that the sink
+// `property` of `interface_name` checks.
+void SetScriptURLAttribute(Element& element,
+                           std::u16string_view attribute,
+                           const bindings::TrustedString& value,
+                           std::string_view interface_name,
+                           std::string_view property,
+                           bindings::ExceptionState& exception_state) {
+  std::u16string compliant;
+  const std::u16string& url = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScriptURL, value,
+      TrustedTypesContextOf(element.GetDocument()), interface_name, property,
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  element.SetAttributeWithoutValidation(attribute, url);
+}
+
+}  // namespace
+
+void HTMLEmbedElement::SetSrc(const bindings::TrustedString& trusted_src,
                               bindings::ExceptionState& exception_state) {
-  SetAttributeWithoutValidation(u"src", src);
+  SetScriptURLAttribute(*this, u"src", trusted_src, "HTMLEmbedElement", "src",
+                        exception_state);
 }
 
-void HTMLObjectElement::SetData(const std::u16string& data,
+void HTMLObjectElement::SetData(const bindings::TrustedString& trusted_data,
                                 bindings::ExceptionState& exception_state) {
-  SetAttributeWithoutValidation(u"data", data);
+  SetScriptURLAttribute(*this, u"data", trusted_data, "HTMLObjectElement",
+                        "data", exception_state);
 }
 
-void HTMLObjectElement::SetCodeBase(const std::u16string& code_base,
-                                    bindings::ExceptionState& exception_state) {
-  SetAttributeWithoutValidation(u"codebase", code_base);
+void HTMLObjectElement::SetCodeBase(
+    const bindings::TrustedString& trusted_code_base,
+    bindings::ExceptionState& exception_state) {
+  SetScriptURLAttribute(*this, u"codebase", trusted_code_base,
+                        "HTMLObjectElement", "codeBase", exception_state);
 }
 
 std::u16string HTMLIFrameElement::Srcdoc() const {
