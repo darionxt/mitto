@@ -23,6 +23,8 @@ on:
       - tests/data/custom_element_reaction_cases.json
       - tests/data/declarative_shadow_dom_cases.json
       - tests/data/document_encodings.json
+      - tests/data/input_temporal_cases.json
+      - tests/data/input_temporal_page.html
       - tests/data/page_cases.json
       - tests/data/parse_html_cases.json
       - tests/data/positional_html_cases.json
@@ -35,6 +37,7 @@ on:
       - tests/data/stream_script_cases.json
       - tests/data/trusted_types_cases.json
       - tests/declarative_shadow_dom_cases.js
+      - tests/input_temporal_cases.js
       - tests/page_cases.js
       - tests/parse_html_cases.js
       - tests/positional_html_cases.js
@@ -54,6 +57,7 @@ on:
       - tests/test_page_custom_elements.py
       - tests/test_page_document.py
       - tests/test_page_document_encodings.py
+      - tests/test_page_input_temporal.py
       - tests/test_page_known_gaps.py
       - tests/test_page_media.py
       - tests/test_page_parse_html.py
@@ -252,7 +256,7 @@ jobs:
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_program.py tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_common_members.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_known_gaps.py tests/test_page_media.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_sanitizer.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py -rs
+        run: uv run pytest tests/test_page_program.py tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_common_members.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_input_temporal.py tests/test_page_known_gaps.py tests/test_page_media.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_sanitizer.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py -rs
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer

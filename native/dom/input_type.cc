@@ -28,11 +28,14 @@
 #include "mitto/dom/input_type.h"
 
 #include <array>
+#include <cmath>
+#include <limits>
 #include <utility>
 
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/base_button_input_type.h"
 #include "mitto/dom/base_checkable_input_type.h"
@@ -40,11 +43,14 @@
 #include "mitto/dom/button_input_type.h"
 #include "mitto/dom/checkbox_input_type.h"
 #include "mitto/dom/color_input_type.h"
+#include "mitto/dom/date_input_type.h"
+#include "mitto/dom/date_time_local_input_type.h"
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/file_input_type.h"
 #include "mitto/dom/hidden_input_type.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/image_input_type.h"
+#include "mitto/dom/month_input_type.h"
 #include "mitto/dom/number_input_type.h"
 #include "mitto/dom/password_input_type.h"
 #include "mitto/dom/radio_input_type.h"
@@ -54,7 +60,9 @@
 #include "mitto/dom/submit_input_type.h"
 #include "mitto/dom/telephone_input_type.h"
 #include "mitto/dom/text_input_type.h"
+#include "mitto/dom/time_input_type.h"
 #include "mitto/dom/url_input_type.h"
+#include "mitto/dom/week_input_type.h"
 
 namespace mitto {
 
@@ -109,12 +117,15 @@ InputType* InputType::Create(HTMLInputElement& element,
     case Type::kColor:
       return bindings::MakeGarbageCollected<ColorInputType>(element);
     case Type::kDate:
+      return bindings::MakeGarbageCollected<DateInputType>(element);
     case Type::kDateTimeLocal:
+      return bindings::MakeGarbageCollected<DateTimeLocalInputType>(element);
     case Type::kMonth:
+      return bindings::MakeGarbageCollected<MonthInputType>(element);
     case Type::kTime:
+      return bindings::MakeGarbageCollected<TimeInputType>(element);
     case Type::kWeek:
-      return bindings::MakeGarbageCollected<BaseTemporalInputType>(type,
-                                                                   element);
+      return bindings::MakeGarbageCollected<WeekInputType>(element);
     case Type::kEmail:
       return bindings::MakeGarbageCollected<EmailInputType>(element);
     case Type::kFile:
@@ -266,6 +277,177 @@ Decimal InputType::ParseToNumber(std::u16string_view, const Decimal&) const {
 
 std::u16string InputType::Serialize(const Decimal&) const {
   NOTREACHED();
+}
+
+double InputType::ValueAsDate() const {
+  // DateComponents::InvalidMilliseconds().
+  return std::numeric_limits<double>::quiet_NaN();
+}
+
+void InputType::SetValueAsDate(
+    const std::optional<base::Time>&,
+    bindings::ExceptionState& exception_state) const {
+  exception_state.ThrowDOMException(
+      "InvalidStateError", "This input element does not support Date values.");
+}
+
+double InputType::ValueAsDouble() const {
+  return std::numeric_limits<double>::quiet_NaN();
+}
+
+void InputType::SetValueAsDouble(
+    double double_value,
+    bindings::ExceptionState& exception_state) const {
+  exception_state.ThrowDOMException(
+      "InvalidStateError",
+      "This input element does not support Number values.");
+}
+
+void InputType::SetValueAsDecimal(const Decimal& new_value) const {
+  GetElement().SetValue(Serialize(new_value));
+}
+
+Decimal InputType::ParseToNumberOrNaN(std::u16string_view value) const {
+  return ParseToNumber(value, Decimal::Nan());
+}
+
+void InputType::ApplyStep(const Decimal& current,
+                          const bool current_was_invalid,
+                          double count,
+                          AnyStepHandling any_step_handling,
+                          bindings::ExceptionState& exception_state) {
+  // https://html.spec.whatwg.org/C/#dom-input-stepup
+
+  StepRange step_range(CreateStepRange(any_step_handling));
+
+  // 2. If the element has no allowed value step, then throw an
+  // InvalidStateError exception, and abort these steps.
+  if (!step_range.HasStep()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "This form element does not have an allowed value step.");
+    return;
+  }
+
+  // 3. If the element has a minimum and a maximum and the minimum is greater
+  // than the maximum, then abort these steps.
+  if (step_range.Minimum() > step_range.Maximum()) {
+    return;
+  }
+
+  // 4. If the element has a minimum and a maximum and there is no value
+  // greater than or equal to the element's minimum and less than or equal to
+  // the element's maximum that, when subtracted from the step base, is an
+  // integral multiple of the allowed value step, then abort these steps.
+  Decimal aligned_maximum = step_range.StepSnappedMaximum();
+  if (!aligned_maximum.IsFinite()) {
+    return;
+  }
+
+  Decimal base = step_range.StepBase();
+  Decimal step = step_range.Step();
+  Decimal new_value = current;
+  const std::u16string* const step_attribute =
+      GetElement().FindAttribute(u"step");
+  const bool step_is_any = step_attribute && base::EqualsCaseInsensitiveASCII(
+                                                 *step_attribute, u"any");
+  if (!step_is_any && step_range.StepMismatch(current)) {
+    // Snap-to-step / clamping steps
+    // If the current value is not matched to step value:
+    // - The value should be the larger matched value nearest to 0 if count > 0
+    //   e.g. <input type=number value=3 min=-100 step=3> -> 5
+    // - The value should be the smaller matched value nearest to 0 if count < 0
+    //   e.g. <input type=number value=3 min=-100 step=3> -> 2
+    //
+
+    DCHECK(!step.IsZero());
+    if (count < 0) {
+      new_value = base + ((new_value - base) / step).Floor() * step;
+      ++count;
+    } else if (count > 0) {
+      new_value = base + ((new_value - base) / step).Ceil() * step;
+      --count;
+    }
+  }
+  new_value = new_value + step_range.Step() * Decimal::FromDouble(count);
+
+  if (!step_is_any) {
+    new_value = step_range.AlignValueForStep(current, new_value);
+  }
+
+  // 8. If the element has a minimum, and value is less than that minimum,
+  // then set value to the smallest value that, when subtracted from the step
+  // base, is an integral multiple of the allowed value step, and that is more
+  // than or equal to minimum.
+  if (new_value < step_range.Minimum()) {
+    const Decimal aligned_minimum =
+        base + ((step_range.Minimum() - base) / step).Ceil() * step;
+    DCHECK(aligned_minimum >= step_range.Minimum());
+    new_value = aligned_minimum;
+  }
+
+  // 9. If the element has a maximum, and value is greater than that maximum,
+  // then set value to the largest value that, when subtracted from the step
+  // base, is an integral multiple of the allowed value step, and that is less
+  // than or equal to maximum.
+  if (new_value > step_range.Maximum()) {
+    new_value = aligned_maximum;
+  }
+
+  // 10. If either the method invoked was the stepDown() method and value is
+  // greater than valueBeforeStepping, or the method invoked was the stepUp()
+  // method and value is less than valueBeforeStepping, then return.
+  DCHECK(!current_was_invalid || current == Decimal(0));
+  if (!current_was_invalid && ((count < 0 && current < new_value) ||
+                               (count > 0 && current > new_value))) {
+    return;
+  }
+
+  // 11. Let value as string be the result of running the algorithm to convert
+  // a number to a string, as defined for the input element's type attribute's
+  // current state, on value.
+  // 12. Set the value of the element to value as string.
+  SetValueAsDecimal(new_value);
+}
+
+bool InputType::GetAllowedValueStep(Decimal* step) const {
+  StepRange step_range(CreateStepRange(kRejectAny));
+  *step = step_range.Step();
+  return step_range.HasStep();
+}
+
+void InputType::StepUp(double n, bindings::ExceptionState& exception_state) {
+  // https://html.spec.whatwg.org/C/#dom-input-stepup
+
+  // 1. If the stepDown() and stepUp() methods do not apply, as defined for the
+  // input element's type attribute's current state, then throw an
+  // "InvalidStateError" DOMException.
+  if (!IsSteppable()) {
+    exception_state.ThrowDOMException("InvalidStateError",
+                                      "This form element is not steppable.");
+    return;
+  }
+
+  // 5. If applying the algorithm to convert a string to a number to the string
+  // given by the element's value does not result in an error, then let value be
+  // the result of that algorithm. Otherwise, let value be zero.
+  Decimal current = ParseToNumberOrNaN(GetElement().Value());
+  bool current_was_invalid = current.IsNaN();
+  if (current_was_invalid) {
+    current = 0;
+  }
+  ApplyStep(current, current_was_invalid, n, kRejectAny, exception_state);
+}
+
+StepRange InputType::CreateReversibleStepRange(
+    AnyStepHandling any_step_handling,
+    const Decimal& step_base_default,
+    const Decimal& minimum_default,
+    const Decimal& maximum_default,
+    const StepRange::StepDescription& step_description) const {
+  return CreateStepRange(any_step_handling, step_base_default, minimum_default,
+                         maximum_default, step_description,
+                         /*supports_reversed_range=*/true);
 }
 
 StepRange InputType::CreateStepRange(

@@ -1,6 +1,7 @@
 #include "mitto/dom/html_input_element.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -27,7 +28,11 @@
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-date.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
 #include "v8/include/v8-value.h"
 
 namespace mitto {
@@ -155,6 +160,65 @@ FileList* HTMLInputElement::Files() const {
 
 void HTMLInputElement::SetFiles(FileList* files) {
   GetInputType().SetFiles(files);
+}
+
+v8::Local<v8::Value> HTMLInputElement::ValueAsDate() const {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  double date = GetInputType().ValueAsDate();
+  if (!std::isfinite(date)) {
+    return v8::Null(isolate);
+  }
+  return v8::Date::New(isolate->GetCurrentContext(), date)
+      .FromMaybe(v8::Local<v8::Value>());
+}
+
+void HTMLInputElement::SetValueAsDate(
+    v8::Local<v8::Object> value,
+    bindings::ExceptionState& exception_state) {
+  // ToCoreNullableDate():
+  // https://html.spec.whatwg.org/C/#common-input-element-apis:dom-input-valueasdate-2
+  //   ... otherwise if the new value is null or a Date object representing the
+  //   NaN time value, then set the value of the element to the empty string;
+  // We'd like to return same values for |null| and an invalid Date object.
+  std::optional<base::Time> date;
+  if (!value.IsEmpty()) {
+    if (!value->IsDate()) {
+      exception_state.ThrowTypeError("The provided value is not a Date.");
+      return;
+    }
+    const double time_value = value.As<v8::Date>()->ValueOf();
+    if (std::isfinite(time_value)) {
+      date = base::Time::FromMillisecondsSinceUnixEpoch(time_value);
+    }
+  }
+  GetInputType().SetValueAsDate(date, exception_state);
+}
+
+double HTMLInputElement::ValueAsNumber() const {
+  return GetInputType().ValueAsDouble();
+}
+
+void HTMLInputElement::SetValueAsNumber(
+    double new_value,
+    bindings::ExceptionState& exception_state) {
+  // http://www.whatwg.org/specs/web-apps/current-work/multipage/common-input-element-attributes.html#dom-input-valueasnumber
+  // On setting, if the new value is infinite, then throw a TypeError exception.
+  if (std::isinf(new_value)) {
+    // ExceptionMessages::NotAFiniteNumber().
+    exception_state.ThrowTypeError("The value provided is infinite.");
+    return;
+  }
+  GetInputType().SetValueAsDouble(new_value, exception_state);
+}
+
+void HTMLInputElement::StepUp(int32_t n,
+                              bindings::ExceptionState& exception_state) {
+  GetInputType().StepUp(n, exception_state);
+}
+
+void HTMLInputElement::StepDown(int32_t n,
+                                bindings::ExceptionState& exception_state) {
+  GetInputType().StepUp(-1.0 * n, exception_state);
 }
 
 void HTMLInputElement::SetValue(const std::u16string& value) {

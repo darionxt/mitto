@@ -1058,6 +1058,10 @@ mitto_bindings_interfaces = [
       "height",
       "form",
       "labels",
+      "valueAsDate",
+      "valueAsNumber",
+      "stepUp",
+      "stepDown",
     ]
   },
   {
