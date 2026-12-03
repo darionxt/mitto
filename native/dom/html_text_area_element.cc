@@ -212,10 +212,15 @@ std::u16string HTMLTextAreaElement::DefaultValue() const {
 }
 
 void HTMLTextAreaElement::SetDefaultValue(const std::u16string& default_value) {
-  // setTextContent(): the DOM standard's "string replace all", one record for
-  // observers. Blink keeps a sole Text child of the same text while its
-  // document has had no mutation observer, which Chrome 157 did not on a page
-  // of form controls, so the Page always replaces it.
+  // setTextContent(): no need to do anything if the text is identical *and*
+  // there are no mutation observer listeners attached.
+  if (Node* const child = FirstChild();
+      child && !child->NextSibling() && child->IsTextNode() &&
+      static_cast<Text*>(child)->Data() == default_value &&
+      !default_value.empty() && !GetDocument().MayHaveMutationObservers()) {
+    return;
+  }
+  // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
   if (!default_value.empty()) {
@@ -224,7 +229,7 @@ void HTMLTextAreaElement::SetDefaultValue(const std::u16string& default_value) {
 }
 
 uint32_t HTMLTextAreaElement::TextLength() const {
-  return ComputeLengthForAPIValue(Value());
+  return ComputeLengthForAPIValue(value_);
 }
 
 uint32_t HTMLTextAreaElement::Cols() const {
@@ -256,6 +261,10 @@ void HTMLTextAreaElement::SetIDLExposedAutofillValue(
 
 std::u16string HTMLTextAreaElement::InnerEditorValue() const {
   return Value();
+}
+
+uint32_t HTMLTextAreaElement::InnerEditorValueLength() const {
+  return static_cast<uint32_t>(value_.length());
 }
 
 int32_t HTMLTextAreaElement::DefaultTabIndex() const {

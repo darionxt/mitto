@@ -11,10 +11,16 @@ The recording comes from the installed Chrome 157.0.8103.39 on Windows, the Pers
 direction in a document of a frame is forward there and none on macOS (Blink's
 EditingBehavior::ShouldConsiderSelectionAsDirectional()). Chrome for Testing 157.0.8103.79 on macOS gave the same values
 for the same script but that direction. docs/runtime.md, "Forms", says what a Page does.
+
+A recording over the DevTools protocol finds a mutation observer in every document, so what a defaultValue of the same
+text does there is not what a user's Chrome does. That case runs on its own in the Page program, against what Chrome for
+Testing 157.0.8103.79 wrote with --dump-dom for a page that ran the same script itself, with nothing attached.
 """
 
 import http.server
 import json
+import os
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any
@@ -79,3 +85,39 @@ def test_a_text_control_case_gives_what_chrome_gives(cases: dict[str, str], name
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+# A textarea's defaultValue set to the text of its sole Text child keeps that node, and so the selection and an
+# OpaqueRange, while no mutation observer has observed a node of the document, as Blink's setTextContent() has it, and
+# replaces it once one has. Chrome for Testing 157.0.8103.79 wrote "true|2,3,backward|1,4 false|0,0|0,0" for this
+# script, run by the page itself, with --dump-dom and no DevTools protocol attached.
+_SAME_DEFAULT_VALUE_SCRIPT = """(() => {
+  const results = [];
+  const t = document.createElement("textarea");
+  t.textContent = "hello";
+  const first = t.firstChild;
+  t.setSelectionRange(2, 3, "backward");
+  const range = t.createValueRange(1, 4);
+  t.defaultValue = "hello";
+  results.push(`${t.firstChild === first}|${t.selectionStart},${t.selectionEnd},${t.selectionDirection}|${range.startOffset},${range.endOffset}`);
+  new MutationObserver(() => {}).observe(document.createElement("div"), { childList: true });
+  const second = t.firstChild;
+  t.defaultValue = "hello";
+  results.push(`${t.firstChild === second}|${t.selectionStart},${t.selectionEnd}|${range.startOffset},${range.endOffset}`);
+  return results.join(" ");
+})()"""
+
+
+def test_a_default_value_of_the_same_text_keeps_the_text_node_until_an_observer() -> None:
+    program = os.environ.get("MITTO_PAGE_PROGRAM")
+    if not program:
+        pytest.skip("no Page program; set MITTO_PAGE_PROGRAM to run this test")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_SAME_DEFAULT_VALUE_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|2,3,backward|1,4 false|0,0|0,0\n")

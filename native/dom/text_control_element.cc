@@ -219,8 +219,7 @@ bool TextControlElement::SetSelectionRange(
   if (!IsTextControl()) {
     return false;
   }
-  const uint32_t editor_value_length =
-      static_cast<uint32_t>(InnerEditorValue().length());
+  const uint32_t editor_value_length = InnerEditorValueLength();
   end = std::min(end, editor_value_length);
   start = std::min(start, end);
   if (direction == kSelectionHasNoDirection &&
@@ -348,7 +347,9 @@ void TextControlElement::PostSelectionchangeEvent() {
 
 void TextControlElement::DidMoveToNewDocument(Document& old_document) {
   HTMLFormControlElement::DidMoveToNewDocument(old_document);
-  if (has_scheduled_selectionchange_event_) {
+  // One posted to the same tasks stays where it is among them.
+  if (has_scheduled_selectionchange_event_ &&
+      old_document.GetTasks() != GetDocument().GetTasks()) {
     PostSelectionchangeEvent();
   }
 }
@@ -371,6 +372,11 @@ void TextControlElement::RegisterOpaqueRange(OpaqueRange* range) {
 }
 
 void TextControlElement::UnregisterOpaqueRange(OpaqueRange* range) {
+  // DisconnectAllOpaqueRanges() takes them from the back.
+  if (!opaque_ranges_.empty() && opaque_ranges_.back() == range) {
+    opaque_ranges_.pop_back();
+    return;
+  }
   bool found = false;
   opaque_ranges_.EraseIf([range, &found](OpaqueRange* item) {
     if (found || item != range) {
@@ -385,8 +391,10 @@ OpaqueRange* TextControlElement::CreateValueRange(
     uint32_t start_offset,
     uint32_t end_offset,
     bindings::ExceptionState& exception_state) {
-  const std::u16string value = Value();
-  if (start_offset > value.length() || end_offset > value.length()) {
+  // Value().length(), which for a type with the selection API is the inner
+  // editor's.
+  const uint32_t length = InnerEditorValueLength();
+  if (start_offset > length || end_offset > length) {
     exception_state.ThrowDOMException(
         "IndexSizeError", "Start or end offset exceeds value length.");
     return nullptr;

@@ -15,7 +15,7 @@
   "textarea: a copy's selection": "string:0,0,forward|0,0,forward",
   "textarea: reflection": "string:HARD,soft,off,bogus,20,2,20",
   "textarea: value in another document": "string:abc|3|1,2",
-  "textarea: the same default value": "string:false|0,0,forward|0,0,true|false|0,0,forward|0,0,true",
+  "textarea: a split text node": "string:\"abcdef\"|2,2|0,0,true|2",
   "textarea: what selectors read": "string:false,true,false,false,true|true,false,true,false,true|false,true,false,true,false|false,true,false,true,false",
   "selection: default": "string:0,0,forward|3,3,forward",
   "selection: a value moves it to the end": "string:5,5,forward|1,2,forward|2,2,forward",

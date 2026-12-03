@@ -149,16 +149,13 @@
     return `${element.value}|${element.textLength}|${element.selectionStart},${element.selectionEnd}`;
   });
 
-  run("textarea: the same default value", () => {
+  run("textarea: a split text node", () => {
     const element = textarea();
-    element.textContent = "hello";
-    const child = element.firstChild;
-    element.setSelectionRange(2, 3, "backward");
-    const r = element.createValueRange(1, 4);
-    element.defaultValue = "hello";
-    const same = `${element.firstChild === child}|${selection(element)}|${range(r)}`;
-    element.defaultValue = "hellO";
-    return `${same}|${element.firstChild === child}|${selection(element)}|${range(r)}`;
+    element.textContent = "abcdef";
+    element.setSelectionRange(5, 5, "backward");
+    const r = element.createValueRange(3, 6);
+    element.firstChild.splitText(2);
+    return `${JSON.stringify(element.value)}|${element.selectionStart},${element.selectionEnd}|${range(r)}|${element.childNodes.length}`;
   });
   run("textarea: what selectors read", () => {
     const element = textarea();

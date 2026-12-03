@@ -124,8 +124,10 @@ class TextControlElement : public HTMLFormControlElement {
   // event, and the selection as `selection` says.
   virtual void SetValue(const std::u16string& value,
                         TextControlSetValueSelection selection) = 0;
-  // What Blink's inner editor would hold: the value, as the control shows it.
+  // What Blink's inner editor would hold: the value, as the control shows it,
+  // and its length, which needs no copy of it.
   virtual std::u16string InnerEditorValue() const = 0;
+  virtual uint32_t InnerEditorValueLength() const = 0;
 
   // The OpaqueRanges of the control's value.
   void RegisterOpaqueRange(OpaqueRange* range);

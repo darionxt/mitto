@@ -179,6 +179,7 @@ class HTMLInputElement final : public TextControlElement {
   // selection. What Blink's inner editor would hold is the value.
   bool IsTextControl() const override;
   std::u16string InnerEditorValue() const override;
+  uint32_t InnerEditorValueLength() const override;
 
   // The value in the mode of its type, as Blink's Value() gives it: its own
   // value, its value attribute (empty for none), that attribute or "on", or

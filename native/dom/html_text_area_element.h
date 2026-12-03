@@ -71,6 +71,7 @@ class HTMLTextAreaElement final : public TextControlElement {
   void SetValue(const std::u16string& value,
                 TextControlSetValueSelection selection) override;
   std::u16string InnerEditorValue() const override;
+  uint32_t InnerEditorValueLength() const override;
 
   // Node:
   void ChildrenChanged(ChildrenChangeType type,

@@ -312,6 +312,14 @@ std::u16string HTMLInputElement::InnerEditorValue() const {
   return Value();
 }
 
+uint32_t HTMLInputElement::InnerEditorValueLength() const {
+  // A text field's value is its own, in the value mode.
+  if (GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
+    return static_cast<uint32_t>(non_attribute_value_.length());
+  }
+  return static_cast<uint32_t>(Value().length());
+}
+
 std::optional<uint32_t> HTMLInputElement::SelectionStartForBinding(
     bindings::ExceptionState& exception_state) const {
   if (!GetInputType().SupportsSelectionAPI()) {
