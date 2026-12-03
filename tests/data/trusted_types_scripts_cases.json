@@ -292,6 +292,39 @@
     ],
     "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nattempt('navigate', () => { location.href = 'javascript:out.j = 1'; });wait(300).then(() => { out.j_after = out.j ?? 'not run'; out.done = true; });</script></body></html>"
    }
+  },
+  "script-text-split-before-policy": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], ran: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction requireTrustedTypes() {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = \"require-trusted-types-for 'script'\";\n  document.head.append(m);\n  attempt('eval after meta', () => eval('1 + 1'));\n}\n\nconst s = document.createElement('script');\ns.text = 'out.ran.push(\"split\");';\nattempt('split', () => s.firstChild.splitText(9).data);\nattempt('children', () => s.childNodes.length);\nrequireTrustedTypes();\ndocument.body.append(s);\nfinish();\n</script></body></html>"
+   }
+  },
+  "parsed-script-text-empty-text-before-policy": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><script type=\"text/x-later\" id=\"h\">out.ran.push(\"parsed\");</script><script>\nwindow.out = {events: [], log: [], ran: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction requireTrustedTypes() {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = \"require-trusted-types-for 'script'\";\n  document.head.append(m);\n  attempt('eval after meta', () => eval('1 + 1'));\n}\n\nconst h = document.getElementById('h');\nh.append(document.createTextNode(''));\nattempt('children', () => h.childNodes.length);\nrequireTrustedTypes();\nh.removeAttribute('type');\nh.remove();\ndocument.body.append(h);\nfinish();\n</script></body></html>"
+   }
+  },
+  "script-text-adopted-into-policy": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><iframe></iframe><script>\nwindow.out = {events: [], log: [], ran: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction requireTrustedTypes() {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = \"require-trusted-types-for 'script'\";\n  document.head.append(m);\n  attempt('eval after meta', () => eval('1 + 1'));\n}\n\nconst f = document.querySelector('iframe');\nf.onload = () => {\n  const fd = f.contentDocument;\n  const s = fd.createElement('script');\n  attempt('set in frame', () => { s.text = 'out.ran.push(\"adopted\");'; });\n  attempt('split', () => s.firstChild.splitText(9).data);\n  document.body.append(s);\n  const c = fd.createElement('script');\n  attempt('set changed in frame', () => { c.text = 'out.ran.push(\"changed\")'; });\n  c.firstChild.appendData(';');\n  document.body.append(c);\n  finish();\n};\nf.src = '/f';\n</script></body></html>"
+   },
+   "/f": {
+    "headers": [],
+    "body": "<!doctype html><p>frame</p>"
+   }
+  },
+  "svg-script-text-split-before-policy": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><svg><script type=\"text/x-later\" id=\"s\">out.ran.push(\"svg\");</script></svg><script>\nwindow.out = {events: [], log: [], ran: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction requireTrustedTypes() {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = \"require-trusted-types-for 'script'\";\n  document.head.append(m);\n  attempt('eval after meta', () => eval('1 + 1'));\n}\n\nconst s = document.getElementById('s');\nattempt('split', () => s.firstChild.splitText(9).data);\nattempt('children', () => s.childNodes.length);\nrequireTrustedTypes();\ns.removeAttribute('type');\ns.remove();\ndocument.querySelector('svg').append(s);\nfinish();\n</script></body></html>"
+   }
   }
  },
  "record": {
@@ -1741,6 +1774,153 @@
     "done": true
    },
    "console": []
+  },
+  "script-text-split-before-policy": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "eval|1 + 1",
+      200,
+      "/p",
+      19,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "split ok ush(\"split\");",
+     "children ok 2",
+     "eval after meta EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements."
+    ],
+    "ran": [
+     "split"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "parsed-script-text-empty-text-before-policy": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "eval|1 + 1",
+      200,
+      "/p",
+      19,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "children ok 2",
+     "eval after meta EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements."
+    ],
+    "ran": [
+     "parsed"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "script-text-adopted-into-policy": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "HTMLScriptElement text|out.ran.push(\"changed\");",
+      200,
+      "/p",
+      32,
+      17,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "set in frame ok",
+     "split ok ush(\"adopted\");",
+     "set changed in frame ok"
+    ],
+    "ran": [
+     "adopted"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. This script element was modified without use of TrustedScript assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. An HTMLScriptElement was directly modified and will not be executed."
+    ]
+   ]
+  },
+  "svg-script-text-split-before-policy": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "eval|1 + 1",
+      200,
+      "/p",
+      19,
+      36,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "split ok ush(\"svg\");",
+     "children ok 2",
+     "eval after meta EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements."
+    ],
+    "ran": [
+     "svg"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ]
+   ]
   }
  }
 }

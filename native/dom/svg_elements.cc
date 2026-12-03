@@ -83,7 +83,6 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/shadow_root.h"
-#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
 
@@ -1851,7 +1850,6 @@ void SVGScriptElement::ChildrenChanged(ChildrenChangeType type,
                                        bool by_parser) {
   SVGElement::ChildrenChanged(type, child, by_parser);
   children_changed_by_api_ |= !by_parser;
-  child_text_is_script_text_ = false;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||
@@ -1878,28 +1876,21 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
 }
 
 void SVGScriptElement::SetScriptText(const std::u16string& text) {
-  child_text_is_script_text_ = true;
-  script_text_is_empty_ = text.empty();
   // A script that has started reads the slot no more.
-  if (!loader_->AlreadyStarted() &&
-      RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
-    script_text_ = text;
-  } else {
-    script_text_.reset();
+  if (loader_->AlreadyStarted()) {
+    ReleaseScriptText();
+    return;
   }
+  script_text_ = text;
 }
 
 void SVGScriptElement::ReleaseScriptText() {
-  script_text_.reset();
+  std::u16string().swap(script_text_);
 }
 
 bool SVGScriptElement::ChildTextIsScriptText(
     const std::u16string& child_text) const {
-  if (script_text_) {
-    return child_text == *script_text_;
-  }
-  return child_text_is_script_text_ ||
-         (script_text_is_empty_ && child_text.empty());
+  return child_text == script_text_;
 }
 
 std::string_view SVGScriptElement::InterfaceName() const {
@@ -1907,17 +1898,11 @@ std::string_view SVGScriptElement::InterfaceName() const {
 }
 
 void SVGScriptElement::FinishParsingChildren() {
-  if (children_changed_by_api_) {
-    return;
+  // A script whose children the API changed keeps the slot that the API gave
+  // it, and one that has started, as a fragment's has, reads it no more.
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
+    script_text_ = ChildTextContent();
   }
-  // Only a policy that checks script text needs a copy of it.
-  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
-    SetScriptText(ChildTextContent());
-    return;
-  }
-  script_text_.reset();
-  child_text_is_script_text_ = true;
-  script_text_is_empty_ = !HasChildTextContent();
 }
 
 Node* SVGScriptElement::CloneWithoutChildren(Document& document) const {

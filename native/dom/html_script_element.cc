@@ -1,6 +1,5 @@
 #include "mitto/dom/html_script_element.h"
 
-#include "base/auto_reset.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -105,25 +104,11 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
   SetScriptText(text);
-  const uint64_t generation = script_text_generation_;
-  {
-    // A script that the replacement prepares runs this text only, whatever
-    // a callback that the removal runs puts in.
-    const base::AutoReset<raw_ptr<const std::u16string>> approving(
-        &approved_script_text_, &text);
-    const base::AutoReset<uint64_t> approving_generation(&approved_generation_,
-                                                         generation);
-    // The DOM standard's "string replace all", one record for observers.
-    const ChildListMutationScope mutation(*this);
-    RemoveChildren();
-    if (!text.empty()) {
-      ParserAppendChild(mitto::Text::Create(GetDocument(), text));
-    }
-  }
-  // The replacement's own changes leave the children holding the slot,
-  // unless a setter that a callback ran wrote the slot last.
-  if (script_text_generation_ == generation) {
-    child_text_is_script_text_ = ChildTextContent() == text;
+  // The DOM standard's "string replace all", one record for observers.
+  const ChildListMutationScope mutation(*this);
+  RemoveChildren();
+  if (!text.empty()) {
+    ParserAppendChild(mitto::Text::Create(GetDocument(), text));
   }
 }
 
@@ -160,33 +145,21 @@ void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
 }
 
 void HTMLScriptElement::SetScriptText(const std::u16string& text) {
-  ++script_text_generation_;
-  child_text_is_script_text_ = true;
-  script_text_is_empty_ = text.empty();
   // A script that has started reads the slot no more.
-  if (!loader_->AlreadyStarted() &&
-      RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
-    script_text_ = text;
-  } else {
-    script_text_.reset();
+  if (loader_->AlreadyStarted()) {
+    ReleaseScriptText();
+    return;
   }
+  script_text_ = text;
 }
 
 void HTMLScriptElement::ReleaseScriptText() {
-  script_text_.reset();
+  std::u16string().swap(script_text_);
 }
 
 bool HTMLScriptElement::ChildTextIsScriptText(
     const std::u16string& child_text) const {
-  if (approved_script_text_ &&
-      approved_generation_ == script_text_generation_) {
-    return child_text == *approved_script_text_;
-  }
-  if (script_text_) {
-    return child_text == *script_text_;
-  }
-  return child_text_is_script_text_ ||
-         (script_text_is_empty_ && child_text.empty());
+  return child_text == script_text_;
 }
 
 std::string_view HTMLScriptElement::InterfaceName() const {
@@ -194,17 +167,11 @@ std::string_view HTMLScriptElement::InterfaceName() const {
 }
 
 void HTMLScriptElement::FinishParsingChildren() {
-  if (children_changed_by_api_) {
-    return;
+  // A script whose children the API changed keeps the slot that the API gave
+  // it, and one that has started, as a fragment's has, reads it no more.
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
+    script_text_ = ChildTextContent();
   }
-  // Only a policy that checks script text needs a copy of it.
-  if (RequireTrustedTypesCheck(TrustedTypesContextOf(GetDocument()))) {
-    SetScriptText(ChildTextContent());
-    return;
-  }
-  script_text_.reset();
-  child_text_is_script_text_ = true;
-  script_text_is_empty_ = !HasChildTextContent();
 }
 
 void HTMLScriptElement::SetAlreadyStarted() {
@@ -347,7 +314,6 @@ void HTMLScriptElement::ChildrenChanged(ChildrenChangeType type,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
   children_changed_by_api_ |= !by_parser;
-  child_text_is_script_text_ = false;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||

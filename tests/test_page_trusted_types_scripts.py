@@ -9,11 +9,16 @@ writes while another setter replaces its children, starts workers and imports sc
 a sandboxed frame to a javascript: URL or opens one in a new window, which the pop-up blocker refuses. Some make a
 default policy, whose createScript() and createScriptURL() see each value and may change it or give null. One starts a
 worker whose own response requires Trusted Types beside one whose does not, and two let a frame's initial about:blank,
-which its creator's policy holds or not, take the next document in the same window. The expected values in
+which its creator's policy holds or not, take the next document in the same window. Four give a script its text, by a
+setter, the parser or a setter in a frame without a policy, then change its children but not their text, splitting the
+Text or appending an empty one, before a later meta element or the adopting document requires Trusted Types, and the
+script still runs; an HTML script and an SVG one whose type was unknown at first are among them. The expected values in
 tests/data/trusted_types_scripts_cases.json, which holds each case's pages too, are what headless Chrome for Testing
 157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which scripts ran, what the default
 policy saw, the fields of each securitypolicyviolation event at the document, and the page's console lines, which a
-worker's lines are among.
+worker's lines are among. Those four were recorded with --dump-dom and no DevTools protocol, which can change what a
+same-text child change does; their console lines come from Chrome's log, at the level that the DevTools records give
+the same lines.
 """
 
 from __future__ import annotations

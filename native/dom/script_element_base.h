@@ -56,15 +56,14 @@ class ScriptElementBase {
   // [[ScriptText]], as Blink's ScriptTextInternalSlot() keeps it: the empty
   // string of a new element, the text that the parser gave it at its end
   // tag, unless something else changed its children first, or that a setter
-  // of a TrustedScript gave it. The element keeps a copy of the slot only
-  // while a policy requires Trusted Types as it gets it, and compares the
-  // text then, as Blink does; otherwise, so that no copy of an inline
-  // script's text, a data block's among them, is kept where nothing checks
-  // it, any change of the children since counts as a change of the text.
+  // gave it, a TrustedScript's wherever a policy requires one. The element
+  // keeps the slot whether or not a policy requires Trusted Types yet, and
+  // compares the text, as Blink does, so that a change of the children that
+  // keeps the text passes a policy that comes later.
   virtual bool ChildTextIsScriptText(
       const std::u16string& child_text) const = 0;
-  // Lets the copy of the slot go once the script has started, after which
-  // nothing reads it.
+  // Lets the slot go once the script has started, after which nothing reads
+  // it.
   virtual void ReleaseScriptText() = 0;
   // The interface's name, "HTMLScriptElement" or "SVGScriptElement", as
   // Blink's GetElementName() gives it for that check's sink.

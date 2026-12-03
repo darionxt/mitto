@@ -8,13 +8,10 @@
 #ifndef MITTO_DOM_HTML_SCRIPT_ELEMENT_H_
 #define MITTO_DOM_HTML_SCRIPT_ELEMENT_H_
 
-#include <stdint.h>
-
 #include <optional>
 #include <string>
 #include <string_view>
 
-#include "base/memory/raw_ptr.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/script_element_base.h"
@@ -90,8 +87,8 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   bool IsPotentiallyRenderBlocking() const override;
   bool ChildTextIsScriptText(const std::u16string& child_text) const override;
   void ReleaseScriptText() override;
-  // Gives [[ScriptText]] `text`, a copy of it where a policy requires
-  // Trusted Types and the script has not started.
+  // Gives [[ScriptText]] `text`, unless the script has started and reads
+  // it no more.
   void SetScriptText(const std::u16string& text);
   std::string_view InterfaceName() const override;
   int StartLine() const override;
@@ -121,20 +118,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   void SetTextContent(const std::u16string& text);
 
   cppgc::Member<ScriptLoader> loader_;
-  // [[ScriptText]], kept while a policy requires Trusted Types as it is set;
-  // otherwise whether the children still hold it, and whether it is empty.
-  std::optional<std::u16string> script_text_;
-  bool child_text_is_script_text_ = true;
-  bool script_text_is_empty_ = true;
-  // Counts the writes of the slot, so that a setter knows whether a nested one
-  // wrote it last.
-  uint64_t script_text_generation_ = 0;
+  // [[ScriptText]], Blink's script_text_internal_slot_, kept whether or not a
+  // policy requires Trusted Types yet, until the script starts.
+  std::u16string script_text_;
   bool children_changed_by_api_ = false;
-  // The text that a setter of a TrustedScript gives the children while it
-  // replaces them, as long as no setter that a callback runs meanwhile writes
-  // the slot, which the generation it wrote tells.
-  raw_ptr<const std::u16string> approved_script_text_ = nullptr;
-  uint64_t approved_generation_ = 0;
   int start_line_ = 0;
   int start_column_ = 0;
 };
