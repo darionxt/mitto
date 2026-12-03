@@ -82,7 +82,12 @@ Worker* Worker::Create(const bindings::TrustedString& trusted_script_url,
     return nullptr;
   }
   Worker* const worker = bindings::MakeGarbageCollected<Worker>();
-  worker->Start(url, options);
+  // A default policy that took the creator's context away, as removing its
+  // frame does, leaves a worker that never starts, which
+  // DedicatedWorker::ContextDestroyed() would have ended.
+  if (context.HasContext()) {
+    worker->Start(url, options);
+  }
   return worker;
 }
 

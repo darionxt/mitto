@@ -347,6 +347,15 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
     return;
   }
   source = *std::move(checked);
+  // The default policy may have taken the frame or its document away, which
+  // leaves the script nowhere to run, as
+  // ClassicScript::RunScriptAndReturnValue() finds no script state of a window
+  // without a frame.
+  if (!window.GetFrame() || !window.HasDocument() ||
+      &window.GetDocument() != &document ||
+      !window.CanExecuteScripts(/*about_to_execute=*/true)) {
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();

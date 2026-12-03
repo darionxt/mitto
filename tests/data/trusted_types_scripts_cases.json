@@ -166,7 +166,7 @@
       "require-trusted-types-for 'script'"
      ]
     ],
-    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst f = document.createElement('iframe'); document.body.append(f); const w0 = f.contentWindow;attempt('blank eval', () => w0.eval('1 + 1'));f.onload = () => { attempt('same window', () => f.contentWindow === w0); attempt('plain eval', () => f.contentWindow.eval('2 + 2')); attempt('plain timer', () => typeof f.contentWindow.setTimeout('1', 0)); out.done = true; };f.src = '/plain';</script></body></html>"
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst f = document.createElement('iframe'); f.src = '/plain'; document.body.append(f);const w0 = f.contentWindow; const object0 = w0.Object;attempt('blank eval', () => w0.eval('1 + 1'));f.onload = () => { attempt('same realm', () => f.contentWindow.Object === object0); attempt('next eval', () => f.contentWindow.eval('2 + 2')); attempt('next timer', () => typeof f.contentWindow.setTimeout('1', 0)); out.done = true; };</script></body></html>"
    },
    "/plain": {
     "headers": [],
@@ -176,7 +176,7 @@
   "reused-window-tt": {
    "/p": {
     "headers": [],
-    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst f = document.createElement('iframe'); document.body.append(f); const w0 = f.contentWindow;attempt('blank eval', () => w0.eval('1 + 1'));f.onload = () => { attempt('same window', () => f.contentWindow === w0); attempt('tt eval', () => f.contentWindow.eval('2 + 2')); out.done = true; };f.src = '/tt';</script></body></html>"
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst f = document.createElement('iframe'); f.src = '/tt'; document.body.append(f);const w0 = f.contentWindow; const object0 = w0.Object;attempt('blank eval', () => w0.eval('1 + 1'));f.onload = () => { attempt('same realm', () => f.contentWindow.Object === object0); attempt('next eval', () => f.contentWindow.eval('2 + 2')); attempt('next timer', () => typeof f.contentWindow.setTimeout('1', 0)); out.done = true; };</script></body></html>"
    },
    "/tt": {
     "headers": [
@@ -1428,9 +1428,9 @@
     "events": [],
     "log": [
      "blank eval EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.",
-     "same window ok true",
-     "plain eval ok 4",
-     "plain timer ok number"
+     "same realm ok true",
+     "next eval ok 4",
+     "next timer ok number"
     ],
     "args": [],
     "done": true
@@ -1447,13 +1447,18 @@
     "events": [],
     "log": [
      "blank eval ok 2",
-     "same window ok true",
-     "tt eval EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements."
+     "same realm ok true",
+     "next eval EvalError: Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.",
+     "next timer TypeError: Failed to execute 'setTimeout' on 'Window': This document requires 'TrustedScript' assignment."
     ],
     "args": [],
     "done": true
    },
    "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ],
     [
      "error",
      "This document requires 'TrustedScript' assignment. The action has been blocked."

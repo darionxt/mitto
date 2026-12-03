@@ -197,11 +197,6 @@ bool WorkerGlobalScope::IsSecureContextForBindings() const {
 void WorkerGlobalScope::ImportScripts(
     const std::vector<bindings::TrustedString>& trusted_urls,
     bindings::ExceptionState& exception_state) {
-  if (module_) {
-    exception_state.ThrowTypeError(
-        "Module scripts don't support importScripts().");
-    return;
-  }
   // Step 2.1: Append the result of [...] Get Trusted Type compliant string
   // [...]
   std::vector<std::u16string> url_strings;
@@ -215,6 +210,12 @@ void WorkerGlobalScope::ImportScripts(
       return;
     }
     url_strings.push_back(&url == &compliant ? std::move(compliant) : url);
+  }
+  // ImportScriptsInternal(), step 1.
+  if (module_) {
+    exception_state.ThrowTypeError(
+        "Module scripts don't support importScripts().");
+    return;
   }
   if (url_strings.empty()) {
     return;
