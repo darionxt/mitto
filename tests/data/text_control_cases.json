@@ -15,6 +15,7 @@
   "textarea: a copy's selection": "string:0,0,forward|0,0,forward",
   "textarea: reflection": "string:HARD,soft,off,bogus,20,2,20",
   "textarea: value in another document": "string:abc|3|1,2",
+  "textarea: the same default value": "string:false|0,0,forward|0,0,true|false|0,0,forward|0,0,true",
   "textarea: what selectors read": "string:false,true,false,false,true|true,false,true,false,true|false,true,false,true,false|false,true,false,true,false",
   "selection: default": "string:0,0,forward|3,3,forward",
   "selection: a value moves it to the end": "string:5,5,forward|1,2,forward|2,2,forward",
@@ -73,6 +74,7 @@
   "events: a disconnected shadow tree": "string:in:selectionchange:self:truefalsefalsetrue doc:selectionchange:self:falsefalsefalsetrue in:select:self:truefalsefalsetrue",
   "events: a type change": "string:number in:selectionchange:self:truefalsefalsetrue text=0,0,forward password",
   "events: another document": "string:ta:selectionchange:self:truefalsefalsetrue",
+  "events: a task that its frame drops": "string:ta:selectionchange:self:truefalsefalsetrue ta:selectionchange:self:truefalsefalsetrue ta:select:self:truefalsefalsetrue",
   "events: coalesced until dispatched": "string:selectionchange@2,3,forward selectionchange@0,1,forward select@0,1,forward select@0,1,forward select@0,1,forward"
  }
 }

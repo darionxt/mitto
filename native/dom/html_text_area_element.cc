@@ -213,7 +213,9 @@ std::u16string HTMLTextAreaElement::DefaultValue() const {
 
 void HTMLTextAreaElement::SetDefaultValue(const std::u16string& default_value) {
   // setTextContent(): the DOM standard's "string replace all", one record for
-  // observers.
+  // observers. Blink keeps a sole Text child of the same text while its
+  // document has had no mutation observer, which Chrome 157 did not on a page
+  // of form controls, so the Page always replaces it.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
   if (!default_value.empty()) {

@@ -145,6 +145,10 @@ class TextControlElement : public HTMLFormControlElement {
 
   // Node:
   void RemovedFrom(Node& insertion_point) override;
+  // A selectionchange that waits goes to the tasks of the new document, where
+  // the old document's window may stop its tasks before it fires, as Chrome
+  // still fires it at a control that a removed frame's document had.
+  void DidMoveToNewDocument(Document& old_document) override;
 
  protected:
   TextControlElement(Document& document, const std::u16string& local_name);
@@ -163,9 +167,13 @@ class TextControlElement : public HTMLFormControlElement {
   // shadow tree, in a task.
   void ScheduleSelectionchangeEventOnThisOrDocument();
   void ScheduleSelectionchangeEvent();
+  // Posts the selectionchange event that has been scheduled to the tasks of
+  // the control's document.
+  void PostSelectionchangeEvent();
   void NotifyOpaqueRangesOfTextChange(uint32_t change_offset,
                                       uint32_t deleted_count,
-                                      uint32_t inserted_count) const;
+                                      uint32_t inserted_count,
+                                      uint32_t value_length) const;
   void ApplyOpaqueRangeUpdate(const std::u16string& old_value,
                               uint32_t selection_start,
                               uint32_t selection_end);
@@ -192,6 +200,8 @@ class TextControlElement : public HTMLFormControlElement {
   bool skip_next_set_value_auto_diff_ = false;
   // Indicate whether there is one scheduled selectionchange event.
   bool has_scheduled_selectionchange_event_ = false;
+  // Which posting of it is the one to fire.
+  uint64_t selectionchange_task_ = 0;
   HeapVector<OpaqueRange> opaque_ranges_;
 };
 

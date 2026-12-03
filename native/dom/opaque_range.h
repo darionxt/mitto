@@ -49,10 +49,12 @@ class OpaqueRange final : public AbstractRange {
   // Update after a text replacement at `change_offset`: removes
   // `deleted_count` code units and adds `inserted_count`.
   // `start_offset_in_value_` and `end_offset_in_value_` are adjusted to reflect
-  // the edit and clamped to the element's current value.
+  // the edit and clamped to the element's current value, `value_length` code
+  // units long, which Blink reads from the element for each range.
   void UpdateOffsetsForTextChange(uint32_t change_offset,
                                   uint32_t deleted_count,
-                                  uint32_t inserted_count);
+                                  uint32_t inserted_count,
+                                  uint32_t value_length);
 
   // Detaches this range from its element, stopping live offset updates.
   // After calling disconnect(), startOffset/endOffset return 0.

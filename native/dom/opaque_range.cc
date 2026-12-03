@@ -60,7 +60,8 @@ bool OpaqueRange::Collapsed() const {
 
 void OpaqueRange::UpdateOffsetsForTextChange(uint32_t change_offset,
                                              uint32_t deleted_count,
-                                             uint32_t inserted_count) {
+                                             uint32_t inserted_count,
+                                             uint32_t value_length) {
   if (!element_ || (deleted_count == 0 && inserted_count == 0)) {
     return;
   }
@@ -114,8 +115,6 @@ void OpaqueRange::UpdateOffsetsForTextChange(uint32_t change_offset,
   };
 
   // Clamp to the current value length and ensure start does not exceed end.
-  const uint32_t value_length =
-      static_cast<uint32_t>(element_->Value().length());
   const uint32_t new_start =
       std::min(calculate_new_offset(pre_start), value_length);
   uint32_t new_end = std::min(calculate_new_offset(pre_end), value_length);

@@ -320,22 +320,37 @@ void TextControlElement::ScheduleSelectionchangeEvent() {
     return;
   }
   has_scheduled_selectionchange_event_ = true;
+  PostSelectionchangeEvent();
+}
+
+void TextControlElement::PostSelectionchangeEvent() {
   // EnqueueEvent(): a task of the element's execution context, which resets
   // the flag as the event fires (ResetEventQueueStatus()).
   WindowTasks* const tasks = GetDocument().GetTasks();
   if (!tasks) {
     return;
   }
+  const uint64_t task = ++selectionchange_task_;
   tasks->PostTask(
       TaskType::kMiscPlatformAPI,
       base::BindOnce(
           [](const cppgc::Persistent<TextControlElement>& element,
-             const cppgc::Persistent<Event>& event) {
+             const cppgc::Persistent<Event>& event, uint64_t task) {
+            if (element->selectionchange_task_ != task) {
+              return;
+            }
             element->has_scheduled_selectionchange_event_ = false;
             element->DispatchEvent(event.Get());
           },
           cppgc::Persistent<TextControlElement>(this),
-          cppgc::Persistent<Event>(CreateBubble(u"selectionchange"))));
+          cppgc::Persistent<Event>(CreateBubble(u"selectionchange")), task));
+}
+
+void TextControlElement::DidMoveToNewDocument(Document& old_document) {
+  HTMLFormControlElement::DidMoveToNewDocument(old_document);
+  if (has_scheduled_selectionchange_event_) {
+    PostSelectionchangeEvent();
+  }
 }
 
 void TextControlElement::DisconnectAllOpaqueRanges() {
@@ -388,13 +403,14 @@ OpaqueRange* TextControlElement::CreateValueRange(
 void TextControlElement::NotifyOpaqueRangesOfTextChange(
     uint32_t change_offset,
     uint32_t deleted_count,
-    uint32_t inserted_count) const {
+    uint32_t inserted_count,
+    uint32_t value_length) const {
   if (opaque_ranges_.empty()) {
     return;
   }
   for (OpaqueRange* const range : opaque_ranges_.ToVector()) {
     range->UpdateOffsetsForTextChange(change_offset, deleted_count,
-                                      inserted_count);
+                                      inserted_count, value_length);
   }
 }
 
@@ -443,7 +459,9 @@ void TextControlElement::ApplyOpaqueRangeUpdate(const std::u16string& old_value,
   const uint32_t deleted_count = old_length - prefix - suffix;
   const uint32_t inserted_count = new_length - prefix - suffix;
   if (deleted_count || inserted_count) {
-    NotifyOpaqueRangesOfTextChange(prefix, deleted_count, inserted_count);
+    // The value is the inner editor's.
+    NotifyOpaqueRangesOfTextChange(prefix, deleted_count, inserted_count,
+                                   new_length);
   }
 }
 

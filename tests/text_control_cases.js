@@ -149,6 +149,17 @@
     return `${element.value}|${element.textLength}|${element.selectionStart},${element.selectionEnd}`;
   });
 
+  run("textarea: the same default value", () => {
+    const element = textarea();
+    element.textContent = "hello";
+    const child = element.firstChild;
+    element.setSelectionRange(2, 3, "backward");
+    const r = element.createValueRange(1, 4);
+    element.defaultValue = "hello";
+    const same = `${element.firstChild === child}|${selection(element)}|${range(r)}`;
+    element.defaultValue = "hellO";
+    return `${same}|${element.firstChild === child}|${selection(element)}|${range(r)}`;
+  });
   run("textarea: what selectors read", () => {
     const element = textarea();
     element.textContent = "abc";
@@ -658,6 +669,21 @@
     element.setSelectionRange(1, 2);
     await frame();
     await frame();
+    return log.join(" ") || "none";
+  });
+  await runAsync("events: a task that its frame drops", async () => {
+    const holder = document.createElement("iframe");
+    document.body.append(holder);
+    const element = holder.contentDocument.createElement("textarea");
+    element.value = "hello";
+    document.body.append(element);
+    holder.remove();
+    const log = [];
+    listen([["ta", element]], ["select", "selectionchange"], log);
+    await frame();
+    element.setSelectionRange(1, 2);
+    await frame();
+    element.remove();
     return log.join(" ") || "none";
   });
   await runAsync("events: coalesced until dispatched", async () => {
