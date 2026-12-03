@@ -547,6 +547,11 @@ class Document : public Node {
   // started, what its request sent as Referer.
   const std::u16string& Referrer() const { return referrer_; }
   void SetReferrer(std::u16string referrer) { referrer_ = std::move(referrer); }
+  // The HTTP status of the response that the document committed with, which
+  // its Content-Security-Policies' violation events give, as Blink's
+  // DocumentLoader's response; 0 for a document that none gave.
+  int32_t HttpStatusCode() const { return http_status_code_; }
+  void SetHttpStatusCode(int32_t status) { http_status_code_ = status; }
   // Where document.cookie reaches the cookies of the document's Session. A
   // document that has a window and no jar has an opaque origin, as about:blank
   // has in a new tab, and its cookie attribute throws, but for one whose
@@ -1137,6 +1142,7 @@ class Document : public Node {
   // A document that no parser is loading is complete, as Blink's starts.
   Readiness readiness_ = Readiness::kComplete;
   std::u16string referrer_;
+  int32_t http_status_code_ = 0;
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
   bool opened_ = false;

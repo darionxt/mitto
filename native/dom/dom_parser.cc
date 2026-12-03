@@ -1,14 +1,18 @@
 #include "mitto/dom/dom_parser.h"
 
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/bindings/v8_dom_parser.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_document.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/trusted_html_parser_options.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/xml_document.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -34,7 +38,12 @@ Document* DOMParser::ParseFromString(
     const bindings::TrustedString& trusted_string,
     const std::u16string& type,
     bindings::ExceptionState& exception_state) {
-  const std::u16string& string = trusted_string.value;
+  const std::u16string string =
+      TrustedTypesCheckForHTML(trusted_string, window_.Get(), "DOMParser",
+                               "parseFromString", exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   // DocumentInit with the window's URL and the window as its execution
   // context, which gives the window's origin, and no frame: an HTML document,
   // or an XML document whose MIME type is the one given, which the parser
@@ -55,6 +64,13 @@ Document* DOMParser::ParseFromString(
 }
 
 namespace {
+
+// The execution context of the current realm, which a static method that
+// Blink calls [CallWith=ExecutionContext] takes.
+ExecutionContext* CurrentContext(bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = exception_state.GetIsolate();
+  return ExecutionContext::From(isolate, isolate->GetCurrentContext());
+}
 
 // Blink's Document::parseHTMLInternal(), beside DOMParser's, which it
 // follows: with no URL, so at about:blank, and the current window as its
@@ -89,7 +105,19 @@ Document* ParseHTMLWithOptions(const std::u16string& html,
 
 Document* Document::ParseHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                     bindings::ExceptionState& exception_state) {
-  const std::u16string& html = trusted_html.value;
+  HtmlSettingOptions resolved_options;
+  const std::u16string html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, CurrentContext(exception_state),
+      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false,
+      exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
+  // Options that a default policy's createParserOptions() vetted take effect.
+  if (resolved_options.trusted) {
+    return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
+                                resolved_options, exception_state);
+  }
   return ParseHTMLInternal(html, std::nullopt);
 }
 
@@ -97,17 +125,31 @@ Document* Document::ParseHTMLUnsafe(
     const bindings::TrustedString& trusted_html,
     const bindings::ParseHTMLUnsafeOptions& options,
     bindings::ExceptionState& exception_state) {
-  const std::u16string& html = trusted_html.value;
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  const std::u16string html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, CurrentContext(exception_state),
+      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false,
+      exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
-                              HtmlSettingOptions(options), exception_state);
+                              resolved_options, exception_state);
 }
 
 Document* Document::ParseHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                     TrustedHTMLParserOptions* options,
                                     bindings::ExceptionState& exception_state) {
-  const std::u16string& html = trusted_html.value;
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(*options);
+  const std::u16string html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, CurrentContext(exception_state),
+      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false,
+      exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   return ParseHTMLWithOptions(html, SanitizerConfiguration::Mode::kUnsafe,
-                              HtmlSettingOptions(*options), exception_state);
+                              resolved_options, exception_state);
 }
 
 Document* Document::ParseHTML(const std::u16string& html,

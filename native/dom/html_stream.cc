@@ -36,6 +36,7 @@
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/stream_algorithms.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/dom/writable_stream.h"
@@ -53,6 +54,25 @@
 namespace mitto {
 
 namespace {
+
+// The name of the unsafe streaming method that puts its nodes at `position`.
+const char* StreamMethodName(HtmlStreamPosition position) {
+  switch (position) {
+    case HtmlStreamPosition::kReplaceChildren:
+      return "streamHTMLUnsafe";
+    case HtmlStreamPosition::kAppend:
+      return "streamAppendHTMLUnsafe";
+    case HtmlStreamPosition::kPrepend:
+      return "streamPrependHTMLUnsafe";
+    case HtmlStreamPosition::kBefore:
+      return "streamBeforeHTMLUnsafe";
+    case HtmlStreamPosition::kAfter:
+      return "streamAfterHTMLUnsafe";
+    case HtmlStreamPosition::kReplaceWith:
+      return "streamReplaceWithHTMLUnsafe";
+  }
+  NOTREACHED();
+}
 
 constexpr char kHierarchyRequestError[] = "HierarchyRequestError";
 
@@ -538,8 +558,25 @@ WritableStream* CreateHtmlStream(Node* target,
 WritableStream* StreamHTMLAt(Node& node,
                              HtmlStreamPosition position,
                              SanitizerConfiguration::Mode mode,
-                             const HtmlSettingOptions& options,
+                             const HtmlSettingOptions& requested_options,
                              bindings::ExceptionState& exception_state) {
+  // An unsafe method's options go through Trusted Types first, as Blink's
+  // TrustedTypesCheckForStreaming(), named as the method of Element or
+  // ShadowRoot, or for one around the node, of Node.
+  std::optional<HtmlSettingOptions> resolved_options = requested_options;
+  if (mode == SanitizerConfiguration::Mode::kUnsafe) {
+    const bool around = position == HtmlStreamPosition::kBefore ||
+                        position == HtmlStreamPosition::kAfter ||
+                        position == HtmlStreamPosition::kReplaceWith;
+    resolved_options = TrustedTypesCheckForStreaming(
+        requested_options, node.GetDocument().ContextWindow(),
+        around ? "Node" : (node.IsElementNode() ? "Element" : "ShadowRoot"),
+        StreamMethodName(position), exception_state);
+    if (!resolved_options) {
+      return nullptr;
+    }
+  }
+  const HtmlSettingOptions& options = *resolved_options;
   // The target and the child before which the nodes go, as Blink's methods
   // take them: a container's TargetForHTMLInsertion(), a template's contents
   // for a template, and the node's parent around it.

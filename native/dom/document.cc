@@ -83,6 +83,7 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
@@ -2591,25 +2592,55 @@ void Document::SetContent(const std::u16string& content,
   content_sanitizer_ = nullptr;
 }
 
-void Document::Write(const std::vector<bindings::TrustedString>& text,
-                     bindings::ExceptionState& exception_state) {
-  // The strings are one, as a TrustedHTML is its string with no policy to
-  // check it against.
+namespace {
+
+// Blink's Document::Write(), steps 1 to 4: the strings as one, which, unless
+// each was a TrustedHTML, Trusted Types hold as the sink `sink` of Document;
+// nothing once that threw.
+std::optional<std::u16string> WrittenString(
+    const std::vector<bindings::TrustedString>& text,
+    ExecutionContext* context,
+    std::string_view sink,
+    bindings::ExceptionState& exception_state) {
   std::u16string string;
+  bool is_trusted = true;
   for (const bindings::TrustedString& piece : text) {
     string += piece.value;
+    is_trusted = is_trusted && piece.is_trusted;
   }
-  Write(string, Window::Entered(), exception_state);
+  if (is_trusted) {
+    return string;
+  }
+  std::u16string compliant = TrustedTypesCheckForHTML(
+      string, context, "Document", sink, exception_state);
+  if (exception_state.HadException()) {
+    return std::nullopt;
+  }
+  return compliant;
+}
+
+}  // namespace
+
+void Document::Write(const std::vector<bindings::TrustedString>& text,
+                     bindings::ExceptionState& exception_state) {
+  std::optional<std::u16string> string =
+      WrittenString(text, ContextWindow(), "write", exception_state);
+  if (!string) {
+    return;
+  }
+  Write(*string, Window::Entered(), exception_state);
 }
 
 void Document::Writeln(const std::vector<bindings::TrustedString>& text,
                        bindings::ExceptionState& exception_state) {
-  std::u16string string;
-  for (const bindings::TrustedString& piece : text) {
-    string += piece.value;
+  std::optional<std::u16string> string =
+      WrittenString(text, ContextWindow(), "writeln", exception_state);
+  if (!string) {
+    return;
   }
-  string += u'\n';
-  Write(string, Window::Entered(), exception_state);
+  // Step 5, after the default policy, which may see the string.
+  *string += u'\n';
+  Write(*string, Window::Entered(), exception_state);
 }
 
 void Document::Write(const std::u16string& text,

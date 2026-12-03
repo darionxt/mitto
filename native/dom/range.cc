@@ -1,3 +1,4 @@
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/range.h"
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -967,7 +969,18 @@ Range* Range::CloneRange() const {
 DocumentFragment* Range::CreateContextualFragment(
     const bindings::TrustedString& trusted_fragment_markup,
     bindings::ExceptionState& exception_state) {
-  const std::u16string& fragment_markup = trusted_fragment_markup.value;
+  // Blink's options of a contextual fragment, whose scripts may run; the
+  // options that a default policy's createParserOptions() gives it are a Known
+  // Gap.
+  HtmlSettingOptions resolved_options;
+  resolved_options.run_scripts = true;
+  const std::u16string fragment_markup = TrustedTypesCheckForFragment(
+      trusted_fragment_markup, resolved_options,
+      owner_document_->ContextWindow(), "Range", "createContextualFragment",
+      !owner_document_->IsHTMLDocument(), exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   Node* const node = start_container_.Get();
   Element* element = nullptr;
   if (!start_offset_ &&

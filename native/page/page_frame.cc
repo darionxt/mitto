@@ -3542,6 +3542,7 @@ Document& PageFrame::CommitDocument(
   // DidInstallNewDocument() binds them.
   document->InitContentSecurityPolicies(
       current_->TakeContentSecurityPolicies());
+  document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();
   // The reused window's CookieStore listens as its new document.
