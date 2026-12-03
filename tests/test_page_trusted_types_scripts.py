@@ -4,15 +4,16 @@ Each case is a page whose policy, from a header line or a meta element, enforced
 for scripts, or a page with none, the regression guard. Its script compiles strings with eval(), indirect eval and the
 Function constructors, passes strings to setTimeout() and setInterval(), inserts script elements whose text a
 TrustedScript, the parser, in one piece or as two writes give it, or something else gave, the API among the parser's
-pieces too, as well as a new empty script and one with src alone, starts workers and imports scripts into them, and
-navigates itself or a sandboxed frame to a javascript: URL or opens one in a new window, which the pop-up blocker
-refuses. Some make a default policy, whose createScript() and createScriptURL() see each value and may change it or give
-null. One starts a worker whose own response requires Trusted Types beside one whose does not, and two let a frame's
-initial about:blank, which its creator's policy holds or not, take the next document in the same window. The expected
-values in tests/data/trusted_types_scripts_cases.json, which holds each case's pages too, are what headless Chrome for
-Testing 157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which scripts ran, what the
-default policy saw, the fields of each securitypolicyviolation event at the document, and the page's console lines,
-which a worker's lines are among.
+pieces too, as well as a new empty script, one with src alone and one whose text a setter that a frame's pagehide runs
+writes while another setter replaces its children, starts workers and imports scripts into them, and navigates itself or
+a sandboxed frame to a javascript: URL or opens one in a new window, which the pop-up blocker refuses. Some make a
+default policy, whose createScript() and createScriptURL() see each value and may change it or give null. One starts a
+worker whose own response requires Trusted Types beside one whose does not, and two let a frame's initial about:blank,
+which its creator's policy holds or not, take the next document in the same window. The expected values in
+tests/data/trusted_types_scripts_cases.json, which holds each case's pages too, are what headless Chrome for Testing
+157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which scripts ran, what the default
+policy saw, the fields of each securitypolicyviolation event at the document, and the page's console lines, which a
+worker's lines are among.
 """
 
 from __future__ import annotations

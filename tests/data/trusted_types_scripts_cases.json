@@ -158,6 +158,21 @@
     "body": "<!doctype html><html><head></head><body>tt</body></html>"
    }
   },
+  "script-text-nested-setter": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst p = trustedTypes.createPolicy('p', {createScript: s => s});trustedTypes.createPolicy('default', {createScript: (s, type, sink) => { out.args.push([s, type, sink]); return s; }});const s = document.createElement('script'); const f = document.createElement('iframe'); f.src = '/plain';s.append(f); document.body.append(s);f.onload = () => { f.contentWindow.onpagehide = () => { s.text = p.createScript(''); out.nested = true; }; attempt('outer', () => { s.text = p.createScript(\"out.outer = 'ran'\"); return out.outer ?? 'not run'; }); attempt('nested ran', () => out.nested ?? false); out.done = true; };</script></body></html>"
+   },
+   "/plain": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body>plain</body></html>"
+   }
+  },
   "worker-policy": {
    "/p": {
     "headers": [],
@@ -1706,6 +1721,26 @@
      "Blocked script execution in 'http://{A}/tt' because the document's frame is sandboxed and the 'allow-scripts' permission is not set."
     ]
    ]
+  },
+  "script-text-nested-setter": {
+   "value": {
+    "events": [],
+    "log": [
+     "outer ok ran",
+     "nested ran ok true"
+    ],
+    "args": [
+     [
+      "out.outer = 'ran'",
+      "TrustedScript",
+      "HTMLScriptElement text"
+     ]
+    ],
+    "nested": true,
+    "outer": "ran",
+    "done": true
+   },
+   "console": []
   }
  }
 }
