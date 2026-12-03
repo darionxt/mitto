@@ -262,10 +262,12 @@ bool ShouldBlockInlineScriptAttributeSet(Element& target,
   Window* const window = target.GetDocument().ContextWindow();
   ContentSecurityPolicy* const csp =
       window ? window->GetContentSecurityPolicy() : nullptr;
+  // Blink names the context's URL below the first line, which a violation
+  // reports as no place at all, so no URL needs copying.
   return csp &&
          !csp->AllowInline(ContentSecurityPolicy::InlineType::kScriptAttribute,
                            &target, handler->body(), std::u16string_view(),
-                           {.url = window->Url()});
+                           ContentSecurityPolicy::ContextLocation());
 }
 
 // JSEventHandlerForContentAttribute::Create(): none for a removed attribute,
