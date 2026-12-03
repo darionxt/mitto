@@ -33,7 +33,6 @@ import pytest
 import mitto
 from mitto import _native
 from tests.local_server import QuietServer
-from tests.page_server import png
 
 _TIMEOUT_SECONDS = 60
 _PAGE = b"<!doctype html><title>t</title><body><p id=x>top</p>"
@@ -75,6 +74,8 @@ _HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
 _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
 _LOADING_CASES = (_TESTS / "frames_loading_cases.js").read_text()
 _LOADING_AS_CHROME = json.loads((_TESTS / "data" / "frames_loading_cases.json").read_text())
+_OBJECT_CASES = (_TESTS / "frames_object_cases.js").read_text()
+_OBJECT_AS_CHROME = json.loads((_TESTS / "data" / "frames_object_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -145,7 +146,7 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
     event stream of one message, after 300 ms; /unparseable... a redirect to a URL of the request's host that does not
     parse for its first request and the document of /child... for each later one; /star a text body whose type is */*;
-    /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML; /pixel.png a PNG of 2 by 3 pixels;
+    /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML;
     /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
@@ -207,8 +208,6 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
         return 200, {**html_type, "Cache-Control": "no-store"}, body
     if path == "/star":
         return 200, {"Content-Type": "*/*"}, b"Hello World!"
-    if path.startswith("/pixel.png"):
-        return 200, {"Content-Type": "image/png", "Cache-Control": "no-store"}, png(2, 3)
     if path.startswith("/doc.svg"):
         body = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="5"><title>svg</title></svg>'
         return 200, {"Content-Type": "image/svg+xml", "Cache-Control": "no-store"}, body
@@ -627,6 +626,19 @@ def test_frames_load_as_chrome_s_where_a_reload_or_an_svg_link_decides(page_url:
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_LOADING_CASES, timeout=_TIMEOUT_SECONDS)
     as_chrome = _LOADING_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_object_and_embed_frames_load_as_chrome_s(page_url: str) -> None:
+    # tests/frames_object_cases.js against tests/data/frames_object_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_OBJECT_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _OBJECT_AS_CHROME["record"]
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():

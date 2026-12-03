@@ -375,6 +375,8 @@ source_set("dom") {
     "html_paragraph_element.h",
     "html_parser_idioms.cc",
     "html_parser_idioms.h",
+    "html_plugin_element.cc",
+    "html_plugin_element.h",
     "html_preload_scanner.cc",
     "html_preload_scanner.h",
     "html_srcset_parser.cc",

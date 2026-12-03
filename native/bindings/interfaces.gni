@@ -923,6 +923,7 @@ mitto_bindings_interfaces = [
     header = "html_elements"
     implemented = [
       "src",
+      "named getter",
     ]
   },
   {
@@ -1191,6 +1192,9 @@ mitto_bindings_interfaces = [
       "data",
       "codeBase",
       "form",
+      "contentDocument",
+      "contentWindow",
+      "named getter",
     ]
   },
   {

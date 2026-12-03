@@ -182,6 +182,8 @@ constexpr auto kRequestKindNames =
         {"xslt", PageRequestKind::kXslt},
         {"ping", PageRequestKind::kPing},
         {"event_source", PageRequestKind::kEventSource},
+        {"object", PageRequestKind::kObject},
+        {"embed", PageRequestKind::kEmbed},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
@@ -1951,7 +1953,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // document that the new one replaces, whose parent the frame tree counts
   // from.
   if (context.is_worker && (asked.kind == PageRequestKind::kNavigation ||
-                            asked.kind == PageRequestKind::kIframe)) {
+                            IsFrameNavigationKind(asked.kind))) {
     Refuse("a navigation that a worker starts");
     return;
   }
@@ -1966,7 +1968,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // parent's document is.
   bool credentialless_navigation = false;
   bool downloads_withheld = context.downloads_sandboxed;
-  if (asked.kind == PageRequestKind::kIframe) {
+  if (IsFrameNavigationKind(asked.kind)) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
         target->second.parent == kNoDocument) {
@@ -2007,8 +2009,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // NavigationRequest of it, but the caller hears only of the top-level
   // frame's.
   const bool top_level = asked.kind == PageRequestKind::kNavigation;
-  const bool is_navigation =
-      top_level || asked.kind == PageRequestKind::kIframe;
+  const bool is_navigation = top_level || IsFrameNavigationKind(asked.kind);
   if (top_level) {
     PageEvent started;
     started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
@@ -2085,10 +2086,10 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   if (net_error != net::OK) {
     // A frame's navigation that fails so commits Chrome's error page, whose
     // entry the library has no request of to repeat: one to it goes nowhere.
-    if (asked.kind == PageRequestKind::kIframe &&
-        net_error != net::ERR_ABORTED) {
+    if (IsFrameNavigationKind(asked.kind) && net_error != net::ERR_ABORTED) {
       NavigationRecord record;
       record.parent = frame_parent;
+      record.kind = asked.kind;
       failed_frame_navigations_.insert_or_assign(asked.target,
                                                  std::move(record));
     }
@@ -2272,7 +2273,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     options.fetch->expected_public_keys.emplace_back(key.begin(), key.end());
   }
   options.report_upload_progress = asked.reports_upload;
-  if (asked.kind == PageRequestKind::kIframe) {
+  if (IsFrameNavigationKind(asked.kind)) {
     // The frame's newest navigation takes the place of an error page that
     // waits to commit, with what was deferred to its console.
     error_page_console_.erase(asked.target);
@@ -2280,7 +2281,8 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     frame_navigation_responses_[asked.number] = {
         .parent = frame_parent,
         .target = asked.target,
-        .credentialless = credentialless_navigation};
+        .credentialless = credentialless_navigation,
+        .kind = asked.kind};
   }
   // A frame's navigation is held to its parent's embedder policy, from the
   // parent's origin, as NavigationRequest::GetParentFrameOrOuterDocument()
@@ -2288,7 +2290,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // CoepBlockIframe() let through.
   std::optional<CrossOriginEmbedderPolicy> parent_embedder_policy;
   url::Origin parent_origin;
-  if (asked.kind == PageRequestKind::kIframe && !credentialless_navigation) {
+  if (IsFrameNavigationKind(asked.kind) && !credentialless_navigation) {
     parent_embedder_policy = contexts_.at(frame_parent).coep;
     parent_origin = contexts_.at(frame_parent).origin;
   }
@@ -4149,6 +4151,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         record->url = found->second.url;
         record->referrer = std::move(found->second.referrer);
         record->parent = committed.parent;
+        record->kind = found->second.kind;
         context.url = std::move(found->second.url);
         context.coep = found->second.coep;
         context.dip = found->second.dip;
@@ -4927,7 +4930,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // asks. An entry that a navigation within the document made has the
   // document's origin as its Initiator, and the document's Referer.
   const PageRequestTemplate& navigation = options_.requests.at(
-      top_level ? PageRequestKind::kNavigation : PageRequestKind::kIframe);
+      top_level ? PageRequestKind::kNavigation : record.kind);
   RequestOptions options = navigation.options;
   *options.fetch = record.fetch;
   if (traversal.same_document_entry && record.origin.opaque()) {
@@ -4984,7 +4987,10 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   error_page_console_.erase(document);
   failed_frame_navigations_.erase(document);
   frame_navigation_responses_[traversal.number] = {
-      .parent = parent, .target = document, .credentialless = credentialless};
+      .parent = parent,
+      .target = document,
+      .credentialless = credentialless,
+      .kind = record.kind};
   StartRequest(
       traversal.number, document, context.origin, url, navigation.headers,
       std::move(options), std::nullopt, nullptr,
@@ -5031,6 +5037,7 @@ void PageHost::KeepFailedFrameNavigation(const Request& request,
     }
   }
   record.parent = frame.parent;
+  record.kind = frame.kind;
   failed_frame_navigations_.insert_or_assign(frame.target, std::move(record));
 }
 

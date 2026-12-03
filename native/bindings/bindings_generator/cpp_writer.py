@@ -1788,7 +1788,10 @@ class _InterfaceWriter:
             # getter.
             if "LegacyUnenumerableNamedProperties" in interface.extended_attributes or not_enumerable:
                 flags.append("kNamedPropertiesUnenumerable")
-            if "LegacyOverrideBuiltIns" in interface.extended_attributes:
+            # The two plugin elements' getter sees each property first, though their IDL has no
+            # [LegacyOverrideBuiltIns]: in Chrome 157 a look at any property of a connected object, tagName as well,
+            # updates its plugin, as the getter's LayoutEmbeddedContentForJSBindings() does (#285's probe).
+            if "LegacyOverrideBuiltIns" in interface.extended_attributes or interface.name in _PLUGIN_ELEMENTS:
                 flags.append("kNamedPropertiesOverrideBuiltIns")
             if named.operation.extended_attributes.value_of("Affects") == "Everything":
                 flags.append("kNamedGetterHasSideEffects")
@@ -3125,6 +3128,10 @@ def _interfaces_in(idl_type: IdlType) -> list[str]:
     if idl_type.kind is TypeKind.INTERFACE:
         return [idl_type.name]
     return [name for member in idl_type.members for name in _interfaces_in(member)]
+
+
+# The interfaces whose named getter sees each property first, as Blink's plugin elements' bindings behave.
+_PLUGIN_ELEMENTS = frozenset({"HTMLEmbedElement", "HTMLObjectElement"})
 
 
 # The intrinsic that an iterator's prototype inherits from, by the kind of declaration, as bind_gen's

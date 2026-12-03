@@ -1,9 +1,12 @@
 // How object and embed elements load what they name: when the frame of one
 // that a script appends comes and loads, by the type that its attribute gives
-// or its URL's, an HTML document, an image and an SVG document in a frame, a
-// type that no frame takes, no URL, a javascript: URL, a URL that does not
-// parse and a 404 with and without fallback content, their names, a page's
-// object-src, a change of an object's data and an element that goes.
+// or its URL's, an HTML document and an SVG document in a frame, a type that
+// no frame takes, no URL, a javascript: URL, a URL that does not parse and a
+// 404 with and without fallback content, what a document's parse and load
+// event do for them, an embed inside an object, their names, a change of an
+// object's data and an element that goes. An image's type, which Chrome's
+// image loader loads, and a page's object-src are left out: a Known Gap and
+// #503's.
 // It runs in a top-level page at an HTTP origin, on the server of
 // tests/test_page_frames.py, and gives a promise of what each case saw, which
 // that test compares with what Chrome 157 gave for it, with the page's origin
@@ -57,8 +60,15 @@
   };
 
   // When the element's frame comes, by the window's frames, which count an
-  // embed's too, though it has no contentWindow, and how many loads came.
+  // embed's too, though it has no contentWindow, and how many loads came:
+  // none before a rendering opportunity's layout gives the element its layout
+  // object, and one by the next rendering opportunity's animation frame
+  // callbacks. Those of the first may come before or after the plugin update,
+  // which runs from tasks after the layout, so they are not looked at. It
+  // starts in a task of its own, as the layout after the load event, whose
+  // listener runs these cases in Chrome, would give it one at once.
   await caseOf('timing', async () => {
+    await settle(0);
     const results = {};
     for (const tag of ['object', 'embed']) {
       const log = [];
@@ -67,14 +77,12 @@
       const {element, events} = make(tag, {[attribute]: `/child?${tag}-timing`, type: 'text/html'});
       const frames = () => window.length - before;
       log.push(`sync ${frames()}`);
+      const first = frame();
       await Promise.resolve();
       log.push(`microtask ${frames()}`);
-      await settle(0);
-      log.push(`timeout ${frames()}`);
+      await first;
       await frame();
-      log.push(`frame ${frames()}`);
-      await settle(0);
-      log.push(`after frame ${frames()}`);
+      log.push(`second frame ${frames()}`);
       await settle(1500);
       results[tag] = {log, events, shown: shown(element)};
       element.remove();
@@ -108,15 +116,14 @@
 
   // HTMLPlugInElement::GetObjectContentType(): the type attribute's, else
   // the URL's extension's, decides; none, or one that a frame shows, loads a
-  // frame, an image type an image in one, and another type a plugin, which a
-  // Page has none of.
+  // frame, and another type a plugin, which a Page has none of. An object
+  // whose navigation fails, or whose response's status is not a success,
+  // fires error and shows its fallback content, with no frame.
   await caseOf('types', async () => {
     const results = {};
     const cases = {
       html: [{data: '/child?object-html', type: 'text/html'}],
       untyped: [{data: '/child?object-untyped'}],
-      png: [{data: '/pixel.png?typed', type: 'image/png'}],
-      pngUntyped: [{data: '/pixel.png'}],
       svg: [{data: '/doc.svg'}],
       unknownType: [{data: '/child?object-unknown', type: 'application/x-mitto-unknown'}],
       unknownTypeFallback: [{data: '/child?object-unknown-fallback', type: 'application/x-mitto-unknown'}, true],
@@ -145,7 +152,6 @@
     const cases = {
       html: {src: '/child?embed-html', type: 'text/html'},
       untyped: {src: '/child?embed-untyped'},
-      png: {src: '/pixel.png?embed'},
       unknownType: {src: '/child?embed-unknown', type: 'application/x-mitto-unknown'},
       typeOnly: {type: 'text/html'},
       missing: {src: '/missing?embed', type: 'text/html'},
@@ -180,45 +186,61 @@
     return result;
   });
 
-  // ContentSecurityPolicy::AllowObjectFromSource(): object-src 'none' blocks
-  // each, with a securitypolicyviolation event, and nothing loads.
-  await caseOf('objectSrc', async () => {
+  // Document::FinishedParsing() updates the layout tree of a document that
+  // the parser has finished, so that an object that it made starts to load
+  // before the document's load event, which waits for the object's frame;
+  // Document::DispatchLoadEventAndFinalize() lays the document out after its
+  // load event, so that an object that a load listener appends gets its
+  // layout object then, whose plugin update follows.
+  await caseOf('documentSteps', async () => {
     const iframe = document.createElement('iframe');
     // The script's end tag is split, as this source runs inside one.
-    iframe.srcdoc = `<meta http-equiv="Content-Security-Policy" content="object-src 'none'">
-<body><script>
-window.seen = [];
-addEventListener('securitypolicyviolation', (e) => seen.push(e.violatedDirective + ' ' + e.blockedURI));
+    iframe.srcdoc = `<body><object data="/child?parsed" type="text/html"></object><script>
+window.seen = {};
+document.addEventListener('DOMContentLoaded', () => { seen.domContentLoaded = window.length; });
+addEventListener('load', () => {
+  const parsed = document.querySelector('object');
+  seen.load = window.length + ' ' + (parsed.contentDocument ? parsed.contentDocument.URL : 'none');
+  const late = document.createElement('object');
+  late.setAttribute('data', '/child?after-load');
+  late.setAttribute('type', 'text/html');
+  late.addEventListener('load', () => { seen.lateLoad = window.length; });
+  document.body.appendChild(late);
+  seen.appended = window.length;
+});
 </scr` + `ipt></body>`;
     document.body.appendChild(iframe);
     await new Promise((resolve) => iframe.addEventListener('load', resolve, {once: true}));
-    const d = iframe.contentDocument;
-    const events = [];
-    const add = (tag, attributes) => {
-      const element = d.createElement(tag);
-      for (const [name, value] of Object.entries(attributes)) {
-        element.setAttribute(name, value);
-      }
-      element.addEventListener('load', () => events.push(`${tag} load`));
-      element.addEventListener('error', () => events.push(`${tag} error`));
-      d.body.appendChild(element);
-      return element;
-    };
-    const elements = [
-      add('object', {data: '/pixel.png?csp', type: 'image/png'}),
-      add('object', {data: '/child?csp'}),
-      add('object', {type: 'text/html'}),
-      add('embed', {type: 'text/html'}),
-      add('embed', {src: '/child?csp-embed'}),
-    ];
     await settle(1500);
-    const result = {
-      seen: iframe.contentWindow.seen.map(plain),
-      events,
-      windows: elements.map((e) => (e.contentWindow ? 'window' : 'none')),
-    };
+    const seen = iframe.contentWindow.seen;
+    const result = {...seen, load: plain(seen.load)};
     iframe.remove();
     return result;
+  });
+
+  // An embed inside an object loads nothing while the object shows what it
+  // loaded, and loads once the object shows its fallback content.
+  await caseOf('nested', async () => {
+    const results = {};
+    for (const [name, data] of [['shown', '/child?nested-outer'], ['fallback', '/missing?nested-outer']]) {
+      const before = window.length;
+      const events = [];
+      const object = document.createElement('object');
+      object.setAttribute('data', data);
+      object.setAttribute('type', 'text/html');
+      object.addEventListener('load', () => events.push('object load'));
+      object.addEventListener('error', () => events.push('object error'));
+      const embed = document.createElement('embed');
+      embed.setAttribute('src', `/child?nested-${name}`);
+      embed.setAttribute('type', 'text/html');
+      embed.addEventListener('load', () => events.push('embed load'));
+      object.appendChild(embed);
+      document.body.appendChild(object);
+      await settle(2000);
+      results[name] = {frames: window.length - before, events, object: shown(object)};
+      object.remove();
+    }
+    return results;
   });
 
   // HTMLObjectElement::ReloadPluginOnAttributeChange(): a new data loads the

@@ -54,6 +54,19 @@ void HTMLFrameOwnerElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(feature_policy_);
 }
 
+FrameOwnerElementType HTMLFrameOwnerElement::OwnerType() const {
+  if (HasHTMLTagName(u"object")) {
+    return FrameOwnerElementType::kObject;
+  }
+  if (HasHTMLTagName(u"embed")) {
+    return FrameOwnerElementType::kEmbed;
+  }
+  return HasHTMLTagName(u"frame") ? FrameOwnerElementType::kFrame
+                                  : FrameOwnerElementType::kIframe;
+}
+
+void HTMLFrameOwnerElement::RenderFallbackContent(Frame& frame) {}
+
 Window* HTMLFrameOwnerElement::ContentWindow() const {
   return content_frame_ ? content_frame_->DomWindow() : nullptr;
 }
@@ -318,7 +331,31 @@ void HTMLFrameOwnerElement::OpenURL() {
              LazyLoadIfPossible(url)) {
     return;
   }
-  content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute());
+  content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
+                                    /*replace_current_item=*/false);
+}
+
+bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
+                                                   std::u16string name,
+                                                   bool replace_current_item) {
+  Window* const window = GetDocument().DefaultView();
+  Frame* const parent = window ? window->GetFrame() : nullptr;
+  if (!parent) {
+    return false;
+  }
+  frame_name_ = std::move(name);
+  UpdateContainerPolicy();
+  if (!content_frame_) {
+    content_frame_ = parent->CreateChildFrame(*this, frame_name_);
+    if (!content_frame_) {
+      return false;
+    }
+  } else if (!CanNavigate(*parent, *content_frame_, url)) {
+    return false;
+  }
+  content_frame_->NavigateFromOwner(url, FetchReferrerPolicy::kDefault,
+                                    replace_current_item);
+  return true;
 }
 
 FetchReferrerPolicy HTMLFrameOwnerElement::ReferrerPolicyAttribute() const {
@@ -379,7 +416,8 @@ void HTMLFrameOwnerElement::LoadLazyFrameImmediately() {
   // Its frame stays the one it waited in, as the element's disconnect cancels
   // the wait.
   if (content_frame_) {
-    content_frame_->NavigateFromOwner(url, lazy_load_referrer_policy_);
+    content_frame_->NavigateFromOwner(url, lazy_load_referrer_policy_,
+                                      /*replace_current_item=*/false);
   }
 }
 

@@ -429,7 +429,8 @@ bool PageFrame::IsLoading() const {
   // Frame::IsLoading(): while a navigation waits or the document loads. A
   // frame's initial about:blank, whose load event never fires, holds nothing
   // back, as Blink's FrameLoader::Init() suppresses its finish.
-  if (provisional_ || pending_local_navigation_ || pending_local_url_answer_) {
+  if (provisional_ || pending_local_navigation_ || pending_local_url_answer_ ||
+      pending_fallback_) {
     return true;
   }
   if (!window_ || !window_->HasDocument()) {
@@ -460,7 +461,8 @@ Frame* PageFrame::CreateChildFrame(HTMLFrameOwnerElement& owner,
 }
 
 void PageFrame::NavigateFromOwner(const GURL& url,
-                                  FetchReferrerPolicy referrer_policy) {
+                                  FetchReferrerPolicy referrer_policy,
+                                  bool replace_current_item) {
   // LocalFrame::Navigate(): any navigation that the element starts takes the
   // place of one that its loading=lazy deferred, the synchronous one to
   // about:blank too.
@@ -488,7 +490,9 @@ void PageFrame::NavigateFromOwner(const GURL& url,
   request.url = url;
   request.origin_window = parent_->window_.Get();
   request.referrer_policy = referrer_policy;
-  Navigate(*window_, request, FrameLoadType::kStandard);
+  Navigate(*window_, request,
+           replace_current_item ? FrameLoadType::kReplaceCurrentItem
+                                : FrameLoadType::kStandard);
 }
 
 void PageFrame::CommitWithoutNetworkSoon(LocalNavigation navigation) {
@@ -535,6 +539,14 @@ void PageFrame::CommitErrorPageOfSoon(
     scoped_refptr<FrameNavigationEntry> traversed_entry,
     std::optional<size_t> traversed_index,
     bool repeats_request) {
+  // NavigationRequest::MaybeCancelFailedNavigation(): an object's navigation
+  // that fails shows the object's fallback content in place of an error page.
+  if (const HTMLFrameOwnerElement* const owner = owner_.Get();
+      parent_ && owner &&
+      owner->OwnerType() == FrameOwnerElementType::kObject) {
+    RenderFallbackContentSoon();
+    return;
+  }
   // ComputePoliciesForError() gives it default policies, which are not
   // credentialless.
   LocalNavigation navigation;
@@ -1594,11 +1606,25 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
   PageRequest page_request;
   // A frame's navigation names the frame's document that the new one takes
-  // the place of, which the Session counts the frame tree from. A frame
-  // element's goes as an iframe's too until the Session has Baselines of
-  // destination frame.
+  // the place of, which the Session counts the frame tree from, of the
+  // destination of its element, as NavigationRequest's
+  // GetDestinationFromFrameTreeNode() takes it. A frame element's goes as an
+  // iframe's until the Session has Baselines of destination frame.
   if (parent_) {
     page_request.kind = PageRequestKind::kIframe;
+    if (const HTMLFrameOwnerElement* const owner = Owner()) {
+      switch (owner->OwnerType()) {
+        case FrameOwnerElementType::kObject:
+          page_request.kind = PageRequestKind::kObject;
+          break;
+        case FrameOwnerElementType::kEmbed:
+          page_request.kind = PageRequestKind::kEmbed;
+          break;
+        case FrameOwnerElementType::kIframe:
+        case FrameOwnerElementType::kFrame:
+          break;
+      }
+    }
     page_request.target = window_->DocumentId();
   } else {
     page_request.kind = PageRequestKind::kNavigation;
@@ -3403,6 +3429,57 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                         std::move(traversed_entry), traversed_index,
                         /*repeats_request=*/true);
     return;
+  }
+  LetParentCheckCompleted();
+}
+
+bool PageFrame::RendersFallbackForResponse(int32_t status) const {
+  const HTMLFrameOwnerElement* const owner = owner_.Get();
+  return parent_ && owner &&
+         owner->OwnerType() == FrameOwnerElementType::kObject &&
+         (status < 200 || status > 299);
+}
+
+void PageFrame::NavigationEndedWithFallback(DocumentLoader& loader) {
+  if (provisional_.get() == &loader) {
+    traversal_entry_.reset();
+    traversal_item_.reset();
+    traversal_record_.reset();
+    traversal_index_.reset();
+    EndRestore();
+  }
+  // The loader is on the stack below this, so it goes from a later task.
+  base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                             Take(loader));
+  RenderFallbackContentSoon();
+}
+
+void PageFrame::RenderFallbackContentSoon() {
+  const uint64_t number = pending_fallback_ = ++last_fallback_;
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kInternalLoading)
+      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::RenderFallbackContent,
+                                           weak_factory_.GetWeakPtr(), number));
+}
+
+void PageFrame::RenderFallbackContent(uint64_t number) {
+  if (pending_fallback_ != number) {
+    return;
+  }
+  pending_fallback_ = 0;
+  HTMLFrameOwnerElement* const owner = owner_.Get();
+  if (owner && parent_ && parent_->window_ && parent_->window_->HasDocument()) {
+    const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+    {
+      v8::Isolate* const isolate = runner_->isolate();
+      const v8::HandleScope handle_scope(isolate);
+      const v8::Context::Scope context_scope(parent_->context());
+      owner->RenderFallbackContent(*this);
+    }
+    // The frame goes with the object's fallback content.
+    if (!self) {
+      return;
+    }
   }
   LetParentCheckCompleted();
 }

@@ -925,6 +925,9 @@ class PageHost final : public PageChannel::Delegate {
     // record of the frame's document keeps for a traversal to repeat.
     FetchParams fetch;
     std::string referrer;
+    // Its Request Kind, an iframe's, an object's or an embed's, which a
+    // traversal that repeats it goes as.
+    PageRequestKind kind = PageRequestKind::kIframe;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a
@@ -1049,6 +1052,10 @@ class PageHost final : public PageChannel::Delegate {
     // The origin that the document committed with, an opaque one under a
     // sandbox, which an entry within the document goes as.
     url::Origin origin;
+    // For a frame's, the Request Kind of its navigation, which a traversal
+    // repeats it as, as Chrome's controller takes the destination from the
+    // frame's element.
+    PageRequestKind kind = PageRequestKind::kIframe;
   };
   std::map<uint64_t, NavigationRecord> records_;
   // What a traversal to the entry of a frame's error page repeats, as

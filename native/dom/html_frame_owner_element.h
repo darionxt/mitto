@@ -41,9 +41,22 @@ enum class DeferredFetchPolicy {
   kDeferredFetchMinimal
 };
 
+// Blink's FrameOwnerElementType: the element that holds a frame, which
+// decides the destination of the frame's navigations.
+enum class FrameOwnerElementType { kIframe, kFrame, kObject, kEmbed };
+
 class HTMLFrameOwnerElement : public HTMLElement {
  public:
   ~HTMLFrameOwnerElement() override;
+
+  // Which element it is.
+  FrameOwnerElementType OwnerType() const;
+
+  // HTMLFrameOwnerElement::RenderFallbackContent(), which Chrome's browser
+  // asks of the element whose frame `frame` is, for an object's navigation
+  // that failed or whose response's status is not a success: an object shows
+  // its fallback content; another element does nothing.
+  virtual void RenderFallbackContent(Frame& frame);
 
   // contentWindow: the window of the element's frame, or null without one.
   Window* ContentWindow() const;
@@ -100,6 +113,17 @@ class HTMLFrameOwnerElement : public HTMLElement {
   HTMLFrameOwnerElement(mitto::Document& document,
                         const std::u16string& local_name);
 
+  // HTMLFrameOwnerElement::LoadOrRedirectSubframe(), as a plugin element
+  // loads what it names: makes the element's frame, named `name`, if it has
+  // none, and navigates it to `url`, in place of its entry for
+  // `replace_current_item`. Returns whether the navigation started.
+  bool LoadOrRedirectSubframe(const GURL& url,
+                              std::u16string name,
+                              bool replace_current_item);
+  // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
+  // goes, with its documents.
+  void DisconnectContentFrame();
+
   // Element:
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
@@ -126,9 +150,6 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // HTMLFrameOwnerElement::LoadOrRedirectSubframe(): makes the element's frame
   // if it has none, and navigates it to its URL, about:blank for none.
   void OpenURL();
-  // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
-  // goes, with its documents.
-  void DisconnectContentFrame();
   // HTMLFrameOwnerElement::LazyLoadIfPossible(): whether the frame's
   // navigation to `url` waits until the frame comes near the viewport, as a
   // frame with loading=lazy does, for an HTTP or HTTPS URL of a document that

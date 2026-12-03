@@ -82,6 +82,14 @@ void DocumentLoader::OnPermissionsPolicy(PermissionsPolicyHeaders headers) {
 }
 
 void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
+  // NavigationRequest::ShouldRenderFallbackContentForResponse(): no document
+  // for this response, whose body Chrome's browser drains before the object
+  // shows its fallback content.
+  if (frame_->RendersFallbackForResponse(response.status)) {
+    response_started_ = true;
+    renders_fallback_ = true;
+    return;
+  }
   // Chrome's network service holds back a navigation's response whose MIME
   // type it sniffs until the first bytes of its body, or its end, have come,
   // and the browser commits it then, with them in the body's pipe, which the
@@ -373,6 +381,10 @@ void DocumentLoader::AppendDecoded(std::u16string text) {
 }
 
 void DocumentLoader::OnResponseBody(std::string bytes) {
+  if (renders_fallback_) {
+    TookBody(bytes.size());
+    return;
+  }
   // A response that waits commits with the first of what follows it.
   if (waiting_start_ && !CommitWaitingResponse()) {
     return;
@@ -389,6 +401,9 @@ void DocumentLoader::OnResponseBody(std::string bytes) {
 }
 
 void DocumentLoader::OnResponseTotals(const PageResponseEnded& ended) {
+  if (renders_fallback_) {
+    return;
+  }
   if (waiting_start_ && !CommitWaitingResponse()) {
     return;
   }
@@ -407,6 +422,13 @@ void DocumentLoader::OnResponseTotals(const PageResponseEnded& ended) {
 }
 
 void DocumentLoader::OnResponseEnded(int net_error) {
+  // The drained body's end, or its failure, shows the fallback content.
+  if (renders_fallback_) {
+    body_ended_ = true;
+    const v8::Context::Scope context_scope(frame_->context());
+    frame_->NavigationEndedWithFallback(*this);
+    return;
+  }
   if (waiting_start_ && !CommitWaitingResponse()) {
     return;
   }

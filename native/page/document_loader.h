@@ -157,6 +157,9 @@ class DocumentLoader final : public PageRequests::Client,
   // The initiator's, or the response's once it starts.
   std::vector<network::ContentSecurityPolicy> content_security_policies_;
   bool response_started_ = false;
+  // Whether the response makes no document, as an object's whose status is
+  // not a success, and its body is only read to its end.
+  bool renders_fallback_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;
   // Whether the response came after a redirect.

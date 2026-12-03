@@ -57,6 +57,7 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
@@ -310,6 +311,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(template_document_host_);
   visitor->Trace(implementation_);
   visitor->Trace(traversals_);
+  visitor->Trace(plugin_updates_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
   popover_auto_stack_.Trace(visitor);
@@ -1709,6 +1711,13 @@ AttachedTraversals& Document::Traversals() {
   return *traversals_;
 }
 
+PluginUpdates& Document::GetPluginUpdates() {
+  if (!plugin_updates_) {
+    plugin_updates_ = bindings::MakeGarbageCollected<PluginUpdates>(*this);
+  }
+  return *plugin_updates_;
+}
+
 Element* Document::CreateElement(
     const std::optional<std::u16string>& namespace_uri,
     const std::optional<std::u16string>& prefix,
@@ -2145,10 +2154,14 @@ void Document::FinishedParsing() {
   }
   parsing_state_ = ParsingState::kFinishedParsing;
   v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
-  // FrameLoader::FinishedParsing(), for a document of a window: one that
-  // never had a body renders now, the fragment of its URL indicates its
-  // target, then it may complete.
+  // FrameLoader::FinishedParsing(), for a document of a window: its layout
+  // tree updates, so that an object or embed starts to load before the load
+  // event can fire, then one that never had a body renders now, the fragment
+  // of its URL indicates its target, then it may complete.
   if (window_) {
+    if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
+      plugin_updates->DidFinishParsing();
+    }
     BeginLifecycleUpdatesIfRenderingReady();
     ProcessUrlFragment(GURL(UrlForBinding()));
     CheckCompleted();
@@ -2261,6 +2274,18 @@ void Document::RemovePendingBlockingSheet(Element& owner,
           cppgc::WeakPersistent<Document>(this)));
 }
 
+bool Document::HaveRenderBlockingStylesheetsLoaded() const {
+  // The list holds the scripts that block rendering too, which the style
+  // sheets' owners, link and style elements, are told from.
+  for (const Element* const item :
+       pending_render_blocking_scripts_.ToVector()) {
+    if (item && !item->HasHTMLTagName(u"script")) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void Document::BeginLifecycleUpdatesIfRenderingReady() {
   if (!window_) {
     return;
@@ -2371,6 +2396,12 @@ void Document::DispatchLoadEventAndFinalize() {
     window->DispatchEventWithTarget(
         PageTransitionEvent::CreateTrusted(u"pageshow", /*persisted=*/false),
         this);
+    // The layout after the load event, while the window still has its frame,
+    // which attaches what its listeners inserted.
+    if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
+        plugin_updates && window->GetFrame()) {
+      plugin_updates->DidDispatchLoadEvent();
+    }
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   if (window_ && !did_dispatch_load_event_.is_null()) {

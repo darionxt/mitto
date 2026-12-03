@@ -121,7 +121,7 @@ HTMLEmbedElement* HTMLEmbedElement::Create(Document& document) {
 }
 
 HTMLEmbedElement::HTMLEmbedElement(Document& document)
-    : HTMLElement(document, u"embed") {}
+    : HTMLPlugInElement(document, u"embed") {}
 
 const bindings::WrapperTypeInfo* HTMLEmbedElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLEmbedElement::kWrapperTypeInfo;
@@ -129,6 +129,68 @@ const bindings::WrapperTypeInfo* HTMLEmbedElement::GetWrapperTypeInfo() const {
 
 Element::NamedItemType HTMLEmbedElement::GetNamedItemType() const {
   return NamedItemType::kName;
+}
+
+void HTMLEmbedElement::AttributeChanged(const QualifiedName& name,
+                                        const std::u16string* old_value,
+                                        const std::u16string* new_value) {
+  // Not the src of an iframe's.
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  ParseEmbedAttribute(name, new_value);
+}
+
+void HTMLEmbedElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  for (const Attribute& attribute : attributes()) {
+    ParseEmbedAttribute(attribute.name, &attribute.value);
+  }
+}
+
+void HTMLEmbedElement::ParseEmbedAttribute(const QualifiedName& name,
+                                           const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  // A new type has a layout object laid out again, which updates the plugin
+  // unless it shows a frame; a new src gets the element a layout object anew,
+  // or its first, which does. An image's src goes to its image loader, which
+  // a Page lacks (a Known Gap).
+  if (name.local_name == u"type") {
+    SetServiceType(new_value ? *new_value : std::u16string());
+    SetDisposeView();
+    if (HasLayoutObject()) {
+      SetNeedsPluginUpdate(true);
+      SetNeedsLayout();
+    }
+  } else if (name.local_name == u"code") {
+    SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
+                     : std::u16string());
+    SetDisposeView();
+  } else if (name.local_name == u"src") {
+    SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
+                     : std::u16string());
+    SetDisposeView();
+    if (!HasLayoutObject() || !IsImageType()) {
+      SetNeedsPluginUpdate(true);
+      ReattachOnPluginChangeIfNeeded(/*require_layout=*/false);
+    }
+  }
+}
+
+bool HTMLEmbedElement::LayoutObjectIsNeeded() const {
+  return (FindAttribute(u"src") || FindAttribute(u"type")) &&
+         HTMLPlugInElement::LayoutObjectIsNeeded();
+}
+
+void HTMLEmbedElement::UpdatePluginInternal() {
+  SetNeedsPluginUpdate(false);
+  if (Url().empty() && ServiceType().empty()) {
+    return;
+  }
+  // What fails to load fires nothing at an embed.
+  if (HasLayoutObject()) {
+    RequestObject();
+  }
 }
 
 // static
@@ -278,7 +340,7 @@ HTMLObjectElement* HTMLObjectElement::Create(Document& document) {
 }
 
 HTMLObjectElement::HTMLObjectElement(Document& document)
-    : HTMLElement(document, u"object") {}
+    : HTMLPlugInElement(document, u"object") {}
 
 const bindings::WrapperTypeInfo* HTMLObjectElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLObjectElement::kWrapperTypeInfo;
@@ -293,7 +355,7 @@ int32_t HTMLObjectElement::DefaultTabIndex() const {
 }
 
 void HTMLObjectElement::Trace(cppgc::Visitor* visitor) const {
-  HTMLElement::Trace(visitor);
+  HTMLPlugInElement::Trace(visitor);
   ListedElement::Trace(visitor);
 }
 
@@ -304,28 +366,163 @@ Element* HTMLObjectElement::FormOwner() const {
 Node::InsertionNotificationRequest HTMLObjectElement::InsertedInto(
     Node& insertion_point) {
   const InsertionNotificationRequest request =
-      HTMLElement::InsertedInto(insertion_point);
+      HTMLPlugInElement::InsertedInto(insertion_point);
   ListedElement::InsertedInto(insertion_point);
   return request;
 }
 
 void HTMLObjectElement::RemovedFrom(Node& insertion_point) {
-  HTMLElement::RemovedFrom(insertion_point);
+  HTMLPlugInElement::RemovedFrom(insertion_point);
   ListedElement::RemovedFrom(insertion_point);
 }
 
 void HTMLObjectElement::DidMoveToNewDocument(Document& old_document) {
   ListedElement::DidMoveToNewDocument(old_document);
-  HTMLElement::DidMoveToNewDocument(old_document);
+  HTMLPlugInElement::DidMoveToNewDocument(old_document);
 }
 
 void HTMLObjectElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* old_value,
                                          const std::u16string* new_value) {
+  // Not the src of an iframe's.
   HTMLElement::AttributeChanged(name, old_value, new_value);
   if (!name.namespace_uri && name.local_name == u"form") {
     FormAttributeChanged();
   }
+  ParseObjectAttribute(name, new_value);
+}
+
+void HTMLObjectElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  for (const Attribute& attribute : attributes()) {
+    ParseObjectAttribute(attribute.name, &attribute.value);
+  }
+}
+
+void HTMLObjectElement::ParseObjectAttribute(const QualifiedName& name,
+                                             const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"type") {
+    SetServiceType(new_value ? *new_value : std::u16string());
+    ReloadPluginOnAttributeChange(name.local_name);
+  } else if (name.local_name == u"data") {
+    SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
+                     : std::u16string());
+    // An image's data goes to its image loader, which a Page lacks (a Known
+    // Gap).
+    if (HasLayoutObject() && IsImageType()) {
+      SetNeedsPluginUpdate(true);
+    } else {
+      ReloadPluginOnAttributeChange(name.local_name);
+    }
+  } else if (name.local_name == u"classid") {
+    ReloadPluginOnAttributeChange(name.local_name);
+  }
+}
+
+void HTMLObjectElement::ReloadPluginOnAttributeChange(
+    std::u16string_view name) {
+  // The object element's steps run again for a type that neither classid nor
+  // data overrides, a data that no classid does, and a classid: the element
+  // gets its layout object anew, which updates the plugin. Otherwise the
+  // update waits for a layout that finds no frame to show.
+  bool needs_invalidation = true;
+  if (name == u"type") {
+    needs_invalidation = !FindAttribute(u"classid") && !FindAttribute(u"data");
+  } else if (name == u"data") {
+    needs_invalidation = !FindAttribute(u"classid");
+  }
+  SetNeedsPluginUpdate(true);
+  if (needs_invalidation) {
+    ReattachOnPluginChangeIfNeeded(/*require_layout=*/true);
+  }
+}
+
+void HTMLObjectElement::ChildrenChanged(ChildrenChangeType type,
+                                        Node& child,
+                                        bool by_parser) {
+  HTMLPlugInElement::ChildrenChanged(type, child, by_parser);
+  if (IsConnected() && !use_fallback_content_) {
+    SetNeedsPluginUpdate(true);
+    ReattachOnPluginChangeIfNeeded(/*require_layout=*/true);
+  }
+}
+
+bool HTMLObjectElement::UsesFallbackContent() const {
+  return use_fallback_content_;
+}
+
+void HTMLObjectElement::SetCreatedByParser() {
+  has_finished_parsing_children_ = false;
+  SetNeedsPluginUpdate(false);
+}
+
+void HTMLObjectElement::FinishParsingChildren() {
+  has_finished_parsing_children_ = true;
+  if (!use_fallback_content_) {
+    SetNeedsPluginUpdate(true);
+  }
+}
+
+bool HTMLObjectElement::HasFallbackContent() const {
+  for (const Node* child = FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsTextNode()) {
+      if (!base::ContainsOnlyChars(static_cast<const Text*>(child)->Data(),
+                                   u" \t\n\f\r")) {
+        return true;
+      }
+    } else if (!child->IsElementNode() ||
+               !static_cast<const Element*>(child)->HasHTMLTagName(u"param")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void HTMLObjectElement::UpdatePluginInternal() {
+  SetNeedsPluginUpdate(false);
+  if (!has_finished_parsing_children_) {
+    DispatchErrorEvent();
+    return;
+  }
+  if (!HasLayoutObject()) {
+    return;
+  }
+  // HasValidClassId(): a classid, which no plugin of a Page takes, shows the
+  // fallback content.
+  const std::u16string* const class_id = FindAttribute(u"classid");
+  if ((class_id && !class_id->empty()) || !RequestObject()) {
+    if (!Url().empty()) {
+      DispatchErrorEvent();
+    }
+    if (HasFallbackContent()) {
+      RenderFallbackContent(/*dispatch_error=*/false);
+    }
+  }
+}
+
+void HTMLObjectElement::RenderFallbackContent(Frame& frame) {
+  // Only for the frame that the element still holds.
+  if (ContentFrame() == &frame) {
+    RenderFallbackContent(/*dispatch_error=*/true);
+  }
+}
+
+void HTMLObjectElement::RenderFallbackContent(bool dispatch_error) {
+  if (dispatch_error) {
+    DispatchErrorEvent();
+  }
+  if (use_fallback_content_ || !IsConnected()) {
+    return;
+  }
+  // The nested browsing context goes with the frame, and the element and
+  // what it holds get their layout objects anew, which lays the fallback
+  // content out, with the plugin elements in it.
+  DisconnectContentFrame();
+  use_fallback_content_ = true;
+  ReattachSubtree();
 }
 
 // static

@@ -777,6 +777,18 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="top-as-frame-target",
         ),
         pytest.param(
+            "top-as-object-target",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=20, target=1)})",
+            "the library refused a message from the Page: a frame's navigation whose target is not a frame's document",
+            id="top-as-object-target",
+        ),
+        pytest.param(
+            "embed-navigation-without-a-target",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=21)})",
+            "the library refused a message from the Page: a target that only a frame's navigation names, and always names",
+            id="embed-navigation-without-a-target",
+        ),
+        pytest.param(
             "worker-of-no-creator",
             f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 9, 3, 0, 0))",
             "the library refused a message from the Page: message type 100 of context 9, which is not one of the"
