@@ -14,9 +14,11 @@
 //
 // What Blink keeps unresolved until it computes a style gives no Color here:
 // a relative color, "from" another color, and calc() in a channel of lab(),
-// lch(), oklab() or oklch(). That comes with M9's style. Known Gap:
-// calc() of a percentage in a channel, which css_math_expression.h does not
-// parse, so the color does not parse either, where Chrome resolves it.
+// lch(), oklab() or oklch(). That comes with M9's style. Known Gaps:
+// calc() of a percentage in a channel, and a math function other than
+// calc(), min(), max() and clamp(), such as pow(), which
+// css_math_expression.h does not parse, so the color does not parse either,
+// where Chrome resolves it.
 //
 // Upstream: third_party/blink/renderer/core/css/properties/css_color_function_parser.cc
 // Upstream: third_party/blink/renderer/core/css/color_function.h

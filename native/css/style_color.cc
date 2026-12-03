@@ -27,8 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/style_color.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_theme.cc
-// Upstream:
-// third_party/blink/public/common/renderer_preferences/renderer_preferences.h
+// Upstream: third_party/blink/public/common/renderer_preferences/renderer_preferences.h
 
 #include "mitto/css/style_color.h"
 

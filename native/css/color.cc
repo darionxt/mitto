@@ -194,6 +194,11 @@ RGBA32 Color::SkColor4f::ToSkColor() const {
   // pin and cast effectively rounds to the nearest int without having to call
   // round() or lrint().
   auto to_byte = [](float v) {
+    // A NaN, which a conversion of a huge channel can give, is 0, as SSE2's
+    // and NEON's conversions give it.
+    if (isnan(v)) {
+      return RGBA32{0};
+    }
     v = v * 255.f + 0.5f;
     v = std::min(std::max(v, 0.f), 255.f);
     return static_cast<RGBA32>(static_cast<uint8_t>(v));

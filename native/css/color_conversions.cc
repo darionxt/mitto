@@ -22,10 +22,10 @@
 #include <stdint.h>
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <limits>
 
+#include "base/bit_cast.h"
 #include "base/check.h"
 #include "base/numerics/angle_conversions.h"
 
@@ -49,13 +49,13 @@ float fabsf_(float x) {
 
 float log2f_(float x) {
   // The first approximation of log2(x) is its exponent 'e', minus 127.
-  int32_t bits = std::bit_cast<int32_t>(x);
+  int32_t bits = base::bit_cast<int32_t>(x);
 
   float e = static_cast<float>(bits) * (1.0f / (1 << 23));
 
   // If we use the mantissa too we can refine the error signficantly.
   int32_t m_bits = (bits & 0x007fffff) | 0x3f000000;
-  float m = std::bit_cast<float>(m_bits);
+  float m = base::bit_cast<float>(m_bits);
 
   return (e - 124.225514990f - 1.498030302f * m -
           1.725879990f / (0.3520887068f + m));
@@ -85,7 +85,7 @@ float exp2f_(float x) {
   }
 
   int32_t bits = static_cast<int32_t>(fbits);
-  return std::bit_cast<float>(bits);
+  return base::bit_cast<float>(bits);
 }
 
 float powf_(float x, float y) {

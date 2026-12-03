@@ -12,11 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <limits>
-#include <span>
 #include <string>
 #include <vector>
 
 #include "base/check_op.h"
+#include "base/containers/span.h"
 #include "base/numerics/angle_conversions.h"
 #include "base/strings/string_util.h"
 
@@ -25,7 +25,7 @@ namespace mitto {
 namespace {
 
 using LChar = uint8_t;
-using LSpan = std::span<const LChar>;
+using LSpan = base::span<const LChar>;
 
 bool IsHTMLSpace(LChar c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
@@ -595,7 +595,7 @@ bool FastParseColorInternal(Color& color, LSpan chars) {
         break;
       case AngleUnit::kGradians:
         // Grad2deg().
-        hue = hue * 360.0 / 400.0;
+        hue = hue * (360.0 / 400.0);
         break;
       case AngleUnit::kTurns:
         hue *= 360.0;

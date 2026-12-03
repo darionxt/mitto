@@ -209,13 +209,15 @@ std::optional<double> ConsumeMathFunction(CssTokenStream& stream,
     stream.Restore(state);
     return std::nullopt;
   }
-  const std::optional<double> value = function->GetValueIfKnown();
-  if (!value) {
+  if (!function->GetValueIfKnown()) {
     stream.Restore(state);
     return std::nullopt;
   }
   stream.ConsumeWhitespace();
-  return value;
+  // The folded literal's own value, infinite as it may be, which
+  // MakePerColorSpaceAdjustments() reads, where GetValueIfKnown() holds it
+  // to finite values as a media query does.
+  return function->ComputeValueInCanonicalUnit(CssLengthResolver());
 }
 
 // css_parsing_utils::ConsumeNumber() with ValueRange::kAll.
