@@ -21,7 +21,9 @@
 // A select's options collection, as Blink's HTMLOptionsCollection: the
 // options of the select's option list, those that are its children, its
 // optgroups' children, or deeper ones that belong to it, in tree order
-// (html_collection.h), whose members change the select through it.
+// (html_collection.h), which the option list finds as Blink's
+// ElementMatches() takes them, and whose members change the select through
+// it.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_options_collection.cc
 
@@ -55,11 +57,6 @@ class HTMLOptionsCollection final : public HTMLCollection {
   ~HTMLOptionsCollection() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // Whether the collection of `select` holds `element`, as Blink's
-  // ElementMatches().
-  static bool ElementMatches(const HTMLSelectElement& select,
-                             const Element& element);
 
   // The members of the interface.
   void SetLength(uint32_t length, bindings::ExceptionState& exception_state);

@@ -48,30 +48,6 @@ HTMLSelectElement& HTMLOptionsCollection::select() const {
   return *static_cast<HTMLSelectElement*>(root());
 }
 
-// static
-bool HTMLOptionsCollection::ElementMatches(const HTMLSelectElement& select,
-                                           const Element& element) {
-  if (!element.HasHTMLTagName(u"option")) {
-    return false;
-  }
-  const Node* const parent = element.ParentNode();
-  if (!parent) {
-    return false;
-  }
-  if (parent == &select) {
-    return true;
-  }
-  if (parent->IsElementNode() &&
-      static_cast<const Element*>(parent)->HasHTMLTagName(u"optgroup") &&
-      parent->ParentNode() == &select) {
-    return true;
-  }
-  // If there is another <select> in between RootNode and element, then
-  // RootNode should not include element in its options.
-  return static_cast<const HTMLOptionElement&>(element).OwnerSelectElement() ==
-         &select;
-}
-
 void HTMLOptionsCollection::Add(
     const bindings::HTMLOptionElementOrHTMLOptGroupElement& element,
     const std::optional<bindings::HTMLElementOrLong>& before,
