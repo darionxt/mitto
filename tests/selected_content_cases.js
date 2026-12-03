@@ -101,9 +101,14 @@
   });
   run("selected attribute of a dirty option", () => {
     const [s, sc] = make("<option>a</option><option>b</option>");
+    s.options[1].selected = true;
     s.options[0].selected = true;
+    const before = sc.innerHTML;
     s.options[1].setAttribute("selected", "");
-    return `${s.selectedIndex}|${sc.innerHTML}`;
+    const added = `${s.selectedIndex}|${sc.innerHTML}`;
+    s.options[0].setAttribute("selected", "");
+    s.options[0].removeAttribute("selected");
+    return `${before}|${added}|${s.selectedIndex}|${sc.innerHTML}`;
   });
   run("selected attribute removed", () => {
     const [s, sc] = make("<option>a</option><option selected>b</option>");

@@ -18,7 +18,7 @@
   "option.selected": "string:b",
   "option.selected false": "string:0|a",
   "selected attribute of a clean option": "string:b",
-  "selected attribute of a dirty option": "string:1|b",
+  "selected attribute of a dirty option": "string:a|0|a|0|a",
   "selected attribute removed": "string:0|a",
   "a selected option appended": "string:n<u>!</u>",
   "a selected option in an optgroup appended": "string:g",
