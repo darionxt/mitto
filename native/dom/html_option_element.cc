@@ -85,7 +85,7 @@ HTMLOptionElement* HTMLOptionElement::CreateForJSConstructor(
 }
 
 bool HTMLOptionElement::MatchesDefaultPseudoClass() const {
-  return HasAttribute(u"selected");
+  return FindAttribute(u"selected") != nullptr;
 }
 
 // The :enabled and :disabled selectors have special behavior for option
@@ -167,6 +167,15 @@ void HTMLOptionElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
+void HTMLOptionElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  // Blink's CloneAttributesFrom() passes each attribute of the copy through
+  // AttributeChanged(), whose selected attribute selects the clean copy.
+  if (FindAttribute(u"selected") && !is_dirty_) {
+    SetSelected(true);
+  }
+}
+
 std::u16string HTMLOptionElement::Value() const {
   if (const std::u16string* const value = FindAttribute(u"value")) {
     return *value;
@@ -230,7 +239,7 @@ void HTMLOptionElement::SetLabel(const std::u16string& label) {
 }
 
 bool HTMLOptionElement::OwnElementDisabled() const {
-  return HasAttribute(u"disabled");
+  return FindAttribute(u"disabled") != nullptr;
 }
 
 bool HTMLOptionElement::IsDisabledFormControl() const {

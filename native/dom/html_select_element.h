@@ -74,8 +74,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   };
   using SelectOptionFlags = unsigned;
 
-  // The select, optgroup and datalist that an option, optgroup or hr is
-  // related to, as Blink's SelectOptgroupDatalist has them.
+  // The select and optgroup that an option, optgroup or hr is related to,
+  // as Blink's SelectOptgroupDatalist has them, whose datalist comes with
+  // a datalist's options (#281).
   struct SelectOptgroupDatalist {
     raw_ptr<HTMLSelectElement> select = nullptr;
     raw_ptr<HTMLOptGroupElement> optgroup = nullptr;
@@ -151,14 +152,16 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   bool ShouldIgnoreDescendantsForElementTraversals(
       const Element& element) const;
 
-  // Node: an option child that leaves tells it, as Blink has it.
+  // Node: an option child that leaves tells it, as Blink has it, once all
+  // of them have left when RemoveChildren() takes them out.
   void ChildrenChanged(ChildrenChangeType type,
                        Node& child,
                        bool by_parser) override;
-  // Element: its size and multiple attributes.
+  // Element: its size and multiple attributes, a copy's too.
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
+  void DidCloneAttributes() override;
 
  private:
   friend class MenuListSelectType;
@@ -169,6 +172,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
     kResetReasonOthers
   };
 
+  // ParseAttribute() of its size and multiple attributes.
+  void ParseAttribute(const QualifiedName& name,
+                      const std::u16string* new_value);
   // "Ask for a reset".
   void ResetToDefaultSelection(ResetReason reason = kResetReasonOthers);
   void SelectOption(HTMLOptionElement* element, SelectOptionFlags flags);
@@ -182,6 +188,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   HTMLOptionElement* OptionAtListIndex(int32_t list_index) const;
 
   mutable HeapVector<HTMLElement> list_items_;
+  // The option children that RemoveChildren() took out so far, which it
+  // tells of once the last child has gone.
+  HeapVector<HTMLOptionElement> options_removed_with_all_children_;
   // The option of a menu list's last change, as MenuListSelectType sets it.
   cppgc::Member<HTMLOptionElement> last_on_change_option_;
   cppgc::Member<SelectType> select_type_;

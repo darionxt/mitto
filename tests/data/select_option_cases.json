@@ -83,6 +83,13 @@
   ":checked and :default": "string:falsefalse,falsetrue,truefalse",
   ":checked of an option without a select": "string:false,true",
   ":invalid of a required select": "string:true,false,false,true",
-  "clone: selectedness comes from attributes": "string:1|b|a,*b 0|a|*a,b"
+  "clone: selectedness comes from attributes": "string:1|b|a,*b 0|a|*a,b",
+  "clone: a multiple list box's attributes": "string:select-multiple 3 1|b|a,*b",
+  "clone: an option's selected attribute": "string:true,false",
+  "namespace: disabled, selected and required of another namespace": "string:false,false,false,false,0|a|*a,b",
+  "remove all: replaceChildren": "string:*-- -1|| ** --**",
+  "remove all: textContent": "string:*-- -1|| ** --**",
+  "remove all: innerHTML": "string:*-- 0|x|*x ** --**",
+  "remove all: removeChild one at a time": "string:*** -1|| ** --**"
  }
 }

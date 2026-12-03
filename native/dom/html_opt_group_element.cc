@@ -51,7 +51,7 @@ void HTMLOptGroupElement::Trace(cppgc::Visitor* visitor) const {
 }
 
 bool HTMLOptGroupElement::IsDisabledFormControl() const {
-  return HasAttribute(u"disabled");
+  return FindAttribute(u"disabled") != nullptr;
 }
 
 // The :enabled and :disabled selectors have special behavior for option

@@ -114,10 +114,12 @@ class HTMLOptionElement final : public HTMLElement {
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
 
-  // Element: the selected attribute sets a clean option's selectedness.
+  // Element: the selected attribute sets a clean option's selectedness, a
+  // copy's too.
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
+  void DidCloneAttributes() override;
 
  private:
   // The text of its descendants but those of a script, HTML's or SVG's.

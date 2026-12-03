@@ -101,6 +101,7 @@ const bindings::WrapperTypeInfo* HTMLSelectElement::GetWrapperTypeInfo() const {
 void HTMLSelectElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFormControlElement::Trace(visitor);
   list_items_.Trace(visitor);
+  options_removed_with_all_children_.Trace(visitor);
   visitor->Trace(last_on_change_option_);
   visitor->Trace(select_type_);
   visitor->Trace(options_);
@@ -129,7 +130,7 @@ std::u16string HTMLSelectElement::Type() const {
 }
 
 bool HTMLSelectElement::ValueMissing() const {
-  if (!HasAttribute(u"required")) {
+  if (!FindAttribute(u"required")) {
     return false;
   }
 
@@ -167,7 +168,7 @@ void HTMLSelectElement::UpdateUsesMenuList() {
   if (is_multiple_) {
     // <select multiple> does not use MenuList by default. The author must
     // specify <select multiple size=1> to get MenuList.
-    uses_menu_list_ = HasAttribute(u"size") ? size_ == 1 : false;
+    uses_menu_list_ = FindAttribute(u"size") ? size_ == 1 : false;
   } else {
     uses_menu_list_ = size_ <= 1;
   }
@@ -238,7 +239,20 @@ void HTMLSelectElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* old_value,
                                          const std::u16string* new_value) {
   HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
-  // ParseAttribute().
+  ParseAttribute(name, new_value);
+}
+
+void HTMLSelectElement::DidCloneAttributes() {
+  HTMLFormControlElement::DidCloneAttributes();
+  // Blink's CloneAttributesFrom() passes each attribute of the copy through
+  // AttributeChanged().
+  for (const Attribute& attribute : attributes()) {
+    ParseAttribute(attribute.name, &attribute.value);
+  }
+}
+
+void HTMLSelectElement::ParseAttribute(const QualifiedName& name,
+                                       const std::u16string* new_value) {
   if (name.namespace_uri) {
     return;
   }
@@ -395,6 +409,9 @@ void HTMLSelectElement::InvalidateSelectedItems() {
 
 void HTMLSelectElement::SetRecalcListItems() {
   should_recalc_list_items_ = true;
+  // Blink keeps the old items until it counts them again; dropping them now
+  // lets the nodes that left go.
+  list_items_.clear();
   if (options_) {
     options_->InvalidateCache();
   }
@@ -676,10 +693,26 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
   HTMLFormControlElement::ChildrenChanged(type, child, by_parser);
   if (type == ChildrenChangeType::kElementRemoved &&
       static_cast<Element&>(child).HasHTMLTagName(u"option")) {
-    // OptionRemoved is normally called in HTMLOptionElement::RemovedFrom,
-    // but as a direct child we call OptionRemoved here in order to avoid
-    // https://issues.chromium.org/issues/444330901
-    OptionRemoved(static_cast<HTMLOptionElement&>(child));
+    auto& option = static_cast<HTMLOptionElement&>(child);
+    if (IsRemovingAllChildren()) {
+      // Blink takes out all of the children before its ChildrenChanged() of
+      // kAllChildrenRemoved calls OptionRemoved for each option child, which
+      // none of the others is left to replace.
+      options_removed_with_all_children_.push_back(&option);
+    } else {
+      // OptionRemoved is normally called in HTMLOptionElement::RemovedFrom,
+      // but as a direct child we call OptionRemoved here in order to avoid
+      // https://issues.chromium.org/issues/444330901
+      OptionRemoved(option);
+    }
+  }
+  if (IsRemovingAllChildren() && !FirstChild()) {
+    // kAllChildrenRemoved.
+    for (HTMLOptionElement* const option :
+         options_removed_with_all_children_.ToVector()) {
+      OptionRemoved(*option);
+    }
+    options_removed_with_all_children_.clear();
   }
 }
 

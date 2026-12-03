@@ -491,6 +491,61 @@
     const copy = select.cloneNode(true);
     return [state(select), state(copy)].join(" ");
   });
+  run("clone: a multiple list box's attributes", () => {
+    const copy = make("<option>a</option><option selected>b</option>", "multiple size=3").cloneNode(true);
+    return [copy.type, copy.size, state(copy)].join(" ");
+  });
+  run("clone: an option's selected attribute", () => {
+    const o = option("a", { selected: "" });
+    o.selected = false;
+    return [o.cloneNode().selected, option("b").cloneNode().selected].join(",");
+  });
+
+  // Attributes of another namespace.
+  run("namespace: disabled, selected and required of another namespace", () => {
+    const select = make("<option>a</option><option>b</option>");
+    select.options[0].setAttributeNS("urn:x", "disabled", "");
+    select.options[1].setAttributeNS("urn:x", "selected", "");
+    select.setAttributeNS("urn:x", "required", "");
+    const group = document.createElement("optgroup");
+    group.setAttributeNS("urn:x", "disabled", "");
+    return [
+      select.options[0].matches(":disabled"),
+      select.options[1].matches(":default"),
+      select.matches(":required"),
+      group.matches(":disabled"),
+      state(select),
+    ].join(",");
+  });
+
+  // Removing all of a select's children at once.
+  for (const [name, clear] of Object.entries({
+    replaceChildren: (select) => select.replaceChildren(),
+    textContent: (select) => {
+      select.textContent = "";
+    },
+    innerHTML: (select) => {
+      select.innerHTML = "<option>x</option>";
+    },
+    "removeChild one at a time": (select) => {
+      while (select.firstChild) select.removeChild(select.firstChild);
+    },
+  })) {
+    run(`remove all: ${name}`, () => {
+      const select = make("<option>a</option><option>b</option><option>c</option>");
+      const options = Array.from(select.options);
+      const grouped = make("<optgroup><option>a</option></optgroup><optgroup><option>b</option></optgroup>");
+      const groupedOptions = Array.from(grouped.options);
+      const mixed = make("<option>a</option><optgroup><option>b</option><option>c</option></optgroup><option>d</option>");
+      mixed.options[2].selected = true;
+      const mixedOptions = Array.from(mixed.options);
+      clear(select);
+      clear(grouped);
+      clear(mixed);
+      const selected = (list) => list.map((o) => (o.selected ? "*" : "-")).join("");
+      return [selected(options), state(select), selected(groupedOptions), selected(mixedOptions)].join(" ");
+    });
+  }
 
   return JSON.stringify(cases);
 })();
