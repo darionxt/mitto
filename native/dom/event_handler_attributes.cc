@@ -5,6 +5,9 @@
 
 #include "base/check.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_window.h"
@@ -242,14 +245,21 @@ Window* ContextWindowOf(Element& element) {
 // How many CloningAttributesScopes live.
 int g_cloning_attributes = 0;
 
-// Blink's ShouldBlockInlineScriptAttributeSet(), as
-// CheckCSPOnInlineScriptAttributeSet has it on for stable.
+// Blink's ShouldBlockInlineScriptAttributeSet(): while the Persona has
+// CheckCSPOnInlineScriptAttributeSet, which the Chrome 155 one lacks, the
+// policies of the element's execution context, its document's window or the
+// window that made its document, check the text of a handler that the parser
+// or a script sets.
 bool ShouldBlockInlineScriptAttributeSet(Element& target,
                                          const RawEventHandler* handler) {
-  if (!handler || g_cloning_attributes > 0) {
+  if (!handler || g_cloning_attributes > 0 ||
+      !bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+           ->features()
+           .IsEnabled(
+               bindings::RuntimeFeature::kCheckCSPOnInlineScriptAttributeSet)) {
     return false;
   }
-  Window* const window = ContextWindowOf(target);
+  Window* const window = target.GetDocument().ContextWindow();
   ContentSecurityPolicy* const csp =
       window ? window->GetContentSecurityPolicy() : nullptr;
   return csp &&

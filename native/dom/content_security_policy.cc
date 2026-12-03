@@ -45,7 +45,9 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/third_party/icu/icu_utf.h"
 #include "crypto/hash.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/document.h"
@@ -180,8 +182,28 @@ std::string GetRawDirectiveForMessage(const network::ContentSecurityPolicy& csp,
        raw != csp.raw_directives.end() ? raw->second : std::string()});
 }
 
+// Blink's StringUtf8Adaptor, lenient as it is by default: `text` in UTF-8, a
+// lone surrogate written as the three bytes of its value.
+std::string LenientUtf8(std::u16string_view text) {
+  std::string utf8;
+  utf8.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    base_icu::UChar32 code_point = text[i];
+    if (CBU16_IS_LEAD(code_point) && i + 1 < text.size() &&
+        CBU16_IS_TRAIL(text[i + 1])) {
+      code_point = CBU16_GET_SUPPLEMENTARY(code_point, text[i + 1]);
+      ++i;
+    }
+    base::WriteUnicodeCharacter(code_point, &utf8);
+  }
+  return utf8;
+}
+
+// The hash that a console message names: of the content in lenient UTF-8, as
+// Blink's message gives it, where the policies' hashes take it with lone
+// surrogates replaced (FillInCSPHashValues()).
 std::string GetSha256String(std::u16string_view content) {
-  const std::string utf8_content = base::UTF16ToUTF8(content);
+  const std::string utf8_content = LenientUtf8(content);
   return base::StrCat({"sha256-", base::Base64Encode(crypto::hash::Sha256(
                                       base::as_byte_span(utf8_content)))});
 }

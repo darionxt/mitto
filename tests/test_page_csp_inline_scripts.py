@@ -10,12 +10,13 @@ handlers of HTML, SVG and MathML elements and of a body, which are the window's,
 before a later meta policy compiles under it, and navigates itself, a link, new and existing frames, a sandboxed one
 among them, and new windows to javascript: URLs, one of which the frame's own policy refuses. One runs code in a
 frame's initial about:blank, which takes its parent's policies, and then in the same window's next document, which has
-none. Two cases add Trusted Types, and one starts workers whose own responses have policies or none. The expected
-values in
+none. Two cases add Trusted Types, one starts workers whose own responses have policies or none, and two run in a
+Session of the Chrome 155 Persona, which checks a handler only as it compiles. The expected values in
 tests/data/csp_inline_scripts_cases.json, which holds each case's pages too, are what headless Chrome for Testing
 157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which scripts and handlers ran,
 the fields of each securitypolicyviolation event at the document, a frame's and a worker's too, and the page's console
-lines.
+lines. The Chrome 155 Persona's cases were recorded with --disable-blink-features=CheckCSPOnInlineScriptAttributeSet,
+the feature that it turns off.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 120
@@ -42,6 +44,8 @@ _DATA: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "csp_inline_scripts_cases.json").read_text(encoding="utf-8")
 )
 _CASES: dict[str, Any] = _DATA["cases"]
+# The Chrome Release of the Persona that a case's Session presents, where it is not the Engine Release's.
+_PERSONAS: dict[str, str] = _DATA["personas"]
 _AS_CHROME: dict[str, Any] = _DATA["record"]
 
 
@@ -84,14 +88,16 @@ def page_program(native_library: Any) -> None:
 
 
 @contextlib.contextmanager
-def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, str]]:
-    """Open the page of `case` and give its Page and the server's origin, which the record writes as {A}."""
+def _page_of(case: dict[str, Any], release: str | None = None) -> Generator[tuple[Any, str]]:
+    """Open the page of `case` in a Session of the Persona of `release`, by default the Engine Release's, and give its
+    Page and the server's origin, which the record writes as {A}."""
     server = _Server(case)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"127.0.0.1:{server.server_port}"
+    session_of = mitto.Session() if release is None else mitto.Session(persona=WINDOWS_PERSONAS[release])
     try:
         with (
-            mitto.Session() as session,
+            session_of as session,
             session._open_page(f"http://{origin}/p", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
         ):
             yield page, origin
@@ -110,7 +116,7 @@ def _out_of(page: Any) -> Any:
 def test_inline_script_eval_and_wasm_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
     expected = _AS_CHROME[name]
     events = len(expected["value"]["events"])
-    with _page_of(_CASES[name]) as (page, origin):
+    with _page_of(_CASES[name], _PERSONAS.get(name)) as (page, origin):
         # The case says when it is done; the violation events come later, from tasks.
         deadline = time.monotonic() + _TIMEOUT_SECONDS
         found = _out_of(page)

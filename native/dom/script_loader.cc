@@ -345,7 +345,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
       location.column = ScriptElement().StartColumn() + 1;
     }
     if (!context_window->GetContentSecurityPolicy()->AllowInline(
-            script_type_ == ScriptTypeAtPrepare::kSpeculationRules
+            // HTMLScriptElement::AllowInlineScriptForCSP(); an SVG script's
+            // is always a script's.
+            script_type_ == ScriptTypeAtPrepare::kSpeculationRules &&
+                    element_->HasHTMLTagName(u"script")
                 ? ContentSecurityPolicy::InlineType::kScriptSpeculationRules
                 : ContentSecurityPolicy::InlineType::kScript,
             element_.Get(), source_text,

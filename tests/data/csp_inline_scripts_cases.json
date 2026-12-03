@@ -383,7 +383,73 @@
     "headers": [],
     "body": "<!doctype html><html><head></head><body>plain</body></html>"
    }
+  },
+  "lone-surrogate-hash": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "script-src 'nonce-n1'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script nonce=n1>\nwindow.out = {events: [], log: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst settle = p => p.then(() => 'ok', e => e.name + ': ' + e.message);\nconst bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);\nconst add = (name, make) => attempt(name, () => { const s = make(); document.body.append(s); return out[name] ?? 'not run'; });\nconst script = (name, text, nonce) => () => { const s = document.createElement('script'); if (nonce !== undefined) s.setAttribute('nonce', nonce); s.text = text ?? `out['${name}'] = 'ran'`; return s; };\n</script></head><body><script nonce=n1>add('lone surrogate', script('lone surrogate', \"out['lone surrogate'] = '\\ud800'\"));add('pair', script('pair', \"out['pair'] = '\\ud83d\\ude00'\"));wait(100).then(() => { out.done = true; });</script></body></html>"
+   }
+  },
+  "svg-speculation-rules": {
+   "/pre.js": {
+    "headers": [
+     [
+      "Content-Type",
+      "text/javascript"
+     ]
+    ],
+    "body": "\nwindow.out = {events: [], log: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst settle = p => p.then(() => 'ok', e => e.name + ': ' + e.message);\nconst bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);\nconst add = (name, make) => attempt(name, () => { const s = make(); document.body.append(s); return out[name] ?? 'not run'; });\nconst script = (name, text, nonce) => () => { const s = document.createElement('script'); if (nonce !== undefined) s.setAttribute('nonce', nonce); s.text = text ?? `out['${name}'] = 'ran'`; return s; };\n"
+   },
+   "/run.js": {
+    "headers": [
+     [
+      "Content-Type",
+      "text/javascript"
+     ]
+    ],
+    "body": "add('svg', () => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const s = document.createElementNS('http://www.w3.org/2000/svg', 'script'); s.setAttribute('type', 'speculationrules'); s.textContent = '{}'; svg.append(s); return svg; });add('html', () => { const s = document.createElement('script'); s.type = 'speculationrules'; s.text = '{}'; return s; });wait(100).then(() => { out.done = true; });"
+   },
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "script-src 'self' 'inline-speculation-rules'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script src=/pre.js></script></head><body><script src=/run.js></script></body></html>"
+   }
+  },
+  "handlers-checked-as-they-compile": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "script-src 'nonce-n1' 'report-sample'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script nonce=n1>\nwindow.out = {events: [], log: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst settle = p => p.then(() => 'ok', e => e.name + ': ' + e.message);\nconst bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);\nconst add = (name, make) => attempt(name, () => { const s = make(); document.body.append(s); return out[name] ?? 'not run'; });\nconst script = (name, text, nonce) => () => { const s = document.createElement('script'); if (nonce !== undefined) s.setAttribute('nonce', nonce); s.text = text ?? `out['${name}'] = 'ran'`; return s; };\n</script></head><body><div id=ph onclick=\"out.pclick = 'ran'\"></div><script nonce=n1>attempt('parsed', () => { document.getElementById('ph').click(); return out.pclick ?? 'not run'; });attempt('set', () => { const d = document.createElement('div'); d.setAttribute('onclick', \"out.click = 'ran'\"); document.body.append(d); d.click(); return [out.click ?? 'not run', d.onclick === null]; });attempt('set not compiled', () => { const d = document.createElement('div'); d.setAttribute('onclick', \"out.idle = 'ran'\"); return 'set'; });attempt('kept', () => { const d = document.createElement('div'); d.onclick = () => { out.kept = 'old'; }; d.setAttribute('onclick', \"out.kept = 'new'\"); d.click(); return out.kept ?? 'not run'; });wait(100).then(() => { out.done = true; });</script></body></html>"
+   }
+  },
+  "handlers-checked-as-they-compile-report-only": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "script-src 'nonce-n1'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script nonce=n1>\nwindow.out = {events: [], log: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nconst settle = p => p.then(() => 'ok', e => e.name + ': ' + e.message);\nconst bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);\nconst add = (name, make) => attempt(name, () => { const s = make(); document.body.append(s); return out[name] ?? 'not run'; });\nconst script = (name, text, nonce) => () => { const s = document.createElement('script'); if (nonce !== undefined) s.setAttribute('nonce', nonce); s.text = text ?? `out['${name}'] = 'ran'`; return s; };\n</script></head><body><div id=ph onclick=\"out.pclick = 'ran'\"></div><script nonce=n1>attempt('parsed', () => { document.getElementById('ph').click(); return out.pclick ?? 'not run'; });attempt('set', () => { const d = document.createElement('div'); d.setAttribute('onclick', \"out.click = 'ran'\"); document.body.append(d); d.click(); return [out.click ?? 'not run', d.onclick === null]; });attempt('set not compiled', () => { const d = document.createElement('div'); d.setAttribute('onclick', \"out.idle = 'ran'\"); return 'set'; });attempt('kept', () => { const d = document.createElement('div'); d.onclick = () => { out.kept = 'old'; }; d.setAttribute('onclick', \"out.kept = 'new'\"); d.click(); return out.kept ?? 'not run'; });wait(100).then(() => { out.done = true; });</script></body></html>"
+   }
   }
+ },
+ "personas": {
+  "handlers-checked-as-they-compile": "155",
+  "handlers-checked-as-they-compile-report-only": "155"
  },
  "record": {
   "no-policy": {
@@ -7220,6 +7286,236 @@
     [
      "error",
      "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"script-src 'nonce-n1' 'report-sample'\".\n The action has been blocked."
+    ]
+   ]
+  },
+  "lone-surrogate-hash": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "script-src-elem",
+      "script-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      13,
+      83,
+      "/p",
+      "script-src 'nonce-n1'",
+      "",
+      "SCRIPT"
+     ],
+     [
+      "inline",
+      "script-src-elem",
+      "script-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      13,
+      83,
+      "/p",
+      "script-src 'nonce-n1'",
+      "",
+      "SCRIPT"
+     ]
+    ],
+    "log": [
+     "lone surrogate ok not run",
+     "pair ok not run"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Executing inline script violates the following Content Security Policy directive 'script-src 'nonce-n1''. Either the 'unsafe-inline' keyword, a hash ('sha256-dLPBAsSeGQvryOstz4NgGAbWupiqFhY66mSVJzyw/qU='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Executing inline script violates the following Content Security Policy directive 'script-src 'nonce-n1''. Either the 'unsafe-inline' keyword, a hash ('sha256-/kn4hJTKl5pOD15Dbb8PC+6ipyL2XMpXupxcZFAaHlk='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ]
+   ]
+  },
+  "svg-speculation-rules": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "script-src-elem",
+      "script-src-elem",
+      "enforce",
+      "",
+      200,
+      "/pre.js",
+      13,
+      83,
+      "/p",
+      "script-src 'self' 'inline-speculation-rules'",
+      "",
+      "script"
+     ]
+    ],
+    "log": [
+     "svg ok not run",
+     "html ok not run"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Executing inline script violates the following Content Security Policy directive 'script-src 'self' 'inline-speculation-rules''. Either the 'unsafe-inline' keyword, a hash ('sha256-RBNvo1WzZ4oRRq0W9+hknpT7T8If536DEMBg9hyq/4o='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ]
+   ]
+  },
+  "handlers-checked-as-they-compile": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "script-src-attr",
+      "script-src-attr",
+      "enforce",
+      "out.pclick = 'ran'",
+      200,
+      "/p",
+      15,
+      142,
+      "/p",
+      "script-src 'nonce-n1' 'report-sample'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "script-src-attr",
+      "script-src-attr",
+      "enforce",
+      "out.click = 'ran'",
+      200,
+      "/p",
+      15,
+      325,
+      "/p",
+      "script-src 'nonce-n1' 'report-sample'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "script-src-attr",
+      "script-src-attr",
+      "enforce",
+      "out.kept = 'new'",
+      200,
+      "/p",
+      15,
+      686,
+      "/p",
+      "script-src 'nonce-n1' 'report-sample'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "parsed ok not run",
+     "set ok not run,true",
+     "set not compiled ok set",
+     "kept ok not run"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Executing inline event handler violates the following Content Security Policy directive 'script-src 'nonce-n1' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Executing inline event handler violates the following Content Security Policy directive 'script-src 'nonce-n1' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Executing inline event handler violates the following Content Security Policy directive 'script-src 'nonce-n1' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ]
+   ]
+  },
+  "handlers-checked-as-they-compile-report-only": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "script-src-attr",
+      "script-src-attr",
+      "report",
+      "",
+      200,
+      "/p",
+      15,
+      142,
+      "/p",
+      "script-src 'nonce-n1'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "script-src-attr",
+      "script-src-attr",
+      "report",
+      "",
+      200,
+      "/p",
+      15,
+      325,
+      "/p",
+      "script-src 'nonce-n1'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "script-src-attr",
+      "script-src-attr",
+      "report",
+      "",
+      200,
+      "/p",
+      15,
+      686,
+      "/p",
+      "script-src 'nonce-n1'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "parsed ok ran",
+     "set ok ran,false",
+     "set not compiled ok set",
+     "kept ok new"
+    ],
+    "pclick": "ran",
+    "click": "ran",
+    "kept": "new",
+    "done": true
+   },
+   "console": [
+    [
+     "info",
+     "Executing inline event handler violates the following Content Security Policy directive 'script-src 'nonce-n1''. Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Executing inline event handler violates the following Content Security Policy directive 'script-src 'nonce-n1''. Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Executing inline event handler violates the following Content Security Policy directive 'script-src 'nonce-n1''. Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The policy is report-only, so the violation has been logged but no further action has been taken."
     ]
    ]
   }
