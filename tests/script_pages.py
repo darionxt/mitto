@@ -46,7 +46,8 @@ class ScriptServer:
     """A local server for one case at a time, which records the path of each request it gets, in order.
 
     A request for /mark/NAME sets the mark NAME, and sending a route's whole response sets served:PATH. The body of each
-    POST to /result goes to `results`, the Referer of each request to `referers`, and its headers to `request_headers`.
+    POST to /result goes to `results`, the Referer of each request to `referers`, and its headers to `request_headers`
+    and, with its path, to `request_log`.
     """
 
     def __init__(self) -> None:
@@ -56,6 +57,8 @@ class ScriptServer:
         self.referers: dict[str, str | None] = {}
         # The headers of the last request for each path, by their names in lower case.
         self.request_headers: dict[str, dict[str, str]] = {}
+        # The path and headers of each request, in the order they came.
+        self.request_log: list[tuple[str, dict[str, str]]] = []
         self.results: list[str] = []
         self._marks: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
@@ -100,6 +103,7 @@ class ScriptServer:
             self.requests.append(path)
             self.referers[path] = handler.headers.get("Referer")
             self.request_headers[path] = {name.lower(): value for name, value in handler.headers.items()}
+            self.request_log.append((path, self.request_headers[path]))
         if path.startswith("/mark/"):
             self.mark(path.removeprefix("/mark/")).set()
             self.answer(handler, 200, "text/plain", b"ok")

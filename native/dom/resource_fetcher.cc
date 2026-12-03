@@ -426,9 +426,17 @@ bool ResourceFetcher::CanUse(const Resource& existing,
   if (IsRevokedBlob(existing)) {
     return false;
   }
-  // Resource::CanReuse(): the same mode and credentials mode.
-  if (existing.Mode() != params.mode ||
-      existing.Credentials() != params.credentials) {
+  // Resource::CanReuse(): the same mode and credentials mode, which
+  // MatchPreload() does not ask of a link preload or of the scanner's own
+  // request that takes an unused preload of the URL and type, as a link of
+  // both preload and modulepreload takes the scanner's module request.
+  const bool preload_takes_preload =
+      existing.IsUnusedPreload() &&
+      (params.is_link_preload || params.speculative_preload_type !=
+                                     SpeculativePreloadType::kNotSpeculative);
+  if (!preload_takes_preload &&
+      (existing.Mode() != params.mode ||
+       existing.Credentials() != params.credentials)) {
     return false;
   }
   // A load that failed, by a network error or by an error status of a type

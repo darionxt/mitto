@@ -306,6 +306,24 @@ _CASES["modulepreload_lines"] = Case(
     }
 )
 
+# What Chrome's preload scanner makes of a module script's type and a link's two relations: it reads type="MODULE" as a
+# classic script's, whose preload the module does not take, fetches nothing for a type with a space before module, and
+# gives a link of both preload and modulepreload the type of its as, in a module's modes.
+_CASES["preload_classification"] = Case(
+    {
+        "/": _page(
+            "<link rel='preload modulepreload' as=image href=/classified/both.png>"
+            "<script type=MODULE src=/classified/upper.js></script>"
+            "<script type=' module' src=/classified/space.js></script>"
+            "<script type=module src=/classified/lower.js></script>" + _FINISH_AFTER_LOAD
+        ),
+        "/classified/both.png": Route("", "image/png"),
+        "/classified/upper.js": _js("log('upper');"),
+        "/classified/space.js": _js("log('space');"),
+        "/classified/lower.js": _js("log('lower');"),
+    }
+)
+
 # The document's referrer policy, from a meta element, which a module script, what it imports and a module preload go
 # with where their own policy is the empty string.
 _CASES["module_document_policy"] = Case(
@@ -644,10 +662,32 @@ def test_a_module_preload_fetches_each_module_once_for_what_imports_it_later(
         requested = [path for path in server.requests if not path.startswith(("/mark/", "/result"))]
         assert requested.count("/preloaded.js") == 1
         assert requested.count("/preloaded.json") == 1
-        # An as that names no module type, and a media that does not match, fetch nothing from the link. Chrome's
-        # preload scanner, which a Page does not have, fetches a link in the markup whatever its as: a Known Gap.
-        assert "/invalid-as.js" not in requested
+        # As Chrome's preload scanner fetches a link in the markup: as a JavaScript module whatever its as, so a link
+        # whose as names no module type is fetched though it fires error, and without the import map's integrity, so
+        # the link fetches its module again with that integrity. A media that does not match fetches nothing.
+        assert requested.count("/invalid-as.js") == 1
+        assert requested.count("/map-integrity.js") == 2
         assert "/media.js" not in requested
+
+
+def test_the_preload_scanner_classifies_module_scripts_and_links_as_chrome_s_does(
+    session: mitto.Session, server: ScriptServer
+) -> None:
+    page, _ = _run(session, server, "preload_classification")
+    with page:
+        lines = sorted(
+            (path, h.get("sec-fetch-dest"), h.get("sec-fetch-mode"))
+            for path, h in server.request_log
+            if path.startswith("/classified/")
+        )
+        # As Chrome 157 sent them: upper.js twice, the scanner's classic script of mode no-cors and the module's request
+        # of mode cors, space.js never, and the link's image once, in mode cors.
+        assert lines == [
+            ("/classified/both.png", "image", "cors"),
+            ("/classified/lower.js", "script", "cors"),
+            ("/classified/upper.js", "script", "cors"),
+            ("/classified/upper.js", "script", "no-cors"),
+        ]
 
 
 def test_modules_whose_urls_differ_in_fragments_take_one_fetch_while_the_document_loads(

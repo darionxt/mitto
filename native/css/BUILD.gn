@@ -1,6 +1,7 @@
 # The Runtime's CSS: CSS Syntax's tokenizer, Media Queries, which
 # matchMedia() parses and evaluates, the selectors that querySelector()
-# and the like parse, and the @import rules of a style sheet. Nothing here
+# and the like parse, the @import rules of a style sheet, and the CSS colors
+# that a color input takes (css_parser.h). Nothing here
 # goes into the library, whose exports and size stay as they are: a Page
 # runs in a process of its own.
 
@@ -8,8 +9,19 @@ import("//build/config/sanitizers/sanitizers.gni")
 
 source_set("parser") {
   sources = [
+    "color.cc",
+    "color.h",
+    "color_conversions.cc",
+    "color_conversions.h",
+    "color_data.cc",
+    "css_color_function_parser.cc",
+    "css_color_function_parser.h",
     "css_math_expression.cc",
     "css_math_expression.h",
+    "css_parser.cc",
+    "css_parser.h",
+    "css_parser_fast_paths.cc",
+    "css_parser_fast_paths.h",
     "css_selector.h",
     "css_selector_parser.cc",
     "css_selector_parser.h",
@@ -31,6 +43,8 @@ source_set("parser") {
     "media_values.h",
     "sizes_attribute_parser.cc",
     "sizes_attribute_parser.h",
+    "style_color.cc",
+    "style_color.h",
     "style_sheet_imports.cc",
     "style_sheet_imports.h",
   ]
