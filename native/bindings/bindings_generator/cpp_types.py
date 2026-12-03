@@ -156,7 +156,8 @@ class Site:
 
     def interface_not_of_type(self, type_name: str) -> str:
         """The message for a value that is no object of an interface, as Blink's NativeValueTraitsInterfaceNotOfType()
-        gives it: an attribute's setter gives NativeValue()'s, as a member does."""
+        gives it, or no object at all, as NativeValueTraits<IDLObject> gives it: an attribute's setter gives
+        NativeValue()'s, as a member does, and an argument ArgumentValue()'s."""
         if self.argument_index is None and self.argument_index_expression is None:
             return f"ExceptionMessages::FailedToConvertJSValue({_quote(type_name)})"
         return self.not_of_type(type_name)
@@ -949,7 +950,7 @@ class TypeMapper:
                 f"if ({value}->IsObject()) {{",
                 f"  {target} = {value}.As<v8::Object>();",
                 f"}} else if (!{value}->IsNullOrUndefined()) {{",
-                f"  exception_state.ThrowTypeError({site.not_of_type('object')});",
+                f"  exception_state.ThrowTypeError({site.interface_not_of_type('object')});",
                 f"  {site.fail}",
                 "}",
             ]
@@ -957,7 +958,7 @@ class TypeMapper:
             # NativeValueTraits<IDLObject>: an object, or a TypeError.
             return [
                 f"if (!{value}->IsObject()) {{",
-                f"  exception_state.ThrowTypeError({site.not_of_type('object')});",
+                f"  exception_state.ThrowTypeError({site.interface_not_of_type('object')});",
                 f"  {site.fail}",
                 "}",
                 f"const v8::Local<v8::Object> {target} = {value}.As<v8::Object>();",
