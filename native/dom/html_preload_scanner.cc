@@ -209,25 +209,41 @@ void PreloadRequest::Start(Document& document) const {
   params.type = resource_type;
   params.referrer_policy = referrer_policy;
   params.priority_hint = priority_hint;
-  switch (cross_origin) {
-    case CrossOriginAttribute::kNotSet:
-      break;
-    case CrossOriginAttribute::kAnonymous:
-      params.mode = FetchMode::kCors;
-      params.credentials = FetchCredentialsMode::kSameOrigin;
-      break;
-    case CrossOriginAttribute::kUseCredentials:
-      params.mode = FetchMode::kCors;
-      params.credentials = FetchCredentialsMode::kInclude;
-      break;
+  if (module_script) {
+    // ScriptLoader::ModuleScriptCredentialsMode(): same-origin but for
+    // use-credentials. A link whose rel has preload as well keeps the type
+    // that its as gives, and its destination.
+    if (resource_type == ResourceType::kScript) {
+      params.module_destination = FetchDestination::kScript;
+    }
+    params.mode = FetchMode::kCors;
+    params.credentials = cross_origin == CrossOriginAttribute::kUseCredentials
+                             ? FetchCredentialsMode::kInclude
+                             : FetchCredentialsMode::kSameOrigin;
+  } else {
+    switch (cross_origin) {
+      case CrossOriginAttribute::kNotSet:
+        break;
+      case CrossOriginAttribute::kAnonymous:
+        params.mode = FetchMode::kCors;
+        params.credentials = FetchCredentialsMode::kSameOrigin;
+        break;
+      case CrossOriginAttribute::kUseCredentials:
+        params.mode = FetchMode::kCors;
+        params.credentials = FetchCredentialsMode::kInclude;
+        break;
+    }
   }
   params.lazy = lazy;
   params.resource_width = resource_width;
   params.resource_height = resource_height;
   params.integrity = integrity;
   params.is_link_preload = request_type == RequestType::kLinkRelPreload;
-  if (resource_type == ResourceType::kScript ||
-      resource_type == ResourceType::kCSSStyleSheet) {
+  // TextResourceDecoderOptions::CreateUTF8Decode() for a module script.
+  if (module_script) {
+    params.charset = "UTF-8";
+  } else if (resource_type == ResourceType::kScript ||
+             resource_type == ResourceType::kCSSStyleSheet) {
     const std::string named = CanonicalTextEncodingName(charset);
     params.charset = named.empty() ? document.Encoding() : named;
   }
@@ -523,9 +539,8 @@ class TokenPreloadScanner::StartTagScanner {
           return std::nullopt;
         }
       } else if (IsLinkRelModulePreload()) {
-        // A module script's preload is the module loader's to take, which
-        // does not take it yet: a Known Gap.
-        return std::nullopt;
+        request_type = PreloadRequest::RequestType::kLinkRelPreload;
+        type = ResourceType::kScript;
       }
       if (!ShouldPreload(type)) {
         return std::nullopt;
@@ -549,32 +564,33 @@ class TokenPreloadScanner::StartTagScanner {
         referrer_policy_ != FetchReferrerPolicy::kDefault
             ? referrer_policy_
             : document_referrer_policy;
+    // InitiatorFor(): "other" for a modulepreload link.
     std::optional<PreloadRequest> request = CreatePreloadRequestIfNeeded(
         url_to_load_, predicted_base_url, *type, referrer_policy, request_type,
-        is_svg_image_ ? std::u16string_view(u"image")
-                      : std::u16string_view(tag_));
+        is_svg_image_              ? std::u16string_view(u"image")
+        : IsLinkRelModulePreload() ? std::u16string_view(u"other")
+                                   : std::u16string_view(tag_));
     if (!request) {
       return std::nullopt;
     }
     const bool is_script = tag_ == u"script";
-    // A module script is the module loader's to take, which does not take a
-    // preload yet: a Known Gap.
-    if (is_script &&
-        ScriptType() == ScriptLoader::ScriptTypeAtPrepare::kModule) {
-      return std::nullopt;
-    }
+    // The type attribute as it is, unlike the element's, so a type of
+    // "MODULE" preloads a classic script, which the module does not take.
+    request->module_script =
+        (is_script && type_attribute_value_ == u"module") ||
+        IsLinkRelModulePreload();
     request->cross_origin = cross_origin_;
     request->priority_hint = priority_hint_;
     request->charset = Charset();
     request->lazy = lazy_;
     request->resource_width = resource_width_;
     request->resource_height = resource_height_;
-    // RenderBlockingBehavior: a link preload blocks nothing, a lazy script
-    // only with blocking=render, and a parser-blocking script or a style
-    // sheet unless it is in the body.
+    // RenderBlockingBehavior: a link preload blocks nothing, a module or lazy
+    // script only with blocking=render, and a parser-blocking script or a
+    // style sheet unless it is in the body.
     if (request_type == PreloadRequest::RequestType::kLinkRelPreload) {
       request->render_blocking = false;
-    } else if (is_script && lazy_) {
+    } else if (is_script && (request->module_script || lazy_)) {
       request->render_blocking = HasRenderToken(blocking_attribute_value_);
     } else if (is_script || type == ResourceType::kCSSStyleSheet) {
       request->render_blocking = !treat_links_as_in_body;
@@ -909,7 +925,7 @@ class TokenPreloadScanner::StartTagScanner {
       }
       return true;
     }
-    return false;
+    return link_is_modulepreload_;
   }
 
   bool ShouldPreload(const std::optional<ResourceType>& type) const {

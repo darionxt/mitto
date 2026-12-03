@@ -70,6 +70,12 @@ struct PreloadRequest {
   std::optional<float> resource_width;
   std::optional<float> resource_height;
   CrossOriginAttribute cross_origin = CrossOriginAttribute::kNotSet;
+  // SetScriptType(kModule): a module script's, or a modulepreload link's,
+  // which Start() fetches as a JavaScript module whatever its `as`, in mode
+  // cors with the credentials mode that its crossorigin gives a module, as
+  // FetchParameters::SetModuleScript() marks it, so that the module loader
+  // takes it.
+  bool module_script = false;
   FetchPriorityHint priority_hint = FetchPriorityHint::kAuto;
   // Its charset attribute, for a script or a style sheet.
   std::u16string charset;
