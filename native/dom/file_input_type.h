@@ -28,10 +28,11 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The input type file, as Blink's FileInputType, whose value is in the
-// filename mode: the name of the first selected file after C:\fakepath\,
-// or empty, and a script may set it to the empty string alone. Nothing
-// selects files in a Page, so its value is empty; files and FileList come
-// with #281's file part (docs/runtime.md, Forms).
+// filename mode: the name of the first of its files after C:\fakepath\, or
+// empty, and a script may set it to the empty string alone, which empties its
+// FileList. Its files are the FileList that a script gave it, as a page's
+// user chooses none: the file chooser and dropped files come with input
+// (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.cc
@@ -43,6 +44,8 @@
 #include <string_view>
 
 #include "mitto/dom/input_type.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
@@ -50,12 +53,20 @@ class FileInputType final : public InputType {
  public:
   explicit FileInputType(HTMLInputElement& element);
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
   // InputType:
   ValueMode GetValueMode() const override;
   std::u16string ValueInFilenameValueMode() const override;
   bool CanSetValue(std::u16string_view value) override;
   void SetValue(const std::u16string& sanitized_value,
                 bool value_changed) override;
+  FileList* Files() override;
+  bool SetFiles(FileList* files) override;
+  void CopyNonAttributeProperties(const HTMLInputElement& source) override;
+
+ private:
+  cppgc::Member<FileList> file_list_;
 };
 
 }  // namespace mitto
