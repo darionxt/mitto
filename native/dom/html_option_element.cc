@@ -25,6 +25,7 @@
 
 #include "mitto/dom/html_option_element.h"
 
+#include "base/functional/bind.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_option_element.h"
@@ -38,6 +39,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -316,7 +318,36 @@ Node::InsertionNotificationRequest HTMLOptionElement::InsertedInto(
     CHECK(!old_ancestor_select);
     nearest_ancestor_select_->OptionInserted(*this, Selected());
   }
+
+  if (Selected() && nearest_ancestor_select_) {
+    if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
+      return InsertionNotificationRequest::
+          kInsertionShouldCallDidNotifySubtreeInsertions;
+    } else if (nearest_ancestor_select_
+                   ->HasDescendantSelectedcontentElements()) {
+      HTMLSelectElement::EnqueueAgentMicrotask(
+          GetDocument(),
+          base::BindOnce(
+              [](cppgc::WeakPersistent<HTMLSelectElement> select) {
+                if (select) {
+                  select->UpdateAllSelectedcontents();
+                }
+              },
+              cppgc::WeakPersistent<HTMLSelectElement>(
+                  nearest_ancestor_select_.Get())));
+    }
+  }
   return return_value;
+}
+
+void HTMLOptionElement::DidNotifySubtreeInsertionsToDocument() {
+  if (Selected() && nearest_ancestor_select_) {
+    if (nearest_ancestor_select_->IsMultiple()) {
+      nearest_ancestor_select_->UpdateAllSelectedcontentsMultiple();
+    } else {
+      nearest_ancestor_select_->UpdateAllSelectedcontentsSingle(this);
+    }
+  }
 }
 
 void HTMLOptionElement::RemovedFrom(Node& insertion_point) {
@@ -337,6 +368,16 @@ void HTMLOptionElement::RemovedFrom(Node& insertion_point) {
       // OptionRemoved in order to avoid
       // https://issues.chromium.org/issues/444330901
       old_ancestor_select->OptionRemoved(*this);
+    }
+  }
+}
+
+void HTMLOptionElement::FinishParsingChildren() {
+  if (Selected()) {
+    if (HTMLSelectElement* const select = OwnerSelectElement()) {
+      if (!select->IsMultiple()) {
+        select->UpdateAllSelectedcontentsSingle(this);
+      }
     }
   }
 }

@@ -155,6 +155,11 @@ class Node : public EventTarget {
               bindings::ExceptionState& exception_state);
   void ReplaceChildren(const std::vector<bindings::NodeOrDOMString>& nodes,
                        bindings::ExceptionState& exception_state);
+  // The same for `nodes` that hold each node once, as Blink's
+  // ContainerNode::ReplaceChildren() of a VectorOf<Node> is: what
+  // replaceChildren() does once it has converted its arguments.
+  void ReplaceChildren(const NodeVector& nodes,
+                       bindings::ExceptionState& exception_state);
   void Before(const std::vector<bindings::NodeOrDOMString>& nodes,
               bindings::ExceptionState& exception_state);
   void After(const std::vector<bindings::NodeOrDOMString>& nodes,
@@ -371,6 +376,10 @@ class Node : public EventTarget {
   // Called on this node and each node inside it once it has left
   // `insertion_point`, its old parent or an ancestor of it.
   virtual void RemovedFrom(Node& insertion_point) {}
+  // Called on the node that MoveBefore() moved, and not on the nodes inside
+  // it, once the move is done, with the parent it left, as Blink's
+  // MovedFrom() is.
+  virtual void MovedFrom(Node& old_parent) {}
   // Called once `child` has been inserted into this node's children or
   // removed from them, by the parser if `by_parser`, or once its character
   // data has changed.

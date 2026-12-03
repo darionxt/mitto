@@ -41,6 +41,7 @@
 #include <optional>
 #include <string>
 
+#include "base/functional/callback_forward.h"
 #include "base/memory/raw_ptr.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/heap_vector.h"
@@ -57,6 +58,7 @@ class HTMLHRElement;
 class HTMLOptGroupElement;
 class HTMLOptionElement;
 class HTMLOptionsCollection;
+class HTMLSelectedContentElement;
 class SelectType;
 
 namespace bindings {
@@ -68,8 +70,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   enum SelectOptionFlag {
     kDeselectOtherOptionsFlag = 1 << 0,
     kMakeOptionDirtyFlag = 1 << 2,
-    // Leaves the select's selectedcontent elements as they are, which come
-    // with them (#281).
+    // Leaves the select's selectedcontent elements as they are.
     kDontUpdateSelectedcontentFlag = 1 << 3,
   };
   using SelectOptionFlags = unsigned;
@@ -144,6 +145,38 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // Its selectedOptions collection finds them again.
   void InvalidateSelectedItems();
 
+  // The selectedcontent elements within it, in tree order, as they come and
+  // go, which copy its selected option.
+  void SelectedContentElementInserted(
+      HTMLSelectedContentElement* inserted_selectedcontent);
+  void SelectedContentElementRemoved(
+      HTMLSelectedContentElement* removed_selectedcontent);
+  bool HasDescendantSelectedcontentElements() const;
+  // UpdateAllSelectedcontentsSingle and UpdateAllSelectedcontentsMultiple
+  // clone the selected option(s) into all descendant selectedcontent
+  // elements. UpdateAllSelectedcontents calls either
+  // UpdateAllSelectedcontentsMultiple or UpdateAllSelectedcontentsSingle
+  // based on whether this select is multiple or not. Using the other two
+  // UpdateAllSelectedcontents methods is preferred when possible. A multiple
+  // select updates none, as Chrome 157 does without its experimental
+  // SelectedcontentMultiple.
+  void UpdateAllSelectedcontentsSingle(HTMLOptionElement* selected_option);
+  void UpdateAllSelectedcontentsMultiple();
+  void UpdateAllSelectedcontents();
+  // UpdateSelectedcontent clones the contents of the selected option
+  // elements into the provided selectedcontent element.
+  void UpdateIndividualSelectedcontent(
+      HTMLSelectedContentElement& selectedcontent);
+  // The agent's microtask queue that Blink's selectedcontent updates go to,
+  // as GetDocument().GetAgent().event_loop()->EnqueueMicrotask(): in the
+  // context of the document's window, or the current one for a document of
+  // none.
+  static void EnqueueAgentMicrotask(Document& document, base::OnceClosure task);
+
+  // showPicker(): Blink's checks, the last of which always throws, since a
+  // Page has no user activation (roadmap, M9), and so no picker.
+  void ShowPicker(bindings::ExceptionState& exception_state);
+
   // The select that `element` belongs to, and the optgroup, as Blink's
   // WalkAncestorsForRelatedParts() finds them.
   static SelectOptgroupDatalist WalkAncestorsForRelatedParts(
@@ -188,6 +221,8 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   HTMLOptionElement* OptionAtListIndex(int32_t list_index) const;
 
   mutable HeapVector<HTMLElement> list_items_;
+  // Blink's TreeOrderedList of its selectedcontent elements.
+  HeapVector<HTMLSelectedContentElement> descendant_selectedcontents_;
   // The option children that RemoveChildren() took out so far, which it
   // tells of once the last child has gone.
   HeapVector<HTMLOptionElement> options_removed_with_all_children_;

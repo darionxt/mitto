@@ -47,15 +47,6 @@ class HTMLDataElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class HTMLDataListElement final : public HTMLElement {
- public:
-  static HTMLDataListElement* Create(Document& document);
-
-  explicit HTMLDataListElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
 class HTMLDirectoryElement final : public HTMLElement {
  public:
   static HTMLDirectoryElement* Create(Document& document);
@@ -313,15 +304,6 @@ class HTMLQuoteElement final : public HTMLElement {
                                   const std::u16string& local_name);
 
   HTMLQuoteElement(Document& document, const std::u16string& local_name);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLSelectedContentElement final : public HTMLElement {
- public:
-  static HTMLSelectedContentElement* Create(Document& document);
-
-  explicit HTMLSelectedContentElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
