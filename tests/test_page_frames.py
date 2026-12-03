@@ -116,6 +116,8 @@ _ECHOED = (
 
 # The paths of /once... that the frames' server has answered.
 _ANSWERED_ONCE: set[str] = set()
+# The paths of /unparseable... that the frames' server has redirected.
+_REDIRECTED_ONCE: set[str] = set()
 # The responses of /held?... that /release?... with the same query let go, one each, and how many requests of each came.
 _HELD: dict[str, threading.Semaphore] = {}
 _HELD_ASKED: dict[str, int] = {}
@@ -140,7 +142,9 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     many requests of /held?... with that query came; /nested a document with a frame of /slow?inner, whose load and its
     own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
     not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
-    event stream of one message, after 300 ms; anything else the top-level page.
+    event stream of one message, after 300 ms; /unparseable... a redirect to a URL of the request's host that does not
+    parse for its first request and the document of /child... for each later one; /star a text body whose type is */*;
+    /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -189,6 +193,21 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
             "<iframe src=/slow?inner onload=\"top.order.push('inner ' + this.contentDocument.readyState)\"></iframe>"
         )
         return 200, html_type, body.encode()
+    if path.startswith("/unparseable"):
+        if path not in _REDIRECTED_ONCE:
+            _REDIRECTED_ONCE.add(path)
+            return (
+                302,
+                {"Location": f"http://{headers.get('host', '')}:notaport/child", "Cache-Control": "no-store"},
+                b"",
+            )
+        body = f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
+    if path == "/star":
+        return 200, {"Content-Type": "*/*"}, b"Hello World!"
+    if path in {"/mhtml", "/rfc822"}:
+        content_type = "multipart/related" if path == "/mhtml" else "message/rfc822"
+        return 200, {"Content-Type": content_type}, b"<!doctype html><p>archived"
     if path.startswith("/once"):
         if "-slow" in path:
             time.sleep(0.5)
@@ -594,7 +613,8 @@ def test_the_realms_of_a_frames_objects_and_callbacks_are_chrome_s(page_url: str
 @pytest.mark.usefixtures("page_program")
 def test_frames_load_as_chrome_s_where_a_reload_or_an_svg_link_decides(page_url: str) -> None:
     # tests/frames_loading_cases.js against tests/data/frames_loading_cases.json, as Chrome for Testing 157 gave it on a
-    # server that answers as answer() does.
+    # server that answers as answer() does, which redirects /unparseable?1 once for each run.
+    _REDIRECTED_ONCE.clear()
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_LOADING_CASES, timeout=_TIMEOUT_SECONDS)
     as_chrome = _LOADING_AS_CHROME["record"]
