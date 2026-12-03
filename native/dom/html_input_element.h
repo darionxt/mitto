@@ -13,6 +13,7 @@
 #define MITTO_DOM_HTML_INPUT_ELEMENT_H_
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-forward.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -72,6 +75,20 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // showPicker(): Blink's checks, the last of which always throws, since a
   // Page has no user activation (roadmap, M9), and so no picker.
   void ShowPicker(bindings::ExceptionState& exception_state);
+  // valueAsDate, a Date of the type's milliseconds in UTC or null, and
+  // setting it from a Date, null or a Date of NaN, which empties the value,
+  // with Blink's TypeError for anything else; valueAsNumber, NaN for a type
+  // that has none, whose setter throws Blink's TypeError for an infinite
+  // number; and stepUp() and stepDown(), as Blink's HTMLInputElement has
+  // them.
+  v8::Local<v8::Value> ValueAsDate() const;
+  void SetValueAsDate(v8::Local<v8::Object> value,
+                      bindings::ExceptionState& exception_state);
+  double ValueAsNumber() const;
+  void SetValueAsNumber(double new_value,
+                        bindings::ExceptionState& exception_state);
+  void StepUp(int32_t n, bindings::ExceptionState& exception_state);
+  void StepDown(int32_t n, bindings::ExceptionState& exception_state);
   bool Indeterminate() const { return is_indeterminate_; }
   void SetIndeterminate(bool indeterminate) {
     is_indeterminate_ = indeterminate;

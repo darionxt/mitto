@@ -34,6 +34,7 @@
 #include <cmath>
 #include <limits>
 
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 
 namespace mitto {
@@ -84,6 +85,20 @@ std::u16string NumberInputType::SanitizeValue(
 
 bool NumberInputType::SupportsPlaceholder() const {
   return true;
+}
+
+double NumberInputType::ValueAsDouble() const {
+  return ParseToDoubleForNumberType(GetElement().Value());
+}
+
+void NumberInputType::SetValueAsDouble(
+    double new_value,
+    bindings::ExceptionState& exception_state) const {
+  GetElement().SetValue(SerializeForNumberType(new_value));
+}
+
+void NumberInputType::SetValueAsDecimal(const Decimal& new_value) const {
+  GetElement().SetValue(SerializeForNumberType(new_value));
 }
 
 }  // namespace mitto

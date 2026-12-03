@@ -128,4 +128,14 @@ std::u16string RangeInputType::SanitizeValue(
   return SerializeForNumberType(step_range.ClampValue(proposed_numeric_value));
 }
 
+double RangeInputType::ValueAsDouble() const {
+  return ParseToDoubleForNumberType(GetElement().Value());
+}
+
+void RangeInputType::SetValueAsDouble(
+    double new_value,
+    bindings::ExceptionState& exception_state) const {
+  SetValueAsDecimal(Decimal::FromDouble(new_value));
+}
+
 }  // namespace mitto
