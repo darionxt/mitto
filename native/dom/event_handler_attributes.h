@@ -9,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_body_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_set_element.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
 
 #ifndef MITTO_DOM_EVENT_HANDLER_ATTRIBUTES_H_
 #define MITTO_DOM_EVENT_HANDLER_ATTRIBUTES_H_
@@ -46,6 +47,8 @@ class RawEventHandler final : public cppgc::GarbageCollected<RawEventHandler> {
 
   // Whether it has been compiled, or has failed to.
   bool did_compile() const { return did_compile_; }
+  // The attribute's text, Blink's ScriptBody().
+  const std::u16string& body() const { return body_; }
 
   // Compiles it for `target`, the element or window whose handler it is, the
   // first time it is needed: the function, or null if the target's document
@@ -78,7 +81,11 @@ std::u16string_view FrameSetWindowEventNameForAttributeName(
 // Blink's Element::SetElementAttributeEventListenerFromScriptBody() and
 // SetWindowAttributeEventListenerFromScriptBody(): the handler for
 // `event_type` of `element`, or of its document's window, from the attribute
-// `name` that changed to `value`, which a null value removes.
+// `name` that changed to `value`, which a null value removes. The window's
+// policies check the text of a handler that a page or the parser sets, as
+// Blink's ShouldBlockInlineScriptAttributeSet() does with
+// CheckCSPOnInlineScriptAttributeSet on, and one that they refuse leaves the
+// handler that was there.
 void SetElementAttributeEventListenerFromScriptBody(
     Element& element,
     std::u16string_view event_type,
@@ -89,6 +96,16 @@ void SetWindowAttributeEventListenerFromScriptBody(
     std::u16string_view event_type,
     const QualifiedName& name,
     const std::u16string* value);
+
+// While one lives, the handlers set are a copy's, as Blink's kByCloning
+// reason marks them, which the policies do not check as they are set.
+class CloningAttributesScope {
+ public:
+  CloningAttributesScope();
+  CloningAttributesScope(const CloningAttributesScope&) = delete;
+  CloningAttributesScope& operator=(const CloningAttributesScope&) = delete;
+  ~CloningAttributesScope();
+};
 
 }  // namespace mitto
 

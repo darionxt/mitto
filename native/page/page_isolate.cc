@@ -3,13 +3,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <string>
+
 #include "base/no_destructor.h"
 #include "base/system/sys_info.h"
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_dom_exception.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/time_clamper.h"
@@ -35,6 +39,28 @@ constexpr uint64_t kBytesPerGib = uint64_t{1} << 30;
 void ThrowRangeError(v8::Isolate* isolate, const char* message) {
   isolate->ThrowException(v8::Exception::RangeError(
       v8::String::NewFromUtf8(isolate, message).ToLocalChecked()));
+}
+
+// V8Initializer::WasmCodeGenerationCheckCallback(): whether the policies of
+// the context let WebAssembly compile, which report it if they refuse it. V8
+// asks for every context; a context's own error message is the one that it
+// throws.
+bool WasmCodeGenerationCheck(v8::Local<v8::Context> context,
+                             v8::Local<v8::String> source) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  ExecutionContext* const execution_context =
+      ExecutionContext::From(isolate, context);
+  if (!execution_context) {
+    return false;
+  }
+  // V8 gives an empty source; the sample would be its first characters.
+  std::u16string text;
+  if (!bindings::FromV8String(isolate, source, &text)) {
+    return false;
+  }
+  return execution_context->GetContentSecurityPolicy()->AllowWasmCodeGeneration(
+      ContentSecurityPolicy::ReportingDisposition::kReport,
+      ContentSecurityPolicy::ExceptionStatus::kWillThrowException, text);
 }
 
 // WasmModuleOverride(): returns true where it threw instead of V8.
@@ -158,6 +184,7 @@ void InitializeWorkerIsolate(v8::Isolate* isolate) {
   // InitializeWorker(): eval() of a TrustedScript compiles its data.
   isolate->SetModifyCodeGenerationFromStringsCallback(
       &TrustedScript::CodeGenerationCheck);
+  isolate->SetAllowWasmCodeGenerationCallback(&WasmCodeGenerationCheck);
   InitializeWasmResponseExtensions(isolate);
   // InitializeWorker(): kWorkerMaxStackSize below the stack's current
   // position.
@@ -182,6 +209,7 @@ void InitializePageIsolate(v8::Isolate* isolate) {
   // InitializeMainThread(): eval() of a TrustedScript compiles its data.
   isolate->SetModifyCodeGenerationFromStringsCallback(
       &TrustedScript::CodeGenerationCheck);
+  isolate->SetAllowWasmCodeGenerationCallback(&WasmCodeGenerationCheck);
   InitializeWasmResponseExtensions(isolate);
 }
 

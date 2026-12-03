@@ -13,6 +13,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/pending_script.h"
@@ -212,6 +213,26 @@ bool CanDisplay(Window& window, const GURL& url) {
   return false;
 }
 
+std::u16string JavascriptUrlSource(const GURL& url) {
+  const std::string_view spec = url.spec();
+  url::RawCanonOutputW<1024> decoded;
+  url::DecodeUrlEscapeSequences(
+      spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1),
+      url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
+  return std::u16string(decoded.view());
+}
+
+bool AllowInlineJavascriptUrl(Window& window,
+                              std::u16string_view source,
+                              Element* element) {
+  // Check the CSP of the caller (the "source browsing context") if required,
+  // as per https://html.spec.whatwg.org/C/#javascript-protocol.
+  return window.GetContentSecurityPolicy()->AllowInline(
+      ContentSecurityPolicy::InlineType::kNavigation, element,
+      base::StrCat({u"javascript:", source}), std::u16string_view(),
+      {.url = window.Url(), .line = 1, .column = 0});
+}
+
 Frame* FindFrameForNavigation(Frame& source,
                               std::u16string_view name,
                               const GURL& url) {
@@ -224,17 +245,16 @@ Frame* FindFrameForNavigation(Frame& source,
     return nullptr;
   }
   // A javascript: URL that the new window would run goes through the
-  // opener's Trusted Types first, which a default policy or a report shows
-  // though Chrome's pop-up blocker then opens nothing.
+  // opener's policies and then its Trusted Types first, as
+  // LocalDOMWindow::CheckAndGetJavascriptUrl() has them, which a report or a
+  // default policy shows though Chrome's pop-up blocker then opens nothing.
   if (url.SchemeIs(url::kJavaScriptScheme)) {
-    const std::string_view spec = url.spec();
-    url::RawCanonOutputW<1024> decoded;
-    url::DecodeUrlEscapeSequences(
-        spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1),
-        url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
+    const std::u16string script_source = JavascriptUrlSource(url);
+    if (!AllowInlineJavascriptUrl(window, script_source, /*element=*/nullptr)) {
+      return nullptr;
+    }
     const std::optional<std::u16string> source_text =
-        TrustedTypesCheckForJavascriptURLinNavigation(
-            std::u16string(decoded.view()), &window);
+        TrustedTypesCheckForJavascriptURLinNavigation(script_source, &window);
     if (!source_text || source_text->empty()) {
       return nullptr;
     }

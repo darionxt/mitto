@@ -32,15 +32,40 @@
 
 #include "mitto/dom/trusted_script.h"
 
+#include <string>
 #include <utility>
 
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_trusted_script.h"
+#include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/trusted_types_util.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
+
+namespace {
+
+bool ContentSecurityPolicyCodeGenerationCheck(v8::Local<v8::Context> context,
+                                              v8::Local<v8::String> source) {
+  // Note this callback is only triggered for contexts which have eval
+  // disabled.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  ExecutionContext* const execution_context =
+      ExecutionContext::From(isolate, context);
+  std::u16string text;
+  if (!execution_context || !bindings::FromV8String(isolate, source, &text)) {
+    return false;
+  }
+  const v8::Context::Scope scope(context);
+  return execution_context->GetContentSecurityPolicy()->AllowEval(
+      ContentSecurityPolicy::ReportingDisposition::kReport,
+      ContentSecurityPolicy::ExceptionStatus::kWillThrowException, text);
+}
+
+}  // namespace
 
 TrustedScript::TrustedScript(std::u16string data) : data_(std::move(data)) {}
 
@@ -62,10 +87,16 @@ v8::ModifyCodeGenerationFromStringsResult TrustedScript::CodeGenerationCheck(
   // reporting, and because a default policy might want to stringify or modify
   // the original source. When TT enforcement is disabled, codegen is always
   // allowed, and we just use the check to stringify any trusted type source.
-  // Part 3 of #503 adds the Content-Security-Policy's check after it.
   auto [codegen_allowed_by_tt, stringified_source] =
       TrustedTypesCodeGenerationCheck(context, source);
   if (!codegen_allowed_by_tt) {
+    return {false, v8::MaybeLocal<v8::String>()};
+  }
+  if (stringified_source.IsEmpty()) {
+    return {true, v8::MaybeLocal<v8::String>()};
+  }
+  if (!ContentSecurityPolicyCodeGenerationCheck(
+          context, stringified_source.ToLocalChecked())) {
     return {false, v8::MaybeLocal<v8::String>()};
   }
   return {true, stringified_source};

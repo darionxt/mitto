@@ -53,8 +53,10 @@ struct HtmlToken {
   std::u16string data;
 
   // A tag's attributes, in the order of the input. A start tag has no two of
-  // the same name: the tokenizer keeps the first.
+  // the same name: the tokenizer keeps the first, and says that it dropped
+  // one, which keeps the element's nonce from counting.
   std::vector<HtmlAttribute> attributes;
+  bool has_duplicate_attribute = false;
   bool self_closing = false;
 
   // A DOCTYPE's identifiers, missing unless it gives them, and its

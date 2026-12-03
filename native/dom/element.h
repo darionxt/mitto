@@ -162,6 +162,10 @@ class Element : public Node {
   // setter leaves the attribute alone.
   std::u16string Nonce() const { return nonce_.value_or(u""); }
   void SetNonce(const std::u16string& nonce) { nonce_ = nonce; }
+  // Whether the parser's tag for the element had an attribute twice, which
+  // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
+  bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
+  void SetHasDuplicateAttribute() { has_duplicate_attribute_ = true; }
   Attr* GetAttributeNode(const std::u16string& name);
   Attr* GetAttributeNodeNS(const std::optional<std::u16string>& namespace_uri,
                            const std::u16string& local_name);
@@ -742,6 +746,7 @@ class Element : public Node {
   cppgc::Member<mitto::CustomElementRegistry> custom_element_registry_;
   bool keeps_custom_element_registry_ = false;
   std::optional<std::u16string> nonce_;
+  bool has_duplicate_attribute_ = false;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
   HeapVector<Attr> attr_nodes_;
