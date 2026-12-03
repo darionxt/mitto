@@ -153,6 +153,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual bool IsAutoDirectionalityFormAssociated() const;
   virtual bool SupportsPlaceholder() const;
   virtual bool SupportsReadOnly() const;
+  // Blink's ShouldRespectListAttribute() of each type: a text field's but a
+  // password's, a date's or time's, a range's and a color's.
+  bool ShouldRespectListAttribute() const;
   virtual bool IsCheckable() const;
   bool IsSteppable() const;
 

@@ -756,11 +756,17 @@ void Node::MoveBefore(Node* node,
   }
   // No script runs during the move, so no move nests in another.
   Document& document = GetDocument();
+  Node* const old_parent = node->ParentNode();
   document.SetStatePreservingAtomicMoveInProgress(true);
   InsertBefore(node, child, exception_state);
   document.SetStatePreservingAtomicMoveInProgress(false);
-  // Element::MovedFrom() fixes :focus-within, which needs focus, which a Page
-  // does not have yet.
+  if (exception_state.HadException()) {
+    return;
+  }
+  DCHECK(old_parent);
+  // Element::MovedFrom()'s part that fixes :focus-within stays out, since it
+  // needs focus, which a Page does not have yet.
+  node->MovedFrom(*old_parent);
 }
 
 Node* Node::AppendChild(Node* node, bindings::ExceptionState& exception_state) {

@@ -359,6 +359,8 @@ bool HTMLCollection::Matches(const Element& element) const {
     case Type::kSelectOptions:
       // Elements() finds them itself, from the select's option list.
       NOTREACHED();
+    case Type::kDataListOptions:
+      return element.HasHTMLTagName(u"option");
     case Type::kSelectedOptions:
       return element.HasHTMLTagName(u"option") &&
              static_cast<const HTMLOptionElement&>(element).Selected() &&

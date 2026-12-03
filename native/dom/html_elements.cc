@@ -11,7 +11,6 @@
 #include "mitto/bindings/v8_html_camera_element.h"
 #include "mitto/bindings/v8_html_credential_element.h"
 #include "mitto/bindings/v8_html_data_element.h"
-#include "mitto/bindings/v8_html_data_list_element.h"
 #include "mitto/bindings/v8_html_directory_element.h"
 #include "mitto/bindings/v8_html_dlist_element.h"
 #include "mitto/bindings/v8_html_embed_element.h"
@@ -39,7 +38,6 @@
 #include "mitto/bindings/v8_html_picture_element.h"
 #include "mitto/bindings/v8_html_progress_element.h"
 #include "mitto/bindings/v8_html_quote_element.h"
-#include "mitto/bindings/v8_html_selected_content_element.h"
 #include "mitto/bindings/v8_html_source_element.h"
 #include "mitto/bindings/v8_html_sub_menu_element.h"
 #include "mitto/bindings/v8_html_table_caption_element.h"
@@ -85,19 +83,6 @@ HTMLDataElement::HTMLDataElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLDataElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLDataElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLDataListElement* HTMLDataListElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLDataListElement>(document);
-}
-
-HTMLDataListElement::HTMLDataListElement(Document& document)
-    : HTMLElement(document, u"datalist") {}
-
-const bindings::WrapperTypeInfo* HTMLDataListElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLDataListElement::kWrapperTypeInfo;
 }
 
 // static
@@ -419,20 +404,6 @@ HTMLQuoteElement::HTMLQuoteElement(Document& document,
 
 const bindings::WrapperTypeInfo* HTMLQuoteElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLQuoteElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLSelectedContentElement* HTMLSelectedContentElement::Create(
-    Document& document) {
-  return bindings::MakeGarbageCollected<HTMLSelectedContentElement>(document);
-}
-
-HTMLSelectedContentElement::HTMLSelectedContentElement(Document& document)
-    : HTMLElement(document, u"selectedcontent") {}
-
-const bindings::WrapperTypeInfo*
-HTMLSelectedContentElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLSelectedContentElement::kWrapperTypeInfo;
 }
 
 // static

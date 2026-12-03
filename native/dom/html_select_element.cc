@@ -33,6 +33,9 @@
 #include <variant>
 #include <vector>
 
+#include "base/check_op.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -46,12 +49,16 @@
 #include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_options_collection.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_selected_content_element.h"
+#include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/select_type.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -101,6 +108,7 @@ const bindings::WrapperTypeInfo* HTMLSelectElement::GetWrapperTypeInfo() const {
 void HTMLSelectElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFormControlElement::Trace(visitor);
   list_items_.Trace(visitor);
+  descendant_selectedcontents_.Trace(visitor);
   options_removed_with_all_children_.Trace(visitor);
   visitor->Trace(last_on_change_option_);
   visitor->Trace(select_type_);
@@ -590,6 +598,17 @@ void HTMLSelectElement::OptionInserted(HTMLOptionElement& option,
 void HTMLSelectElement::OptionRemoved(HTMLOptionElement& option) {
   SetRecalcListItems();
 
+  if (option.Selected() && !descendant_selectedcontents_.empty()) {
+    EnqueueAgentMicrotask(
+        GetDocument(), base::BindOnce(
+                           [](cppgc::WeakPersistent<HTMLSelectElement> self) {
+                             if (self) {
+                               self->UpdateAllSelectedcontents();
+                             }
+                           },
+                           cppgc::WeakPersistent<HTMLSelectElement>(this)));
+  }
+
   if (!IsMultiple()) {
     if (option.Selected()) {
       ResetToDefaultSelection(kResetReasonSelectedOptionRemoved);
@@ -625,6 +644,14 @@ void HTMLSelectElement::SelectOption(HTMLOptionElement* element,
   // DeselectItemsWithoutValidation() is O(N).
   if (flags & kDeselectOtherOptionsFlag) {
     DeselectItemsWithoutValidation(element);
+  }
+
+  if (!(flags & kDontUpdateSelectedcontentFlag)) {
+    if (IsMultiple()) {
+      UpdateAllSelectedcontentsMultiple();
+    } else {
+      UpdateAllSelectedcontentsSingle(element);
+    }
   }
 
   select_type_->DidSelectOption(element, flags);
@@ -731,6 +758,116 @@ void HTMLSelectElement::AnonymousIndexedSetter(
     return;
   }
   SetOption(index, value, exception_state);
+}
+
+void HTMLSelectElement::UpdateAllSelectedcontents() {
+  if (IsMultiple()) {
+    UpdateAllSelectedcontentsMultiple();
+  } else if (!descendant_selectedcontents_.empty()) {
+    // Calling SelectedOption may be expensive, so we should avoid doing it
+    // unless there are actually any selectedcontent elements to update. Using
+    // last_on_change_option_ would probably be better, but I'm not sure if it's
+    // guaranteed to be up to date here.
+    UpdateAllSelectedcontentsSingle(SelectedOption());
+  }
+}
+
+void HTMLSelectElement::SelectedContentElementInserted(
+    HTMLSelectedContentElement* inserted_selectedcontent) {
+  // TreeOrderedList::Add(): after the last one that it follows.
+  size_t index = descendant_selectedcontents_.size();
+  while (index > 0 &&
+         !(descendant_selectedcontents_[index - 1]->CompareDocumentPosition(
+               inserted_selectedcontent) &
+           kDocumentPositionFollowing)) {
+    --index;
+  }
+  descendant_selectedcontents_.insert(index, inserted_selectedcontent);
+}
+
+void HTMLSelectElement::SelectedContentElementRemoved(
+    HTMLSelectedContentElement* removed_selectedcontent) {
+  descendant_selectedcontents_.EraseIf(
+      [removed_selectedcontent](const HTMLSelectedContentElement* item) {
+        return item == removed_selectedcontent;
+      });
+}
+
+bool HTMLSelectElement::HasDescendantSelectedcontentElements() const {
+  return !descendant_selectedcontents_.empty();
+}
+
+void HTMLSelectElement::UpdateAllSelectedcontentsSingle(
+    HTMLOptionElement* selected_option) {
+  CHECK(!IsMultiple());
+  // SelectedOption() can be slow, so callers are required to pass it in, and
+  // we have a DCHECK() that they did so correctly.
+  DCHECK_EQ(selected_option, SelectedOption());
+
+  std::vector<HTMLSelectedContentElement*> enabled_selectedcontents;
+  for (HTMLSelectedContentElement* selectedcontent :
+       descendant_selectedcontents_.ToVector()) {
+    if (!selectedcontent->IsDisabled()) {
+      enabled_selectedcontents.push_back(selectedcontent);
+    }
+  }
+  for (HTMLSelectedContentElement* selectedcontent : enabled_selectedcontents) {
+    selectedcontent->CloneContentsFromOptionElement(selected_option);
+  }
+}
+
+void HTMLSelectElement::UpdateAllSelectedcontentsMultiple() {
+  CHECK(IsMultiple());
+  // SelectedcontentMultiple is experimental in Chrome 157.
+}
+
+void HTMLSelectElement::UpdateIndividualSelectedcontent(
+    HTMLSelectedContentElement& selectedcontent) {
+  if (IsMultiple()) {
+    // SelectedcontentMultiple is experimental in Chrome 157.
+    return;
+  }
+  selectedcontent.CloneContentsFromOptionElement(SelectedOption());
+}
+
+// static
+void HTMLSelectElement::EnqueueAgentMicrotask(Document& document,
+                                              base::OnceClosure task) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  Window* const window = document.ContextWindow();
+  if (!window ||
+      !ExecutionContext::V8ContextOf(isolate, window).ToLocal(&context)) {
+    context = isolate->GetCurrentContext();
+  }
+  if (context.IsEmpty()) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context);
+  EnqueueMicrotask(isolate, std::move(task));
+}
+
+void HTMLSelectElement::ShowPicker(bindings::ExceptionState& exception_state) {
+  Document& document = GetDocument();
+  const Window* const frame = document.DefaultView();
+  // In cross-origin iframes it should throw a "SecurityError" DOMException
+  if (frame && frame->IsCrossOriginToTop()) {
+    exception_state.ThrowDOMException(
+        "SecurityError", "showPicker() called from cross-origin iframe.");
+    return;
+  }
+
+  if (IsDisabledFormControl()) {
+    exception_state.ThrowDOMException("InvalidStateError",
+                                      "showPicker() cannot "
+                                      "be used on immutable controls.");
+    return;
+  }
+
+  // LocalFrame::HasTransientUserActivation(): a Page has no user activation.
+  exception_state.ThrowDOMException("NotAllowedError",
+                                    "showPicker() requires user activation.");
 }
 
 void HTMLSelectElement::ChangeRendering() {
