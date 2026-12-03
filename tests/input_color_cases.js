@@ -56,11 +56,11 @@
     "var(--x)", "rgb(var(--x) 0 0)", "url(x)",
     // Values at the edges: infinite and NaN channels, huge ones and huge angles, by the fast path and by the parser.
     "hsl(calc(infinity) 100% 50%)", "hsl(calc(-infinity) 100% 50%)", "hsl(calc(NaN) 100% 50%)",
-    "rgb(calc(infinity) 0 0)", "rgb(calc(NaN) 0 0)", "rgb(calc(-infinity) 0 0)", "oklab(0.5 1e30 0)",
+    "rgb(calc(infinity) 0 0)", "rgb(calc(NaN) 255 0)", "rgb(calc(-infinity) 255 0)", "oklab(0.5 1e30 0)",
     "lab(50 1e30 0)", "color(srgb 1e30 0 0)", "hsl(1000000000000000000000000grad 100% 50%)",
     "HSL(1000000000000000000000000grad 100% 50%)", "hsl(3rad 100% 50%)", "HSL(3rad 100% 50%)",
     "hsl(123.4567891 50% 50%)", "HSL(123.4567891 50% 50%)", "rgb(10.5000001, 20, 30)", "rgba(10,20,30,.25)",
-    "rgb(1.,2,3)", "rgb(1.5 2.5 3.5 / 0.123456789)",
+    "rgb(1.,2,3)", "rgb(1.5 2.5 3.5 / 0.123456789)", "rgb(-webkit-calc(255) 0 0)",
   ];
   for (const value of values) {
     try {

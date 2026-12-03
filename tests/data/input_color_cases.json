@@ -181,8 +181,8 @@
   "\"hsl(calc(-infinity) 100% 50%)\"": "#ff0000",
   "\"hsl(calc(NaN) 100% 50%)\"": "#ff0000",
   "\"rgb(calc(infinity) 0 0)\"": "#ff0000",
-  "\"rgb(calc(NaN) 0 0)\"": "#000000",
-  "\"rgb(calc(-infinity) 0 0)\"": "#000000",
+  "\"rgb(calc(NaN) 255 0)\"": "#00ff00",
+  "\"rgb(calc(-infinity) 255 0)\"": "#00ff00",
   "\"oklab(0.5 1e30 0)\"": "#000000",
   "\"lab(50 1e30 0)\"": "#ff00ff",
   "\"color(srgb 1e30 0 0)\"": "#ff0000",
@@ -196,6 +196,7 @@
   "\"rgba(10,20,30,.25)\"": "#0a141e",
   "\"rgb(1.,2,3)\"": "#000000",
   "\"rgb(1.5 2.5 3.5 / 0.123456789)\"": "#020304",
+  "\"rgb(-webkit-calc(255) 0 0)\"": "#ff0000",
   "attributes in markup": "#ff0000 #abcdef #008000 #000000",
   "value attribute set later": "#00ff00 #000000 nope",
   "type set after value": "#0000ff"

@@ -16,7 +16,7 @@
 // a relative color, "from" another color, and calc() in a channel of lab(),
 // lch(), oklab() or oklch(). That comes with M9's style. Known Gaps:
 // calc() of a percentage in a channel, and a math function other than
-// calc(), min(), max() and clamp(), such as pow(), which
+// calc(), -webkit-calc(), min(), max() and clamp(), such as pow(), which
 // css_math_expression.h does not parse, so the color does not parse either,
 // where Chrome resolves it.
 //
