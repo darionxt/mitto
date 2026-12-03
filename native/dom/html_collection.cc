@@ -62,6 +62,9 @@
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_options_collection.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -354,6 +357,14 @@ bool HTMLCollection::Matches(const Element& element) const {
       return element.HasHTMLTagName(u"tr");
     case Type::kRowCells:
       return element.HasHTMLTagName(u"td") || element.HasHTMLTagName(u"th");
+    case Type::kSelectOptions:
+      return HTMLOptionsCollection::ElementMatches(
+          static_cast<const HTMLSelectElement&>(*root_), element);
+    case Type::kSelectedOptions:
+      return element.HasHTMLTagName(u"option") &&
+             static_cast<const HTMLOptionElement&>(element).Selected() &&
+             static_cast<const HTMLOptionElement&>(element)
+                     .OwnerSelectElement() == root_.Get();
     case Type::kTagCollection:
       return name_ == u"*" || name_ == element.TagQName().ToString();
     case Type::kHTMLTagCollection:
