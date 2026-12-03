@@ -99,7 +99,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // The same object on every read.
   HTMLOptionsCollection* Options();
   HTMLCollection* SelectedOptions();
-  uint32_t Length() const;
+  uint32_t Length();
   void SetLength(uint32_t new_len, bindings::ExceptionState& exception_state);
   Element* Item(uint32_t index);
   HTMLOptionElement* NamedItem(const std::u16string& name);

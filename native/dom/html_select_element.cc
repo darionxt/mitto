@@ -716,8 +716,10 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
   }
 }
 
-uint32_t HTMLSelectElement::Length() const {
-  return static_cast<uint32_t>(GetOptionList().size());
+uint32_t HTMLSelectElement::Length() {
+  // GetOptionList().size(), which the options collection counts once until
+  // the tree changes, as the indexed getter reads it on each index.
+  return Options()->Length();
 }
 
 void HTMLSelectElement::AnonymousIndexedSetter(
