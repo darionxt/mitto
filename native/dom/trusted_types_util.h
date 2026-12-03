@@ -22,7 +22,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 namespace mitto {
 
@@ -31,29 +30,39 @@ class ExceptionState;
 struct TrustedString;
 }  // namespace bindings
 
+class Document;
 class ExecutionContext;
 struct HtmlSettingOptions;
+
+// The execution context whose policies the sinks of `document` follow, as
+// Blink's GetExecutionContext() gives it: the window that shows the document,
+// none once that window has lost its context or shows another, as Blink's
+// Document::Shutdown() leaves it, or for a document of no window, the window
+// that made it.
+ExecutionContext* TrustedTypesContextOf(Document& document);
 
 // Whether a policy of `context` requires Trusted Types for scripts.
 bool RequireTrustedTypesCheck(ExecutionContext* context);
 
 // What the sink `property_name` of `interface_name`, such as Element's
 // innerHTML, takes for `html`: `html` itself while no policy requires Trusted
-// Types, or else what the default policy's createHTML() gives for it. Empty,
-// with `exception_state` holding the error, once the assignment failed or the
-// policy threw.
-std::u16string TrustedTypesCheckForHTML(
+// Types, or else what the default policy's createHTML() gives for it, which
+// goes to `compliant`. Empty, with `exception_state` holding the error, once
+// the assignment failed or the policy threw.
+const std::u16string& TrustedTypesCheckForHTML(
     const std::u16string& html,
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
+    std::u16string& compliant,
     bindings::ExceptionState& exception_state);
 // The same for a sink's value, whose TrustedHTML passes as its data.
-std::u16string TrustedTypesCheckForHTML(
+const std::u16string& TrustedTypesCheckForHTML(
     const bindings::TrustedString& html,
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
+    std::u16string& compliant,
     bindings::ExceptionState& exception_state);
 
 // The check of an HTML-setting method that takes parser options, such as
@@ -62,25 +71,27 @@ std::u16string TrustedTypesCheckForHTML(
 // only if they ask for it, and become what it gave; then a TrustedHTML, or any
 // markup with vetted options, passes as it is, and other markup goes through
 // TrustedTypesCheckForHTML(). Empty once it threw.
-std::u16string TrustedTypesCheckForFragment(
+const std::u16string& TrustedTypesCheckForFragment(
     const bindings::TrustedString& html,
     HtmlSettingOptions& resolved_options,
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
     bool is_xml_document,
+    std::u16string& compliant,
     bindings::ExceptionState& exception_state);
 
-// The same for innerHTML and outerHTML, whose default options the default
-// policy may vet too: the markup the sink takes and the options it parses
-// with.
-std::pair<std::u16string, HtmlSettingOptions>
-TrustedTypesCheckForLegacyFragment(const bindings::TrustedString& html,
-                                   ExecutionContext* context,
-                                   std::string_view interface_name,
-                                   std::string_view property_name,
-                                   bool is_xml_document,
-                                   bindings::ExceptionState& exception_state);
+// The same for innerHTML and outerHTML, whose default options, which
+// `resolved_options` becomes, the default policy may vet too.
+const std::u16string& TrustedTypesCheckForLegacyFragment(
+    const bindings::TrustedString& html,
+    HtmlSettingOptions& resolved_options,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    bool is_xml_document,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state);
 
 // The check of a streaming HTML-setting method, such as streamHTMLUnsafe(),
 // whose chunks are no sink: its options go through the default policy's

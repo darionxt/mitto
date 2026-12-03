@@ -1025,9 +1025,10 @@ std::u16string HTMLIFrameElement::Srcdoc() const {
 
 void HTMLIFrameElement::SetSrcdoc(const bindings::TrustedString& trusted_srcdoc,
                                   bindings::ExceptionState& exception_state) {
-  const std::u16string srcdoc =
-      TrustedTypesCheckForHTML(trusted_srcdoc, GetDocument().ContextWindow(),
-                               "HTMLIFrameElement", "srcdoc", exception_state);
+  std::u16string compliant_srcdoc;
+  const std::u16string& srcdoc = TrustedTypesCheckForHTML(
+      trusted_srcdoc, TrustedTypesContextOf(GetDocument()), "HTMLIFrameElement",
+      "srcdoc", compliant_srcdoc, exception_state);
   if (exception_state.HadException()) {
     return;
   }

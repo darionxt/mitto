@@ -235,7 +235,12 @@ void ContentSecurityPolicy::ReportTrustedTypesSinkViolation(
   init.blocked_uri = u"trusted-types-sink";
   init.violated_directive = u"require-trusted-types-for";
   init.effective_directive = u"require-trusted-types-for";
-  init.original_policy = base::UTF8ToUTF16(policy.header.header_value);
+  // A header line of bytes that are not UTF-8 gives the empty string, as
+  // Blink's WebString::FromUTF8() of the network service's.
+  init.original_policy =
+      base::IsStringUTF8AllowingNoncharacters(policy.header.header_value)
+          ? base::UTF8ToUTF16(policy.header.header_value)
+          : std::u16string();
   init.disposition = report_only ? u"report" : u"enforce";
   init.status_code = 0;
   if (delegate_->IsWindow()) {

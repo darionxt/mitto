@@ -18,12 +18,14 @@
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/trusted_html_parser_options.h"
 #include "mitto/dom/trusted_type_policy.h"
 #include "mitto/dom/trusted_type_policy_factory.h"
+#include "mitto/dom/window.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-value.h"
 
@@ -194,26 +196,38 @@ std::optional<HtmlSettingOptions> TrustedTypesCheckForParserOptions(
 
 }  // namespace
 
+ExecutionContext* TrustedTypesContextOf(Document& document) {
+  // A document that its window shows has that window as long as it has its
+  // context, as Blink's Document::Shutdown() clears it.
+  if (Window* const window = document.DefaultView()) {
+    return window->HasContext() && window->Document() == &document ? window
+                                                                   : nullptr;
+  }
+  return document.ContextWindow();
+}
+
 bool RequireTrustedTypesCheck(ExecutionContext* context) {
   return context && context->GetContentSecurityPolicy() &&
          context->GetContentSecurityPolicy()->TrustedTypesRequired();
 }
 
-std::u16string TrustedTypesCheckForHTML(
+const std::u16string& TrustedTypesCheckForHTML(
     const std::u16string& html,
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
+    std::u16string& compliant,
     bindings::ExceptionState& exception_state) {
   // https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-process-value-with-a-default-policy
   if (!RequireTrustedTypesCheck(context)) {
     return html;
   }
+  compliant.clear();
   TrustedTypePolicy* const default_policy = GetDefaultPolicy(context);
   if (!default_policy) {
     if (TrustedTypeFail(kTrustedHTMLAssignment, context, interface_name,
                         property_name, exception_state, html)) {
-      return std::u16string();
+      return compliant;
     }
     return html;
   }
@@ -221,50 +235,53 @@ std::u16string TrustedTypesCheckForHTML(
     if (TrustedTypeFail(kTrustedHTMLAssignmentAndNoDefaultPolicyExisted,
                         context, interface_name, property_name, exception_state,
                         html)) {
-      return std::u16string();
+      return compliant;
     }
     return html;
   }
-  const std::optional<std::optional<std::u16string>> result =
+  std::optional<std::optional<std::u16string>> result =
       default_policy->CreateHTMLInternal(
           html,
           GetDefaultCallbackArgs(exception_state.GetIsolate(), "TrustedHTML",
                                  interface_name, property_name),
           exception_state);
   if (!result) {
-    return std::u16string();
+    return compliant;
   }
   // Step 4: Handle null-ish string result.
   if (!*result) {
     if (TrustedTypeFail(kTrustedHTMLAssignmentAndDefaultPolicyFailed, context,
                         interface_name, property_name, exception_state, html)) {
-      return std::u16string();
+      return compliant;
     }
     return html;
   }
-  return **result;
+  compliant = **std::move(result);
+  return compliant;
 }
 
-std::u16string TrustedTypesCheckForHTML(
+const std::u16string& TrustedTypesCheckForHTML(
     const bindings::TrustedString& html,
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
+    std::u16string& compliant,
     bindings::ExceptionState& exception_state) {
   if (html.is_trusted) {
     return html.value;
   }
   return TrustedTypesCheckForHTML(html.value, context, interface_name,
-                                  property_name, exception_state);
+                                  property_name, compliant, exception_state);
 }
 
-std::u16string TrustedTypesCheckForFragment(
+const std::u16string& TrustedTypesCheckForFragment(
     const bindings::TrustedString& html,
     HtmlSettingOptions& resolved_options,
     ExecutionContext* context,
     std::string_view interface_name,
     std::string_view property_name,
     bool is_xml_document,
+    std::u16string& compliant,
     bindings::ExceptionState& exception_state) {
   const bool parser_options =
       !is_xml_document &&
@@ -275,7 +292,8 @@ std::u16string TrustedTypesCheckForFragment(
             resolved_options, /*fail_if_default_policy_is_missing=*/false,
             context, interface_name, property_name, exception_state);
     if (!trusted_options) {
-      return std::u16string();
+      compliant.clear();
+      return compliant;
     }
     resolved_options = *std::move(trusted_options);
   }
@@ -286,24 +304,26 @@ std::u16string TrustedTypesCheckForFragment(
     return html.value;
   }
   return TrustedTypesCheckForHTML(html.value, context, interface_name,
-                                  property_name, exception_state);
+                                  property_name, compliant, exception_state);
 }
 
-std::pair<std::u16string, HtmlSettingOptions>
-TrustedTypesCheckForLegacyFragment(const bindings::TrustedString& html,
-                                   ExecutionContext* context,
-                                   std::string_view interface_name,
-                                   std::string_view property_name,
-                                   bool is_xml_document,
-                                   bindings::ExceptionState& exception_state) {
-  HtmlSettingOptions resolved_options;
-  std::u16string compliant_string = TrustedTypesCheckForFragment(
+const std::u16string& TrustedTypesCheckForLegacyFragment(
+    const bindings::TrustedString& html,
+    HtmlSettingOptions& resolved_options,
+    ExecutionContext* context,
+    std::string_view interface_name,
+    std::string_view property_name,
+    bool is_xml_document,
+    std::u16string& compliant,
+    bindings::ExceptionState& exception_state) {
+  resolved_options = HtmlSettingOptions();
+  const std::u16string& result = TrustedTypesCheckForFragment(
       html, resolved_options, context, interface_name, property_name,
-      is_xml_document, exception_state);
+      is_xml_document, compliant, exception_state);
   if (exception_state.HadException()) {
-    return {std::u16string(), HtmlSettingOptions()};
+    resolved_options = HtmlSettingOptions();
   }
-  return {std::move(compliant_string), std::move(resolved_options)};
+  return result;
 }
 
 std::optional<HtmlSettingOptions> TrustedTypesCheckForStreaming(

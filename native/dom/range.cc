@@ -1,4 +1,3 @@
-#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/range.h"
 
 #include <algorithm>
@@ -16,6 +15,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_tree_builder.h"
@@ -973,10 +973,12 @@ DocumentFragment* Range::CreateContextualFragment(
   // default policy's createParserOptions() may vet.
   HtmlSettingOptions resolved_options;
   resolved_options.run_scripts = true;
-  const std::u16string fragment_markup = TrustedTypesCheckForFragment(
+  std::u16string compliant_fragment_markup;
+  const std::u16string& fragment_markup = TrustedTypesCheckForFragment(
       trusted_fragment_markup, resolved_options,
-      owner_document_->ContextWindow(), "Range", "createContextualFragment",
-      !owner_document_->IsHTMLDocument(), exception_state);
+      TrustedTypesContextOf(*owner_document_), "Range",
+      "createContextualFragment", !owner_document_->IsHTMLDocument(),
+      compliant_fragment_markup, exception_state);
   if (exception_state.HadException()) {
     return nullptr;
   }

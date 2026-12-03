@@ -178,9 +178,12 @@ std::u16string ShadowRoot::InnerHTML() const {
 
 void ShadowRoot::SetInnerHTML(const bindings::TrustedString& trusted_html,
                               bindings::ExceptionState& exception_state) {
-  const auto [html, resolved_options] = TrustedTypesCheckForLegacyFragment(
-      trusted_html, GetDocument().ContextWindow(), "ShadowRoot", "innerHTML",
-      !GetDocument().IsHTMLDocument(), exception_state);
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForLegacyFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "innerHTML", !GetDocument().IsHTMLDocument(),
+      compliant_html, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -203,9 +206,10 @@ void ShadowRoot::SetInnerHTML(const bindings::TrustedString& trusted_html,
 void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options;
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(),
-      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false,
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
       exception_state);
   if (exception_state.HadException()) {
     return;
@@ -217,9 +221,10 @@ void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                const bindings::SetHTMLUnsafeOptions& options,
                                bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(),
-      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false,
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
       exception_state);
   if (exception_state.HadException()) {
     return;
@@ -231,9 +236,10 @@ void ShadowRoot::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                TrustedHTMLParserOptions* options,
                                bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(*options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(),
-      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false,
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "ShadowRoot", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
       exception_state);
   if (exception_state.HadException()) {
     return;
@@ -261,10 +267,11 @@ void ShadowRoot::AppendHTMLUnsafe(
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(),
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
       "ShadowRoot", "appendHTMLUnsafe", /*is_xml_document=*/false,
-      exception_state);
+      compliant_html, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -286,10 +293,11 @@ void ShadowRoot::PrependHTMLUnsafe(
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(),
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
       "ShadowRoot", "prependHTMLUnsafe", /*is_xml_document=*/false,
-      exception_state);
+      compliant_html, exception_state);
   if (exception_state.HadException()) {
     return;
   }

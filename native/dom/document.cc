@@ -2612,20 +2612,21 @@ std::optional<std::u16string> WrittenString(
   if (is_trusted) {
     return string;
   }
-  std::u16string compliant = TrustedTypesCheckForHTML(
-      string, context, "Document", sink, exception_state);
+  std::u16string compliant;
+  const std::u16string& checked = TrustedTypesCheckForHTML(
+      string, context, "Document", sink, compliant, exception_state);
   if (exception_state.HadException()) {
     return std::nullopt;
   }
-  return compliant;
+  return &checked == &string ? std::move(string) : std::move(compliant);
 }
 
 }  // namespace
 
 void Document::Write(const std::vector<bindings::TrustedString>& text,
                      bindings::ExceptionState& exception_state) {
-  std::optional<std::u16string> string =
-      WrittenString(text, ContextWindow(), "write", exception_state);
+  std::optional<std::u16string> string = WrittenString(
+      text, TrustedTypesContextOf(*this), "write", exception_state);
   if (!string) {
     return;
   }
@@ -2634,8 +2635,8 @@ void Document::Write(const std::vector<bindings::TrustedString>& text,
 
 void Document::Writeln(const std::vector<bindings::TrustedString>& text,
                        bindings::ExceptionState& exception_state) {
-  std::optional<std::u16string> string =
-      WrittenString(text, ContextWindow(), "writeln", exception_state);
+  std::optional<std::u16string> string = WrittenString(
+      text, TrustedTypesContextOf(*this), "writeln", exception_state);
   if (!string) {
     return;
   }

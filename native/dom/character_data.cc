@@ -104,9 +104,11 @@ void CharacterData::BeforeHTMLUnsafe(
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(), "Node",
-      "beforeHTMLUnsafe", /*is_xml_document=*/false, exception_state);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "beforeHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -128,9 +130,11 @@ void CharacterData::AfterHTMLUnsafe(
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(), "Node",
-      "afterHTMLUnsafe", /*is_xml_document=*/false, exception_state);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "afterHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -152,9 +156,11 @@ void CharacterData::ReplaceWithHTMLUnsafe(
     const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
-      trusted_html, resolved_options, GetDocument().ContextWindow(), "Node",
-      "replaceWithHTMLUnsafe", /*is_xml_document=*/false, exception_state);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "replaceWithHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
   if (exception_state.HadException()) {
     return;
   }

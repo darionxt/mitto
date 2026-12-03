@@ -569,7 +569,7 @@ WritableStream* StreamHTMLAt(Node& node,
                         position == HtmlStreamPosition::kAfter ||
                         position == HtmlStreamPosition::kReplaceWith;
     resolved_options = TrustedTypesCheckForStreaming(
-        requested_options, node.GetDocument().ContextWindow(),
+        requested_options, TrustedTypesContextOf(node.GetDocument()),
         around ? "Node" : (node.IsElementNode() ? "Element" : "ShadowRoot"),
         StreamMethodName(position), exception_state);
     if (!resolved_options) {

@@ -38,9 +38,10 @@ Document* DOMParser::ParseFromString(
     const bindings::TrustedString& trusted_string,
     const std::u16string& type,
     bindings::ExceptionState& exception_state) {
-  const std::u16string string =
-      TrustedTypesCheckForHTML(trusted_string, window_.Get(), "DOMParser",
-                               "parseFromString", exception_state);
+  std::u16string compliant_string;
+  const std::u16string& string = TrustedTypesCheckForHTML(
+      trusted_string, window_.Get(), "DOMParser", "parseFromString",
+      compliant_string, exception_state);
   if (exception_state.HadException()) {
     return nullptr;
   }
@@ -106,9 +107,10 @@ Document* ParseHTMLWithOptions(const std::u16string& html,
 Document* Document::ParseHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options;
-  const std::u16string html = TrustedTypesCheckForFragment(
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
       trusted_html, resolved_options, CurrentContext(exception_state),
-      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false,
+      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
       exception_state);
   if (exception_state.HadException()) {
     return nullptr;
@@ -126,9 +128,10 @@ Document* Document::ParseHTMLUnsafe(
     const bindings::ParseHTMLUnsafeOptions& options,
     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
-  const std::u16string html = TrustedTypesCheckForFragment(
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
       trusted_html, resolved_options, CurrentContext(exception_state),
-      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false,
+      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
       exception_state);
   if (exception_state.HadException()) {
     return nullptr;
@@ -141,9 +144,10 @@ Document* Document::ParseHTMLUnsafe(const bindings::TrustedString& trusted_html,
                                     TrustedHTMLParserOptions* options,
                                     bindings::ExceptionState& exception_state) {
   HtmlSettingOptions resolved_options = HtmlSettingOptions(*options);
-  const std::u16string html = TrustedTypesCheckForFragment(
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
       trusted_html, resolved_options, CurrentContext(exception_state),
-      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false,
+      "Document", "parseHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
       exception_state);
   if (exception_state.HadException()) {
     return nullptr;
