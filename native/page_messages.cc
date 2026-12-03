@@ -1382,6 +1382,7 @@ base::expected<PageBroadcast, std::string> ReadBroadcast(
 constexpr uint8_t kSandboxedOriginFlag = 1;
 constexpr uint8_t kCredentiallessFlag = 2;
 constexpr uint8_t kDownloadsSandboxedFlag = 4;
+constexpr uint8_t kHoldsRecordFlag = 8;
 
 // In a frame's byte of attributes: its element's credentialless.
 constexpr uint8_t kCredentiallessAttribute = 1;
@@ -1401,12 +1402,15 @@ base::expected<PageDocumentCommitted, std::string> ReadDocumentCommitted(
   const uint8_t source = static_cast<uint8_t>(payload[8]);
   const uint8_t flags = static_cast<uint8_t>(payload[9]);
   if ((flags & ~(kSandboxedOriginFlag | kCredentiallessFlag |
-                 kDownloadsSandboxedFlag)) != 0) {
+                 kDownloadsSandboxedFlag | kHoldsRecordFlag)) != 0 ||
+      ((flags & kHoldsRecordFlag) != 0 &&
+       source != static_cast<uint8_t>(PageDocumentSource::kErrorPage))) {
     return base::unexpected("a document that is not valid");
   }
   committed.sandboxed_origin = (flags & kSandboxedOriginFlag) != 0;
   committed.credentialless = (flags & kCredentiallessFlag) != 0;
   committed.downloads_sandboxed = (flags & kDownloadsSandboxedFlag) != 0;
+  committed.holds_record = (flags & kHoldsRecordFlag) != 0;
   size_t named = 0;
   switch (source) {
     case static_cast<uint8_t>(PageDocumentSource::kInitialEmpty):
@@ -2610,7 +2614,8 @@ std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed) {
       static_cast<char>(
           (committed.sandboxed_origin ? kSandboxedOriginFlag : 0) |
           (committed.credentialless ? kCredentiallessFlag : 0) |
-          (committed.downloads_sandboxed ? kDownloadsSandboxedFlag : 0))};
+          (committed.downloads_sandboxed ? kDownloadsSandboxedFlag : 0) |
+          (committed.holds_record ? kHoldsRecordFlag : 0))};
   std::string payload = base::StrCat({EncodeUint64(committed.document),
                                       std::string_view(bytes, sizeof(bytes)),
                                       EncodeUint64(committed.parent)});

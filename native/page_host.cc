@@ -2083,6 +2083,15 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     net_error = net::ERR_FAILED;
   }
   if (net_error != net::OK) {
+    // A frame's navigation that fails so commits Chrome's error page, whose
+    // entry the library has no request of to repeat: one to it goes nowhere.
+    if (asked.kind == PageRequestKind::kIframe &&
+        net_error != net::ERR_ABORTED) {
+      NavigationRecord record;
+      record.parent = frame_parent;
+      failed_frame_navigations_.insert_or_assign(asked.target,
+                                                 std::move(record));
+    }
     PageResponseEnded ended;
     ended.number = asked.number;
     ended.net_error = net_error;
@@ -2267,6 +2276,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     // The frame's newest navigation takes the place of an error page that
     // waits to commit, with what was deferred to its console.
     error_page_console_.erase(asked.target);
+    failed_frame_navigations_.erase(asked.target);
     frame_navigation_responses_[asked.number] = {
         .parent = frame_parent,
         .target = asked.target,
@@ -2797,7 +2807,11 @@ void PageHost::BlockFrameNavigation(Request& request) {
   // hears that the navigation ended so. The Page has heard the end then, so
   // nothing more of the request reaches it, and the Request goes from a later
   // task, as this runs within its own event.
-  frame_navigation_responses_.erase(request.number());
+  if (const auto frame = frame_navigation_responses_.find(request.number());
+      frame != frame_navigation_responses_.end()) {
+    KeepFailedFrameNavigation(request, frame->second);
+    frame_navigation_responses_.erase(frame);
+  }
   request.set_keeps_document();
   if (channel_) {
     PageResponseEnded ended;
@@ -3091,9 +3105,16 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     FinishSniffing(request);
   }
   // A frame's navigation, or a worker's script, that ends with no response
-  // gives the Page nothing to make a context of.
+  // gives the Page nothing to make a context of. A frame's that fails
+  // commits Chrome's error page, whose entry asks for it again.
   if (!request.started()) {
-    frame_navigation_responses_.erase(number);
+    if (const auto frame = frame_navigation_responses_.find(number);
+        frame != frame_navigation_responses_.end()) {
+      if (!request.keeps_document() && net_error != net::ERR_ABORTED) {
+        KeepFailedFrameNavigation(request, frame->second);
+      }
+      frame_navigation_responses_.erase(frame);
+    }
     worker_scripts_.erase(number);
   }
   if (request.keeps_document()) {
@@ -4039,6 +4060,15 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     error_page_console_.erase(blocked);
   }
+  // A frame's error page takes the record of the navigation that failed,
+  // which any other document that takes the frame's document's place ends,
+  // but a replacement, which leaves it to the error page after it.
+  std::optional<NavigationRecord> failed_navigation;
+  if (committed.source != PageDocumentSource::kReplacement) {
+    if (auto failed = failed_frame_navigations_.extract(committed.replaces)) {
+      failed_navigation = std::move(failed.mapped());
+    }
+  }
   switch (committed.source) {
     case PageDocumentSource::kInitialEmpty:
       if (top_level) {
@@ -4256,6 +4286,18 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         // NavigationRequest::GetOriginToCommit(): an error page's origin is
         // opaque.
         context.url = GURL(kErrorPageUrl);
+        // The entry that the Page holds it for repeats the navigation that
+        // failed, which the library ended so, and kept the request of.
+        if (committed.holds_record) {
+          if (!failed_navigation ||
+              failed_navigation->parent != committed.parent) {
+            Refuse(
+                "an error page that holds the record of no navigation "
+                "that failed");
+            return;
+          }
+          record = std::move(failed_navigation);
+        }
       } else {
         // So is a data: URL's, made for its initiator's, whose requests send no
         // Referer and no cookies. It takes the policy container, with the
@@ -4505,6 +4547,7 @@ void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
   contexts_.clear();
   error_page_console_.clear();
   frame_navigation_responses_.clear();
+  failed_frame_navigations_.clear();
   about_blank_navigations_.clear();
   worker_scripts_.clear();
   AddContext(id, std::move(context));
@@ -4621,8 +4664,10 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
     // initiator's with ERR_FILE_NOT_FOUND, and the top-level frame keeps its
     // document, as for any navigation that fails without a response, while a
     // frame commits an error page of its own, without what was deferred to
-    // the console of an error page that waited.
+    // the console of an error page that waited, nor the record of its
+    // request.
     error_page_console_.erase(document);
+    failed_frame_navigations_.erase(document);
     if (top_level) {
       PageEvent started;
       started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
@@ -4654,6 +4699,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   // It takes the place of an error page that waits to commit, with what was
   // deferred to its console.
   error_page_console_.erase(document);
+  failed_frame_navigations_.erase(document);
   AboutBlankNavigation& started = about_blank_navigations_[document];
   started.kind = kind;
   started.initiator = initiator_id;
@@ -4936,6 +4982,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     parent_origin = contexts_.at(parent).origin;
   }
   error_page_console_.erase(document);
+  failed_frame_navigations_.erase(document);
   frame_navigation_responses_[traversal.number] = {
       .parent = parent, .target = document, .credentialless = credentialless};
   StartRequest(
@@ -4966,6 +5013,25 @@ void PageHost::KeepRecord(uint64_t document,
     evicted_records_.insert(records_.begin()->first);
     records_.erase(records_.begin());
   }
+}
+
+void PageHost::KeepFailedFrameNavigation(const Request& request,
+                                         const FrameNavigationResponse& frame) {
+  // The Referer starts from the same URL again, as FetchRules does, which the
+  // request's policy applies to for the same URL.
+  const FetchParams& fetch = request.navigation_fetch();
+  NavigationRecord record;
+  record.fetch = fetch;
+  record.url = request.first_url();
+  if (!fetch.no_referrer_source) {
+    if (fetch.referrer_source) {
+      record.referrer = fetch.referrer_source->spec();
+    } else if (fetch.initiator) {
+      record.referrer = fetch.initiator->spec();
+    }
+  }
+  record.parent = frame.parent;
+  failed_frame_navigations_.insert_or_assign(frame.target, std::move(record));
 }
 
 void PageHost::CopyRecord(uint64_t from, uint64_t to) {
@@ -5073,6 +5139,10 @@ void PageHost::RetargetFrameNavigations(uint64_t from, uint64_t to) {
     console.key() = to;
     error_page_console_.insert(std::move(console));
   }
+  if (auto failed = failed_frame_navigations_.extract(from)) {
+    failed.key() = to;
+    failed_frame_navigations_.insert(std::move(failed));
+  }
 }
 
 void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
@@ -5104,6 +5174,9 @@ void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
   std::erase_if(frame_navigation_responses_, [&ids](const auto& entry) {
     return ids.contains(entry.second.parent) ||
            ids.contains(entry.second.target);
+  });
+  std::erase_if(failed_frame_navigations_, [&ids](const auto& entry) {
+    return ids.contains(entry.first) || ids.contains(entry.second.parent);
   });
   std::erase_if(worker_scripts_, [&ids](const auto& entry) {
     return ids.contains(entry.second.creator);

@@ -1051,6 +1051,11 @@ class PageHost final : public PageChannel::Delegate {
     url::Origin origin;
   };
   std::map<uint64_t, NavigationRecord> records_;
+  // What a traversal to the entry of a frame's error page repeats, as
+  // Chrome's FrameNavigationEntry keeps the URL that failed: the navigation
+  // that failed, by the frame's document that the error page takes the place
+  // of, until a document does or the frame navigates again.
+  std::map<uint64_t, NavigationRecord> failed_frame_navigations_;
   // The records that the bound took the place of, whose traversals go
   // nowhere, until the Page releases them, as an entry may still hold them,
   // such as one of a page of more frames than the bound.
@@ -1064,6 +1069,11 @@ class PageHost final : public PageChannel::Delegate {
   // session history may go back to, until the Page releases it, the oldest
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // Keeps, for the error page that the failure of `request`, the frame's
+  // navigation that `frame` stands for, commits, what a traversal to its
+  // entry repeats: the request as it went first.
+  void KeepFailedFrameNavigation(const Request& request,
+                                 const FrameNavigationResponse& frame);
   // Gives document `to` the record of document `from`, or the bound's
   // eviction of it, as a replacement takes its place, while `from` keeps it
   // for the entries that the replaced document made before, until the Page

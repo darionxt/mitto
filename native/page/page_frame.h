@@ -615,12 +615,28 @@ class PageFrame final : public NavigationClient, public Frame {
   // network or went to a data: URL, or a local one that the parent's embedder
   // policy blocks.
   // A traversal's, to `traversed_entry` of the entry at `traversed_index`,
-  // commits in that entry.
+  // commits in that entry. With `repeats_request`, for a navigation whose
+  // request failed, a new entry holds the error page as the record that a
+  // traversal to it repeats.
   void CommitErrorPageSoon(
       SandboxFlags sandbox,
       ParsedPolicy container_policy,
       scoped_refptr<FrameNavigationEntry> traversed_entry = nullptr,
-      std::optional<size_t> traversed_index = std::nullopt);
+      std::optional<size_t> traversed_index = std::nullopt,
+      bool repeats_request = false);
+  // The same for `failed`, a navigation that the frame began and that failed
+  // without the network, such as a srcdoc that may not show or a blob: URL of
+  // no Blob, whose entry repeats nothing.
+  void CommitLocalErrorPageSoon(const NavigationRequest& failed,
+                                SandboxFlags sandbox,
+                                ParsedPolicy container_policy);
+  void CommitErrorPageOfSoon(
+      const NavigationRequest& failed,
+      SandboxFlags sandbox,
+      ParsedPolicy container_policy,
+      scoped_refptr<FrameNavigationEntry> traversed_entry,
+      std::optional<size_t> traversed_index,
+      bool repeats_request);
   // NavigationRequest::CheckResponseAdherenceToCoep(): whether the frame's
   // parent has an embedder policy that is compatible with cross-origin
   // isolation and a document that the frame makes without the network would

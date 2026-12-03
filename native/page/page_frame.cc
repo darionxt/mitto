@@ -509,18 +509,47 @@ void PageFrame::CommitErrorPageSoon(
     SandboxFlags sandbox,
     ParsedPolicy container_policy,
     scoped_refptr<FrameNavigationEntry> traversed_entry,
-    std::optional<size_t> traversed_index) {
+    std::optional<size_t> traversed_index,
+    bool repeats_request) {
+  CommitErrorPageOfSoon(provisional_request_, sandbox,
+                        std::move(container_policy), std::move(traversed_entry),
+                        traversed_index, repeats_request);
+}
+
+void PageFrame::CommitLocalErrorPageSoon(const NavigationRequest& failed,
+                                         SandboxFlags sandbox,
+                                         ParsedPolicy container_policy) {
+  // A navigation that the frame began, which a traversal asked for before it
+  // stops as it would one that waits.
+  navigation_began_at_ask_ = Top().traversal_asks_;
+  CommitErrorPageOfSoon(failed, sandbox, std::move(container_policy),
+                        /*traversed_entry=*/nullptr,
+                        /*traversed_index=*/std::nullopt,
+                        /*repeats_request=*/false);
+}
+
+void PageFrame::CommitErrorPageOfSoon(
+    const NavigationRequest& failed,
+    SandboxFlags sandbox,
+    ParsedPolicy container_policy,
+    scoped_refptr<FrameNavigationEntry> traversed_entry,
+    std::optional<size_t> traversed_index,
+    bool repeats_request) {
   // ComputePoliciesForError() gives it default policies, which are not
   // credentialless.
   LocalNavigation navigation;
   navigation.url = GURL(kErrorPageUrl);
   // In the session history as the navigation that failed would have gone.
-  navigation.replace = provisional_request_.replace;
-  navigation.reload = provisional_request_.reload;
-  navigation.failed_url = provisional_request_.url;
+  navigation.replace = failed.replace;
+  navigation.reload = failed.reload;
+  navigation.failed_url = failed.url;
   navigation.traversed_entry = std::move(traversed_entry);
   navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
+  // Its new entry holds it as the record of the request that failed, which a
+  // traversal to the entry repeats, where the Session made one of it.
+  navigation.committed.holds_record =
+      repeats_request && navigation.traversed_entry == nullptr;
   navigation.sandbox = sandbox;
   navigation.container_policy = std::move(container_policy);
   navigation.sandboxed_process = IsOriginSandboxed(navigation.sandbox);
@@ -1082,8 +1111,14 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   // it, and its activation comes from the old entry as it was before them, as
   // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
   // again for a window that its initial about:blank left to it, as a
-  // response's document has them.
-  HistoryItem item = HistoryItem::Create(url);
+  // response's document has them. An error page's is at the URL that failed,
+  // as DocumentLoader::UrlForHistory() gives the unreachable URL, which a
+  // traversal to it asks for again.
+  HistoryItem item = HistoryItem::Create(
+      navigation.committed.source == PageDocumentSource::kErrorPage &&
+              navigation.failed_url.is_valid()
+          ? navigation.failed_url
+          : url);
   std::optional<Navigation::ApiEntry> reloaded_from;
   if (navigation.reload) {
     if (old_history_item && from_item &&
@@ -1105,6 +1140,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     }
   }
   parent_->EnsureHistoryNode();
+  // An error page's entry repeats the navigation that failed.
+  const uint64_t record =
+      navigation.committed.holds_record ? window_->DocumentId() : kNoDocument;
   // The error page of a traversal that failed goes to the traversal's entry,
   // whose frame's entry stays, as Chrome's keeps the URL that failed.
   Navigation::EntryArrays arrays =
@@ -1116,9 +1154,12 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
                 navigation.reload    ? FrameLoadType::kReload
                 : navigation.replace ? FrameLoadType::kReplaceCurrentItem
                                      : FrameLoadType::kStandard,
-                /*record=*/0, /*traversed_item_sequence_number=*/0,
-                std::nullopt, old_document_was_initial,
+                record, /*traversed_item_sequence_number=*/0, std::nullopt,
+                old_document_was_initial,
                 navigation.failed_url.is_valid() ? navigation.failed_url : url);
+  if (record != kNoDocument) {
+    Top().ReleaseRecords(record);
+  }
   if (navigation.reload) {
     arrays.previous = std::move(reloaded_from);
   }
@@ -1386,7 +1427,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     StopLoaderAndNavigations();
     provisional_sandbox_ = PendingSandboxFlags();
     provisional_container_policy_ = PendingContainerPolicy();
-    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+    CommitLocalErrorPageSoon(request, provisional_sandbox_,
+                             provisional_container_policy_);
     return;
   }
   if (parent_ && (request.url.IsAboutSrcdoc() || request.url.IsAboutBlank())) {
@@ -1474,7 +1516,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     // A srcdoc takes its parent's policy, which is compatible with itself.
     if (IsBlockedByEmbedderPolicy(navigation.embedder_policy_isolates,
                                   navigation.credentialless)) {
-      CommitErrorPageSoon(navigation.sandbox, navigation.container_policy);
+      CommitLocalErrorPageSoon(request, navigation.sandbox,
+                               navigation.container_policy);
       return;
     }
     // The Session takes what the about:blank inherits of its initiator now,
@@ -1658,7 +1701,8 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
     // later task, as Chrome's browser commits one for a frame's navigation
     // that fails.
     if (parent_) {
-      CommitErrorPageSoon(PendingSandboxFlags(), PendingContainerPolicy());
+      CommitLocalErrorPageSoon(request, PendingSandboxFlags(),
+                               PendingContainerPolicy());
     }
     return false;
   }
@@ -2231,8 +2275,11 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   const v8::Context::Scope context_scope(context());
   Window& window = *window_;
   Document& document = window.GetDocument();
-  // What the entry holds, before any listener can change the history.
+  // What the entry holds, before any listener can change the history, and the
+  // origin that its document committed with, an error page's opaque one,
+  // which its URL, the one that failed, does not say.
   const HistoryItem target = entry->item();
+  const url::Origin target_origin = entry->origin();
   const HistoryItem* const current = window.CurrentHistoryItem();
   if (current &&
       target.document_sequence_number == current->document_sequence_number) {
@@ -2298,7 +2345,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
-      document.GetOrigin().IsSameOriginWith(url::Origin::Create(target.url))) {
+      document.GetOrigin().IsSameOriginWith(target_origin)) {
     Navigation::NavigateParams params;
     params.url = target.url;
     params.load_type = FrameLoadType::kBackForward;
@@ -3353,7 +3400,8 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
   // its document.
   if (parent_ && net_error != kNetErrorAborted && net_error != kNetOk) {
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_,
-                        std::move(traversed_entry), traversed_index);
+                        std::move(traversed_entry), traversed_index,
+                        /*repeats_request=*/true);
     return;
   }
   LetParentCheckCompleted();

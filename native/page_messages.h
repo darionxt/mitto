@@ -1000,7 +1000,8 @@ inline constexpr char kErrorPageUrl[] = "chrome-error://chromewebdata/";
 
 // A document that a Page has made. Its payload is the ID, a 64-bit number, the
 // source, a byte, a byte of flags, 1 for a sandboxed origin, 2 for a
-// credentialless document and 4 for a sandbox that withholds downloads, the
+// credentialless document, 4 for a sandbox that withholds downloads and 8 for
+// an error page whose entry holds it as its record, the
 // parent, a 64-bit number, then for a navigation's
 // response
 // the navigation's number, for an about:blank the initiator and the document
@@ -1038,6 +1039,11 @@ struct PageDocumentCommitted {
   // container's is_credentialless says. The Page sends it for a document of
   // no network, and the library works it out for a navigation's response.
   bool credentialless = false;
+  // For kErrorPage: whether its frame's entry in the session history names it
+  // as the record of what a traversal to the entry repeats, the navigation
+  // that failed, as Chrome's FrameNavigationEntry keeps the URL that failed;
+  // not for a traversal's, whose entry keeps its own.
+  bool holds_record = false;
 };
 
 // Where a dedicated worker's script comes from.

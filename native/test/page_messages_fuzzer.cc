@@ -248,7 +248,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           // The byte of flags.
           CHECK_EQ(payload[9], (committed.sandboxed_origin ? 1 : 0) |
                                    (committed.credentialless ? 2 : 0) |
-                                   (committed.downloads_sandboxed ? 4 : 0));
+                                   (committed.downloads_sandboxed ? 4 : 0) |
+                                   (committed.holds_record ? 8 : 0));
+          // Only an error page's entry holds it as its record.
+          CHECK(!committed.holds_record ||
+                committed.source == mitto::PageDocumentSource::kErrorPage);
           // A navigation's response, a srcdoc and an error page name one more
           // ID, the number of the navigation or the document that it
           // replaces, and an about:blank, a data: or a blob: URL's document
