@@ -206,6 +206,9 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   void ScheduleAttach(HTMLPlugInElement& element);
   // `element` is laid out at the next layout.
   void ScheduleLayout(HTMLPlugInElement& element);
+  // The object and embed elements of `root`'s flat tree get their layout
+  // objects anew at the next layout tree update, which finds them then.
+  void ScheduleSubtreeAttach(Node& root);
   // LocalFrameView::AddPartToUpdate().
   void AddPartToUpdate(HTMLPlugInElement& element);
   // Document::LoadPluginsSoon(): a layout from a task of the internal loading
@@ -242,6 +245,8 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   void RequestLayoutUpdate();
   // Document::UnblockLoadEventAfterLayoutTreeUpdate().
   void UnblockLoadEventAfterLayoutTreeUpdate();
+  // Adds the elements of the roots that wait to those that wait to attach.
+  void CollectSubtreeAttaches();
   // Document::HaveRenderBlockingStylesheetsLoaded(), and whether the
   // document's frame is the top-level one or had loaded another document.
   bool MayUpdateLayoutTree() const;
@@ -254,6 +259,7 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   bool UpdatePlugins();
 
   cppgc::Member<Document> document_;
+  WeakHeapVector<Node> awaiting_subtree_attach_;
   WeakHeapVector<HTMLPlugInElement> awaiting_attach_;
   WeakHeapVector<HTMLPlugInElement> awaiting_layout_;
   WeakHeapVector<HTMLPlugInElement> part_update_set_;

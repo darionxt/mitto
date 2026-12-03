@@ -239,19 +239,8 @@ void HTMLPlugInElement::ReattachSubtree() {
 // static
 void HTMLPlugInElement::ReattachPluginElementsIn(Node& root) {
   Document& document = root.GetDocument();
-  if (!root.IsConnected() || !document.DefaultView()) {
-    return;
-  }
-  PluginUpdates* const updates = &document.GetPluginUpdates();
-  // The shadow trees of the hosts inside it too, which the reattach takes.
-  NodeVector nodes;
-  root.CollectShadowIncludingInclusiveDescendants(nodes);
-  for (Node* const node : nodes) {
-    if (node->IsElementNode() &&
-        (static_cast<Element*>(node)->HasHTMLTagName(u"object") ||
-         static_cast<Element*>(node)->HasHTMLTagName(u"embed"))) {
-      updates->ScheduleAttach(*static_cast<HTMLPlugInElement*>(node));
-    }
+  if (root.IsConnected() && document.DefaultView()) {
+    document.GetPluginUpdates().ScheduleSubtreeAttach(root);
   }
 }
 
@@ -546,6 +535,7 @@ PluginUpdates::PluginUpdates(Document& document) : document_(&document) {
 
 void PluginUpdates::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
+  awaiting_subtree_attach_.Trace(visitor);
   awaiting_attach_.Trace(visitor);
   awaiting_layout_.Trace(visitor);
   part_update_set_.Trace(visitor);
@@ -602,7 +592,54 @@ void PluginUpdates::RequestLayoutUpdate() {
       cppgc::WeakPersistent<PluginUpdates>(this)));
 }
 
+void PluginUpdates::ScheduleSubtreeAttach(Node& root) {
+  // Once for each root until the update, however often it changes.
+  for (const Node* const waiting : awaiting_subtree_attach_.ToVector()) {
+    if (waiting == &root) {
+      return;
+    }
+  }
+  awaiting_subtree_attach_.push_back(&root);
+  RequestLayoutUpdate();
+}
+
+void PluginUpdates::CollectSubtreeAttaches() {
+  // The object and embed elements of each root's flat tree, which the
+  // reattach takes: those of its shadow trees and those that its slots take,
+  // at their places now.
+  const std::vector<Node*> roots = awaiting_subtree_attach_.ToVector();
+  awaiting_subtree_attach_.clear();
+  NodeVector pending;
+  for (Node* const root : roots) {
+    if (root && root->IsConnected() && &root->GetDocument() == document_) {
+      pending.emplace_back(root);
+    }
+  }
+  while (!pending.empty()) {
+    const cppgc::Persistent<Node> root = std::move(pending.back());
+    pending.pop_back();
+    NodeVector nodes;
+    root->CollectShadowIncludingInclusiveDescendants(nodes);
+    for (Node* const node : nodes) {
+      if (!node->IsElementNode()) {
+        continue;
+      }
+      auto* const element = static_cast<Element*>(node);
+      if (element->HasHTMLTagName(u"object") ||
+          element->HasHTMLTagName(u"embed")) {
+        awaiting_attach_.push_back(static_cast<HTMLPlugInElement*>(element));
+      } else if (element->HasHTMLTagName(u"slot")) {
+        for (Node* const assigned :
+             static_cast<HTMLSlotElement*>(element)->AssignedNodes()) {
+          pending.emplace_back(assigned);
+        }
+      }
+    }
+  }
+}
+
 void PluginUpdates::UpdateLayoutTree() {
+  CollectSubtreeAttaches();
   const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
       InTreeOrder(awaiting_attach_, *document_);
   awaiting_attach_.clear();

@@ -291,6 +291,32 @@ addEventListener('load', () => {
       }
       canvas.remove();
     }
+    // A slot takes each embed of the host into the flat tree, in either
+    // order, as Chrome makes their frames in either.
+    const slotHost = document.createElement('div');
+    const slotRoot = slotHost.attachShadow({mode: 'open'});
+    for (const name of ['second', 'first']) {
+      const slot = document.createElement('slot');
+      slot.name = name;
+      slotRoot.appendChild(slot);
+    }
+    for (const name of ['first', 'second']) {
+      const slotted = document.createElement('embed');
+      slotted.setAttribute('slot', name);
+      slotted.setAttribute('name', name);
+      slotted.setAttribute('src', `/child?nested-slot-${name}`);
+      slotted.setAttribute('type', 'text/html');
+      slotHost.appendChild(slotted);
+    }
+    const beforeSlots = window.length;
+    document.body.appendChild(slotHost);
+    await settle(2000);
+    const slottedNames = [];
+    for (let i = beforeSlots; i < window.length; ++i) {
+      slottedNames.push(window[i].name);
+    }
+    results.slotted = slottedNames.sort();
+    slotHost.remove();
     // A vertical tab is white space, which is no fallback content, so an
     // object that loads nothing does not take to it, and loads what a later
     // type and data name.
