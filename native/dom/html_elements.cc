@@ -475,8 +475,10 @@ void HTMLObjectElement::FinishParsingChildren() {
 bool HTMLObjectElement::HasFallbackContent() const {
   for (const Node* child = FirstChild(); child; child = child->NextSibling()) {
     if (child->IsTextNode()) {
+      // Text::ContainsOnlyWhitespaceOrEmpty(), whose ASCII white space has a
+      // vertical tab.
       if (!base::ContainsOnlyChars(static_cast<const Text*>(child)->Data(),
-                                   u" \t\n\f\r")) {
+                                   u" \t\n\v\f\r")) {
         return true;
       }
     } else if (!child->IsElementNode() ||

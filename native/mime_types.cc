@@ -309,6 +309,10 @@ std::string WellKnownMimeTypeForExtension(std::string_view extension) {
 }
 
 bool IsSupportedNonImageMimeType(std::string_view mime_type) {
+  // ToLowerASCIIOrEmpty(): a type of any other character is none.
+  if (!base::IsStringASCII(mime_type)) {
+    return false;
+  }
   const std::string lower = base::ToLowerASCII(mime_type);
   return kSupportedNonImageTypes.contains(lower) ||
          kSupportedJavascriptTypes.contains(lower) ||

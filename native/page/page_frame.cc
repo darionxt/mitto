@@ -3442,6 +3442,9 @@ void PageFrame::RenderFallbackContentSoon() {
 }
 
 void PageFrame::RenderFallbackContent(uint64_t number) {
+  // A navigation that the frame started since does not stop it, as Blink's
+  // Frame::RenderFallbackContent() shows the fallback whenever the browser's
+  // message comes.
   if (pending_fallback_ != number) {
     return;
   }

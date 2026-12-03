@@ -56,6 +56,11 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   void AnonymousNamedSetter(const std::u16string& name,
                             v8::Local<v8::Value> value);
 
+  // The object and embed elements in `root`, its shadow trees included, get
+  // their layout objects anew at the next layout tree update, as Blink's
+  // subtree reattach gives them, such as once a canvas becomes drawable.
+  static void ReattachPluginElementsIn(Node& root);
+
   // Node and Element:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void DidNotifySubtreeInsertionsToDocument() override;

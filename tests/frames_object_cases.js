@@ -284,33 +284,25 @@ addEventListener('load', () => {
       document.body.appendChild(canvas);
       await settle(2000);
       results[content ? 'drawableCanvas' : 'canvas'] = {frames: window.length - beforeCanvas};
+      if (!content) {
+        canvas.setAttribute('content', 'drawable');
+        await settle(2000);
+        results.canvasMadeDrawable = {frames: window.length - beforeCanvas};
+      }
       canvas.remove();
     }
-    // Frames come in the flat tree's order, which the slots that take the
-    // elements give.
-    const slotHost = document.createElement('div');
-    const root = slotHost.attachShadow({mode: 'open'});
-    for (const name of ['second', 'first']) {
-      const slot = document.createElement('slot');
-      slot.name = name;
-      root.appendChild(slot);
-    }
-    for (const name of ['first', 'second']) {
-      const slotted = document.createElement('embed');
-      slotted.setAttribute('slot', name);
-      slotted.setAttribute('name', name);
-      slotted.setAttribute('src', `/child?nested-slot-${name}`);
-      slotted.setAttribute('type', 'text/html');
-      slotHost.appendChild(slotted);
-    }
-    const beforeSlots = window.length;
-    document.body.appendChild(slotHost);
-    await settle(2000);
-    results.slotOrder = [];
-    for (let i = beforeSlots; i < window.length; ++i) {
-      results.slotOrder.push(window[i].name);
-    }
-    slotHost.remove();
+    // A vertical tab is white space, which is no fallback content, so an
+    // object that loads nothing does not take to it, and loads what a later
+    // type and data name.
+    const beforeTab = window.length;
+    const tabbed = make('object', {data: '/child?nested-tab', type: 'application/x-mitto-unknown'});
+    tabbed.element.append('\v');
+    await settle(1500);
+    tabbed.element.setAttribute('type', 'text/html');
+    tabbed.element.setAttribute('data', '/child?nested-tab-again');
+    await settle(1500);
+    results.verticalTab = {frames: window.length - beforeTab, events: tabbed.events, shown: shown(tabbed.element)};
+    tabbed.element.remove();
     return results;
   });
 

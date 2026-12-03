@@ -239,9 +239,14 @@ url::Origin HTMLFrameOwnerElement::OriginForPermissionsPolicy() const {
 void HTMLFrameOwnerElement::UpdateContainerPolicy() {
   container_policy_.clear();
   if (!HasHTMLTagName(u"iframe")) {
-    // GetLegacyFramePolicies(): a frame element's documents have no fullscreen.
+    // GetLegacyFramePolicies(): the documents of a frame, object or embed
+    // element have no fullscreen, and may have unload for any origin, which
+    // the parent's own policy still decides, as they have no allow.
     container_policy_.emplace_back(PolicyFeatureNamed("fullscreen"),
                                    PolicyAllowlist());
+    container_policy_.emplace_back(
+        PolicyFeatureNamed("unload"),
+        PolicyAllowlist{.all_origins = true, .opaque_source = true});
     return;
   }
   // HTMLIFrameElement::ConstructContainerPolicy().

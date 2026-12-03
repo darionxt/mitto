@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -23,6 +22,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
 #include "url/url_constants.h"
@@ -86,9 +86,9 @@ PluginUpdates* PluginUpdatesOf(const Element& element) {
 // meets, each list counted once: those of a node, which a shadow root is
 // too, and the nodes that a slot takes.
 struct ChildPlaces {
-  std::unordered_map<const Node*, std::unordered_map<const Node*, size_t>>
+  absl::flat_hash_map<const Node*, absl::flat_hash_map<const Node*, size_t>>
       children;
-  std::unordered_map<const Node*, std::unordered_map<const Node*, size_t>>
+  absl::flat_hash_map<const Node*, absl::flat_hash_map<const Node*, size_t>>
       assigned;
 };
 
@@ -143,6 +143,10 @@ std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
   });
   std::ranges::sort(unique);
   unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
+  // One, which has no order to take.
+  if (unique.size() == 1) {
+    return {cppgc::Persistent<HTMLPlugInElement>(unique.front())};
+  }
   ChildPlaces places;
   std::vector<
       std::pair<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>>
@@ -229,13 +233,19 @@ void HTMLPlugInElement::SetNeedsLayout() {
 }
 
 void HTMLPlugInElement::ReattachSubtree() {
-  PluginUpdates* const updates = PluginUpdatesOf(*this);
-  if (!updates) {
+  ReattachPluginElementsIn(*this);
+}
+
+// static
+void HTMLPlugInElement::ReattachPluginElementsIn(Node& root) {
+  Document& document = root.GetDocument();
+  if (!root.IsConnected() || !document.DefaultView()) {
     return;
   }
+  PluginUpdates* const updates = &document.GetPluginUpdates();
   // The shadow trees of the hosts inside it too, which the reattach takes.
   NodeVector nodes;
-  CollectShadowIncludingInclusiveDescendants(nodes);
+  root.CollectShadowIncludingInclusiveDescendants(nodes);
   for (Node* const node : nodes) {
     if (node->IsElementNode() &&
         (static_cast<Element*>(node)->HasHTMLTagName(u"object") ||
@@ -396,6 +406,12 @@ bool HTMLPlugInElement::LaysOutChildren(const Element& element) {
     return static_cast<const HTMLPlugInElement&>(element).UsesFallbackContent();
   }
   if (element.HasHTMLTagName(u"canvas")) {
+    // HTMLCanvasElement::CreateLayoutObject(): a canvas of a document that
+    // runs no scripts is laid out as any element is, with its children.
+    if (Window* const window = element.GetDocument().DefaultView();
+        !window || !window->CanExecuteScripts(/*about_to_execute=*/false)) {
+      return true;
+    }
     // Only where the Persona's CanvasDrawElement is on, which gives content
     // its drawable state.
     v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();

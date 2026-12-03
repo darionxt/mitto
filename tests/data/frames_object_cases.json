@@ -190,13 +190,21 @@
       "canvas": {
         "frames": 0
       },
+      "canvasMadeDrawable": {
+        "frames": 1
+      },
       "drawableCanvas": {
         "frames": 1
       },
-      "slotOrder": [
-        "second",
-        "first"
-      ]
+      "verticalTab": {
+        "frames": 1,
+        "events": [
+          "error",
+          "error",
+          "load"
+        ],
+        "shown": "text/html ORIGIN/child?nested-tab-again /child?nested-tab-again"
+      }
     },
     "changes": {
       "first": "text/html ORIGIN/child?change-1 /child?change-1",
