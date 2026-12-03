@@ -166,6 +166,8 @@ void HTMLEmbedElement::ParseEmbedAttribute(const QualifiedName& name,
     SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
                      : std::u16string());
     SetDisposeView();
+  } else if (name.local_name == u"loading") {
+    LoadingAttributeChanged(new_value);
   } else if (name.local_name == u"src") {
     SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
                      : std::u16string());
@@ -187,10 +189,12 @@ void HTMLEmbedElement::UpdatePluginInternal() {
   if (Url().empty() && ServiceType().empty()) {
     return;
   }
-  // What fails to load fires nothing at an embed.
-  if (HasLayoutObject()) {
-    RequestObject();
+  if (!HasLayoutObject()) {
+    return;
   }
+  OverrideFlashEmbedWithHtml();
+  // What fails to load fires nothing at an embed.
+  RequestObject();
 }
 
 // static
@@ -419,6 +423,8 @@ void HTMLObjectElement::ParseObjectAttribute(const QualifiedName& name,
     }
   } else if (name.local_name == u"classid") {
     ReloadPluginOnAttributeChange(name.local_name);
+  } else if (name.local_name == u"loading") {
+    LoadingAttributeChanged(new_value);
   }
 }
 
@@ -490,6 +496,7 @@ void HTMLObjectElement::UpdatePluginInternal() {
   if (!HasLayoutObject()) {
     return;
   }
+  OverrideFlashEmbedWithHtml();
   // HasValidClassId(): a classid, which no plugin of a Page takes, shows the
   // fallback content.
   const std::u16string* const class_id = FindAttribute(u"classid");

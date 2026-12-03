@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -12,12 +13,14 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "url/gurl.h"
+#include "url/third_party/mozilla/url_parse.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -30,17 +33,27 @@ namespace {
 // last path component, as MIMETypeRegistry::GetWellKnownMIMETypeForExtension()
 // asks //net.
 std::string MimeTypeFromUrl(const GURL& url) {
-  // KURL::LastPathComponent(), which a path's last slash does not end.
-  std::string_view path = url.path();
-  if (path.ends_with('/')) {
-    path.remove_suffix(1);
-  }
-  const std::string file(path.substr(path.rfind('/') + 1));
-  const size_t dot = file.rfind('.');
-  if (dot == std::string::npos) {
+  // KURL::LastPathComponent(): url::ExtractFileName() of the path less a last
+  // slash, which ends the name at a semicolon, and none of a URL that does
+  // not parse.
+  if (!url.is_valid()) {
     return std::string();
   }
-  return WellKnownMimeTypeForExtension(std::string_view(file).substr(dot + 1));
+  const std::string& spec = url.spec();
+  url::Component path = url.parsed_for_possibly_invalid_spec().path;
+  if (path.is_nonempty() && spec[path.end() - 1] == '/') {
+    --path.len;
+  }
+  url::Component file;
+  url::ExtractFileName(spec, path, &file);
+  const std::string_view name =
+      file.is_nonempty() ? std::string_view(spec).substr(file.begin, file.len)
+                         : std::string_view();
+  const size_t dot = name.rfind('.');
+  if (dot == std::string_view::npos) {
+    return std::string();
+  }
+  return WellKnownMimeTypeForExtension(name.substr(dot + 1));
 }
 
 // MIMETypeRegistry::IsJavaAppletMIMEType().
@@ -64,10 +77,15 @@ PluginUpdates* PluginUpdatesOf(const Element& element) {
   return document.DefaultView() ? &document.GetPluginUpdates() : nullptr;
 }
 
+// The places of the children of the parents that a batch meets, each
+// parent's counted once.
+using ChildPlaces =
+    std::unordered_map<const Node*, std::unordered_map<const Node*, size_t>>;
+
 // The place of `node` in shadow-including tree order: the place of it and of
 // each of its ancestors among their siblings, from the document down, with a
 // shadow root before its host's children.
-std::vector<size_t> TreeOrderKey(const Node& node) {
+std::vector<size_t> TreeOrderKey(const Node& node, ChildPlaces& places) {
   std::vector<size_t> key;
   const Node* current = &node;
   while (current) {
@@ -80,12 +98,15 @@ std::vector<size_t> TreeOrderKey(const Node& node) {
     if (!parent) {
       break;
     }
-    size_t index = 1;
-    for (const Node* sibling = parent->FirstChild();
-         sibling && sibling != current; sibling = sibling->NextSibling()) {
-      ++index;
+    auto [found, inserted] = places.try_emplace(parent);
+    if (inserted) {
+      size_t index = 0;
+      for (const Node* child = parent->FirstChild(); child;
+           child = child->NextSibling()) {
+        found->second.emplace(child, ++index);
+      }
     }
-    key.push_back(index);
+    key.push_back(found->second.at(current));
     current = parent;
   }
   std::ranges::reverse(key);
@@ -99,22 +120,28 @@ std::vector<size_t> TreeOrderKey(const Node& node) {
 std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
     const WeakHeapVector<HTMLPlugInElement>& elements,
     const Document& document) {
+  // Each once, before any is placed.
+  std::vector<HTMLPlugInElement*> unique = elements.ToVector();
+  std::erase_if(unique, [&document](const HTMLPlugInElement* element) {
+    return !element || !element->IsConnected() ||
+           &element->GetDocument() != &document;
+  });
+  std::ranges::sort(unique);
+  unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
+  ChildPlaces places;
   std::vector<
       std::pair<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>>
       keyed;
-  for (HTMLPlugInElement* const element : elements.ToVector()) {
-    if (element && element->IsConnected() &&
-        &element->GetDocument() == &document) {
-      keyed.emplace_back(TreeOrderKey(*element), element);
-    }
+  keyed.reserve(unique.size());
+  for (HTMLPlugInElement* const element : unique) {
+    keyed.emplace_back(TreeOrderKey(*element, places), element);
   }
-  std::ranges::stable_sort(
-      keyed, {}, [](const auto& item) -> const auto& { return item.first; });
+  std::ranges::sort(keyed, {},
+                    [](const auto& item) -> const auto& { return item.first; });
   std::vector<cppgc::Persistent<HTMLPlugInElement>> items;
+  items.reserve(keyed.size());
   for (auto& [key, element] : keyed) {
-    if (items.empty() || items.back().Get() != element.Get()) {
-      items.push_back(std::move(element));
-    }
+    items.push_back(std::move(element));
   }
   return items;
 }
@@ -191,7 +218,10 @@ void HTMLPlugInElement::ReattachSubtree() {
   if (!updates) {
     return;
   }
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+  // The shadow trees of the hosts inside it too, which the reattach takes.
+  NodeVector nodes;
+  CollectShadowIncludingInclusiveDescendants(nodes);
+  for (Node* const node : nodes) {
     if (node->IsElementNode() &&
         (static_cast<Element*>(node)->HasHTMLTagName(u"object") ||
          static_cast<Element*>(node)->HasHTMLTagName(u"embed"))) {
@@ -417,6 +447,16 @@ bool HTMLPlugInElement::RequestObject() {
       /*replace_current_item=*/true);
 }
 
+void HTMLPlugInElement::OverrideFlashEmbedWithHtml() {
+  const GURL overridden =
+      mitto::OverrideFlashEmbedWithHtml(GetDocument().CompleteUrl(url_));
+  if (overridden.is_empty()) {
+    return;
+  }
+  url_ = base::UTF8ToUTF16(overridden.spec());
+  SetServiceType(u"text/html");
+}
+
 void HTMLPlugInElement::DispatchErrorEvent() {
   bindings::EventInit init;
   Event* const event = Event::Create(u"error", init);
@@ -447,7 +487,11 @@ bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
   return true;
 }
 
-PluginUpdates::PluginUpdates(Document& document) : document_(&document) {}
+PluginUpdates::PluginUpdates(Document& document) : document_(&document) {
+  // The Page's main thread makes them all.
+  static uint64_t last_id = 0;
+  id_ = ++last_id;
+}
 
 void PluginUpdates::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
@@ -483,9 +527,11 @@ void PluginUpdates::ScheduleLayout(HTMLPlugInElement& element) {
 }
 
 void PluginUpdates::AddPartToUpdate(HTMLPlugInElement& element) {
-  part_update_set_.EraseIf([&element](HTMLPlugInElement* item) {
-    return !item || item == &element;
-  });
+  // Once, in the place that it first took, as in Blink's linked set.
+  if (element.queued_in_updates_ == id_) {
+    return;
+  }
+  element.queued_in_updates_ = id_;
   part_update_set_.push_back(&element);
 }
 
@@ -590,6 +636,7 @@ bool PluginUpdates::UpdatePlugins() {
   std::vector<cppgc::Persistent<HTMLPlugInElement>> elements;
   for (HTMLPlugInElement* const element : part_update_set_.ToVector()) {
     if (element) {
+      element->queued_in_updates_ = 0;
       elements.emplace_back(element);
     }
   }
@@ -599,10 +646,13 @@ bool PluginUpdates::UpdatePlugins() {
       element->UpdatePlugin();
     }
     // One that asked for itself again waits no more.
-    HTMLPlugInElement* const updated = element.Get();
-    part_update_set_.EraseIf([updated](HTMLPlugInElement* item) {
-      return !item || item == updated;
-    });
+    if (element->queued_in_updates_ == id_) {
+      element->queued_in_updates_ = 0;
+      HTMLPlugInElement* const updated = element.Get();
+      part_update_set_.EraseIf([updated](HTMLPlugInElement* item) {
+        return !item || item == updated;
+      });
+    }
   }
   return part_update_set_.empty();
 }

@@ -1318,6 +1318,11 @@ class HtmlTreeBuilder {
               .local_name = token.name,
               .namespace_uri = std::u16string(html_names::kXhtmlNamespace)},
           /*asynchronous=*/false);
+      // A customized built-in object loads nothing until the parser has put
+      // in its children, as an object that the parser makes.
+      if (element->HasHTMLTagName(u"object")) {
+        static_cast<HTMLObjectElement*>(element.Get())->SetCreatedByParser();
+      }
       for (const HtmlAttribute& attribute : token.attributes) {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }

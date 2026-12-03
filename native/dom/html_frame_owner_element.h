@@ -123,6 +123,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
   // goes, with its documents.
   void DisconnectContentFrame();
+  // HTMLFrameOwnerElement::ParseAttribute() of loading, which any frame's
+  // element has: a frame that waits loads now, unless it is still lazy.
+  void LoadingAttributeChanged(const std::u16string* new_value);
 
   // Element:
   void AttributeChanged(const QualifiedName& name,

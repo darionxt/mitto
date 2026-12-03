@@ -22,6 +22,7 @@ import http.server
 import json
 import select
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Iterable, Iterator, Mapping
@@ -32,6 +33,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._native import PrivateSettings
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
@@ -75,6 +77,9 @@ _HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").
 _LOADING_CASES = (_TESTS / "frames_loading_cases.js").read_text()
 _LOADING_AS_CHROME = json.loads((_TESTS / "data" / "frames_loading_cases.json").read_text())
 _OBJECT_CASES = (_TESTS / "frames_object_cases.js").read_text()
+# The tests' private certificate, which a Session takes for one of any name.
+_PRIVATE_CERTIFICATE = _TESTS / "data" / "private_certificate.pem"
+_PRIVATE_CERTIFICATE_SPKI_HASH = "nVtNMMWlVAx2QAb+AXEK53cS8Fm8sDeKSomcP5jydFk="
 _OBJECT_AS_CHROME = json.loads((_TESTS / "data" / "frames_object_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
@@ -147,7 +152,7 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     event stream of one message, after 300 ms; /unparseable... a redirect to a URL of the request's host that does not
     parse for its first request and the document of /child... for each later one; /star a text body whose type is */*;
     /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML;
-    /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body, an attachment for a query that says download; anything else the top-level page.
+    /embed/... a document that posts its URL to its parent; /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body, an attachment for a query that says download; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -208,6 +213,9 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
         return 200, {**html_type, "Cache-Control": "no-store"}, body
     if path == "/star":
         return 200, {"Content-Type": "*/*"}, b"Hello World!"
+    if path.startswith("/embed/"):
+        body = b"<!doctype html><script>parent.postMessage(location.href, '*')</script>"
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
     if path.startswith("/doc.svg"):
         body = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="5"><title>svg</title></svg>'
         return 200, {"Content-Type": "image/svg+xml", "Cache-Control": "no-store"}, body
@@ -646,6 +654,72 @@ def test_object_and_embed_frames_load_as_chrome_s(page_url: str) -> None:
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
         assert record[section] == expected, section
+
+
+@dataclasses.dataclass
+class _PlayerServer:
+    """A server over TLS, with the tests' private certificate, which answers as answer() does and keeps the paths that
+    it got."""
+
+    origin: str
+    paths: list[str]
+
+
+@pytest.fixture
+def player_server() -> Iterator[_PlayerServer]:
+    paths: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            paths.append(self.path)
+            status, headers, body = answer(self.path, {name.lower(): value for name, value in self.headers.items()})
+            self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(_PRIVATE_CERTIFICATE)
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield _PlayerServer(f"https://www.youtube.com:{server.server_port}", paths)
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("tag", ["embed", "object"])
+def test_a_flash_video_embed_loads_its_html_player(page_url: str, player_server: _PlayerServer, tag: str) -> None:
+    # ChromeContentRendererClient::OverrideFlashEmbedWithHTML(): a YouTube Flash embed loads its player's /embed/ as
+    # HTML, with its parameters put right, whatever type it says. YouTube's names are preloaded for HSTS, so the player
+    # answers over TLS.
+    attribute = "src" if tag == "embed" else "data"
+    script = f"""new Promise((resolve) => {{
+      const element = document.createElement('{tag}');
+      element.setAttribute('type', 'application/x-shockwave-flash');
+      element.setAttribute('{attribute}', '{player_server.origin}/v/video&t=5&u=6');
+      element.addEventListener('load', () => resolve(window.length));
+      document.body.appendChild(element);
+    }})"""
+    settings = PrivateSettings(
+        host_resolver_rules="MAP www.youtube.com 127.0.0.1",
+        ignore_certificate_errors_spki_list=[_PRIVATE_CERTIFICATE_SPKI_HASH],
+    )
+    with (
+        mitto.Session(_settings=settings) as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == 1
+
+    assert player_server.paths == ["/embed/video?t=5&u=6"]
 
 
 @pytest.mark.usefixtures("page_program")

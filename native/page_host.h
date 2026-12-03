@@ -932,6 +932,9 @@ class PageHost final : public PageChannel::Delegate {
     // Its Request Kind, an iframe's, an object's or an embed's, which a
     // traversal that repeats it goes as.
     PageRequestKind kind = PageRequestKind::kIframe;
+    // Whether its response is an object's whose status is not a success,
+    // which makes no document, only the object's fallback content.
+    bool fallback_only = false;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a

@@ -2583,8 +2583,10 @@ void PageHost::OnRequestBodyEnded(const PageRequestBodyEnded& ended) {
 void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_started();
   request.set_response_url(GURL(event.url));
-  if (request.is_navigation() && !MakesDocument(event) &&
-      !RendersObjectFallback(request, event)) {
+  if (RendersObjectFallback(request, event)) {
+    // Its record can never make a document, whatever the Page says.
+    frame_navigation_responses_.at(request.number()).fallback_only = true;
+  } else if (request.is_navigation() && !MakesDocument(event)) {
     DropNavigation(request, event);
     return;
   }
@@ -4157,6 +4159,12 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         }
         if (found->second.parent != committed.parent) {
           Refuse("a frame's document under another parent than its frame's");
+          return;
+        }
+        if (found->second.fallback_only) {
+          Refuse(
+              "a frame's document of an object's response that makes none, "
+              "whose status is not a success");
           return;
         }
         // A traversal of the frame may repeat its navigation, as for a

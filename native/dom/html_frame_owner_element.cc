@@ -185,19 +185,7 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
              HasHTMLTagName(u"iframe")) {
     UpdateContainerPolicy();
   } else if (name.local_name == u"loading") {
-    // HTMLFrameOwnerElement::ParseAttribute(): eager, or anything but lazy in
-    // a page in front, loads a frame that waits now.
-    const bool eager =
-        new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"eager");
-    const bool lazy =
-        new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"lazy");
-    if (GetDocument().DefaultView() &&
-        (eager || !lazy || GetDocument().Hidden())) {
-      should_lazy_load_children_ = false;
-      if (IsLazyLoadPending()) {
-        LoadLazyFrameImmediately();
-      }
-    }
+    LoadingAttributeChanged(new_value);
   } else if (name.local_name == u"credentialless" &&
              HasHTMLTagName(u"iframe")) {
     // HTMLIFrameElement::ParseAttribute(): its frame tells the browser of a
@@ -381,6 +369,23 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
   content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
                                     replace_current_item);
   return true;
+}
+
+void HTMLFrameOwnerElement::LoadingAttributeChanged(
+    const std::u16string* new_value) {
+  // HTMLFrameOwnerElement::ParseAttribute(): eager, or anything but lazy in
+  // a page in front, loads a frame that waits now.
+  const bool eager =
+      new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"eager");
+  const bool lazy =
+      new_value && base::EqualsCaseInsensitiveASCII(*new_value, u"lazy");
+  if (GetDocument().DefaultView() &&
+      (eager || !lazy || GetDocument().Hidden())) {
+    should_lazy_load_children_ = false;
+    if (IsLazyLoadPending()) {
+      LoadLazyFrameImmediately();
+    }
+  }
 }
 
 FetchReferrerPolicy HTMLFrameOwnerElement::ReferrerPolicyAttribute() const {

@@ -266,6 +266,8 @@ source_set("dom") {
     "file_reader_loader.h",
     "file_reader_sync.cc",
     "file_reader_sync.h",
+    "flash_embed_rewrite.cc",
+    "flash_embed_rewrite.h",
     "form_control_attributes.cc",
     "form_control_attributes.h",
     "form_data.cc",

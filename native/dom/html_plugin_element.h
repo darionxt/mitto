@@ -115,6 +115,11 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // HTMLPlugInElement::DispatchErrorEvent(): error at the element.
   void DispatchErrorEvent();
 
+  // The update's OverrideFlashEmbedWithHTML(): a legacy Flash video embed's
+  // URL becomes its HTML player's, of type text/html, as Chrome's renderer
+  // client rewrites it (flash_embed_rewrite.h).
+  void OverrideFlashEmbedWithHtml();
+
   // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
   // content in place of what it loaded, which an embed has none of.
   virtual bool UsesFallbackContent() const;
@@ -172,6 +177,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   bool has_embedded_view_ = false;
   bool dispose_view_ = false;
   bool is_delaying_load_event_ = false;
+  // The ID of the plugin updates whose set holds the element, 0 for none.
+  uint64_t queued_in_updates_ = 0;
 };
 
 // The plugin updates of a document of a window, as Blink's Document and
@@ -247,6 +254,8 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   uint64_t plugin_loading_task_ = 0;
   uint64_t update_plugins_task_ = 0;
   uint64_t last_task_ = 0;
+  // Its own, which no other plugin updates of the process have.
+  uint64_t id_ = 0;
 };
 
 }  // namespace mitto
