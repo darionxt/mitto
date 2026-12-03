@@ -62,6 +62,8 @@
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -354,6 +356,14 @@ bool HTMLCollection::Matches(const Element& element) const {
       return element.HasHTMLTagName(u"tr");
     case Type::kRowCells:
       return element.HasHTMLTagName(u"td") || element.HasHTMLTagName(u"th");
+    case Type::kSelectOptions:
+      // Elements() finds them itself, from the select's option list.
+      NOTREACHED();
+    case Type::kSelectedOptions:
+      return element.HasHTMLTagName(u"option") &&
+             static_cast<const HTMLOptionElement&>(element).Selected() &&
+             static_cast<const HTMLOptionElement&>(element)
+                     .OwnerSelectElement() == root_.Get();
     case Type::kTagCollection:
       return name_ == u"*" || name_ == element.TagQName().ToString();
     case Type::kHTMLTagCollection:
@@ -453,6 +463,16 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
   }
   if (type_ == Type::kFormControls) {
     AppendFormControls(*root_, elements_);
+    return elements_;
+  }
+  if (type_ == Type::kSelectOptions) {
+    // HTMLOptionsCollection::ElementMatches() takes the options that belong
+    // to the select, which its option list walks to, skipping the subtrees
+    // that hold none of them.
+    for (HTMLOptionElement& option :
+         static_cast<HTMLSelectElement&>(*root_).GetOptionList()) {
+      elements_.push_back(&option);
+    }
     return elements_;
   }
   if (type_ == Type::kChildren || type_ == Type::kTBodies ||

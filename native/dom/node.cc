@@ -4,6 +4,7 @@
 #include <utility>
 #include <variant>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/memory/raw_ptr_exclusion.h"
@@ -1567,6 +1568,8 @@ void Node::RemoveChildren() {
   // checks the slots of all of them before any leaves.
   const ChildListMutationScope mutation(*this);
   slot_assignment::WillRemoveChildren(*this);
+  const base::AutoReset<bool> removing_all_children(&removing_all_children_,
+                                                    true);
   while (Node* const child = FirstChild()) {
     RemoveChildChecking(*child, /*check_slot_change=*/false);
   }
