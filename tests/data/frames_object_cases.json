@@ -186,7 +186,17 @@
       },
       "unslotted": {
         "frames": 0
-      }
+      },
+      "canvas": {
+        "frames": 0
+      },
+      "drawableCanvas": {
+        "frames": 1
+      },
+      "slotOrder": [
+        "second",
+        "first"
+      ]
     },
     "changes": {
       "first": "text/html ORIGIN/child?change-1 /child?change-1",

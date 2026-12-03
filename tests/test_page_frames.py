@@ -34,6 +34,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._native import PrivateSettings
+from mitto._persona import CHROME_155_WINDOWS, CHROME_157_WINDOWS
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
@@ -654,6 +655,30 @@ def test_object_and_embed_frames_load_as_chrome_s(page_url: str) -> None:
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
         assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(("persona", "frames"), [(CHROME_155_WINDOWS, 0), (CHROME_157_WINDOWS, 1)])
+def test_an_embed_in_a_drawable_canvas_loads_where_the_persona_draws_elements(
+    page_url: str, persona: str, frames: int
+) -> None:
+    # LayoutHTMLCanvas lays out the children of a canvas whose content is drawable only with CanvasDrawElement, which
+    # the Personas of Chrome 155 and 156 turn off.
+    script = """new Promise((resolve) => {
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('content', 'drawable');
+      const embed = document.createElement('embed');
+      embed.setAttribute('src', '/child?drawable-canvas');
+      embed.setAttribute('type', 'text/html');
+      canvas.appendChild(embed);
+      document.body.appendChild(canvas);
+      setTimeout(() => resolve(window.length), 1500);
+    })"""
+    with (
+        mitto.Session(persona=persona) as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == frames
 
 
 @dataclasses.dataclass

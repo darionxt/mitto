@@ -11,10 +11,14 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -24,6 +28,7 @@
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -77,36 +82,47 @@ PluginUpdates* PluginUpdatesOf(const Element& element) {
   return document.DefaultView() ? &document.GetPluginUpdates() : nullptr;
 }
 
-// The places of the children of the parents that a batch meets, each
-// parent's counted once.
-using ChildPlaces =
-    std::unordered_map<const Node*, std::unordered_map<const Node*, size_t>>;
+// The places of the nodes in the lists of flat-tree children that a batch
+// meets, each list counted once: those of a node, which a shadow root is
+// too, and the nodes that a slot takes.
+struct ChildPlaces {
+  std::unordered_map<const Node*, std::unordered_map<const Node*, size_t>>
+      children;
+  std::unordered_map<const Node*, std::unordered_map<const Node*, size_t>>
+      assigned;
+};
 
-// The place of `node` in shadow-including tree order: the place of it and of
-// each of its ancestors among their siblings, from the document down, with a
-// shadow root before its host's children.
+// The place of `node` in flat tree order, as Blink's style recalc and layout
+// walk the tree: its place and each of its flat-tree ancestors' among the
+// flat-tree children of their parents, from the document down. A node out of
+// the flat tree is placed by what of it is in none, which keeps the order
+// strict.
 std::vector<size_t> TreeOrderKey(const Node& node, ChildPlaces& places) {
   std::vector<size_t> key;
   const Node* current = &node;
-  while (current) {
-    if (current->IsShadowRoot()) {
-      key.push_back(0);
-      current = static_cast<const ShadowRoot*>(current)->Host();
-      continue;
-    }
-    const Node* const parent = current->ParentNode();
-    if (!parent) {
-      break;
-    }
-    auto [found, inserted] = places.try_emplace(parent);
+  while (const Node* const parent = current->FlatTreeParent()) {
+    const Node* const dom_parent = current->ParentNode();
+    const bool slotted =
+        dom_parent != parent && !(dom_parent && dom_parent->IsShadowRoot());
+    const Node* const owner = slotted ? parent : dom_parent;
+    auto [found, inserted] =
+        (slotted ? places.assigned : places.children).try_emplace(owner);
     if (inserted) {
       size_t index = 0;
-      for (const Node* child = parent->FirstChild(); child;
-           child = child->NextSibling()) {
-        found->second.emplace(child, ++index);
+      if (slotted) {
+        for (const Node* const assigned :
+             static_cast<const HTMLSlotElement*>(parent)->AssignedNodes()) {
+          found->second.emplace(assigned, ++index);
+        }
+      } else {
+        for (const Node* child = owner->FirstChild(); child;
+             child = child->NextSibling()) {
+          found->second.emplace(child, ++index);
+        }
       }
     }
-    key.push_back(found->second.at(current));
+    const auto place = found->second.find(current);
+    key.push_back(place != found->second.end() ? place->second : 0);
     current = parent;
   }
   std::ranges::reverse(key);
@@ -114,8 +130,7 @@ std::vector<size_t> TreeOrderKey(const Node& node, ChildPlaces& places) {
 }
 
 // The elements of `elements` that are still connected to `document`, each
-// once, in tree order, shadow trees included, as Blink's style recalc and
-// layout walk the tree, held while a script that one's update runs may
+// once, in flat tree order, held while a script that one's update runs may
 // remove another.
 std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
     const WeakHeapVector<HTMLPlugInElement>& elements,
@@ -381,13 +396,33 @@ bool HTMLPlugInElement::LaysOutChildren(const Element& element) {
     return static_cast<const HTMLPlugInElement&>(element).UsesFallbackContent();
   }
   if (element.HasHTMLTagName(u"canvas")) {
+    // Only where the Persona's CanvasDrawElement is on, which gives content
+    // its drawable state.
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
     const std::u16string* const content = element.FindAttribute(u"content");
-    return content && base::EqualsCaseInsensitiveASCII(*content, u"drawable");
+    return features &&
+           features->IsEnabled(bindings::RuntimeFeature::kCanvasDrawElement) &&
+           content && base::EqualsCaseInsensitiveASCII(*content, u"drawable");
   }
   return !element.HasHTMLTagName(u"embed") &&
          !element.HasHTMLTagName(u"iframe") &&
          !element.HasHTMLTagName(u"frame") && !element.HasHTMLTagName(u"img") &&
          !element.HasHTMLTagName(u"video") && !element.HasHTMLTagName(u"audio");
+}
+
+bool HTMLPlugInElement::AllowedToLoadFrameUrl() const {
+  const Frame* const frame = ContentFrame();
+  if (!frame ||
+      !GetDocument().CompleteUrl(url_).SchemeIs(url::kJavaScriptScheme)) {
+    return true;
+  }
+  const Window* const window = GetDocument().ContextWindow();
+  const Window* const frame_window = frame->DomWindow();
+  return window && frame_window &&
+         window->GetSecurityOrigin().IsSameOriginWith(
+             frame_window->GetSecurityOrigin());
 }
 
 bool HTMLPlugInElement::IsImageType() const {

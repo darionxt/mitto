@@ -270,6 +270,47 @@ addEventListener('load', () => {
     await settle(2000);
     results.unslotted = {frames: window.length - beforeHost};
     host.remove();
+    // A canvas lays out its children only where its content is drawable.
+    for (const content of [null, 'drawable']) {
+      const beforeCanvas = window.length;
+      const canvas = document.createElement('canvas');
+      if (content) {
+        canvas.setAttribute('content', content);
+      }
+      const inCanvas = document.createElement('embed');
+      inCanvas.setAttribute('src', `/child?nested-canvas-${content}`);
+      inCanvas.setAttribute('type', 'text/html');
+      canvas.appendChild(inCanvas);
+      document.body.appendChild(canvas);
+      await settle(2000);
+      results[content ? 'drawableCanvas' : 'canvas'] = {frames: window.length - beforeCanvas};
+      canvas.remove();
+    }
+    // Frames come in the flat tree's order, which the slots that take the
+    // elements give.
+    const slotHost = document.createElement('div');
+    const root = slotHost.attachShadow({mode: 'open'});
+    for (const name of ['second', 'first']) {
+      const slot = document.createElement('slot');
+      slot.name = name;
+      root.appendChild(slot);
+    }
+    for (const name of ['first', 'second']) {
+      const slotted = document.createElement('embed');
+      slotted.setAttribute('slot', name);
+      slotted.setAttribute('name', name);
+      slotted.setAttribute('src', `/child?nested-slot-${name}`);
+      slotted.setAttribute('type', 'text/html');
+      slotHost.appendChild(slotted);
+    }
+    const beforeSlots = window.length;
+    document.body.appendChild(slotHost);
+    await settle(2000);
+    results.slotOrder = [];
+    for (let i = beforeSlots; i < window.length; ++i) {
+      results.slotOrder.push(window[i].name);
+    }
+    slotHost.remove();
     return results;
   });
 

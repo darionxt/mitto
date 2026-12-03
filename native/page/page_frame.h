@@ -178,14 +178,6 @@ class PageFrame final : public NavigationClient, public Frame {
   // keeps its document, or a child frame commits Chrome's error page for a
   // navigation that failed. `loader` goes.
   void NavigationEndedWithoutDocument(DocumentLoader& loader, int net_error);
-  // NavigationRequest::ShouldRenderFallbackContentForResponse(): whether the
-  // response to the frame's navigation, of `status`, makes no document, as
-  // for an object's frame, whose response's status is not a success.
-  bool RendersFallbackForResponse(int32_t status) const;
-  // `loader` has read the body of such a response to its end, as Chrome's
-  // ObjectNavigationFallbackBodyLoader drains it: the frame keeps its
-  // document, and its object shows its fallback content. `loader` goes.
-  void NavigationEndedWithFallback(DocumentLoader& loader);
   // The Session restores the document that `loader`'s traversal goes to,
   // which the back/forward cache keeps, in place of a response: the frame's
   // document is stored or unloads, as at any commit, and the kept one takes

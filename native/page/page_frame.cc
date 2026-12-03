@@ -3433,27 +3433,6 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
   LetParentCheckCompleted();
 }
 
-bool PageFrame::RendersFallbackForResponse(int32_t status) const {
-  const HTMLFrameOwnerElement* const owner = owner_.Get();
-  return parent_ && owner &&
-         owner->OwnerType() == FrameOwnerElementType::kObject &&
-         (status < 200 || status > 299);
-}
-
-void PageFrame::NavigationEndedWithFallback(DocumentLoader& loader) {
-  if (provisional_.get() == &loader) {
-    traversal_entry_.reset();
-    traversal_item_.reset();
-    traversal_record_.reset();
-    traversal_index_.reset();
-    EndRestore();
-  }
-  // The loader is on the stack below this, so it goes from a later task.
-  base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
-                                                             Take(loader));
-  RenderFallbackContentSoon();
-}
-
 void PageFrame::RenderFallbackContentSoon() {
   const uint64_t number = pending_fallback_ = ++last_fallback_;
   EventLoop::Get()

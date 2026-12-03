@@ -112,6 +112,10 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // by its type or its URL's.
   bool IsImageType() const;
 
+  // HTMLPlugInElement::AllowedToLoadFrameURL(): a javascript: URL, where the
+  // element holds a frame, needs the document to reach the frame's origin.
+  bool AllowedToLoadFrameUrl() const;
+
   // HTMLPlugInElement::DispatchErrorEvent(): error at the element.
   void DispatchErrorEvent();
 

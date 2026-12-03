@@ -189,7 +189,7 @@ void HTMLEmbedElement::UpdatePluginInternal() {
   if (Url().empty() && ServiceType().empty()) {
     return;
   }
-  if (!HasLayoutObject()) {
+  if (!AllowedToLoadFrameUrl() || !HasLayoutObject()) {
     return;
   }
   OverrideFlashEmbedWithHtml();
@@ -490,6 +490,12 @@ bool HTMLObjectElement::HasFallbackContent() const {
 void HTMLObjectElement::UpdatePluginInternal() {
   SetNeedsPluginUpdate(false);
   if (!has_finished_parsing_children_) {
+    DispatchErrorEvent();
+    return;
+  }
+  // A javascript: URL of a frame of another origin fires error and keeps the
+  // frame, with no fallback content.
+  if (!AllowedToLoadFrameUrl()) {
     DispatchErrorEvent();
     return;
   }

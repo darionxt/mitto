@@ -1260,6 +1260,11 @@ class PageHost::Request final : public RequestClient {
   // download manager reads it.
   bool keeps_document() const { return keeps_document_; }
   void set_keeps_document() { keeps_document_ = true; }
+  // An object's navigation whose response falls back: the library reads its
+  // body to its end and drops it, as Chrome's
+  // ObjectNavigationFallbackBodyLoader drains it, then tells the Page.
+  bool drains_for_fallback() const { return drains_for_fallback_; }
+  void set_drains_for_fallback() { drains_for_fallback_ = true; }
   // What a navigation went as, which a traversal to its document repeats.
   const FetchParams& navigation_fetch() const { return navigation_fetch_; }
   void set_navigation_fetch(const FetchParams& fetch) {
@@ -1689,6 +1694,7 @@ class PageHost::Request final : public RequestClient {
   const GURL first_url_;
   FetchParams navigation_fetch_;
   bool keeps_document_ = false;
+  bool drains_for_fallback_ = false;
   std::optional<Sniffing> sniffing_;
   // The state of its context's ORB, as its URLLoaderFactory keeps it, which
   // the request holds from its start, as a URLLoader its factory, and the
@@ -2086,7 +2092,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   if (net_error != net::OK) {
     // A frame's navigation that fails so commits Chrome's error page, whose
     // entry the library has no request of to repeat: one to it goes nowhere.
-    if (IsFrameNavigationKind(asked.kind) && net_error != net::ERR_ABORTED) {
+    if (IsFrameNavigationKind(asked.kind) &&
+        asked.kind != PageRequestKind::kObject &&
+        net_error != net::ERR_ABORTED) {
       NavigationRecord record;
       record.parent = frame_parent;
       record.kind = asked.kind;
@@ -2584,9 +2592,14 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_started();
   request.set_response_url(GURL(event.url));
   if (RendersObjectFallback(request, event)) {
-    // Its record can never make a document, whatever the Page says.
-    frame_navigation_responses_.at(request.number()).fallback_only = true;
-  } else if (request.is_navigation() && !MakesDocument(event)) {
+    // No response reaches the Page, which has no record of one to make a
+    // document of, and its body stays here.
+    frame_navigation_responses_.erase(request.number());
+    request.set_drains_for_fallback();
+    request.ReadIfCredited();
+    return;
+  }
+  if (request.is_navigation() && !MakesDocument(event)) {
     DropNavigation(request, event);
     return;
   }
@@ -2682,10 +2695,8 @@ void PageHost::FinishSniffing(Request& request) {
   // download_utils::IsDownload() decides from the type that the network
   // service sniffed. Any other sniffed type reaches the Page as the
   // response's own, which its document takes.
-  if (request.is_navigation() &&
-      !RendersObjectFallback(request, sniffing.response) &&
-      (MustDownloadMimeType(sniffing.sniffed) ||
-       !IsSupportedMimeType(sniffing.sniffed))) {
+  if (request.is_navigation() && (MustDownloadMimeType(sniffing.sniffed) ||
+                                  !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     DropNavigation(request, sniffing.response);
@@ -3078,8 +3089,8 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
     }
     return;
   }
-  if (request.keeps_document()) {
-    // A download's body goes nowhere.
+  if (request.keeps_document() || request.drains_for_fallback()) {
+    // A download's body goes nowhere, nor one that an object drains.
     request.AddCredit(static_cast<uint32_t>(size));
     request.ReadIfCredited();
     return;
@@ -3136,7 +3147,18 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     }
     worker_scripts_.erase(number);
   }
-  if (request.keeps_document()) {
+  if (request.drains_for_fallback()) {
+    // The drained body's end, or its failure, as the fallback body loader's
+    // OnComplete() or BodyLoadFailed(): the Page's frame hears that the
+    // navigation failed, which shows the object's fallback content in place
+    // of an error page.
+    if (channel_) {
+      PageResponseEnded ended;
+      ended.number = number;
+      ended.net_error = net::ERR_HTTP_RESPONSE_CODE_FAILURE;
+      channel_->Send(EncodeResponseEnded(ended));
+    }
+  } else if (request.keeps_document()) {
     // The Page heard that it ended when its response started.
   } else if (request.is_navigation() && !request.started()) {
     // The Page's frame lets the navigation go: the top-level frame keeps its
@@ -4161,12 +4183,6 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           Refuse("a frame's document under another parent than its frame's");
           return;
         }
-        if (found->second.fallback_only) {
-          Refuse(
-              "a frame's document of an object's response that makes none, "
-              "whose status is not a success");
-          return;
-        }
         // A traversal of the frame may repeat its navigation, as for a
         // top-level document.
         record.emplace();
@@ -5046,6 +5062,11 @@ void PageHost::KeepRecord(uint64_t document,
 
 void PageHost::KeepFailedFrameNavigation(const Request& request,
                                          const FrameNavigationResponse& frame) {
+  // An object's navigation that fails shows its fallback content, never an
+  // error page that would hold the record.
+  if (frame.kind == PageRequestKind::kObject) {
+    return;
+  }
   // The Referer starts from the same URL again, as FetchRules does, which the
   // request's policy applies to for the same URL.
   const FetchParams& fetch = request.navigation_fetch();

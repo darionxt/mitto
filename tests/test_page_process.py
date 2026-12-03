@@ -658,6 +658,15 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="error-page-of-no-failed-navigation",
         ),
         pytest.param(
+            "error-page-of-a-failed-object-navigation",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))"
+            f"\nsend(8, {_fetch_request(1, 'http://:80/x', kind=20, target=2)})"
+            "\nsend(70, struct.pack('<QBBQQ', 3, 4, 8, 1, 2))",
+            "the library refused a message from the Page: an error page that holds the record of no navigation that"
+            " failed",
+            id="error-page-of-a-failed-object-navigation",
+        ),
+        pytest.param(
             "record-of-a-document-that-is-no-error-page",
             f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 8, 1))",
             "the library refused a message from the Page: a document that is not valid",
