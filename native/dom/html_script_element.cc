@@ -97,6 +97,11 @@ void HTMLScriptElement::SetText(const bindings::TrustedString& trusted_text,
 }
 
 void HTMLScriptElement::SetTextContent(const std::u16string& text) {
+  // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values
+  // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
+  // to the stringified attribute value. Perform the usual attribute setter
+  // steps."
+  script_text_internal_slot_ = text;
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
@@ -135,6 +140,20 @@ bool HTMLScriptElement::Supports(const std::u16string& type) {
 
 void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
   loader_->SetCreatedByParser(parser_document);
+}
+
+const std::u16string& HTMLScriptElement::ScriptTextInternalSlot() const {
+  return script_text_internal_slot_;
+}
+
+std::string_view HTMLScriptElement::InterfaceName() const {
+  return "HTMLScriptElement";
+}
+
+void HTMLScriptElement::FinishParsingChildren() {
+  if (!children_changed_by_api_) {
+    script_text_internal_slot_ = ChildTextContent();
+  }
 }
 
 void HTMLScriptElement::SetAlreadyStarted() {
@@ -276,6 +295,7 @@ void HTMLScriptElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
+  children_changed_by_api_ |= !by_parser;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||

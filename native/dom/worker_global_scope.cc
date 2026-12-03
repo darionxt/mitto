@@ -28,6 +28,7 @@
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "mitto/dom/trusted_type_policy_factory.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/worker_location.h"
 #include "mitto/dom/worker_navigator.h"
 #include "mitto/encoding/content_type.h"
@@ -201,14 +202,27 @@ void WorkerGlobalScope::ImportScripts(
         "Module scripts don't support importScripts().");
     return;
   }
-  if (trusted_urls.empty()) {
+  // Step 2.1: Append the result of [...] Get Trusted Type compliant string
+  // [...]
+  std::vector<std::u16string> url_strings;
+  url_strings.reserve(trusted_urls.size());
+  for (const bindings::TrustedString& trusted_url : trusted_urls) {
+    std::u16string compliant;
+    const std::u16string& url = TrustedTypesCheckFor(
+        bindings::TrustedString::Type::kScriptURL, trusted_url, this,
+        "WorkerGlobalScope", "importScripts", compliant, exception_state);
+    if (exception_state.HadException()) {
+      return;
+    }
+    url_strings.push_back(&url == &compliant ? std::move(compliant) : url);
+  }
+  if (url_strings.empty()) {
     return;
   }
   // Every URL parses before any script is fetched.
   std::vector<GURL> resolved;
-  resolved.reserve(trusted_urls.size());
-  for (const bindings::TrustedString& trusted_url : trusted_urls) {
-    const std::u16string& url = trusted_url.value;
+  resolved.reserve(url_strings.size());
+  for (const std::u16string& url : url_strings) {
     GURL complete = CompleteUrl(url);
     if (!complete.is_valid()) {
       exception_state.ThrowDOMException(

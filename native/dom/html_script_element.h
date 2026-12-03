@@ -10,6 +10,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
@@ -51,6 +52,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // The script is parser-inserted, with `parser_document` as its parser
   // document and no force async.
   void SetCreatedByParser(Document& parser_document);
+  // Blink's FinishParsingChildren(): the parser's end tag gives the
+  // [[ScriptText]] slot the text, unless something other than the parser has
+  // changed the children since.
+  void FinishParsingChildren();
   // The script never runs: one that the fragment parser makes, or a copy of
   // one that has run.
   void SetAlreadyStarted();
@@ -79,6 +84,8 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // HTMLScriptElement::IsPotentiallyRenderBlocking(): blocking="render", or a
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
+  const std::u16string& ScriptTextInternalSlot() const override;
+  std::string_view InterfaceName() const override;
   int StartLine() const override;
   int StartColumn() const override;
   void DispatchLoadEvent() override;
@@ -106,6 +113,8 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   void SetTextContent(const std::u16string& text);
 
   cppgc::Member<ScriptLoader> loader_;
+  std::u16string script_text_internal_slot_;
+  bool children_changed_by_api_ = false;
   int start_line_ = 0;
   int start_column_ = 0;
 };

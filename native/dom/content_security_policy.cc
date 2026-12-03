@@ -200,6 +200,7 @@ void ContentSecurityPolicy::BindToDelegate(ExecutionContext& context) {
   for (std::string& message : std::exchange(console_messages_, {})) {
     delegate_->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
   }
+  UpdateCodeGenerationOfDelegate();
 }
 
 void ContentSecurityPolicy::AddPolicies(
@@ -216,6 +217,7 @@ void ContentSecurityPolicy::AddPolicies(
     }
     policies_.push_back(std::move(policy));
   }
+  UpdateCodeGenerationOfDelegate();
 }
 
 void ContentSecurityPolicy::ReportReportOnlyInMeta(std::u16string_view header) {
@@ -239,6 +241,36 @@ void ContentSecurityPolicy::LogToConsole(std::string message) {
   } else {
     console_messages_.push_back(std::move(message));
   }
+}
+
+void ContentSecurityPolicy::LogInfoToConsole(std::string message) {
+  if (delegate_) {
+    delegate_->AddConsoleMessage(ConsoleLevel::kInfo, std::move(message));
+  }
+}
+
+bool ContentSecurityPolicy::ShouldCheckEval() const {
+  // CSPDirectiveListShouldCheckEval() of each policy is part 3's
+  // (script-src), which leaves requiring Trusted Types.
+  return TrustedTypesRequired();
+}
+
+std::u16string ContentSecurityPolicy::EvalDisabledErrorMessage() const {
+  // CSPDirectiveListShouldDisableEval() of the first policy that requires
+  // Trusted Types.
+  if (!TrustedTypesRequired()) {
+    return std::u16string();
+  }
+  return u"Evaluating a string as JavaScript violates this document's Trusted "
+         u"Type assignment requirements.";
+}
+
+void ContentSecurityPolicy::UpdateCodeGenerationOfDelegate() {
+  if (!delegate_ || delegate_->GetContentSecurityPolicy() != this) {
+    return;
+  }
+  delegate_->SetCodeGenerationFromStrings(!ShouldCheckEval(),
+                                          EvalDisabledErrorMessage());
 }
 
 bool ContentSecurityPolicy::AllowTrustedTypeAssignmentFailure(

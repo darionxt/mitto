@@ -95,6 +95,10 @@ class ScriptLoader final : public cppgc::GarbageCollected<ScriptLoader> {
 
   // The script element, which ScriptElement() gives as a ScriptElementBase.
   ScriptElementBase& ScriptElement() const;
+  // Blink's GetScriptText(): the element's child text content, or, once that
+  // is no longer its [[ScriptText]] slot's, what Trusted Types give for it;
+  // nothing once that failed, and an inline script then does not run.
+  std::optional<std::u16string> GetScriptText() const;
 
   cppgc::Member<Element> element_;
   // The HTML Standard's parser document, which Blink keeps as a flag beside

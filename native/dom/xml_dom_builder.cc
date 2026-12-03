@@ -458,6 +458,12 @@ Element* XmlDomBuilder::EndElement() {
   }
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
+  // XMLDocumentParser::EndElementNs(): FinishParsingChildren().
+  if (IsHtmlScript(*element)) {
+    static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
+  } else if (IsSvgScript(*element)) {
+    static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
+  }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.
   if (scripts_already_started_ || !element->IsConnected()) {
@@ -587,7 +593,8 @@ bool XmlDomBuilder::UpdateLeafTextNode() {
   if (!leaf_text_node_) {
     return true;
   }
-  leaf_text_node_->AppendData(std::exchange(buffered_text_, std::u16string()));
+  leaf_text_node_->ParserAppendData(
+      std::exchange(buffered_text_, std::u16string()));
   leaf_text_node_ = nullptr;
   return !stopped_;
 }

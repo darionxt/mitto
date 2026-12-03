@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <string_view>
 
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/svg_element.h"
@@ -863,6 +864,10 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   int StartColumn() const override;
   void DispatchLoadEvent() override;
   void DispatchErrorEvent() override;
+  const std::u16string& ScriptTextInternalSlot() const override;
+  std::string_view InterfaceName() const override;
+  // Blink's FinishParsingChildren(), as HTMLScriptElement's.
+  void FinishParsingChildren();
 
   // Node's.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -882,6 +887,8 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   cppgc::Member<ScriptLoader> loader_;
   int start_line_ = 0;
   int start_column_ = 0;
+  std::u16string script_text_internal_slot_;
+  bool children_changed_by_api_ = false;
 };
 
 class SVGSetElement final : public SVGAnimationElement {

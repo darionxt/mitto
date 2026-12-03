@@ -41,6 +41,7 @@
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/resolved_url.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
@@ -79,7 +80,6 @@ NavigationRateLimiter& RateLimiterOf(Window& window) {
 bool EqualIgnoringFragment(const GURL& a, const GURL& b) {
   return a.GetWithoutRef() == b.GetWithoutRef();
 }
-
 
 // The frame of the window, which a navigation takes, stops waiting with the
 // navigation that loading=lazy deferred, as Blink's LocalFrame::Navigate() and
@@ -338,6 +338,15 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   const NavigationClient* const navigation = window.GetNavigationClient();
   const bool had_navigation =
       navigation && navigation->HasProvisionalNavigation();
+  // LocalDOMWindow::CheckAndGetJavascriptUrl(): the require-trusted-types-for
+  // pre-navigation check, which leaves nothing to run once it refuses the
+  // source.
+  std::optional<std::u16string> checked =
+      TrustedTypesCheckForJavascriptURLinNavigation(source, &window);
+  if (!checked) {
+    return;
+  }
+  source = *std::move(checked);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();

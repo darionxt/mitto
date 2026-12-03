@@ -1926,6 +1926,10 @@ class HtmlTreeBuilder {
       static_cast<HTMLFormElement&>(element).FinishParsingChildren();
     } else if (element.HasHTMLTagName(u"option")) {
       static_cast<HTMLOptionElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"script")) {
+      static_cast<HTMLScriptElement&>(element).FinishParsingChildren();
+    } else if (IsSvgElementNamed(element, {u"script"})) {
+      static_cast<SVGScriptElement&>(element).FinishParsingChildren();
     }
     shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);
@@ -1973,7 +1977,7 @@ class HtmlTreeBuilder {
                                ? location.next_child->PreviousSibling()
                                : location.parent->LastChild();
     if (previous && previous->IsTextNode()) {
-      static_cast<Text*>(previous)->AppendData(std::u16string(text));
+      static_cast<Text*>(previous)->ParserAppendData(std::u16string(text));
       return;
     }
     Document& document = location.parent->GetDocument();

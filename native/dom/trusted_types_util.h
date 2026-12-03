@@ -23,8 +23,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "mitto/bindings/trusted_string.h"
+#include "v8/include/v8-forward.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -133,6 +136,35 @@ const std::u16string& TrustedTypesCheckForAttribute(
     const bindings::TrustedString& value,
     std::u16string& compliant,
     bindings::ExceptionState& exception_state);
+
+// Blink's GetStringForScriptExecution(): the text that a script element of
+// `element_name`, such as "HTMLScriptElement", runs once something other than
+// its parser and its setters of a TrustedScript changed it, which goes
+// through the default policy's createScript() as the sink "text"; nothing,
+// with Blink's console error, once that failed, and the script does not run.
+std::optional<std::u16string> GetStringForScriptExecution(
+    const std::u16string& script,
+    std::string_view element_name,
+    ExecutionContext* context);
+
+// Blink's TrustedTypesCheckForJavascriptURLinNavigation(): the script of a
+// javascript: URL, after its scheme, that a navigation runs, which goes
+// through the default policy's createScript() as "Location href" and has to
+// make a valid URL again; nothing once that failed, and nothing runs.
+std::optional<std::u16string> TrustedTypesCheckForJavascriptURLinNavigation(
+    const std::u16string& javascript_url,
+    ExecutionContext* context);
+
+// Blink's TrustedTypesCodeGenerationCheck(), which the code generation
+// callback runs for what eval() and Function() compile: whether it may, and
+// the source it compiles, none for an object that is neither a string nor a
+// TrustedScript, which goes back as it is. A string goes through the default
+// policy's createScript() as "eval", or "Function" for the Function
+// constructor's source; a policy that changes it, or any error, blocks the
+// compilation, and the error goes nowhere.
+std::pair<bool, v8::MaybeLocal<v8::String>> TrustedTypesCodeGenerationCheck(
+    v8::Local<v8::Context> context,
+    v8::Local<v8::Value> source);
 
 // The check of an HTML-setting method that takes parser options, such as
 // setHTMLUnsafe(): outside an XML document, `resolved_options` that no policy
