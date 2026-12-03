@@ -28,9 +28,10 @@
 //
 // The input type color, as Blink's ColorInputType: a value that is always
 // a color, #rrggbb in lower case, and black for anything else. Chrome 157
-// takes any CSS color and gives its #rrggbb; until the Runtime parses CSS
-// colors, a value that is not a simple color becomes black (docs/runtime.md,
-// Forms). Blink's color chooser has no counterpart.
+// takes any CSS color that parses to an absolute color, and system colors,
+// as ColorInputAcceptsCSSColors has it (css_parser.h), and makes it opaque;
+// InputTypeColorEnhancements, whose colorspace and alpha attributes keep
+// other forms, is off. Blink's color chooser has no counterpart.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/color_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/color_input_type.cc
