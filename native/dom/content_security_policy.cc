@@ -906,24 +906,9 @@ bool ContentSecurityPolicy::CSPDirectiveListAllowInline(
     return true;
   }
   if (reporting == ReportingDisposition::kReport) {
-    std::string hash_value;
-    switch (inline_type) {
-      case InlineType::kNavigation:
-      case InlineType::kScriptAttribute:
-        hash_value = "sha256-...";
-        break;
-
-      case InlineType::kScript:
-      case InlineType::kScriptSpeculationRules:
-      case InlineType::kStyleAttribute:
-      case InlineType::kStyle:
-        hash_value = GetSha256String(content);
-        break;
-    }
-
-    return CheckInlineAndReportViolation(
-        policy, directive.type, directive.source_list, element, content,
-        location, inline_type, hash_value, type);
+    return CheckInlineAndReportViolation(policy, directive.type,
+                                         directive.source_list, element,
+                                         content, location, inline_type, type);
   }
 
   return !directive.source_list ||
@@ -939,7 +924,6 @@ bool ContentSecurityPolicy::CheckInlineAndReportViolation(
     std::u16string_view source,
     const ContextLocation& location,
     InlineType inline_type,
-    std::string_view hash_value,
     CSPDirectiveName effective_type) {
   if (!source_list ||
       CSPSourceListAllowAllInline(directive_type, inline_type, *source_list)) {
@@ -981,6 +965,23 @@ bool ContentSecurityPolicy::CheckInlineAndReportViolation(
         " Note that 'unsafe-inline' is ignored if either a hash or nonce value "
         "is present in the source list.";
   } else {
+    // The hash that would allow the content, which Blink works out in
+    // CSPDirectiveListAllowInline() before it knows whether a refusal needs
+    // it, and the Page only for one.
+    std::string hash_value;
+    switch (inline_type) {
+      case InlineType::kNavigation:
+      case InlineType::kScriptAttribute:
+        hash_value = "sha256-...";
+        break;
+
+      case InlineType::kScript:
+      case InlineType::kScriptSpeculationRules:
+      case InlineType::kStyleAttribute:
+      case InlineType::kStyle:
+        hash_value = GetSha256String(source);
+        break;
+    }
     suffix = base::StrCat({" Either the 'unsafe-inline' keyword, a hash ('",
                            hash_value,
                            "'), or a nonce ('nonce-...') is required to enable "

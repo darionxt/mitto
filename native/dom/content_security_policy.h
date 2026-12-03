@@ -236,7 +236,6 @@ class ContentSecurityPolicy final
       std::u16string_view source,
       const ContextLocation& location,
       InlineType inline_type,
-      std::string_view hash_value,
       network::CSPDirectiveName effective_type);
   bool CSPDirectiveListAllowEval(const network::ContentSecurityPolicy& policy,
                                  ReportingDisposition reporting,
