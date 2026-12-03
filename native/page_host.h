@@ -782,10 +782,13 @@ class PageHost final : public PageChannel::Delegate {
   bool StartResponse(Request& request, const RequestEvent& event);
   // The same, with the header lines that URLLoader parsed into the response's
   // head, `parsed_lines`, before Opaque Response Blocking stripped its lines,
-  // the Unencoded-Digest that Blink checks the body against among them.
+  // the Unencoded-Digest that Blink checks the body against among them, and
+  // the MIME type that sniffing gave the head, `sniffed_mime_type`, empty for
+  // none.
   bool StartResponse(Request& request,
                      const RequestEvent& event,
-                     std::string_view parsed_lines);
+                     std::string_view parsed_lines,
+                     std::string_view sniffed_mime_type = {});
   // Ends the sniffing of a navigation's response: a download, or the
   // response with what was read of its body.
   void FinishSniffing(Request& request);

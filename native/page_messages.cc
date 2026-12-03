@@ -367,22 +367,6 @@ bool IsProtocolName(std::string_view name) {
          });
 }
 
-// A MIME type that net::SniffMimeType() gives, such as text/html: a type and
-// a subtype of a name's characters in lower case, of at most 128 characters,
-// more than the longest that it gives, the 73 of OOXML's presentation type.
-bool IsSniffedMimeType(std::string_view type) {
-  constexpr size_t kMaxSniffedMimeTypeSize = 128;
-  const size_t slash = type.find('/');
-  return type.size() <= kMaxSniffedMimeTypeSize &&
-         slash != std::string_view::npos && slash > 0 &&
-         slash + 1 < type.size() &&
-         type.find('/', slash + 1) == std::string_view::npos &&
-         std::ranges::all_of(type, [](char c) {
-           return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '/' ||
-                  c == '.' || c == '-' || c == '_' || c == '+';
-         });
-}
-
 // A runtime-enabled feature's name, as runtime_enabled_features.json5 has
 // them, so that no comma can split one into two.
 bool IsFeatureName(std::string_view name) {
@@ -1992,6 +1976,19 @@ base::expected<PageResponseEnded, std::string> ReadResponseEnded(
 }
 
 }  // namespace
+
+bool IsSniffedMimeType(std::string_view type) {
+  constexpr size_t kMaxSniffedMimeTypeSize = 128;
+  const size_t slash = type.find('/');
+  return type.size() <= kMaxSniffedMimeTypeSize &&
+         slash != std::string_view::npos && slash > 0 &&
+         slash + 1 < type.size() &&
+         type.find('/', slash + 1) == std::string_view::npos &&
+         std::ranges::all_of(type, [](char c) {
+           return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '/' ||
+                  c == '.' || c == '-' || c == '_' || c == '+';
+         });
+}
 
 PageRequest::PageRequest() = default;
 PageRequest::PageRequest(PageRequest&&) = default;

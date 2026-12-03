@@ -849,28 +849,6 @@ bool SandboxesOrigin(std::string_view headers) {
   return false;
 }
 
-// NavigationRequest::OnResponseStarted() and download_utils::MustDownload():
-// Chrome makes no document of a navigation's response that is a 204 or a 205,
-// nor of a download, which is one that Content-Disposition says is an
-// attachment, or whose MIME type Chrome does not show. One with no MIME type
-// is sniffed, which the Page reads as HTML.
-// Upstream: content/browser/renderer_host/navigation_request.cc
-// Upstream: content/browser/loader/navigation_url_loader_impl.cc
-// Upstream: content/browser/loader/download_utils_impl.cc
-bool MakesDocument(const RequestEvent& event) {
-  if (event.status == 204 || event.status == 205) {
-    return false;
-  }
-  if (const std::optional<std::string> disposition =
-          HeaderValue(event.headers, "Content-Disposition");
-      disposition && net::HttpContentDisposition(*disposition, std::string())
-                         .is_attachment()) {
-    return false;
-  }
-  const std::string mime_type = MimeTypeOf(event);
-  return mime_type.empty() || IsSupportedMimeType(mime_type);
-}
-
 // URLLoader's ShouldSniffContent() for a request that asks for
 // kURLLoadOptionSniffMimeType, as a navigation and all of Blink's but a fetch()
 // do: Chrome's network service holds back a
@@ -892,6 +870,34 @@ bool ShouldSniffContent(const RequestEvent& event,
   }
   return net::ShouldSniffMimeType(GURL(event.url),
                                   /*http_response_headers=*/nullptr, mime_type);
+}
+
+// NavigationRequest::OnResponseStarted() and download_utils::IsDownload():
+// Chrome makes no document of a navigation's response that is a 204 or a 205,
+// nor of a download, which is one that Content-Disposition says is an
+// attachment, one of MHTML, which MustDownloadMimeType() downloads over HTTP,
+// or one whose MIME type Chrome does not show.
+// Upstream: content/browser/renderer_host/navigation_request.cc
+// Upstream: content/browser/loader/navigation_url_loader_impl.cc
+// Upstream: content/browser/loader/download_utils_impl.cc
+bool MakesDocument(const RequestEvent& event) {
+  if (event.status == 204 || event.status == 205) {
+    return false;
+  }
+  if (const std::optional<std::string> disposition =
+          HeaderValue(event.headers, "Content-Disposition");
+      disposition && net::HttpContentDisposition(*disposition, std::string())
+                         .is_attachment()) {
+    return false;
+  }
+  // One that the network service sniffs, of no type, */* or text/plain, is
+  // decided by the type that it sniffs, as the browser sees that one, once
+  // sniffing ends.
+  const std::string mime_type = MimeTypeOf(event);
+  if (mime_type.empty() || ShouldSniffContent(event, mime_type)) {
+    return true;
+  }
+  return !MustDownloadMimeType(mime_type) && IsSupportedMimeType(mime_type);
 }
 
 // network::ParseTimingAllowOrigin() and TimingAllowOriginCheck(): whether a
@@ -2645,18 +2651,20 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
 void PageHost::FinishSniffing(Request& request) {
   Request::Sniffing sniffing = request.TakeSniffing();
   // A sniffed type that Chrome does not show, such as application/octet-stream
-  // for text/plain that holds binary bytes, makes it a download, as
-  // download_utils::MustDownload() decides from the type that the network
+  // for text/plain that holds binary bytes, or MHTML, makes it a download, as
+  // download_utils::IsDownload() decides from the type that the network
   // service sniffed. Any other sniffed type reaches the Page as the
-  // response's own.
-  if (request.is_navigation() && !IsSupportedMimeType(sniffing.sniffed)) {
+  // response's own, which its document takes.
+  if (request.is_navigation() && (MustDownloadMimeType(sniffing.sniffed) ||
+                                  !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     DropNavigation(request, sniffing.response);
     return;
   }
-  if (StartResponse(request, sniffing.response) && channel_ &&
-      !sniffing.body.empty()) {
+  if (StartResponse(request, sniffing.response, sniffing.response.headers,
+                    sniffing.sniffed) &&
+      channel_ && !sniffing.body.empty()) {
     channel_->Send(EncodeResponseBody(request.number(), sniffing.body));
   }
 }
@@ -2813,7 +2821,8 @@ bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
 
 bool PageHost::StartResponse(Request& request,
                              const RequestEvent& event,
-                             std::string_view parsed_lines) {
+                             std::string_view parsed_lines,
+                             std::string_view sniffed_mime_type) {
   // What Chrome's browser makes of a top-level navigation's COOP and COEP.
   std::optional<TopLevelDocumentPolicies> policies;
   if (request.is_top_level_navigation()) {
@@ -2991,6 +3000,12 @@ bool PageHost::StartResponse(Request& request,
     response.critical_ch_restart = Microseconds(event.critical_ch_restart);
     if (request.is_navigation()) {
       response.referrer = event.referrer;
+    }
+    // URLLoader::DidRead() gives the head the type that it sniffed, which
+    // net::SniffMimeType() takes from its tables, or from the type before.
+    if (std::string sniffed = base::ToLowerASCII(sniffed_mime_type);
+        IsSniffedMimeType(sniffed)) {
+      response.sniffed_mime_type = std::move(sniffed);
     }
     // URLLoader parses them for every response, and Blink checks the body
     // of what fetch() and a document's resources ask for against them.

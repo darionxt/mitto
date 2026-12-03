@@ -366,6 +366,12 @@ struct PageNetworkHint {
 // Page's that a document sends. The ID comes first in its payload.
 bool NamesDocument(PageMessage type);
 
+// Whether `type` is a MIME type that net::SniffMimeType() gives, such as
+// text/html, as message 13 carries one: a type and a subtype of a name's
+// characters in lower case, of at most 128 characters, more than the longest
+// that it gives, the 73 of OOXML's presentation type.
+bool IsSniffedMimeType(std::string_view type);
+
 // The Request Kinds that a Page asks its Session for, beside the navigation
 // that opens it: a navigation is one that its document starts.
 enum class PageRequestKind : uint8_t {
@@ -1119,11 +1125,11 @@ struct PageResponseStarted {
   // //net kept it through each redirect, which the document gives as
   // document.referrer: empty for none and for every other request.
   std::string referrer;
-  // Reserved for the MIME type that the network service sniffed from the
-  // start of the body of a response that it held back, which its
-  // URLResponseHead gives Blink as the response's: a type and a subtype, in
-  // lower case, of at most 128 characters. The Session sends it empty for
-  // now, and the Page reads the Content-Type line.
+  // The MIME type that the network service sniffed from the start of the
+  // body of a response that it held back, which its URLResponseHead gives
+  // Blink as the response's, and which a document then takes in place of
+  // the Content-Type line's: IsSniffedMimeType(), or empty for a response
+  // that was not sniffed.
   std::string sniffed_mime_type;
   // The header lines, each "name: value" and a line feed, as the C API's
   // events hold them, but for Set-Cookie and Set-Cookie2.
