@@ -62,7 +62,9 @@ class ScriptLoader final : public cppgc::GarbageCollected<ScriptLoader> {
   void SetCreatedByParser(Document& document);
   // One that the fragment parser makes has already started, so it never
   // runs, and so has a copy of a script that has already started.
-  void SetAlreadyStarted() { already_started_ = true; }
+  // Lets the element's copy of [[ScriptText]] go too, which nothing reads
+  // once the script has started.
+  void SetAlreadyStarted();
 
   bool IsParserInserted() const { return parser_inserted_; }
   bool AlreadyStarted() const { return already_started_; }

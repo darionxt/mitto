@@ -131,8 +131,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   uint64_t script_text_generation_ = 0;
   bool children_changed_by_api_ = false;
   // The text that a setter of a TrustedScript gives the children while it
-  // replaces them.
+  // replaces them, as long as no setter that a callback runs meanwhile writes
+  // the slot, which the generation it wrote tells.
   raw_ptr<const std::u16string> approved_script_text_ = nullptr;
+  uint64_t approved_generation_ = 0;
   int start_line_ = 0;
   int start_column_ = 0;
 };

@@ -251,6 +251,11 @@ bool ScriptLoader::IsScriptForEventSupported() const {
          base::EqualsCaseInsensitiveASCII(stripped_event, u"onload()");
 }
 
+void ScriptLoader::SetAlreadyStarted() {
+  already_started_ = true;
+  ScriptElement().ReleaseScriptText();
+}
+
 std::optional<std::u16string> ScriptLoader::GetScriptText() const {
   // Step 3 of
   // https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-prepare-the-script-url-and-text
@@ -308,8 +313,7 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     parser_inserted_ = true;
     force_async_ = false;
   }
-  already_started_ = true;
-  ScriptElement().ReleaseScriptText();
+  SetAlreadyStarted();
   // Step 15.
   if (parser_inserted_ && parser_document_ != &element_document) {
     return nullptr;

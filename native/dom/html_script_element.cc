@@ -111,6 +111,8 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
     // a callback that the removal runs puts in.
     const base::AutoReset<raw_ptr<const std::u16string>> approving(
         &approved_script_text_, &text);
+    const base::AutoReset<uint64_t> approving_generation(&approved_generation_,
+                                                         generation);
     // The DOM standard's "string replace all", one record for observers.
     const ChildListMutationScope mutation(*this);
     RemoveChildren();
@@ -176,7 +178,8 @@ void HTMLScriptElement::ReleaseScriptText() {
 
 bool HTMLScriptElement::ChildTextIsScriptText(
     const std::u16string& child_text) const {
-  if (approved_script_text_) {
+  if (approved_script_text_ &&
+      approved_generation_ == script_text_generation_) {
     return child_text == *approved_script_text_;
   }
   if (script_text_) {
