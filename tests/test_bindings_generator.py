@@ -2308,15 +2308,23 @@ def test_a_not_enumerable_named_getter_gives_no_names() -> None:
     )
 
 
-def test_the_plugin_elements_named_getter_sees_each_property_first() -> None:
-    # HTMLObjectElement's and HTMLEmbedElement's `[NotEnumerable] getter any (DOMString name)`, whose IDL has no
-    # [LegacyOverrideBuiltIns]: in Chrome 157 a look at any property of such an element runs it, so their interceptor
-    # masks the element's own properties and its prototype's, which the same getter of another interface does not.
+def test_the_plugin_elements_abuse_named_properties_as_bind_gen_says() -> None:
+    # HTMLObjectElement's and HTMLEmbedElement's `[NotEnumerable] getter any (DOMString name)` and
+    # `setter any (DOMString name, any value)`, of an interface with [LegacyOverrideBuiltIns]: bind_gen names both
+    # among the interfaces that abuse named properties, whose setter runs for each assignment but intercepts none and
+    # whose definer intercepts nothing, which the same declarations of another interface do not get.
     name = Argument("name", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
-    getter = Operation("", (name,), IdlType(TypeKind.ANY, "any"), False, _extended("NotEnumerable"), ALWAYS)
+    value = Argument("value", IdlType(TypeKind.ANY, "any"), False, False, None)
+    any_type = IdlType(TypeKind.ANY, "any")
+    getter = Operation("", (name,), any_type, False, _extended("NotEnumerable"), ALWAYS)
+    setter = Operation("", (name, value), any_type, False, ExtendedAttributes(), ALWAYS)
     sources = {}
     for interface_name in ("HTMLObjectElement", "HTMLEmbedElement", "Thing"):
-        interface = _interface(name=interface_name, special_operations=(SpecialOperation("named getter", getter),))
+        interface = _interface(
+            name=interface_name,
+            extended_attributes=_extended("LegacyOverrideBuiltIns"),
+            special_operations=(SpecialOperation("named getter", getter), SpecialOperation("named setter", setter)),
+        )
         window = _interface(
             name="Window",
             tag=2,
@@ -2326,22 +2334,17 @@ def test_the_plugin_elements_named_getter_sees_each_property_first() -> None:
             exposed=tuple(ExposedConstruct(each, "interface", each, ALWAYS) for each in (interface_name, "Window")),
         )
         definitions = Definitions({interface_name: interface, "Window": window}, {}, {}, {}, frozenset())
-        files = write_bindings(
-            definitions,
-            [],
-            [
-                ImplementedInterface(interface_name, "mitto/dom/thing.h"),
-                ImplementedInterface("Window", "mitto/dom/window.h"),
-            ],
-        )
+        implemented = ImplementedInterface(interface_name, "mitto/dom/thing.h")
+        files = write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
         sources[interface_name] = next(
             text for file, text in files.items() if file.endswith(".cc") and file != "v8_window.cc"
         )
 
-    assert "kNamedPropertiesOverrideBuiltIns" in sources["HTMLObjectElement"]
-    assert "kNamedPropertiesOverrideBuiltIns" in sources["HTMLEmbedElement"]
-    assert "kNamedPropertiesOverrideBuiltIns" not in sources["Thing"]
-    assert "kNamedPropertiesUnenumerable" in sources["Thing"]
+    for interface_name in ("HTMLObjectElement", "HTMLEmbedElement"):
+        assert "kNamedPropertiesOverrideBuiltIns | kNamedPropertiesAbused" in sources[interface_name]
+        assert "HolderOf(isolate, holder)->AnonymousNamedSetter(name, property_value);" in sources[interface_name]
+    assert "kNamedPropertiesOverrideBuiltIns" in sources["Thing"]
+    assert "kNamedPropertiesAbused" not in sources["Thing"]
 
 
 def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> None:

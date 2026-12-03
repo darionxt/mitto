@@ -41,17 +41,20 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   ~HTMLPlugInElement() override;
 
   // The named getter of the element's bindings, which Blink gives both
-  // plugin elements: it lays the document out and runs the plugin updates
-  // that wait first, as LayoutEmbeddedContentForJSBindings() does, and gives
-  // nothing, as a Page has no plugin to script, so that each property, which
-  // it sees first as Chrome's does, goes as it would without it. Their named
-  // setter, which gives nothing either, is left out, so that a property's
-  // assignment, whose check of the name runs this getter, goes on as it
-  // would.
+  // plugin elements with [LegacyOverrideBuiltIns], so that it sees each
+  // property first: it lays the document out and runs the plugin updates
+  // that wait, as LayoutEmbeddedContentForJSBindings() does, and gives
+  // nothing, as a Page has no plugin to script, so that the property goes as
+  // it would without it.
   v8::Local<v8::Value> AnonymousNamedGetter(const std::u16string& name);
   // Whether it names a property, which the bindings ask as the getter's:
   // never, once the plugin updates have run.
   bool NamedPropertyQuery(const std::u16string& name);
+  // The named setter, which runs for each assignment, as the bindings of an
+  // interface that abuses named properties run it, and does the same as the
+  // getter, as PluginWrapper() lays out, leaving the assignment to go on.
+  void AnonymousNamedSetter(const std::u16string& name,
+                            v8::Local<v8::Value> value);
 
   // Node and Element:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -65,8 +68,9 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
 
   // What decides what the element loads: its URL, as its attribute gives it,
   // and its type, in lower case up to a semicolon.
+  // A data: URL gives an empty type its own (UpdateServiceTypeIfEmpty()).
   const std::u16string& Url() const { return url_; }
-  void SetUrl(std::u16string url) { url_ = std::move(url); }
+  void SetUrl(std::u16string url);
   const std::u16string& ServiceType() const { return service_type_; }
   void SetServiceType(const std::u16string& type);
 
@@ -128,6 +132,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
 
   // Whether the layout of `element`, an ancestor, lays out its children.
   static bool LaysOutChildren(const Element& element);
+  // HTMLPlugInElement::UpdateServiceTypeIfEmpty().
+  void UpdateServiceTypeIfEmpty();
 
   // HTMLPlugInElement::GetObjectContentType(), for the type that the element
   // gives, else its URL's well-known one.
@@ -159,6 +165,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   std::u16string service_type_;
   bool needs_plugin_update_ = true;
   bool has_layout_object_ = false;
+  // Whether the layout object is an image's, as the type was at its attach.
+  bool layout_object_is_image_ = false;
   // Whether the layout object shows the element's frame, as Blink's
   // LayoutEmbeddedContent has the frame's view as its EmbeddedContentView.
   bool has_embedded_view_ = false;

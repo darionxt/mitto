@@ -31,7 +31,8 @@
       "contentWindow": 1,
       "data": 1,
       "missing": 1,
-      "inOperator": 1
+      "inOperator": 1,
+      "assignment": 1
     },
     "types": {
       "html": {
@@ -105,6 +106,18 @@
           "error"
         ],
         "shown": "no window"
+      },
+      "fileUrl": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "dataOfUnknownType": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
       }
     },
     "embedTypes": {
@@ -169,6 +182,9 @@
         "object": "no window"
       },
       "video": {
+        "frames": 0
+      },
+      "unslotted": {
         "frames": 0
       }
     },

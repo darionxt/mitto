@@ -102,6 +102,11 @@ v8::Intercepted NamedSetter(v8::Local<v8::Name> name,
     // Web IDL's [[Set]], step 2: the named property setter, for any string.
     properties.named_setter(isolate, info.Holder(), StringOf(isolate, name),
                             value);
+    // An abused one intercepts nothing that it did not throw for.
+    if ((properties.flags & kNamedPropertiesAbused) &&
+        !isolate->HasPendingException()) {
+      return v8::Intercepted::kNo;
+    }
     return v8::Intercepted::kYes;
   }
   // Web IDL's [[Set]] of a legacy platform object without a named property
@@ -182,6 +187,11 @@ v8::Intercepted NamedDefiner(
     const v8::PropertyDescriptor& descriptor,
     const v8::PropertyCallbackInfo<v8::Boolean>& info) {
   v8::Isolate* const isolate = info.GetIsolate();
+  // OrdinaryDefineOwnProperty(), with nothing intercepted, for an interface
+  // that abuses named properties.
+  if (PropertiesOf(info).flags & kNamedPropertiesAbused) {
+    return v8::Intercepted::kNo;
+  }
   if (PropertiesOf(info).named_setter) {
     // Web IDL's [[DefineOwnProperty]], step 2.2.2: false for an accessor,
     // and otherwise the named property setter with the value.

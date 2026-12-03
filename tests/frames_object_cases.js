@@ -102,6 +102,9 @@
       data: (e) => e.getAttribute('data'),
       missing: (e) => e.mittoMissing,
       inOperator: (e) => 'mittoMissing' in e,
+      assignment: (e) => {
+        e.width = '10';
+      },
     };
     for (const [name, look] of Object.entries(looks)) {
       const before = window.length;
@@ -134,6 +137,8 @@
       missing: [{data: '/missing?object', type: 'text/html'}],
       missingFallback: [{data: '/missing?object-fallback', type: 'text/html'}, true],
       missingDownload: [{data: '/missing?object-download', type: 'text/html'}],
+      fileUrl: [{data: 'file:///mitto-object', type: 'text/html'}, true],
+      dataOfUnknownType: [{data: 'data:application/x-mitto-unknown,x'}],
     };
     const made = Object.entries(cases).map(([name, [attributes, fallback]]) => [
       name,
@@ -222,7 +227,8 @@ addEventListener('load', () => {
 
   // An embed inside an object loads nothing while the object shows what it
   // loaded, and loads once the object shows its fallback content; one inside
-  // a video loads nothing, as a video lays out none of its children.
+  // a video loads nothing, as a video lays out none of its children, and nor
+  // does a shadow host's child that no slot takes.
   await caseOf('nested', async () => {
     const results = {};
     for (const [name, data] of [['shown', '/child?nested-outer'], ['fallback', '/missing?nested-outer']]) {
@@ -253,6 +259,17 @@ addEventListener('load', () => {
     await settle(2000);
     results.video = {frames: window.length - before};
     video.remove();
+    const beforeHost = window.length;
+    const host = document.createElement('div');
+    host.attachShadow({mode: 'open'}).append('no slot');
+    const unslotted = document.createElement('embed');
+    unslotted.setAttribute('src', '/child?nested-unslotted');
+    unslotted.setAttribute('type', 'text/html');
+    host.appendChild(unslotted);
+    document.body.appendChild(host);
+    await settle(2000);
+    results.unslotted = {frames: window.length - beforeHost};
+    host.remove();
     return results;
   });
 

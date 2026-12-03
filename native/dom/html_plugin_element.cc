@@ -13,6 +13,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
@@ -29,7 +30,12 @@ namespace {
 // last path component, as MIMETypeRegistry::GetWellKnownMIMETypeForExtension()
 // asks //net.
 std::string MimeTypeFromUrl(const GURL& url) {
-  const std::string file = url.ExtractFileName();
+  // KURL::LastPathComponent(), which a path's last slash does not end.
+  std::string_view path = url.path();
+  if (path.ends_with('/')) {
+    path.remove_suffix(1);
+  }
+  const std::string file(path.substr(path.rfind('/') + 1));
   const size_t dot = file.rfind('.');
   if (dot == std::string::npos) {
     return std::string();
@@ -58,32 +64,58 @@ PluginUpdates* PluginUpdatesOf(const Element& element) {
   return document.DefaultView() ? &document.GetPluginUpdates() : nullptr;
 }
 
+// The place of `node` in shadow-including tree order: the place of it and of
+// each of its ancestors among their siblings, from the document down, with a
+// shadow root before its host's children.
+std::vector<size_t> TreeOrderKey(const Node& node) {
+  std::vector<size_t> key;
+  const Node* current = &node;
+  while (current) {
+    if (current->IsShadowRoot()) {
+      key.push_back(0);
+      current = static_cast<const ShadowRoot*>(current)->Host();
+      continue;
+    }
+    const Node* const parent = current->ParentNode();
+    if (!parent) {
+      break;
+    }
+    size_t index = 1;
+    for (const Node* sibling = parent->FirstChild();
+         sibling && sibling != current; sibling = sibling->NextSibling()) {
+      ++index;
+    }
+    key.push_back(index);
+    current = parent;
+  }
+  std::ranges::reverse(key);
+  return key;
+}
+
 // The elements of `elements` that are still connected to `document`, each
-// once, in tree order, as Blink's style recalc and layout walk the tree,
-// held while a script that one's update runs may remove another.
+// once, in tree order, shadow trees included, as Blink's style recalc and
+// layout walk the tree, held while a script that one's update runs may
+// remove another.
 std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
     const WeakHeapVector<HTMLPlugInElement>& elements,
     const Document& document) {
-  std::vector<cppgc::Persistent<HTMLPlugInElement>> items;
+  std::vector<
+      std::pair<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>>
+      keyed;
   for (HTMLPlugInElement* const element : elements.ToVector()) {
     if (element && element->IsConnected() &&
         &element->GetDocument() == &document) {
-      items.emplace_back(element);
+      keyed.emplace_back(TreeOrderKey(*element), element);
     }
   }
-  std::stable_sort(items.begin(), items.end(),
-                   [](const cppgc::Persistent<HTMLPlugInElement>& a,
-                      const cppgc::Persistent<HTMLPlugInElement>& b) {
-                     return a.Get() != b.Get() &&
-                            (a->CompareDocumentPosition(b.Get()) &
-                             Node::kDocumentPositionFollowing);
-                   });
-  items.erase(std::unique(items.begin(), items.end(),
-                          [](const cppgc::Persistent<HTMLPlugInElement>& a,
-                             const cppgc::Persistent<HTMLPlugInElement>& b) {
-                            return a.Get() == b.Get();
-                          }),
-              items.end());
+  std::ranges::stable_sort(
+      keyed, {}, [](const auto& item) -> const auto& { return item.first; });
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> items;
+  for (auto& [key, element] : keyed) {
+    if (items.empty() || items.back().Get() != element.Get()) {
+      items.push_back(std::move(element));
+    }
+  }
   return items;
 }
 
@@ -95,6 +127,11 @@ HTMLPlugInElement::HTMLPlugInElement(Document& document,
 
 HTMLPlugInElement::~HTMLPlugInElement() = default;
 
+void HTMLPlugInElement::SetUrl(std::u16string url) {
+  url_ = std::move(url);
+  UpdateServiceTypeIfEmpty();
+}
+
 void HTMLPlugInElement::SetServiceType(const std::u16string& type) {
   std::u16string lower = base::ToLowerASCII(type);
   if (const size_t semicolon = lower.find(u';');
@@ -102,6 +139,33 @@ void HTMLPlugInElement::SetServiceType(const std::u16string& type) {
     lower.resize(semicolon);
   }
   service_type_ = std::move(lower);
+  UpdateServiceTypeIfEmpty();
+}
+
+void HTMLPlugInElement::UpdateServiceTypeIfEmpty() {
+  // ProtocolIs(url_, "data"), past what comes before a scheme, then
+  // MimeTypeFromDataURL(), which takes the type from after "data:" up to the
+  // first semicolon, else comma, text/plain for none.
+  if (!service_type_.empty()) {
+    return;
+  }
+  size_t start = 0;
+  while (start < url_.size() && url_[start] <= u' ') {
+    ++start;
+  }
+  if (!base::StartsWith(std::u16string_view(url_).substr(start), u"data:",
+                        base::CompareCase::INSENSITIVE_ASCII)) {
+    return;
+  }
+  size_t index = url_.find(u';');
+  if (index == std::u16string::npos) {
+    index = url_.find(u',');
+  }
+  if (index == std::u16string::npos) {
+    return;
+  }
+  service_type_ =
+      index > 5 ? base::ToLowerASCII(url_.substr(5, index - 5)) : u"text/plain";
 }
 
 void HTMLPlugInElement::ReattachOnPluginChangeIfNeeded(bool require_layout) {
@@ -174,11 +238,14 @@ void HTMLPlugInElement::AttachLayoutTree() {
   if (UsesFallbackContent()) {
     return;
   }
+  // An image's layout object, or else an embedded object's, which stays what
+  // it is until the next attach, whatever the type becomes.
+  layout_object_is_image_ = IsImageType();
   PluginUpdates& updates = GetDocument().GetPluginUpdates();
   if (ContentFrame() && !dispose_view_) {
     // The frame that the element kept, which loads nothing again.
     has_embedded_view_ = true;
-  } else if (!IsImageType() && NeedsPluginUpdate() &&
+  } else if (!layout_object_is_image_ && NeedsPluginUpdate() &&
              GetObjectContentType() != ObjectContentType::kPlugin &&
              !is_delaying_load_event_) {
     is_delaying_load_event_ = true;
@@ -187,7 +254,7 @@ void HTMLPlugInElement::AttachLayoutTree() {
   }
   // An image's layout object, which a Page has no image loader for, is laid
   // out with no plugin update.
-  if (!IsImageType()) {
+  if (!layout_object_is_image_) {
     updates.ScheduleLayout(*this);
   }
   dispose_view_ = false;
@@ -199,6 +266,7 @@ void HTMLPlugInElement::DetachLayoutTree() {
     SetNeedsPluginUpdate(true);
   }
   has_layout_object_ = false;
+  layout_object_is_image_ = false;
   has_embedded_view_ = false;
   if (is_delaying_load_event_) {
     is_delaying_load_event_ = false;
@@ -207,7 +275,7 @@ void HTMLPlugInElement::DetachLayoutTree() {
 }
 
 void HTMLPlugInElement::UpdateAfterLayout() {
-  if (!has_layout_object_ || UsesFallbackContent() || IsImageType() ||
+  if (!has_layout_object_ || UsesFallbackContent() || layout_object_is_image_ ||
       has_embedded_view_) {
     return;
   }
@@ -247,19 +315,29 @@ bool HTMLPlugInElement::NamedPropertyQuery(const std::u16string& name) {
   return false;
 }
 
+void HTMLPlugInElement::AnonymousNamedSetter(const std::u16string& name,
+                                             v8::Local<v8::Value> value) {
+  UpdateForJSBindings();
+}
+
 bool HTMLPlugInElement::UsesFallbackContent() const {
   return false;
 }
 
 bool HTMLPlugInElement::LayoutObjectIsNeeded() const {
-  for (const Node* ancestor = ParentNode(); ancestor;
-       ancestor = ancestor->ParentNode()) {
+  // Only an element of the flat tree, which a host's child that no slot takes
+  // is not, under ancestors that lay out their children, is laid out.
+  for (const Node* ancestor = FlatTreeParent(); ancestor;
+       ancestor = ancestor->FlatTreeParent()) {
+    if (ancestor->IsDocumentNode()) {
+      return true;
+    }
     if (ancestor->IsElementNode() &&
         !LaysOutChildren(*static_cast<const Element*>(ancestor))) {
       return false;
     }
   }
-  return true;
+  return false;
 }
 
 // static

@@ -344,27 +344,56 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
     return false;
   }
   frame_name_ = std::move(name);
+  // loading=eager holds for the frames under the element's frame at once.
+  if (should_lazy_load_children_) {
+    const std::u16string* const loading = FindAttribute(u"loading");
+    if (loading && base::EqualsCaseInsensitiveASCII(*loading, u"eager")) {
+      should_lazy_load_children_ = false;
+    }
+  }
   UpdateContainerPolicy();
-  if (!content_frame_) {
-    content_frame_ = parent->CreateChildFrame(*this, frame_name_);
-    if (!content_frame_) {
+  if (content_frame_) {
+    // The frame that the element has navigates, or waits to, as Blink's
+    // ContentFrame()->Navigate() does.
+    if (!CanNavigate(*parent, *content_frame_, url)) {
       return false;
     }
-  } else if (!CanNavigate(*parent, *content_frame_, url)) {
+    if (!LazyLoadIfPossible(url, replace_current_item)) {
+      content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
+                                        replace_current_item);
+    }
+    return true;
+  }
+  content_frame_ = parent->CreateChildFrame(*this, frame_name_);
+  if (!content_frame_) {
     return false;
   }
-  content_frame_->NavigateFromOwner(url, FetchReferrerPolicy::kDefault,
+  if (!has_lazy_load_observer_ &&
+      LazyLoadIfPossible(url, replace_current_item)) {
+    return true;
+  }
+  // FrameLoader::AllowRequestForThisFrame(): a URL that the parent's window
+  // may not display starts nothing, which the element hears of, as an
+  // object falls back for it.
+  if (!CanDisplay(*window, url)) {
+    return false;
+  }
+  content_frame_->NavigateFromOwner(url, ReferrerPolicyAttribute(),
                                     replace_current_item);
   return true;
 }
 
 FetchReferrerPolicy HTMLFrameOwnerElement::ReferrerPolicyAttribute() const {
+  if (!HasHTMLTagName(u"iframe")) {
+    return FetchReferrerPolicy::kDefault;
+  }
   const std::u16string* const policy = FindAttribute(u"referrerpolicy");
   return policy ? FetchReferrerPolicyFromString(*policy)
                 : FetchReferrerPolicy::kDefault;
 }
 
-bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url) {
+bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
+                                               bool replace_current_item) {
   const std::u16string* const loading = FindAttribute(u"loading");
   const bool loading_lazy =
       loading && base::EqualsCaseInsensitiveASCII(*loading, u"lazy");
@@ -397,6 +426,7 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url) {
   // had then.
   lazy_load_url_ = url;
   lazy_load_referrer_policy_ = ReferrerPolicyAttribute();
+  lazy_load_replace_current_item_ = replace_current_item;
   const uint64_t number = ++lazy_load_number_;
   window->RequestPostLifecycleSteps(base::BindOnce(
       [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element,
@@ -417,7 +447,7 @@ void HTMLFrameOwnerElement::LoadLazyFrameImmediately() {
   // the wait.
   if (content_frame_) {
     content_frame_->NavigateFromOwner(url, lazy_load_referrer_policy_,
-                                      /*replace_current_item=*/false);
+                                      lazy_load_replace_current_item_);
   }
 }
 

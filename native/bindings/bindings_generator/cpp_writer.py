@@ -1788,16 +1788,17 @@ class _InterfaceWriter:
             # getter.
             if "LegacyUnenumerableNamedProperties" in interface.extended_attributes or not_enumerable:
                 flags.append("kNamedPropertiesUnenumerable")
-            # The two plugin elements' getter sees each property first, though their IDL has no
-            # [LegacyOverrideBuiltIns]: in Chrome 157 a look at any property of a connected object, tagName as well,
-            # updates its plugin, as the getter's LayoutEmbeddedContentForJSBindings() does (#285's probe).
-            if "LegacyOverrideBuiltIns" in interface.extended_attributes or interface.name in _PLUGIN_ELEMENTS:
+            if "LegacyOverrideBuiltIns" in interface.extended_attributes:
                 flags.append("kNamedPropertiesOverrideBuiltIns")
             if named.operation.extended_attributes.value_of("Affects") == "Everything":
                 flags.append("kNamedGetterHasSideEffects")
         setter_fields = ["nullptr", "nullptr", "nullptr"]
         if named_setter is not None:
             setter_fields[0] = self._named_setter(named_setter)
+            # bind_gen's make_named_property_setter_callback() and definer: these interfaces abuse named properties,
+            # so their setter intercepts no assignment and their definer no definition.
+            if interface.name in _ABUSING_NAMED_PROPERTIES:
+                flags.append("kNamedPropertiesAbused")
         if named_deleter is not None:
             setter_fields[1] = self._named_deleter(named_deleter)
         if indexed_setter is not None:
@@ -3130,8 +3131,9 @@ def _interfaces_in(idl_type: IdlType) -> list[str]:
     return [name for member in idl_type.members for name in _interfaces_in(member)]
 
 
-# The interfaces whose named getter sees each property first, as Blink's plugin elements' bindings behave.
-_PLUGIN_ELEMENTS = frozenset({"HTMLEmbedElement", "HTMLObjectElement"})
+# The interfaces that bind_gen says abuse named properties, whose named setter runs for each assignment but
+# intercepts none, and whose definer intercepts nothing.
+_ABUSING_NAMED_PROPERTIES = frozenset({"CSSStyleDeclaration", "HTMLEmbedElement", "HTMLObjectElement"})
 
 
 # The intrinsic that an iterator's prototype inherits from, by the kind of declaration, as bind_gen's

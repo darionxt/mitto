@@ -924,6 +924,7 @@ mitto_bindings_interfaces = [
     implemented = [
       "src",
       "named getter",
+      "named setter",
     ]
   },
   {
@@ -1195,6 +1196,7 @@ mitto_bindings_interfaces = [
       "contentDocument",
       "contentWindow",
       "named getter",
+      "named setter",
     ]
   },
   {

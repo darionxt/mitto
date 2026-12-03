@@ -153,12 +153,14 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // HTMLFrameOwnerElement::LazyLoadIfPossible(): whether the frame's
   // navigation to `url` waits until the frame comes near the viewport, as a
   // frame with loading=lazy does, for an HTTP or HTTPS URL of a document that
-  // runs scripts.
-  bool LazyLoadIfPossible(const GURL& url);
+  // runs scripts. The navigation that waits takes the place of the frame's
+  // entry for `replace_current_item`.
+  bool LazyLoadIfPossible(const GURL& url, bool replace_current_item = false);
   // LazyLoadFrameObserver::LoadImmediately(): the navigation that waits goes.
   void LoadLazyFrameImmediately();
   // HTMLFrameOwnerElement::ReferrerPolicyAttribute(): the referrer policy that
-  // referrerpolicy gives the navigation that the element starts.
+  // an iframe's referrerpolicy gives the navigation that it starts, which no
+  // other element has.
   FetchReferrerPolicy ReferrerPolicyAttribute() const;
   bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
 
@@ -185,6 +187,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::optional<GURL> lazy_load_url_;
   // Value-initialized, FetchReferrerPolicy::kDefault.
   FetchReferrerPolicy lazy_load_referrer_policy_{};
+  bool lazy_load_replace_current_item_ = false;
   uint64_t lazy_load_number_ = 0;
 };
 
