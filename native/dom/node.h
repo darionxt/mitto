@@ -263,6 +263,8 @@ class Node : public EventTarget {
   std::u16string DescendantTextContent() const;
   // The data of its Text children: the child text content.
   std::u16string ChildTextContent() const;
+  // Whether that is not empty, without making it.
+  bool HasChildTextContent() const;
 
   // Appends `child`, which has no parent and may come from another document,
   // as the parser and the DOM's own algorithms do, without a page's checks,

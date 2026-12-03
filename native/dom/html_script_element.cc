@@ -102,14 +102,20 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
-  child_text_is_script_text_ = true;
-  const base::AutoReset<bool> setting(&setting_script_text_, true);
-  // The DOM standard's "string replace all", one record for observers.
-  const ChildListMutationScope mutation(*this);
-  RemoveChildren();
-  if (!text.empty()) {
-    ParserAppendChild(mitto::Text::Create(GetDocument(), text));
+  script_text_is_empty_ = text.empty();
+  {
+    // A script that the replacement prepares runs this text only, whatever
+    // a callback that the removal runs puts in.
+    const base::AutoReset<raw_ptr<const std::u16string>> approving(
+        &approved_script_text_, &text);
+    // The DOM standard's "string replace all", one record for observers.
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    if (!text.empty()) {
+      ParserAppendChild(mitto::Text::Create(GetDocument(), text));
+    }
   }
+  child_text_is_script_text_ = ChildTextContent() == text;
 }
 
 std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
@@ -144,8 +150,13 @@ void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
   loader_->SetCreatedByParser(parser_document);
 }
 
-bool HTMLScriptElement::ChildTextIsScriptText() const {
-  return child_text_is_script_text_;
+bool HTMLScriptElement::ChildTextIsScriptText(
+    const std::u16string& child_text) const {
+  if (approved_script_text_) {
+    return child_text == *approved_script_text_;
+  }
+  return child_text_is_script_text_ ||
+         (script_text_is_empty_ && child_text.empty());
 }
 
 std::string_view HTMLScriptElement::InterfaceName() const {
@@ -155,6 +166,7 @@ std::string_view HTMLScriptElement::InterfaceName() const {
 void HTMLScriptElement::FinishParsingChildren() {
   if (!children_changed_by_api_) {
     child_text_is_script_text_ = true;
+    script_text_is_empty_ = !HasChildTextContent();
   }
 }
 
@@ -298,9 +310,7 @@ void HTMLScriptElement::ChildrenChanged(ChildrenChangeType type,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
   children_changed_by_api_ |= !by_parser;
-  if (!setting_script_text_) {
-    child_text_is_script_text_ = false;
-  }
+  child_text_is_script_text_ = false;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||

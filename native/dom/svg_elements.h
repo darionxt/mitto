@@ -864,7 +864,7 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   int StartColumn() const override;
   void DispatchLoadEvent() override;
   void DispatchErrorEvent() override;
-  bool ChildTextIsScriptText() const override;
+  bool ChildTextIsScriptText(const std::u16string& child_text) const override;
   std::string_view InterfaceName() const override;
   // Blink's FinishParsingChildren(), as HTMLScriptElement's.
   void FinishParsingChildren();
@@ -887,7 +887,9 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   cppgc::Member<ScriptLoader> loader_;
   int start_line_ = 0;
   int start_column_ = 0;
-  bool child_text_is_script_text_ = false;
+  // Whether the children still hold [[ScriptText]], and whether it is empty.
+  bool child_text_is_script_text_ = true;
+  bool script_text_is_empty_ = true;
   bool children_changed_by_api_ = false;
 };
 

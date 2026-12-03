@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/raw_ptr.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/script_element_base.h"
@@ -84,7 +85,7 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // HTMLScriptElement::IsPotentiallyRenderBlocking(): blocking="render", or a
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
-  bool ChildTextIsScriptText() const override;
+  bool ChildTextIsScriptText(const std::u16string& child_text) const override;
   std::string_view InterfaceName() const override;
   int StartLine() const override;
   int StartColumn() const override;
@@ -113,10 +114,13 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   void SetTextContent(const std::u16string& text);
 
   cppgc::Member<ScriptLoader> loader_;
-  bool child_text_is_script_text_ = false;
+  // Whether the children still hold [[ScriptText]], and whether it is empty.
+  bool child_text_is_script_text_ = true;
+  bool script_text_is_empty_ = true;
   bool children_changed_by_api_ = false;
-  // Set while a setter replaces the children with a TrustedScript's text.
-  bool setting_script_text_ = false;
+  // The text that a setter of a TrustedScript gives the children while it
+  // replaces them.
+  raw_ptr<const std::u16string> approved_script_text_ = nullptr;
   int start_line_ = 0;
   int start_column_ = 0;
 };

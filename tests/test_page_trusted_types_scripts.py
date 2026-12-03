@@ -4,14 +4,15 @@ Each case is a page whose policy, from a header line or a meta element, enforced
 for scripts, or a page with none, the regression guard. Its script compiles strings with eval(), indirect eval and the
 Function constructors, passes strings to setTimeout() and setInterval(), inserts script elements whose text a
 TrustedScript, the parser, in one piece or as two writes give it, or something else gave, the API among the parser's
-pieces too, starts workers and imports scripts into them, and navigates itself to a javascript: URL or opens one in a
-new window, which the pop-up blocker refuses. Some make a default policy, whose createScript() and createScriptURL() see
-each value and may change it or give null. One starts a worker whose own response requires Trusted Types beside one
-whose does not, and two let a frame's initial about:blank, which its creator's policy holds or not, take the next
-document in the same window. The expected values in tests/data/trusted_types_scripts_cases.json, which holds each case's
-pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice: what each call
-gave or threw, which scripts ran, what the default policy saw, the fields of each securitypolicyviolation event at the
-document, and the page's console lines, which a worker's lines are among.
+pieces too, as well as a new empty script and one with src alone, starts workers and imports scripts into them, and
+navigates itself or a sandboxed frame to a javascript: URL or opens one in a new window, which the pop-up blocker
+refuses. Some make a default policy, whose createScript() and createScriptURL() see each value and may change it or give
+null. One starts a worker whose own response requires Trusted Types beside one whose does not, and two let a frame's
+initial about:blank, which its creator's policy holds or not, take the next document in the same window. The expected
+values in tests/data/trusted_types_scripts_cases.json, which holds each case's pages too, are what headless Chrome for
+Testing 157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which scripts ran, what the
+default policy saw, the fields of each securitypolicyviolation event at the document, and the page's console lines,
+which a worker's lines are among.
 """
 
 from __future__ import annotations
@@ -80,16 +81,17 @@ def page_program(native_library: Any) -> None:
 
 
 @contextlib.contextmanager
-def _page_of(case: dict[str, Any]) -> Generator[Any]:
-    """Open the page of `case` and give its Page."""
+def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, str]]:
+    """Open the page of `case` and give its Page and the server's origin, which the record writes as {A}."""
     server = _Server(case)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"127.0.0.1:{server.server_port}"
     try:
         with (
             mitto.Session() as session,
-            session._open_page(f"http://127.0.0.1:{server.server_port}/p", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+            session._open_page(f"http://{origin}/p", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
         ):
-            yield page
+            yield page, origin
     finally:
         server.shutdown()
         server.server_close()
@@ -105,7 +107,7 @@ def _out_of(page: Any) -> Any:
 def test_script_execution_holds_to_trusted_types_as_chrome_s_does(name: str) -> None:
     expected = _AS_CHROME[name]
     events = len(expected["value"]["events"])
-    with _page_of(_CASES[name]) as page:
+    with _page_of(_CASES[name]) as (page, origin):
         # The case says when it is done; the violation events come later, from tasks.
         deadline = time.monotonic() + _TIMEOUT_SECONDS
         found = _out_of(page)
@@ -116,6 +118,6 @@ def test_script_execution_holds_to_trusted_types_as_chrome_s_does(name: str) -> 
             found = _out_of(page)
         time.sleep(_SETTLE_SECONDS)
         settled = _out_of(page)
-        console = [[message.level, message.text] for message in page.console_messages]
+        console = [[message.level, message.text.replace(origin, "{A}")] for message in page.console_messages]
     assert settled == expected["value"]
     assert console == expected["console"]

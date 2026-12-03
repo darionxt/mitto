@@ -257,7 +257,7 @@ std::optional<std::u16string> ScriptLoader::GetScriptText() const {
   // called from § 4.1.3.3, step 4 of
   // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
   std::u16string child_text_content = element_->ChildTextContent();
-  if (ScriptElement().ChildTextIsScriptText()) {
+  if (ScriptElement().ChildTextIsScriptText(child_text_content)) {
     return child_text_content;
   }
   return GetStringForScriptExecution(

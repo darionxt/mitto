@@ -339,24 +339,21 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   const bool had_navigation =
       navigation && navigation->HasProvisionalNavigation();
   // LocalDOMWindow::CheckAndGetJavascriptUrl(): the require-trusted-types-for
-  // pre-navigation check, which leaves nothing to run once it refuses the
-  // source.
+  // pre-navigation check, which leaves an empty script to run once it refuses
+  // the source.
   std::optional<std::u16string> checked =
       TrustedTypesCheckForJavascriptURLinNavigation(source, &window);
-  if (!checked) {
-    return;
-  }
-  source = *std::move(checked);
   // The default policy may have taken the frame or its document away, which
   // leaves the script nowhere to run, as
   // ClassicScript::RunScriptAndReturnValue() finds no script state of a window
-  // without a frame, and a sandbox may keep the script from running after the
-  // check, as it does there.
+  // without a frame, and a sandbox keeps any script from running, an empty
+  // one too, as it does there.
   if (!window.GetFrame() || !window.HasDocument() ||
       &window.GetDocument() != &document ||
-      !window.CanExecuteScripts(/*about_to_execute=*/true)) {
+      !window.CanExecuteScripts(/*about_to_execute=*/true) || !checked) {
     return;
   }
+  source = *std::move(checked);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();

@@ -1328,6 +1328,16 @@ std::u16string Node::ChildTextContent() const {
   return text;
 }
 
+bool Node::HasChildTextContent() const {
+  for (const Node* child = FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsTextNode() &&
+        !static_cast<const Text*>(child)->Data().empty()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void Node::SetTreeDocument(Document& document) {
   if (document_ == &document) {
     return;

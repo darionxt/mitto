@@ -1874,8 +1874,10 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
-bool SVGScriptElement::ChildTextIsScriptText() const {
-  return child_text_is_script_text_;
+bool SVGScriptElement::ChildTextIsScriptText(
+    const std::u16string& child_text) const {
+  return child_text_is_script_text_ ||
+         (script_text_is_empty_ && child_text.empty());
 }
 
 std::string_view SVGScriptElement::InterfaceName() const {
@@ -1885,6 +1887,7 @@ std::string_view SVGScriptElement::InterfaceName() const {
 void SVGScriptElement::FinishParsingChildren() {
   if (!children_changed_by_api_) {
     child_text_is_script_text_ = true;
+    script_text_is_empty_ = !HasChildTextContent();
   }
 }
 
