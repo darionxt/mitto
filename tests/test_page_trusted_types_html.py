@@ -3,8 +3,10 @@
 Each case is a page whose policy, from a header line or a meta element, enforced or report-only, requires Trusted Types
 for scripts, and whose script assigns markup to the sinks of HTML: innerHTML and outerHTML, insertAdjacentHTML(), an
 iframe's srcdoc, DOMParser, a Range's contextual fragment, the HTML-setting methods and their streams, and
-document.write(). Some make a default policy, whose createHTML() and createParserOptions() see each sink's value, and
-some a policy of their own, whose TrustedHTML passes. The expected values in tests/data/trusted_types_html_cases.json,
+document.write(). One keeps an element of a frame whose policy enforces Trusted Types after removing the frame, whose
+document then holds it to nothing, and one sends a policy with a byte that is not UTF-8. Some make a default policy,
+whose createHTML() and createParserOptions() see each sink's value, and some a policy of their own, whose TrustedHTML
+passes. The expected values in tests/data/trusted_types_html_cases.json,
 which holds each case's page too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same
 twice: what each assignment gave or threw, what the default policy saw, the fields of each securitypolicyviolation
 event, and the console's lines.
@@ -40,12 +42,14 @@ _AS_CHROME: dict[str, Any] = _DATA["record"]
 class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         assert isinstance(self.server, _Server)
-        if self.path != "/p":
+        page = self.server.case.get(self.path)
+        if page is None:
             self.send_error(404)
             return
-        data = self.server.case["body"].encode("utf-8")
+        data = page["body"].encode("utf-8")
         self.send_response(200)
-        for name, value in self.server.case["headers"]:
+        # Header values go as Latin-1, as http.server sends them, so a case may send bytes that are not UTF-8.
+        for name, value in page["headers"]:
             self.send_header(name, value)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -57,7 +61,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 
 class _Server(QuietServer):
-    """Serves a case's page at /p."""
+    """Serves a case's pages, its page at /p and any frame it loads."""
 
     def __init__(self, case: dict[str, Any]) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)

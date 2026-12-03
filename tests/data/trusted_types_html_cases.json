@@ -2,98 +2,146 @@
  "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
  "cases": {
   "enforce-no-policy": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\n\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\n\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
   },
   "report-only-no-policy": {
-   "headers": [
-    [
-     "Content-Security-Policy-Report-Only",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\n\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\n\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
   },
   "meta-enforce": {
-   "headers": [],
-   "body": "<!doctype html><html><head><meta http-equiv=Content-Security-Policy content=\"require-trusted-types-for 'script'\"></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nattempt('innerHTML', () => { document.body.innerHTML += ''; return 'x'; });attempt('DOMParser', () => new DOMParser().parseFromString('<p>m', 'text/html').body.innerHTML);</script></body></html>"
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head><meta http-equiv=Content-Security-Policy content=\"require-trusted-types-for 'script'\"></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nattempt('innerHTML', () => { document.body.innerHTML += ''; return 'x'; });attempt('DOMParser', () => new DOMParser().parseFromString('<p>m', 'text/html').body.innerHTML);</script></body></html>"
+   }
   },
   "default-policy": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return s.toUpperCase(); }, createParserOptions: (o, type, sink) => { out.args.push([JSON.stringify({runScripts: o.runScripts}), type, sink]); return {runScripts: false}; }});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return s.toUpperCase(); }, createParserOptions: (o, type, sink) => { out.args.push([JSON.stringify({runScripts: o.runScripts}), type, sink]); return {runScripts: false}; }});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
   },
   "default-null": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return null; }});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return null; }});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
   },
   "default-no-createHTML": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createScript: s => s});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createScript: s => s});\nconst d = document.createElement('div'); document.body.append(d);\nattempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });\nattempt('outerHTML', () => { const c = document.createElement('i'); d.append(c); c.outerHTML = '<u>2</u>'; return d.innerHTML; });\nattempt('insertAdjacentHTML', () => { d.insertAdjacentHTML('beforeend', '<s>3</s>'); return d.innerHTML; });\nattempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = '<p>4'; return f.getAttribute('srcdoc'); });\nattempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);\nattempt('Range', () => { const f = document.createRange().createContextualFragment('<p>6'); return f.firstChild.outerHTML; });\nattempt('setHTMLUnsafe', () => { d.setHTMLUnsafe('<p>7'); return d.innerHTML; });\nattempt('appendHTMLUnsafe', () => { d.appendHTMLUnsafe('<p>8'); return d.innerHTML; });\nattempt('prependHTMLUnsafe', () => { d.prependHTMLUnsafe('<p>9'); return d.innerHTML; });\nattempt('beforeHTMLUnsafe', () => { d.firstChild.beforeHTMLUnsafe('<a>10</a>'); return d.innerHTML; });\nattempt('afterHTMLUnsafe', () => { d.firstChild.afterHTMLUnsafe('<a>11</a>'); return d.innerHTML; });\nattempt('replaceWithHTMLUnsafe', () => { d.firstChild.replaceWithHTMLUnsafe('<a>12</a>'); return d.innerHTML; });\nattempt('text beforeHTMLUnsafe', () => { const t = new Text('t'); d.append(t); t.beforeHTMLUnsafe('<a>13</a>'); return d.innerHTML; });\nattempt('parseHTMLUnsafe', () => Document.parseHTMLUnsafe('<p>14').body.innerHTML);\nconst host = document.createElement('div'); document.body.append(host); const root = host.attachShadow({mode: 'open'});\nattempt('shadow innerHTML', () => { root.innerHTML = '<p>15'; return root.innerHTML; });\nattempt('shadow setHTMLUnsafe', () => { root.setHTMLUnsafe('<p>16'); return root.innerHTML; });\nattempt('shadow appendHTMLUnsafe', () => { root.appendHTMLUnsafe('<p>17'); return root.innerHTML; });\nattempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });\nattempt('streamBeforeHTMLUnsafe', () => { d.firstChild.streamBeforeHTMLUnsafe(); return 'stream'; });\nattempt('shadow streamAppendHTMLUnsafe', () => { root.streamAppendHTMLUnsafe(); return 'stream'; });\nattempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>18', {runScripts: true}); return d.innerHTML; });\nattempt('setHTMLUnsafe sanitizer', () => { d.setHTMLUnsafe('<p>19<b>x</b>', {sanitizer: {removeElements: ['b']}}); return d.innerHTML; });\nattempt('setHTML safe', () => { d.setHTML('<p>20'); return d.innerHTML; });\n</script></body></html>"
+   }
   },
   "default-throws": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s) => { throw new RangeError('nope ' + s); }});const d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });attempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: (s) => { throw new RangeError('nope ' + s); }});const d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });attempt('DOMParser', () => new DOMParser().parseFromString('<p>5', 'text/html').body.innerHTML);</script></body></html>"
+   }
   },
   "report-only-default-null": {
-   "headers": [
-    [
-     "Content-Security-Policy-Report-Only",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: () => undefined});const d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: () => undefined});const d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });</script></body></html>"
+   }
   },
   "trusted-passes": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s, createParserOptions: o => o});const d = document.createElement('div'); document.body.append(d);attempt('innerHTML', () => { d.innerHTML = p.createHTML('<b>t</b>'); return d.innerHTML; });attempt('setHTMLUnsafe trusted options', () => { d.setHTMLUnsafe('<i>raw</i>', p.createParserOptions({runScripts: true})); return d.innerHTML; });attempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = p.createHTML('<p>s'); return f.getAttribute('srcdoc'); });</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s, createParserOptions: o => o});const d = document.createElement('div'); document.body.append(d);attempt('innerHTML', () => { d.innerHTML = p.createHTML('<b>t</b>'); return d.innerHTML; });attempt('setHTMLUnsafe trusted options', () => { d.setHTMLUnsafe('<i>raw</i>', p.createParserOptions({runScripts: true})); return d.innerHTML; });attempt('srcdoc', () => { const f = document.createElement('iframe'); f.srcdoc = p.createHTML('<p>s'); return f.getAttribute('srcdoc'); });</script></body></html>"
+   }
   },
   "document-write": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s});trustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return s.replace('b', 'B'); }});attempt('write mixed', () => { document.write(p.createHTML('<i>a</i>'), '<b>b</b>'); return 'w'; });attempt('write trusted', () => { document.write(p.createHTML('<i>c</i>'), p.createHTML('<b>d</b>')); return 'w'; });attempt('writeln string', () => { document.writeln('<b>e</b>'); return 'w'; });attempt('write none', () => { document.write(); return 'w'; });</script><script>out.body = document.body.innerHTML.replace(/<script>[\\s\\S]*?<\\/script>/g, '');</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s});trustedTypes.createPolicy('default', {createHTML: (s, type, sink) => { out.args.push([s, type, sink]); return s.replace('b', 'B'); }});attempt('write mixed', () => { document.write(p.createHTML('<i>a</i>'), '<b>b</b>'); return 'w'; });attempt('write trusted', () => { document.write(p.createHTML('<i>c</i>'), p.createHTML('<b>d</b>')); return 'w'; });attempt('writeln string', () => { document.writeln('<b>e</b>'); return 'w'; });attempt('write none', () => { document.write(); return 'w'; });</script><script>out.body = document.body.innerHTML.replace(/<script>[\\s\\S]*?<\\/script>/g, '');</script></body></html>"
+   }
   },
   "parser-options-no-create": {
-   "headers": [
-    [
-     "Content-Security-Policy",
-     "require-trusted-types-for 'script'"
-    ]
-   ],
-   "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: s => s});const d = document.createElement('div'); document.body.append(d);attempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>a', {runScripts: true}); return d.innerHTML; });attempt('setHTMLUnsafe empty sanitizer', () => { d.setHTMLUnsafe('<p>b', {sanitizer: {}}); return d.innerHTML; });attempt('setHTMLUnsafe preset', () => { d.setHTMLUnsafe('<p>c', {sanitizer: 'default'}); return d.innerHTML; });attempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });attempt('innerHTML', () => { d.innerHTML = '<p>d'; return d.innerHTML; });</script></body></html>"
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\ntrustedTypes.createPolicy('default', {createHTML: s => s});const d = document.createElement('div'); document.body.append(d);attempt('setHTMLUnsafe runScripts', () => { d.setHTMLUnsafe('<p>a', {runScripts: true}); return d.innerHTML; });attempt('setHTMLUnsafe empty sanitizer', () => { d.setHTMLUnsafe('<p>b', {sanitizer: {}}); return d.innerHTML; });attempt('setHTMLUnsafe preset', () => { d.setHTMLUnsafe('<p>c', {sanitizer: 'default'}); return d.innerHTML; });attempt('streamHTMLUnsafe', () => { d.streamHTMLUnsafe(); return 'stream'; });attempt('innerHTML', () => { d.innerHTML = '<p>d'; return d.innerHTML; });</script></body></html>"
+   }
+  },
+  "frame-removed": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst f = document.createElement('iframe'); f.src = '/f';f.onload = () => { const el = f.contentDocument.body.firstElementChild; attempt('before removal', () => { el.innerHTML = '<b>1</b>'; return el.innerHTML; }); f.remove(); attempt('after removal', () => { el.innerHTML = '<b>2</b>'; return el.innerHTML; }); out.done = true; }; document.body.append(f);</script></body></html>"
+   },
+   "/f": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><div>x</div></body></html>"
+   }
+  },
+  "invalid-utf8-header": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'; img-src 'self' ÿ"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (typeof r === 'string' ? ' ' + r : '')); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst d = document.createElement('div'); attempt('innerHTML', () => { d.innerHTML = '<b>1</b>'; return d.innerHTML; });</script></body></html>"
+   }
   }
  },
  "record": {
@@ -2348,6 +2396,58 @@
     [
      "error",
      "The TrustedHTMLParserOptions parser options transform failed and no 'default' policy for 'TrustedHTMLParserOptions' has been defined. The action has been blocked."
+    ]
+   ]
+  },
+  "frame-removed": {
+   "value": {
+    "events": [],
+    "log": [
+     "before removal TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment.",
+     "after removal ok <b>2</b>"
+    ],
+    "args": [],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "invalid-utf8-header": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Element innerHTML|<b>1</b>",
+      200,
+      "/p",
+      10,
+      83,
+      "/p",
+      "",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "innerHTML TypeError: Failed to set the 'innerHTML' property on 'Element': This document requires 'TrustedHTML' assignment."
+    ],
+    "args": []
+   },
+   "console": [
+    [
+     "error",
+     "The value for the Content-Security-Policy directive 'img-src' contains one or more invalid characters. In a source expression, non-whitespace characters outside ASCII 0x21-0x7E must be Punycode-encoded, as described in RFC 3492 (https://tools.ietf.org/html/rfc3492), if part of the hostname and percent-encoded, as described in RFC 3986, section 2.1 (http://tools.ietf.org/html/rfc3986#section-2.1), if part of the path."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedHTML' assignment. The action has been blocked."
     ]
    ]
   }
