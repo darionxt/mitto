@@ -213,7 +213,8 @@ class PageFrame final : public NavigationClient, public Frame {
   // then.
   void GoToEntry(uint64_t entry_id,
                  std::optional<std::u16string> key,
-                 base::WeakPtr<PageFrame> asker);
+                 base::WeakPtr<PageFrame> asker,
+                 uint64_t ask);
   // Ends the traverseTo() of `key` in the frame's window, from a later task.
   void CancelTraverseTo(std::u16string key);
   // NotifyNavigationApiOfDisposedEntries(): each frame's document hears of
@@ -754,6 +755,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // as Chrome's pending entry, which the next go() counts from.
   std::optional<size_t> pending_traversal_index_;
   int waiting_traversals_ = 0;
+  // How many traversals the page has asked for, and which of them runs, as
+  // Chrome's browser makes the frames' history navigations when the ask
+  // comes, each in place of its frame's navigation that began before then,
+  // which a traversal within the document so stops. Top-level only.
+  uint64_t traversal_asks_ = 0;
+  uint64_t running_traversal_ask_ = 0;
+  // The ask that the frame's latest navigation to another document began
+  // after.
+  uint64_t navigation_began_at_ask_ = 0;
   // The entry that the traversal whose navigate event runs goes to, until it
   // commits, and the one that each document's commit of the traversal that
   // runs goes to, for the top-level frame and its frames alike.
@@ -778,6 +788,8 @@ class PageFrame final : public NavigationClient, public Frame {
     // The traverseTo() that asked for the traversal, if any.
     std::optional<std::u16string> key;
     base::WeakPtr<PageFrame> asker;
+    // The ask that the traversal comes from.
+    uint64_t ask = 0;
   };
   std::optional<DeferredFrameTraversals> deferred_frame_traversals_;
   // How the old document leaves, as its last events run.

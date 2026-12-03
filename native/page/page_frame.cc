@@ -1484,6 +1484,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
           EncodeAboutBlankNavigation(window_->DocumentId(), request.initiator,
                                      PageLocalNavigationKind::kAboutBlank));
     }
+    navigation_began_at_ask_ = Top().traversal_asks_;
     CommitWithoutNetworkSoon(std::move(navigation));
     return;
   }
@@ -1540,6 +1541,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   traversal_record_.reset();
   provisional_request_ = request;
   ++provisional_request_serial_;
+  navigation_began_at_ask_ = Top().traversal_asks_;
   provisional_sandbox_ = sandbox;
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_start_ = now;
@@ -1614,6 +1616,7 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
                                  PageLocalNavigationKind::kDataUrl));
   provisional_request_ = request;
   ++provisional_request_serial_;
+  navigation_began_at_ask_ = Top().traversal_asks_;
   provisional_sandbox_ = PendingSandboxFlags();
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_credentialless_ = PendingCredentialless();
@@ -1666,6 +1669,7 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
       PageLocalNavigationKind::kBlobUrl, request.url.spec()));
   provisional_request_ = request;
   ++provisional_request_serial_;
+  navigation_began_at_ask_ = Top().traversal_asks_;
   provisional_sandbox_ = parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_origin_sandboxed_ = IsOriginSandboxed(provisional_sandbox_);
@@ -2025,7 +2029,7 @@ void PageFrame::QueueTraversal(size_t index,
   // the browser's answer comes in Chrome.
   PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
                                  history().IdAt(index), std::move(key),
-                                 std::move(asker)));
+                                 std::move(asker), ++traversal_asks_));
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
@@ -2050,10 +2054,12 @@ void PageFrame::RunInCurrentWindow(base::OnceClosure task) {
 
 void PageFrame::GoToEntry(uint64_t entry_id,
                           std::optional<std::u16string> key,
-                          base::WeakPtr<PageFrame> asker) {
+                          base::WeakPtr<PageFrame> asker,
+                          uint64_t ask) {
   if (--waiting_traversals_ == 0) {
     pending_traversal_index_.reset();
   }
+  const base::AutoReset<uint64_t> running(&running_traversal_ask_, ask);
   // ShouldIgnoreIncomingRendererRequest(): the browser takes a traversal
   // that the page asked for as it comes, and ignores it while one to another
   // document that an earlier ask started waits for its response.
@@ -2114,6 +2120,15 @@ bool PageFrame::GoToIndex(size_t index) {
     if (target.document_sequence_number != current->document_sequence_number) {
       return BeginTraversal(history().RootAt(index), index);
     }
+    // FrameTreeNode::TakeNavigationRequest(): within the document too, it
+    // takes the place of the top-level frame's own navigation that began
+    // before the page asked for it and has not committed, as Chrome for
+    // Testing 157 stops one to another document (tests/test_page_history.py).
+    if (target.item_sequence_number != current->item_sequence_number &&
+        navigation_began_at_ask_ < running_traversal_ask_ &&
+        HasProvisionalNavigation()) {
+      CancelProvisionalNavigation();
+    }
     // The document commits it, and the history hears of it then, and the
     // frames of the document that differ follow, as Chrome's controller holds
     // their traversals until the top-level one commits
@@ -2133,6 +2148,7 @@ bool PageFrame::GoToIndex(size_t index) {
         deferred.item_sequence_number = target.item_sequence_number;
         deferred.entry_id = history().IdAt(index);
         deferred.frames = std::move(frames.frames);
+        deferred.ask = running_traversal_ask_;
         deferred_frame_traversals_ = std::move(deferred);
         event->Signal()->AddAlgorithm(
             bindings::MakeGarbageCollected<ClosureAbortAlgorithm>(
@@ -2184,6 +2200,8 @@ void PageFrame::RunDeferredFrameTraversals(int64_t item_sequence_number) {
       &committing_traversal_index_, index);
   const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
                                                       index);
+  const base::AutoReset<uint64_t> running(&running_traversal_ask_,
+                                          deferred.ask);
   if ((!index || !BeginFrameTraversals(deferred.frames, *index)) &&
       deferred.key && deferred.asker) {
     deferred.asker->CancelTraverseTo(*deferred.key);
@@ -2218,6 +2236,16 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   const HistoryItem* const current = window.CurrentHistoryItem();
   if (current &&
       target.document_sequence_number == current->document_sequence_number) {
+    // FrameTreeNode::TakeNavigationRequest(): the traversal's navigation,
+    // within the document too, takes the place of the frame's own that has
+    // not committed, which it resets with ERR_ABORTED, if that began before
+    // the page asked for the traversal.
+    if (target.item_sequence_number != current->item_sequence_number &&
+        navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+        (HasProvisionalNavigation() || Traverses())) {
+      CancelProvisionalNavigation();
+      CheckParentLoadSoon();
+    }
     CommitSameDocumentHistoryNavigation(window, target);
     return true;
   }
