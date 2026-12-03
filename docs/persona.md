@@ -211,6 +211,8 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `worker` | `worker` | None | None |
 | `beacon` | `beacon_text`, and `beacon_blob`, a body with no `Content-Type`, for the priority | `beacon_text`. A page writes JSON as text | `client_hints_fetch_post` |
 | `iframe` | `frame_same_origin` | None | `client_hints_navigation`, in a navigation's order, but `Sec-Fetch-User`, which a frame's navigation has not |
+| `object` | `frame_object` | None | `client_hints_navigation`, as `iframe` |
+| `embed` | `frame_embed` | None | `client_hints_navigation`, as `iframe` |
 | `favicon` | `favicon` | None | `client_hints_image` |
 | `module_json` | `module_json` | None | `client_hints_script` |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
