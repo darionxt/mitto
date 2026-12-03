@@ -230,12 +230,23 @@ std::string EncodeDocumentFrame(PageMessage type,
   return EncodeFrame(type, base::StrCat({EncodeUint64(document), payload}));
 }
 
+}  // namespace
+
+bool IsFrameNavigationKind(PageRequestKind kind) {
+  return kind == PageRequestKind::kIframe || kind == PageRequestKind::kObject ||
+         kind == PageRequestKind::kEmbed;
+}
+
+namespace {
+
 bool IsRequestKind(uint8_t kind) {
   return (kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
           kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch)) ||
          kind == static_cast<uint8_t>(PageRequestKind::kXslt) ||
          kind == static_cast<uint8_t>(PageRequestKind::kPing) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kEventSource);
+         kind == static_cast<uint8_t>(PageRequestKind::kEventSource) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kObject) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kEmbed);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -959,6 +970,8 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
   switch (request.kind) {
     case PageRequestKind::kNavigation:
     case PageRequestKind::kIframe:
+    case PageRequestKind::kObject:
+    case PageRequestKind::kEmbed:
       if ((!is_default_mode && mode != PageRequestMode::kNavigate) ||
           (credentials != PageCredentialsMode::kKindDefault &&
            credentials != PageCredentialsMode::kInclude)) {
@@ -1112,7 +1125,7 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
     return base::unexpected("a request with a body and the method GET or HEAD");
   }
   const bool navigates = request.kind == PageRequestKind::kNavigation ||
-                         request.kind == PageRequestKind::kIframe;
+                         IsFrameNavigationKind(request.kind);
   if (request.kind == PageRequestKind::kPing) {
     if (std::optional<std::string> why = CheckPing(request)) {
       return base::unexpected(*why);
@@ -1185,7 +1198,7 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
         "a body that streams on a request that is not a fetch with a method "
         "that has a body, or that has a body");
   }
-  if ((request.target != 0) != (request.kind == PageRequestKind::kIframe)) {
+  if ((request.target != 0) != IsFrameNavigationKind(request.kind)) {
     return base::unexpected(
         "a target that only a frame's navigation names, and always names");
   }

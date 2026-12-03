@@ -230,6 +230,12 @@ _REDIRECT_LOCATION = tuple(_case(f"redirect_location_{hop}") for hop in range(1,
 _FRAME_SAME_ORIGIN = _case("frame_same_origin")
 _FRAME_SAME_SITE = _case("frame_same_site")
 _FRAME_CROSS_SITE = _case("frame_cross_site")
+# The frames of an object and an embed element of the page's origin and of another site, whose navigations go to the
+# destinations object and embed.
+_FRAME_OBJECT = _case("frame_object")
+_FRAME_OBJECT_CROSS_SITE = _case("frame_object_cross_site")
+_FRAME_EMBED = _case("frame_embed")
+_FRAME_EMBED_CROSS_SITE = _case("frame_embed_cross_site")
 _FRAME_SCRIPT = _case("frame_script")
 _FRAME_IMAGE = _case("frame_image")
 _FRAME_FETCH = _case("frame_fetch")
@@ -426,6 +432,10 @@ DOCUMENT_CASES = (
     _FRAME_SAME_ORIGIN,
     _FRAME_SAME_SITE,
     _FRAME_CROSS_SITE,
+    _FRAME_OBJECT,
+    _FRAME_OBJECT_CROSS_SITE,
+    _FRAME_EMBED,
+    _FRAME_EMBED_CROSS_SITE,
     _FRAME_SCRIPT,
     _FRAME_IMAGE,
     _FRAME_FETCH,
@@ -1376,6 +1386,10 @@ def _document_responses(
             f'<iframe src="{_FRAME_SAME_ORIGIN.path}"></iframe>',
             f'<iframe src="{same_site}{_FRAME_SAME_SITE.path}"></iframe>',
             f'<iframe src="{cross_site}{_FRAME_CROSS_SITE.path}"></iframe>',
+            f'<object data="{_FRAME_OBJECT.path}" type="text/html"></object>',
+            f'<object data="{cross_site}{_FRAME_OBJECT_CROSS_SITE.path}" type="text/html"></object>',
+            f'<embed src="{_FRAME_EMBED.path}" type="text/html">',
+            f'<embed src="{cross_site}{_FRAME_EMBED_CROSS_SITE.path}" type="text/html">',
             f'<iframe src="{XSLT_FRAME_PATH}"></iframe>',
             _link(DOCUMENT_PATH),
             script="""
@@ -1386,6 +1400,10 @@ def _document_responses(
         _FRAME_SAME_ORIGIN.path: frame,
         _FRAME_SAME_SITE.path: frame,
         _FRAME_CROSS_SITE.path: _case_response(_HTML, _cross_site_frame(page)),
+        _FRAME_OBJECT.path: frame,
+        _FRAME_OBJECT_CROSS_SITE.path: frame,
+        _FRAME_EMBED.path: frame,
+        _FRAME_EMBED_CROSS_SITE.path: frame,
         _FRAME_SCRIPT.path: script,
         _FRAME_IMAGE.path: image,
         _FRAME_FETCH.path: text,

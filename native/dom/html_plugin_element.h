@@ -1,0 +1,278 @@
+// An element that loads what it names into a frame, object or embed, as
+// Blink's HTMLPlugInElement has it, with the plugin updates of its document,
+// which Blink's Document and LocalFrameView keep, for what a Page models of a
+// layout. An element that is inserted holds its document's load event back
+// until the document's layout tree next updates, which gives it a layout
+// object, unless it needs none: at the next rendering opportunity, after its
+// animation frame callbacks, as parsing finishes, after the load event, or as
+// a script looks at one of its properties. One with a layout object that has
+// no frame to show then holds the load event back on, until its plugin
+// update, which runs from a task after the layout that follows, or at once
+// for a script's look. The update loads a document, or any type that a frame
+// shows, in a frame that the element holds, by its type, else its URL's
+// extension, and nothing for a plugin's type, as a Page has no plugins. An
+// image's type gives a layout object of an image, whose image loader a Page
+// lacks (a Known Gap), and no plugin update.
+//
+// Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_embedded_object.cc
+#ifndef MITTO_DOM_HTML_PLUGIN_ELEMENT_H_
+#define MITTO_DOM_HTML_PLUGIN_ELEMENT_H_
+
+#include <cstdint>
+#include <string>
+
+#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_frame_owner_element.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-value.h"
+
+class GURL;
+
+namespace mitto {
+
+class Document;
+
+class HTMLPlugInElement : public HTMLFrameOwnerElement {
+ public:
+  ~HTMLPlugInElement() override;
+
+  // The named getter of the element's bindings, which Blink gives both
+  // plugin elements with [LegacyOverrideBuiltIns], so that it sees each
+  // property first: it lays the document out and runs the plugin updates
+  // that wait, as LayoutEmbeddedContentForJSBindings() does, and gives
+  // nothing, as a Page has no plugin to script, so that the property goes as
+  // it would without it.
+  v8::Local<v8::Value> AnonymousNamedGetter(const std::u16string& name);
+  // Whether it names a property, which the bindings ask as the getter's:
+  // never, once the plugin updates have run.
+  bool NamedPropertyQuery(const std::u16string& name);
+  // The named setter, which runs for each assignment, as the bindings of an
+  // interface that abuses named properties run it, and does the same as the
+  // getter, as PluginWrapper() lays out, leaving the assignment to go on.
+  void AnonymousNamedSetter(const std::u16string& name,
+                            v8::Local<v8::Value> value);
+
+  // The object and embed elements in `root`, its shadow trees included, get
+  // their layout objects anew at the next layout tree update, as Blink's
+  // subtree reattach gives them, such as once a canvas becomes drawable.
+  static void ReattachPluginElementsIn(Node& root);
+
+  // Node and Element:
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void DidNotifySubtreeInsertionsToDocument() override;
+  void RemovedFrom(Node& insertion_point) override;
+
+ protected:
+  friend class PluginUpdates;
+
+  HTMLPlugInElement(Document& document, const std::u16string& local_name);
+
+  // What decides what the element loads: its URL, as its attribute gives it,
+  // and its type, in lower case up to a semicolon.
+  // A data: URL gives an empty type its own (UpdateServiceTypeIfEmpty()).
+  const std::u16string& Url() const { return url_; }
+  void SetUrl(std::u16string url);
+  const std::u16string& ServiceType() const { return service_type_; }
+  void SetServiceType(const std::u16string& type);
+
+  // Whether the plugin update is due, which only a layout that finds the
+  // element with no frame to show runs. One that the parser makes has none
+  // due until an attribute or its children's end asks for one.
+  bool NeedsPluginUpdate() const { return needs_plugin_update_; }
+  void SetNeedsPluginUpdate(bool needs) { needs_plugin_update_ = needs; }
+  // Whether the element has a layout object, which it has from the layout
+  // tree update after its insertion while LayoutObjectIsNeeded().
+  bool HasLayoutObject() const { return has_layout_object_; }
+  // HTMLPlugInElement::SetDisposeView(): the frame that the element holds
+  // is not its layout object's view again after the next attach.
+  void SetDisposeView() { dispose_view_ = true; }
+  // HTMLPlugInElement::ReattachOnPluginChangeIfNeeded(): with a plugin
+  // update due, and not showing fallback content, the element gets its
+  // layout object anew at the next layout tree update, without its frame's
+  // view, so that the layout after it updates the plugin. One with no layout
+  // object only for `require_layout` false.
+  void ReattachOnPluginChangeIfNeeded(bool require_layout);
+  // Its layout object is laid out again at the next layout, as Blink's
+  // SetNeedsLayoutAndFullPaintInvalidation() asks.
+  void SetNeedsLayout();
+  // The element and the plugin elements under it get their layout objects
+  // anew at the next layout tree update, as Blink's subtree reattach gives
+  // them, once an object shows its fallback content.
+  void ReattachSubtree();
+
+  // HTMLObjectElement::UpdatePluginInternal() or HTMLEmbedElement's.
+  virtual void UpdatePluginInternal() = 0;
+
+  // HTMLPlugInElement::RequestObject(): loads what the element names, as a
+  // frame for a document, a type that a frame shows or an image's type.
+  // False for no URL and no type, a javascript: URL, what may not load, and
+  // a plugin's type or another that nothing shows.
+  bool RequestObject();
+
+  // HTMLPlugInElement::IsImageType(): what the element names is an image,
+  // by its type or its URL's.
+  bool IsImageType() const;
+
+  // HTMLPlugInElement::AllowedToLoadFrameURL(): a javascript: URL, where the
+  // element holds a frame, needs the document to reach the frame's origin.
+  bool AllowedToLoadFrameUrl() const;
+
+  // HTMLPlugInElement::DispatchErrorEvent(): error at the element.
+  void DispatchErrorEvent();
+
+  // The update's OverrideFlashEmbedWithHTML(): a legacy Flash video embed's
+  // URL becomes its HTML player's, of type text/html, as Chrome's renderer
+  // client rewrites it (flash_embed_rewrite.h).
+  void OverrideFlashEmbedWithHtml();
+
+  // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
+  // content in place of what it loaded, which an embed has none of.
+  virtual bool UsesFallbackContent() const;
+
+  // Whether the element would have a layout object: none inside an element
+  // whose layout lays none of its children out, such as an object that shows
+  // what it loaded rather than its fallback content, a frame, an image or a
+  // video, and, for an embed, none without src or type
+  // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its style, display:none among
+  // it, is a Known Gap until a Page has styles.
+  virtual bool LayoutObjectIsNeeded() const;
+
+ private:
+  enum class ObjectContentType { kNone, kImage, kFrame, kPlugin };
+
+  // Whether the layout of `element`, an ancestor, lays out its children.
+  static bool LaysOutChildren(const Element& element);
+  // HTMLPlugInElement::UpdateServiceTypeIfEmpty().
+  void UpdateServiceTypeIfEmpty();
+
+  // HTMLPlugInElement::GetObjectContentType(), for the type that the element
+  // gives, else its URL's well-known one.
+  ObjectContentType GetObjectContentType() const;
+
+  // HTMLPlugInElement::AllowedToLoadObject(): no empty URL and type, nor a
+  // URL that does not parse, nor a Java applet's type; then the document's
+  // object-src and mixed content, which #503 holds the element's load to.
+  bool AllowedToLoadObject(const GURL& url, const std::u16string& mime_type);
+
+  // HTMLPlugInElement::AttachLayoutTree(), from the layout tree update: the
+  // element gets a layout object if it needs one, which shows its frame
+  // again if it has one and may, or else, with a plugin update due, holds
+  // the load event back and has its document load plugins soon.
+  void AttachLayoutTree();
+  // HTMLPlugInElement::DetachLayoutTree(): its layout object goes, with the
+  // load event that it held back.
+  void DetachLayoutTree();
+  // LayoutEmbeddedObject::UpdateAfterLayout(): one laid out with no frame to
+  // show waits for the plugin updates.
+  void UpdateAfterLayout();
+  // HTMLPlugInElement::UpdatePlugin(), which the plugin updates run: the
+  // update, then the load event that the element held back goes.
+  void UpdatePlugin();
+  // HTMLPlugInElement::LayoutEmbeddedContentForJSBindings().
+  void UpdateForJSBindings();
+
+  std::u16string url_;
+  std::u16string service_type_;
+  bool needs_plugin_update_ = true;
+  bool has_layout_object_ = false;
+  // Whether the layout object is an image's, as the type was at its attach.
+  bool layout_object_is_image_ = false;
+  // Whether the layout object shows the element's frame, as Blink's
+  // LayoutEmbeddedContent has the frame's view as its EmbeddedContentView.
+  bool has_embedded_view_ = false;
+  bool dispose_view_ = false;
+  bool is_delaying_load_event_ = false;
+  // The ID of the plugin updates whose set holds the element, 0 for none.
+  uint64_t queued_in_updates_ = 0;
+};
+
+// The plugin updates of a document of a window, as Blink's Document and
+// LocalFrameView keep them, which the document makes once a plugin element is
+// inserted into it.
+class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
+ public:
+  explicit PluginUpdates(Document& document);
+
+  // Document::DelayLoadEventUntilLayoutTreeUpdate(): the load event waits for
+  // the next layout tree update.
+  void DelayLoadEventUntilLayoutTreeUpdate();
+  // `element` gets its layout object, anew if it has one, at the next layout
+  // tree update, which the next rendering opportunity runs if nothing else
+  // does first.
+  void ScheduleAttach(HTMLPlugInElement& element);
+  // `element` is laid out at the next layout.
+  void ScheduleLayout(HTMLPlugInElement& element);
+  // The object and embed elements of `root`'s flat tree get their layout
+  // objects anew at the next layout tree update, which finds them then.
+  void ScheduleSubtreeAttach(Node& root);
+  // LocalFrameView::AddPartToUpdate().
+  void AddPartToUpdate(HTMLPlugInElement& element);
+  // Document::LoadPluginsSoon(): a layout from a task of the internal loading
+  // task source, as Blink's plugin loading timer runs one.
+  void LoadPluginsSoon();
+
+  // Document::UpdateStyleAndLayoutTree(): the elements that wait get their
+  // layout objects, in tree order, and the load event waits no longer for
+  // the update.
+  void UpdateLayoutTree();
+  // Document::UpdateStyleAndLayout(): the same, then the layout of those
+  // that wait for one, after which the plugin updates run from a task
+  // (LocalFrameView::ScheduleUpdatePluginsIfNecessary()).
+  void UpdateLayout();
+  // LocalFrameView::FlushAnyPendingPostLayoutTasks(): the plugin updates
+  // that wait for their task run now.
+  void FlushAnyPendingPostLayoutTasks();
+
+  // Document::FinishedParsing()'s layout tree update, of a document that is
+  // not its frame's initial one, with no style sheet that blocks rendering
+  // left, in the top-level frame or one that had loaded another document.
+  void DidFinishParsing();
+  // Document::DispatchLoadEventAndFinalize()'s layout after the load event,
+  // on the same terms, but for a document of a frame that had loaded only
+  // its initial one.
+  void DidDispatchLoadEvent();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+ private:
+  // The layout that the next rendering opportunity's post-lifecycle steps
+  // run, after its animation frame callbacks, as Blink's frame runs style
+  // and layout after them.
+  void RequestLayoutUpdate();
+  // Document::UnblockLoadEventAfterLayoutTreeUpdate().
+  void UnblockLoadEventAfterLayoutTreeUpdate();
+  // Adds the elements of the roots that wait to those that wait to attach.
+  void CollectSubtreeAttaches();
+  // Document::HaveRenderBlockingStylesheetsLoaded(), and whether the
+  // document's frame is the top-level one or had loaded another document.
+  bool MayUpdateLayoutTree() const;
+  void ScheduleUpdatePluginsIfNecessary();
+  // LocalFrameView::UpdatePluginsTimerFired(): the updates, twice at most
+  // for those that the first round asked for.
+  void UpdatePluginsTimerFired();
+  // LocalFrameView::UpdatePlugins(): each element that waits, with a layout
+  // object and a plugin update due, updates; true once none waits.
+  bool UpdatePlugins();
+
+  cppgc::Member<Document> document_;
+  WeakHeapVector<Node> awaiting_subtree_attach_;
+  WeakHeapVector<HTMLPlugInElement> awaiting_attach_;
+  WeakHeapVector<HTMLPlugInElement> awaiting_layout_;
+  WeakHeapVector<HTMLPlugInElement> part_update_set_;
+  bool delay_load_event_until_layout_tree_update_ = false;
+  bool layout_update_requested_ = false;
+  // The tasks that wait, by number, 0 for none.
+  uint64_t plugin_loading_task_ = 0;
+  uint64_t update_plugins_task_ = 0;
+  uint64_t last_task_ = 0;
+  // Its own, which no other plugin updates of the process have.
+  uint64_t id_ = 0;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_HTML_PLUGIN_ELEMENT_H_

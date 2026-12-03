@@ -128,7 +128,8 @@ class PageFrame final : public NavigationClient, public Frame {
   Frame* CreateChildFrame(HTMLFrameOwnerElement& owner,
                           std::u16string name) override;
   void NavigateFromOwner(const GURL& url,
-                         FetchReferrerPolicy referrer_policy) override;
+                         FetchReferrerPolicy referrer_policy,
+                         bool replace_current_item) override;
   void Detach() override;
   NavigationRateLimiter& GetNavigationRateLimiter() override;
   void DidChangeCredentialless() override;
@@ -674,6 +675,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // Has the parent check whether all of its frames have loaded, once this
   // frame no longer loads.
   void LetParentCheckCompleted();
+  // NavigationRequest::RenderFallbackContentForObjectTag(): from a later task,
+  // as the parent's renderer hears it, the frame's element shows its fallback
+  // content, while the frame still loads.
+  void RenderFallbackContentSoon();
+  void RenderFallbackContent(uint64_t number);
   // Commits `navigation`, unless another has taken its place: in the same
   // window for a document of the initial about:blank's origin, as Blink's
   // DocumentLoader::CommitNavigation() reuses it, and otherwise in a new
@@ -716,6 +722,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // and the answer that waits, if any.
   uint64_t last_local_url_answer_ = 0;
   std::unique_ptr<LocalUrlAnswer> pending_local_url_answer_;
+  // The number of the last fallback that the frame asked its element for,
+  // and the one that waits, if any, 0 for none.
+  uint64_t last_fallback_ = 0;
+  uint64_t pending_fallback_ = 0;
   // The frame's document as its blob: URL's navigation started, which the
   // document that it commits takes the place of, though the back/forward
   // cache may have taken the window by then.

@@ -154,8 +154,11 @@ void SortAsHTTPHeaderMap(net::URLRequest& request,
   request.SetExtraRequestHeaders(sorted);
 }
 
+// A frame's navigation, whichever element holds the frame, as Chrome's
+// browser takes any frame but the top-level one's for a subframe's.
 bool IsFrameDestination(std::string_view destination) {
-  return destination == "iframe" || destination == "frame";
+  return destination == "iframe" || destination == "frame" ||
+         destination == "object" || destination == "embed";
 }
 
 // A navigation's request before the network service sees it has no Fetch
