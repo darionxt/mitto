@@ -1,0 +1,194 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "timing": {
+      "object": {
+        "log": [
+          "sync 0",
+          "microtask 0",
+          "timeout 0",
+          "frame 1",
+          "after frame 1"
+        ],
+        "events": [
+          "load"
+        ],
+        "shown": "text/html ORIGIN/child?object-timing /child?object-timing"
+      },
+      "embed": {
+        "log": [
+          "sync 0",
+          "microtask 0",
+          "timeout 0",
+          "frame 1",
+          "after frame 1"
+        ],
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      }
+    },
+    "sync": {
+      "none": 0,
+      "contentWindow": 1,
+      "data": 1,
+      "missing": 1,
+      "inOperator": 1
+    },
+    "types": {
+      "html": {
+        "events": [
+          "load"
+        ],
+        "shown": "text/html ORIGIN/child?object-html /child?object-html"
+      },
+      "untyped": {
+        "events": [
+          "load"
+        ],
+        "shown": "text/html ORIGIN/child?object-untyped /child?object-untyped"
+      },
+      "png": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      },
+      "pngUntyped": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      },
+      "svg": {
+        "events": [
+          "load"
+        ],
+        "shown": "image/svg+xml ORIGIN/doc.svg"
+      },
+      "unknownType": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "unknownTypeFallback": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "typeOnly": {
+        "events": [
+          "load"
+        ],
+        "shown": "text/html about:blank"
+      },
+      "javascript": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "badUrl": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "missing": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      },
+      "missingFallback": {
+        "events": [
+          "error"
+        ],
+        "shown": "no window"
+      }
+    },
+    "embedTypes": {
+      "html": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      },
+      "untyped": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      },
+      "png": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      },
+      "unknownType": {
+        "events": [],
+        "shown": "no window"
+      },
+      "typeOnly": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      },
+      "missing": {
+        "events": [
+          "load"
+        ],
+        "shown": "no window"
+      }
+    },
+    "named": {
+      "frames": 2,
+      "objectWindow": true,
+      "embedWindow": false,
+      "objectName": "objectName",
+      "documentObject": true,
+      "documentEmbed": true,
+      "lastFrame": false
+    },
+    "objectSrc": {
+      "seen": [
+        "object-src ORIGIN/pixel.png?csp",
+        "object-src ORIGIN/child?csp",
+        "object-src ",
+        "object-src ",
+        "object-src ORIGIN/child?csp-embed"
+      ],
+      "events": [
+        "object error",
+        "object error"
+      ],
+      "windows": [
+        "none",
+        "none",
+        "none",
+        "none",
+        "none"
+      ]
+    },
+    "changes": {
+      "first": "text/html ORIGIN/child?change-1 /child?change-1",
+      "second": "text/html ORIGIN/child?change-2 /child?change-2",
+      "removed": {
+        "window": "none",
+        "frames": 1
+      },
+      "again": "text/html ORIGIN/child?change-2 /child?change-2",
+      "events": [
+        "load",
+        "load",
+        "load"
+      ]
+    }
+  }
+}

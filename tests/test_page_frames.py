@@ -33,6 +33,7 @@ import pytest
 import mitto
 from mitto import _native
 from tests.local_server import QuietServer
+from tests.page_server import png
 
 _TIMEOUT_SECONDS = 60
 _PAGE = b"<!doctype html><title>t</title><body><p id=x>top</p>"
@@ -144,7 +145,8 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
     event stream of one message, after 300 ms; /unparseable... a redirect to a URL of the request's host that does not
     parse for its first request and the document of /child... for each later one; /star a text body whose type is */*;
-    /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML; anything else the top-level page.
+    /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML; /pixel.png a PNG of 2 by 3 pixels;
+    /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -205,6 +207,13 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
         return 200, {**html_type, "Cache-Control": "no-store"}, body
     if path == "/star":
         return 200, {"Content-Type": "*/*"}, b"Hello World!"
+    if path.startswith("/pixel.png"):
+        return 200, {"Content-Type": "image/png", "Cache-Control": "no-store"}, png(2, 3)
+    if path.startswith("/doc.svg"):
+        body = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="5"><title>svg</title></svg>'
+        return 200, {"Content-Type": "image/svg+xml", "Cache-Control": "no-store"}, body
+    if path.startswith("/missing"):
+        return 404, {**html_type, "Cache-Control": "no-store"}, b"<!doctype html><p id=c>missing</p>"
     if path in {"/mhtml", "/rfc822"}:
         content_type = "multipart/related" if path == "/mhtml" else "message/rfc822"
         return 200, {"Content-Type": content_type}, b"<!doctype html><p>archived"
