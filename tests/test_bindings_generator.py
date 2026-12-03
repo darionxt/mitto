@@ -2000,6 +2000,54 @@ def test_overloads_with_optional_arguments_choose_by_count_then_by_type() -> Non
     assert body.count("impl->PostMessage(") == 4
 
 
+def test_a_count_that_no_overload_takes_fails_overload_resolution() -> None:
+    # setRangeText(DOMString replacement) and setRangeText(DOMString replacement, unsigned long start, unsigned long
+    # end, optional SelectionMode selectionMode = "preserve"): two arguments take neither.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    integer = IdlType(TypeKind.INTEGER, "unsigned long")
+    replacement = Argument("replacement", string, False, False, None)
+    raises = _extended("RaisesException")
+    group = OperationGroup(
+        "setRangeText",
+        (
+            Operation("setRangeText", (replacement,), UNDEFINED, False, raises, ALWAYS),
+            Operation(
+                "setRangeText",
+                (
+                    replacement,
+                    Argument("start", integer, False, False, None),
+                    Argument("end", integer, False, False, None),
+                    Argument("selectionMode", string, True, False, '"preserve"'),
+                ),
+                UNDEFINED,
+                False,
+                raises,
+                ALWAYS,
+            ),
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+
+    source = _bindings_of(
+        _interface(operation_groups=(group,)),
+        ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setRangeText",)),
+    )
+
+    body = source[source.index("void SetRangeTextOperationCallback") :]
+    body = body[: body.index("\n}\n")]
+    four = body.index("if (info.Length() >= 4) {")
+    three = body.index("if (info.Length() == 3) {")
+    two = body.index("if (info.Length() == 2) {")
+    assert body.index("if (info.Length() < 1) {") < four < three < two
+    assert body.index('exception_state.ThrowTypeError("Overload resolution failed.");', two) < body.index(
+        "impl->SetRangeText(arg1_replacement, exception_state);"
+    )
+    assert body.count("impl->SetRangeText(") == 3
+
+
 def test_a_nullable_interface_whose_default_is_null_is_no_object() -> None:
     # MessageEventInit's source and userActivation.
     types = TypeMapper(frozenset({"EventTarget"}), frozenset())
