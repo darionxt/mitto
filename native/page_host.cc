@@ -1448,9 +1448,10 @@ class PageHost::Request final : public RequestClient {
     if (job_) {
       // A response of mode no-cors that has yet to start is held to Opaque
       // Response Blocking's check of its head too, as the network service's
-      // URLLoader goes on holding it there, and one that it blocks ends and
-      // closes its connection. One that ORB would block only once it had
-      // sniffed the body is read to its end, a Known Gap.
+      // URLLoader goes on holding it there. One that it blocks fails with
+      // ERR_BLOCKED_BY_ORB, on which the job closes its connection, as
+      // URLLoader::BlockResponseForOrb() does. One that ORB would block only
+      // once it had sniffed the body is read to its end, a Known Gap.
       const bool orb = checks().no_cors && !is_navigation();
       job_->Detach(base::BindRepeating(
           [](ResponseChecks* checks, network::orb::PerFactoryState* state,

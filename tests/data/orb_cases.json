@@ -555,6 +555,18 @@
     "/r/cached-gif"
    ],
    "closed_after": []
+  },
+  "keepalive-detached": {
+   "location": "/second",
+   "console": [],
+   "requests": [
+    "/r/held-css",
+    "/r/held-png",
+    "/r/held-zip"
+   ],
+   "closed": [
+    "/r/held-zip"
+   ]
   }
  }
 }

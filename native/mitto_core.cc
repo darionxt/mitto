@@ -711,6 +711,12 @@ class RequestJob final : public net::URLRequest::Delegate,
     if (const int error =
             client_->CheckResponse(ResponseEvent(MITTO_EVENT_RESPONSE_STARTED));
         error != net::OK) {
+      // URLLoader::BlockResponseForOrb() closes the connection of a response
+      // that Opaque Response Blocking blocks, rather than letting //net drain
+      // it for the next request.
+      if (error == net::ERR_BLOCKED_BY_ORB) {
+        request_->AbortAndCloseConnection();
+      }
       Finish(error);
       return;
     }
