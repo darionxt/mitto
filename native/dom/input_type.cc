@@ -36,6 +36,9 @@
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/base_button_input_type.h"
 #include "mitto/dom/base_checkable_input_type.h"
@@ -64,6 +67,7 @@
 #include "mitto/dom/time_input_type.h"
 #include "mitto/dom/url_input_type.h"
 #include "mitto/dom/week_input_type.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -96,6 +100,15 @@ constexpr std::array<std::pair<std::u16string_view, InputType::Type>, 22>
         {u"url", InputType::Type::kURL},
         {u"week", InputType::Type::kWeek},
     }};
+
+// Whether the Page's features have `feature`, as RuntimeEnabledFeatures says,
+// which a stable feature is where an isolate has no PerIsolateData.
+bool FeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
+}
 
 }  // namespace
 
@@ -408,8 +421,9 @@ bool InputType::IsInRange(std::u16string_view value) const {
   }
 
   const StepRange step_range(CreateStepRange(kRejectAny));
-  // CSSInRangeOutOfRangeReversedRanges is stable.
-  if (step_range.HasReversedRange()) {
+  if (FeatureEnabled(
+          bindings::RuntimeFeature::kCSSInRangeOutOfRangeReversedRanges) &&
+      step_range.HasReversedRange()) {
     // With a reversed range, any value outside of the midnight-crossing valid
     // range is considered underflow and overflow.
     return numeric_value >= step_range.Minimum() ||
@@ -434,7 +448,9 @@ bool InputType::IsOutOfRange(std::u16string_view value) const {
   }
 
   const StepRange step_range(CreateStepRange(kRejectAny));
-  if (step_range.HasReversedRange()) {
+  if (FeatureEnabled(
+          bindings::RuntimeFeature::kCSSInRangeOutOfRangeReversedRanges) &&
+      step_range.HasReversedRange()) {
     // With a reversed range, any value outside of the midnight-crossing valid
     // range is considered underflow and overflow.
     return numeric_value > step_range.Maximum() &&

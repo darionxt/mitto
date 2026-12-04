@@ -24,6 +24,9 @@
 
 #include "mitto/dom/html_form_element.h"
 
+#include <algorithm>
+#include <vector>
+
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_form_element.h"
 #include "mitto/dom/document.h"
@@ -214,16 +217,44 @@ const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
 }
 
 void HTMLFormElement::AddRadioButton(HTMLInputElement& input) {
+  const std::u16string* const name = input.FindAttribute(u"name");
+  input.radio_button_group_name_ = name ? *name : std::u16string();
   input.radio_button_place_ = radio_buttons_.size();
   radio_buttons_.push_back(&input);
+  radio_button_places_[input.radio_button_group_name_].push_back(
+      input.radio_button_place_);
 }
 
 void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
+  const auto found = radio_button_places_.find(input.radio_button_group_name_);
+  CHECK(found != radio_button_places_.end());
+  std::erase(found->second, input.radio_button_place_);
+  if (found->second.empty()) {
+    radio_button_places_.erase(found);
+  }
   // The last radio button takes its place.
+  const size_t last_place = radio_buttons_.size() - 1;
   HTMLInputElement* const last = radio_buttons_.back();
-  radio_buttons_.set(input.radio_button_place_, last);
-  last->radio_button_place_ = input.radio_button_place_;
+  if (last != &input) {
+    radio_buttons_.set(input.radio_button_place_, last);
+    std::ranges::replace(
+        radio_button_places_.find(last->radio_button_group_name_)->second,
+        last_place, input.radio_button_place_);
+    last->radio_button_place_ = input.radio_button_place_;
+  }
   radio_buttons_.pop_back();
+}
+
+std::vector<HTMLInputElement*> HTMLFormElement::RadioButtonsNamed(
+    std::u16string_view name) const {
+  std::vector<HTMLInputElement*> buttons;
+  const auto found = radio_button_places_.find(name);
+  if (found != radio_button_places_.end()) {
+    for (const size_t place : found->second) {
+      buttons.push_back(radio_buttons_[place]);
+    }
+  }
+  return buttons;
 }
 
 const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {

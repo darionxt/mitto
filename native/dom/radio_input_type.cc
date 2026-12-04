@@ -47,7 +47,7 @@ bool RadioInputType::ValueMissing(std::u16string_view) const {
     if (another->Checked()) {
       is_checked = true;
     }
-    if (another->HasAttribute(u"required")) {
+    if (another->FindAttribute(u"required")) {
       is_required = true;
     }
   }

@@ -821,7 +821,7 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
     // RadioButtonGroupScope of the form: the radio buttons of the name that
     // have joined its groups, wherever they are, and this one, which the
     // parser may have associated before it joined.
-    for (HTMLInputElement* const input : form->RadioButtons().ToVector()) {
+    for (HTMLInputElement* const input : form->RadioButtonsNamed(*name)) {
       if (is_peer(*input)) {
         group.push_back(input);
       }

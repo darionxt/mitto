@@ -114,12 +114,12 @@ void FileInputType::CopyNonAttributeProperties(const HTMLInputElement& source) {
 }
 
 bool FileInputType::ValueMissing(std::u16string_view value) const {
-  return GetElement().HasAttribute(u"required") && value.empty();
+  return GetElement().FindAttribute(u"required") && value.empty();
 }
 
 std::u16string FileInputType::ValueMissingText() const {
   return Locale::DefaultLocale().QueryString(
-      GetElement().HasAttribute(u"multiple")
+      GetElement().FindAttribute(u"multiple")
           ? Locale::StringId::kValueMissingMultipleFile
           : Locale::StringId::kValueMissingFile);
 }

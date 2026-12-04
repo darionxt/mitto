@@ -62,6 +62,94 @@ def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None
     assert list(cases) == list(_CHROME_CASES)
 
 
+def _run_program(script: str, *flags: str) -> str:
+    """Return what `script` gave in the Page program on an empty page, or skip if the environment names none."""
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    result = subprocess.run(
+        [program, *flags, "--html=<!DOCTYPE html><body>", "-"],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    return result.stdout
+
+
+# The two features of Blink's that constraint validation asks: ElementSpecificReadOnlyConstraintValidation, without
+# which the readonly attribute bars every control, and CSSInRangeOutOfRangeReversedRanges, without which a time range
+# across midnight is out of range for :in-range and :out-of-range as a plain one. Chrome for Testing 157.0.8103.79 gave
+# the first value for this script on an empty page, and the second with
+# --disable-blink-features=ElementSpecificReadOnlyConstraintValidation,CSSInRangeOutOfRangeReversedRanges.
+_FEATURES_SCRIPT = """(() => {
+  const make = (tag, attributes) => {
+    const element = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    return element;
+  };
+  const results = [];
+  for (const tag of ["select", "button"]) {
+    const element = make(tag, { readonly: "", required: "" });
+    results.push(`${tag}:${element.willValidate}:${element.checkValidity()}`);
+  }
+  for (const value of ["22:00", "12:00"]) {
+    const element = make("input", { type: "time", min: "21:00", max: "03:00" });
+    element.value = value;
+    results.push(`${value}:${element.matches(":in-range")}:${element.matches(":out-of-range")}:` +
+      `${element.validity.rangeUnderflow}`);
+  }
+  return results.join(",");
+})()"""
+_CHROME_FEATURES_ON = "select:true:false,button:true:true,22:00:true:false:false,12:00:false:true:true"
+_CHROME_FEATURES_OFF = "select:false:true,button:false:true,22:00:false:true:false,12:00:false:true:true"
+
+
+def test_validation_follows_the_features_of_blink_that_it_asks() -> None:
+    disabled = "--disable-blink-features=ElementSpecificReadOnlyConstraintValidation,CSSInRangeOutOfRangeReversedRanges"
+    assert (_run_program(_FEATURES_SCRIPT).strip(), _run_program(_FEATURES_SCRIPT, disabled).strip()) == (
+        _CHROME_FEATURES_ON,
+        _CHROME_FEATURES_OFF,
+    )
+
+
+# A form's checkValidity() of many radio buttons of their own names: each finds its group among the form's radio
+# buttons of its name, as Blink's RadioButtonGroupScope keeps them by name, rather than among all of them.
+_RADIO_SCRIPT = """(() => {
+  const form = document.createElement("form");
+  for (let i = 0; i < 10000; i++) {
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "r" + i;
+    radio.required = true;
+    form.append(radio);
+  }
+  document.body.append(form);
+  const start = performance.now();
+  const valid = form.checkValidity();
+  return JSON.stringify({ valid, time: performance.now() - start });
+})()"""
+_RADIO_BUDGET_MS = 1000
+# The sanitizer jobs set these for their builds, which run five to ten times as slowly, so the budget doesn't hold there.
+_SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
+
+
+@pytest.mark.alone
+def test_a_form_of_many_radio_buttons_validates_in_proportion() -> None:
+    """A form's checkValidity() looks at each radio button's own group, not at every radio button of the form.
+
+    On a sanitizer build it skips: the hosted sanitizer runners run five to ten times as slowly, so the budget doesn't
+    fit there.
+    """
+    if any(name in os.environ for name in _SANITIZER_ENV_VARS):
+        pytest.skip("a sanitizer build, whose clock this budget doesn't fit")
+    timing: dict[str, Any] = json.loads(_run_program(_RADIO_SCRIPT))
+    assert timing["valid"] is False
+    assert timing["time"] < _RADIO_BUDGET_MS
+
+
 # A pattern that does not compile: what Chrome for Testing 157.0.8103.79 gave for this script on an empty page, and the
 # errors it added to the console, which the DevTools protocol's Log domain gave from the source "rendering". The type
 # keeps the last pattern it compiled, so the same pattern adds no second error, and a new type compiles it again. The

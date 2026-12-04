@@ -309,9 +309,10 @@ class HTMLInputElement final : public TextControlElement {
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;
-  // The form whose radio button groups it has joined, and its place among
-  // that form's radio buttons, which the form keeps.
+  // The form whose radio button groups it has joined, the name it joined
+  // with, and its place in that group, which the form keeps.
   cppgc::Member<HTMLFormElement> radio_button_group_form_;
+  std::u16string radio_button_group_name_;
   size_t radio_button_place_ = 0;
   bool has_been_password_field_ = false;
 };

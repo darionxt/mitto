@@ -67,7 +67,7 @@ bool BaseTextInputType::IsAutoDirectionalityFormAssociated() const {
 }
 
 bool BaseTextInputType::PatternMismatch(std::u16string_view value) const {
-  if (IsEmailInputType() && GetElement().HasAttribute(u"multiple")) {
+  if (IsEmailInputType() && GetElement().FindAttribute(u"multiple")) {
     for (const std::u16string_view piece :
          EmailInputType::ParseMultipleValues(value)) {
       if (PatternMismatchPerValue(piece)) {

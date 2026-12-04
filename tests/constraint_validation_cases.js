@@ -151,6 +151,22 @@
     return `${before}|${flags(select)}`;
   });
   run("valueMissing of a select of no option", () => flags(make("select", { required: "" })));
+  run("namespaced required and multiple apply no constraint", () => {
+    const results = [];
+    for (const type of ["text", "date", "checkbox", "file", "radio"]) {
+      const element = input(type, { name: "ns" });
+      element.setAttributeNS("urn:test", "required", "");
+      results.push(`${type}:${element.required}:${flags(element)}`);
+    }
+    const email = input("email");
+    email.setAttributeNS("urn:test", "multiple", "");
+    email.value = "a@b,c@d";
+    results.push(`email:${email.multiple}:${flags(email)}:${email.validationMessage}`);
+    const file = input("file", { required: "" });
+    file.setAttributeNS("urn:test", "multiple", "");
+    results.push(`file:${file.validationMessage}`);
+    return results.join(",");
+  });
   run("valueMissing of a textarea", () => {
     const element = make("textarea", { required: "" });
     const results = [state(element)];

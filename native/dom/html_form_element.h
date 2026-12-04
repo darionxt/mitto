@@ -36,9 +36,11 @@
 
 #include <stdint.h>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "mitto/dom/dom_token_list.h"
@@ -116,12 +118,15 @@ class HTMLFormElement final : public HTMLElement {
                              bool only_match_images);
   // Blink's RadioButtonGroupScope of a form: the radio buttons that have
   // joined its groups, in no order, each while the form stays its form
-  // owner, wherever it is, which HTMLInputElement adds and removes.
+  // owner, wherever it is, which HTMLInputElement adds and removes. As Blink's
+  // map of them by name, it knows each group by the name the button joined
+  // with, which a button joins again whenever its name changes, so a group is
+  // found without a look at the others.
   void AddRadioButton(HTMLInputElement& input);
   void RemoveRadioButton(HTMLInputElement& input);
-  const HeapVector<HTMLInputElement>& RadioButtons() const {
-    return radio_buttons_;
-  }
+  // The radio buttons that joined with `name`, in no order.
+  std::vector<HTMLInputElement*> RadioButtonsNamed(
+      std::u16string_view name) const;
 
   // checkValidity() and reportValidity(): whether none of its submittable
   // elements is an invalid candidate, after a cancelable invalid event at
@@ -170,6 +175,9 @@ class HTMLFormElement final : public HTMLElement {
   std::map<std::u16string, size_t> past_names_;
   HeapVector<Element> past_name_elements_;
   HeapVector<HTMLInputElement> radio_buttons_;
+  // The places in radio_buttons_ of the buttons that joined with each name.
+  std::map<std::u16string, std::vector<size_t>, std::less<>>
+      radio_button_places_;
   bool has_elements_associated_by_parser_ = false;
   bool has_elements_associated_by_form_attribute_ = false;
   bool did_finish_parsing_children_ = false;

@@ -255,7 +255,7 @@ std::optional<std::u16string> EmailInputType::FindInvalidAddress(
   if (value.empty()) {
     return std::nullopt;
   }
-  if (!GetElement().HasAttribute(u"multiple")) {
+  if (!GetElement().FindAttribute(u"multiple")) {
     return IsValidEmailAddress(value)
                ? std::nullopt
                : std::optional<std::u16string>(std::u16string(value));
@@ -331,7 +331,7 @@ std::u16string EmailInputType::TypeMismatchText() const {
         Locale::StringId::kTypeMismatchEmailInvalidDots, u".",
         std::u16string_view(unicode_address).substr(at_index_in_unicode + 1));
   }
-  if (GetElement().HasAttribute(u"multiple")) {
+  if (GetElement().FindAttribute(u"multiple")) {
     return locale.QueryString(Locale::StringId::kTypeMismatchMultipleEmail);
   }
   return locale.QueryString(Locale::StringId::kTypeMismatchEmail);

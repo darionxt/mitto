@@ -40,7 +40,7 @@ CheckboxInputType::CheckboxInputType(HTMLInputElement& element)
     : BaseCheckableInputType(Type::kCheckbox, element) {}
 
 bool CheckboxInputType::ValueMissing(std::u16string_view) const {
-  return GetElement().HasAttribute(u"required") && !GetElement().Checked();
+  return GetElement().FindAttribute(u"required") && !GetElement().Checked();
 }
 
 std::u16string CheckboxInputType::ValueMissingText() const {

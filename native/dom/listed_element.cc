@@ -25,6 +25,9 @@
 
 #include <optional>
 
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
@@ -39,6 +42,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/validity_state.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -70,6 +74,15 @@ Element* ElementByIdInTreeOf(const Element& element, const std::u16string& id) {
     registry->RememberTargetWhileNotifying(id, target);
   }
   return target;
+}
+
+// Whether the Page's features have `feature`, as RuntimeEnabledFeatures says,
+// which a stable feature is where an isolate has no PerIsolateData.
+bool FeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
 }
 
 // Traversal<HTMLDataListElement>::FirstAncestor(): a datalist ancestor in the
@@ -304,11 +317,11 @@ bool ListedElement::IsActuallyDisabled() const {
 
 bool ListedElement::RecalcWillValidate() const {
   const HTMLElement& element = ToHTMLElement();
-  // ElementSpecificReadOnlyConstraintValidation is stable, so the readonly
-  // attribute bars only an element that it applies to.
   return !HasDataListAncestor(element) && !element.IsDisabledFormControl() &&
          (!element.FindAttribute(u"readonly") ||
-          !ReadOnlyPreventsConstraintValidation());
+          (FeatureEnabled(bindings::RuntimeFeature::
+                              kElementSpecificReadOnlyConstraintValidation) &&
+           !ReadOnlyPreventsConstraintValidation()));
 }
 
 bool ListedElement::ReadOnlyPreventsConstraintValidation() const {

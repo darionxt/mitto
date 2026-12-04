@@ -30,11 +30,10 @@
 
 #include "mitto/dom/url_input_type.h"
 
-#include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/platform_locale.h"
-#include "url/gurl.h"
+#include "mitto/dom/resolved_url.h"
 
 namespace mitto {
 
@@ -46,8 +45,7 @@ std::u16string URLInputType::SanitizeValue(std::u16string_view proposed) const {
 }
 
 bool URLInputType::TypeMismatchFor(std::u16string_view value) const {
-  // KURL(NullUrl(), value).IsValid(): GURL's parse of the value alone.
-  return !value.empty() && !GURL(base::UTF16ToUTF8(value)).is_valid();
+  return !value.empty() && !ResolvedURL(ResolvedURL(), value).IsValid();
 }
 
 bool URLInputType::TypeMismatch() const {
