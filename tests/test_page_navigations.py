@@ -304,6 +304,9 @@ def test_a_204_and_a_download_keep_the_document(session: mitto.Session, server: 
         b"x" * 200_000, headers=[("Content-Type", "text/html"), ("Content-Disposition", "attachment; name=file.txt")]
     )
     server.routes["/zip"] = _Route(b"PK", headers=[("Content-Type", "application/zip")])
+    server.routes["/unsniffed-file"] = _Route(
+        b"<p>no type", headers=[("Content-Disposition", "attachment"), ("X-Content-Type-Options", "nosniff")]
+    )
     url = server.page("/", "<body>still here")
 
     with _open_page(session, url) as page:
@@ -313,6 +316,9 @@ def test_a_204_and_a_download_keep_the_document(session: mitto.Session, server: 
         assert _next(page) == PageNavigation(url=server.url("/file"), status=200, kept_document=True)
         page.evaluate("location.href = '/zip'")
         assert _next(page) == PageNavigation(url=server.url("/zip"), status=200, kept_document=True)
+        # An attachment of no type that nosniff keeps from being sniffed is a download too.
+        page.evaluate("location.href = '/unsniffed-file'")
+        assert _next(page) == PageNavigation(url=server.url("/unsniffed-file"), status=200, kept_document=True)
         assert page.url == url
         assert page.evaluate("[window.marker, document.body.textContent]") == [1, "still here"]
 
@@ -323,6 +329,11 @@ def test_a_download_whose_status_is_not_a_success_fails_and_keeps_the_document(
     attachment = [("Content-Type", "text/html"), ("Content-Disposition", "attachment")]
     server.routes["/missing-file"] = _Route(b"x" * 200_000, status=404, headers=attachment)
     server.routes["/broken-binary"] = _Route(b"text\x00more", status=500, headers=[("Content-Type", "text/plain")])
+    server.routes["/missing-unsniffed"] = _Route(
+        b"<p>no type",
+        status=404,
+        headers=[("Content-Disposition", "attachment"), ("X-Content-Type-Options", "nosniff")],
+    )
     server.routes["/missing-mhtml"] = _Route(
         b"MIME-Version: 1.0\r\n\r\n", status=404, headers=[("Content-Type", "multipart/related")]
     )
@@ -333,7 +344,7 @@ def test_a_download_whose_status_is_not_a_success_fails_and_keeps_the_document(
         # ERR_INVALID_RESPONSE, where Chrome shows its error page, and the document stays, as for any navigation that
         # fails.
         page.evaluate("window.marker = 1")
-        for path in ("/missing-file", "/broken-binary", "/missing-mhtml"):
+        for path in ("/missing-file", "/broken-binary", "/missing-unsniffed", "/missing-mhtml"):
             page.evaluate(f"location.href = '{path}'")
             with pytest.raises(mitto.RequestError, match="ERR_INVALID_RESPONSE"):
                 _next(page)

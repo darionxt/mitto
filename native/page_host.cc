@@ -906,11 +906,14 @@ bool MakesDocument(const RequestEvent& event) {
   // sniffing ends (FinishSniffing()), an attachment too, which the network
   // service holds as it holds any other.
   const std::string mime_type = MimeTypeOf(event);
-  if (mime_type.empty() || ShouldSniffContent(event, mime_type)) {
+  if (ShouldSniffContent(event, mime_type)) {
     return true;
   }
-  return !IsAttachment(event) && !MustDownloadMimeType(mime_type) &&
-         IsSupportedMimeType(mime_type);
+  if (IsAttachment(event)) {
+    return false;
+  }
+  return mime_type.empty() ||
+         (!MustDownloadMimeType(mime_type) && IsSupportedMimeType(mime_type));
 }
 
 // network::ParseTimingAllowOrigin() and TimingAllowOriginCheck(): whether a
