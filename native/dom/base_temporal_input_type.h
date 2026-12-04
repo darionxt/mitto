@@ -86,15 +86,21 @@ class BaseTemporalInputType : public InputType {
   BaseTemporalInputType(Type type, HTMLInputElement& element);
 
   // InputType: the messages of dates and times, whose values Blink formats
-  // for the locale (see LocalizeValue() in input_type.h).
+  // for the locale (see LocalizeValue() below).
   std::u16string BadInputText() const override;
   std::u16string ValueNotEqualText(const Decimal& value) const override;
   std::u16string RangeOverflowText(const Decimal& maximum) const override;
   std::u16string RangeUnderflowText(const Decimal& minimum) const override;
   std::u16string RangeInvalidText(const Decimal& minimum,
                                   const Decimal& maximum) const override;
+  // The value as the locale formats its date or time, as Blink's
+  // VisibleValue() shows it too.
+  std::u16string LocalizeValue(std::u16string_view proposed) const override;
 
   std::u16string SerializeWithComponents(const DateComponents& date) const;
+  // Whether a time shows its seconds: when it or the minimum has seconds or
+  // milliseconds, or the step is not whole minutes.
+  bool ShouldHaveSecondField(const DateComponents& date) const;
 
  private:
   virtual bool ParseToDateComponentsInternal(std::u16string_view source,

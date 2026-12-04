@@ -37,6 +37,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/date_components.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -129,6 +130,21 @@ bool DateTimeLocalInputType::SetMillisecondToDateComponents(
     DateComponents* date) const {
   DCHECK(date);
   return date->SetMillisecondsSinceEpochForDateTimeLocal(value);
+}
+
+std::u16string DateTimeLocalInputType::LocalizeValue(
+    std::u16string_view proposed) const {
+  DateComponents date;
+  if (!ParseToDateComponents(proposed, &date)) {
+    return std::u16string(proposed);
+  }
+
+  Locale::FormatType format_type = ShouldHaveSecondField(date)
+                                       ? Locale::kFormatTypeMedium
+                                       : Locale::kFormatTypeShort;
+  std::u16string localized =
+      Locale::DefaultLocale().FormatDateTime(date, format_type);
+  return localized.empty() ? std::u16string(proposed) : localized;
 }
 
 }  // namespace mitto

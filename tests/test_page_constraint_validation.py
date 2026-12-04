@@ -4,9 +4,11 @@ tests/constraint_validation_cases.js runs on the markup of tests/data/constraint
 value is compared with what Chrome for Testing 157.0.8103.79 gave for the same script on the same markup, with its
 interface in en-US, in tests/data/constraint_validation_cases.json: willValidate, the flags of validity,
 validationMessage, setCustomValidity(), checkValidity() and reportValidity() with their invalid events, a form's and a
-fieldset's validity, and the pseudo-classes :valid, :invalid, :in-range and :out-of-range. No case reads a message that
-formats a date or a time for the locale, which a Page leaves as the value (#281's part F2). docs/runtime.md, "Forms",
-says what a Page does.
+fieldset's validity, and the pseudo-classes :valid, :invalid, :in-range and :out-of-range. Chrome 157.0.8103.39 on
+Windows gave the same. tests/constraint_validation_message_cases.js runs on an empty page, and each case's message is
+compared with what Chrome 157.0.8103.39 gave on Windows, in tests/data/constraint_validation_message_cases.json: the
+dates, times and numbers in the messages, as Windows' data for en-US formats them, where Chrome on macOS formats them
+by its own. docs/runtime.md, "Forms", says what a Page does.
 """
 
 import http.server
@@ -30,6 +32,10 @@ _CASES = _TESTS / "constraint_validation_cases.js"
 _PAGE = (_TESTS / "data" / "constraint_validation_page.html").read_text(encoding="utf-8")
 _CHROME_CASES: dict[str, str] = json.loads(
     (_TESTS / "data" / "constraint_validation_cases.json").read_text(encoding="utf-8")
+)["cases"]
+_MESSAGE_CASES = _TESTS / "constraint_validation_message_cases.js"
+_CHROME_MESSAGE_CASES: dict[str, str] = json.loads(
+    (_TESTS / "data" / "constraint_validation_message_cases.json").read_text(encoding="utf-8")
 )["cases"]
 
 
@@ -77,6 +83,22 @@ def _run_program(script: str, *flags: str) -> str:
     )
     assert (result.returncode, result.stderr) == (0, "")
     return result.stdout
+
+
+@pytest.fixture(scope="module")
+def message_cases() -> dict[str, str]:
+    """Return what each message case gave in the Page program, or skip if the environment names none."""
+    page_cases: dict[str, str] = json.loads(_run_program(_MESSAGE_CASES.read_text(encoding="utf-8")))
+    return page_cases
+
+
+@pytest.mark.parametrize("name", list(_CHROME_MESSAGE_CASES))
+def test_a_message_case_gives_what_chrome_on_windows_gives(message_cases: dict[str, str], name: str) -> None:
+    assert message_cases.get(name) == _CHROME_MESSAGE_CASES[name]
+
+
+def test_the_page_runs_every_message_case_that_chrome_ran(message_cases: dict[str, str]) -> None:
+    assert list(message_cases) == list(_CHROME_MESSAGE_CASES)
 
 
 # The two features of Blink's that constraint validation asks: ElementSpecificReadOnlyConstraintValidation, without

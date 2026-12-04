@@ -266,9 +266,8 @@ class InputType : public cppgc::GarbageCollected<InputType> {
                                           const Decimal& maximum) const;
   virtual std::u16string TypeMismatchText() const;
   virtual std::u16string ValueMissingText() const;
-  // A value as the locale shows it, which Blink's types of numbers, dates and
-  // times format for the locale: the value as it is, until #281's part F2
-  // (platform_locale.h).
+  // A value as the locale shows it: Blink's types of numbers, dates and times
+  // format it for the locale (platform_locale.h), and the others leave it.
   virtual std::u16string LocalizeValue(std::u16string_view proposed) const;
 
   InputType(Type type, HTMLInputElement& element);

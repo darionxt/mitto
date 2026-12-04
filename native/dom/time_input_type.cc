@@ -80,4 +80,19 @@ std::u16string TimeInputType::ReversedRangeOutOfRangeText(
       LocalizeValue(Serialize(minimum)), LocalizeValue(Serialize(maximum)));
 }
 
+std::u16string TimeInputType::LocalizeValue(
+    std::u16string_view proposed) const {
+  DateComponents date;
+  if (!ParseToDateComponents(proposed, &date)) {
+    return std::u16string(proposed);
+  }
+
+  Locale::FormatType format_type = ShouldHaveSecondField(date)
+                                       ? Locale::kFormatTypeMedium
+                                       : Locale::kFormatTypeShort;
+  std::u16string localized =
+      Locale::DefaultLocale().FormatDateTime(date, format_type);
+  return localized.empty() ? std::u16string(proposed) : localized;
+}
+
 }  // namespace mitto

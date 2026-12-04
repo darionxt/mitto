@@ -130,6 +130,17 @@ std::u16string BaseTemporalInputType::RangeInvalidText(
       LocalizeValue(Serialize(minimum)), LocalizeValue(Serialize(maximum)));
 }
 
+std::u16string BaseTemporalInputType::LocalizeValue(
+    std::u16string_view proposed) const {
+  DateComponents date;
+  if (!ParseToDateComponents(proposed, &date)) {
+    return std::u16string(proposed);
+  }
+
+  std::u16string localized = Locale::DefaultLocale().FormatDateTime(date);
+  return localized.empty() ? std::u16string(proposed) : localized;
+}
+
 Decimal BaseTemporalInputType::ParseToNumber(
     std::u16string_view source,
     const Decimal& default_value) const {
@@ -197,6 +208,14 @@ std::u16string BaseTemporalInputType::SanitizeValue(
 
 bool BaseTemporalInputType::SupportsReadOnly() const {
   return true;
+}
+
+bool BaseTemporalInputType::ShouldHaveSecondField(
+    const DateComponents& date) const {
+  StepRange step_range = CreateStepRange(kAnyIsDefaultStep);
+  return date.Second() || date.Millisecond() ||
+         !step_range.Minimum().Remainder(kMsecPerMinute).IsZero() ||
+         !step_range.Step().Remainder(kMsecPerMinute).IsZero();
 }
 
 }  // namespace mitto

@@ -3,8 +3,9 @@
 // tests/data/constraint_validation_cases.json: willValidate, the flags of validity, validationMessage,
 // setCustomValidity(), checkValidity() and reportValidity() with their invalid events, a form's and a fieldset's
 // validity, and :valid, :invalid, :in-range and :out-of-range. No case reads a message that formats a date, a time or
-// a number for the locale beyond a whole or decimal number, which Chrome on macOS formats as its LocaleMac has it
-// (#281's part F2). Its value is the record as JSON, each case's value or error by name.
+// a number for the locale beyond a whole or decimal number, which Chrome on macOS formats as its LocaleMac has it, and
+// tests/constraint_validation_message_cases.js reads as Chrome on Windows formats it. Its value is the record as JSON,
+// each case's value or error by name.
 
 (() => {
   const show = (value) => {

@@ -62,6 +62,11 @@ class DateTimeLocalInputType final : public BaseTemporalInputType {
   bool SetMillisecondToDateComponents(double value,
                                       DateComponents* date) const override;
 
+ protected:
+  // BaseTemporalInputType: a date and time with the seconds only where it
+  // needs them.
+  std::u16string LocalizeValue(std::u16string_view proposed) const override;
+
  private:
   bool ParseToDateComponentsInternal(std::u16string_view source,
                                      DateComponents* out) const override;
