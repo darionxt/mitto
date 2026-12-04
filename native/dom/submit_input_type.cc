@@ -31,6 +31,7 @@
 
 #include "mitto/dom/submit_input_type.h"
 
+#include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/platform_locale.h"
@@ -51,6 +52,13 @@ void SubmitInputType::AppendToFormData(FormData& form_data) const {
                                       : Locale::DefaultLocale().QueryString(
                                             Locale::StringId::kSubmitLabel));
   }
+}
+
+void SubmitInputType::HandleDOMActivateEvent(Event& event) {
+  if (GetElement().IsDisabledFormControl() || !GetElement().Form()) {
+    return;
+  }
+  event.SetDefaultHandled();
 }
 
 bool SubmitInputType::CanBeSuccessfulSubmitButton() const {

@@ -49,6 +49,10 @@ class SubmitInputType final : public BaseButtonInputType {
   // attribute.
   void AppendToFormData(FormData& form_data) const override;
   bool CanBeSuccessfulSubmitButton() const override;
+  // Takes an activation of an input of a form that is not disabled as
+  // handled, as Blink's does once it has prepared the submission, which
+  // comes with submission (runtime.md).
+  void HandleDOMActivateEvent(Event& event) override;
 };
 
 }  // namespace mitto

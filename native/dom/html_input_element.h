@@ -157,6 +157,9 @@ class HTMLInputElement final : public TextControlElement {
       EventDispatchHandlingState* state) override;
   void RunActivationBehavior(Event& event,
                              EventDispatchHandlingState* state) override;
+  // Without CleanUpActivationBehavior, Blink runs the type's activation as
+  // the default handler of its DOMActivate instead.
+  void DefaultEventHandler(Event& event) override;
 
   // ListedElement's and HTMLFormControlElement's: its type's entries, for a
   // type that has any, and whether it is a submit button and the submitter.

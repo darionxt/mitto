@@ -335,6 +335,10 @@ class Node : public EventTarget {
   // target fires DOMActivate there, and one that a listener cancels marks
   // the click as handled.
   virtual void DefaultEventHandler(Event& event);
+  // Runs its listeners for an event that its place in the path has reached,
+  // as Blink's Node::HandleLocalEvents() does; a form stops a descendant's
+  // submit and reset events there.
+  virtual void HandleLocalEvents(Event& event);
   // Fires the click of the HTML Standard's click(), as Blink's
   // DispatchSimulatedClick() does for a script.
   void DispatchSimulatedClick();

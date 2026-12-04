@@ -171,8 +171,11 @@ class HTMLFormElement final : public HTMLElement {
   bool IsValidElement() const;
 
   // Node: the elements that the parser associated with it lose it if it
-  // leaves their tree.
+  // leaves their tree. The submit and reset events of a form inside it stop
+  // here but in their capturing phase, so that no listener of it sees them,
+  // as Blink's HandleLocalEvents() has it.
   void RemovedFrom(Node& insertion_point) override;
+  void HandleLocalEvents(Event& event) override;
 
  private:
   // Fires the invalid events of CheckValidity(), adds the elements whose

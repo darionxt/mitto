@@ -181,7 +181,7 @@ void NodeEventContext::HandleLocalEvents(Event& event) const {
   event.SetTarget(Target());
   event.SetCurrentTarget(node_.Get());
   event.SetInvocationTargetInShadowTree(invocation_target_in_shadow_tree_);
-  node_->FireEventListeners(&event);
+  node_->HandleLocalEvents(event);
 }
 
 WindowEventContext::WindowEventContext(Event& event,

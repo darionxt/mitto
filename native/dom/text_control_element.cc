@@ -266,6 +266,34 @@ uint32_t TextControlElement::SelectionEnd() const {
   return cached_selection_end_;
 }
 
+namespace {
+
+DirectionForFormDataScope* g_direction_for_form_data_scope = nullptr;
+
+}  // namespace
+
+DirectionForFormDataScope::DirectionForFormDataScope()
+    : previous_(g_direction_for_form_data_scope) {
+  g_direction_for_form_data_scope = this;
+}
+
+DirectionForFormDataScope::~DirectionForFormDataScope() {
+  g_direction_for_form_data_scope = previous_;
+}
+
+// static
+DirectionForFormDataScope* DirectionForFormDataScope::Current() {
+  return g_direction_for_form_data_scope;
+}
+
+bool DirectionForFormDataScope::IsRightToLeft(const Element& element) {
+  const auto [found, inserted] = directions_.try_emplace(&element, false);
+  if (inserted) {
+    found->second = pseudo_class_state::IsRightToLeft(element);
+  }
+  return found->second;
+}
+
 std::u16string TextControlElement::DirectionForFormData() const {
   for (const Element* element = this; element;
        element = element->ParentElement()) {
@@ -285,7 +313,11 @@ std::u16string TextControlElement::DirectionForFormData() const {
       return *dir;
     }
     if (base::EqualsCaseInsensitiveASCII(*dir, u"auto")) {
-      return pseudo_class_state::IsRightToLeft(*element) ? u"rtl" : u"ltr";
+      DirectionForFormDataScope* const scope =
+          DirectionForFormDataScope::Current();
+      const bool rtl = scope ? scope->IsRightToLeft(*element)
+                             : pseudo_class_state::IsRightToLeft(*element);
+      return rtl ? u"rtl" : u"ltr";
     }
   }
   return u"ltr";

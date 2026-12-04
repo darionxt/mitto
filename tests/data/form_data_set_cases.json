@@ -35,6 +35,9 @@
   "a reset button and its form owner": "string:x,d",
   "a canceled click of a reset button": "string:x",
   "reset buttons with command attributes": "string:a:d:reset b:x:button c:x:button d:x:button",
-  "a reset button inside a link": "string:d:true d:true"
+  "a reset button inside a link": "string:d:true d:true",
+  "the reset event of a form inside another": "string:outer capturing 1 | div | outer capturing 1 || d",
+  "a submitter inside a reset button of another form": "string:s:x i:x bs:x bs:x",
+  "a submitter of the same form inside its reset button": "string:x"
  }
 }

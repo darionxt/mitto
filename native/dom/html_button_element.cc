@@ -83,44 +83,72 @@ bool HTMLButtonElement::HasActivationBehavior() const {
   return true;
 }
 
+bool HTMLButtonElement::HandleButtonActivation(Event& event) {
+  HTMLFormElement* const form = Form();
+  if (!form || IsDisabledFormControl()) {
+    return false;
+  }
+  const bool has_command_attr =
+      FindAttribute(u"commandfor") || FindAttribute(u"command");
+  const std::u16string* const type_attr = FindAttribute(u"type");
+  Window* const window = GetDocument().DefaultView();
+  const std::u16string type = Type();
+  if (has_command_attr && type == u"button" &&
+      !(type_attr && base::EqualsCaseInsensitiveASCII(*type_attr, u"button"))) {
+    if (window) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "Buttons associated with forms that include command or commandfor "
+          "attributes are ambiguous, and require a type=button attribute. No "
+          "action will be taken.");
+    }
+    return true;
+  }
+  if (type == u"submit") {
+    if (has_command_attr && type_attr &&
+        base::EqualsCaseInsensitiveASCII(*type_attr, u"submit") && window) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "Buttons with an explicit type=submit will always submit a form, so "
+          "command or commandfor attributes will be ignored.");
+    }
+    event.SetDefaultHandled();
+    return true;
+  }
+  if (type == u"reset") {
+    form->Reset();
+    event.SetDefaultHandled();
+    if (has_command_attr && window) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "Buttons with an explicit type=reset will always reset a form, so "
+          "command or commandfor attributes will be ignored.");
+    }
+    return true;
+  }
+  return false;
+}
+
 void HTMLButtonElement::RunActivationBehavior(
     Event& event,
     EventDispatchHandlingState* state) {
-  if (event.DefaultPrevented() || event.DefaultHandled()) {
-    return;
-  }
-  // HandleButtonActivation(), but for submission and commands.
-  if (HTMLFormElement* const form = Form(); form && !IsDisabledFormControl()) {
-    const bool has_command_attr =
-        FindAttribute(u"commandfor") || FindAttribute(u"command");
-    const std::u16string* const type_attr = FindAttribute(u"type");
-    Window* const window = GetDocument().DefaultView();
-    const std::u16string type = Type();
-    if (has_command_attr && type == u"button" &&
-        !(type_attr &&
-          base::EqualsCaseInsensitiveASCII(*type_attr, u"button"))) {
-      if (window) {
-        window->AddConsoleMessage(
-            ConsoleLevel::kWarning,
-            "Buttons associated with forms that include command or commandfor "
-            "attributes are ambiguous, and require a type=button attribute. "
-            "No action will be taken.");
-      }
+  if (CleanUpActivationBehaviorEnabled()) {
+    if (event.DefaultPrevented() || event.DefaultHandled()) {
       return;
     }
-    if (type == u"reset") {
-      form->Reset();
-      event.SetDefaultHandled();
-      if (has_command_attr && window) {
-        window->AddConsoleMessage(
-            ConsoleLevel::kWarning,
-            "Buttons with an explicit type=reset will always reset a form, so "
-            "command or commandfor attributes will be ignored.");
-      }
+    if (HandleButtonActivation(event)) {
       return;
     }
   }
   HTMLFormControlElement::RunActivationBehavior(event, state);
+}
+
+void HTMLButtonElement::DefaultEventHandler(Event& event) {
+  if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate" &&
+      HandleButtonActivation(event)) {
+    return;
+  }
+  HTMLFormControlElement::DefaultEventHandler(event);
 }
 
 const HTMLSelectElement* HTMLButtonElement::OwnerSelect() const {

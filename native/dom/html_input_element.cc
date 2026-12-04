@@ -921,6 +921,9 @@ EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
 void HTMLInputElement::RunActivationBehavior(
     Event& event,
     EventDispatchHandlingState* state) {
+  if (!CleanUpActivationBehaviorEnabled()) {
+    return;
+  }
   if (event.DefaultPrevented() || event.DefaultHandled()) {
     return;
   }
@@ -929,6 +932,16 @@ void HTMLInputElement::RunActivationBehavior(
     return;
   }
   TextControlElement::RunActivationBehavior(event, state);
+}
+
+void HTMLInputElement::DefaultEventHandler(Event& event) {
+  if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate") {
+    input_type_->HandleDOMActivateEvent(event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+  TextControlElement::DefaultEventHandler(event);
 }
 
 void HTMLInputElement::AppendToFormData(FormData& form_data) {

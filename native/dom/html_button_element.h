@@ -52,15 +52,13 @@ class HTMLButtonElement final : public HTMLFormControlElement {
 
   int32_t DefaultTabIndex() const override;
 
-  // Node's: activation behaviour, as Blink's button has. Blink's
-  // RunActivationBehavior() and HandleButtonActivation(): a reset button
-  // resets its form owner, and one of a form whose command or commandfor
-  // attribute left it no type does nothing, each with Blink's console
-  // warning. A submit button submits, which comes with submission, and a
-  // button invokes its command, which comes later (runtime.md).
+  // Node's: activation behaviour, as Blink's button has, which Blink runs
+  // as RunActivationBehavior() with CleanUpActivationBehavior, and as its
+  // DOMActivate's default handler without it.
   bool HasActivationBehavior() const override;
   void RunActivationBehavior(Event& event,
                              EventDispatchHandlingState* state) override;
+  void DefaultEventHandler(Event& event) override;
 
   // ListedElement's and HTMLFormControlElement's: a submit button, but a
   // select's own button, with its name and value as the submitter.
@@ -112,6 +110,13 @@ class HTMLButtonElement final : public HTMLFormControlElement {
   // Blink's OwnerSelect(): the select whose button it is, its first element
   // child in menu-list mode.
   const HTMLSelectElement* OwnerSelect() const;
+  // Blink's HandleButtonActivation() for a button of a form that is not
+  // disabled, with Blink's console warnings: a submit button takes the event
+  // as handled, as Blink's does once it has prepared the submission, which
+  // comes with submission (runtime.md); a reset button resets the form; and
+  // one whose command or commandfor attribute left it no type does nothing.
+  // Its command comes later. Returns whether it handled the event.
+  bool HandleButtonActivation(Event& event);
 
   bool command_seen_ = false;
   bool is_activated_submit_ = false;

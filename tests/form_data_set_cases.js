@@ -405,6 +405,66 @@
       return afterInput + " " + input.value + ":" + (location.hash === before);
     }));
 
+  // Nested forms.
+  run("the reset event of a form inside another", () => {
+    const outer = document.createElement("form");
+    outer.innerHTML = "<div></div><input type=reset>";
+    const inner = document.createElement("form");
+    inner.innerHTML = "<input value=d>";
+    const nestedInInput = document.createElement("form");
+    nestedInInput.innerHTML = "<button type=reset></button>";
+    outer.firstChild.appendChild(inner);
+    outer.lastChild.appendChild(nestedInInput);
+    document.body.appendChild(outer);
+    const seen = [];
+    outer.addEventListener("reset", (e) => {
+      seen.push("outer bubbling " + (e.target === outer ? "outer" : "inner"));
+      e.preventDefault();
+    });
+    outer.addEventListener("reset", (e) => seen.push("outer capturing " + e.eventPhase), { capture: true });
+    outer.firstChild.addEventListener("reset", () => seen.push("div"));
+    document.addEventListener("reset", () => seen.push("document"), { once: true });
+    const input = inner.querySelector("input");
+    input.value = "x";
+    inner.reset();
+    const value = input.value;
+    nestedInInput.querySelector("button").click();
+    outer.remove();
+    return seen.join(" | ") + " || " + value;
+  });
+  run("a submitter inside a reset button of another form", () => {
+    const a = document.createElement("form");
+    a.innerHTML = "<input value=d><button type=reset id=ra></button><input type=reset id=ri>";
+    const b = document.createElement("form");
+    b.innerHTML = "<input type=submit id=s><input type=image id=i><button id=bs></button>";
+    document.body.append(a);
+    const input = a.querySelector("input");
+    const results = [];
+    for (const [holder, id] of [["#ra", "s"], ["#ra", "i"], ["#ra", "bs"], ["#ri", "bs"]]) {
+      const submitter = b.querySelector("#" + id).cloneNode();
+      const owner = document.createElement("form");
+      owner.appendChild(submitter);
+      a.querySelector(holder).appendChild(owner);
+      input.value = "x";
+      submitter.click();
+      results.push(id + ":" + input.value);
+      owner.remove();
+    }
+    a.remove();
+    return results.join(" ");
+  });
+  run("a submitter of the same form inside its reset button", () =>
+    holding("<input value=d><button type=reset id=r></button>", (form) => {
+      const loose = document.createElement("button");
+      const container = document.createElement("div");
+      container.appendChild(loose);
+      form.querySelector("#r").appendChild(container);
+      const input = form.querySelector("input");
+      input.value = "x";
+      loose.click();
+      return input.value;
+    }));
+
   take();
   return JSON.stringify(cases);
 })();

@@ -23,6 +23,7 @@
 #include "mitto/dom/image_input_type.h"
 
 #include "base/strings/strcat.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
 
@@ -53,6 +54,13 @@ void ImageInputType::AppendToFormData(FormData& form_data) const {
   }
   form_data.AppendFromElement(base::StrCat({*name, u".x"}), kClickX);
   form_data.AppendFromElement(base::StrCat({*name, u".y"}), kClickY);
+}
+
+void ImageInputType::HandleDOMActivateEvent(Event& event) {
+  if (GetElement().IsDisabledFormControl() || !GetElement().Form()) {
+    return;
+  }
+  event.SetDefaultHandled();
 }
 
 bool ImageInputType::CanBeSuccessfulSubmitButton() const {

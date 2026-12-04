@@ -46,6 +46,8 @@
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/window.h"
 
 namespace mitto {
 
@@ -461,8 +463,23 @@ bool HTMLFormElement::IsValidElement() const {
   return true;
 }
 
+void HTMLFormElement::HandleLocalEvents(Event& event) {
+  EventTarget* const target = event.Target();
+  Node* const target_node = target ? target->ToNode() : nullptr;
+  if (event.EventPhase() != static_cast<uint16_t>(Event::Phase::kCapturing) &&
+      target_node && target_node != this &&
+      (event.Type() == u"submit" || event.Type() == u"reset")) {
+    event.StopPropagation();
+    return;
+  }
+  HTMLElement::HandleLocalEvents(event);
+}
+
 void HTMLFormElement::Reset() {
-  if (is_in_reset_function_ || !GetDocument().DefaultView()) {
+  // Blink's needs the document's frame, which a document of no window lacks,
+  // and so does the window of a removed frame.
+  const Window* const window = GetDocument().DefaultView();
+  if (is_in_reset_function_ || !window || window->LostFrame()) {
     return;
   }
   is_in_reset_function_ = true;
@@ -507,9 +524,12 @@ FormData* HTMLFormElement::ConstructEntryList(
   for (ListedElement* const element : ListedElements().ToVector()) {
     elements.emplace_back(element);
   }
-  for (const cppgc::Persistent<ListedElement>& element : elements) {
-    if (!element->ToHTMLElement().IsDisabledFormControl()) {
-      element->AppendToFormData(*form_data);
+  {
+    const DirectionForFormDataScope direction_scope;
+    for (const cppgc::Persistent<ListedElement>& element : elements) {
+      if (!element->ToHTMLElement().IsDisabledFormControl()) {
+        element->AppendToFormData(*form_data);
+      }
     }
   }
   FormDataEvent* const event = FormDataEvent::Create(*form_data);

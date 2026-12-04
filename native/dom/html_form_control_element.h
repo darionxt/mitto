@@ -39,6 +39,11 @@
 
 namespace mitto {
 
+// Whether CleanUpActivationBehavior is on, as it is in Chrome 157, under
+// which Blink runs a control's activation as its activation behaviour, and
+// otherwise as the default handler of its DOMActivate.
+bool CleanUpActivationBehaviorEnabled();
+
 class HTMLFormControlElement : public HTMLElement, public ListedElement {
  public:
   ~HTMLFormControlElement() override;
