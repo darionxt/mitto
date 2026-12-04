@@ -2153,7 +2153,7 @@ MarkupPosition Document::EventHandlerPosition() const {
 
 Window* Document::ExecutionContextWindow() const {
   if (window_) {
-    return window_->Closed() ? nullptr : window_.Get();
+    return window_->LostFrame() ? nullptr : window_.Get();
   }
   return creator_.Get();
 }
