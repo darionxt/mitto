@@ -9218,7 +9218,7 @@
 {"test": "html/semantics/forms/the-select-element/select-required-attribute.tentative.html", "subtest": "Test required attribute", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected (string) \"3px\" but got (undefined) undefined", "owner": "M9"},
 {"test": "html/semantics/forms/the-select-element/select-selectedOptions.html", "subtest": ".selectedOptions should not go stale when a form reset runs the selectedness setting algorithm on a script-created select", "chrome": "PASS", "mitto": "FAIL: assert_true: 'a' re-selected expected true got false"},
 {"test": "html/semantics/forms/the-select-element/select-validity.tentative.html", "subtest": "Check form not submitted for invalid select", "chrome": "PASS", "mitto": "FAIL: assert_true: expected true got false"},
-{"test": "html/semantics/forms/the-select-element/select-validity.tentative.html", "subtest": "Validation for placeholder option", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"test\" but got \"\""},
+{"test": "html/semantics/forms/the-select-element/select-validity.tentative.html", "subtest": "Validation for placeholder option", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"test\" but got \"\"", "owner": "M9"},
 {"test": "html/semantics/forms/the-select-element/selected-index.html", "subtest": "set and reset (HTMLOptionsCollection)", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 1 but got 0"},
 {"test": "html/semantics/forms/the-select-element/selected-index.html", "subtest": "set and reset (HTMLSelectElement)", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 1 but got 0"},
 {"test": "html/semantics/forms/the-select-element/show-picker-cross-origin-iframe.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
