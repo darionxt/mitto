@@ -268,6 +268,7 @@ class ElementInternals final : public bindings::ScriptWrappable,
   void DisabledStateMightBeChanged() override;
   bool ElementWillValidate() const override;
   bool ReadOnlyPreventsConstraintValidation() const override;
+  bool IsReadOnly() const override;
 
  private:
   // Blink's IsTargetFormAssociated(): a form-associated custom element, or an

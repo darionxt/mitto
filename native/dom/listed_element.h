@@ -194,6 +194,10 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // Whether the readonly attribute bars the element from constraint
   // validation, as it does an input's and a textarea's.
   virtual bool ReadOnlyPreventsConstraintValidation() const;
+  // Whether the element has its readonly attribute, as Blink's is_readonly_
+  // keeps it: ElementInternals counts it only once its target is
+  // form-associated, as Blink's upgrade gives it the attribute only then.
+  virtual bool IsReadOnly() const;
 
   const std::u16string& CustomValidationMessage() const {
     return custom_validation_message_;

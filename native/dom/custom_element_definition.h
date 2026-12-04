@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -184,6 +185,14 @@ class CustomElementDefinition final
   void RunCallback(const v8::TracedReference<v8::Function>& callback,
                    Element& element,
                    std::vector<v8::Local<v8::Value>> arguments);
+  // The same with the arguments that `make_arguments` makes in the callback's
+  // realm, as Blink's callback converts them with its own script state, so
+  // that a wrapper among them is of that realm.
+  void RunCallbackMakingArguments(
+      const v8::TracedReference<v8::Function>& callback,
+      Element& element,
+      base::FunctionRef<std::vector<v8::Local<v8::Value>>(v8::Isolate*)>
+          make_arguments);
 
   const cppgc::Member<CustomElementRegistry> registry_;
   // The window of the relevant realm of the registry that define() was

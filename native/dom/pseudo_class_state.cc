@@ -416,13 +416,17 @@ bool IsLink(const Element& element) {
 }
 
 // A form-associated custom element, whose ElementInternals answers for it
-// (html_element.h), or null.
+// (html_element.h), or null: a form control, customized, answers itself, as
+// an output does by matching neither :enabled nor :disabled.
 const HTMLElement* AsFormAssociatedCustomElement(const Element& element) {
   if (!element.IsHTMLElement()) {
     return nullptr;
   }
   const auto& html_element = static_cast<const HTMLElement&>(element);
-  return html_element.IsFormAssociatedCustomElement() ? &html_element : nullptr;
+  return !html_element.IsFormControlElement() &&
+                 html_element.IsFormAssociatedCustomElement()
+             ? &html_element
+             : nullptr;
 }
 
 bool MatchesEnabled(const Element& element) {

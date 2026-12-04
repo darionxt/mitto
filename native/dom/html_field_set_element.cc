@@ -88,7 +88,10 @@ void HTMLFieldSetElement::InvalidateDescendantDisabledState(Node& base) {
       continue;
     }
     auto* const element = static_cast<HTMLElement*>(node);
-    if (element->IsFormAssociatedCustomElement()) {
+    // A form control, customized or not, finds its own state again, and
+    // Blink tells its internals nothing.
+    if (!element->IsFormControlElement() &&
+        element->IsFormAssociatedCustomElement()) {
       element->EnsureElementInternals().AncestorDisabledStateWasChanged();
     }
   }

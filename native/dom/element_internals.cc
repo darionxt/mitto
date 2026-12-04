@@ -332,6 +332,11 @@ bool ElementInternals::ReadOnlyPreventsConstraintValidation() const {
   return true;
 }
 
+bool ElementInternals::IsReadOnly() const {
+  return target_->IsFormAssociatedCustomElement() &&
+         ListedElement::IsReadOnly();
+}
+
 mitto::ShadowRoot* ElementInternals::ShadowRoot() const {
   mitto::ShadowRoot* const shadow_root = target_->GetShadowRoot();
   return shadow_root && shadow_root->IsAvailableToElementInternals()

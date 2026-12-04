@@ -332,7 +332,7 @@ void ListedElement::AncestorDisabledStateWasChanged() {
 bool ListedElement::RecalcWillValidate() const {
   const HTMLElement& element = ToHTMLElement();
   return !HasDataListAncestor(element) && !element.IsDisabledFormControl() &&
-         (!element.FindAttribute(u"readonly") ||
+         (!IsReadOnly() ||
           (FeatureEnabled(bindings::RuntimeFeature::
                               kElementSpecificReadOnlyConstraintValidation) &&
            !ReadOnlyPreventsConstraintValidation()));
@@ -340,6 +340,10 @@ bool ListedElement::RecalcWillValidate() const {
 
 bool ListedElement::ReadOnlyPreventsConstraintValidation() const {
   return false;
+}
+
+bool ListedElement::IsReadOnly() const {
+  return ToHTMLElement().FindAttribute(u"readonly") != nullptr;
 }
 
 bool ListedElement::WillValidate() const {

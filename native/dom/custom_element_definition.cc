@@ -771,6 +771,16 @@ void CustomElementDefinition::RunCallback(
     const v8::TracedReference<v8::Function>& callback,
     Element& element,
     std::vector<v8::Local<v8::Value>> arguments) {
+  RunCallbackMakingArguments(callback, element, [&arguments](v8::Isolate*) {
+    return std::move(arguments);
+  });
+}
+
+void CustomElementDefinition::RunCallbackMakingArguments(
+    const v8::TracedReference<v8::Function>& callback,
+    Element& element,
+    base::FunctionRef<std::vector<v8::Local<v8::Value>>(v8::Isolate*)>
+        make_arguments) {
   if (callback.IsEmpty()) {
     return;
   }
@@ -790,6 +800,11 @@ void CustomElementDefinition::RunCallback(
   // V8ScriptRunner::CallFunction() runs them.
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kRunMicrotasks);
+  std::vector<v8::Local<v8::Value>> arguments;
+  {
+    const bindings::ReceiverRealmScope callback_realm(isolate);
+    arguments = make_arguments(isolate);
+  }
   if (function
           ->Call(context, element.ToV8(isolate),
                  static_cast<int>(arguments.size()), arguments.data())
@@ -839,9 +854,13 @@ void CustomElementDefinition::RunFormAssociatedCallback(
     HTMLFormElement* nullable_form) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
-  RunCallback(form_associated_callback_, element,
-              {nullable_form ? nullable_form->ToV8(isolate)
-                             : v8::Null(isolate).As<v8::Value>()});
+  RunCallbackMakingArguments(form_associated_callback_, element,
+                             [nullable_form](v8::Isolate* isolate) {
+                               return std::vector<v8::Local<v8::Value>>{
+                                   nullable_form
+                                       ? nullable_form->ToV8(isolate)
+                                       : v8::Null(isolate).As<v8::Value>()};
+                             });
 }
 
 void CustomElementDefinition::RunFormDisabledCallback(Element& element,

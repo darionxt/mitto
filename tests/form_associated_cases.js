@@ -70,6 +70,27 @@
     }
   }
 
+  // Records what the members give in its constructor, whatever runs it.
+  class ProbeControl extends HTMLElement {
+    static formAssociated = true;
+    constructor() {
+      super();
+      const i = this.attachInternals();
+      constructed.push(
+        [
+          attempt(() => i.form),
+          attempt(() => i.willValidate),
+          attempt(() => i.validity.valid),
+          attempt(() => i.checkValidity()),
+          attempt(() => i.labels.length),
+          attempt(() => i.setFormValue("x")),
+          attempt(() => this.matches(":disabled")),
+        ].join(" "),
+      );
+      this.i = i;
+    }
+  }
+
   class PlainControl extends HTMLElement {
     constructor() {
       super();
@@ -107,13 +128,36 @@
   });
   run("the message of NotSupportedError", () => $("px1").i.form);
   run("members in a constructor of createElement()", () => {
-    document.createElement("face-control").setAttribute("data-probe", "");
+    customElements.define("probe-control", ProbeControl);
+    document.createElement("probe-control");
+    new ProbeControl();
+    return constructed.splice(0).join(" | ");
+  });
+  run("members in a constructor of a fragment's upgrade", () => {
     const probe = document.createElement("div");
     probe.innerHTML = "<face-control data-probe disabled></face-control>";
     document.body.appendChild(probe);
     probe.remove();
     take();
     return constructed.splice(0).join(" | ");
+  });
+  run("willValidate of a read-only element in its upgrade and after", () => {
+    let during = "none";
+    class ReadOnly extends HTMLElement {
+      static formAssociated = true;
+      constructor() {
+        super();
+        this.i = this.attachInternals();
+        during = String(this.i.willValidate);
+      }
+    }
+    const div = document.createElement("div");
+    div.innerHTML = "<readonly-control readonly></readonly-control>";
+    document.body.appendChild(div);
+    customElements.define("readonly-control", ReadOnly);
+    const result = during + " " + div.firstChild.i.willValidate;
+    div.remove();
+    return result;
   });
   run("members in a constructor of an upgrade", () => {
     class Late extends FaceControl {}
@@ -525,6 +569,68 @@
       attempt(() => i.setFormValue(12)),
       attempt(() => i.setFormValue()),
     ].join(" ");
+  });
+
+  // Customized built-in elements of form-associated definitions.
+  run("a customized input's form attribute", () => {
+    class FaceInput extends HTMLInputElement {
+      static formAssociated = true;
+      formAssociatedCallback(form) {
+        log.push("input:associated=" + idOf(form));
+      }
+      formDisabledCallback(disabled) {
+        log.push("input:disabled=" + disabled);
+      }
+    }
+    customElements.define("face-input", FaceInput, { extends: "input" });
+    const a = document.createElement("form");
+    a.id = "ia";
+    const b = document.createElement("form");
+    b.id = "ib";
+    document.body.append(a, b);
+    const input = document.createElement("input", { is: "face-input" });
+    input.setAttribute("form", "ia");
+    document.body.appendChild(input);
+    const inserted = take() + " " + idOf(input.form);
+    input.setAttribute("form", "ib");
+    const changed = take() + " " + idOf(input.form);
+    const fieldset = document.createElement("fieldset");
+    document.body.appendChild(fieldset);
+    fieldset.appendChild(input);
+    const moved = take();
+    fieldset.disabled = true;
+    const disabled = take() + " " + input.matches(":disabled");
+    fieldset.remove();
+    a.remove();
+    b.remove();
+    take();
+    return [inserted, changed, moved, disabled].join(" | ");
+  });
+  run("a customized output's :enabled and :disabled", () => {
+    class FaceOutput extends HTMLOutputElement {
+      static formAssociated = true;
+    }
+    customElements.define("face-output", FaceOutput, { extends: "output" });
+    const output = document.createElement("output", { is: "face-output" });
+    const fieldset = document.createElement("fieldset");
+    fieldset.appendChild(output);
+    const states = [output.matches(":enabled"), output.matches(":disabled")];
+    fieldset.disabled = true;
+    states.push(output.matches(":enabled"), output.matches(":disabled"));
+    return states.join(",");
+  });
+  run("a customized div of a form-associated definition", () => {
+    class FaceDiv extends HTMLDivElement {
+      static formAssociated = true;
+      formDisabledCallback(disabled) {
+        log.push("div:disabled=" + disabled);
+      }
+    }
+    customElements.define("face-div", FaceDiv, { extends: "div" });
+    const form = document.createElement("form");
+    form.innerHTML = "<fieldset disabled><div is=face-div name=d></div></fieldset>";
+    const div = form.querySelector("div");
+    return [take(), form.elements.length, div.matches(":disabled"), show(form.elements.namedItem("d"))].join(" ");
   });
 
   // Lists.
