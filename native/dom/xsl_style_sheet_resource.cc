@@ -66,6 +66,7 @@
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/header_rules.h"
 #include "url/origin.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -166,14 +167,17 @@ bool CanRequestForXml(Window& window,
   if (request_context != ContentSecurityPolicy::RequestContext::kSubresource) {
     window.CheckCSPForRequest(request_context, url);
   }
-  if (!CanRequestInModeSameOrigin(window, url)) {
+  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
+  // one before the Page refuses it for its origin.
+  const bool data_url = url.SchemeIs(url::kDataScheme);
+  if (!data_url && !CanRequestInModeSameOrigin(window, url)) {
     return false;
   }
   if (!window.AllowedByEnforcedCSP(request_context, url)) {
     window.AddBlockedResourceTiming(url, u"xml", /*render_blocking=*/false);
     return false;
   }
-  return true;
+  return !data_url || CanRequestInModeSameOrigin(window, url);
 }
 
 std::u16string DecodeXslStyleSheet(const FetchResponseHead& head,

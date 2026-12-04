@@ -20,6 +20,7 @@
 #include "mitto/dom/xsl_style_sheet_resource.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
+#include "url/url_constants.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -425,8 +426,19 @@ void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
     window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kXslt,
                                params.url);
   }
-  Resource* const resource =
+  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
+  // one, with an entry of its own, before the Page refuses it for its origin.
+  const bool refused_by_policy =
       window && params.url.is_valid() &&
+      params.url.SchemeIs(url::kDataScheme) &&
+      !window->AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kXslt, params.url);
+  if (refused_by_policy) {
+    window->AddBlockedResourceTiming(params.url, params.initiator_name,
+                                     /*render_blocking=*/false);
+  }
+  Resource* const resource =
+      window && params.url.is_valid() && !refused_by_policy &&
               CanRequestInModeSameOrigin(*window, params.url)
           ? document.Fetcher().RequestResource(params)
           : nullptr;

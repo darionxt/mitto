@@ -690,17 +690,29 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   }
   // A request that the document refuses as it freezes fails from a task, which
   // waits for the document to come back.
-  // An HTTP request that its mode lets reach the ResourceFetcher is held to
-  // the report-only policies again there, before FrameFetchContext refuses it
-  // and says so in the console.
+  // A request that its scheme and mode let reach the ResourceFetcher, as
+  // below, is held to the report-only policies again there, before
+  // FrameFetchContext refuses it and says so in the console: a data: URL's, a
+  // blob: URL's that the context may read or that goes as no-cors and follows
+  // redirects, and an HTTP one that is of the context's origin or goes in a
+  // mode that may leave it.
   if (IsWindow() && !request->keepalive() &&
-      static_cast<Window*>(this)->GetDocument().FreezingInProgress() &&
-      url.SchemeIsHTTPOrHTTPS()) {
+      static_cast<Window*>(this)->GetDocument().FreezingInProgress()) {
     const bool cross_origin = !GetSecurityOrigin().IsSameOriginWith(url);
-    if (!cross_origin ||
-        (request->mode() != FetchMode::kSameOrigin &&
-         (request->mode() != FetchMode::kNoCors ||
-          request->redirect_mode() == FetchRedirectMode::kFollow))) {
+    const bool may_leave_origin =
+        request->mode() != FetchMode::kSameOrigin &&
+        (request->mode() != FetchMode::kNoCors ||
+         request->redirect_mode() == FetchRedirectMode::kFollow);
+    const bool reaches_fetcher =
+        url.SchemeIs(url::kDataScheme) ||
+        (url.SchemeIs(url::kBlobScheme)
+             ? BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(
+                   GetSecurityOrigin()) ||
+                   (request->mode() == FetchMode::kNoCors &&
+                    request->redirect_mode() == FetchRedirectMode::kFollow)
+             : url.SchemeIsHTTPOrHTTPS() &&
+                   (!cross_origin || may_leave_origin));
+    if (reaches_fetcher) {
       CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
     }
   }

@@ -39,6 +39,9 @@ struct LinkRelAttribute {
   bool is_style_sheet = false;
   bool is_alternate = false;
   bool is_icon = false;
+  // apple-touch-icon or apple-touch-icon-precomposed, an icon of a touch
+  // type, which Chrome's favicon service does not ask for.
+  bool is_touch_icon = false;
   bool is_link_prefetch = false;
   bool is_dns_prefetch = false;
   bool is_preconnect = false;

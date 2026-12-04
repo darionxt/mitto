@@ -166,8 +166,8 @@ def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
         settled = _out_of(page)
         console = [[message.level, _as_recorded(message.text, origins)] for message in page.console_messages]
         # The default favicon, which Chrome's favicon service asked for in the first case of its record alone, as it
-        # keeps it for the origin, is left out.
-        asked = sorted([list(hit) for hit in hits if hit[2] != "/favicon.ico"])
+        # keeps it for the origin, is left out, but of the favicon cases, each recorded in a profile of its own.
+        asked = sorted([list(hit) for hit in hits if hit[2] != "/favicon.ico" or name.startswith("favicon-")])
     assert settled == expected["value"]
     assert console == expected["console"]
     assert asked == expected["hits"]

@@ -24,8 +24,10 @@ class Document;
 // Document::IconURLs() for the favicon, best first: the last link with an
 // icon of the favicon type among the head's children, with an href and media
 // that matches, then the others from the last; or, for a document of HTTP or
-// HTTPS with none, its origin's /favicon.ico.
-std::vector<GURL> FaviconCandidates(const Document& document);
+// HTTPS with none, its origin's /favicon.ico, which `is_default`, if not
+// null, says.
+std::vector<GURL> FaviconCandidates(const Document& document,
+                                    bool* is_default = nullptr);
 
 // ContentFaviconDriver::DocumentOnLoadCompletedInPrimaryMainFrame(): the
 // first candidate of `document` that the Page has not fetched yet goes as a

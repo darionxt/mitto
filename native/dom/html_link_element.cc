@@ -138,6 +138,9 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
     } else if (link_type == u"icon") {
       // "shortcut icon" too, as "shortcut" is ignored.
       is_icon = true;
+    } else if (link_type == u"apple-touch-icon" ||
+               link_type == u"apple-touch-icon-precomposed") {
+      is_touch_icon = true;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
     } else if (link_type == u"dns-prefetch") {
@@ -267,12 +270,14 @@ void HTMLLinkElement::Process(bool media_change) {
       (sheet_ && media_change)) {
     return;
   }
-  // LinkStyle::Process(): an icon link of a URL goes no further where it
+  // LinkStyle::Process(): an icon link of a URL, of any icon type, goes no
+  // further where it
   // loads nothing, where its document has no execution context or may not
   // show the URL, or where the
   // window's img-src refuses the URL, which it reports, before it tells the
   // browser of the page's icons and loads what its other relations ask for.
-  if (LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_icon) {
+  if (const LinkRelAttribute rel(AttributeOrEmpty(*this, u"rel"));
+      rel.is_icon || rel.is_touch_icon) {
     const std::u16string_view href =
         StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
     const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
