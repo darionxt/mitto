@@ -1,8 +1,8 @@
 // Selectedcontent, datalist and showPicker(), which tests/test_page_selected_content.py runs in the Page program and
 // compares with what Chrome 157 gave for the same script on the same markup, in tests/data/selected_content_cases.json:
 // what parsing and scripts copy into a select's selectedcontent elements and when, the ones that copy nothing, a
-// datalist's options, an input's list, and showPicker()'s checks. Its value is the record as JSON, each case's value or
-// error by name.
+// datalist's options, an input's list, showPicker()'s checks, and which options watch their descendants with a mutation
+// observer of their own. Its value is the record as JSON, each case's value or error by name.
 
 (async () => {
   const show = (value) => {
@@ -512,6 +512,87 @@
 
   // showPicker().
   run("showPicker: select", () => $("p1").showPicker());
+  // A menu list's selected option that has an element child watches its descendants with a mutation observer of its
+  // own, Blink's OptionTextObserver, whose records queue the delivery of every observer. A microtask queued after
+  // `change()` runs after a page's observer if `change()` gave that observer a record, and before it if not.
+  const ownObserverOrder = async (change) => {
+    await settle();
+    const log = [];
+    const observer = new MutationObserver(() => log.push("observer"));
+    observer.observe(holder, { attributes: true });
+    change();
+    queueMicrotask(() => log.push("micro"));
+    holder.toggleAttribute("data-own");
+    await settle();
+    observer.disconnect();
+    return log.join(",");
+  };
+  await runAsync("own observer: a selected option with an element child", async () => {
+    const [s] = make("<option><span>a</span></option>");
+    return ownObserverOrder(() => (s.options[0].firstChild.firstChild.data = "b"));
+  });
+  await runAsync("own observer: a selected option of text only", async () => {
+    const [s] = make("<option>a</option>");
+    return ownObserverOrder(() => (s.options[0].firstChild.data = "b"));
+  });
+  await runAsync("own observer: an option with an element child, not selected", async () => {
+    const [s] = make("<option>a</option><option><span>b</span></option>");
+    return ownObserverOrder(() => (s.options[1].firstChild.firstChild.data = "c"));
+  });
+  await runAsync("own observer: once selected", async () => {
+    const [s] = make("<option>a</option><option><span>b</span></option>");
+    s.selectedIndex = 1;
+    return ownObserverOrder(() => (s.options[1].firstChild.firstChild.data = "c"));
+  });
+  await runAsync("own observer: once deselected", async () => {
+    const [s] = make("<option><span>a</span></option><option>b</option>");
+    s.selectedIndex = 1;
+    return ownObserverOrder(() => (s.options[0].firstChild.firstChild.data = "c"));
+  });
+  await runAsync("own observer: an element child that a script appends", async () => {
+    const [s] = make("<option>a</option>");
+    const b = document.createElement("b");
+    s.options[0].append(b);
+    return ownObserverOrder(() => b.append("c"));
+  });
+  await runAsync("own observer: a selected option's new text child", async () => {
+    const [s] = make("<option><span>a</span></option>");
+    return ownObserverOrder(() => s.options[0].append("b"));
+  });
+  await runAsync("own observer: a removed option keeps it", async () => {
+    const [s] = make("<option><span>a</span></option><option>b</option>");
+    const o = s.options[0];
+    o.remove();
+    return `${o.selected}|${await ownObserverOrder(() => (o.firstChild.firstChild.data = "c"))}`;
+  });
+  await runAsync("own observer: a menu list turned into a list box keeps it", async () => {
+    const [s] = make("<option><span>a</span></option>");
+    s.size = 3;
+    return ownObserverOrder(() => (s.options[0].firstChild.firstChild.data = "b"));
+  });
+  await runAsync("own observer: a multiple select's option", async () => {
+    const [s] = make("<option selected><span>a</span></option>", "multiple");
+    return ownObserverOrder(() => (s.options[0].firstChild.firstChild.data = "b"));
+  });
+  await runAsync("own observer: a list box's option before style", async () => {
+    const [s] = make("<option selected><span>a</span></option>", 'size="3"');
+    return ownObserverOrder(() => (s.options[0].firstChild.firstChild.data = "b"));
+  });
+  await runAsync("own observer: an attribute of a descendant", async () => {
+    const [s] = make("<option><span>a</span></option>");
+    return ownObserverOrder(() => s.options[0].firstChild.setAttribute("class", "x"));
+  });
+  await runAsync("own observer: a change in the same turn as the parse", async () => {
+    const log = [];
+    const observer = new MutationObserver(() => log.push("observer"));
+    observer.observe(holder, { attributes: true });
+    make("<option><span>a</span></option>");
+    queueMicrotask(() => log.push("micro"));
+    holder.toggleAttribute("data-own");
+    await settle();
+    observer.disconnect();
+    return log.join(",");
+  });
   run("showPicker: disabled select", () => $("p9").showPicker());
   run("showPicker: select in a disabled fieldset", () => $("fsel").showPicker());
   run("showPicker: detached select", () => document.createElement("select").showPicker());

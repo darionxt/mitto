@@ -21,6 +21,7 @@
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
+#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -133,9 +134,101 @@ void CollectMatchingObservers(
 
 }  // namespace
 
+// A page's callback, with the realms that it runs in, as Blink's
+// V8DelegateImpl and its V8MutationCallback keep them.
+class MutationObserver::V8DelegateImpl final
+    : public MutationObserver::Delegate {
+ public:
+  V8DelegateImpl(v8::Local<v8::Function> callback,
+                 ExecutionContext* execution_context)
+      : callback_(v8::Isolate::GetCurrent(), callback),
+        incumbent_(ExecutionContext::Incumbent(v8::Isolate::GetCurrent())),
+        context_(execution_context) {}
+
+  ExecutionContext* GetExecutionContext() const override {
+    return context_.Get();
+  }
+
+  bool CanDeliver(v8::Isolate* isolate) const override {
+    // The callback's realm, whose window must still run its scripts, as
+    // Blink's observer needs its execution context.
+    const v8::HandleScope handle_scope(isolate);
+    v8::Local<v8::Context> context;
+    if (!callback_.Get(isolate)->GetCreationContext(isolate).ToLocal(
+            &context)) {
+      return false;
+    }
+    const v8::Context::Scope context_scope(context);
+    return Window::From(isolate, context) != nullptr;
+  }
+
+  void Deliver(const std::vector<cppgc::Persistent<MutationRecord>>& records,
+               MutationObserver& observer) override {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    const v8::HandleScope handle_scope(isolate);
+    const v8::Local<v8::Function> callback = callback_.Get(isolate);
+    v8::Local<v8::Context> context;
+    if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
+      return;
+    }
+    const v8::Context::Scope context_scope(context);
+    // InvokeAndReportException(): a callback of a realm, or given by one,
+    // whose context has gone runs nothing, and its records are lost, as
+    // Chrome swaps them out before it.
+    if (!ExecutionContext::IsCallbackRunnable(isolate, context,
+                                              incumbent_.Get())) {
+      return;
+    }
+    // The DOM Standard: the callback with the records and the observer, and
+    // the observer as `this`; what it throws is reported.
+    std::vector<v8::Local<v8::Value>> wrappers;
+    wrappers.reserve(records.size());
+    for (const cppgc::Persistent<MutationRecord>& record : records) {
+      wrappers.push_back(record->ToV8(isolate));
+    }
+    const v8::Local<v8::Value> receiver = observer.ToV8(isolate);
+    v8::Local<v8::Value> arguments[] = {
+        v8::Array::New(isolate, wrappers.data(), wrappers.size()), receiver};
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    const v8::TryCatch try_catch(isolate);
+    if (callback->Call(context, receiver, 2, arguments).IsEmpty() &&
+        try_catch.HasCaught() && try_catch.CanContinue()) {
+      bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
+    }
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(callback_);
+    visitor->Trace(incumbent_);
+    visitor->Trace(context_);
+    MutationObserver::Delegate::Trace(visitor);
+  }
+
+ private:
+  v8::TracedReference<v8::Function> callback_;
+  // The execution context of the incumbent realm that gave the callback,
+  // which it runs only while that has its context.
+  const cppgc::Member<ExecutionContext> incumbent_;
+  const cppgc::Member<ExecutionContext> context_;
+};
+
+bool MutationObserver::Delegate::CanDeliver(v8::Isolate* isolate) const {
+  return true;
+}
+
+// static
+MutationObserver* MutationObserver::Create(Delegate* delegate) {
+  return bindings::MakeGarbageCollected<MutationObserver>(
+      delegate->GetExecutionContext(), delegate);
+}
+
 // static
 MutationObserver* MutationObserver::Create(v8::Local<v8::Function> callback) {
-  return bindings::MakeGarbageCollected<MutationObserver>(callback);
+  ExecutionContext* const execution_context = &ExecutionContext::Current();
+  return bindings::MakeGarbageCollected<MutationObserver>(
+      execution_context, bindings::MakeGarbageCollected<V8DelegateImpl>(
+                             callback, execution_context));
 }
 
 // static
@@ -160,10 +253,10 @@ void MutationObserver::CleanSlotChangeList(const Document& document) {
                 });
 }
 
-MutationObserver::MutationObserver(v8::Local<v8::Function> callback)
-    : callback_(v8::Isolate::GetCurrent(), callback),
-      incumbent_(ExecutionContext::Incumbent(v8::Isolate::GetCurrent())),
-      context_(&ExecutionContext::Current()),
+MutationObserver::MutationObserver(ExecutionContext* execution_context,
+                                   Delegate* delegate)
+    : delegate_(delegate),
+      context_(execution_context),
       priority_(g_observer_priority++) {}
 
 MutationObserver::~MutationObserver() = default;
@@ -174,8 +267,7 @@ const bindings::WrapperTypeInfo* MutationObserver::GetWrapperTypeInfo() const {
 
 void MutationObserver::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  visitor->Trace(callback_);
-  visitor->Trace(incumbent_);
+  visitor->Trace(delegate_);
   visitor->Trace(context_);
   records_.Trace(visitor);
   taken_records_.Trace(visitor);
@@ -318,21 +410,12 @@ void MutationObserver::SetHasTransientRegistration() {
 
 void MutationObserver::Deliver() {
   // MutationObserver::Deliver(): an observer whose own execution context has
-  // gone delivers nothing, and keeps its records for takeRecords().
-  if (!context_->HasContext()) {
+  // gone, or that has none, delivers nothing, and keeps its records for
+  // takeRecords().
+  if (!context_ || !context_->HasContext()) {
     return;
   }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::HandleScope handle_scope(isolate);
-  // The callback's realm, whose window must still run its scripts, as
-  // Blink's observer needs its execution context.
-  const v8::Local<v8::Function> callback = callback_.Get(isolate);
-  v8::Local<v8::Context> context;
-  if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
-    return;
-  }
-  const v8::Context::Scope context_scope(context);
-  if (!Window::From(isolate, context)) {
+  if (!delegate_->CanDeliver(v8::Isolate::GetCurrent())) {
     return;
   }
   // Clearing a transient registration can change the registrations, so the
@@ -358,30 +441,7 @@ void MutationObserver::Deliver() {
     records.emplace_back(record);
   }
   records_.clear();
-  // InvokeAndReportException(): a callback of a realm, or given by one, whose
-  // context has gone runs nothing, and its records are lost, as Chrome
-  // swaps them out before it.
-  if (!ExecutionContext::IsCallbackRunnable(isolate, context,
-                                            incumbent_.Get())) {
-    return;
-  }
-  // The DOM Standard: the callback with the records and the observer, and
-  // the observer as `this`; what it throws is reported.
-  std::vector<v8::Local<v8::Value>> wrappers;
-  wrappers.reserve(records.size());
-  for (const cppgc::Persistent<MutationRecord>& record : records) {
-    wrappers.push_back(record->ToV8(isolate));
-  }
-  const v8::Local<v8::Value> observer = ToV8(isolate);
-  v8::Local<v8::Value> arguments[] = {
-      v8::Array::New(isolate, wrappers.data(), wrappers.size()), observer};
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate);
-  if (callback->Call(context, observer, 2, arguments).IsEmpty() &&
-      try_catch.HasCaught() && try_catch.CanContinue()) {
-    bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
-  }
+  delegate_->Deliver(records, *this);
 }
 
 MutationObserverRegistration::MutationObserverRegistration(

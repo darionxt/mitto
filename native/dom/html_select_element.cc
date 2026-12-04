@@ -675,7 +675,9 @@ void HTMLSelectElement::HrInsertedOrRemoved(HTMLHRElement& hr) {
 void HTMLSelectElement::SelectOption(HTMLOptionElement* element,
                                      SelectOptionFlags flags) {
   if (element) {
-    element->SetSelectedState(true);
+    // Blink's order: the option's own mutation observer is updated after
+    // DidSelectOption(), once last_on_change_option_ is the new option.
+    element->SetSelectedState(true, /*skip_mutation_observer_update=*/true);
     if (flags & kMakeOptionDirtyFlag) {
       element->SetDirty(true);
     }
@@ -695,6 +697,10 @@ void HTMLSelectElement::SelectOption(HTMLOptionElement* element,
   }
 
   select_type_->DidSelectOption(element, flags);
+
+  if (element) {
+    element->UpdateMutationObserver();
+  }
 }
 
 // Returns true if selection state of any OPTIONs is changed.

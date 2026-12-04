@@ -35,14 +35,56 @@
 #include "mitto/dom/html_opt_group_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/option_list.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+// Blink's OptionTextObserver: a mutation observer of the option's own, of
+// its descendants' children and data, whose records tell the option that its
+// text may have changed, and which queue the delivery of every observer as
+// a page's do.
+class OptionTextObserver final : public MutationObserver::Delegate {
+ public:
+  explicit OptionTextObserver(HTMLOptionElement& option)
+      : option_(&option), observer_(MutationObserver::Create(this)) {
+    bindings::MutationObserverInit init;
+    init.character_data = true;
+    init.child_list = true;
+    init.subtree = true;
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    observer_->Observe(option_.Get(), init, exception_state);
+    DCHECK(!exception_state.HadException());
+  }
+
+  ExecutionContext* GetExecutionContext() const override {
+    return option_->GetDocument().ContextWindow();
+  }
+
+  void Deliver(const std::vector<cppgc::Persistent<MutationRecord>>& records,
+               MutationObserver& observer) override {
+    option_->DidChangeTextContent();
+  }
+
+  void Disconnect() { observer_->Disconnect(); }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(option_);
+    visitor->Trace(observer_);
+    MutationObserver::Delegate::Trace(visitor);
+  }
+
+ private:
+  const cppgc::Member<HTMLOptionElement> option_;
+  const cppgc::Member<MutationObserver> observer_;
+};
 
 // static
 HTMLOptionElement* HTMLOptionElement::Create(Document& document) {
@@ -62,6 +104,7 @@ void HTMLOptionElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(nearest_ancestor_select_);
   visitor->Trace(nearest_ancestor_optgroup_);
+  visitor->Trace(text_observer_);
 }
 
 // static
@@ -217,7 +260,8 @@ void HTMLOptionElement::SetSelectedForBinding(bool selected) {
   is_dirty_ = true;
 }
 
-void HTMLOptionElement::SetSelectedState(bool selected) {
+void HTMLOptionElement::SetSelectedState(bool selected,
+                                         bool skip_mutation_observer_update) {
   if (is_selected_ == selected) {
     return;
   }
@@ -227,7 +271,61 @@ void HTMLOptionElement::SetSelectedState(bool selected) {
   if (HTMLSelectElement* const select = OwnerSelectElement()) {
     select->InvalidateSelectedItems();
   }
+
+  if (!skip_mutation_observer_update) {
+    UpdateMutationObserver();
+  }
 }
+
+void HTMLOptionElement::ChildrenChanged(ChildrenChangeType type,
+                                        Node& child,
+                                        bool by_parser) {
+  HTMLElement::ChildrenChanged(type, child, by_parser);
+  DidChangeTextContent();
+
+  // If an element is inserted, We need to use MutationObserver to detect
+  // textContent changes.
+  if (type == ChildrenChangeType::kElementInserted && !was_element_inserted_) {
+    was_element_inserted_ = true;
+    UpdateMutationObserver();
+  }
+}
+
+void HTMLOptionElement::UpdateMutationObserver() {
+  if (NeedsMutationObserver()) {
+    if (!text_observer_) {
+      DidChangeTextContent();
+      text_observer_ =
+          bindings::MakeGarbageCollected<OptionTextObserver>(*this);
+    }
+  } else if (text_observer_) {
+    text_observer_->Disconnect();
+    text_observer_ = nullptr;
+  }
+}
+
+bool HTMLOptionElement::NeedsMutationObserver() const {
+  if (!was_element_inserted_) {
+    return false;
+  }
+
+  HTMLSelectElement* const select = OwnerSelectElement();
+  if (!select) {
+    return false;
+  }
+
+  if (select->UsesMenuList()) {
+    // If this option is selected, then it is being rendered in the
+    // MenuListInnerElement. An author's button of appearance: base-select,
+    // which takes its place, needs style.
+    return Selected();
+  }
+  // If style recalc hasn't been done yet, then don't eagerly create a
+  // MutationObserver, and a Page's never is.
+  return false;
+}
+
+void HTMLOptionElement::DidChangeTextContent() {}
 
 std::u16string HTMLOptionElement::Label() const {
   if (const std::u16string* const label = FindAttribute(u"label")) {

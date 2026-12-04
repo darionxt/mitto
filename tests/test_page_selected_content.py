@@ -3,8 +3,14 @@
 tests/selected_content_cases.js runs on the markup of tests/data/selected_content_page.html, and each case's value is
 compared with what Chrome for Testing 157.0.8103.79 gave for the same script on the same markup, in
 tests/data/selected_content_cases.json: what parsing and scripts copy into a select's selectedcontent elements and when,
-the ones that copy nothing, a datalist's options, an input's list, and showPicker()'s checks. docs/runtime.md, "Forms",
-says what a Page does.
+the ones that copy nothing, a datalist's options, an input's list, showPicker()'s checks, and which options watch their
+descendants with a mutation observer of their own, as the order of a page's observer and a microtask shows.
+docs/runtime.md, "Forms", says what a Page does.
+
+The order cases, "own observer: ...", gave the same values in Chrome for Testing with --dump-dom and no DevTools protocol
+attached, run by the page itself. A recording over the DevTools protocol makes Blink's MayHaveMutationObservers() true in
+every document, so whether such an option's observer turns off setTextContent()'s same-text fast path runs on its own in
+the Page program, against what --dump-dom gave.
 """
 
 import json
@@ -106,3 +112,43 @@ def test_copying_and_replacing_many_children_takes_time_in_proportion() -> None:
     assert timings["copied"] == 200000
     assert timings["copy"] < _COPY_BUDGET_MS
     assert timings["replace"] < _REPLACE_BUDGET_MS
+
+
+# A menu list's selected option with an element child has a mutation observer of its own, whose registration makes the
+# document one that may have mutation observers, as Blink's AddMutationObserverTypes() records it: from then on, a
+# textContent of the same text replaces a sole Text child. An option of text only, or one that is not selected, has none.
+# Chrome for Testing 157.0.8103.79 wrote "true|true|true|false" for this script, run by the page itself, with --dump-dom
+# and no DevTools protocol attached.
+_OWN_OBSERVER_DOCUMENT_SCRIPT = """(() => {
+  const same = () => {
+    const d = document.createElement("div");
+    d.textContent = "same";
+    const first = d.firstChild;
+    d.textContent = "same";
+    return d.firstChild === first;
+  };
+  const results = [same()];
+  const s = document.createElement("select");
+  s.innerHTML = "<option>a</option>";
+  results.push(same());
+  s.innerHTML = "<option>a</option><option><b>b</b></option>";
+  results.push(same());
+  s.selectedIndex = 1;
+  results.push(same());
+  return results.join("|");
+})()"""
+
+
+def test_an_option_of_its_own_observer_makes_its_document_one_of_observers() -> None:
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_OWN_OBSERVER_DOCUMENT_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|true|true|false\n")
