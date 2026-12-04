@@ -53,6 +53,7 @@
 #include "base/feature_list.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
@@ -525,12 +526,20 @@ bool RunScript(v8::Isolate* isolate,
     loop.SetRunLoop(more);
     more.Run();
   }
-  mitto::ExecutionContext::Current().SetTimers(nullptr);
-  if (!worker) {
-    mitto::Window::Current().SetIdleTasks(nullptr);
-    mitto::Window::Current().SetAnimationFrames(nullptr);
-  }
-  chrome_data.detached = true;
+  // The context lets its timers go, and the window its callbacks, once what
+  // the script gave is text: String() of it may run the page's script, which
+  // still reads the context's constructs, and IsContextGone() takes a context
+  // whose timers went for gone.
+  const base::ScopedClosureRunner window_goes(base::BindOnce(
+      [](bool worker, mitto::ChromeObjectData* chrome_data) {
+        mitto::ExecutionContext::Current().SetTimers(nullptr);
+        if (!worker) {
+          mitto::Window::Current().SetIdleTasks(nullptr);
+          mitto::Window::Current().SetAnimationFrames(nullptr);
+        }
+        chrome_data->detached = true;
+      },
+      worker, base::Unretained(&chrome_data)));
 
   const v8::TryCatch try_catch(isolate);
   if (threw) {
