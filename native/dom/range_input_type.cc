@@ -33,6 +33,7 @@
 
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -136,6 +137,33 @@ void RangeInputType::SetValueAsDouble(
     double new_value,
     bindings::ExceptionState& exception_state) const {
   SetValueAsDecimal(Decimal::FromDouble(new_value));
+}
+
+bool RangeInputType::SupportsRequired() const {
+  return false;
+}
+
+std::u16string RangeInputType::ValueNotEqualText(const Decimal& value) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kValueNotEqual,
+                                             LocalizeValue(Serialize(value)));
+}
+
+std::u16string RangeInputType::RangeOverflowText(const Decimal& maximum) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeOverflow,
+                                             LocalizeValue(Serialize(maximum)));
+}
+
+std::u16string RangeInputType::RangeUnderflowText(
+    const Decimal& minimum) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeUnderflow,
+                                             LocalizeValue(Serialize(minimum)));
+}
+
+std::u16string RangeInputType::RangeInvalidText(const Decimal& minimum,
+                                                const Decimal& maximum) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeReversed,
+                                             LocalizeValue(Serialize(minimum)),
+                                             LocalizeValue(Serialize(maximum)));
 }
 
 }  // namespace mitto

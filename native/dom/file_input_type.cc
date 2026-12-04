@@ -26,6 +26,7 @@
 #include "mitto/dom/file.h"
 #include "mitto/dom/file_list.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -110,6 +111,17 @@ void FileInputType::CopyNonAttributeProperties(const HTMLInputElement& source) {
     File* const file = source_list->Item(i);
     file_list_->Append(file->Clone(file->Name()));
   }
+}
+
+bool FileInputType::ValueMissing(std::u16string_view value) const {
+  return GetElement().HasAttribute(u"required") && value.empty();
+}
+
+std::u16string FileInputType::ValueMissingText() const {
+  return Locale::DefaultLocale().QueryString(
+      GetElement().HasAttribute(u"multiple")
+          ? Locale::StringId::kValueMissingMultipleFile
+          : Locale::StringId::kValueMissingFile);
 }
 
 }  // namespace mitto

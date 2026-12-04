@@ -38,6 +38,7 @@
 #ifndef MITTO_DOM_EMAIL_INPUT_TYPE_H_
 #define MITTO_DOM_EMAIL_INPUT_TYPE_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,10 +65,25 @@ class EmailInputType final : public BaseTextInputType {
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   bool SupportsSelectionAPI() const override;
   void MultipleAttributeChanged() override;
+  bool TypeMismatchFor(std::u16string_view value) const override;
+  bool TypeMismatch() const override;
 
   // Blink's ConvertFromVisibleValue(), which turns the sanitized value of
   // the value attribute into the element's value.
   std::u16string ConvertFromVisibleValue(std::u16string_view visible) const;
+
+ protected:
+  // Chrome's message for the first address that is not valid, which names
+  // what is wrong with it. Blink shows the domain of an address whose
+  // labels start with "xn--" in Unicode, by url_formatter's rules of when
+  // that is safe, which a Page lacks: a Known Gap, which shows it as it is.
+  std::u16string TypeMismatchText() const override;
+
+ private:
+  // Blink's FindInvalidAddress(): null for a valid value, else the first
+  // address that is not valid, stripped of HTML spaces.
+  std::optional<std::u16string> FindInvalidAddress(
+      std::u16string_view value) const;
 };
 
 }  // namespace mitto

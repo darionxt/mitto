@@ -136,8 +136,9 @@ class HTMLOptionElement final : public HTMLElement {
   // style.
   void UpdateMutationObserver();
   // What its text's change tells, as Blink's DidChangeTextContent() does:
-  // a select's validity and rendered text and the option's label in its
-  // shadow tree, none of which a Page has, so it does nothing yet.
+  // a select's cached validity and rendered text and the option's label in
+  // its shadow tree. A Page finds a select's validity again each time
+  // (listed_element.h) and has neither of the others, so it does nothing.
   void DidChangeTextContent();
 
   // Element: the selected attribute sets a clean option's selectedness, a

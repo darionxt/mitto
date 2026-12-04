@@ -159,6 +159,10 @@ class TextControlElement : public HTMLFormControlElement {
  protected:
   TextControlElement(Document& document, const std::u16string& local_name);
 
+  // ListedElement: the readonly attribute bars an input and a textarea from
+  // constraint validation.
+  bool ReadOnlyPreventsConstraintValidation() const final;
+
   // Sets the selection that Blink's RestoreCachedSelection() sets again,
   // which schedules a select event if it changed.
   void RestoreCachedSelection();

@@ -31,9 +31,21 @@
 
 #include "mitto/dom/checkbox_input_type.h"
 
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
+
 namespace mitto {
 
 CheckboxInputType::CheckboxInputType(HTMLInputElement& element)
     : BaseCheckableInputType(Type::kCheckbox, element) {}
+
+bool CheckboxInputType::ValueMissing(std::u16string_view) const {
+  return GetElement().HasAttribute(u"required") && !GetElement().Checked();
+}
+
+std::u16string CheckboxInputType::ValueMissingText() const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kValueMissingCheckbox);
+}
 
 }  // namespace mitto

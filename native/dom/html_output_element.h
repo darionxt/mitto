@@ -69,6 +69,10 @@ class HTMLOutputElement final : public HTMLFormControlElement {
   // Node: an output is never disabled.
   bool IsDisabledFormControl() const override;
 
+  // ListedElement: an output is never a candidate for constraint validation,
+  // whatever its custom error.
+  bool WillValidate() const override;
+
  private:
   // The DOM standard's "string replace all", as Blink's setTextContent().
   void ReplaceAllWithText(const std::u16string& text);

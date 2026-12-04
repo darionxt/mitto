@@ -41,6 +41,9 @@ namespace mitto {
 class ButtonInputType final : public BaseButtonInputType {
  public:
   explicit ButtonInputType(HTMLInputElement& element);
+
+  // InputType: never a candidate for constraint validation.
+  bool SupportsValidation() const override;
 };
 
 }  // namespace mitto

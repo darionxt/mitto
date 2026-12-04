@@ -495,4 +495,8 @@ void TextControlElement::CommitProgrammaticOpaqueRangeEdit(
   ApplyOpaqueRangeUpdate(old_value, old_sel_start, old_sel_end);
 }
 
+bool TextControlElement::ReadOnlyPreventsConstraintValidation() const {
+  return true;
+}
+
 }  // namespace mitto

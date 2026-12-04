@@ -42,6 +42,9 @@ namespace mitto {
 class ResetInputType final : public BaseButtonInputType {
  public:
   explicit ResetInputType(HTMLInputElement& element);
+
+  // InputType: never a candidate for constraint validation.
+  bool SupportsValidation() const override;
 };
 
 }  // namespace mitto

@@ -215,6 +215,8 @@ source_set("bindings") {
     "script_function.h",
     "script_promise.cc",
     "script_promise.h",
+    "script_regexp.cc",
+    "script_regexp.h",
     "script_wrappable.cc",
     "script_wrappable.h",
     "trusted_string.h",

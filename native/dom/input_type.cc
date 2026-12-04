@@ -53,6 +53,7 @@
 #include "mitto/dom/month_input_type.h"
 #include "mitto/dom/number_input_type.h"
 #include "mitto/dom/password_input_type.h"
+#include "mitto/dom/platform_locale.h"
 #include "mitto/dom/radio_input_type.h"
 #include "mitto/dom/range_input_type.h"
 #include "mitto/dom/reset_input_type.h"
@@ -326,6 +327,257 @@ void InputType::SetValueAsDecimal(const Decimal& new_value) const {
 
 Decimal InputType::ParseToNumberOrNaN(std::u16string_view value) const {
   return ParseToNumber(value, Decimal::Nan());
+}
+
+bool InputType::SupportsValidation() const {
+  return true;
+}
+
+bool InputType::SupportsRequired() const {
+  // Almost all validatable types support @required.
+  return SupportsValidation();
+}
+
+bool InputType::TypeMismatchFor(std::u16string_view) const {
+  return false;
+}
+
+bool InputType::TypeMismatch() const {
+  return false;
+}
+
+bool InputType::ValueMissing(std::u16string_view) const {
+  return false;
+}
+
+bool InputType::PatternMismatch(std::u16string_view) const {
+  return false;
+}
+
+bool InputType::RangeUnderflow(std::u16string_view value) const {
+  if (!IsSteppable()) {
+    return false;
+  }
+
+  const Decimal numeric_value = ParseToNumberOrNaN(value);
+  if (!numeric_value.IsFinite()) {
+    return false;
+  }
+
+  const StepRange step_range = CreateStepRange(kRejectAny);
+  if (step_range.HasReversedRange()) {
+    // With a reversed range, any value outside of the midnight-crossing valid
+    // range is considered underflow and overflow.
+    return numeric_value > step_range.Maximum() &&
+           numeric_value < step_range.Minimum();
+  }
+  return numeric_value < step_range.Minimum();
+}
+
+bool InputType::RangeOverflow(std::u16string_view value) const {
+  if (!IsSteppable()) {
+    return false;
+  }
+
+  const Decimal numeric_value = ParseToNumberOrNaN(value);
+  if (!numeric_value.IsFinite()) {
+    return false;
+  }
+
+  const StepRange step_range = CreateStepRange(kRejectAny);
+  if (step_range.HasReversedRange()) {
+    // With a reversed range, any value outside of the midnight-crossing valid
+    // range is considered underflow and overflow.
+    return numeric_value > step_range.Maximum() &&
+           numeric_value < step_range.Minimum();
+  }
+  return numeric_value > step_range.Maximum();
+}
+
+bool InputType::IsInRange(std::u16string_view value) const {
+  if (!IsSteppable()) {
+    return false;
+  }
+
+  // This function should return true if both of validity.rangeUnderflow and
+  // validity.rangeOverflow are false.
+  // If the INPUT has no value, they are false.
+  const Decimal numeric_value = ParseToNumberOrNaN(value);
+  if (!numeric_value.IsFinite()) {
+    return true;
+  }
+
+  const StepRange step_range(CreateStepRange(kRejectAny));
+  // CSSInRangeOutOfRangeReversedRanges is stable.
+  if (step_range.HasReversedRange()) {
+    // With a reversed range, any value outside of the midnight-crossing valid
+    // range is considered underflow and overflow.
+    return numeric_value >= step_range.Minimum() ||
+           numeric_value <= step_range.Maximum();
+  }
+  return step_range.HasRangeLimitations() &&
+         numeric_value >= step_range.Minimum() &&
+         numeric_value <= step_range.Maximum();
+}
+
+bool InputType::IsOutOfRange(std::u16string_view value) const {
+  if (!IsSteppable()) {
+    return false;
+  }
+
+  // This function should return true if either validity.rangeUnderflow or
+  // validity.rangeOverflow are true.
+  // If the INPUT has no value, they are false.
+  const Decimal numeric_value = ParseToNumberOrNaN(value);
+  if (!numeric_value.IsFinite()) {
+    return false;
+  }
+
+  const StepRange step_range(CreateStepRange(kRejectAny));
+  if (step_range.HasReversedRange()) {
+    // With a reversed range, any value outside of the midnight-crossing valid
+    // range is considered underflow and overflow.
+    return numeric_value > step_range.Maximum() &&
+           numeric_value < step_range.Minimum();
+  }
+  return step_range.HasRangeLimitations() &&
+         (numeric_value < step_range.Minimum() ||
+          numeric_value > step_range.Maximum());
+}
+
+bool InputType::StepMismatch(std::u16string_view value) const {
+  if (!IsSteppable()) {
+    return false;
+  }
+
+  const Decimal numeric_value = ParseToNumberOrNaN(value);
+  if (!numeric_value.IsFinite()) {
+    return false;
+  }
+
+  return CreateStepRange(kRejectAny).StepMismatch(numeric_value);
+}
+
+std::u16string InputType::BadInputText() const {
+  NOTREACHED();
+}
+
+std::u16string InputType::ValueNotEqualText(const Decimal&) const {
+  NOTREACHED();
+}
+
+std::u16string InputType::RangeOverflowText(const Decimal&) const {
+  NOTREACHED();
+}
+
+std::u16string InputType::RangeUnderflowText(const Decimal&) const {
+  NOTREACHED();
+}
+
+std::u16string InputType::ReversedRangeOutOfRangeText(const Decimal&,
+                                                      const Decimal&) const {
+  NOTREACHED();
+}
+
+std::u16string InputType::RangeInvalidText(const Decimal&,
+                                           const Decimal&) const {
+  NOTREACHED();
+}
+
+std::u16string InputType::TypeMismatchText() const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kTypeMismatch);
+}
+
+std::u16string InputType::ValueMissingText() const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kValueMissing);
+}
+
+std::u16string InputType::LocalizeValue(std::u16string_view proposed) const {
+  return std::u16string(proposed);
+}
+
+std::u16string InputType::ValidationMessage() const {
+  const std::u16string value = GetElement().Value();
+  const Locale& locale = Locale::DefaultLocale();
+
+  // The order of the following checks is meaningful. e.g. We'd like to show
+  // the badInput message even if the control has other validation errors.
+  // A Page has no input that is bad: its value is always what a script set.
+
+  if (ValueMissing(value)) {
+    return ValueMissingText();
+  }
+
+  if (TypeMismatch()) {
+    return TypeMismatchText();
+  }
+
+  if (PatternMismatch(value)) {
+    // https://html.spec.whatwg.org/C/#attr-input-pattern
+    return locale.QueryString(Locale::StringId::kPatternMismatch);
+  }
+
+  // TooLong() and TooShort() never are (see above).
+
+  if (!IsSteppable()) {
+    return std::u16string();
+  }
+
+  const Decimal numeric_value = ParseToNumberOrNaN(value);
+  if (!numeric_value.IsFinite()) {
+    return std::u16string();
+  }
+
+  const StepRange step_range(CreateStepRange(kRejectAny));
+
+  if (step_range.Minimum() > step_range.Maximum() &&
+      !step_range.HasReversedRange()) {
+    return RangeInvalidText(step_range.Minimum(), step_range.Maximum());
+  }
+
+  if (step_range.HasReversedRange() && numeric_value < step_range.Minimum() &&
+      numeric_value > step_range.Maximum()) {
+    return ReversedRangeOutOfRangeText(step_range.Minimum(),
+                                       step_range.Maximum());
+  }
+
+  if (numeric_value != step_range.Minimum() &&
+      step_range.Minimum() == step_range.Maximum()) {
+    return ValueNotEqualText(step_range.Minimum());
+  }
+
+  if (numeric_value < step_range.Minimum()) {
+    return RangeUnderflowText(step_range.Minimum());
+  }
+
+  if (numeric_value > step_range.Maximum()) {
+    return RangeOverflowText(step_range.Maximum());
+  }
+
+  if (step_range.StepMismatch(numeric_value)) {
+    DCHECK(step_range.HasStep());
+    const Decimal candidate1 = step_range.ClampValue(numeric_value);
+    const std::u16string localized_candidate1 =
+        LocalizeValue(Serialize(candidate1));
+    const Decimal candidate2 = candidate1 < numeric_value
+                                   ? candidate1 + step_range.Step()
+                                   : candidate1 - step_range.Step();
+    if (!candidate2.IsFinite() || candidate2 < step_range.Minimum() ||
+        candidate2 > step_range.Maximum()) {
+      return locale.QueryString(Locale::StringId::kStepMismatchCloseToLimit,
+                                localized_candidate1);
+    }
+    const std::u16string localized_candidate2 =
+        LocalizeValue(Serialize(candidate2));
+    if (candidate1 < candidate2) {
+      return locale.QueryString(Locale::StringId::kStepMismatch,
+                                localized_candidate1, localized_candidate2);
+    }
+    return locale.QueryString(Locale::StringId::kStepMismatch,
+                              localized_candidate2, localized_candidate1);
+  }
+
+  return std::u16string();
 }
 
 void InputType::ApplyStep(const Decimal& current,

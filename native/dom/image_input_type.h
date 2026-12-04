@@ -48,6 +48,8 @@ class ImageInputType final : public BaseButtonInputType {
 
   // InputType:
   bool IsAutoDirectionalityFormAssociated() const override;
+  // Never a candidate for constraint validation.
+  bool SupportsValidation() const override;
 };
 
 }  // namespace mitto

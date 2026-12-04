@@ -12,6 +12,7 @@
 #include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-isolate.h"
 
@@ -87,8 +88,8 @@ v8::Local<v8::ObjectTemplate> PerIsolateData::HolderTemplate(
   if (holder_template_.IsEmpty()) {
     // The instances of a function template's, which are API objects that V8
     // can wrap a C++ object in, as a plain object template's are not.
-    holder_template_.Set(isolate,
-                         v8::FunctionTemplate::New(isolate)->InstanceTemplate());
+    holder_template_.Set(
+        isolate, v8::FunctionTemplate::New(isolate)->InstanceTemplate());
   }
   return holder_template_.Get(isolate);
 }
@@ -190,6 +191,14 @@ bool PerIsolateData::HasInstance(v8::Isolate* isolate,
          info.kind != WrapperTypeInfo::Kind::kNamespace &&
          found->second.Get(isolate).As<v8::FunctionTemplate>()->HasInstance(
              value);
+}
+
+v8::Local<v8::Context> PerIsolateData::EnsureScriptRegexpContext() {
+  if (script_regexp_context_.IsEmpty()) {
+    const v8::Local<v8::Context> context = v8::Context::New(isolate_);
+    script_regexp_context_.Reset(isolate_, context);
+  }
+  return script_regexp_context_.Get(isolate_);
 }
 
 }  // namespace mitto::bindings

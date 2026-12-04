@@ -42,6 +42,14 @@ namespace mitto {
 class RadioInputType final : public BaseCheckableInputType {
  public:
   explicit RadioInputType(HTMLInputElement& element);
+
+  // InputType: in a group of a name in which a radio button is required and
+  // none is checked, the group of its form owner or of its tree
+  // (HTMLInputElement::RadioButtonGroup()).
+  bool ValueMissing(std::u16string_view value) const override;
+
+ protected:
+  std::u16string ValueMissingText() const override;
 };
 
 }  // namespace mitto

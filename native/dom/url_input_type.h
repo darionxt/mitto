@@ -27,7 +27,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The input type url, as Blink's URLInputType: the value without line
-// breaks and without leading and trailing spaces.
+// breaks and without leading and trailing spaces, which suffers from a type
+// mismatch unless it is empty or an absolute URL.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/url_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/url_input_type.cc
@@ -48,6 +49,11 @@ class URLInputType final : public BaseTextInputType {
 
   // InputType:
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  bool TypeMismatchFor(std::u16string_view value) const override;
+  bool TypeMismatch() const override;
+
+ protected:
+  std::u16string TypeMismatchText() const override;
 };
 
 }  // namespace mitto

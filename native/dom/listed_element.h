@@ -28,7 +28,17 @@
 // while it is connected, else its nearest form ancestor; the form attribute
 // observes its ID (id_target_observer.h). It is disabled by its disabled
 // attribute or a disabled fieldset ancestor, unless it is in that fieldset's
-// first legend. Constraint validation and form state restoration come later.
+// first legend.
+//
+// Constraint validation is Blink's too: whether the element is a candidate,
+// the flags of its validity, its validation message, its custom error, and
+// checkValidity() and reportValidity() with their invalid event. Blink keeps
+// willValidate and the element's validity in caches, which it checks against
+// what it would find again; a Page finds them again each time, as it does
+// the disabled state, so nothing has to tell it of a change. reportValidity()
+// of an invalid element that no listener canceled scrolls to it, focuses it
+// and shows Chrome's bubble in Blink, which a Page has none of (roadmap, M9).
+// Form state restoration comes later.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/listed_element.cc
 
@@ -36,9 +46,11 @@
 #define MITTO_DOM_LISTED_ELEMENT_H_
 
 #include <string>
+#include <vector>
 
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -49,6 +61,7 @@ class FormAttributeTargetObserver;
 class HTMLElement;
 class HTMLFormElement;
 class Node;
+class ValidityState;
 
 class ListedElement : public cppgc::GarbageCollectedMixin {
  public:
@@ -90,6 +103,52 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // IsActuallyDisabled() says, found again each time.
   bool IsActuallyDisabled() const;
 
+  // The validity attribute: the same ValidityState each time.
+  ValidityState* Validity();
+
+  // willValidate: whether the element is a candidate for constraint
+  // validation, as Blink's RecalcWillValidate() finds it.
+  virtual bool WillValidate() const;
+
+  // The flags of the element's validity, as ValidityState gives them, which
+  // a subclass with the constraint gives. They do not ask whether the element
+  // is a candidate.
+  virtual bool CustomError() const;
+  virtual bool HasBadInput() const;
+  virtual bool PatternMismatch() const;
+  virtual bool RangeOverflow() const;
+  virtual bool RangeUnderflow() const;
+  virtual bool StepMismatch() const;
+  virtual bool TooLong() const;
+  virtual bool TooShort() const;
+  virtual bool TypeMismatch() const;
+  virtual bool ValueMissing() const;
+  // None of the flags is set.
+  bool Valid() const;
+
+  using List = std::vector<cppgc::Persistent<ListedElement>>;
+
+  // validationMessage: the custom error of a candidate, which a subclass
+  // gives Chrome's message of its first flag besides.
+  virtual std::u16string ValidationMessage() const;
+  // setCustomValidity(): the custom error, with each CR LF and CR as an LF.
+  void SetCustomValidity(const std::u16string& error);
+  // checkValidity(): true for an element that is no candidate or is valid.
+  // Otherwise false, after a cancelable invalid event at the element, which
+  // adds the element to `unhandled_invalid_controls` if no listener canceled
+  // it and the element is still connected in the same document.
+  bool CheckValidity(List* unhandled_invalid_controls = nullptr);
+  // reportValidity(): checkValidity(), without what Blink does next with an
+  // invalid element that no listener canceled the event of (see above).
+  bool ReportValidity();
+
+  // Blink's IsValidElement(), for :valid and :invalid: no candidate, or
+  // valid, which a fieldset answers for its controls.
+  virtual bool IsValidElement() const;
+  // Blink's IsNotCandidateOrValid(), which asks the element whether it is a
+  // candidate, as output answers no.
+  bool IsNotCandidateOrValid() const;
+
   // The element's form attribute changed, or the first element of its ID in
   // the element's tree did.
   void FormAttributeChanged();
@@ -108,12 +167,26 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   virtual void WillChangeForm() {}
   virtual void DidChangeForm() {}
 
+  // Blink's RecalcWillValidate(): not in a datalist, not disabled and, for an
+  // element whose readonly attribute bars it, not read-only. A subclass that
+  // is never a candidate, or only of some types, says so.
+  virtual bool RecalcWillValidate() const;
+  // Whether the readonly attribute bars the element from constraint
+  // validation, as it does an input's and a textarea's.
+  virtual bool ReadOnlyPreventsConstraintValidation() const;
+
+  const std::u16string& CustomValidationMessage() const {
+    return custom_validation_message_;
+  }
+
  private:
   void SetFormAttributeTargetObserver(FormAttributeTargetObserver* observer);
   void ResetFormAttributeTargetObserver();
 
   cppgc::Member<FormAttributeTargetObserver> form_attribute_target_observer_;
   cppgc::Member<HTMLFormElement> form_;
+  cppgc::Member<ValidityState> validity_state_;
+  std::u16string custom_validation_message_;
   bool form_was_set_by_parser_ = false;
 };
 

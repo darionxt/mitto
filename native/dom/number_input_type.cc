@@ -36,6 +36,7 @@
 
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -99,6 +100,46 @@ void NumberInputType::SetValueAsDouble(
 
 void NumberInputType::SetValueAsDecimal(const Decimal& new_value) const {
   GetElement().SetValue(SerializeForNumberType(new_value));
+}
+
+std::u16string NumberInputType::BadInputText() const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kBadInputNumber);
+}
+
+std::u16string NumberInputType::ValueNotEqualText(const Decimal& value) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kValueNotEqual,
+                                             LocalizeValue(Serialize(value)));
+}
+
+std::u16string NumberInputType::RangeOverflowText(
+    const Decimal& maximum) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeOverflow,
+                                             LocalizeValue(Serialize(maximum)));
+}
+
+std::u16string NumberInputType::RangeUnderflowText(
+    const Decimal& minimum) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeUnderflow,
+                                             LocalizeValue(Serialize(minimum)));
+}
+
+std::u16string NumberInputType::RangeInvalidText(const Decimal& minimum,
+                                                 const Decimal& maximum) const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeReversed,
+                                             LocalizeValue(Serialize(minimum)),
+                                             LocalizeValue(Serialize(maximum)));
+}
+
+std::u16string NumberInputType::LocalizeValue(
+    std::u16string_view proposed) const {
+  if (proposed.empty()) {
+    return std::u16string(proposed);
+  }
+  // We don't localize scientific notations.
+  if (proposed.find_first_of(u"eE") != std::u16string_view::npos) {
+    return std::u16string(proposed);
+  }
+  return Locale::DefaultLocale().ConvertToLocalizedNumber(proposed);
 }
 
 }  // namespace mitto

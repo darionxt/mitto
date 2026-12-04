@@ -45,6 +45,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -122,11 +123,32 @@ class HTMLFormElement final : public HTMLElement {
     return radio_buttons_;
   }
 
+  // checkValidity() and reportValidity(): whether none of its submittable
+  // elements is an invalid candidate, after a cancelable invalid event at
+  // each that is, in tree order, as Blink's
+  // CheckInvalidControlsAndCollectUnhandled() fires them. Blink's
+  // reportValidity() then focuses the first such element whose event no
+  // listener canceled and that can take focus, and shows its bubble, and adds
+  // a console error for each that cannot, which needs the focus and the
+  // layout that a Page has none of (roadmap, M9).
+  bool CheckValidity();
+  bool ReportValidity();
+  // Blink's IsValidElement(), for :valid and :invalid: none of its listed
+  // elements is an invalid candidate.
+  bool IsValidElement() const;
+
   // Node: the elements that the parser associated with it lose it if it
   // leaves their tree.
   void RemovedFrom(Node& insertion_point) override;
 
  private:
+  // Fires the invalid events of CheckValidity(), adds the elements whose
+  // event no listener canceled to `unhandled_invalid_controls`, if given, and
+  // returns how many were invalid.
+  int CheckInvalidControlsAndCollectUnhandled(
+      std::vector<cppgc::Persistent<ListedElement>>*
+          unhandled_invalid_controls);
+
   // The root of where its listed elements may be, Blink's
   // GetListedElementsScope(), unless it is a host's reference target, when
   // the tree of the outermost such host is, ReferenceTargetScope().

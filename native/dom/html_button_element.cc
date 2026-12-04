@@ -181,4 +181,8 @@ bool HTMLButtonElement::IsLabelable() const {
   return true;
 }
 
+bool HTMLButtonElement::RecalcWillValidate() const {
+  return Type() == u"submit" && HTMLFormControlElement::RecalcWillValidate();
+}
+
 }  // namespace mitto

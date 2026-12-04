@@ -103,4 +103,11 @@ bool TextFieldInputType::SupportsReadOnly() const {
   return true;
 }
 
+bool TextFieldInputType::ValueMissing(std::u16string_view value) const {
+  // For text-mode input elements, the value is missing only if it is mutable.
+  // https://html.spec.whatwg.org/multipage/input.html#the-required-attribute
+  return GetElement().HasAttribute(u"required") && value.empty() &&
+         GetElement().IsMutable();
+}
+
 }  // namespace mitto

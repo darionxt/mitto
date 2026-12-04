@@ -43,6 +43,10 @@ Element* HTMLFormControlElement::FormOwner() const {
   return Form();
 }
 
+bool HTMLFormControlElement::MatchesValidityPseudoClasses() const {
+  return WillValidate();
+}
+
 bool HTMLFormControlElement::IsDisabledFormControl() const {
   return IsActuallyDisabled();
 }

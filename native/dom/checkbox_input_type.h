@@ -42,6 +42,12 @@ namespace mitto {
 class CheckboxInputType final : public BaseCheckableInputType {
  public:
   explicit CheckboxInputType(HTMLInputElement& element);
+
+  // InputType: required, and not checked.
+  bool ValueMissing(std::u16string_view value) const override;
+
+ protected:
+  std::u16string ValueMissingText() const override;
 };
 
 }  // namespace mitto

@@ -83,6 +83,11 @@ class HTMLButtonElement final : public HTMLFormControlElement {
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
 
+ protected:
+  // ListedElement: only a submit button is a candidate for constraint
+  // validation.
+  bool RecalcWillValidate() const override;
+
  private:
   // Blink's CanBeCommandInvoker(): not a submit button of a form, one with a
   // form owner and a type attribute that makes it submit.

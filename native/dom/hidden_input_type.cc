@@ -52,4 +52,8 @@ bool HiddenInputType::IsAutoDirectionalityFormAssociated() const {
   return true;
 }
 
+bool HiddenInputType::SupportsValidation() const {
+  return false;
+}
+
 }  // namespace mitto

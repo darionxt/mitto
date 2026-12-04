@@ -66,6 +66,12 @@ class FileInputType final : public InputType {
   bool SetFiles(FileList* files) override;
   void CopyNonAttributeProperties(const HTMLInputElement& source) override;
 
+  // Required, and no file selected.
+  bool ValueMissing(std::u16string_view value) const override;
+
+ protected:
+  std::u16string ValueMissingText() const override;
+
  private:
   cppgc::Member<FileList> file_list_;
 };

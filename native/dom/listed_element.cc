@@ -29,6 +29,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_field_set_element.h"
@@ -37,6 +38,7 @@
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/validity_state.h"
 
 namespace mitto {
 
@@ -68,6 +70,35 @@ Element* ElementByIdInTreeOf(const Element& element, const std::u16string& id) {
     registry->RememberTargetWhileNotifying(id, target);
   }
   return target;
+}
+
+// Traversal<HTMLDataListElement>::FirstAncestor(): a datalist ancestor in the
+// element's tree.
+bool HasDataListAncestor(const HTMLElement& element) {
+  for (const Element* ancestor = element.ParentElement(); ancestor;
+       ancestor = ancestor->ParentElement()) {
+    if (ancestor->HasHTMLTagName(u"datalist")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// NormalizeLineEndingsToLf().
+std::u16string NormalizeLineEndingsToLf(const std::u16string& text) {
+  std::u16string result;
+  result.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '\r') {
+      result.push_back('\n');
+      if (i + 1 < text.size() && text[i + 1] == '\n') {
+        ++i;
+      }
+    } else {
+      result.push_back(text[i]);
+    }
+  }
+  return result;
 }
 
 }  // namespace
@@ -105,6 +136,14 @@ ListedElement::~ListedElement() = default;
 void ListedElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(form_attribute_target_observer_);
   visitor->Trace(form_);
+  visitor->Trace(validity_state_);
+}
+
+ValidityState* ListedElement::Validity() {
+  if (!validity_state_) {
+    validity_state_ = bindings::MakeGarbageCollected<ValidityState>(this);
+  }
+  return validity_state_.Get();
 }
 
 HTMLElement* ListedElement::RetargetedForm() const {
@@ -261,6 +300,113 @@ bool ListedElement::IsActuallyDisabled() const {
     }
   }
   return false;
+}
+
+bool ListedElement::RecalcWillValidate() const {
+  const HTMLElement& element = ToHTMLElement();
+  // ElementSpecificReadOnlyConstraintValidation is stable, so the readonly
+  // attribute bars only an element that it applies to.
+  return !HasDataListAncestor(element) && !element.IsDisabledFormControl() &&
+         (!element.FindAttribute(u"readonly") ||
+          !ReadOnlyPreventsConstraintValidation());
+}
+
+bool ListedElement::ReadOnlyPreventsConstraintValidation() const {
+  return false;
+}
+
+bool ListedElement::WillValidate() const {
+  return RecalcWillValidate();
+}
+
+bool ListedElement::CustomError() const {
+  return !custom_validation_message_.empty();
+}
+
+bool ListedElement::HasBadInput() const {
+  return false;
+}
+
+bool ListedElement::PatternMismatch() const {
+  return false;
+}
+
+bool ListedElement::RangeOverflow() const {
+  return false;
+}
+
+bool ListedElement::RangeUnderflow() const {
+  return false;
+}
+
+bool ListedElement::StepMismatch() const {
+  return false;
+}
+
+bool ListedElement::TooLong() const {
+  return false;
+}
+
+bool ListedElement::TooShort() const {
+  return false;
+}
+
+bool ListedElement::TypeMismatch() const {
+  return false;
+}
+
+bool ListedElement::Valid() const {
+  bool some_error = TypeMismatch() || StepMismatch() || RangeUnderflow() ||
+                    RangeOverflow() || TooLong() || TooShort() ||
+                    PatternMismatch() || ValueMissing() || HasBadInput() ||
+                    CustomError();
+  return !some_error;
+}
+
+bool ListedElement::ValueMissing() const {
+  return false;
+}
+
+std::u16string ListedElement::ValidationMessage() const {
+  return WillValidate() && CustomError() ? custom_validation_message_
+                                         : std::u16string();
+}
+
+void ListedElement::SetCustomValidity(const std::u16string& error) {
+  // \r\n and \r should be replaced with \n:
+  // https://github.com/whatwg/html/pull/10350.
+  custom_validation_message_ = NormalizeLineEndingsToLf(error);
+}
+
+bool ListedElement::CheckValidity(List* unhandled_invalid_controls) {
+  if (IsNotCandidateOrValid()) {
+    return true;
+  }
+  HTMLElement& element = ToHTMLElement();
+  const Document* const original_document = &element.GetDocument();
+  bindings::EventInit init;
+  init.cancelable = true;
+  Event* const event = Event::Create(u"invalid", init);
+  event->SetTrusted(true);
+  const bool not_canceled = element.DispatchEvent(event);
+  if (not_canceled && unhandled_invalid_controls && element.IsConnected() &&
+      original_document == &element.GetDocument()) {
+    unhandled_invalid_controls->emplace_back(this);
+  }
+  return false;
+}
+
+bool ListedElement::ReportValidity() {
+  List unhandled_invalid_controls;
+  return CheckValidity(&unhandled_invalid_controls);
+}
+
+bool ListedElement::IsValidElement() const {
+  return !WillValidate() || Valid();
+}
+
+bool ListedElement::IsNotCandidateOrValid() const {
+  return !WillValidate() || IsValidElement();
 }
 
 void ListedElement::SetFormAttributeTargetObserver(

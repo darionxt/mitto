@@ -377,4 +377,50 @@ bool HTMLFormElement::NamedPropertyQuery(const std::u16string& name) {
   return !Elements()->NamedItems(name).empty() || ElementFromPastNamesMap(name);
 }
 
+bool HTMLFormElement::CheckValidity() {
+  return !CheckInvalidControlsAndCollectUnhandled(nullptr);
+}
+
+bool HTMLFormElement::ReportValidity() {
+  // ValidateInteractively(), without what needs the focus and the layout.
+  ListedElement::List unhandled_invalid_controls;
+  return !CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls);
+}
+
+bool HTMLFormElement::IsValidElement() const {
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    if (!element->IsNotCandidateOrValid()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+int HTMLFormElement::CheckInvalidControlsAndCollectUnhandled(
+    std::vector<cppgc::Persistent<ListedElement>>* unhandled_invalid_controls) {
+  // Copy listedElements because event handlers called from
+  // ListedElement::checkValidity() might change listed_elements.
+  std::vector<cppgc::Persistent<ListedElement>> elements;
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    elements.emplace_back(element);
+  }
+  int invalid_controls_count = 0;
+  for (const cppgc::Persistent<ListedElement>& element : elements) {
+    if (element->Form() != this) {
+      continue;
+    }
+    // Blink's IsSubmittableElement(): every form control but a fieldset.
+    HTMLElement& html_element = element->ToHTMLElement();
+    const bool should_check_validity =
+        html_element.IsFormControlElement() &&
+        !html_element.HasHTMLTagName(u"fieldset");
+    if (should_check_validity &&
+        !element->CheckValidity(unhandled_invalid_controls) &&
+        element->Form() == this) {
+      ++invalid_controls_count;
+    }
+  }
+  return invalid_controls_count;
+}
+
 }  // namespace mitto

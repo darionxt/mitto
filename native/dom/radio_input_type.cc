@@ -20,9 +20,43 @@
 
 #include "mitto/dom/radio_input_type.h"
 
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
+
 namespace mitto {
 
 RadioInputType::RadioInputType(HTMLInputElement& element)
     : BaseCheckableInputType(Type::kRadio, element) {}
+
+bool RadioInputType::ValueMissing(std::u16string_view) const {
+  HTMLInputElement& input = GetElement();
+  const std::u16string* const name = input.FindAttribute(u"name");
+  if (!name || name->empty()) {
+    return false;
+  }
+  // RadioButtonGroupScope::IsInRequiredGroup() and
+  // CheckedRadioButtonForGroup(), or for a radio button of no form that is not
+  // connected, the walk of its tree from its root.
+  bool is_member = false;
+  bool is_required = false;
+  bool is_checked = false;
+  for (const HTMLInputElement* const another : input.RadioButtonGroup()) {
+    if (another == &input) {
+      is_member = true;
+    }
+    if (another->Checked()) {
+      is_checked = true;
+    }
+    if (another->HasAttribute(u"required")) {
+      is_required = true;
+    }
+  }
+  return is_member && is_required && !is_checked;
+}
+
+std::u16string RadioInputType::ValueMissingText() const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kValueMissingRadio);
+}
 
 }  // namespace mitto

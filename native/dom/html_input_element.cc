@@ -1042,4 +1042,60 @@ void HTMLInputElement::SetHeight(uint32_t height) {
   SetReflectedUnsignedIntegerAttribute(u"height", height);
 }
 
+bool HTMLInputElement::TooLong() const {
+  return input_type_->TooLong();
+}
+
+bool HTMLInputElement::TooShort() const {
+  return input_type_->TooShort();
+}
+
+bool HTMLInputElement::TypeMismatch() const {
+  return input_type_->TypeMismatch();
+}
+
+bool HTMLInputElement::ValueMissing() const {
+  return input_type_->ValueMissing(Value());
+}
+
+bool HTMLInputElement::PatternMismatch() const {
+  return input_type_->PatternMismatch(Value());
+}
+
+bool HTMLInputElement::RangeUnderflow() const {
+  return input_type_->RangeUnderflow(Value());
+}
+
+bool HTMLInputElement::RangeOverflow() const {
+  return input_type_->RangeOverflow(Value());
+}
+
+bool HTMLInputElement::StepMismatch() const {
+  return input_type_->StepMismatch(Value());
+}
+
+std::u16string HTMLInputElement::ValidationMessage() const {
+  if (!WillValidate()) {
+    return std::u16string();
+  }
+  if (CustomError()) {
+    return CustomValidationMessage();
+  }
+
+  return input_type_->ValidationMessage();
+}
+
+bool HTMLInputElement::IsInRange() const {
+  return WillValidate() && input_type_->IsInRange(Value());
+}
+
+bool HTMLInputElement::IsOutOfRange() const {
+  return WillValidate() && input_type_->IsOutOfRange(Value());
+}
+
+bool HTMLInputElement::RecalcWillValidate() const {
+  return input_type_->SupportsValidation() &&
+         TextControlElement::RecalcWillValidate();
+}
+
 }  // namespace mitto

@@ -42,6 +42,9 @@ namespace mitto {
 class SubmitInputType final : public BaseButtonInputType {
  public:
   explicit SubmitInputType(HTMLInputElement& element);
+
+  // InputType:
+  bool SupportsRequired() const override;
 };
 
 }  // namespace mitto

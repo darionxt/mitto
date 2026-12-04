@@ -33,6 +33,7 @@
 #include "base/check.h"
 #include "mitto/dom/date_components.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -69,6 +70,14 @@ bool TimeInputType::SetMillisecondToDateComponents(double value,
                                                    DateComponents* date) const {
   DCHECK(date);
   return date->SetMillisecondsSinceMidnight(value);
+}
+
+std::u16string TimeInputType::ReversedRangeOutOfRangeText(
+    const Decimal& minimum,
+    const Decimal& maximum) const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kReversedRangeOutOfRangeTime,
+      LocalizeValue(Serialize(minimum)), LocalizeValue(Serialize(maximum)));
 }
 
 }  // namespace mitto

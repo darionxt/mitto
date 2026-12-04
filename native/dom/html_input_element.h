@@ -163,6 +163,21 @@ class HTMLInputElement final : public TextControlElement {
 
   // ListedElement: an image button is not in the elements collection.
   bool IsEnumeratable() const override;
+  // ListedElement: the constraints that the type applies to the value
+  // (input_type.h), and the message of the first that it suffers from.
+  bool TooLong() const override;
+  bool TooShort() const override;
+  bool TypeMismatch() const override;
+  bool ValueMissing() const override;
+  bool PatternMismatch() const override;
+  bool RangeUnderflow() const override;
+  bool RangeOverflow() const override;
+  bool StepMismatch() const override;
+  std::u16string ValidationMessage() const override;
+  // :in-range and :out-of-range: a candidate of a steppable type whose value
+  // is, or is not, within its range.
+  bool IsInRange() const;
+  bool IsOutOfRange() const;
   // HTMLElement: a hidden input is not labelable.
   bool IsLabelable() const override;
 
@@ -231,6 +246,8 @@ class HTMLInputElement final : public TextControlElement {
   // Node: a copy keeps the checkedness, whether it is dirty, and the
   // indeterminate flag, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;
+  // ListedElement: a candidate only of a type that supports validation.
+  bool RecalcWillValidate() const override;
 
  private:
   friend class HTMLFormElement;
