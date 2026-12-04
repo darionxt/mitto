@@ -525,7 +525,8 @@ FormData* HTMLFormElement::ConstructEntryList(
     elements.emplace_back(element);
   }
   {
-    const DirectionForFormDataScope direction_scope;
+    // Not const: DirectionForFormData() fills it through Current().
+    DirectionForFormDataScope direction_scope;
     for (const cppgc::Persistent<ListedElement>& element : elements) {
       if (!element->ToHTMLElement().IsDisabledFormControl()) {
         element->AppendToFormData(*form_data);
