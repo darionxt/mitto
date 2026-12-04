@@ -61,6 +61,8 @@ class TimeInputType final : public BaseTemporalInputType {
   std::u16string ReversedRangeOutOfRangeText(
       const Decimal& minimum,
       const Decimal& maximum) const override;
+  // BaseTemporalInputType: a time with its seconds only where it needs them.
+  std::u16string LocalizeValue(std::u16string_view proposed) const override;
 
  private:
   bool ParseToDateComponentsInternal(std::u16string_view source,
