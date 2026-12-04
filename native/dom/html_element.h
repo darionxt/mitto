@@ -132,10 +132,22 @@ class HTMLElement : public Element {
 
   // The form element that it belongs to, whose scope an event handler that a
   // content attribute set runs in, as Blink's HTMLElement::formOwner() gives
-  // it: none but for a form-associated element.
+  // it: none but for a form-associated element, a form-associated custom
+  // element's from its ElementInternals.
   virtual Element* FormOwner() const;
-  // The listed element that it is (listed_element.h), or null.
+  // The listed element that it is (listed_element.h), or null: a
+  // form-associated custom element's ElementInternals.
   virtual ListedElement* ToListedElementOrNull();
+  // Whether it is a form-associated custom element: custom, of a definition
+  // whose formAssociated is true, as Blink's IsFormAssociatedCustomElement()
+  // says. Any other element costs the check of its custom element state.
+  bool IsFormAssociatedCustomElement() const {
+    return GetCustomElementState() == CustomElementState::kCustom &&
+           HasFormAssociatedDefinition();
+  }
+  // Node's: a form-associated custom element is disabled as its
+  // ElementInternals says, as Blink's HTMLElement says.
+  bool IsDisabledFormControl() const override;
   // Whether it is a form control, as Blink's IsFormControlElement() says,
   // which inherits autocorrect from its form owner.
   virtual bool IsFormControlElement() const;
@@ -144,7 +156,7 @@ class HTMLElement : public Element {
   HTMLFormElement* FindFormAncestor() const;
   // Whether a label can label it, as Blink's IsLabelable() says: an element
   // of a class that says so, or one whose shadow root's reference target
-  // names one that is.
+  // names one that is, or a form-associated custom element.
   virtual bool IsLabelable() const;
   // The labels that label it, a live list (labels_node_list.h), or null for
   // an element that a label cannot label, as Blink's labels() gives them.
@@ -163,9 +175,12 @@ class HTMLElement : public Element {
                         const std::u16string* new_value) override;
 
   // Node's: the nonce hides as the element goes into a tree, and a popover
-  // that leaves the document hides, with no event.
+  // that leaves the document hides, with no event. A form-associated custom
+  // element's ElementInternals hears of each, and of its disabled and form
+  // attributes, as a listed element.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
 
   // attachInternals(), with Blink's checks: a custom element of its local
   // name's definition, which allows them, gets its ElementInternals once,
@@ -174,8 +189,12 @@ class HTMLElement : public Element {
   ElementInternals* AttachInternals(
       const std::optional<bindings::AttachInternalsOptions>& options,
       bindings::ExceptionState& exception_state);
-  // The internals that attachInternals() gave, or null.
+  // Its ElementInternals, which attachInternals() gives, or which a
+  // form-associated custom element makes for itself, or null.
   ElementInternals* GetElementInternals() const { return internals_.Get(); }
+  // Blink's EnsureElementInternals(): made once, for attachInternals() and
+  // for a form-associated custom element.
+  ElementInternals& EnsureElementInternals();
 
   void Trace(cppgc::Visitor* visitor) const override;
 
@@ -197,6 +216,14 @@ class HTMLElement : public Element {
   // Whether it is a summary that is the first summary child of a details
   // element, as Blink's IsMainSummary() says.
   bool IsMainSummary() const;
+  // Whether its definition's formAssociated is true.
+  bool HasFormAssociatedDefinition() const;
+  // A form-associated custom element's ElementInternals hears of a change of
+  // its disabled or form attribute, as Blink's AttributeChanged() and
+  // OnFormAttrChanged() tell it.
+  void FormAssociatedAttributeChanged(const QualifiedName& name,
+                                      const std::u16string* old_value,
+                                      const std::u16string* new_value);
 
   enum class PopoverTriggerAction { kShow, kHide, kToggle };
   // Blink's IsPopoverReady(): whether it can be shown or hidden now, or else
@@ -211,6 +238,8 @@ class HTMLElement : public Element {
 
   cppgc::Member<PopoverData> popover_data_;
   cppgc::Member<ElementInternals> internals_;
+  // Whether attachInternals() gave the ElementInternals, which it gives once.
+  bool did_attach_internals_ = false;
 };
 
 }  // namespace mitto

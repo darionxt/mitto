@@ -30,10 +30,13 @@
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_unknown_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
@@ -198,6 +201,10 @@ Window* IncumbentWindow(v8::Isolate* isolate) {
   const v8::Local<v8::Context> context = isolate->GetIncumbentContext();
   return context.IsEmpty() ? nullptr : Window::From(isolate, context);
 }
+
+// Whether a definition whose formAssociated is true was made, which stays
+// true.
+bool g_may_have_form_associated_custom_elements = false;
 
 // The construction stack of a window and a constructor, as Blink keeps them
 // while any construction runs.
@@ -377,6 +384,9 @@ CustomElementDefinition::CustomElementDefinition(
           std::ranges::find(properties.disabled_features, u"internals") !=
           properties.disabled_features.end()),
       form_associated_(properties.form_associated) {
+  if (form_associated_) {
+    g_may_have_form_associated_custom_elements = true;
+  }
   constructor_.Reset(isolate, constructor);
   const auto keep = [isolate](v8::TracedReference<v8::Function>& slot,
                               v8::Local<v8::Function> function) {
@@ -440,6 +450,14 @@ bool CustomElementDefinition::HasAttributeChangedCallback(
     const QualifiedName& name) const {
   // Blink matches the local name alone, of any namespace.
   return observed_attributes_.contains(name.local_name);
+}
+
+bool CustomElementDefinition::HasFormAssociatedCallback() const {
+  return !form_associated_callback_.IsEmpty();
+}
+
+bool CustomElementDefinition::HasFormDisabledCallback() const {
+  return !form_disabled_callback_.IsEmpty();
 }
 
 HTMLElement* CustomElementDefinition::CreateElementForConstructor(
@@ -592,6 +610,16 @@ void CustomElementDefinition::Upgrade(Element& element) {
     return;
   }
   element.SetCustomElementDefinition(this);
+  // The definition may make it a form-associated custom element, whose
+  // ElementInternals hears of attributes that it had: its disabled
+  // attribute, and, through DidUpgrade(), the tree that it is in.
+  if (ListedElement* const listed = ListedElement::From(element);
+      listed && element.FindAttribute(u"disabled")) {
+    listed->DisabledAttributeChanged();
+  }
+  if (IsFormAssociated()) {
+    static_cast<HTMLElement&>(element).EnsureElementInternals().DidUpgrade();
+  }
 }
 
 bool CustomElementDefinition::RunConstructor(Element& element) {
@@ -725,10 +753,34 @@ void CustomElementDefinition::EnqueueAttributeChangedCallback(
                    *this, name, old_value, new_value));
 }
 
+void CustomElementDefinition::EnqueueFormAssociatedCallback(
+    Element& element,
+    HTMLFormElement* nullable_form) {
+  custom_element_reactions::Enqueue(
+      element,
+      *CustomElementReaction::CreateFormAssociated(*this, nullable_form));
+}
+
+void CustomElementDefinition::EnqueueFormDisabledCallback(Element& element,
+                                                          bool is_disabled) {
+  custom_element_reactions::Enqueue(
+      element, *CustomElementReaction::CreateFormDisabled(*this, is_disabled));
+}
+
 void CustomElementDefinition::RunCallback(
     const v8::TracedReference<v8::Function>& callback,
     Element& element,
     std::vector<v8::Local<v8::Value>> arguments) {
+  RunCallbackMakingArguments(callback, element, [&arguments](v8::Isolate*) {
+    return std::move(arguments);
+  });
+}
+
+void CustomElementDefinition::RunCallbackMakingArguments(
+    const v8::TracedReference<v8::Function>& callback,
+    Element& element,
+    base::FunctionRef<std::vector<v8::Local<v8::Value>>(v8::Isolate*)>
+        make_arguments) {
   if (callback.IsEmpty()) {
     return;
   }
@@ -748,6 +800,11 @@ void CustomElementDefinition::RunCallback(
   // V8ScriptRunner::CallFunction() runs them.
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kRunMicrotasks);
+  std::vector<v8::Local<v8::Value>> arguments;
+  {
+    const bindings::ReceiverRealmScope callback_realm(isolate);
+    arguments = make_arguments(isolate);
+  }
   if (function
           ->Call(context, element.ToV8(isolate),
                  static_cast<int>(arguments.size()), arguments.data())
@@ -790,6 +847,32 @@ void CustomElementDefinition::RunAttributeChangedCallback(
                bindings::ToV8NullableString(isolate, old_value),
                bindings::ToV8NullableString(isolate, new_value),
                bindings::ToV8NullableString(isolate, name.namespace_uri)});
+}
+
+void CustomElementDefinition::RunFormAssociatedCallback(
+    Element& element,
+    HTMLFormElement* nullable_form) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  RunCallbackMakingArguments(form_associated_callback_, element,
+                             [nullable_form](v8::Isolate* isolate) {
+                               return std::vector<v8::Local<v8::Value>>{
+                                   nullable_form
+                                       ? nullable_form->ToV8(isolate)
+                                       : v8::Null(isolate).As<v8::Value>()};
+                             });
+}
+
+void CustomElementDefinition::RunFormDisabledCallback(Element& element,
+                                                      bool is_disabled) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  RunCallback(form_disabled_callback_, element,
+              {v8::Boolean::New(isolate, is_disabled)});
+}
+
+bool MayHaveFormAssociatedCustomElements() {
+  return g_may_have_form_associated_custom_elements;
 }
 
 CustomElementConstructionEntry TopOfConstructionStack(

@@ -148,6 +148,23 @@ void EnqueueAttributeChangedCallback(
   }
 }
 
+void EnqueueFormAssociatedCallback(Element& element,
+                                   HTMLFormElement* nullable_form) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasFormAssociatedCallback()) {
+    definition->EnqueueFormAssociatedCallback(element, nullable_form);
+  }
+}
+
+void EnqueueFormDisabledCallback(Element& element, bool is_disabled) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasFormDisabledCallback()) {
+    definition->EnqueueFormDisabledCallback(element, is_disabled);
+  }
+}
+
 CustomElementRegistry* RegistryOfTree(const Node& node) {
   if (ShadowRoot* const shadow_root = node.ContainingShadowRoot()) {
     return shadow_root->CustomElementRegistry();

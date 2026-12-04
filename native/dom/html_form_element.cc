@@ -468,11 +468,13 @@ int HTMLFormElement::CheckInvalidControlsAndCollectUnhandled(
     if (element->Form() != this) {
       continue;
     }
-    // Blink's IsSubmittableElement(): every form control but a fieldset.
+    // Blink's IsSubmittableElement(): every form control but a fieldset, and
+    // a form-associated custom element's ElementInternals.
     HTMLElement& html_element = element->ToHTMLElement();
     const bool should_check_validity =
-        html_element.IsFormControlElement() &&
-        !html_element.HasHTMLTagName(u"fieldset");
+        element->IsElementInternals() ||
+        (html_element.IsFormControlElement() &&
+         !html_element.HasHTMLTagName(u"fieldset"));
     if (should_check_validity &&
         !element->CheckValidity(unhandled_invalid_controls) &&
         element->Form() == this) {

@@ -25,6 +25,8 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_field_set_element.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_legend_element.h"
 
@@ -73,6 +75,62 @@ bool HTMLFieldSetElement::IsDisabledFormControl() const {
   return false;
 }
 
+// static
+void HTMLFieldSetElement::InvalidateDescendantDisabledState(Node& base) {
+  // A form control finds its disabled state again each time, so no element
+  // but a form-associated custom element has anything to hear.
+  if (!MayHaveFormAssociatedCustomElements()) {
+    return;
+  }
+  for (Node* node = base.FirstChild(); node; node = node->NextInTree(&base)) {
+    if (!node->IsElementNode() ||
+        !static_cast<Element*>(node)->IsHTMLElement()) {
+      continue;
+    }
+    auto* const element = static_cast<HTMLElement*>(node);
+    // A form control, customized or not, finds its own state again, and
+    // Blink tells its internals nothing.
+    if (!element->IsFormControlElement() &&
+        element->IsFormAssociatedCustomElement()) {
+      element->EnsureElementInternals().AncestorDisabledStateWasChanged();
+    }
+  }
+}
+
+void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
+                                          Node& child,
+                                          bool by_parser) {
+  HTMLFormControlElement::ChildrenChanged(type, child, by_parser);
+  // Its first legend changes only as a legend comes or goes. Blink looks at
+  // its legends on any change, which tells no element anything more, since
+  // an element that comes or goes hears of its own insertion or removal.
+  // While RemoveChildren() takes them all out, which Blink tells it of once
+  // they are gone, each element under them hears of its own removal.
+  if (!MayHaveFormAssociatedCustomElements() || IsRemovingAllChildren() ||
+      !child.IsElementNode() ||
+      !static_cast<Element&>(child).HasHTMLTagName(u"legend")) {
+    return;
+  }
+  // Traversal<HTMLLegendElement>::ChildrenOf(): its first legend may have
+  // changed.
+  for (Node* node = FirstChild(); node; node = node->NextSibling()) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->HasHTMLTagName(u"legend")) {
+      InvalidateDescendantDisabledState(*node);
+    }
+  }
+}
+
+void HTMLFieldSetElement::AttributeChanged(const QualifiedName& name,
+                                           const std::u16string* old_value,
+                                           const std::u16string* new_value) {
+  HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri && name.local_name == u"disabled" &&
+      !old_value != !new_value) {
+    InvalidateDescendantDisabledState(*this);
+  }
+}
+
 bool HTMLFieldSetElement::MatchesValidityPseudoClasses() const {
   return true;
 }
@@ -86,7 +144,8 @@ bool HTMLFieldSetElement::IsValidElement() const {
     }
     auto& element =
         const_cast<HTMLElement&>(static_cast<const HTMLElement&>(*node));
-    if (element.IsFormControlElement() &&
+    if ((element.IsFormControlElement() ||
+         element.IsFormAssociatedCustomElement()) &&
         !element.ToListedElementOrNull()->IsNotCandidateOrValid()) {
       return false;
     }

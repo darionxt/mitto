@@ -22,7 +22,10 @@
 // The fieldset element, as Blink's HTMLFieldSetElement: a form control whose
 // elements collection holds the listed elements under it, in tree order,
 // which its disabled attribute disables but for those in its first legend,
-// though not the fieldset itself, which :disabled matches all the same.
+// though not the fieldset itself, which :disabled matches all the same. A
+// change of its disabled attribute, or of its legends, tells the
+// form-associated custom elements under it, or under its legends, whose
+// formDisabledCallback may hear of it.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_field_set_element.cc
 
@@ -60,6 +63,14 @@ class HTMLFieldSetElement final : public HTMLFormControlElement {
 
   // Node: a fieldset is never disabled itself.
   bool IsDisabledFormControl() const override;
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+
+  // Element's.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
 
   // HTMLFormControlElement and ListedElement: a fieldset is never a candidate
   // for constraint validation, and is valid for :valid and :invalid unless a
@@ -71,6 +82,11 @@ class HTMLFieldSetElement final : public HTMLFormControlElement {
   bool RecalcWillValidate() const override;
 
  private:
+  // Blink's InvalidateDescendantDisabledStateAndFindFocusedOne(), but for the
+  // focus: the form-associated custom elements under `base` hear that the
+  // disabled state of an ancestor changed.
+  static void InvalidateDescendantDisabledState(Node& base);
+
   cppgc::Member<HTMLCollection> elements_;
 };
 

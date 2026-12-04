@@ -33,6 +33,7 @@ struct WrapperTypeInfo;
 class CustomElementRegistry;
 class Document;
 class Element;
+class HTMLFormElement;
 class Node;
 
 namespace custom_element {
@@ -109,7 +110,12 @@ class TreeScopeMove {
 // element's definition has that callback, and for attributeChangedCallback,
 // observes that attribute. A move with moveBefore() that the definition has
 // no connectedMoveCallback for queues disconnectedCallback and then
-// connectedCallback.
+// connectedCallback. A form-associated custom element's ElementInternals
+// queues formAssociatedCallback and formDisabledCallback.
+//
+// formResetCallback comes with a form's reset, and formStateRestoreCallback
+// with the restoration of a form's state, which the Runtime does not have
+// yet (runtime.md).
 void EnqueueConnectedCallback(Element& element);
 void EnqueueConnectedMoveCallback(Element& element);
 void EnqueueDisconnectedCallback(Element& element);
@@ -121,6 +127,9 @@ void EnqueueAttributeChangedCallback(
     const QualifiedName& name,
     const std::optional<std::u16string>& old_value,
     const std::optional<std::u16string>& new_value);
+void EnqueueFormAssociatedCallback(Element& element,
+                                   HTMLFormElement* nullable_form);
+void EnqueueFormDisabledCallback(Element& element, bool is_disabled);
 
 // V8HTMLConstructor::HtmlConstructor(): the HTMLElement() call of the
 // constructor of an element of `wrapper_type_info`'s interface, which takes

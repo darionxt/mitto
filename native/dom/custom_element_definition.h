@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -47,6 +48,7 @@ class CustomElementRegistry;
 class Document;
 class Element;
 class HTMLElement;
+class HTMLFormElement;
 class Window;
 
 // What define() reads off a constructor, in its order, which
@@ -107,6 +109,8 @@ class CustomElementDefinition final
   bool HasConnectedMoveCallback() const;
   bool HasAdoptedCallback() const;
   bool HasAttributeChangedCallback(const QualifiedName& name) const;
+  bool HasFormAssociatedCallback() const;
+  bool HasFormDisabledCallback() const;
   bool DisableShadow() const { return disable_shadow_; }
   bool DisableInternals() const { return disable_internals_; }
   bool IsFormAssociated() const { return form_associated_; }
@@ -142,6 +146,9 @@ class CustomElementDefinition final
       const QualifiedName& name,
       const std::optional<std::u16string>& old_value,
       const std::optional<std::u16string>& new_value);
+  void EnqueueFormAssociatedCallback(Element& element,
+                                     HTMLFormElement* nullable_form);
+  void EnqueueFormDisabledCallback(Element& element, bool is_disabled);
 
   void RunConnectedCallback(Element& element);
   void RunDisconnectedCallback(Element& element);
@@ -154,6 +161,9 @@ class CustomElementDefinition final
       const QualifiedName& name,
       const std::optional<std::u16string>& old_value,
       const std::optional<std::u16string>& new_value);
+  void RunFormAssociatedCallback(Element& element,
+                                 HTMLFormElement* nullable_form);
+  void RunFormDisabledCallback(Element& element, bool is_disabled);
 
  private:
   // Runs the constructor for an upgrade of `element`, and returns whether it
@@ -175,6 +185,14 @@ class CustomElementDefinition final
   void RunCallback(const v8::TracedReference<v8::Function>& callback,
                    Element& element,
                    std::vector<v8::Local<v8::Value>> arguments);
+  // The same with the arguments that `make_arguments` makes in the callback's
+  // realm, as Blink's callback converts them with its own script state, so
+  // that a wrapper among them is of that realm.
+  void RunCallbackMakingArguments(
+      const v8::TracedReference<v8::Function>& callback,
+      Element& element,
+      base::FunctionRef<std::vector<v8::Local<v8::Value>>(v8::Isolate*)>
+          make_arguments);
 
   const cppgc::Member<CustomElementRegistry> registry_;
   // The window of the relevant realm of the registry that define() was
@@ -220,6 +238,11 @@ CustomElementConstructionEntry TopOfConstructionStack(
 // Takes the element of the top entry, which HTMLElement() returns.
 void TakeTopOfConstructionStack(const Window* window,
                                 v8::Local<v8::Object> constructor);
+
+// Whether the Page has ever made a definition whose formAssociated is true,
+// and so may have a form-associated custom element: until then, no element
+// has to hear of a change of a fieldset's disabled state.
+bool MayHaveFormAssociatedCustomElements();
 
 }  // namespace mitto
 

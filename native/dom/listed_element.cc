@@ -146,6 +146,10 @@ ListedElement::ListedElement() = default;
 
 ListedElement::~ListedElement() = default;
 
+bool ListedElement::IsElementInternals() const {
+  return false;
+}
+
 void ListedElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(form_attribute_target_observer_);
   visitor->Trace(form_);
@@ -182,6 +186,7 @@ void ListedElement::DidMoveToNewDocument(Document& old_document) {
 }
 
 void ListedElement::InsertedInto(Node& insertion_point) {
+  ForgetAncestorDisabledState();
   if (!form_was_set_by_parser_ || !form_ ||
       &HighestAncestorOrSelf(insertion_point) !=
           &HighestAncestorOrSelf(*form_)) {
@@ -191,9 +196,11 @@ void ListedElement::InsertedInto(Node& insertion_point) {
   if (insertion_point.IsConnected() && element.FindAttribute(u"form")) {
     ResetFormAttributeTargetObserver();
   }
+  DisabledStateMightBeChanged();
 }
 
 void ListedElement::RemovedFrom(Node& insertion_point) {
+  ForgetAncestorDisabledStateOnRemoval(insertion_point);
   HTMLElement& element = ToHTMLElement();
   if (insertion_point.IsConnected() && element.FindAttribute(u"form")) {
     SetFormAttributeTargetObserver(nullptr);
@@ -207,6 +214,7 @@ void ListedElement::RemovedFrom(Node& insertion_point) {
     // A form owner of another tree goes; one of the same tree stays.
     ResetFormOwner();
   }
+  DisabledStateMightBeChanged();
 }
 
 void ListedElement::FormRemovedFromTree(const Node& form_root) {
@@ -283,10 +291,12 @@ void ListedElement::FormAttributeTargetChanged() {
 }
 
 bool ListedElement::IsActuallyDisabled() const {
+  return ToHTMLElement().FindAttribute(u"disabled") ||
+         HasDisabledFieldSetAncestor();
+}
+
+bool ListedElement::HasDisabledFieldSetAncestor() const {
   const HTMLElement& element = ToHTMLElement();
-  if (element.FindAttribute(u"disabled")) {
-    return true;
-  }
   // UpdateAncestorDisabledState(): the HTML ancestors up to the tree's root.
   const Element* last_legend_ancestor = nullptr;
   for (const Node* node = element.ParentNode(); node;
@@ -315,10 +325,25 @@ bool ListedElement::IsActuallyDisabled() const {
   return false;
 }
 
+void ListedElement::ForgetAncestorDisabledStateOnRemoval(
+    const Node& insertion_point) {
+  ForgetAncestorDisabledState();
+}
+
+void ListedElement::DisabledAttributeChanged() {
+  RememberDisabledAttribute();
+  DisabledStateMightBeChanged();
+}
+
+void ListedElement::AncestorDisabledStateWasChanged() {
+  ForgetAncestorDisabledState();
+  DisabledAttributeChanged();
+}
+
 bool ListedElement::RecalcWillValidate() const {
   const HTMLElement& element = ToHTMLElement();
   return !HasDataListAncestor(element) && !element.IsDisabledFormControl() &&
-         (!element.FindAttribute(u"readonly") ||
+         (!IsReadOnly() ||
           (FeatureEnabled(bindings::RuntimeFeature::
                               kElementSpecificReadOnlyConstraintValidation) &&
            !ReadOnlyPreventsConstraintValidation()));
@@ -326,6 +351,10 @@ bool ListedElement::RecalcWillValidate() const {
 
 bool ListedElement::ReadOnlyPreventsConstraintValidation() const {
   return false;
+}
+
+bool ListedElement::IsReadOnly() const {
+  return ToHTMLElement().FindAttribute(u"readonly") != nullptr;
 }
 
 bool ListedElement::WillValidate() const {
@@ -385,10 +414,14 @@ std::u16string ListedElement::ValidationMessage() const {
                                          : std::u16string();
 }
 
-void ListedElement::SetCustomValidity(const std::u16string& error) {
+void ListedElement::SetCustomValidationMessage(const std::u16string& message) {
   // \r\n and \r should be replaced with \n:
   // https://github.com/whatwg/html/pull/10350.
-  custom_validation_message_ = NormalizeLineEndingsToLf(error);
+  custom_validation_message_ = NormalizeLineEndingsToLf(message);
+}
+
+void ListedElement::SetCustomValidity(const std::u16string& error) {
+  SetCustomValidationMessage(error);
 }
 
 bool ListedElement::CheckValidity(List* unhandled_invalid_controls) {
@@ -418,8 +451,12 @@ bool ListedElement::IsValidElement() const {
   return !WillValidate() || Valid();
 }
 
+bool ListedElement::ElementWillValidate() const {
+  return WillValidate();
+}
+
 bool ListedElement::IsNotCandidateOrValid() const {
-  return !WillValidate() || IsValidElement();
+  return !ElementWillValidate() || IsValidElement();
 }
 
 void ListedElement::SetFormAttributeTargetObserver(

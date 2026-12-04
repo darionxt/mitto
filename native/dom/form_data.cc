@@ -121,6 +121,15 @@ FormData* FormData::Create() {
 }
 
 // static
+FormData* FormData::CreateCopy(const FormData& other) {
+  FormData* const copy = Create();
+  for (size_t i = 0; i < other.entries_.size(); ++i) {
+    copy->entries_.push_back(other.entries_[i]);
+  }
+  return copy;
+}
+
+// static
 bindings::ScriptWrappable* FormData::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   return bindings::MakeForKnownGap<FormData>(

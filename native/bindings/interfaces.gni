@@ -232,14 +232,22 @@ mitto_bindings_interfaces = [
     ]
   },
   {
-    # Its members of form-associated custom elements stay Known Gaps, with
-    # forms (#281). Its reflected ARIA strings and the elements of its ARIA
-    # attributes are its own.
+    # Its members of form-associated custom elements, its reflected ARIA
+    # strings and the elements of its ARIA attributes are its own.
     name = "ElementInternals"
     file = "element_internals"
     implemented = [
       "shadowRoot",
       "states",
+      "setFormValue",
+      "form",
+      "setValidity",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "labels",
       "ariaActiveDescendantElement",
       "ariaActionsElements",
       "ariaControlsElements",

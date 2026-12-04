@@ -143,7 +143,10 @@ bool RadioNodeList::ElementMatches(const Element& element) const {
       static_cast<const HTMLInputElement&>(element).Type() == u"image") {
     return false;
   }
-  return listed->Form() == root() && matches_by_id_or_name();
+  // Blink's formOwner(), the element's own, which for a customized image of a
+  // form-associated definition is its image's, not its internals'.
+  return static_cast<const HTMLElement&>(element).FormOwner() == root() &&
+         matches_by_id_or_name();
 }
 
 }  // namespace mitto
