@@ -2382,7 +2382,7 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
   Document& document = GetDocument();
   if (const std::optional<MarkupPosition> position =
           document.ParserPositionOutsideWrite()) {
-    location = {.url = document.UrlForBinding(),
+    location = {.url = document.url(),
                 .line = position->line + 1,
                 .column = position->column + 1};
   }

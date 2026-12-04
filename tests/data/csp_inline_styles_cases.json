@@ -217,7 +217,7 @@
       "base-uri 'self'"
      ]
     ],
-    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><base href=\"http://localhost/x/\">\n</head><body>\n<img id=i1 src=\"pic.svg\">\n<script>\nconst b = document.querySelector('base');\nattempt('parsed base', base);\nattempt('img src', () => document.getElementById('i1').src.replace(location.origin, '{O}'));\nattempt('same origin', () => { b.href = '/same/'; return base(); });\nattempt('other origin', () => { b.href = 'http://localhost/y/'; return base(); });\nattempt('url-encoded host', () => { b.href = 'http://%6cocalhost/z/'; return base(); });\nattempt('no href', () => { b.removeAttribute('href'); return base(); });\nattempt('created base', () => { const c = document.createElement('base'); c.href = 'http://localhost/w/';\n  document.head.prepend(c); const r = base(); c.remove(); return r; });\nfinish(() => { out.pictures = resources('pic.svg'); });\n</script></body></html>"
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><base href=\"http://localhost/x/\">\n</head><body>\n<img id=i1 src=\"pic.svg\">\n<script>\nconst b = document.querySelector('base');\nattempt('parsed base', base);\nattempt('img src', () => document.getElementById('i1').src.replace(location.origin, '{O}'));\nattempt('same origin', () => { b.href = '/same/'; return base(); });\nattempt('upgraded scheme', () => { b.href = 'https://' + location.host + '/up/';\n  return base().replace(location.host, '{H}'); });\nattempt('other port', () => { b.href = 'http://' + location.hostname + ':1/port/';\n  return base().replace(location.host, '{H}'); });\nattempt('other origin', () => { b.href = 'http://localhost/y/'; return base(); });\nattempt('url-encoded host', () => { b.href = 'http://%6cocalhost/z/'; return base(); });\nattempt('no href', () => { b.removeAttribute('href'); return base(); });\nattempt('created base', () => { const c = document.createElement('base'); c.href = 'http://localhost/w/';\n  document.head.prepend(c); const r = base(); c.remove(); return r; });\nfinish(() => { out.pictures = resources('pic.svg'); });\n</script></body></html>"
    },
    "/pic.svg": {
     "headers": [
@@ -1399,6 +1399,21 @@
       "#document"
      ],
      [
+      "http://127.0.0.1:1/port/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      44,
+      38,
+      "/p",
+      "base-uri 'self'",
+      "",
+      "#document"
+     ],
+     [
       "http://localhost/y/",
       "base-uri",
       "base-uri",
@@ -1406,7 +1421,7 @@
       "",
       200,
       "/p",
-      42,
+      46,
       40,
       "/p",
       "base-uri 'self'",
@@ -1421,7 +1436,7 @@
       "",
       200,
       "/p",
-      43,
+      47,
       44,
       "/p",
       "base-uri 'self'",
@@ -1436,7 +1451,7 @@
       "",
       200,
       "/p",
-      46,
+      50,
       17,
       "/p",
       "base-uri 'self'",
@@ -1448,6 +1463,8 @@
      "parsed base ok {O}/p",
      "img src ok {O}/pic.svg",
      "same origin ok {O}/same/",
+     "upgraded scheme ok https://{H}/up/",
+     "other port ok {O}/p",
      "other origin ok {O}/p",
      "url-encoded host ok {O}/p",
      "no href ok {O}/p",
@@ -1463,6 +1480,10 @@
     [
      "error",
      "Setting the document's base URI to 'http://localhost/x/' violates the following Content Security Policy directive: \"base-uri 'self'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Setting the document's base URI to 'http://127.0.0.1:1/port/' violates the following Content Security Policy directive: \"base-uri 'self'\". The action has been blocked."
     ],
     [
      "error",

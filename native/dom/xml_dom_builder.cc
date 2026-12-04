@@ -410,11 +410,12 @@ void XmlDomBuilder::StartElement(
   // An object loads nothing until the parser has put in its children, as
   // Blink's BeginParsingChildren() and CreateElementFlags::ByParser() have
   // it, and a style element makes its sheet of all of its text, which starts
-  // where the reader is.
+  // where the reader is, though its sheet blocks nothing, as this parser does
+  // not wait for style sheets.
   if (element->HasHTMLTagName(u"object")) {
     static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
   } else if (element->HasHTMLTagName(u"style")) {
-    static_cast<HTMLStyleElement*>(element)->SetCreatedByParser();
+    static_cast<HTMLStyleElement*>(element)->SetCreatedByXmlParser();
   }
   // The attributes go on after a constructor, which may have set some, one
   // by one, so that observed ones queue attributeChangedCallback.

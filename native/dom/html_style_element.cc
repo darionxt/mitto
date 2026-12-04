@@ -53,6 +53,11 @@ void HTMLStyleElement::SetCreatedByParser() {
   start_position_ = GetDocument().ParserPositionOutsideWrite();
 }
 
+void HTMLStyleElement::SetCreatedByXmlParser() {
+  has_finished_parsing_children_ = false;
+  start_position_ = GetDocument().ParserPositionOutsideWrite();
+}
+
 void HTMLStyleElement::FinishParsingChildren() {
   const ProcessingResult result = Process();
   has_finished_parsing_children_ = true;
@@ -121,21 +126,20 @@ void HTMLStyleElement::ProcessAndNotify() {
 
 bool HTMLStyleElement::AllowInlineStyle(const std::u16string& text) {
   // CSP is bypassed for style elements in user agent shadow DOM, of which a
-  // Page has none. A document of no execution context, which every document
-  // of a Page has, would refuse it.
+  // Page has none. A document of no execution context, such as one whose
+  // window has gone on to another, has no policies to ask and refuses it.
   Window* const context = GetDocument().ContextWindow();
   if (!context) {
-    return true;
+    return false;
   }
   ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
-  // Without policies, which allow everything, the document's URL, which a
-  // data: URL's document holds whole, is not copied for each element.
+  // Without policies, which allow everything, nothing more is asked.
   if (csp->GetParsedPolicies().empty()) {
     return true;
   }
   ContentSecurityPolicy::ContextLocation location;
   if (start_position_) {
-    location = {.url = GetDocument().UrlForBinding(),
+    location = {.url = GetDocument().url(),
                 .line = start_position_->line + 1,
                 .column = start_position_->column + 1};
   }

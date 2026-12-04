@@ -28,6 +28,8 @@
 //
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.cc
 // Upstream: third_party/blink/renderer/core/frame/csp/csp_directive_list.cc
+// Upstream: third_party/blink/renderer/core/frame/csp/csp_source.cc
+// Upstream: third_party/blink/renderer/core/frame/csp/source_list_directive.cc
 // Upstream: third_party/blink/renderer/core/frame/csp/trusted_types_directive.cc
 
 #include "mitto/dom/content_security_policy.h"
@@ -51,7 +53,6 @@
 #include "base/third_party/icu/icu_utf.h"
 #include "crypto/hash.h"
 #include "mitto/bindings/dictionaries.h"
-#include "mitto/csp_source_list.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/execution_context.h"
@@ -63,6 +64,7 @@
 #include "mitto/page_messages.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "url/gurl.h"
+#include "url/url_util.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-debug.h"
 #include "v8/include/v8-isolate.h"
@@ -345,6 +347,301 @@ bool IsStyleDirective(CSPDirectiveName directive_type) {
           directive_type == CSPDirectiveName::kStyleSrcAttr ||
           directive_type == CSPDirectiveName::kStyleSrcElem ||
           directive_type == CSPDirectiveName::kDefaultSrc);
+}
+
+// Blink's renderer matches a URL to a source list on its own, as
+// csp_source.cc and source_list_directive.cc have it, where 'self' matches as
+// CSPSourceMatchesAsSelf() says, unlike the network service's matcher.
+
+enum class SchemeMatchingResult {
+  kNotMatching,
+  kMatchingUpgrade,
+  kMatchingExact
+};
+
+enum class PortMatchingResult {
+  kNotMatching,
+  kMatchingWildcard,
+  kMatchingUpgrade,
+  kMatchingExact
+};
+
+SchemeMatchingResult SchemeMatches(const network::CSPSource& source,
+                                   std::string_view protocol,
+                                   std::string_view self_protocol) {
+  const std::string_view scheme =
+      source.scheme.empty() ? self_protocol : source.scheme;
+
+  if (scheme == protocol) {
+    return SchemeMatchingResult::kMatchingExact;
+  }
+
+  if ((scheme == "http" && protocol == "https") ||
+      (scheme == "ws" && protocol == "wss")) {
+    return SchemeMatchingResult::kMatchingUpgrade;
+  }
+
+  return SchemeMatchingResult::kNotMatching;
+}
+
+bool HostMatches(const network::CSPSource& source, std::string_view host) {
+  if (source.is_host_wildcard) {
+    if (source.host.empty()) {
+      // host-part = "*"
+      return true;
+    }
+    if (host.ends_with(base::StrCat({".", source.host}))) {
+      // host-part = "*." 1*host-char *( "." 1*host-char )
+      return true;
+    }
+    return false;
+  }
+  return source.host == host;
+}
+
+bool HostMatches(const network::CSPSource& source, const GURL& url) {
+  // Chromium currently has an issue handling non-special URLs. The url.Host()
+  // function returns an empty string for them. See
+  // crbug.com/40063064 for details.
+  //
+  // In the future, once non-special URLs are fully supported, we might consider
+  // checking the host information for them too.
+  //
+  // For now, we check `url.IsStandard()` to maintain consistent behavior
+  // regardless of the url::StandardCompliantNonSpecialSchemeURLParsing feature
+  // state.
+  if (!url.IsStandard()) {
+    return HostMatches(source, "");
+  }
+  return HostMatches(source, url.host());
+}
+
+bool PathMatches(const network::CSPSource& source, std::string_view url_path) {
+  if (source.path.empty() || (source.path == "/" && url_path.empty())) {
+    return true;
+  }
+
+  // DecodeUrlEscapeSequences(), in UTF-8 or else Latin-1.
+  url::UrlEscapeDecoder unescaped(url_path,
+                                  url::DecodeUrlMode::kUtf8OrIsomorphic);
+  const std::string path = base::UTF16ToUTF8(unescaped.view());
+
+  if (source.path.ends_with('/')) {
+    return path.starts_with(source.path);
+  }
+
+  return path == source.path;
+}
+
+// known_ports.cc's IsDefaultPortForProtocol() and DefaultPortForProtocol().
+bool IsDefaultPortForProtocol(int port, std::string_view protocol) {
+  if (protocol.empty()) {
+    return false;
+  }
+
+  switch (port) {
+    case 80:
+      return protocol == "http" || protocol == "ws";
+    case 443:
+      return protocol == "https" || protocol == "wss";
+    case 21:
+      return protocol == "ftp";
+  }
+  return false;
+}
+
+int DefaultPortForProtocol(std::string_view protocol) {
+  if (protocol == "http" || protocol == "ws") {
+    return 80;
+  }
+  if (protocol == "https" || protocol == "wss") {
+    return 443;
+  }
+  if (protocol == "ftp") {
+    return 21;
+  }
+
+  return 0;
+}
+
+PortMatchingResult PortMatches(const network::CSPSource& source,
+                               std::string_view self_protocol,
+                               int port,
+                               std::string_view protocol) {
+  if (source.is_port_wildcard) {
+    return PortMatchingResult::kMatchingWildcard;
+  }
+
+  if (port == source.port) {
+    if (port == url::PORT_UNSPECIFIED) {
+      return PortMatchingResult::kMatchingWildcard;
+    }
+    return PortMatchingResult::kMatchingExact;
+  }
+
+  bool is_scheme_http;  // needed for detecting an upgrade when the port is 0
+  is_scheme_http =
+      source.scheme.empty() ? "http" == self_protocol : "http" == source.scheme;
+
+  if ((source.port == 80 ||
+       ((source.port == url::PORT_UNSPECIFIED || source.port == 443) &&
+        is_scheme_http)) &&
+      (port == 443 || (port == url::PORT_UNSPECIFIED &&
+                       DefaultPortForProtocol(protocol) == 443))) {
+    return PortMatchingResult::kMatchingUpgrade;
+  }
+
+  if (port == url::PORT_UNSPECIFIED) {
+    if (IsDefaultPortForProtocol(source.port, protocol)) {
+      return PortMatchingResult::kMatchingExact;
+    }
+    return PortMatchingResult::kNotMatching;
+  }
+
+  if (source.port == url::PORT_UNSPECIFIED) {
+    if (IsDefaultPortForProtocol(port, protocol)) {
+      return PortMatchingResult::kMatchingExact;
+    }
+    return PortMatchingResult::kNotMatching;
+  }
+
+  return PortMatchingResult::kNotMatching;
+}
+
+// Helper inline functions for Port and Scheme MatchingResult enums
+bool RequiresUpgrade(const PortMatchingResult result) {
+  return result == PortMatchingResult::kMatchingUpgrade;
+}
+bool RequiresUpgrade(const SchemeMatchingResult result) {
+  return result == SchemeMatchingResult::kMatchingUpgrade;
+}
+
+bool CanUpgrade(const PortMatchingResult result) {
+  return result == PortMatchingResult::kMatchingUpgrade ||
+         result == PortMatchingResult::kMatchingWildcard;
+}
+
+bool CanUpgrade(const SchemeMatchingResult result) {
+  return result == SchemeMatchingResult::kMatchingUpgrade;
+}
+
+bool CSPSourceIsSchemeOnly(const network::CSPSource& source) {
+  return source.host.empty() && (!source.is_host_wildcard);
+}
+
+bool CSPSourceMatches(const network::CSPSource& source,
+                      std::string_view self_protocol,
+                      const GURL& url,
+                      bool followed_redirect) {
+  SchemeMatchingResult schemes_match =
+      SchemeMatches(source, url.scheme(), self_protocol);
+  if (schemes_match == SchemeMatchingResult::kNotMatching) {
+    return false;
+  }
+  if (CSPSourceIsSchemeOnly(source)) {
+    return true;
+  }
+  bool paths_match = followed_redirect || PathMatches(source, url.path());
+  PortMatchingResult ports_match =
+      PortMatches(source, self_protocol, url.IntPort(), url.scheme());
+
+  // if either the scheme or the port would require an upgrade (e.g. from http
+  // to https) then check that both of them can upgrade to ensure that we don't
+  // run into situations where we only upgrade the port but not the scheme or
+  // viceversa
+  if ((RequiresUpgrade(schemes_match) || (RequiresUpgrade(ports_match))) &&
+      (!CanUpgrade(schemes_match) || !CanUpgrade(ports_match))) {
+    return false;
+  }
+
+  return HostMatches(source, url) &&
+         ports_match != PortMatchingResult::kNotMatching && paths_match;
+}
+
+bool CSPSourceMatchesAsSelf(const network::CSPSource& source, const GURL& url) {
+  // https://w3c.github.io/webappsec-csp/#match-url-to-source-expression
+  // Step 4.
+  const std::string_view protocol = url.scheme();
+  SchemeMatchingResult schemes_match =
+      SchemeMatches(source, protocol, source.scheme);
+
+  if (protocol == "file" &&
+      schemes_match == SchemeMatchingResult::kMatchingExact) {
+    // Determining the origin of a file URL is left as an exercise to the reader
+    // https://url.spec.whatwg.org/#concept-url-origin. Let's always match file
+    // URLs against 'self' delivered from a file. This avoids inconsistencies
+    // between file:/// and file://localhost/.
+    return true;
+  }
+
+  bool hosts_match = HostMatches(source, url);
+  PortMatchingResult ports_match =
+      PortMatches(source, source.scheme, url.IntPort(), protocol);
+
+  // check if the origin is exactly matching
+  if (schemes_match == SchemeMatchingResult::kMatchingExact && hosts_match &&
+      (ports_match == PortMatchingResult::kMatchingExact ||
+       ports_match == PortMatchingResult::kMatchingWildcard)) {
+    return true;
+  }
+
+  bool ports_match_or_defaults =
+      (ports_match == PortMatchingResult::kMatchingExact ||
+       ((IsDefaultPortForProtocol(source.port, source.scheme) ||
+         source.port == url::PORT_UNSPECIFIED) &&
+        (!url.has_port() ||
+         IsDefaultPortForProtocol(url.IntPort(), protocol))));
+
+  return hosts_match && ports_match_or_defaults &&
+         (protocol == "https" || protocol == "wss" || source.scheme == "http");
+}
+
+bool HasSourceMatchInList(const std::vector<network::CSPSource>& list,
+                          std::string_view self_protocol,
+                          const GURL& url,
+                          bool followed_redirect) {
+  for (const network::CSPSource& source : list) {
+    if (CSPSourceMatches(source, self_protocol, url, followed_redirect)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+network::CSPCheckResult CSPSourceListAllows(
+    const network::CSPSourceList& source_list,
+    const network::CSPSource& self_source,
+    const GURL& url,
+    bool followed_redirect) {
+  // Wildcards match network schemes ('http', 'https', 'ftp', 'ws', 'wss'), and
+  // the scheme of the protected resource:
+  // https://w3c.github.io/webappsec-csp/#match-url-to-source-expression. Other
+  // schemes, including custom schemes, must be explicitly listed in a source
+  // list.
+  if (source_list.allow_star) {
+    if (url.SchemeIsHTTPOrHTTPS() ||
+        (!url.scheme().empty() &&
+         base::EqualsCaseInsensitiveASCII(url.scheme(), self_source.scheme))) {
+      return network::CSPCheckResult::Allowed();
+    }
+  }
+
+  if (source_list.allow_self && CSPSourceMatchesAsSelf(self_source, url)) {
+    return network::CSPCheckResult::Allowed();
+  }
+
+  if (HasSourceMatchInList(source_list.sources, self_source.scheme, url,
+                           followed_redirect)) {
+    return network::CSPCheckResult::Allowed();
+  }
+
+  if (source_list.allow_star) {
+    if (url.SchemeIs("ws") || url.SchemeIs("wss")) {
+      return network::CSPCheckResult::AllowedOnlyIfWildcardMatchesWs();
+    }
+  }
+
+  return network::CSPCheckResult::Blocked();
 }
 
 bool CSPSourceListAllowNonce(const network::CSPSourceList& source_list,
@@ -1153,9 +1450,9 @@ network::CSPCheckResult ContentSecurityPolicy::CheckSource(
                                 ? GURL(reporter->delegate_->Url())
                                 : url;
   std::string suffix;
-  network::CSPCheckResult result = network::CheckCSPSourceList(
-      *source_list, url_to_check, policy.self_origin,
-      /*has_followed_redirect=*/false);
+  network::CSPCheckResult result =
+      CSPSourceListAllows(*source_list, policy.self_origin, url_to_check,
+                          /*followed_redirect=*/false);
 
   if (result) {
     if (CheckDynamic(source_list, effective_type)) {

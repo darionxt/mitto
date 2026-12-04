@@ -1956,17 +1956,15 @@ void Document::ProcessBaseElement() {
   // > return.
   //
   // The policies are those of the document's execution context, its window
-  // or the window that made it. Blink also gives the fallback to a document
-  // of no execution context, but every document of a Page has one, those
-  // that a script makes as much as its window's, as
-  // DocumentInit::WithExecutionContext() gives them theirs.
+  // or the window that made it, as DocumentInit::WithExecutionContext() gives
+  // a document that a script makes its creator's. A document of none, such as
+  // one whose window has gone on to another, gets the fallback too.
   Window* const context = ContextWindow();
-  base_element_url_ =
-      !data_or_javascript &&
-              (!context || context->GetContentSecurityPolicy()->AllowBaseURI(
-                               base_element_url))
-          ? base_element_url
-          : FallbackBaseUrl();
+  base_element_url_ = !data_or_javascript && context &&
+                              context->GetContentSecurityPolicy()->AllowBaseURI(
+                                  base_element_url)
+                          ? base_element_url
+                          : FallbackBaseUrl();
   UpdateBaseUrl();
 }
 

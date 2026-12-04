@@ -143,9 +143,10 @@ class ContentSecurityPolicy final
   enum class ExceptionStatus { kWillThrowException, kWillNotThrowException };
   // Where inline content is, as Blink's context URL and one-based
   // TextPosition give it, which a violation names while no script runs.
-  // Line 0 is none.
+  // Line 0 is none. The URL is the caller's, which outlives the check, so
+  // that a check that reports nothing copies none.
   struct ContextLocation {
-    std::u16string url;
+    std::u16string_view url;
     int line = 0;
     int column = 0;
   };

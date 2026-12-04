@@ -151,6 +151,8 @@ class Document : public Node {
 
   // The members of the interface.
   std::u16string UrlForBinding() const { return url_; }
+  // The same, borrowed, for a caller that may not need a copy.
+  const std::u16string& url() const { return url_; }
   std::u16string CompatMode() const;
   // The name of the document's encoding, which charset and inputEncoding give
   // too.

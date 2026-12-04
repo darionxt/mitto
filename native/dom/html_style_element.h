@@ -44,6 +44,10 @@ class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
   // scripts. Its text starts where the parser is, unless a write() runs, as
   // StyleElement's start_position_ takes it.
   void SetCreatedByParser();
+  // The XML parser made it: its sheet waits for the end of its text, which
+  // starts where the parser is, as CreateElementFlags::ByParser() has it, but
+  // blocks nothing, as the Page's XML parser does not wait for style sheets.
+  void SetCreatedByXmlParser();
   // FinishParsingChildren(): the parser has put in all of its text.
   void FinishParsingChildren();
 
