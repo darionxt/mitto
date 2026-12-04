@@ -187,12 +187,12 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
       "gesture. See https://www.chromestatus.com/feature/5851021045661696.");
 }
 
-bool CanDisplay(Window& window, const GURL& url, bool report) {
+bool CanDisplay(ExecutionContext& context, const GURL& url, bool report) {
   if (url.SchemeIs("google-chrome")) {
     if (!report) {
       return false;
     }
-    window.AddConsoleMessage(
+    context.AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Not allowed to navigate to direct-launch scheme '",
                       url.scheme(), "' from web contexts."}));
@@ -206,16 +206,21 @@ bool CanDisplay(Window& window, const GURL& url, bool report) {
   const url::Origin origin = url.SchemeIsBlob()
                                  ? BlobUrlRegistry::Get().OriginOf(url)
                                  : url::Origin::Create(url);
-  if (inner ? origin.IsSameOriginWith(window.GetSecurityOrigin())
+  if (inner ? origin.IsSameOriginWith(context.GetSecurityOrigin())
             : !std::ranges::contains(kSchemes, url.scheme())) {
     return true;
   }
   if (report) {
-    window.AddConsoleMessage(
+    context.AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Not allowed to load local resource: ", ElidedUrl(url)}));
   }
   return false;
+}
+
+bool CanDisplaySubresource(ExecutionContext& context, const GURL& url) {
+  return url.SchemeIs("google-chrome") ||
+         CanDisplay(context, url, /*report=*/false);
 }
 
 std::u16string JavascriptUrlSource(const GURL& url) {

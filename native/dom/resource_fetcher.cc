@@ -552,8 +552,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   // the enforced policies, as SecurityOrigin::CanDisplay() refuses it, whose
   // direct-launch scheme holds navigations alone, so the policies report
   // nothing of one, which goes on as before.
-  const bool displayable = params.url.SchemeIs("google-chrome") ||
-                           CanDisplay(*window, params.url, /*report=*/false);
+  const bool displayable = CanDisplaySubresource(*window, params.url);
   if (document->RefusesRequestWhileFreezing(params.url) ||
       (displayable && !window->AllowedByEnforcedCSP(request_context, params.url,
                                                     csp_options)) ||

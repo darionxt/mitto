@@ -297,13 +297,14 @@ bool CheckCSPForRequestInternal(
     const RequestCSPOptions& options,
     ContentSecurityPolicy::CheckHeaderType check_header_type) {
   const GURL checked = RemoveFragmentIdentifierIfNeeded(url);
-  return csp.AllowRequest(request_context, checked, options.nonce,
-                          options.integrity_metadata
-                              ? *options.integrity_metadata
-                              : IntegrityMetadataSet(),
-                          options.parser_disposition, checked,
-                          ContentSecurityPolicy::RedirectStatus::kNoRedirect,
-                          options.reporting, check_header_type);
+  // Both of one type, so that the request's metadata is not copied.
+  const IntegrityMetadataSet none;
+  return csp.AllowRequest(
+      request_context, checked, options.nonce,
+      options.integrity_metadata ? *options.integrity_metadata : none,
+      options.parser_disposition, checked,
+      ContentSecurityPolicy::RedirectStatus::kNoRedirect, options.reporting,
+      check_header_type);
 }
 
 }  // namespace
@@ -691,6 +692,12 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   if (IsWindow() && !request->keepalive() &&
       static_cast<Window*>(this)->GetDocument().RefusesRequestWhileFreezing(
           url)) {
+    // Its ResourceFetcher asks the report-only policies again before
+    // FrameFetchContext refuses it, as it does each request that reaches it.
+    if (url.SchemeIsHTTPOrHTTPS() || url.SchemeIs(url::kDataScheme) ||
+        url.SchemeIs(url::kBlobScheme)) {
+      CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    }
     PostTaskInContext(
         this, TaskType::kNetworking,
         base::BindOnce(
@@ -858,7 +865,10 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
                    request->url());
   // Its ResourceFetcher holds it to the report-only policies again before
   // anything else, a preload's match too; the enforced ones have let it go.
-  CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+  // A URL of a scheme that the Fetch API does not support never reaches it.
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+  }
   if (Resource* const preload = MatchFetchPreload(*request)) {
     PreloadedFetch::Start(*preload, std::move(loader), *this);
     return resolver->GetPromise();

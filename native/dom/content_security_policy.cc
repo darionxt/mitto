@@ -1256,12 +1256,15 @@ void ContentSecurityPolicy::ReportViolation(
   // GatherSecurityPolicyViolationEventData() strips the source file as it
   // strips the blocked URL, for the effective directive: of another origin, to
   // its origin alone under frame-src or object-src.
-  if (!init.source_file.empty() &&
+  // A source file of another scheme than the network's is its scheme alone
+  // already.
+  if (const GURL source_file(init.source_file);
+      (source_file.SchemeIsHTTPOrHTTPS() || source_file.SchemeIsWSOrWSS()) &&
       (violation.directive == u"frame-src" ||
        violation.directive == u"object-src" ||
        violation.directive == u"fenced-frame-src")) {
     init.source_file = StripURLForUseInReport(
-        delegate_->GetSecurityOrigin(), GURL(init.source_file),
+        delegate_->GetSecurityOrigin(), source_file,
         violation.directive == u"object-src" ? CSPDirectiveName::kObjectSrc
                                              : CSPDirectiveName::kFrameSrc);
   }

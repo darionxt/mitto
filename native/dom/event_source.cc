@@ -53,6 +53,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_event.h"
 #include "mitto/dom/public_url_manager.h"
@@ -233,8 +234,11 @@ void EventSource::Connect() {
   // URL with a user or a password.
   context->CheckCSPForRequest(
       ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
-  const bool refused_by_policy = !context->AllowedByEnforcedCSP(
-      ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
+  // A URL that the context may not show is refused before them.
+  const bool refused_by_policy =
+      CanDisplaySubresource(*context, current_url_) &&
+      !context->AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
   if (refused_by_policy) {
     // An entry of its own, whatever its scheme, and the end of the request
     // from a later task, as a URL with a user or a password has below.

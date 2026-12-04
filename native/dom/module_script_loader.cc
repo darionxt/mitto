@@ -233,14 +233,17 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
           ? static_cast<WorkerGlobalScope*>(context)
                 ->OutsideContentSecurityPolicy()
           : context->GetContentSecurityPolicy();
-  const bool blocked = !ExecutionContext::AllowedByCSPForRequest(
-      csp,
-      RequestContextOf(
-          DestinationOf(request.expected_module_type, request.destination)),
-      WithoutUserInfo(request.url),
-      {.nonce = options_.nonce,
-       .integrity_metadata = &options_.integrity_metadata,
-       .parser_disposition = options_.parser_state});
+  // Without policies, it copies no URL.
+  const bool blocked =
+      csp && !csp->GetParsedPolicies().empty() &&
+      !ExecutionContext::AllowedByCSPForRequest(
+          csp,
+          RequestContextOf(
+              DestinationOf(request.expected_module_type, request.destination)),
+          WithoutUserInfo(request.url),
+          {.nonce = options_.nonce,
+           .integrity_metadata = &options_.integrity_metadata,
+           .parser_disposition = options_.parser_state});
   // A worker's data: URL is answered in the Page, with no request, as
   // Blink's ResourceFetcher answers one from its static data, and one that
   // does not parse fails as its loader would.

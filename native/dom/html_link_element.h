@@ -87,6 +87,10 @@ class HTMLLinkElement final : public HTMLElement,
 
   // The parser made it, which makes its style sheet block scripts.
   void SetCreatedByParser() { created_by_parser_ = true; }
+  // The parser has put the link in, as a self-closing element, so that a
+  // later change of it is no longer the parser's, as Blink's
+  // FinishParsingChildren() has it.
+  void FinishParsingChildren() { created_by_parser_ = false; }
 
  private:
   class ModulePreloadClient;

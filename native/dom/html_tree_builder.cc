@@ -1629,8 +1629,13 @@ class HtmlTreeBuilder {
   }
 
   void InsertSelfClosingHTMLElement(const HtmlToken& token) {
-    AttachOrFosterParent(CreateElement(token, html_names::kXhtmlNamespace),
-                         nullptr);
+    Element* const element = CreateElement(token, html_names::kXhtmlNamespace);
+    AttachOrFosterParent(element, nullptr);
+    // HTMLConstructionSite finishes a self-closing element's children as it
+    // inserts it, which ends a link's mark of the parser.
+    if (element->HasHTMLTagName(u"link")) {
+      static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
+    }
   }
 
   void InsertFormattingElement(const HtmlToken& token) {

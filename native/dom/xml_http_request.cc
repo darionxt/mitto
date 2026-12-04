@@ -29,6 +29,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/file_reader_loader.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_document.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/markup_serializer.h"
@@ -1053,8 +1054,10 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
     return;
   }
   // CanRequest() then holds it to the enforced ones, as a network error too,
-  // with an entry of its own.
-  if (!context->AllowedByEnforcedCSP(
+  // with an entry of its own, but not a URL that the context may not show,
+  // which it refuses first.
+  if (CanDisplaySubresource(*context, url_) &&
+      !context->AllowedByEnforcedCSP(
           ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_)) {
     context->AddBlockedResourceTiming(url_, u"xmlhttprequest",
                                       /*render_blocking=*/false);

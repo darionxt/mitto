@@ -18,6 +18,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
@@ -267,7 +268,8 @@ void HTMLLinkElement::Process(bool media_change) {
     return;
   }
   // LinkStyle::Process(): an icon link of a URL goes no further where it
-  // loads nothing, where its document has no execution context, or where the
+  // loads nothing, where its document has no execution context or may not
+  // show the URL, or where the
   // window's img-src refuses the URL, which it reports, before it tells the
   // browser of the page's icons and loads what its other relations ask for.
   if (LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_icon) {
@@ -279,7 +281,7 @@ void HTMLLinkElement::Process(bool media_change) {
         return;
       }
       Window* const window = GetDocument().ExecutionContextWindow();
-      if (!window) {
+      if (!window || !CanDisplaySubresource(*window, url)) {
         return;
       }
       if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
