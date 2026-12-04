@@ -59,6 +59,9 @@ Delivery& GetDelivery() {
 void DeliverMutations(void* data) {
   std::vector<cppgc::Persistent<MutationObserver>> observers;
   observers.swap(GetDelivery().active_observers);
+  for (const cppgc::Persistent<MutationObserver>& observer : observers) {
+    observer->SetActive(false);
+  }
   std::vector<cppgc::Persistent<HTMLSlotElement>> slots;
   slots.swap(GetDelivery().slot_changes);
   for (const cppgc::Persistent<HTMLSlotElement>& slot : slots) {
@@ -91,17 +94,18 @@ void Delivery::EnsureQueued() {
 }
 
 // Blink's ActivateObserver(): the observer gets what it has in the next
-// delivery, which the first observer to wait queues, as a microtask.
+// delivery, which the first observer to wait queues, as a microtask. One
+// whose execution context has gone waits for none.
 void ActivateObserver(MutationObserver* observer) {
-  GetDelivery().EnsureQueued();
-  std::vector<cppgc::Persistent<MutationObserver>>& active =
-      GetDelivery().active_observers;
-  for (const cppgc::Persistent<MutationObserver>& waiting : active) {
-    if (waiting.Get() == observer) {
-      return;
-    }
+  if (!observer->GetExecutionContext()) {
+    return;
   }
-  active.emplace_back(observer);
+  GetDelivery().EnsureQueued();
+  if (observer->IsActive()) {
+    return;
+  }
+  observer->SetActive(true);
+  GetDelivery().active_observers.emplace_back(observer);
 }
 
 // Adds the registrations of `registry` that observe a change of `type` at
@@ -210,7 +214,8 @@ class MutationObserver::V8DelegateImpl final
   // The execution context of the incumbent realm that gave the callback,
   // which it runs only while that has its context.
   const cppgc::Member<ExecutionContext> incumbent_;
-  const cppgc::Member<ExecutionContext> context_;
+  // Weak, as Blink's ExecutionContextClient holds it.
+  const cppgc::WeakMember<ExecutionContext> context_;
 };
 
 bool MutationObserver::Delegate::CanDeliver(v8::Isolate* isolate) const {
@@ -260,6 +265,11 @@ MutationObserver::MutationObserver(ExecutionContext* execution_context,
       priority_(g_observer_priority++) {}
 
 MutationObserver::~MutationObserver() = default;
+
+ExecutionContext* MutationObserver::GetExecutionContext() const {
+  ExecutionContext* const context = context_.Get();
+  return context && context->HasContext() ? context : nullptr;
+}
 
 const bindings::WrapperTypeInfo* MutationObserver::GetWrapperTypeInfo() const {
   return &bindings::V8MutationObserver::kWrapperTypeInfo;
@@ -412,7 +422,7 @@ void MutationObserver::Deliver() {
   // MutationObserver::Deliver(): an observer whose own execution context has
   // gone, or that has none, delivers nothing, and keeps its records for
   // takeRecords().
-  if (!context_ || !context_->HasContext()) {
+  if (!GetExecutionContext()) {
     return;
   }
   if (!delegate_->CanDeliver(v8::Isolate::GetCurrent())) {

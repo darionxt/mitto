@@ -10,15 +10,23 @@ docs/runtime.md, "Forms", says what a Page does.
 The order cases, "own observer: ...", gave the same values in Chrome for Testing with --dump-dom and no DevTools protocol
 attached, run by the page itself. A recording over the DevTools protocol makes Blink's MayHaveMutationObservers() true in
 every document, so whether such an option's observer turns off setTextContent()'s same-text fast path runs on its own in
-the Page program, against what --dump-dom gave.
+the Page program, against what --dump-dom gave, as does what an option adopted from a frame that goes does, in a Page
+that a Session opened, since the Page program's --html page has no frames.
 """
 
+import http.server
 import json
 import os
 import subprocess
+import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -152,3 +160,139 @@ def test_an_option_of_its_own_observer_makes_its_document_one_of_observers() -> 
         check=False,
     )
     assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|true|true|false\n")
+
+
+# Selecting each of two options with an element child in turn, 200,000 times, and changing the selected one's text, timed
+# by the Page program's clock. Each selection gives the option a new observer of its own, which the change activates
+# before any delivery: tens of milliseconds where a step compared each with those that wait, as the list of active
+# observers once did, would take seconds.
+_ALTERNATION_SCRIPT = """(() => {
+  const select = document.createElement("select");
+  select.innerHTML = "<option><b>a</b></option><option><b>b</b></option>";
+  const texts = [select.options[0].firstChild.firstChild, select.options[1].firstChild.firstChild];
+  const start = performance.now();
+  for (let i = 0; i < 200000; i++) {
+    select.selectedIndex = i % 2;
+    texts[i % 2].data = String(i);
+  }
+  return String(performance.now() - start);
+})()"""
+_ALTERNATION_BUDGET_MS = 1000
+
+
+@pytest.mark.alone
+def test_alternating_options_of_their_own_observers_takes_time_in_proportion() -> None:
+    """Activating an option's new observer does no step that compares it with each observer that waits.
+
+    On a sanitizer build it skips, as the test above does.
+    """
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    if any(name in os.environ for name in _SANITIZER_ENV_VARS):
+        pytest.skip("a sanitizer build, whose clock these budgets don't fit")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_ALTERNATION_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert float(result.stdout) < _ALTERNATION_BUDGET_MS
+
+
+# An option adopted from a frame keeps its own observer, whose execution context stays the frame's window: while the
+# frame stays, a change to its descendants queues the delivery of observers, and once the frame has gone it queues
+# none, as Blink's ActivateObserver() skips an observer whose context has gone; so does a page's observer made in that
+# frame, which keeps its record for takeRecords(). Chrome for Testing 157.0.8103.79 wrote
+# "observer,micro|micro,observer|micro,observer|1" for this script, run by the page itself, with --dump-dom and no
+# DevTools protocol attached. Frames need a Page that a Session opened, since the Page program's --html page has none.
+_FRAMES_SCRIPT = """(async () => {
+  const microtask = () => new Promise((resolve) => queueMicrotask(resolve));
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await microtask();
+  };
+  const order = async (change) => {
+    await settle();
+    const log = [];
+    const observer = new MutationObserver(() => log.push("observer"));
+    observer.observe(document.body, { attributes: true });
+    change();
+    queueMicrotask(() => log.push("micro"));
+    document.body.toggleAttribute("data-own");
+    await settle();
+    observer.disconnect();
+    return log.join(",");
+  };
+  const frame = () => {
+    const element = document.createElement("iframe");
+    document.body.append(element);
+    return element;
+  };
+  const adopted = () => {
+    const element = frame();
+    element.contentDocument.body.innerHTML = "<select><option><span>a</span></option></select>";
+    const option = element.contentDocument.querySelector("option");
+    document.body.append(option);
+    return [element, option];
+  };
+  const results = [];
+  {
+    const [element, option] = adopted();
+    results.push(await order(() => (option.firstChild.firstChild.data = "b")));
+    element.remove();
+    option.remove();
+  }
+  {
+    const [element, option] = adopted();
+    element.remove();
+    results.push(await order(() => (option.firstChild.firstChild.data = "b")));
+    option.remove();
+  }
+  {
+    const element = frame();
+    const observer = new element.contentWindow.MutationObserver(() => {});
+    const target = document.createElement("div");
+    observer.observe(target, { attributes: true });
+    element.remove();
+    results.push(await order(() => target.setAttribute("a", "1")));
+    results.push(observer.takeRecords().length);
+  }
+  return results.join("|");
+})()"""
+_FRAMES_PAGE = b"<!DOCTYPE html><body>"
+
+
+class _PageHandler(http.server.BaseHTTPRequestHandler):
+    """Serves the empty page at any path."""
+
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(_FRAMES_PAGE)))
+        self.end_headers()
+        self.wfile.write(_FRAMES_PAGE)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+def test_an_observer_whose_frame_has_gone_queues_no_delivery() -> None:
+    library_path = _native.find_library()
+    if library_path is None:
+        pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    server = QuietServer(("127.0.0.1", 0), _PageHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/page"
+        with mitto.Session() as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            result = page.evaluate(_FRAMES_SCRIPT, timeout=_TIMEOUT_SECONDS)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert result == "observer,micro|micro,observer|micro,observer|1"

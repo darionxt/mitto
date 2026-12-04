@@ -14,8 +14,10 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.h
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.cc
-// Upstream: third_party/blink/renderer/core/dom/mutation_observer_registration.cc
-// Upstream: third_party/blink/renderer/core/dom/mutation_observer_interest_group.cc
+// Upstream:
+// third_party/blink/renderer/core/dom/mutation_observer_registration.cc
+// Upstream:
+// third_party/blink/renderer/core/dom/mutation_observer_interest_group.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 
 #ifndef MITTO_DOM_MUTATION_OBSERVER_H_
@@ -127,12 +129,20 @@ class MutationObserver final : public bindings::ScriptWrappable {
   // Hands the observer its records, from the microtask that delivers them.
   void Deliver();
   uint32_t priority() const { return priority_; }
+  // The observer's execution context while it has one, as Blink's lifecycle
+  // observer gives it: null once its window has gone, or if it had none.
+  ExecutionContext* GetExecutionContext() const;
+  // Whether it waits for the next delivery, which takes it once, as Blink's
+  // set of active observers holds it.
+  bool IsActive() const { return active_; }
+  void SetActive(bool active) { active_ = active; }
 
  private:
   cppgc::Member<Delegate> delegate_;
   // The observer's execution context, which delivers nothing once it has
-  // gone, or if there was none.
-  cppgc::Member<ExecutionContext> context_;
+  // gone, or if there was none. Weak, as Blink's lifecycle observer holds
+  // it, so that an option adopted from a frame keeps no window of it.
+  cppgc::WeakMember<ExecutionContext> context_;
   HeapVector<MutationRecord> records_;
   // What the last takeRecords() took, until the next.
   HeapVector<MutationRecord> taken_records_;
@@ -140,6 +150,7 @@ class MutationObserver final : public bindings::ScriptWrappable {
   WeakHeapVector<MutationObserverRegistration> registrations_;
   // The order of the observers' deliveries: the order they were made in.
   const uint32_t priority_;
+  bool active_ = false;
 };
 
 // An observer's registration on a node, with what it observes there.
