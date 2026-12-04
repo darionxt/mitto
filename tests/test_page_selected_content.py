@@ -203,6 +203,48 @@ def test_alternating_options_of_their_own_observers_takes_time_in_proportion() -
     assert float(result.stdout) < _ALTERNATION_BUDGET_MS
 
 
+# Once a deselected option has had an observer of its own, 200,000 changes to a Text node 2,000 elements deep in another
+# document, which has had no observer, timed by the Page program's clock. That document's changes look for no
+# registrations on their ancestors, as Blink asks the target's document: a few milliseconds where a walk up the tree for
+# each change, as once came whenever any document had an observer, would take a second or more.
+_OTHER_DOCUMENT_SCRIPT = """(() => {
+  const select = document.createElement("select");
+  select.innerHTML = "<option><b>a</b></option><option>b</option>";
+  select.selectedIndex = 1;
+  const other = document.implementation.createHTMLDocument("");
+  let node = other.body;
+  for (let i = 0; i < 2000; i++) node = node.appendChild(other.createElement("div"));
+  const text = node.appendChild(other.createTextNode("x"));
+  const start = performance.now();
+  for (let i = 0; i < 200000; i++) text.data = i & 1 ? "y" : "x";
+  return String(performance.now() - start);
+})()"""
+_OTHER_DOCUMENT_BUDGET_MS = 500
+
+
+@pytest.mark.alone
+def test_a_document_of_no_observer_looks_for_none_after_an_option_s_observer() -> None:
+    """Changes in a document that has had no observer walk no ancestors, whatever other documents have had.
+
+    On a sanitizer build it skips, as the tests above do.
+    """
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    if any(name in os.environ for name in _SANITIZER_ENV_VARS):
+        pytest.skip("a sanitizer build, whose clock these budgets don't fit")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_OTHER_DOCUMENT_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert float(result.stdout) < _OTHER_DOCUMENT_BUDGET_MS
+
+
 # An option adopted from a frame keeps its own observer, whose execution context stays the frame's window: while the
 # frame stays, a change to its descendants queues the delivery of observers, and once the frame has gone it queues
 # none, as Blink's ActivateObserver() skips an observer whose context has gone; so does a page's observer made in that

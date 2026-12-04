@@ -593,7 +593,10 @@ MutationObserverInterestGroup* MutationObserverInterestGroup::CreateIfNeeded(
     MutationObserverOptions type,
     MutationRecordDeliveryOptions old_value_flag,
     const QualifiedName* attribute_name) {
-  if (!MayHaveMutationObservers()) {
+  // Blink asks the target's document whether it has had an observer, so a
+  // document of none walks no ancestors, whatever other documents have.
+  if (!MayHaveMutationObservers() ||
+      !target.GetDocument().MayHaveMutationObservers()) {
     return nullptr;
   }
   // Blink's Node::GetRegisteredMutationObserversOfType(): the node's own
@@ -663,7 +666,8 @@ void EnqueueAttributeMutation(Element& element,
 }
 
 void NotifyMutationObserversNodeWillDetach(Node& node) {
-  if (!MayHaveMutationObservers()) {
+  if (!MayHaveMutationObservers() ||
+      !node.GetDocument().MayHaveMutationObservers()) {
     return;
   }
   for (Node* ancestor = node.ParentNode(); ancestor;
