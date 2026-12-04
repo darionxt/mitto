@@ -14,12 +14,12 @@
 #include <string_view>
 
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace mitto {
 
 class Element;
 class Frame;
-class ExecutionContext;
 class Window;
 
 // LocalFrame::CanNavigate(): whether the document of `source` may navigate
@@ -28,13 +28,13 @@ class Window;
 bool CanNavigate(Frame& source, Frame& target, const GURL& url);
 
 // SecurityOrigin::CanDisplay() and SchemeRegistry::IsDirectLaunchScheme():
-// whether the document of `window` may show `url`, and if not, unless `report`
-// is false, its console says why: no file: URL, no blob: or filesystem: URL of
-// another origin, none of Chrome's own schemes, and none that starts Chrome.
-bool CanDisplay(ExecutionContext& context, const GURL& url, bool report = true);
-// The same of a subresource of `context`, a window or a worker, saying
+// whether the document of `window` may show `url`, and if not, its console says
+// why: no file: URL, no blob: or filesystem: URL of another origin, none of
+// Chrome's own schemes, and none that starts Chrome.
+bool CanDisplay(Window& window, const GURL& url);
+// The same of a subresource of a fetch client of `origin`, which says
 // nothing: a direct-launch scheme holds navigations alone.
-bool CanDisplaySubresource(ExecutionContext& context, const GURL& url);
+bool CanDisplaySubresource(const url::Origin& origin, const GURL& url);
 
 // The script of the javascript: URL `url`: its text after the scheme, its
 // escapes decoded as UTF-8, or as Latin-1 where they are not UTF-8.

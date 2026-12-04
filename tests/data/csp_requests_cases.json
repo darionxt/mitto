@@ -5280,6 +5280,510 @@
    "start": "/p",
    "wait_ms": 6000,
    "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "favicon-default-report-only": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/es": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/event-stream"
+      ]
+     ],
+     "body": "data: x\n\n"
+    },
+    "/s.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s');"
+    },
+    "/s2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s2');"
+    },
+    "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/j.json": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "application/json"
+      ]
+     ],
+     "body": "{\"a\": 1}"
+    },
+    "/c.css": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/css"
+      ]
+     ],
+     "body": "p { color: red; }"
+    },
+    "/i.svg": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/w.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "postMessage('w');"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/slow.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "",
+     "hold_ms": 300
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy-Report-Only",
+       "img-src 'none'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\nawait tick(1500);\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "favicon-link-report-only": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/es": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/event-stream"
+      ]
+     ],
+     "body": "data: x\n\n"
+    },
+    "/s.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s');"
+    },
+    "/s2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s2');"
+    },
+    "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/j.json": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "application/json"
+      ]
+     ],
+     "body": "{\"a\": 1}"
+    },
+    "/c.css": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/css"
+      ]
+     ],
+     "body": "p { color: red; }"
+    },
+    "/i.svg": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/w.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "postMessage('w');"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/slow.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "",
+     "hold_ms": 300
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy-Report-Only",
+       "img-src 'none'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head><link rel=\"icon\" href=\"/i.svg\">\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\nawait tick(1500);\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
   }
  },
  "record": {
@@ -7272,6 +7776,93 @@
      "{A}",
      "GET",
      "/slow.js"
+    ]
+   ]
+  },
+  "favicon-default-report-only": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "http://{A}/favicon.ico",
+      "img-src",
+      "img-src",
+      "report",
+      "",
+      0,
+      0,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {}
+   },
+   "console": [
+    [
+     "info",
+     "Loading the image 'http://{A}/favicon.ico' violates the following Content Security Policy directive: \"img-src 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ]
+  },
+  "favicon-link-report-only": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "http://{A}/i.svg",
+      "img-src",
+      "img-src",
+      "report",
+      "",
+      0,
+      0,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "http://{A}/i.svg",
+      "img-src",
+      "img-src",
+      "report",
+      "http://{A}/p",
+      2,
+      44,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {}
+   },
+   "console": [
+    [
+     "info",
+     "Loading the image 'http://{A}/i.svg' violates the following Content Security Policy directive: \"img-src 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the image 'http://{A}/i.svg' violates the following Content Security Policy directive: \"img-src 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/i.svg"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
     ]
    ]
   }

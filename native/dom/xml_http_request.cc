@@ -1056,7 +1056,7 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   // CanRequest() then holds it to the enforced ones, as a network error too,
   // with an entry of its own, but not a URL that the context may not show,
   // which it refuses first.
-  if (CanDisplaySubresource(*context, url_) &&
+  if (CanDisplaySubresource(context->GetSecurityOrigin(), url_) &&
       !context->AllowedByEnforcedCSP(
           ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_)) {
     context->AddBlockedResourceTiming(url_, u"xmlhttprequest",

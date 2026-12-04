@@ -313,7 +313,32 @@ void ExecutionContext::CheckCSPForRequest(
     ContentSecurityPolicy::RequestContext request_context,
     const GURL& url,
     const RequestCSPOptions& options) {
+  CheckCSPForRequest(GetContentSecurityPolicy(), request_context, url, options);
+}
+
+bool ExecutionContext::AllowedByEnforcedCSP(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  return AllowedByEnforcedCSP(GetContentSecurityPolicy(), request_context, url,
+                              options);
+}
+
+bool ExecutionContext::AllowedByCSPForRequest(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
   ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+  CheckCSPForRequest(csp, request_context, url, options);
+  return AllowedByEnforcedCSP(csp, request_context, url, options);
+}
+
+// static
+void ExecutionContext::CheckCSPForRequest(
+    ContentSecurityPolicy* csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
   // A context without policies asks nothing, and copies no URL.
   if (!csp || csp->GetParsedPolicies().empty()) {
     return;
@@ -323,29 +348,8 @@ void ExecutionContext::CheckCSPForRequest(
       ContentSecurityPolicy::CheckHeaderType::kCheckReportOnly);
 }
 
-bool ExecutionContext::AllowedByEnforcedCSP(
-    ContentSecurityPolicy::RequestContext request_context,
-    const GURL& url,
-    const RequestCSPOptions& options) {
-  ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
-  if (!csp || csp->GetParsedPolicies().empty()) {
-    return true;
-  }
-  return CheckCSPForRequestInternal(
-      *csp, request_context, url, options,
-      ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
-}
-
-bool ExecutionContext::AllowedByCSPForRequest(
-    ContentSecurityPolicy::RequestContext request_context,
-    const GURL& url,
-    const RequestCSPOptions& options) {
-  return AllowedByCSPForRequest(GetContentSecurityPolicy(), request_context,
-                                url, options);
-}
-
 // static
-bool ExecutionContext::AllowedByCSPForRequest(
+bool ExecutionContext::AllowedByEnforcedCSP(
     ContentSecurityPolicy* csp,
     ContentSecurityPolicy::RequestContext request_context,
     const GURL& url,
@@ -353,9 +357,6 @@ bool ExecutionContext::AllowedByCSPForRequest(
   if (!csp || csp->GetParsedPolicies().empty()) {
     return true;
   }
-  CheckCSPForRequestInternal(
-      *csp, request_context, url, options,
-      ContentSecurityPolicy::CheckHeaderType::kCheckReportOnly);
   return CheckCSPForRequestInternal(
       *csp, request_context, url, options,
       ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
@@ -689,15 +690,23 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   }
   // A request that the document refuses as it freezes fails from a task, which
   // waits for the document to come back.
+  // An HTTP request that its mode lets reach the ResourceFetcher is held to
+  // the report-only policies again there, before FrameFetchContext refuses it
+  // and says so in the console.
+  if (IsWindow() && !request->keepalive() &&
+      static_cast<Window*>(this)->GetDocument().FreezingInProgress() &&
+      url.SchemeIsHTTPOrHTTPS()) {
+    const bool cross_origin = !GetSecurityOrigin().IsSameOriginWith(url);
+    if (!cross_origin ||
+        (request->mode() != FetchMode::kSameOrigin &&
+         (request->mode() != FetchMode::kNoCors ||
+          request->redirect_mode() == FetchRedirectMode::kFollow))) {
+      CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    }
+  }
   if (IsWindow() && !request->keepalive() &&
       static_cast<Window*>(this)->GetDocument().RefusesRequestWhileFreezing(
           url)) {
-    // Its ResourceFetcher asks the report-only policies again before
-    // FrameFetchContext refuses it, as it does each request that reaches it.
-    if (url.SchemeIsHTTPOrHTTPS() || url.SchemeIs(url::kDataScheme) ||
-        url.SchemeIs(url::kBlobScheme)) {
-      CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
-    }
     PostTaskInContext(
         this, TaskType::kNetworking,
         base::BindOnce(

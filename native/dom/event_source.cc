@@ -236,7 +236,7 @@ void EventSource::Connect() {
       ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
   // A URL that the context may not show is refused before them.
   const bool refused_by_policy =
-      CanDisplaySubresource(*context, current_url_) &&
+      CanDisplaySubresource(context->GetSecurityOrigin(), current_url_) &&
       !context->AllowedByEnforcedCSP(
           ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
   if (refused_by_policy) {

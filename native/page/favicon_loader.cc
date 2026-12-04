@@ -147,6 +147,11 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
     Fetched().images.insert(url.spec());
     return;
   }
+  // Its download, MultiResolutionImageResourceFetcher's request of context
+  // FAVICON, goes through the window's ResourceFetcher, which holds it to the
+  // report-only policies; the enforced ones have let it go.
+  active->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFavicon,
+                             url);
   FetchRequestData request;
   request.method = "GET";
   request.url = url.spec();

@@ -281,7 +281,7 @@ void HTMLLinkElement::Process(bool media_change) {
         return;
       }
       Window* const window = GetDocument().ExecutionContextWindow();
-      if (!window || !CanDisplaySubresource(*window, url)) {
+      if (!window || !CanDisplaySubresource(window->GetSecurityOrigin(), url)) {
         return;
       }
       if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
@@ -726,7 +726,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
   // which 'strict-dynamic' takes for a script.
   params.nonce = Nonce();
-  params.parser_disposition = created_by_parser_
+  params.parser_disposition = created_by_parser_ || created_by_xml_parser_
                                   ? ParserDisposition::kParserInserted
                                   : ParserDisposition::kNotParserInserted;
   return document.Fetcher().RequestResource(params);

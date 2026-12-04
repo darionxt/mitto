@@ -14,6 +14,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/public_url_manager.h"
@@ -233,17 +234,29 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
           ? static_cast<WorkerGlobalScope*>(context)
                 ->OutsideContentSecurityPolicy()
           : context->GetContentSecurityPolicy();
-  // Without policies, it copies no URL.
-  const bool blocked =
-      csp && !csp->GetParsedPolicies().empty() &&
-      !ExecutionContext::AllowedByCSPForRequest(
-          csp,
-          RequestContextOf(
-              DestinationOf(request.expected_module_type, request.destination)),
-          WithoutUserInfo(request.url),
-          {.nonce = options_.nonce,
-           .integrity_metadata = &options_.integrity_metadata,
-           .parser_disposition = options_.parser_state});
+  // The report-only ones first, and the enforced ones after CanRequest() has
+  // refused a URL that the fetch client settings may not show. Without
+  // policies, it copies no URL.
+  bool blocked = false;
+  if (csp && !csp->GetParsedPolicies().empty()) {
+    const GURL checked = WithoutUserInfo(request.url);
+    const ContentSecurityPolicy::RequestContext request_context =
+        RequestContextOf(
+            DestinationOf(request.expected_module_type, request.destination));
+    const RequestCSPOptions csp_options{
+        .nonce = options_.nonce,
+        .integrity_metadata = &options_.integrity_metadata,
+        .parser_disposition = options_.parser_state};
+    ExecutionContext::CheckCSPForRequest(csp, request_context, checked,
+                                         csp_options);
+    const url::Origin& settings_origin =
+        request.destination == FetchDestination::kWorker
+            ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
+            : context->GetSecurityOrigin();
+    blocked = CanDisplaySubresource(settings_origin, checked) &&
+              !ExecutionContext::AllowedByEnforcedCSP(csp, request_context,
+                                                      checked, csp_options);
+  }
   // A worker's data: URL is answered in the Page, with no request, as
   // Blink's ResourceFetcher answers one from its static data, and one that
   // does not parse fails as its loader would.

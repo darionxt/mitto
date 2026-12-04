@@ -196,9 +196,14 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
       ContentSecurityPolicy::RequestContext request_context,
       const GURL& url,
       const RequestCSPOptions& options = {});
-  // The same of `csp`, the policies of another fetch client settings than the
-  // context's, as a worker's outside settings, or none.
-  static bool AllowedByCSPForRequest(
+  // The first two of `csp`, the policies of another fetch client settings
+  // than the context's, as a worker's outside settings, or none.
+  static void CheckCSPForRequest(
+      ContentSecurityPolicy* csp,
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options);
+  static bool AllowedByEnforcedCSP(
       ContentSecurityPolicy* csp,
       ContentSecurityPolicy::RequestContext request_context,
       const GURL& url,
