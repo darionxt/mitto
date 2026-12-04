@@ -52,11 +52,33 @@ HTMLElement::HTMLElement(Document& document, const std::u16string& local_name)
 HTMLElement::~HTMLElement() = default;
 
 Element* HTMLElement::FormOwner() const {
-  return nullptr;
+  // A form-associated custom element that has no ElementInternals yet has
+  // never been inserted, and has no form owner.
+  return IsFormAssociatedCustomElement() && internals_ ? internals_->Form()
+                                                       : nullptr;
 }
 
 ListedElement* HTMLElement::ToListedElementOrNull() {
-  return nullptr;
+  return IsFormAssociatedCustomElement() ? &EnsureElementInternals() : nullptr;
+}
+
+bool HTMLElement::HasFormAssociatedDefinition() const {
+  const CustomElementDefinition* const definition =
+      GetCustomElementDefinition();
+  return definition && definition->IsFormAssociated();
+}
+
+bool HTMLElement::IsDisabledFormControl() const {
+  return IsFormAssociatedCustomElement() && const_cast<HTMLElement*>(this)
+                                                ->EnsureElementInternals()
+                                                .IsActuallyDisabled();
+}
+
+ElementInternals& HTMLElement::EnsureElementInternals() {
+  if (!internals_) {
+    internals_ = bindings::MakeGarbageCollected<ElementInternals>(*this);
+  }
+  return *internals_;
 }
 
 bool HTMLElement::IsFormControlElement() const {
@@ -80,8 +102,7 @@ bool HTMLElement::IsLabelable() const {
       target && target->IsHTMLElement()) {
     return static_cast<const HTMLElement*>(target)->IsLabelable();
   }
-  // A form-associated custom element comes with ElementInternals' forms.
-  return false;
+  return IsFormAssociatedCustomElement();
 }
 
 NodeList* HTMLElement::Labels() {
@@ -131,6 +152,23 @@ void HTMLElement::AttributeChanged(const QualifiedName& name,
   if (!name.namespace_uri && name.local_name == u"popover") {
     UpdatePopoverAttribute(new_value);
   }
+  if (IsFormAssociatedCustomElement()) {
+    FormAssociatedAttributeChanged(name, old_value, new_value);
+  }
+}
+
+void HTMLElement::FormAssociatedAttributeChanged(
+    const QualifiedName& name,
+    const std::u16string* old_value,
+    const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"disabled" && !old_value != !new_value) {
+    EnsureElementInternals().DisabledAttributeChanged();
+  } else if (name.local_name == u"form") {
+    EnsureElementInternals().FormAttributeChanged();
+  }
 }
 
 void HTMLElement::DidCloneAttributes() {
@@ -174,7 +212,7 @@ ElementInternals* HTMLElement::AttachInternals(
         "ElementInternals is disabled by disabledFeature static field.");
     return nullptr;
   }
-  if (internals_) {
+  if (did_attach_internals_) {
     exception_state.ThrowDOMException(
         "NotSupportedError",
         "ElementInternals for the specified element was already attached.");
@@ -188,8 +226,8 @@ ElementInternals* HTMLElement::AttachInternals(
         "execution of the custom element constructor.");
     return nullptr;
   }
-  internals_ = bindings::MakeGarbageCollected<ElementInternals>(*this);
-  return internals_.Get();
+  did_attach_internals_ = true;
+  return &EnsureElementInternals();
 }
 
 void HTMLElement::ParseEventHandlerAttribute(const QualifiedName& name,
@@ -1154,6 +1192,9 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
   const InsertionNotificationRequest request =
       Element::InsertedInto(insertion_point);
   HideNonce();
+  if (IsFormAssociatedCustomElement()) {
+    EnsureElementInternals().InsertedInto(insertion_point);
+  }
   return request;
 }
 
@@ -1171,6 +1212,16 @@ void HTMLElement::RemovedFrom(Node& insertion_point) {
     document.SetPopoverRemovalRoot(previous_root);
   }
   Element::RemovedFrom(insertion_point);
+  if (IsFormAssociatedCustomElement()) {
+    EnsureElementInternals().RemovedFrom(insertion_point);
+  }
+}
+
+void HTMLElement::DidMoveToNewDocument(Document& old_document) {
+  if (IsFormAssociatedCustomElement()) {
+    EnsureElementInternals().DidMoveToNewDocument(old_document);
+  }
+  Element::DidMoveToNewDocument(old_document);
 }
 
 }  // namespace mitto

@@ -88,9 +88,10 @@ HTMLElement* HTMLLabelElement::FormForBinding() const {
   if (!control) {
     return nullptr;
   }
-  // A form control's, and with ElementInternals a form-associated custom
-  // element's, which comes with forms.
-  if (control->IsFormControlElement()) {
+  // A form control's, and a form-associated custom element's, which its
+  // ElementInternals has.
+  if (control->IsFormControlElement() ||
+      control->IsFormAssociatedCustomElement()) {
     return control->ToListedElementOrNull()->RetargetedForm();
   }
   return nullptr;

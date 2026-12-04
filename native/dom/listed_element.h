@@ -21,8 +21,9 @@
 //
 // The HTML Standard's listed elements, as Blink's ListedElement has them:
 // the form-associated elements that a form's elements collection lists, each
-// with its form owner. A form control, an object element and, with
-// ElementInternals, a form-associated custom element are one. The form owner
+// with its form owner. A form control, an object element and a
+// form-associated custom element, whose ElementInternals it is
+// (element_internals.h), are one. The form owner
 // is the form that the parser associated it with, while it stays in that
 // form's tree, else the form that its form attribute names by ID in its tree,
 // while it is connected, else its nearest form ancestor; the form attribute
@@ -35,7 +36,9 @@
 // checkValidity() and reportValidity() with their invalid event. Blink keeps
 // willValidate and the element's validity in caches, which it checks against
 // what it would find again; a Page finds them again each time, as it does
-// the disabled state, so nothing has to tell it of a change. reportValidity()
+// the disabled state, so nothing has to tell it of a change but a
+// form-associated custom element, whose formDisabledCallback hears of one
+// (DisabledStateMightBeChanged()). reportValidity()
 // of an invalid element that no listener canceled scrolls to it, focuses it
 // and shows Chrome's bubble in Blink, which a Page has none of (roadmap, M9).
 // Form state restoration comes later.
@@ -87,6 +90,8 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
 
   // Whether a form's elements collection lists it: all but an image button.
   virtual bool IsEnumeratable() const = 0;
+  // Whether it is the ElementInternals of a form-associated custom element.
+  virtual bool IsElementInternals() const;
 
   // The HTML Standard's "reset the form owner", as Blink's ResetFormOwner()
   // runs it.
@@ -102,6 +107,12 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // whose first legend it is not a descendant, as Blink's
   // IsActuallyDisabled() says, found again each time.
   bool IsActuallyDisabled() const;
+  // The element's disabled attribute was added or removed, or that of a
+  // fieldset ancestor, or a fieldset ancestor's first legend changed, as
+  // Blink's DisabledAttributeChanged() and AncestorDisabledStateWasChanged()
+  // hear of it: only a form-associated custom element does anything with it.
+  void DisabledAttributeChanged();
+  void AncestorDisabledStateWasChanged();
 
   // The validity attribute: the same ValidityState each time.
   ValidityState* Validity();
@@ -166,6 +177,15 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   void SetForm(HTMLFormElement* form);
   virtual void WillChangeForm() {}
   virtual void DidChangeForm() {}
+  // The disabled state may have changed, as Blink's
+  // DisabledStateMightBeChanged() is told: after an insertion, a removal and
+  // the changes above.
+  virtual void DisabledStateMightBeChanged() {}
+
+  // Whether the element is a candidate as its willValidate says, which
+  // IsNotCandidateOrValid() asks, as Blink's asks HTMLElement::willValidate():
+  // WillValidate(), but for ElementInternals, whose target says.
+  virtual bool ElementWillValidate() const;
 
   // Blink's RecalcWillValidate(): not in a datalist, not disabled and, for an
   // element whose readonly attribute bars it, not read-only. A subclass that
@@ -178,6 +198,9 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   const std::u16string& CustomValidationMessage() const {
     return custom_validation_message_;
   }
+  // Blink's SetCustomValidationMessage(): the message, with each CR LF and CR
+  // as an LF.
+  void SetCustomValidationMessage(const std::u16string& message);
 
  private:
   void SetFormAttributeTargetObserver(FormAttributeTargetObserver* observer);

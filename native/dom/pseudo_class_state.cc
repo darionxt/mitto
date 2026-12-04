@@ -11,6 +11,7 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_form_control_element.h"
@@ -414,6 +415,16 @@ bool IsLink(const Element& element) {
   return false;
 }
 
+// A form-associated custom element, whose ElementInternals answers for it
+// (html_element.h), or null.
+const HTMLElement* AsFormAssociatedCustomElement(const Element& element) {
+  if (!element.IsHTMLElement()) {
+    return nullptr;
+  }
+  const auto& html_element = static_cast<const HTMLElement&>(element);
+  return html_element.IsFormAssociatedCustomElement() ? &html_element : nullptr;
+}
+
 bool MatchesEnabled(const Element& element) {
   if (element.HasHTMLTagName(u"option")) {
     return static_cast<const HTMLOptionElement&>(element)
@@ -425,6 +436,10 @@ bool MatchesEnabled(const Element& element) {
   }
   if (IsFormControl(element) || element.HasHTMLTagName(u"fieldset")) {
     return !MatchesDisabled(element);
+  }
+  if (const HTMLElement* const custom =
+          AsFormAssociatedCustomElement(element)) {
+    return !custom->IsDisabledFormControl();
   }
   return false;
 }
@@ -440,6 +455,10 @@ bool MatchesDisabled(const Element& element) {
   if (element.HasHTMLTagName(u"optgroup")) {
     return static_cast<const HTMLOptGroupElement&>(element)
         .MatchesDisabledPseudoClass();
+  }
+  if (const HTMLElement* const custom =
+          AsFormAssociatedCustomElement(element)) {
+    return custom->IsDisabledFormControl();
   }
   return false;
 }
@@ -538,30 +557,39 @@ bool IsPlaceholderShown(const Element& element) {
 }
 
 // :valid and :invalid, as Blink's SelectorChecker asks the element: a form,
-// and a form control that MatchesValidityPseudoClasses(), a candidate for
-// constraint validation or a fieldset, by its IsValidElement().
-bool IsValid(const Element& element) {
+// a form control that MatchesValidityPseudoClasses(), a candidate for
+// constraint validation or a fieldset, and a form-associated custom element,
+// by its IsValidElement(), which a form-associated custom element's
+// ElementInternals answers. Nothing else matches either.
+std::optional<bool> IsValidElementOf(const Element& element) {
   if (element.HasHTMLTagName(u"form")) {
     return static_cast<const HTMLFormElement&>(element).IsValidElement();
   }
-  if (!element.IsHTMLElement() ||
-      !static_cast<const HTMLElement&>(element).IsFormControlElement()) {
-    return false;
+  if (!element.IsHTMLElement()) {
+    return std::nullopt;
   }
-  const auto& control = static_cast<const HTMLFormControlElement&>(element);
-  return control.MatchesValidityPseudoClasses() && control.IsValidElement();
+  const auto& html_element = static_cast<const HTMLElement&>(element);
+  if (html_element.IsFormControlElement()) {
+    const auto& control = static_cast<const HTMLFormControlElement&>(element);
+    if (!control.MatchesValidityPseudoClasses()) {
+      return std::nullopt;
+    }
+    return control.IsValidElement();
+  }
+  if (html_element.IsFormAssociatedCustomElement()) {
+    return const_cast<HTMLElement&>(html_element)
+        .EnsureElementInternals()
+        .IsValidElement();
+  }
+  return std::nullopt;
+}
+
+bool IsValid(const Element& element) {
+  return IsValidElementOf(element) == true;
 }
 
 bool IsInvalid(const Element& element) {
-  if (element.HasHTMLTagName(u"form")) {
-    return !static_cast<const HTMLFormElement&>(element).IsValidElement();
-  }
-  if (!element.IsHTMLElement() ||
-      !static_cast<const HTMLElement&>(element).IsFormControlElement()) {
-    return false;
-  }
-  const auto& control = static_cast<const HTMLFormControlElement&>(element);
-  return control.MatchesValidityPseudoClasses() && !control.IsValidElement();
+  return IsValidElementOf(element) == false;
 }
 
 // :in-range and :out-of-range: an input's IsInRange() and IsOutOfRange().

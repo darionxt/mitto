@@ -38,6 +38,7 @@ namespace mitto {
 class CustomElementDefinition;
 class Document;
 class Element;
+class HTMLFormElement;
 
 class CustomElementReaction final
     : public cppgc::GarbageCollected<CustomElementReaction> {
@@ -49,6 +50,8 @@ class CustomElementReaction final
     kConnectedMove,
     kAdopted,
     kAttributeChanged,
+    kFormAssociated,
+    kFormDisabled,
   };
 
   static CustomElementReaction* CreateUpgrade(
@@ -65,6 +68,14 @@ class CustomElementReaction final
       const QualifiedName& name,
       const std::optional<std::u16string>& old_value,
       const std::optional<std::u16string>& new_value);
+  // formAssociatedCallback with the new form owner, or null.
+  static CustomElementReaction* CreateFormAssociated(
+      CustomElementDefinition& definition,
+      HTMLFormElement* nullable_form);
+  // formDisabledCallback with the new disabled state.
+  static CustomElementReaction* CreateFormDisabled(
+      CustomElementDefinition& definition,
+      bool is_disabled);
 
   CustomElementReaction(Kind kind, CustomElementDefinition& definition);
   ~CustomElementReaction();
@@ -82,6 +93,8 @@ class CustomElementReaction final
   QualifiedName name_;
   std::optional<std::u16string> old_value_;
   std::optional<std::u16string> new_value_;
+  cppgc::Member<HTMLFormElement> form_;
+  bool is_disabled_ = false;
 };
 
 // An element's custom element reaction queue.

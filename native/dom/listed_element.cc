@@ -146,6 +146,10 @@ ListedElement::ListedElement() = default;
 
 ListedElement::~ListedElement() = default;
 
+bool ListedElement::IsElementInternals() const {
+  return false;
+}
+
 void ListedElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(form_attribute_target_observer_);
   visitor->Trace(form_);
@@ -191,6 +195,7 @@ void ListedElement::InsertedInto(Node& insertion_point) {
   if (insertion_point.IsConnected() && element.FindAttribute(u"form")) {
     ResetFormAttributeTargetObserver();
   }
+  DisabledStateMightBeChanged();
 }
 
 void ListedElement::RemovedFrom(Node& insertion_point) {
@@ -207,6 +212,7 @@ void ListedElement::RemovedFrom(Node& insertion_point) {
     // A form owner of another tree goes; one of the same tree stays.
     ResetFormOwner();
   }
+  DisabledStateMightBeChanged();
 }
 
 void ListedElement::FormRemovedFromTree(const Node& form_root) {
@@ -315,6 +321,14 @@ bool ListedElement::IsActuallyDisabled() const {
   return false;
 }
 
+void ListedElement::DisabledAttributeChanged() {
+  DisabledStateMightBeChanged();
+}
+
+void ListedElement::AncestorDisabledStateWasChanged() {
+  DisabledAttributeChanged();
+}
+
 bool ListedElement::RecalcWillValidate() const {
   const HTMLElement& element = ToHTMLElement();
   return !HasDataListAncestor(element) && !element.IsDisabledFormControl() &&
@@ -385,10 +399,14 @@ std::u16string ListedElement::ValidationMessage() const {
                                          : std::u16string();
 }
 
-void ListedElement::SetCustomValidity(const std::u16string& error) {
+void ListedElement::SetCustomValidationMessage(const std::u16string& message) {
   // \r\n and \r should be replaced with \n:
   // https://github.com/whatwg/html/pull/10350.
-  custom_validation_message_ = NormalizeLineEndingsToLf(error);
+  custom_validation_message_ = NormalizeLineEndingsToLf(message);
+}
+
+void ListedElement::SetCustomValidity(const std::u16string& error) {
+  SetCustomValidationMessage(error);
 }
 
 bool ListedElement::CheckValidity(List* unhandled_invalid_controls) {
@@ -418,8 +436,12 @@ bool ListedElement::IsValidElement() const {
   return !WillValidate() || Valid();
 }
 
+bool ListedElement::ElementWillValidate() const {
+  return WillValidate();
+}
+
 bool ListedElement::IsNotCandidateOrValid() const {
-  return !WillValidate() || IsValidElement();
+  return !ElementWillValidate() || IsValidElement();
 }
 
 void ListedElement::SetFormAttributeTargetObserver(

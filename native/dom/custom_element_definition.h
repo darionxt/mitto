@@ -47,6 +47,7 @@ class CustomElementRegistry;
 class Document;
 class Element;
 class HTMLElement;
+class HTMLFormElement;
 class Window;
 
 // What define() reads off a constructor, in its order, which
@@ -107,6 +108,8 @@ class CustomElementDefinition final
   bool HasConnectedMoveCallback() const;
   bool HasAdoptedCallback() const;
   bool HasAttributeChangedCallback(const QualifiedName& name) const;
+  bool HasFormAssociatedCallback() const;
+  bool HasFormDisabledCallback() const;
   bool DisableShadow() const { return disable_shadow_; }
   bool DisableInternals() const { return disable_internals_; }
   bool IsFormAssociated() const { return form_associated_; }
@@ -142,6 +145,9 @@ class CustomElementDefinition final
       const QualifiedName& name,
       const std::optional<std::u16string>& old_value,
       const std::optional<std::u16string>& new_value);
+  void EnqueueFormAssociatedCallback(Element& element,
+                                     HTMLFormElement* nullable_form);
+  void EnqueueFormDisabledCallback(Element& element, bool is_disabled);
 
   void RunConnectedCallback(Element& element);
   void RunDisconnectedCallback(Element& element);
@@ -154,6 +160,9 @@ class CustomElementDefinition final
       const QualifiedName& name,
       const std::optional<std::u16string>& old_value,
       const std::optional<std::u16string>& new_value);
+  void RunFormAssociatedCallback(Element& element,
+                                 HTMLFormElement* nullable_form);
+  void RunFormDisabledCallback(Element& element, bool is_disabled);
 
  private:
   // Runs the constructor for an upgrade of `element`, and returns whether it
@@ -220,6 +229,11 @@ CustomElementConstructionEntry TopOfConstructionStack(
 // Takes the element of the top entry, which HTMLElement() returns.
 void TakeTopOfConstructionStack(const Window* window,
                                 v8::Local<v8::Object> constructor);
+
+// Whether the Page has ever made a definition whose formAssociated is true,
+// and so may have a form-associated custom element: until then, no element
+// has to hear of a change of a fieldset's disabled state.
+bool MayHaveFormAssociatedCustomElements();
 
 }  // namespace mitto
 

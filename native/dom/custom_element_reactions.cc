@@ -20,6 +20,7 @@
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_form_element.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
@@ -121,6 +122,26 @@ CustomElementReaction* CustomElementReaction::CreateAttributeChanged(
   return reaction;
 }
 
+CustomElementReaction* CustomElementReaction::CreateFormAssociated(
+    CustomElementDefinition& definition,
+    HTMLFormElement* nullable_form) {
+  CustomElementReaction* const reaction =
+      bindings::MakeGarbageCollected<CustomElementReaction>(
+          Kind::kFormAssociated, definition);
+  reaction->form_ = nullable_form;
+  return reaction;
+}
+
+CustomElementReaction* CustomElementReaction::CreateFormDisabled(
+    CustomElementDefinition& definition,
+    bool is_disabled) {
+  CustomElementReaction* const reaction =
+      bindings::MakeGarbageCollected<CustomElementReaction>(Kind::kFormDisabled,
+                                                            definition);
+  reaction->is_disabled_ = is_disabled;
+  return reaction;
+}
+
 CustomElementReaction::CustomElementReaction(
     Kind kind,
     CustomElementDefinition& definition)
@@ -132,6 +153,7 @@ void CustomElementReaction::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(definition_);
   visitor->Trace(old_document_);
   visitor->Trace(new_document_);
+  visitor->Trace(form_);
 }
 
 void CustomElementReaction::Invoke(Element& element) {
@@ -155,6 +177,12 @@ void CustomElementReaction::Invoke(Element& element) {
     case Kind::kAttributeChanged:
       definition.RunAttributeChangedCallback(element, name_, old_value_,
                                              new_value_);
+      return;
+    case Kind::kFormAssociated:
+      definition.RunFormAssociatedCallback(element, form_.Get());
+      return;
+    case Kind::kFormDisabled:
+      definition.RunFormDisabledCallback(element, is_disabled_);
       return;
   }
 }

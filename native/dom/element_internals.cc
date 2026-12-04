@@ -6,14 +6,23 @@
 
 #include "mitto/dom/element_internals.h"
 
+#include <variant>
 #include <vector>
 
+#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element_internals.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/custom_state_set.h"
+#include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/file.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/shadow_root.h"
 #include "v8/include/v8-context.h"
@@ -21,6 +30,56 @@
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
+
+namespace {
+
+constexpr char kNotFormAssociated[] =
+    "The target element is not a form-associated custom element.";
+
+// Blink's IsValidityStateFlagsValid(): no flag is set.
+bool IsValidityStateFlagsValid(
+    const std::optional<bindings::ValidityStateFlags>& flags) {
+  return !flags ||
+         !(flags->bad_input || flags->custom_error || flags->pattern_mismatch ||
+           flags->range_overflow || flags->range_underflow ||
+           flags->step_mismatch || flags->too_long || flags->too_short ||
+           flags->type_mismatch || flags->value_missing);
+}
+
+}  // namespace
+
+ControlValue::ControlValue() = default;
+
+ControlValue::ControlValue(const ControlValue& other) = default;
+
+ControlValue& ControlValue::operator=(const ControlValue& other) = default;
+
+ControlValue::~ControlValue() = default;
+
+// static
+ControlValue ControlValue::From(
+    const std::optional<bindings::FileOrUSVStringOrFormData>& value) {
+  ControlValue result;
+  if (!value) {
+    return result;
+  }
+  if (const auto* const string = std::get_if<std::u16string>(&*value)) {
+    result.kind_ = Kind::kString;
+    result.string_ = *string;
+  } else if (File* const* const file = std::get_if<File*>(&*value)) {
+    result.kind_ = Kind::kFile;
+    result.file_ = *file;
+  } else {
+    result.kind_ = Kind::kFormData;
+    result.form_data_ = FormData::CreateCopy(*std::get<FormData*>(*value));
+  }
+  return result;
+}
+
+void ControlValue::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(file_);
+  visitor->Trace(form_data_);
+}
 
 ExplicitlySetAttrElements::ExplicitlySetAttrElements(
     std::u16string_view name,
@@ -48,9 +107,229 @@ const bindings::WrapperTypeInfo* ElementInternals::GetWrapperTypeInfo() const {
 
 void ElementInternals::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
+  ListedElement::Trace(visitor);
   visitor->Trace(target_);
+  value_.Trace(visitor);
+  state_.Trace(visitor);
   visitor->Trace(states_);
   explicitly_set_attr_elements_.Trace(visitor);
+}
+
+void ElementInternals::DidUpgrade() {
+  Node* const parent = target_->ParentNode();
+  if (!parent) {
+    return;
+  }
+  InsertedInto(*parent);
+  // Blink invalidates the caches of the form's lists and of the fieldsets'
+  // above it; a Page's lists find their elements again once the tree's
+  // version changes.
+  IncrementDomTreeVersion();
+}
+
+bool ElementInternals::IsTargetFormAssociated() const {
+  if (target_->IsFormAssociatedCustomElement()) {
+    return true;
+  }
+  // An element is undefined while its constructor runs, and failed or
+  // precustomized while an upgrade runs it.
+  const CustomElementState state = target_->GetCustomElementState();
+  if (state != CustomElementState::kUndefined &&
+      state != CustomElementState::kFailed &&
+      state != CustomElementState::kPreCustomized) {
+    return false;
+  }
+  CustomElementRegistry* const registry = custom_element::RegistryOf(*target_);
+  if (!registry) {
+    return false;
+  }
+  const CustomElementDefinition* const definition =
+      registry->DefinitionForName(target_->LocalName());
+  return definition && definition->IsFormAssociated();
+}
+
+bool ElementInternals::CheckTargetFormAssociated(
+    bindings::ExceptionState& exception_state) const {
+  if (IsTargetFormAssociated()) {
+    return true;
+  }
+  exception_state.ThrowDOMException("NotSupportedError", kNotFormAssociated);
+  return false;
+}
+
+void ElementInternals::SetFormValue(
+    const std::optional<bindings::FileOrUSVStringOrFormData>& value,
+    const std::optional<std::optional<bindings::FileOrUSVStringOrFormData>>&
+        state,
+    bindings::ExceptionState& exception_state) {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return;
+  }
+  value_ = ControlValue::From(value);
+  // With one argument the state is the value, its FormData the same copy.
+  state_ = state ? ControlValue::From(*state) : value_;
+}
+
+HTMLElement* ElementInternals::FormForBinding(
+    bindings::ExceptionState& exception_state) const {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return nullptr;
+  }
+  return RetargetedForm();
+}
+
+void ElementInternals::SetValidity(const bindings::ValidityStateFlags& flags,
+                                   const std::optional<std::u16string>& message,
+                                   const std::optional<HTMLElement*>& anchor,
+                                   bindings::ExceptionState& exception_state) {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return;
+  }
+  // Custom element authors should provide a message. They can omit the
+  // message argument only if nothing in `flags` is true.
+  if (!IsValidityStateFlagsValid(flags) && (!message || message->empty())) {
+    exception_state.ThrowTypeError(
+        "The second argument should not be empty if one or more flags in the "
+        "first argument are true.");
+    return;
+  }
+  if (anchor && !target_->IsShadowIncludingInclusiveAncestorOf(**anchor)) {
+    exception_state.ThrowDOMException(
+        "NotFoundError",
+        "The Element argument should be a shadow-including inclusive "
+        "descendant of the target element.");
+    return;
+  }
+  validity_flags_ = flags;
+  SetCustomValidationMessage(message.value_or(std::u16string()));
+}
+
+bool ElementInternals::WillValidate(
+    bindings::ExceptionState& exception_state) const {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return false;
+  }
+  return WillValidate();
+}
+
+ValidityState* ElementInternals::Validity(
+    bindings::ExceptionState& exception_state) {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return nullptr;
+  }
+  return Validity();
+}
+
+std::u16string ElementInternals::ValidationMessageForBinding(
+    bindings::ExceptionState& exception_state) const {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return std::u16string();
+  }
+  return ValidationMessage();
+}
+
+bool ElementInternals::CheckValidity(
+    bindings::ExceptionState& exception_state) {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return false;
+  }
+  return CheckValidity();
+}
+
+bool ElementInternals::ReportValidity(
+    bindings::ExceptionState& exception_state) {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return false;
+  }
+  return ReportValidity();
+}
+
+NodeList* ElementInternals::Labels(bindings::ExceptionState& exception_state) {
+  if (!CheckTargetFormAssociated(exception_state)) {
+    return nullptr;
+  }
+  return target_->Labels();
+}
+
+const HTMLElement& ElementInternals::ToHTMLElement() const {
+  return *target_;
+}
+
+bool ElementInternals::IsEnumeratable() const {
+  return true;
+}
+
+bool ElementInternals::IsElementInternals() const {
+  return true;
+}
+
+bool ElementInternals::CustomError() const {
+  return validity_flags_ && validity_flags_->custom_error;
+}
+
+bool ElementInternals::HasBadInput() const {
+  return validity_flags_ && validity_flags_->bad_input;
+}
+
+bool ElementInternals::PatternMismatch() const {
+  return validity_flags_ && validity_flags_->pattern_mismatch;
+}
+
+bool ElementInternals::RangeOverflow() const {
+  return validity_flags_ && validity_flags_->range_overflow;
+}
+
+bool ElementInternals::RangeUnderflow() const {
+  return validity_flags_ && validity_flags_->range_underflow;
+}
+
+bool ElementInternals::StepMismatch() const {
+  return validity_flags_ && validity_flags_->step_mismatch;
+}
+
+bool ElementInternals::TooLong() const {
+  return validity_flags_ && validity_flags_->too_long;
+}
+
+bool ElementInternals::TooShort() const {
+  return validity_flags_ && validity_flags_->too_short;
+}
+
+bool ElementInternals::TypeMismatch() const {
+  return validity_flags_ && validity_flags_->type_mismatch;
+}
+
+bool ElementInternals::ValueMissing() const {
+  return validity_flags_ && validity_flags_->value_missing;
+}
+
+std::u16string ElementInternals::ValidationMessage() const {
+  if (IsValidityStateFlagsValid(validity_flags_)) {
+    return std::u16string();
+  }
+  return CustomValidationMessage();
+}
+
+void ElementInternals::DidChangeForm() {
+  ListedElement::DidChangeForm();
+  custom_element::EnqueueFormAssociatedCallback(*target_, Form());
+}
+
+void ElementInternals::DisabledStateMightBeChanged() {
+  const bool new_disabled = IsActuallyDisabled();
+  if (is_disabled_ == new_disabled) {
+    return;
+  }
+  is_disabled_ = new_disabled;
+  custom_element::EnqueueFormDisabledCallback(*target_, new_disabled);
+}
+
+bool ElementInternals::ElementWillValidate() const {
+  return target_->IsFormAssociatedCustomElement() && WillValidate();
+}
+
+bool ElementInternals::ReadOnlyPreventsConstraintValidation() const {
+  return true;
 }
 
 mitto::ShadowRoot* ElementInternals::ShadowRoot() const {
