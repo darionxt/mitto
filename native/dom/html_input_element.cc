@@ -591,9 +591,40 @@ void HTMLInputElement::UpdateType() {
   }
 }
 
+namespace {
+
+RadioButtonResetScope* g_radio_button_reset_scope = nullptr;
+
+}  // namespace
+
+RadioButtonResetScope::RadioButtonResetScope(const HTMLFormElement& form)
+    : previous_(g_radio_button_reset_scope), form_(form) {
+  g_radio_button_reset_scope = this;
+}
+
+RadioButtonResetScope::~RadioButtonResetScope() {
+  g_radio_button_reset_scope = previous_;
+}
+
+// static
+RadioButtonResetScope* RadioButtonResetScope::Current() {
+  return g_radio_button_reset_scope;
+}
+
+cppgc::Persistent<HTMLInputElement>& RadioButtonResetScope::CheckedButton(
+    std::u16string_view name) {
+  auto found = checked_.find(name);
+  if (found == checked_.end()) {
+    found = checked_.emplace(std::u16string(name), nullptr).first;
+  }
+  return found->second;
+}
+
 bool HTMLInputElement::Checked() const {
+  // The checked attribute of no namespace, as Blink's ParseAttribute() takes
+  // it.
   if (!dirty_checkedness_) {
-    return HasAttribute(u"checked");
+    return FindAttribute(u"checked") != nullptr;
   }
   return is_checked_;
 }
@@ -614,6 +645,22 @@ void HTMLInputElement::SetChecked(bool checked) {
 }
 
 void HTMLInputElement::UncheckOthersOfRadioButtonGroup() {
+  // In a reset of its form, the button of its name that the reset checked
+  // last is the only one checked, once the reset has looked at the group.
+  RadioButtonResetScope* const reset = RadioButtonResetScope::Current();
+  const std::optional<std::u16string_view> name = NameOf(*this);
+  if (reset && name && !name->empty() &&
+      static_cast<const Element*>(Form()) == &reset->Form()) {
+    cppgc::Persistent<HTMLInputElement>& checked = reset->CheckedButton(*name);
+    if (checked) {
+      if (checked.Get() != this && checked->Checked()) {
+        checked->SetChecked(false);
+      }
+      checked = this;
+      return;
+    }
+    checked = this;
+  }
   for (HTMLInputElement* other : RadioButtonGroup()) {
     if (other != this && other->Checked()) {
       other->SetChecked(false);

@@ -151,6 +151,38 @@ def test_an_entry_list_finds_a_shared_direction_once() -> None:
     assert timing["time"] < _DIRNAME_BUDGET_MS
 
 
+# A reset of a radio group of many checked attributes, which unchecks only the button it checked before each, as Blink's
+# group knows its checked button: 4,000 took 468 ms when each looked at the whole group, and take under 1 ms on an M4.
+_RADIO_RESET_SCRIPT = """(() => {
+  const form = document.createElement("form");
+  let html = "";
+  for (let i = 0; i < 20000; ++i) html += "<input type=radio name=g checked>";
+  form.innerHTML = html;
+  document.body.appendChild(form);
+  form.lastChild.checked = false;
+  form.firstChild.checked = true;
+  const start = performance.now();
+  form.reset();
+  const time = performance.now() - start;
+  const checked = [...form.elements].filter((radio) => radio.checked);
+  const result = {time, checked: checked.length, last: checked[0] === form.lastChild};
+  form.remove();
+  return JSON.stringify(result);
+})()"""
+
+_RADIO_RESET_BUDGET_MS = 1000
+
+
+@pytest.mark.alone
+def test_a_reset_of_many_checked_radio_buttons_runs_in_proportion() -> None:
+    """On a sanitizer build it skips: the hosted sanitizer runners run five to ten times as slowly."""
+    if any(name in os.environ for name in _SANITIZER_ENV_VARS):
+        pytest.skip("a sanitizer build, whose clock this budget doesn't fit")
+    timing: dict[str, Any] = json.loads(_run_program(_RADIO_RESET_SCRIPT))
+    assert (timing["checked"], timing["last"]) == (1, True)
+    assert timing["time"] < _RADIO_RESET_BUDGET_MS
+
+
 # A form of a frame that was removed, which a page kept: what Chrome for Testing 157.0.8103.79 gave for this script.
 # Its reset() does nothing, as Blink's needs the document's frame, while its entry list still has its entries.
 _REMOVED_FRAME = """(() => {

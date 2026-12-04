@@ -4,7 +4,7 @@
   "the markup's entries": "string:\"text\"=\"t1\" \"search\"=\"s1\" \"tel\"=\"+1 2\" \"url\"=\"http://a/\" \"email\"=\"a@b\" \"password\"=\"pw\" \"number\"=\"12\" \"range\"=\"70\" \"color\"=\"#aabbcc\" \"date\"=\"2024-01-05\" \"month\"=\"2024-02\" \"week\"=\"2024-W05\" \"time\"=\"09:30\" \"local\"=\"2024-01-05T13:05\" \"hidden\"=\"h1\" \"cb1\"=\"on\" \"cb2\"=\"v2\" \"r\"=\"r2\" \"file\"=File(\"\",\"application/octet-stream\",0) \"single\"=\"b\" \"multi\"=\"m1\" \"area\"=\"line1\\nline2\" \"indl\"=\"dl\" \"outside\"=\"o\"",
   "each submitter's entries": "string:\"submit\"=\"go\" | \"image.x\"=\"0\" \"image.y\"=\"0\" | \"btn\"=\"bval\"",
   "unnamed and valueless submitters": "string:\"a\"=\"1\" | \"a\"=\"1\" \"x\"=\"0\" \"y\"=\"0\" | \"a\"=\"1\" | \"a\"=\"1\" \"s2\"=\"Submit\" | \"a\"=\"1\" \"b2\"=\"\"",
-  "submitters that are not submit buttons": "string:r:TypeError b:TypeError br:TypeError bb:TypeError t:TypeError",
+  "submitters that are not submit buttons": "string:r:TypeError b:TypeError br:TypeError bb:TypeError t:TypeError sb:TypeError",
   "the message of a submitter that is no submit button": "threw TypeError: Failed to construct 'FormData': The specified element is not a submit button.",
   "the message of a submitter of another form": "threw NotFoundError: Failed to construct 'FormData': The specified element is not owned by this form element.",
   "a null or undefined submitter": "string:24,24,0",
@@ -30,7 +30,7 @@
   "reset of a form in a document of no window": "string:0,x",
   "reset of a form not in the document": "string:1,d",
   "formResetCallback": "string:event reset:fv: after",
-  "formResetCallback of a reset button's click": "string:after",
+  "formResetCallback of a reset button's click": "string:after 0",
   "reset buttons": "string:ir:d:1 br:d:1 dis:x:0 bdis:x:0",
   "a reset button and its form owner": "string:x,d",
   "a canceled click of a reset button": "string:x",
@@ -38,6 +38,9 @@
   "a reset button inside a link": "string:d:true d:true",
   "the reset event of a form inside another": "string:outer capturing 1 | div | outer capturing 1 || d",
   "a submitter inside a reset button of another form": "string:s:x i:x bs:x bs:x",
-  "a submitter of the same form inside its reset button": "string:x"
+  "a submitter of the same form inside its reset button": "string:x",
+  "reset of a radio group with several checked attributes": "string:001001 \"g\"=\"3\" \"h\"=\"b\"",
+  "reset of a checkbox with a checked attribute in a namespace": "string:false,false,",
+  "formResetCallback of a reset button's click after a microtask": "string:reset:fc:"
  }
 }

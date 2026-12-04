@@ -497,12 +497,15 @@ void HTMLFormElement::Reset() {
   for (ListedElement* const element : ListedElements().ToVector()) {
     elements.emplace_back(element);
   }
-  for (const cppgc::Persistent<ListedElement>& element : elements) {
-    HTMLElement& html_element = element->ToHTMLElement();
-    if (element->IsElementInternals()) {
-      custom_element::EnqueueFormResetCallback(html_element);
-    } else if (html_element.IsFormControlElement()) {
-      static_cast<HTMLFormControlElement&>(html_element).Reset();
+  {
+    RadioButtonResetScope radio_button_reset_scope(*this);
+    for (const cppgc::Persistent<ListedElement>& element : elements) {
+      HTMLElement& html_element = element->ToHTMLElement();
+      if (element->IsElementInternals()) {
+        custom_element::EnqueueFormResetCallback(html_element);
+      } else if (html_element.IsFormControlElement()) {
+        static_cast<HTMLFormControlElement&>(html_element).Reset();
+      }
     }
   }
   is_in_reset_function_ = false;

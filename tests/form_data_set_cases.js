@@ -4,7 +4,7 @@
 // with its reset event, formResetCallback, and reset buttons. Its value is the record as JSON, each case's value or
 // error by name.
 
-(() => {
+(async () => {
   const show = (value) => {
     if (value === null) return "null";
     if (value === undefined) return "undefined";
@@ -60,7 +60,7 @@
   run("submitters that are not submit buttons", () =>
     holding("<input type=reset id=r><input type=button id=b><button type=reset id=br><button type=button id=bb>" +
       "<input id=t><select><button id=sb>b</button></select>", (form) =>
-      ["r", "b", "br", "bb", "t"].map((id) => {
+      ["r", "b", "br", "bb", "t", "sb"].map((id) => {
         try {
           new FormData(form, form.querySelector("#" + id));
           return id + ":ok";
@@ -334,7 +334,8 @@
       form.querySelector("input").value = "x";
       form.querySelector("[type=reset]").click();
       log.push("after");
-      return take();
+      const seen = log.splice(log.indexOf("after"), 1);
+      return seen.join(" ") + " " + log.length;
     }));
 
   // Reset buttons.
@@ -465,6 +466,31 @@
       return input.value;
     }));
 
+  // Reset of radio groups and checkboxes.
+  run("reset of a radio group with several checked attributes", () =>
+    holding("<input type=radio name=g value=1 checked><input type=radio name=g value=2>" +
+      "<input type=radio name=g value=3 checked><input type=radio name=g value=4>" +
+      "<input type=radio name=h value=a><input type=radio name=h value=b checked>", (form) => {
+      const radios = [...form.querySelectorAll("input")];
+      radios[3].checked = true;
+      radios[4].checked = true;
+      form.reset();
+      return radios.map((radio) => (radio.checked ? 1 : 0)).join("") + " " + entries(new FormData(form));
+    }));
+  run("reset of a checkbox with a checked attribute in a namespace", () =>
+    holding("<input type=checkbox name=c>", (form) => {
+      const checkbox = form.querySelector("input");
+      checkbox.setAttributeNS("urn:test", "checked", "");
+      const before = checkbox.checked;
+      checkbox.checked = false;
+      form.reset();
+      return [before, checkbox.checked, entries(new FormData(form))].join(",");
+    }));
+
+  // What a microtask checkpoint runs: the reactions that a reset button's
+  // click queued with no CEReactions call around it.
   take();
+  await null;
+  run("formResetCallback of a reset button's click after a microtask", () => take());
   return JSON.stringify(cases);
 })();
