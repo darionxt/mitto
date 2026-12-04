@@ -20,6 +20,7 @@
 
 #include "mitto/dom/radio_input_type.h"
 
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/platform_locale.h"
 
@@ -35,8 +36,14 @@ bool RadioInputType::ValueMissing(std::u16string_view) const {
     return false;
   }
   // RadioButtonGroupScope::IsInRequiredGroup() and
-  // CheckedRadioButtonForGroup(), or for a radio button of no form that is not
-  // connected, the walk of its tree from its root.
+  // CheckedRadioButtonForGroup() of the form whose group it joined, or of its
+  // tree, or for a radio button of no form that is not connected, the walk of
+  // its tree from its root.
+  if (const HTMLFormElement* const form = input.RadioButtonGroupForm()) {
+    const HTMLFormElement::RadioGroupState state =
+        form->GetRadioGroupState(*name);
+    return state.has_required && !state.has_checked;
+  }
   bool is_member = false;
   bool is_required = false;
   bool is_checked = false;

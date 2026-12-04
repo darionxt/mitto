@@ -64,6 +64,21 @@
     const button = make("button", { commandfor: "x", command: "toggle-popover" });
     return `${button.type}|${button.willValidate}`;
   });
+  run("willValidate of a button whose command went", () => {
+    const results = [];
+    const button = make("button");
+    button.setAttribute("command", "toggle-popover");
+    button.type = "bogus";
+    button.removeAttribute("command");
+    results.push(`${button.type}:${button.willValidate}`);
+    const other = make("button", { type: "bogus" });
+    other.setAttribute("commandfor", "x");
+    other.removeAttribute("commandfor");
+    results.push(`${other.type}:${other.willValidate}`);
+    other.type = "also-bogus";
+    results.push(`${other.type}:${other.willValidate}`);
+    return results.join(",");
+  });
   run("willValidate of readonly select, textarea, button", () =>
     ["select", "textarea", "button"].map((tag) => `${tag}:${make(tag, { readonly: "" }).willValidate}`).join(","));
   run("willValidate in a datalist", () => [$("indatalist"), $("sdl"), $("tadl")].map((e) => e.willValidate).join(","));
@@ -517,6 +532,27 @@
     a.remove();
     form.remove();
     return `${result}|${seen.join(",")}`;
+  });
+  run("form checkValidity() with a listener that changes a radio group", () => {
+    const form = make("form");
+    const radios = ["a", "b", "c", "d"].map((id) => input("radio", { id, name: "g", required: "" }));
+    const others = ["e", "f"].map((id) => input("radio", { id, name: "h" }));
+    form.append(...radios, ...others);
+    const seen = [];
+    form.addEventListener("invalid", (e) => {
+      seen.push(e.target.id);
+      if (e.target.id === "a") radios[2].checked = true;
+    }, true);
+    const first = form.checkValidity();
+    others[0].required = true;
+    const second = form.checkValidity();
+    radios[2].checked = false;
+    radios[3].removeAttribute("required");
+    radios[0].removeAttribute("required");
+    radios[1].removeAttribute("required");
+    radios[2].name = "moved";
+    const third = form.checkValidity();
+    return `${first}|${second}|${third}|${seen.join(",")}`;
   });
   run("form checkValidity() skips fieldsets and outputs", () => {
     const form = make("form");

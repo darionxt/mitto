@@ -241,6 +241,10 @@ class HTMLInputElement final : public TextControlElement {
   // insertion join it one by one in tree order; or those of its tree with no
   // form, for one of neither. Selectors read the same group.
   std::vector<HTMLInputElement*> RadioButtonGroup();
+  // The form whose radio button groups it has joined, or null.
+  HTMLFormElement* RadioButtonGroupForm() const {
+    return radio_button_group_form_.Get();
+  }
 
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the

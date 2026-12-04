@@ -115,9 +115,10 @@ def test_validation_follows_the_features_of_blink_that_it_asks() -> None:
     )
 
 
-# A form's checkValidity() of 10,000 radio buttons of their own names, and the removal of 50,000 of one name: each finds
-# its group among the form's radio buttons of its name, as Blink's RadioButtonGroupScope keeps them by name, rather than
-# among all of them, and a removal takes a button out of its group with no look at the rest.
+# A form's checkValidity() of 10,000 radio buttons of their own names, and that of 50,000 of one name and their removal:
+# each finds its group among the form's radio buttons of its name, as Blink's RadioButtonGroupScope keeps them by name,
+# rather than among all of them, the group's state is found once for them all, and a removal takes a button out of its
+# group with no look at the rest.
 _RADIO_SCRIPT = """(() => {
   const form = document.createElement("form");
   // Element's append(), as a form's named getter would look among its controls for "append" each time.
@@ -140,9 +141,13 @@ _RADIO_SCRIPT = """(() => {
     radio.name = "same";
     append.call(group, radio);
   }
+  for (const radio of Array.prototype.slice.call(group.elements, 0, 10000)) radio.required = true;
+  start = performance.now();
+  const groupValid = group.checkValidity();
+  const groupTime = performance.now() - start;
   start = performance.now();
   group.textContent = "";
-  return JSON.stringify({ valid, time, removal: performance.now() - start });
+  return JSON.stringify({ valid, time, groupValid, groupTime, removal: performance.now() - start });
 })()"""
 _RADIO_BUDGET_MS = 1000
 # 50,000 radio buttons of one name leave their form in about 9 ms on an M4, and took 557 ms with a look at the group for
@@ -154,7 +159,7 @@ _SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
 
 @pytest.mark.alone
 def test_a_form_of_many_radio_buttons_validates_in_proportion() -> None:
-    """A form's checkValidity() looks at each radio button's own group, and a removal at none.
+    """A form's checkValidity() looks at each radio button's own group once, and a removal at none.
 
     On a sanitizer build it skips: the hosted sanitizer runners run five to ten times as slowly, so the budget doesn't
     fit there.
@@ -164,6 +169,8 @@ def test_a_form_of_many_radio_buttons_validates_in_proportion() -> None:
     timing: dict[str, Any] = json.loads(_run_program(_RADIO_SCRIPT))
     assert timing["valid"] is False
     assert timing["time"] < _RADIO_BUDGET_MS
+    assert timing["groupValid"] is False
+    assert timing["groupTime"] < _RADIO_BUDGET_MS
     assert timing["removal"] < _RADIO_REMOVAL_BUDGET_MS
 
 

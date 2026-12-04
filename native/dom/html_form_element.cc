@@ -216,6 +216,7 @@ const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
 }
 
 void HTMLFormElement::AddRadioButton(HTMLInputElement& input) {
+  RadioButtonChanged();
   const std::u16string* const name = input.FindAttribute(u"name");
   input.radio_button_group_name_ = name ? *name : std::u16string();
   input.radio_button_place_ = radio_buttons_.size();
@@ -227,6 +228,7 @@ void HTMLFormElement::AddRadioButton(HTMLInputElement& input) {
 }
 
 void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
+  RadioButtonChanged();
   // In its group's places, the last of the group takes its slot.
   const auto found = radio_button_places_.find(input.radio_button_group_name_);
   CHECK(found != radio_button_places_.end());
@@ -236,6 +238,7 @@ void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
   moved_in_group->radio_button_group_slot_ = input.radio_button_group_slot_;
   places.pop_back();
   if (places.empty()) {
+    radio_group_states_.erase(found->first);
     radio_button_places_.erase(found);
   }
   // Among all of them, the last radio button takes its place.
@@ -247,6 +250,27 @@ void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
     last->radio_button_place_ = input.radio_button_place_;
   }
   radio_buttons_.pop_back();
+}
+
+HTMLFormElement::RadioGroupState HTMLFormElement::GetRadioGroupState(
+    std::u16string_view name) const {
+  auto found = radio_group_states_.find(name);
+  if (found == radio_group_states_.end()) {
+    found = radio_group_states_
+                .emplace(std::u16string(name),
+                         std::pair<uint64_t, RadioGroupState>())
+                .first;
+  }
+  auto& [version, state] = found->second;
+  if (version != radio_buttons_version_) {
+    state = RadioGroupState();
+    for (const HTMLInputElement* const button : RadioButtonsNamed(name)) {
+      state.has_required |= button->FindAttribute(u"required") != nullptr;
+      state.has_checked |= button->Checked();
+    }
+    version = radio_buttons_version_;
+  }
+  return state;
 }
 
 std::vector<HTMLInputElement*> HTMLFormElement::RadioButtonsNamed(

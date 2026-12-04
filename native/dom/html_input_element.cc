@@ -599,6 +599,9 @@ bool HTMLInputElement::Checked() const {
 }
 
 void HTMLInputElement::SetChecked(bool checked) {
+  if (radio_button_group_form_) {
+    radio_button_group_form_->RadioButtonChanged();
+  }
   // Blink's HTMLInputElement::SetChecked(): dirty, also when it stays.
   const bool was_checked = Checked();
   dirty_checkedness_ = true;
@@ -700,6 +703,11 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
                                         const std::u16string* old_value,
                                         const std::u16string* new_value) {
   TextControlElement::AttributeChanged(name, old_value, new_value);
+  // Its checkedness, which the checked attribute gives until it is dirty, and
+  // its required attribute play a part in its group's state.
+  if (radio_button_group_form_) {
+    radio_button_group_form_->RadioButtonChanged();
+  }
   if (name.namespace_uri) {
     return;
   }
@@ -1054,23 +1062,44 @@ bool HTMLInputElement::TypeMismatch() const {
   return input_type_->TypeMismatch();
 }
 
+// Value() copies the value, which Blink's String shares, so a constraint that
+// cannot apply answers before it is read: only a radio button's group, and
+// otherwise the required attribute, makes a value missing; only a pattern
+// attribute makes one mismatch; and only a steppable type has a range or a
+// step.
 bool HTMLInputElement::ValueMissing() const {
+  if (input_type_->type() != InputType::Type::kRadio &&
+      !FindAttribute(u"required")) {
+    return false;
+  }
   return input_type_->ValueMissing(Value());
 }
 
 bool HTMLInputElement::PatternMismatch() const {
+  if (!FindAttribute(u"pattern")) {
+    return false;
+  }
   return input_type_->PatternMismatch(Value());
 }
 
 bool HTMLInputElement::RangeUnderflow() const {
+  if (!input_type_->IsSteppable()) {
+    return false;
+  }
   return input_type_->RangeUnderflow(Value());
 }
 
 bool HTMLInputElement::RangeOverflow() const {
+  if (!input_type_->IsSteppable()) {
+    return false;
+  }
   return input_type_->RangeOverflow(Value());
 }
 
 bool HTMLInputElement::StepMismatch() const {
+  if (!input_type_->IsSteppable()) {
+    return false;
+  }
   return input_type_->StepMismatch(Value());
 }
 
@@ -1086,11 +1115,13 @@ std::u16string HTMLInputElement::ValidationMessage() const {
 }
 
 bool HTMLInputElement::IsInRange() const {
-  return WillValidate() && input_type_->IsInRange(Value());
+  return input_type_->IsSteppable() && WillValidate() &&
+         input_type_->IsInRange(Value());
 }
 
 bool HTMLInputElement::IsOutOfRange() const {
-  return WillValidate() && input_type_->IsOutOfRange(Value());
+  return input_type_->IsSteppable() && WillValidate() &&
+         input_type_->IsOutOfRange(Value());
 }
 
 bool HTMLInputElement::RecalcWillValidate() const {
