@@ -2383,7 +2383,7 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
   // user agent shadow tree, of which a Page has none. Without policies, which
   // allow everything, nothing more is asked, so the parser's style attributes
   // cost nothing.
-  Window* const context = GetDocument().ContextWindow();
+  Window* const context = GetDocument().ExecutionContextWindow();
   if (!context) {
     return;
   }

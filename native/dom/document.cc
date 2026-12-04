@@ -1928,11 +1928,9 @@ void Document::ProcessBaseElement() {
     const std::u16string_view stripped =
         base::TrimString(*href, u" \t\n\f\r", base::TRIM_ALL);
     if (!stripped.empty()) {
-      base_element_url = FallbackBaseUrl().Resolve(stripped);
-      // A URL that is not valid keeps what it was given, as a KURL does.
-      if (!base_element_url.is_valid()) {
-        base_element_url = GURL(stripped);
-      }
+      // KURL(FallbackBaseURL(), href): one that does not resolve keeps the
+      // canonicalizer's output, so that a policy names and refuses it.
+      base_element_url = ResolveUrlKeepingFailure(FallbackBaseUrl(), stripped);
     }
   }
   const bool data_or_javascript = base_element_url.SchemeIs("data") ||
@@ -1958,8 +1956,9 @@ void Document::ProcessBaseElement() {
   // The policies are those of the document's execution context, its window
   // or the window that made it, as DocumentInit::WithExecutionContext() gives
   // a document that a script makes its creator's. A document of none, such as
-  // one whose window has gone on to another, gets the fallback too.
-  Window* const context = ContextWindow();
+  // one whose window has gone on to another or lost its frame, gets the
+  // fallback too.
+  Window* const context = ExecutionContextWindow();
   base_element_url_ = !data_or_javascript && context &&
                               context->GetContentSecurityPolicy()->AllowBaseURI(
                                   base_element_url)
@@ -2148,6 +2147,13 @@ DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,
 
 MarkupPosition Document::EventHandlerPosition() const {
   return parser_ ? parser_->TextPosition() : MarkupPosition();
+}
+
+Window* Document::ExecutionContextWindow() const {
+  if (window_) {
+    return window_->GetFrame() ? window_.Get() : nullptr;
+  }
+  return creator_.Get();
 }
 
 std::optional<MarkupPosition> Document::ParserPositionOutsideWrite() const {

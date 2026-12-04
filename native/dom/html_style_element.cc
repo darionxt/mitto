@@ -127,8 +127,9 @@ void HTMLStyleElement::ProcessAndNotify() {
 bool HTMLStyleElement::AllowInlineStyle(const std::u16string& text) {
   // CSP is bypassed for style elements in user agent shadow DOM, of which a
   // Page has none. A document of no execution context, such as one whose
-  // window has gone on to another, has no policies to ask and refuses it.
-  Window* const context = GetDocument().ContextWindow();
+  // window has gone on to another or lost its frame, has no policies to ask
+  // and refuses it.
+  Window* const context = GetDocument().ExecutionContextWindow();
   if (!context) {
     return false;
   }

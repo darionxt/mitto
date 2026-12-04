@@ -258,6 +258,26 @@
     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
    }
   },
+  "base-uri-none": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "base-uri 'none'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><base href=\"//bad host/\">\n</head><body>\n<script>\nattempt('base', base);\nattempt('href', () => document.querySelector('base').href);\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
   "xhtml": {
    "/p": {
     "headers": [
@@ -1569,6 +1589,39 @@
     [
      "error",
      "Setting the document's base URI to 'http://{A}/http/' violates the following Content Security Policy directive: \"base-uri https:\". The action has been blocked."
+    ]
+   ]
+  },
+  "base-uri-none": {
+   "value": {
+    "events": [
+     [
+      "http://bad%20host/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      34,
+      35,
+      "/p",
+      "base-uri 'none'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "base ok {O}/p",
+     "href ok http://bad%20host/"
+    ],
+    "loads": [],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Setting the document's base URI to 'http://bad%20host/' violates the following Content Security Policy directive: \"base-uri 'none'\". The action has been blocked."
     ]
    ]
   },

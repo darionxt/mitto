@@ -10,11 +10,11 @@ another namespace and on an element in no document, copies elements, inserts sty
 with nonces as an attribute and by the IDL attribute, and changes a style element's text and type, as well as giving
 innerHTML, DOMParser and a document of createHTMLDocument() style attributes and style elements. The base element's URL,
 parsed or set, is of the document's origin, its scheme upgraded to https, on another port, of another origin or encoded,
-not valid, and goes. One case is an XHTML document. The expected values in tests/data/csp_inline_styles_cases.json,
-which holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same
-twice: what each call gave or threw, which style elements fired load or error, the document's base URL, which imports
-and images the window fetched, the fields of each securitypolicyviolation event at the document, and the page's console
-lines.
+not valid, scheme-relative with a space in its host, and goes. One case is an XHTML document. The expected values in
+tests/data/csp_inline_styles_cases.json, which holds each case's pages too, are what headless Chrome for Testing
+157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which style elements fired load or
+error, the document's base URL, which imports and images the window fetched, the fields of each securitypolicyviolation
+event at the document, and the page's console lines.
 """
 
 from __future__ import annotations

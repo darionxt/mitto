@@ -333,7 +333,8 @@ void XmlDomBuilder::StartElement(
 
   // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
   // the parser's, of the parser's document, already started where its
-  // scripts never run, and its text begins where the reader is.
+  // scripts never run, and its text begins where the reader is, and a style
+  // element's too, before a constructor may insert it.
   const auto make_parser_script = [&](Element& created) {
     if (IsHtmlScript(created)) {
       auto& script = static_cast<HTMLScriptElement&>(created);
@@ -349,6 +350,11 @@ void XmlDomBuilder::StartElement(
         script.SetAlreadyStarted();
       }
       script.SetStartPosition(position.line, position.column);
+    } else if (created.HasHTMLTagName(u"style")) {
+      // A style element makes its sheet of all of its text, which starts
+      // where the reader is, though its sheet blocks nothing, as this parser
+      // does not wait for style sheets.
+      static_cast<HTMLStyleElement&>(created).SetCreatedByXmlParser();
     }
   };
 
@@ -409,13 +415,9 @@ void XmlDomBuilder::StartElement(
   }
   // An object loads nothing until the parser has put in its children, as
   // Blink's BeginParsingChildren() and CreateElementFlags::ByParser() have
-  // it, and a style element makes its sheet of all of its text, which starts
-  // where the reader is, though its sheet blocks nothing, as this parser does
-  // not wait for style sheets.
+  // it.
   if (element->HasHTMLTagName(u"object")) {
     static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
-  } else if (element->HasHTMLTagName(u"style")) {
-    static_cast<HTMLStyleElement*>(element)->SetCreatedByXmlParser();
   }
   // The attributes go on after a constructor, which may have set some, one
   // by one, so that observed ones queue attributeChangedCallback.
