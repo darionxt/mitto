@@ -316,12 +316,20 @@ void ElementInternals::DidChangeForm() {
 }
 
 void ElementInternals::DisabledStateMightBeChanged() {
-  const bool new_disabled = IsActuallyDisabled();
+  if (!ancestor_disabled_) {
+    ancestor_disabled_ = HasDisabledFieldSetAncestor();
+  }
+  const bool new_disabled =
+      target_->FindAttribute(u"disabled") || *ancestor_disabled_;
   if (is_disabled_ == new_disabled) {
     return;
   }
   is_disabled_ = new_disabled;
   custom_element::EnqueueFormDisabledCallback(*target_, new_disabled);
+}
+
+void ElementInternals::ForgetAncestorDisabledState() {
+  ancestor_disabled_.reset();
 }
 
 bool ElementInternals::ElementWillValidate() const {

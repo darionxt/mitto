@@ -186,6 +186,7 @@ void ListedElement::DidMoveToNewDocument(Document& old_document) {
 }
 
 void ListedElement::InsertedInto(Node& insertion_point) {
+  ForgetAncestorDisabledState();
   if (!form_was_set_by_parser_ || !form_ ||
       &HighestAncestorOrSelf(insertion_point) !=
           &HighestAncestorOrSelf(*form_)) {
@@ -199,6 +200,7 @@ void ListedElement::InsertedInto(Node& insertion_point) {
 }
 
 void ListedElement::RemovedFrom(Node& insertion_point) {
+  ForgetAncestorDisabledState();
   HTMLElement& element = ToHTMLElement();
   if (insertion_point.IsConnected() && element.FindAttribute(u"form")) {
     SetFormAttributeTargetObserver(nullptr);
@@ -289,10 +291,12 @@ void ListedElement::FormAttributeTargetChanged() {
 }
 
 bool ListedElement::IsActuallyDisabled() const {
+  return ToHTMLElement().FindAttribute(u"disabled") ||
+         HasDisabledFieldSetAncestor();
+}
+
+bool ListedElement::HasDisabledFieldSetAncestor() const {
   const HTMLElement& element = ToHTMLElement();
-  if (element.FindAttribute(u"disabled")) {
-    return true;
-  }
   // UpdateAncestorDisabledState(): the HTML ancestors up to the tree's root.
   const Element* last_legend_ancestor = nullptr;
   for (const Node* node = element.ParentNode(); node;
@@ -326,6 +330,7 @@ void ListedElement::DisabledAttributeChanged() {
 }
 
 void ListedElement::AncestorDisabledStateWasChanged() {
+  ForgetAncestorDisabledState();
   DisabledAttributeChanged();
 }
 

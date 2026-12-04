@@ -266,6 +266,7 @@ class ElementInternals final : public bindings::ScriptWrappable,
   // form-associated, and its readonly attribute bars it.
   void DidChangeForm() override;
   void DisabledStateMightBeChanged() override;
+  void ForgetAncestorDisabledState() override;
   bool ElementWillValidate() const override;
   bool ReadOnlyPreventsConstraintValidation() const override;
   bool IsReadOnly() const override;
@@ -290,6 +291,11 @@ class ElementInternals final : public bindings::ScriptWrappable,
   std::optional<bindings::ValidityStateFlags> validity_flags_;
   // The disabled state that formDisabledCallback was last given.
   bool is_disabled_ = false;
+  // Whether a fieldset ancestor disabled the target when the internals last
+  // looked, as Blink keeps it until an insertion, a removal or a fieldset's
+  // notice: a customized form control's internals hear of no fieldset, and
+  // formDisabledCallback follows what they found, as in Chrome.
+  std::optional<bool> ancestor_disabled_;
   cppgc::Member<CustomStateSet> states_;
   std::map<std::u16string, std::u16string, std::less<>>
       accessibility_semantics_;

@@ -181,6 +181,13 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // DisabledStateMightBeChanged() is told: after an insertion, a removal and
   // the changes above.
   virtual void DisabledStateMightBeChanged() {}
+  // Whether a disabled fieldset ancestor disables it, but in that fieldset's
+  // first legend, found again each time.
+  bool HasDisabledFieldSetAncestor() const;
+  // A subclass that keeps what it found of the fieldset ancestors, as Blink
+  // keeps ancestor_disabled_state_, forgets it: on an insertion, a removal
+  // and a fieldset's notice.
+  virtual void ForgetAncestorDisabledState() {}
 
   // Whether the element is a candidate as its willValidate says, which
   // IsNotCandidateOrValid() asks, as Blink's asks HTMLElement::willValidate():

@@ -600,11 +600,14 @@
     const moved = take();
     fieldset.disabled = true;
     const disabled = take() + " " + input.matches(":disabled");
+    input.disabled = true;
+    input.disabled = false;
+    const own = take() + " " + input.matches(":disabled");
     fieldset.remove();
     a.remove();
     b.remove();
     take();
-    return [inserted, changed, moved, disabled].join(" | ");
+    return [inserted, changed, moved, disabled, own].join(" | ");
   });
   run("a customized output's :enabled and :disabled", () => {
     class FaceOutput extends HTMLOutputElement {
