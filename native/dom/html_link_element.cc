@@ -721,7 +721,12 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   params.charset = document.Encoding();
   params.is_link_preload = true;
   params.initiator_name = u"link";
+  // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
+  // which 'strict-dynamic' takes for a script.
   params.nonce = Nonce();
+  params.parser_disposition = created_by_parser_
+                                  ? ParserDisposition::kParserInserted
+                                  : ParserDisposition::kNotParserInserted;
   return document.Fetcher().RequestResource(params);
 }
 

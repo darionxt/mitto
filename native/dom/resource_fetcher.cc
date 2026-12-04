@@ -15,6 +15,7 @@
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
@@ -539,12 +540,23 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                        ? ContentSecurityPolicy::ReportingDisposition::kReport
                        : ContentSecurityPolicy::ReportingDisposition::
                              kSuppressReporting};
-  window->CheckCSPForRequest(request_context, params.url, csp_options);
+  // A prefetch has no request context yet, as LinkPrefetchResource::Fetch()
+  // names none, so no report-only policy holds it.
+  if (params.type != ResourceType::kLinkPrefetch) {
+    window->CheckCSPForRequest(request_context, params.url, csp_options);
+  }
   // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
   // for a preload: the enforced policies' refusal, and a URL with a user or a
   // password, with ResourceForBlockedRequest(), and its entry.
+  // CanRequest() refuses a URL that the document may not show before it asks
+  // the enforced policies, as SecurityOrigin::CanDisplay() refuses it, whose
+  // direct-launch scheme holds navigations alone, so the policies report
+  // nothing of one, which goes on as before.
+  const bool displayable = params.url.SchemeIs("google-chrome") ||
+                           CanDisplay(*window, params.url, /*report=*/false);
   if (document->RefusesRequestWhileFreezing(params.url) ||
-      !window->AllowedByEnforcedCSP(request_context, params.url, csp_options) ||
+      (displayable && !window->AllowedByEnforcedCSP(request_context, params.url,
+                                                    csp_options)) ||
       window->BlocksCredentialedSubresource(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
         params.type, params.url, params.mode, params.credentials);

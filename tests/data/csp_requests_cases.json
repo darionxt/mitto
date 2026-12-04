@@ -68,6 +68,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -212,6 +303,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -385,6 +567,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -534,6 +807,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -702,6 +1066,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -784,7 +1239,7 @@
     },
     "/p": {
      "headers": [],
-     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s.js\" id=\"parser\"></script>\n<script nonce=\"abc\" src=\"http://{B}/s.js\" id=\"parser_nonce\"></script>\n<script integrity=\"sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY=\" crossorigin src=\"http://{B}/s2.js\" id=\"parser_integrity\"></script>\n<script type=\"module\" src=\"http://{B}/m.js\" id=\"parser_module\"></script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('dynamic-nonce', () => { const s = document.createElement('script'); s.nonce = 'abc'; s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import-from-nonced', () => import(B('/m.js')).then(m => 'ok ' + m.default, said));\nawait step('self', () => { const s = document.createElement('script'); s.src = '/s.js'; const p = element(s); document.body.append(s); return p; });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s1.js\" id=\"parser\"></script>\n<script nonce=\"abc\" src=\"http://{B}/s3.js\" id=\"parser_nonce\"></script>\n<script integrity=\"sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY=\" crossorigin src=\"http://{B}/s2.js\" id=\"parser_integrity\"></script>\n<script type=\"module\" src=\"http://{B}/m1.js\" id=\"parser_module\"></script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s4.js'); const p = element(s); document.body.append(s); return p; });\nawait step('dynamic-nonce', () => { const s = document.createElement('script'); s.nonce = 'abc'; s.src = B('/s5.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import-from-nonced', () => import(B('/m2.js')).then(m => 'ok ' + m.default, said));\nawait step('self', () => { const s = document.createElement('script'); s.src = '/s.js'; const p = element(s); document.body.append(s); return p; });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
     }
    },
    "start": "/p",
@@ -846,6 +1301,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -945,7 +1491,7 @@
        "script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='"
       ]
      ],
-     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s.js\" id=\"parser\"></script>\n<script nonce=\"abc\" src=\"http://{B}/s.js\" id=\"parser_nonce\"></script>\n<script integrity=\"sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY=\" crossorigin src=\"http://{B}/s2.js\" id=\"parser_integrity\"></script>\n<script type=\"module\" src=\"http://{B}/m.js\" id=\"parser_module\"></script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('dynamic-nonce', () => { const s = document.createElement('script'); s.nonce = 'abc'; s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import-from-nonced', () => import(B('/m.js')).then(m => 'ok ' + m.default, said));\nawait step('self', () => { const s = document.createElement('script'); s.src = '/s.js'; const p = element(s); document.body.append(s); return p; });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s1.js\" id=\"parser\"></script>\n<script nonce=\"abc\" src=\"http://{B}/s3.js\" id=\"parser_nonce\"></script>\n<script integrity=\"sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY=\" crossorigin src=\"http://{B}/s2.js\" id=\"parser_integrity\"></script>\n<script type=\"module\" src=\"http://{B}/m1.js\" id=\"parser_module\"></script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s4.js'); const p = element(s); document.body.append(s); return p; });\nawait step('dynamic-nonce', () => { const s = document.createElement('script'); s.nonce = 'abc'; s.src = B('/s5.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import-from-nonced', () => import(B('/m2.js')).then(m => 'ok ' + m.default, said));\nawait step('self', () => { const s = document.createElement('script'); s.src = '/s.js'; const p = element(s); document.body.append(s); return p; });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
     }
    },
    "start": "/p",
@@ -1007,6 +1553,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -1106,7 +1743,7 @@
        "script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='"
       ]
      ],
-     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s.js\" id=\"parser\"></script>\n<script nonce=\"abc\" src=\"http://{B}/s.js\" id=\"parser_nonce\"></script>\n<script integrity=\"sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY=\" crossorigin src=\"http://{B}/s2.js\" id=\"parser_integrity\"></script>\n<script type=\"module\" src=\"http://{B}/m.js\" id=\"parser_module\"></script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('dynamic-nonce', () => { const s = document.createElement('script'); s.nonce = 'abc'; s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import-from-nonced', () => import(B('/m.js')).then(m => 'ok ' + m.default, said));\nawait step('self', () => { const s = document.createElement('script'); s.src = '/s.js'; const p = element(s); document.body.append(s); return p; });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s1.js\" id=\"parser\"></script>\n<script nonce=\"abc\" src=\"http://{B}/s3.js\" id=\"parser_nonce\"></script>\n<script integrity=\"sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY=\" crossorigin src=\"http://{B}/s2.js\" id=\"parser_integrity\"></script>\n<script type=\"module\" src=\"http://{B}/m1.js\" id=\"parser_module\"></script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s4.js'); const p = element(s); document.body.append(s); return p; });\nawait step('dynamic-nonce', () => { const s = document.createElement('script'); s.nonce = 'abc'; s.src = B('/s5.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import-from-nonced', () => import(B('/m2.js')).then(m => 'ok ' + m.default, said));\nawait step('self', () => { const s = document.createElement('script'); s.src = '/s.js'; const p = element(s); document.body.append(s); return p; });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
     }
    },
    "start": "/p",
@@ -1168,6 +1805,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -1267,7 +1995,7 @@
        "script-src 'nonce-abc' 'strict-dynamic'"
       ]
      ],
-     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s.js\" id=\"parser\"></script>\n<script nonce=\"abc\">document.write('<script id=\"written\" src=\"' + B('/s.js') + '\"><\\/script>');</script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import', () => import(B('/m.js')).then(m => 'ok ' + m.default, said));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'fetch-keepalive',\n             () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status);\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  await step(prefix + 'json-import', () => import(url('/j.json'), {with: {type: 'json'}})\n             .then(m => 'ok ' + m.default.a, said));\n}\n</script>\n</head>\n<body>\n<script src=\"http://{B}/s1.js\" id=\"parser\"></script>\n<script nonce=\"abc\">document.write('<script id=\"written\" src=\"' + B('/s6.js') + '\"><\\/script>');</script>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('dynamic', () => { const s = document.createElement('script'); s.src = B('/s4.js'); const p = element(s); document.body.append(s); return p; });\nawait step('import', () => import(B('/m2.js')).then(m => 'ok ' + m.default, said));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
     }
    },
    "start": "/p",
@@ -1329,6 +2057,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -1485,6 +2304,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -1658,6 +2568,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -1807,6 +2808,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -1980,6 +3072,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -2129,6 +3312,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -2302,6 +3576,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -2463,6 +3828,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -2612,6 +4068,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -2793,6 +4340,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -2942,6 +4580,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -3115,6 +4844,97 @@
      ],
      "body": "export default 1;"
     },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
     "/j.json": {
      "headers": [
       [
@@ -3264,6 +5084,97 @@
      "body": "window.loaded = (window.loaded || []).concat('s2');"
     },
     "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/s1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s1');"
+    },
+    "/s3.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s3');"
+    },
+    "/s4.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s4');"
+    },
+    "/s5.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s5');"
+    },
+    "/s6.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "window.loaded = (window.loaded || []).concat('s6');"
+    },
+    "/m1.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/m2.js": {
      "headers": [
       [
        "Access-Control-Allow-Origin",
@@ -4148,17 +6059,37 @@
     [
      "{B}",
      "GET",
-     "/m.js"
+     "/m1.js"
     ],
     [
      "{B}",
      "GET",
-     "/s.js"
+     "/m2.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s1.js"
     ],
     [
      "{B}",
      "GET",
      "/s2.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s3.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s4.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s5.js"
     ]
    ]
   },
@@ -4167,7 +6098,7 @@
     "done": true,
     "events": [
      [
-      "http://{B}/m.js",
+      "http://{B}/m1.js",
       "script-src-elem",
       "script-src-elem",
       "enforce",
@@ -4179,7 +6110,7 @@
       "#document"
      ],
      [
-      "http://{B}/s.js",
+      "http://{B}/s1.js",
       "script-src-elem",
       "script-src-elem",
       "enforce",
@@ -4191,13 +6122,13 @@
       "#document"
      ],
      [
-      "http://{B}/s.js",
+      "http://{B}/s4.js",
       "script-src-elem",
       "script-src-elem",
       "enforce",
       "http://{A}/p",
       61,
-      131,
+      132,
       "",
       200,
       "#document"
@@ -4217,15 +6148,15 @@
    "console": [
     [
      "error",
-     "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+     "Loading the script 'http://{B}/s1.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ],
     [
      "error",
-     "Loading the script 'http://{B}/m.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+     "Loading the script 'http://{B}/m1.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ],
     [
      "error",
-     "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+     "Loading the script 'http://{B}/s4.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ]
    ],
    "hits": [
@@ -4242,17 +6173,22 @@
     [
      "{B}",
      "GET",
-     "/m.js"
-    ],
-    [
-     "{B}",
-     "GET",
-     "/s.js"
+     "/m2.js"
     ],
     [
      "{B}",
      "GET",
      "/s2.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s3.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s5.js"
     ]
    ]
   },
@@ -4261,7 +6197,7 @@
     "done": true,
     "events": [
      [
-      "http://{B}/m.js",
+      "http://{B}/m1.js",
       "script-src-elem",
       "script-src-elem",
       "report",
@@ -4273,7 +6209,7 @@
       "#document"
      ],
      [
-      "http://{B}/s.js",
+      "http://{B}/s1.js",
       "script-src-elem",
       "script-src-elem",
       "report",
@@ -4285,13 +6221,13 @@
       "#document"
      ],
      [
-      "http://{B}/s.js",
+      "http://{B}/s4.js",
       "script-src-elem",
       "script-src-elem",
       "report",
       "http://{A}/p",
       61,
-      131,
+      132,
       "",
       200,
       "#document"
@@ -4311,15 +6247,15 @@
    "console": [
     [
      "info",
-     "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+     "Loading the script 'http://{B}/s1.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
     ],
     [
      "info",
-     "Loading the script 'http://{B}/m.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+     "Loading the script 'http://{B}/m1.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
     ],
     [
      "info",
-     "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+     "Loading the script 'http://{B}/s4.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
     ]
    ],
    "hits": [
@@ -4336,17 +6272,37 @@
     [
      "{B}",
      "GET",
-     "/m.js"
+     "/m1.js"
     ],
     [
      "{B}",
      "GET",
-     "/s.js"
+     "/m2.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s1.js"
     ],
     [
      "{B}",
      "GET",
      "/s2.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s3.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s4.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s5.js"
     ]
    ]
   },
@@ -4355,7 +6311,7 @@
     "done": true,
     "events": [
      [
-      "http://{B}/s.js",
+      "http://{B}/s1.js",
       "script-src-elem",
       "script-src-elem",
       "enforce",
@@ -4367,7 +6323,7 @@
       "#document"
      ],
      [
-      "http://{B}/s.js",
+      "http://{B}/s6.js",
       "script-src-elem",
       "script-src-elem",
       "enforce",
@@ -4389,19 +6345,19 @@
    "console": [
     [
      "error",
-     "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'nonce-abc' 'strict-dynamic'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+     "Loading the script 'http://{B}/s1.js' violates the following Content Security Policy directive: \"script-src 'nonce-abc' 'strict-dynamic'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ],
     [
      "warning",
-     "A parser-blocking, cross site (i.e. different eTLD+1) script, http://{B}/s.js, is invoked via document.write. The network request for this script MAY be blocked by the browser in this or a future page load due to poor network connectivity. If blocked in this page load, it will be confirmed in a subsequent console message. See https://www.chromestatus.com/feature/5718547946799104 for more details."
+     "A parser-blocking, cross site (i.e. different eTLD+1) script, http://{B}/s6.js, is invoked via document.write. The network request for this script MAY be blocked by the browser in this or a future page load due to poor network connectivity. If blocked in this page load, it will be confirmed in a subsequent console message. See https://www.chromestatus.com/feature/5718547946799104 for more details."
     ],
     [
      "error",
-     "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'nonce-abc' 'strict-dynamic'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+     "Loading the script 'http://{B}/s6.js' violates the following Content Security Policy directive: \"script-src 'nonce-abc' 'strict-dynamic'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ],
     [
      "warning",
-     "A parser-blocking, cross site (i.e. different eTLD+1) script, http://{B}/s.js, is invoked via document.write. The network request for this script MAY be blocked by the browser in this or a future page load due to poor network connectivity. If blocked in this page load, it will be confirmed in a subsequent console message. See https://www.chromestatus.com/feature/5718547946799104 for more details."
+     "A parser-blocking, cross site (i.e. different eTLD+1) script, http://{B}/s6.js, is invoked via document.write. The network request for this script MAY be blocked by the browser in this or a future page load due to poor network connectivity. If blocked in this page load, it will be confirmed in a subsequent console message. See https://www.chromestatus.com/feature/5718547946799104 for more details."
     ]
    ],
    "hits": [
@@ -4413,12 +6369,12 @@
     [
      "{B}",
      "GET",
-     "/m.js"
+     "/m2.js"
     ],
     [
      "{B}",
      "GET",
-     "/s.js"
+     "/s4.js"
     ]
    ]
   },

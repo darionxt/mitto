@@ -1058,6 +1058,8 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
           ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_)) {
     context->AddBlockedResourceTiming(url_, u"xmlhttprequest",
                                       /*render_blocking=*/false);
+    // The blob that open() resolved goes, as nothing reads it.
+    blob_url_entry_.reset();
     FailLoader();
     return;
   }

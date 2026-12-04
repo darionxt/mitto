@@ -27,10 +27,10 @@ class Window;
 bool CanNavigate(Frame& source, Frame& target, const GURL& url);
 
 // SecurityOrigin::CanDisplay() and SchemeRegistry::IsDirectLaunchScheme():
-// whether the document of `window` may show `url`, and if not, its console says
-// why: no file: URL, no blob: or filesystem: URL of another origin, none of
-// Chrome's own schemes, and none that starts Chrome.
-bool CanDisplay(Window& window, const GURL& url);
+// whether the document of `window` may show `url`, and if not, unless `report`
+// is false, its console says why: no file: URL, no blob: or filesystem: URL of
+// another origin, none of Chrome's own schemes, and none that starts Chrome.
+bool CanDisplay(Window& window, const GURL& url, bool report = true);
 
 // The script of the javascript: URL `url`: its text after the scheme, its
 // escapes decoded as UTF-8, or as Latin-1 where they are not UTF-8.

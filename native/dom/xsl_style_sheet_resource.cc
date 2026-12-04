@@ -154,13 +154,18 @@ bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
 }
 
 // What the ResourceFetcher of `window` asks before it fetches what XSLT and
-// the XML parser load: the window's report-only policies first, then
+// the XML parser load: the window's report-only policies first, for an XSLT
+// style sheet, then
 // CanRequest(), which refuses a URL of another origin in mode same-origin and
 // one that the enforced policies refuse, with an entry of its own.
 bool CanRequestForXml(Window& window,
                       const GURL& url,
                       ContentSecurityPolicy::RequestContext request_context) {
-  window.CheckCSPForRequest(request_context, url);
+  // A RawResource's request has no context yet, as FetchSynchronously()
+  // names none, so no report-only policy holds it.
+  if (request_context != ContentSecurityPolicy::RequestContext::kSubresource) {
+    window.CheckCSPForRequest(request_context, url);
+  }
   if (!CanRequestInModeSameOrigin(window, url)) {
     return false;
   }

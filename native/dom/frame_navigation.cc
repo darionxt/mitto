@@ -187,8 +187,11 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
       "gesture. See https://www.chromestatus.com/feature/5851021045661696.");
 }
 
-bool CanDisplay(Window& window, const GURL& url) {
+bool CanDisplay(Window& window, const GURL& url, bool report) {
   if (url.SchemeIs("google-chrome")) {
+    if (!report) {
+      return false;
+    }
     window.AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Not allowed to navigate to direct-launch scheme '",
@@ -207,9 +210,11 @@ bool CanDisplay(Window& window, const GURL& url) {
             : !std::ranges::contains(kSchemes, url.scheme())) {
     return true;
   }
-  window.AddConsoleMessage(
-      ConsoleLevel::kError,
-      base::StrCat({"Not allowed to load local resource: ", ElidedUrl(url)}));
+  if (report) {
+    window.AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Not allowed to load local resource: ", ElidedUrl(url)}));
+  }
   return false;
 }
 

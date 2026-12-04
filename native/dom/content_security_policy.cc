@@ -1253,6 +1253,18 @@ void ContentSecurityPolicy::ReportViolation(
     }
   }
   init.sample = ViolationSample(violation.sample_prefix, violation.sample);
+  // GatherSecurityPolicyViolationEventData() strips the source file as it
+  // strips the blocked URL, for the effective directive: of another origin, to
+  // its origin alone under frame-src or object-src.
+  if (!init.source_file.empty() &&
+      (violation.directive == u"frame-src" ||
+       violation.directive == u"object-src" ||
+       violation.directive == u"fenced-frame-src")) {
+    init.source_file = StripURLForUseInReport(
+        delegate_->GetSecurityOrigin(), GURL(init.source_file),
+        violation.directive == u"object-src" ? CSPDirectiveName::kObjectSrc
+                                             : CSPDirectiveName::kFrameSrc);
+  }
   // A worker's outside settings, its creator's policies over its top-level
   // module graph, fire no event, as Blink's OutsideSettingsCSPDelegate
   // dispatches one only behind
