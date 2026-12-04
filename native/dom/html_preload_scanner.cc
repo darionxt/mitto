@@ -783,7 +783,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (name == u"rel") {
       const LinkRelAttribute rel(value);
       link_is_style_sheet_ = rel.is_style_sheet && !rel.is_alternate &&
-                             !rel.is_icon && !rel.is_dns_prefetch;
+                             !rel.is_icon && !rel.is_touch_icon &&
+                             !rel.is_dns_prefetch;
       link_is_preconnect_ = rel.is_preconnect;
       link_is_preload_ = rel.is_link_preload;
       link_is_modulepreload_ = rel.is_module_preload;

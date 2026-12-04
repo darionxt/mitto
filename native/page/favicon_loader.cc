@@ -10,6 +10,7 @@
 #include "base/no_destructor.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_head_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -143,7 +144,11 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
     if (!candidates[index].SchemeIs(url::kDataScheme)) {
       active->CheckCSPForRequest(
           ContentSecurityPolicy::RequestContext::kFavicon, candidates[index]);
-      if (!active->AllowedByEnforcedCSP(
+      // CanRequest() refuses one that the window may not show before it asks
+      // the enforced policies, which then report nothing of it.
+      if (CanDisplaySubresource(active->GetSecurityOrigin(),
+                                candidates[index]) &&
+          !active->AllowedByEnforcedCSP(
               ContentSecurityPolicy::RequestContext::kFavicon,
               candidates[index])) {
         active->AddBlockedResourceTiming(candidates[index], kInitiatorType,

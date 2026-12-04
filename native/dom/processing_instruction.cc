@@ -420,26 +420,26 @@ void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
   // ResourceFetcher holds it to the report-only policies before CanRequest()
   // refuses it for its origin, as RequestResource() does for one that it lets
   // through.
+  // A document that freezes refuses it then, with an entry of its own, and
+  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
+  // one, with an entry of its own, before the Page refuses it for its origin.
+  bool refused = false;
   if (window && params.url.is_valid() &&
       !url::Origin::Create(params.url)
            .IsSameOriginWith(window->GetSecurityOrigin())) {
     window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kXslt,
                                params.url);
-  }
-  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
-  // one, with an entry of its own, before the Page refuses it for its origin.
-  // A document that freezes refuses it first.
-  const bool refused_by_policy =
-      window && params.url.is_valid() &&
-      params.url.SchemeIs(url::kDataScheme) && !document.FreezingInProgress() &&
-      !window->AllowedByEnforcedCSP(
-          ContentSecurityPolicy::RequestContext::kXslt, params.url);
-  if (refused_by_policy) {
-    window->AddBlockedResourceTiming(params.url, params.initiator_name,
-                                     /*render_blocking=*/false);
+    refused = document.RefusesRequestWhileFreezing(params.url) ||
+              (params.url.SchemeIs(url::kDataScheme) &&
+               !window->AllowedByEnforcedCSP(
+                   ContentSecurityPolicy::RequestContext::kXslt, params.url));
+    if (refused) {
+      window->AddBlockedResourceTiming(params.url, params.initiator_name,
+                                       /*render_blocking=*/false);
+    }
   }
   Resource* const resource =
-      window && params.url.is_valid() && !refused_by_policy &&
+      window && params.url.is_valid() && !refused &&
               CanRequestInModeSameOrigin(*window, params.url)
           ? document.Fetcher().RequestResource(params)
           : nullptr;

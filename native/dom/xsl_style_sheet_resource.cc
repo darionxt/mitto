@@ -167,14 +167,15 @@ bool CanRequestForXml(Window& window,
   if (request_context != ContentSecurityPolicy::RequestContext::kSubresource) {
     window.CheckCSPForRequest(request_context, url);
   }
-  // CanRequest() asks no mode of an XSLT style sheet's data: URL, so the
-  // enforced policies hold one before the Page refuses it for its origin,
-  // unless the document freezes, which refuses it first; the XML parser's
-  // own origin check comes before any raw read.
-  const bool data_url =
-      url.SchemeIs(url::kDataScheme) &&
-      request_context == ContentSecurityPolicy::RequestContext::kXslt &&
-      !window.GetDocument().FreezingInProgress();
+  // A document that freezes refuses it first, with an entry of its own, as
+  // the ResourceFetcher does.
+  if (window.GetDocument().RefusesRequestWhileFreezing(url)) {
+    window.AddBlockedResourceTiming(url, u"xml", /*render_blocking=*/false);
+    return false;
+  }
+  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
+  // one before the Page refuses it for its origin.
+  const bool data_url = url.SchemeIs(url::kDataScheme);
   if (!data_url && !CanRequestInModeSameOrigin(window, url)) {
     return false;
   }
@@ -283,7 +284,9 @@ std::optional<std::string> FetchXmlExternalResourceSynchronously(
     CanRequestInModeSameOrigin(*context, url);
     return std::nullopt;
   }
-  if (!CanRequestForXml(*window, url,
+  // XMLDocumentParser's ShouldAllowExternalLoad() asks the origin first.
+  if (!CanRequestInModeSameOrigin(*window, url) ||
+      !CanRequestForXml(*window, url,
                         ContentSecurityPolicy::RequestContext::kSubresource)) {
     return std::nullopt;
   }
