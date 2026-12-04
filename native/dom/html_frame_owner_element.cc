@@ -330,6 +330,17 @@ void HTMLFrameOwnerElement::OpenURL() {
     if (!has_lazy_load_observer_ && LazyLoadIfPossible(url)) {
       return;
     }
+    // HTMLFrameOwnerElement::LoadOrRedirectSubframe() asks
+    // FrameLoader::AllowRequestForThisFrame() about a new frame's request
+    // before its navigation asks again: a javascript: URL goes through the
+    // policies of the element's window twice, so a report-only one reports it
+    // twice, and a sandbox that withholds the frame's origin stops it after
+    // the first.
+    if (url.SchemeIs(url::kJavaScriptScheme) &&
+        (!AllowInlineJavascriptUrl(*window, JavascriptUrlSource(url), this) ||
+         (GetSandboxFlags() & SandboxFlags::kOrigin) != SandboxFlags::kNone)) {
+      return;
+    }
   } else if (!CanNavigate(*parent, *content_frame_, url) ||
              LazyLoadIfPossible(url)) {
     return;

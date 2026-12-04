@@ -23,6 +23,7 @@
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/body_stream_buffer.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/dom_timer.h"
@@ -200,9 +201,11 @@ void ExecutionContext::BindToContext(v8::Isolate* isolate,
 
 void ExecutionContext::SetCodeGenerationFromStrings(
     bool allowed,
-    const std::u16string& error_message) {
+    const std::u16string& error_message,
+    const std::u16string& wasm_error_message) {
   code_generation_from_strings_allowed_ = allowed;
   code_generation_error_message_ = error_message;
+  wasm_code_generation_error_message_ = wasm_error_message;
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
   if (!isolate) {
     return;
@@ -222,6 +225,8 @@ void ExecutionContext::ApplyCodeGenerationFromStrings(
       code_generation_from_strings_allowed_);
   context->SetErrorMessageForCodeGenerationFromStrings(
       bindings::ToV8String(isolate, code_generation_error_message_));
+  context->SetErrorMessageForWasmCodeGeneration(
+      bindings::ToV8String(isolate, wasm_code_generation_error_message_));
 }
 
 ExecutionContext::HeldTask::HeldTask() = default;
@@ -320,6 +325,12 @@ void ExecutionContext::AddConsoleMessage(ConsoleLevel level, std::string text) {
   }
 }
 
+bool ExecutionContext::AllowStringTimer(std::u16string_view handler) {
+  return GetContentSecurityPolicy()->AllowEval(
+      ContentSecurityPolicy::ReportingDisposition::kReport,
+      ContentSecurityPolicy::ExceptionStatus::kWillNotThrowException, handler);
+}
+
 int32_t ExecutionContext::SetTimeout(
     v8::Local<v8::Function> handler,
     int32_t timeout,
@@ -340,6 +351,11 @@ int32_t ExecutionContext::SetTimeout(
       IsWindow() ? "Window" : "WorkerGlobalScope", "setTimeout", compliant,
       exception_state);
   if (exception_state.HadException()) {
+    return 0;
+  }
+  // DOMTimer's IsAllowed(): then the context's policies, which report a string
+  // that they refuse, as an eval that throws nothing.
+  if (!timers_ || !AllowStringTimer(handler)) {
     return 0;
   }
   // As Chrome, a string handler gets none of the arguments.
@@ -370,6 +386,9 @@ int32_t ExecutionContext::SetInterval(
       IsWindow() ? "Window" : "WorkerGlobalScope", "setInterval", compliant,
       exception_state);
   if (exception_state.HadException()) {
+    return 0;
+  }
+  if (!timers_ || !AllowStringTimer(handler)) {
     return 0;
   }
   return timers_ ? timers_->SetInterval(handler, timeout) : 0;

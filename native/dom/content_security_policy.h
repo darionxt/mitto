@@ -46,10 +46,13 @@
 #ifndef MITTO_DOM_CONTENT_SECURITY_POLICY_H_
 #define MITTO_DOM_CONTENT_SECURITY_POLICY_H_
 
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/content_security_policy.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -57,6 +60,7 @@
 
 namespace mitto {
 
+class Element;
 class ExecutionContext;
 
 class ContentSecurityPolicy final
@@ -107,11 +111,70 @@ class ContentSecurityPolicy final
   void LogInfoToConsole(std::string message);
 
   // Blink's ShouldCheckEval(): whether a policy, enforced or report-only,
-  // checks what code a script compiles from strings, which requiring Trusted
-  // Types does, and EvalDisabledErrorMessage(), the message of the EvalError
-  // that a refusal throws.
+  // checks what code a script compiles from strings, which a script-src
+  // without 'unsafe-eval' and requiring Trusted Types do, and
+  // EvalDisabledErrorMessage(), the message of the EvalError that a refusal
+  // throws: the first such policy's, as Blink's
+  // CSPDirectiveListShouldDisableEval() words it.
   bool ShouldCheckEval() const;
   std::u16string EvalDisabledErrorMessage() const;
+  // WasmEvalDisabledErrorMessage(): the message of the CompileError that a
+  // refusal to compile WebAssembly throws, empty while every policy allows
+  // it.
+  std::u16string WasmEvalDisabledErrorMessage() const;
+
+  // What an inline check is of, as Blink's InlineType has it.
+  enum class InlineType {
+    kNavigation,
+    kScriptSpeculationRules,
+    kScriptAttribute,
+    kScript,
+    kStyleAttribute,
+    kStyle,
+  };
+  // Whether a refusal reports a violation, as Blink's ReportingDisposition.
+  enum class ReportingDisposition { kReport, kSuppressReporting };
+  // Whether the caller throws for a refusal, whose message the console then
+  // does not repeat, as Blink's ExceptionStatus.
+  enum class ExceptionStatus { kWillThrowException, kWillNotThrowException };
+  // Where inline content is, as Blink's context URL and one-based
+  // TextPosition give it, which a violation names while no script runs.
+  // Line 0 is none.
+  struct ContextLocation {
+    std::u16string url;
+    int line = 0;
+    int column = 0;
+  };
+
+  static bool IsScriptInlineType(InlineType inline_type);
+  // Blink's IsNonceableElement(): whether `element`'s nonce counts, which it
+  // does not for an element whose tag had an attribute twice, or one of
+  // whose attributes names or holds "<script", "<style" or "<link".
+  static bool IsNonceableElement(const Element& element);
+
+  // Blink's AllowInline(): whether each policy lets `content` of `element`,
+  // an inline script, handler, javascript: URL or style, run or apply, by
+  // 'unsafe-inline', `nonce`, its hash, which 'unsafe-hashes' lets a handler
+  // or attribute match, or 'strict-dynamic' for a script that no parser
+  // inserted, reporting a violation of each policy that refuses it unless
+  // `reporting` suppresses that.
+  bool AllowInline(
+      InlineType inline_type,
+      Element* element,
+      std::u16string_view content,
+      std::u16string_view nonce,
+      const ContextLocation& location,
+      ReportingDisposition reporting = ReportingDisposition::kReport);
+  // AllowEval(): whether each policy lets a script compile `content`, a
+  // string that eval(), Function() or a timer takes, reporting a violation
+  // of each that refuses it.
+  bool AllowEval(ReportingDisposition reporting,
+                 ExceptionStatus exception_status,
+                 std::u16string_view content);
+  // AllowWasmCodeGeneration(): the same for compiling WebAssembly.
+  bool AllowWasmCodeGeneration(ReportingDisposition reporting,
+                               ExceptionStatus exception_status,
+                               std::u16string_view content);
 
   // Blink's AllowTrustedTypeAssignmentFailure(): reports a sink's failed
   // Trusted Type assignment, which `message` describes, of `sample` at the
@@ -131,17 +194,60 @@ class ContentSecurityPolicy final
                               AllowTrustedTypePolicyDetails& violation_details);
 
  private:
-  // Blink's ReportViolation() of `policy` for Trusted Types, of the directive
-  // `directive` and the blockedURI `blocked_uri`: the console's line, an
-  // error or for a report-only policy information, and the
-  // securitypolicyviolation event that a networking task fires at the
-  // document or the worker.
-  void ReportTrustedTypesViolation(const network::ContentSecurityPolicy& policy,
-                                   std::u16string_view directive,
-                                   std::u16string_view blocked_uri,
-                                   std::string_view console_message,
-                                   std::u16string_view sample,
-                                   std::u16string_view sample_prefix);
+  // What a violation reports, as Blink's ReportViolation() takes it.
+  struct Violation {
+    // The effective directive, which the event names as the violated one too.
+    std::u16string_view directive;
+    std::u16string_view blocked_uri;
+    // The console's message, before the policy's disposition is added.
+    std::string_view console_message;
+    // Whether the console hears of it: not of an enforced refusal whose
+    // message the caller's exception holds.
+    bool log_to_console = true;
+    std::u16string_view sample;
+    std::u16string_view sample_prefix;
+    // The element whose inline content the policy refused, at which the event
+    // fires while it is in the document, as Blink's DispatchViolationEvent()
+    // targets it.
+    RAW_PTR_EXCLUSION Element* element = nullptr;
+    // Where the content is, which the event names while no script runs.
+    RAW_PTR_EXCLUSION const ContextLocation* location = nullptr;
+  };
+  // Blink's ReportViolation() of `policy`: the console's line, an error or for
+  // a report-only policy information, and the securitypolicyviolation event
+  // that a networking task fires at the element, the document or the worker.
+  void ReportViolation(const network::ContentSecurityPolicy& policy,
+                       const Violation& violation);
+
+  // CSPDirectiveListAllowInline(), CheckInlineAndReportViolation(),
+  // CSPDirectiveListAllowEval(), CheckEvalAndReportViolation() and
+  // CSPDirectiveListAllowWasmCodeGeneration() of `policy`.
+  bool CSPDirectiveListAllowInline(const network::ContentSecurityPolicy& policy,
+                                   InlineType inline_type,
+                                   Element* element,
+                                   std::u16string_view content,
+                                   std::u16string_view nonce,
+                                   const ContextLocation& location,
+                                   ReportingDisposition reporting);
+  bool CheckInlineAndReportViolation(
+      const network::ContentSecurityPolicy& policy,
+      network::CSPDirectiveName directive_type,
+      const network::CSPSourceList* source_list,
+      Element* element,
+      std::u16string_view source,
+      const ContextLocation& location,
+      InlineType inline_type,
+      network::CSPDirectiveName effective_type);
+  bool CSPDirectiveListAllowEval(const network::ContentSecurityPolicy& policy,
+                                 ReportingDisposition reporting,
+                                 ExceptionStatus exception_status,
+                                 std::u16string_view content,
+                                 bool trusted_types_enforced);
+  bool CSPDirectiveListAllowWasmCodeGeneration(
+      const network::ContentSecurityPolicy& policy,
+      ReportingDisposition reporting,
+      ExceptionStatus exception_status,
+      std::u16string_view content);
 
   // CSPDirectiveListAllowTrustedTypePolicy() of `policy`.
   bool CSPDirectiveListAllowTrustedTypePolicy(
@@ -167,6 +273,15 @@ class ContentSecurityPolicy final
   std::vector<std::string> console_messages_;
   bool header_delivered_ = false;
   bool require_trusted_types_ = false;
+  // Whether a policy's directive for scripts lacks 'unsafe-eval'.
+  bool should_check_eval_ = false;
+  // The messages of the first policy that disables eval, or WebAssembly, as
+  // Blink's disable_eval_error_message_ and disable_wasm_eval_error_message_.
+  std::optional<std::u16string> disable_eval_error_message_;
+  std::optional<std::u16string> disable_wasm_eval_error_message_;
+  // The algorithms of the hashes of the script and style directives, whose
+  // digests of inline content an inline check computes.
+  std::set<network::IntegrityAlgorithm> hash_algorithms_used_;
 };
 
 }  // namespace mitto

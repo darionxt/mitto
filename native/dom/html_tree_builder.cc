@@ -1175,6 +1175,9 @@ class HtmlTreeBuilder {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
     }
+    if (token.has_duplicate_attribute) {
+      element->SetHasDuplicateAttribute();
+    }
     if (parser_input) {
       parser_input->ParserDidSetAttributes();
     }
@@ -1326,6 +1329,9 @@ class HtmlTreeBuilder {
       }
       for (const HtmlAttribute& attribute : token.attributes) {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+      }
+      if (token.has_duplicate_attribute) {
+        element->SetHasDuplicateAttribute();
       }
     }
     references_->Keep(element.Get());

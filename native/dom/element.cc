@@ -25,6 +25,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
@@ -2326,7 +2327,10 @@ Node* Element::CloneWithoutChildren(Document& document) const {
              nonce && !nonce->empty()) {
     copy->nonce_ = *nonce;
   }
-  copy->DidCloneAttributes();
+  {
+    const CloningAttributesScope cloning;
+    copy->DidCloneAttributes();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }

@@ -46,9 +46,7 @@
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "url/origin.h"
-#include "url/url_canon.h"
 #include "url/url_constants.h"
-#include "url/url_util.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -338,11 +336,13 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   const NavigationClient* const navigation = window.GetNavigationClient();
   const bool had_navigation =
       navigation && navigation->HasProvisionalNavigation();
-  // LocalDOMWindow::CheckAndGetJavascriptUrl(): the require-trusted-types-for
-  // pre-navigation check, which leaves an empty script to run once it refuses
-  // the source.
-  std::optional<std::u16string> checked =
-      TrustedTypesCheckForJavascriptURLinNavigation(source, &window);
+  // LocalDOMWindow::CheckAndGetJavascriptUrl(): the window's own policies,
+  // then the require-trusted-types-for pre-navigation check, which leave an
+  // empty script to run once they refuse the source.
+  std::optional<std::u16string> checked;
+  if (AllowInlineJavascriptUrl(window, source, /*element=*/nullptr)) {
+    checked = TrustedTypesCheckForJavascriptURLinNavigation(source, &window);
+  }
   // The default policy may have taken the frame or its document away, which
   // leaves the script nowhere to run, as
   // ClassicScript::RunScriptAndReturnValue() finds no script state of a window
@@ -434,18 +434,12 @@ void ProcessJavaScriptUrl(Window& window, const GURL& url) {
     return;
   }
   Document& document = window.GetDocument();
-  const std::string_view spec = url.spec();
-  const std::string_view after_scheme =
-      spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1);
-  url::RawCanonOutputW<1024> decoded;
-  url::DecodeUrlEscapeSequences(
-      after_scheme, url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
   if (document.IsInitialEmptyDocument()) {
     document.SetLoadEventProgress(
         Document::LoadEventProgress::kLoadEventNotRun);
   }
   if (const std::optional<uint64_t> task =
-          document.AddPendingJavaScriptUrl(std::u16string(decoded.view()))) {
+          document.AddPendingJavaScriptUrl(JavascriptUrlSource(url))) {
     window.GetTasks()->PostTask(
         TaskType::kNetworking,
         base::BindOnce(&ExecuteJavaScriptUrls,
@@ -537,6 +531,15 @@ void StartNavigation(Window& window,
   Document& document = window.GetDocument();
   // One that does not parse goes on, as Blink's does, to the browser.
   GURL url = request.url;
+  // FrameLoader::AllowRequestForThisFrame(): a javascript: URL first goes
+  // through the policies of the window that starts the navigation, which
+  // report at the frame's element.
+  if (url.SchemeIs(url::kJavaScriptScheme) && request.origin_window &&
+      !AllowInlineJavascriptUrl(
+          *request.origin_window, JavascriptUrlSource(url),
+          window.GetFrame() ? window.GetFrame()->Owner() : nullptr)) {
+    return;
+  }
   if (!CanDisplay(request.origin_window ? *request.origin_window : window,
                   url)) {
     return;

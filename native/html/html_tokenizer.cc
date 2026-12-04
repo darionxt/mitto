@@ -529,6 +529,7 @@ void HtmlTokenizer::FinishAttributeName() {
   if (duplicate) {
     ReportError(Code::kDuplicateAttribute);
     current_attribute_is_duplicate_ = true;
+    current_token_.has_duplicate_attribute = true;
   }
 }
 

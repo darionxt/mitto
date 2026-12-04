@@ -5,16 +5,19 @@
 // Upstream: third_party/blink/renderer/core/page/frame_tree.cc
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
+// Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
 
 #ifndef MITTO_DOM_FRAME_NAVIGATION_H_
 #define MITTO_DOM_FRAME_NAVIGATION_H_
 
+#include <string>
 #include <string_view>
 
 #include "url/gurl.h"
 
 namespace mitto {
 
+class Element;
 class Frame;
 class Window;
 
@@ -28,6 +31,19 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url);
 // why: no file: URL, no blob: or filesystem: URL of another origin, none of
 // Chrome's own schemes, and none that starts Chrome.
 bool CanDisplay(Window& window, const GURL& url);
+
+// The script of the javascript: URL `url`: its text after the scheme, its
+// escapes decoded as UTF-8, or as Latin-1 where they are not UTF-8.
+std::u16string JavascriptUrlSource(const GURL& url);
+
+// LocalDOMWindow::AllowInlineJavascriptUrl(): whether the policies of `window`
+// let a javascript: URL whose script is `source` run, which they check as the
+// whole URL, its escapes decoded, at line 1 of the window's URL. A refusal is
+// reported at `element`, the element of the frame that it would navigate, if
+// any.
+bool AllowInlineJavascriptUrl(Window& window,
+                              std::u16string_view source,
+                              Element* element);
 
 // FrameTree::FindOrCreateFrameForNavigation(): the frame that `name` names for
 // a navigation of `source` to `url`, or null for one that it may not navigate,

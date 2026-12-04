@@ -12,6 +12,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_script_runner.h"
 #include "mitto/dom/document_write_intervention.h"
@@ -328,6 +329,37 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   if (script_type_ == ScriptTypeAtPrepare::kClassic &&
       ScriptElement().NomoduleAttributeValue()) {
     return nullptr;
+  }
+  // <spec step="18">If el does not have a src content attribute, and the Should
+  // element's inline behavior be blocked by Content Security Policy? algorithm
+  // returns "Blocked" when given el, "script", and source text, then return.
+  // [CSP]</spec>
+  //
+  // The script's place, which a violation names, resets for a write, as
+  // Blink's does. Without policies, which allow everything, the document's URL,
+  // which a data: URL's document holds whole, is not copied for each script.
+  ContentSecurityPolicy* const csp = context_window->GetContentSecurityPolicy();
+  if (!src && !csp->GetParsedPolicies().empty()) {
+    ContentSecurityPolicy::ContextLocation location{
+        .url = element_document.UrlForBinding(), .line = 1, .column = 1};
+    if (!element_document.IsInDocumentWrite()) {
+      location.line = ScriptElement().StartLine() + 1;
+      location.column = ScriptElement().StartColumn() + 1;
+    }
+    if (!csp->AllowInline(
+            // HTMLScriptElement::AllowInlineScriptForCSP(); an SVG script's
+            // is always a script's.
+            script_type_ == ScriptTypeAtPrepare::kSpeculationRules &&
+                    element_->HasHTMLTagName(u"script")
+                ? ContentSecurityPolicy::InlineType::kScriptSpeculationRules
+                : ContentSecurityPolicy::InlineType::kScript,
+            element_.Get(), source_text,
+            ContentSecurityPolicy::IsNonceableElement(*element_)
+                ? element_->Nonce()
+                : std::u16string(),
+            location)) {
+      return nullptr;
+    }
   }
   // Step 19.
   if (!IsScriptForEventSupported()) {

@@ -425,9 +425,11 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // policies (ContentSecurityPolicy::ShouldCheckEval()): only a context whose
   // policies check eval asks the code generation callback about a string.
   // Each context has its own, which a context that this is bound to later
-  // takes too.
+  // takes too, as does the message of the CompileError that a refusal to
+  // compile WebAssembly throws, which the isolate's callback decides on.
   void SetCodeGenerationFromStrings(bool allowed,
-                                    const std::u16string& error_message);
+                                    const std::u16string& error_message,
+                                    const std::u16string& wasm_error_message);
 
   // The resource that a link preloaded as fetch which a request of `method`
   // for `url` takes, if any, as Blink's MatchPreload() gives it. `has_header`
@@ -443,6 +445,9 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   ExecutionContext();
 
  private:
+  // DOMTimer's IsAllowed() for a string `handler`: whether the context's
+  // policies let it run, which report it if they refuse it.
+  bool AllowStringTimer(std::u16string_view handler);
   // The same for `request`.
   Resource* MatchFetchPreload(const Request& request);
   // Says in the console that a fetch() of `url` of mode no-cors would not
@@ -459,6 +464,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   ConsoleSink console_sink_;
   bool code_generation_from_strings_allowed_ = true;
   std::u16string code_generation_error_message_;
+  std::u16string wasm_code_generation_error_message_;
   PageStart start_;
   PageConnection connection_;
   uint64_t context_id_ = kNoDocument;

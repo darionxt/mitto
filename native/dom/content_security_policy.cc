@@ -38,13 +38,23 @@
 #include <utility>
 #include <vector>
 
+#include "base/base64.h"
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/memory/raw_ptr_exclusion.h"
+#include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/third_party/icu/icu_utf.h"
+#include "crypto/hash.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/html_script_element.h"
+#include "mitto/dom/script_loader.h"
 #include "mitto/dom/security_policy_violation_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -114,22 +124,30 @@ std::u16string ViolationSample(std::u16string_view sample_prefix,
   return result;
 }
 
+// The URL of a violation's source file: without its query, as Blink clears
+// it, and stripped for the report.
+std::u16string SourceFileOf(const GURL& source_url) {
+  GURL::Replacements without_query;
+  without_query.ClearQuery();
+  return StripURLForUseInReport(source_url.ReplaceComponents(without_query));
+}
+
 // Where the running script is, as Blink's CaptureSourceLocation() takes it of
-// the top of its stack: its script's URL, line and column, or nothing.
-void SetSourceLocation(bindings::SecurityPolicyViolationEventInit& init) {
+// the top of its stack: its script's URL, line and column. False without one.
+bool SetSourceLocation(bindings::SecurityPolicyViolationEventInit& init) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   if (!isolate || !isolate->InContext()) {
-    return;
+    return false;
   }
   v8::HandleScope scope(isolate);
   const v8::Local<v8::StackTrace> trace =
       v8::StackTrace::CurrentStackTrace(isolate, 1);
   if (trace->GetFrameCount() == 0) {
-    return;
+    return false;
   }
   const v8::Local<v8::StackFrame> frame = trace->GetFrame(isolate, 0);
   if (frame->GetLineNumber() <= 0) {
-    return;
+    return true;
   }
   std::u16string script_url;
   const v8::Local<v8::String> name = frame->GetScriptNameOrSourceURL();
@@ -138,13 +156,338 @@ void SetSourceLocation(bindings::SecurityPolicyViolationEventInit& init) {
     name->WriteV2(isolate, 0, name->Length(),
                   reinterpret_cast<uint16_t*>(script_url.data()));
   }
-  GURL source_url(script_url);
-  GURL::Replacements without_query;
-  without_query.ClearQuery();
-  init.source_file =
-      StripURLForUseInReport(source_url.ReplaceComponents(without_query));
+  init.source_file = SourceFileOf(GURL(script_url));
   init.line_number = frame->GetLineNumber();
   init.column_number = frame->GetColumn();
+  return true;
+}
+
+using network::CSPDirectiveName;
+using InlineType = ContentSecurityPolicy::InlineType;
+
+bool IsReportOnly(const network::ContentSecurityPolicy& csp) {
+  return csp.header.type == network::ContentSecurityPolicyType::kReport;
+}
+
+// A directive's name, as Blink's GetDirectiveName() gives it.
+std::u16string DirectiveName(CSPDirectiveName name) {
+  return base::UTF8ToUTF16(network::ToString(name));
+}
+
+std::string GetRawDirectiveForMessage(const network::ContentSecurityPolicy& csp,
+                                      CSPDirectiveName directive_name) {
+  const auto raw = csp.raw_directives.find(directive_name);
+  return base::StrCat(
+      {network::ToString(directive_name), " ",
+       raw != csp.raw_directives.end() ? raw->second : std::string()});
+}
+
+// Blink's StringUtf8Adaptor, lenient as it is by default: `text` in UTF-8, a
+// lone surrogate written as the three bytes of its value.
+std::string LenientUtf8(std::u16string_view text) {
+  std::string utf8;
+  utf8.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    base_icu::UChar32 code_point = text[i];
+    if (CBU16_IS_LEAD(code_point) && i + 1 < text.size() &&
+        CBU16_IS_TRAIL(text[i + 1])) {
+      code_point = CBU16_GET_SUPPLEMENTARY(code_point, text[i + 1]);
+      ++i;
+    }
+    base::WriteUnicodeCharacter(code_point, &utf8);
+  }
+  return utf8;
+}
+
+// The hash that a console message names: of the content in lenient UTF-8, as
+// Blink's message gives it, where the policies' hashes take it with lone
+// surrogates replaced (FillInCSPHashValues()).
+std::string GetSha256String(std::u16string_view content) {
+  const std::string utf8_content = LenientUtf8(content);
+  return base::StrCat({"sha256-", base::Base64Encode(crypto::hash::Sha256(
+                                      base::as_byte_span(utf8_content)))});
+}
+
+// https://w3c.github.io/webappsec-csp/#effective-directive-for-inline-check
+CSPDirectiveName EffectiveDirectiveForInlineCheck(InlineType inline_type) {
+  // 1. Switch on type: [spec text]
+  switch (inline_type) {
+    // "script":
+    // "navigation":
+    // 1. Return script-src-elem. [spec text]
+    case InlineType::kScript:
+    case InlineType::kScriptSpeculationRules:
+    case InlineType::kNavigation:
+      return CSPDirectiveName::kScriptSrcElem;
+
+    // "script attribute":
+    // 1. Return script-src-attr. [spec text]
+    case InlineType::kScriptAttribute:
+      return CSPDirectiveName::kScriptSrcAttr;
+
+    // "style":
+    // 1. Return style-src-elem. [spec text]
+    case InlineType::kStyle:
+      return CSPDirectiveName::kStyleSrcElem;
+
+    // "style attribute":
+    // 1. Return style-src-attr. [spec text]
+    case InlineType::kStyleAttribute:
+      return CSPDirectiveName::kStyleSrcAttr;
+  }
+  NOTREACHED();
+}
+
+// Blink's CSPOperativeDirective: the directive that applies and its source
+// list, null for none.
+struct CSPOperativeDirective {
+  CSPDirectiveName type = CSPDirectiveName::kUnknown;
+  RAW_PTR_EXCLUSION const network::CSPSourceList* source_list = nullptr;
+};
+
+CSPOperativeDirective OperativeDirective(
+    const network::ContentSecurityPolicy& csp,
+    CSPDirectiveName type,
+    CSPDirectiveName original_type = CSPDirectiveName::kUnknown) {
+  if (type == CSPDirectiveName::kUnknown) {
+    return CSPOperativeDirective{CSPDirectiveName::kUnknown, nullptr};
+  }
+
+  if (original_type == CSPDirectiveName::kUnknown) {
+    original_type = type;
+  }
+
+  const auto directive = csp.directives.find(type);
+
+  // If the directive does not exist, rely on the fallback directive.
+  return (directive != csp.directives.end())
+             ? CSPOperativeDirective{type, &directive->second}
+             : OperativeDirective(
+                   csp, network::CSPFallbackDirective(type, original_type),
+                   original_type);
+}
+
+bool IsScriptDirective(CSPDirectiveName directive_type) {
+  return (directive_type == CSPDirectiveName::kScriptSrc ||
+          directive_type == CSPDirectiveName::kScriptSrcV2 ||
+          directive_type == CSPDirectiveName::kScriptSrcAttr ||
+          directive_type == CSPDirectiveName::kScriptSrcElem ||
+          directive_type == CSPDirectiveName::kDefaultSrc);
+}
+
+bool IsStyleDirective(CSPDirectiveName directive_type) {
+  return (directive_type == CSPDirectiveName::kStyleSrc ||
+          directive_type == CSPDirectiveName::kStyleSrcAttr ||
+          directive_type == CSPDirectiveName::kStyleSrcElem ||
+          directive_type == CSPDirectiveName::kDefaultSrc);
+}
+
+bool CSPSourceListAllowNonce(const network::CSPSourceList& source_list,
+                             std::u16string_view nonce) {
+  const std::u16string_view nonce_stripped = StripWhiteSpace(nonce);
+  return !nonce_stripped.empty() &&
+         std::ranges::find(source_list.nonces,
+                           base::UTF16ToUTF8(nonce_stripped)) !=
+             source_list.nonces.end();
+}
+
+bool CSPSourceListAllowHash(const network::CSPSourceList& source_list,
+                            const network::IntegrityMetadata& hash_value) {
+  return std::ranges::find(source_list.hashes, hash_value) !=
+         source_list.hashes.end();
+}
+
+bool CSPSourceListIsHashOrNoncePresent(
+    const network::CSPSourceList& source_list) {
+  return !source_list.nonces.empty() || !source_list.hashes.empty();
+}
+
+bool CSPSourceListIsEvalHashPresent(const network::CSPSourceList& source_list) {
+  return !source_list.eval_hashes.empty();
+}
+
+bool CSPSourceListAllowAllInline(CSPDirectiveName directive_type,
+                                 InlineType inline_type,
+                                 const network::CSPSourceList& source_list) {
+  if (!IsScriptDirective(directive_type) && !IsStyleDirective(directive_type)) {
+    return false;
+  }
+
+  bool allow_inline = source_list.allow_inline;
+  if (inline_type == InlineType::kScriptSpeculationRules) {
+    allow_inline |= source_list.allow_inline_speculation_rules;
+  }
+
+  return allow_inline && !CSPSourceListIsHashOrNoncePresent(source_list) &&
+         (!IsScriptDirective(directive_type) || !source_list.allow_dynamic);
+}
+
+bool CheckAllowEval(const network::CSPSourceList* directive) {
+  // unsafe-eval is ignored if eval hashes are present.
+  return !directive ||
+         (!CSPSourceListIsEvalHashPresent(*directive) && directive->allow_eval);
+}
+
+// SupportsWasmEval() is false for a page: only an extension's scheme has
+// 'wasm-eval'.
+bool CheckWasmEval(const network::ContentSecurityPolicy& csp) {
+  const network::CSPSourceList* directive =
+      OperativeDirective(csp, CSPDirectiveName::kScriptSrc).source_list;
+  return !directive || directive->allow_eval ||
+         directive->allow_wasm_unsafe_eval;
+}
+
+bool CheckTrustedTypesEval(const network::ContentSecurityPolicy& csp) {
+  const network::CSPSourceList* directive =
+      OperativeDirective(csp, CSPDirectiveName::kScriptSrc).source_list;
+  return directive && directive->allow_trusted_types_eval;
+}
+
+bool CheckHash(const network::CSPSourceList* directive,
+               const network::IntegrityMetadata& hash_value) {
+  return !directive || CSPSourceListAllowHash(*directive, hash_value);
+}
+
+bool CheckUnsafeHashesAllowed(const network::CSPSourceList* directive) {
+  return !directive || directive->allow_unsafe_hashes;
+}
+
+bool CheckUnsafeHashesAllowed(InlineType inline_type,
+                              const network::CSPSourceList* directive) {
+  switch (inline_type) {
+    case InlineType::kNavigation:
+    case InlineType::kScriptAttribute:
+    case InlineType::kStyleAttribute:
+      return CheckUnsafeHashesAllowed(directive);
+
+    case InlineType::kScript:
+    case InlineType::kScriptSpeculationRules:
+    case InlineType::kStyle:
+      return true;
+  }
+  NOTREACHED();
+}
+
+bool CheckDynamic(const network::CSPSourceList* directive,
+                  CSPDirectiveName effective_type) {
+  // 'strict-dynamic' only applies to scripts
+  if (effective_type != CSPDirectiveName::kScriptSrc &&
+      effective_type != CSPDirectiveName::kScriptSrcV2 &&
+      effective_type != CSPDirectiveName::kScriptSrcAttr &&
+      effective_type != CSPDirectiveName::kScriptSrcElem &&
+      effective_type != CSPDirectiveName::kWorkerSrc) {
+    return false;
+  }
+  return !directive || directive->allow_dynamic;
+}
+
+bool IsMatchingNoncePresent(const network::CSPSourceList* directive,
+                            std::u16string_view nonce) {
+  return directive && CSPSourceListAllowNonce(*directive, nonce);
+}
+
+bool CSPDirectiveListAllowHash(const network::ContentSecurityPolicy& csp,
+                               const network::IntegrityMetadata& hash_value,
+                               InlineType inline_type) {
+  const CSPDirectiveName directive_type =
+      EffectiveDirectiveForInlineCheck(inline_type);
+  const network::CSPSourceList* operative_directive =
+      OperativeDirective(csp, directive_type).source_list;
+
+  // https://w3c.github.io/webappsec-csp/#match-element-to-source-list
+  // Step 5. If type is "script" or "style", or unsafe-hashes flag is true:
+  // [spec text]
+  return CheckUnsafeHashesAllowed(inline_type, operative_directive) &&
+         CheckHash(operative_directive, hash_value);
+}
+
+bool CSPDirectiveListAllowDynamic(const network::ContentSecurityPolicy& csp,
+                                  CSPDirectiveName directive_type) {
+  return CheckDynamic(OperativeDirective(csp, directive_type).source_list,
+                      directive_type);
+}
+
+bool CSPDirectiveListShouldCheckEval(
+    const network::ContentSecurityPolicy& csp) {
+  return !CheckAllowEval(
+      OperativeDirective(csp, CSPDirectiveName::kScriptSrc).source_list);
+}
+
+bool CSPDirectiveListRequiresTrustedTypes(
+    const network::ContentSecurityPolicy& csp) {
+  // Do we have "require-trusted-types-for 'script'", enforcing or not?
+  return csp.require_trusted_types_for ==
+         network::CSPRequireTrustedTypesFor::kScript;
+}
+
+// CSPDirectiveListShouldDisableEval(), as Chrome 157 has it with CSPHashesV1
+// off, which leaves eval hashes unmatched.
+bool CSPDirectiveListShouldDisableEval(
+    const network::ContentSecurityPolicy& csp,
+    std::u16string& error_message) {
+  const CSPOperativeDirective directive =
+      OperativeDirective(csp, CSPDirectiveName::kScriptSrc);
+  if (!CheckAllowEval(directive.source_list)) {
+    error_message = base::UTF8ToUTF16(base::StrCat(
+        {"Evaluating a string as JavaScript violates the following Content "
+         "Security Policy directive because 'unsafe-eval' is not an allowed "
+         "source of script: ",
+         GetRawDirectiveForMessage(csp, directive.type), "\".\n"}));
+    return true;
+  } else if (CSPDirectiveListRequiresTrustedTypes(csp)) {
+    error_message =
+        u"Evaluating a string as JavaScript violates this document's Trusted "
+        u"Type assignment requirements.";
+    return true;
+  }
+  return false;
+}
+
+bool CSPDirectiveListShouldDisableWasmEval(
+    const network::ContentSecurityPolicy& csp,
+    std::u16string& error_message) {
+  if (CheckWasmEval(csp)) {
+    return false;
+  }
+  const CSPOperativeDirective directive =
+      OperativeDirective(csp, CSPDirectiveName::kScriptSrc);
+  error_message = base::UTF8ToUTF16(base::StrCat(
+      {"Compiling or instantiating WebAssembly module violates the following "
+       "Content Security policy directive because 'unsafe-eval' is not an "
+       "allowed source of script in the following Content Security Policy "
+       "directive: \"",
+       GetRawDirectiveForMessage(csp, directive.type), "\"."}));
+  return true;
+}
+
+// FillInCSPHashValues(): the digests of `source` in UTF-8, its lone
+// surrogates replaced, by each algorithm that a policy's hashes use.
+std::vector<network::IntegrityMetadata> FillInCSPHashValues(
+    std::u16string_view source,
+    const std::set<network::IntegrityAlgorithm>& hash_algorithms_used) {
+  std::vector<network::IntegrityMetadata> csp_hash_values;
+  // Only bother normalizing the source/computing digests if there are any
+  // checks to be done.
+  if (hash_algorithms_used.empty()) {
+    return csp_hash_values;
+  }
+  const std::string utf8_source = base::UTF16ToUTF8(source);
+  static constexpr struct {
+    network::IntegrityAlgorithm csp_hash_algorithm;
+    crypto::hash::HashKind algorithm;
+  } kAlgorithmMap[] = {
+      {network::IntegrityAlgorithm::kSha256, crypto::hash::kSha256},
+      {network::IntegrityAlgorithm::kSha384, crypto::hash::kSha384},
+      {network::IntegrityAlgorithm::kSha512, crypto::hash::kSha512}};
+  for (const auto& algorithm_map : kAlgorithmMap) {
+    if (hash_algorithms_used.contains(algorithm_map.csp_hash_algorithm)) {
+      csp_hash_values.emplace_back(
+          algorithm_map.csp_hash_algorithm,
+          crypto::hash::Hash(algorithm_map.algorithm,
+                             base::as_byte_span(utf8_source)));
+    }
+  }
+  return csp_hash_values;
 }
 
 bool IsNotPolicyNameChar(char16_t c) {
@@ -250,19 +593,15 @@ void ContentSecurityPolicy::LogInfoToConsole(std::string message) {
 }
 
 bool ContentSecurityPolicy::ShouldCheckEval() const {
-  // CSPDirectiveListShouldCheckEval() of each policy is part 3's
-  // (script-src), which leaves requiring Trusted Types.
-  return TrustedTypesRequired();
+  return should_check_eval_ || TrustedTypesRequired();
 }
 
 std::u16string ContentSecurityPolicy::EvalDisabledErrorMessage() const {
-  // CSPDirectiveListShouldDisableEval() of the first policy that requires
-  // Trusted Types.
-  if (!TrustedTypesRequired()) {
-    return std::u16string();
-  }
-  return u"Evaluating a string as JavaScript violates this document's Trusted "
-         u"Type assignment requirements.";
+  return disable_eval_error_message_.value_or(std::u16string());
+}
+
+std::u16string ContentSecurityPolicy::WasmEvalDisabledErrorMessage() const {
+  return disable_wasm_eval_error_message_.value_or(std::u16string());
 }
 
 void ContentSecurityPolicy::UpdateCodeGenerationOfDelegate() {
@@ -270,7 +609,8 @@ void ContentSecurityPolicy::UpdateCodeGenerationOfDelegate() {
     return;
   }
   delegate_->SetCodeGenerationFromStrings(!ShouldCheckEval(),
-                                          EvalDisabledErrorMessage());
+                                          EvalDisabledErrorMessage(),
+                                          WasmEvalDisabledErrorMessage());
 }
 
 bool ContentSecurityPolicy::AllowTrustedTypeAssignmentFailure(
@@ -284,9 +624,11 @@ bool ContentSecurityPolicy::AllowTrustedTypeAssignmentFailure(
         network::CSPRequireTrustedTypesFor::kScript) {
       continue;
     }
-    ReportTrustedTypesViolation(policy, u"require-trusted-types-for",
-                                u"trusted-types-sink", message, sample,
-                                sample_prefix);
+    ReportViolation(policy, {.directive = u"require-trusted-types-for",
+                             .blocked_uri = u"trusted-types-sink",
+                             .console_message = message,
+                             .sample = sample,
+                             .sample_prefix = sample_prefix});
     allow &= policy.header.type == network::ContentSecurityPolicyType::kReport;
   }
   return allow;
@@ -344,37 +686,35 @@ bool ContentSecurityPolicy::CSPDirectiveListAllowTrustedTypePolicy(
                           "' violates the following Content Security policy "
                           "directive: \"",
                           raw_directive, "\"."});
-  ReportTrustedTypesViolation(policy, u"trusted-types", u"trusted-types-policy",
-                              message, policy_name, std::u16string_view());
+  ReportViolation(policy, {.directive = u"trusted-types",
+                           .blocked_uri = u"trusted-types-policy",
+                           .console_message = message,
+                           .sample = policy_name});
   return policy.header.type == network::ContentSecurityPolicyType::kReport;
 }
 
-void ContentSecurityPolicy::ReportTrustedTypesViolation(
+void ContentSecurityPolicy::ReportViolation(
     const network::ContentSecurityPolicy& policy,
-    std::u16string_view directive,
-    std::u16string_view blocked_uri,
-    std::string_view console_message,
-    std::u16string_view sample,
-    std::u16string_view sample_prefix) {
-  const bool report_only =
-      policy.header.type == network::ContentSecurityPolicyType::kReport;
+    const Violation& violation) {
+  const bool report_only = IsReportOnly(policy);
   if (!delegate_) {
     return;
   }
-  delegate_->AddConsoleMessage(
-      report_only ? ConsoleLevel::kInfo : ConsoleLevel::kError,
-      base::StrCat({console_message,
-                    report_only
-                        ? " The policy is report-only, so the violation has "
-                          "been logged but no further action has been taken."
-                        : " The action has been blocked."}));
-  // GatherSecurityPolicyViolationEventData() for kTrustedTypesSinkViolation
-  // and kTrustedTypesPolicyViolation.
+  if (violation.log_to_console) {
+    delegate_->AddConsoleMessage(
+        report_only ? ConsoleLevel::kInfo : ConsoleLevel::kError,
+        base::StrCat({violation.console_message,
+                      report_only
+                          ? " The policy is report-only, so the violation has "
+                            "been logged but no further action has been taken."
+                          : " The action has been blocked."}));
+  }
+  // GatherSecurityPolicyViolationEventData().
   bindings::SecurityPolicyViolationEventInit init;
   init.document_uri = StripURLForUseInReport(GURL(delegate_->Url()));
-  init.blocked_uri = std::u16string(blocked_uri);
-  init.violated_directive = std::u16string(directive);
-  init.effective_directive = std::u16string(directive);
+  init.blocked_uri = std::u16string(violation.blocked_uri);
+  init.violated_directive = std::u16string(violation.directive);
+  init.effective_directive = std::u16string(violation.directive);
   // A header line of bytes that are not UTF-8 gives the empty string, as
   // Blink's WebString::FromUTF8() of the network service's.
   init.original_policy =
@@ -390,22 +730,38 @@ void ContentSecurityPolicy::ReportTrustedTypesViolation(
       init.status_code = static_cast<uint16_t>(document->HttpStatusCode());
     }
   }
-  SetSourceLocation(init);
-  init.sample = ViolationSample(sample_prefix, sample);
+  // CaptureSourceLocation(): the running script's place, or else where the
+  // inline content is.
+  if (!SetSourceLocation(init) && violation.location &&
+      violation.location->line > 0) {
+    init.source_file = SourceFileOf(GURL(violation.location->url));
+    init.line_number = violation.location->line;
+    init.column_number = violation.location->column;
+  }
+  init.sample = ViolationSample(violation.sample_prefix, violation.sample);
   // ExecutionContextCSPDelegate::DispatchViolationEvent(): from a networking
-  // task, at the window's document or at the worker.
+  // task, at the element while it is in the window's document, or else at the
+  // document or the worker.
   PostTaskInContext(
       delegate_.Get(), TaskType::kNetworking,
       base::BindOnce(
           [](cppgc::WeakPersistent<ExecutionContext> context,
+             cppgc::Persistent<Element> element,
              bindings::SecurityPolicyViolationEventInit init) {
             if (!context) {
               return;
             }
-            EventTarget* const target =
+            Document* const document =
                 context->IsWindow()
                     ? static_cast<Window*>(context.Get())->Document()
-                    : context->ErrorEventTarget();
+                    : nullptr;
+            EventTarget* target = context->IsWindow()
+                                      ? static_cast<EventTarget*>(document)
+                                      : context->ErrorEventTarget();
+            if (element && document && element->IsConnected() &&
+                &element->GetDocument() == document) {
+              target = element.Get();
+            }
             if (!target) {
               return;
             }
@@ -416,7 +772,365 @@ void ContentSecurityPolicy::ReportTrustedTypesViolation(
             target->DispatchEvent(event);
           },
           cppgc::WeakPersistent<ExecutionContext>(delegate_.Get()),
-          std::move(init)));
+          cppgc::Persistent<Element>(violation.element), std::move(init)));
+}
+
+// static
+bool ContentSecurityPolicy::IsScriptInlineType(InlineType inline_type) {
+  switch (inline_type) {
+    case InlineType::kNavigation:
+    case InlineType::kScriptSpeculationRules:
+    case InlineType::kScriptAttribute:
+    case InlineType::kScript:
+      return true;
+
+    case InlineType::kStyleAttribute:
+    case InlineType::kStyle:
+      return false;
+  }
+  NOTREACHED();
+}
+
+// static
+bool ContentSecurityPolicy::IsNonceableElement(const Element& element) {
+  if (element.Nonce().empty()) {
+    return false;
+  }
+
+  bool nonceable = true;
+
+  // To prevent an attacker from hijacking an existing nonce via a dangling
+  // markup injection, we walk through the attributes of each nonced script
+  // element: if their names or values contain "<script", "<style", or "<link",
+  // we won't apply the nonce when loading script.
+  //
+  // See http://blog.innerht.ml/csp-2015/#danglingmarkupinjection for an example
+  // of the kind of attack this is aimed at mitigating.
+
+  if (element.HasDuplicateAttribute()) {
+    nonceable = false;
+  }
+
+  if (nonceable) {
+    const auto contains_signal = [](std::u16string_view text) {
+      for (const std::u16string_view signal :
+           {u"<script", u"<style", u"<link"}) {
+        if (std::ranges::search(text, signal, [](char16_t a, char16_t b) {
+              return base::ToLowerASCII(a) == b;
+            }).begin() != text.end()) {
+          return true;
+        }
+      }
+      return false;
+    };
+    for (const Element::Attribute& attribute : element.attributes()) {
+      if (contains_signal(attribute.name.local_name) ||
+          contains_signal(attribute.value)) {
+        nonceable = false;
+        break;
+      }
+    }
+  }
+
+  return nonceable;
+}
+
+// https://w3c.github.io/webappsec-csp/#should-block-inline
+bool ContentSecurityPolicy::AllowInline(InlineType inline_type,
+                                        Element* element,
+                                        std::u16string_view content,
+                                        std::u16string_view nonce,
+                                        const ContextLocation& location,
+                                        ReportingDisposition reporting) {
+  const std::vector<network::IntegrityMetadata> csp_hash_values =
+      FillInCSPHashValues(content, hash_algorithms_used_);
+
+  // Step 2. Let result be "Allowed". [spec text]
+  bool is_allowed = true;
+
+  // Step 3. For each policy in element's Document's global object's CSP list:
+  // [spec text]
+  for (const network::ContentSecurityPolicy& policy : policies_) {
+    // May be allowed by hash, if 'unsafe-hashes' is present in a policy.
+    // Check against the digest of the |content| and also check whether inline
+    // script is allowed.
+    const bool allowed_by_hash = std::ranges::any_of(
+        csp_hash_values, [&](const network::IntegrityMetadata& hash_value) {
+          return CSPDirectiveListAllowHash(policy, hash_value, inline_type);
+        });
+    is_allowed &= allowed_by_hash || CSPDirectiveListAllowInline(
+                                         policy, inline_type, element, content,
+                                         nonce, location, reporting);
+  }
+
+  return is_allowed;
+}
+
+bool ContentSecurityPolicy::CSPDirectiveListAllowInline(
+    const network::ContentSecurityPolicy& policy,
+    InlineType inline_type,
+    Element* element,
+    std::u16string_view content,
+    std::u16string_view nonce,
+    const ContextLocation& location,
+    ReportingDisposition reporting) {
+  const CSPDirectiveName type = EffectiveDirectiveForInlineCheck(inline_type);
+
+  const CSPOperativeDirective directive = OperativeDirective(policy, type);
+  if (IsMatchingNoncePresent(directive.source_list, nonce)) {
+    return true;
+  }
+
+  if (element && element->HasHTMLTagName(u"script") &&
+      (inline_type == InlineType::kScript ||
+       inline_type == InlineType::kScriptSpeculationRules) &&
+      !static_cast<HTMLScriptElement*>(element)->Loader().IsParserInserted() &&
+      CSPDirectiveListAllowDynamic(policy, type)) {
+    return true;
+  }
+  if (reporting == ReportingDisposition::kReport) {
+    return CheckInlineAndReportViolation(policy, directive.type,
+                                         directive.source_list, element,
+                                         content, location, inline_type, type);
+  }
+
+  return !directive.source_list ||
+         CSPSourceListAllowAllInline(directive.type, inline_type,
+                                     *directive.source_list);
+}
+
+bool ContentSecurityPolicy::CheckInlineAndReportViolation(
+    const network::ContentSecurityPolicy& policy,
+    CSPDirectiveName directive_type,
+    const network::CSPSourceList* source_list,
+    Element* element,
+    std::u16string_view source,
+    const ContextLocation& location,
+    InlineType inline_type,
+    CSPDirectiveName effective_type) {
+  if (!source_list ||
+      CSPSourceListAllowAllInline(directive_type, inline_type, *source_list)) {
+    return true;
+  }
+
+  const bool is_script = IsScriptInlineType(inline_type);
+
+  std::string_view console_message;
+  switch (inline_type) {
+    case InlineType::kNavigation:
+      console_message = "Running the JavaScript URL";
+      break;
+
+    case InlineType::kScriptSpeculationRules:
+      console_message = "Applying inline speculation rules";
+      break;
+
+    case InlineType::kScriptAttribute:
+      console_message = "Executing inline event handler";
+      break;
+
+    case InlineType::kScript:
+      console_message = "Executing inline script";
+      break;
+
+    case InlineType::kStyleAttribute:
+    case InlineType::kStyle:
+      console_message = "Applying inline style";
+      break;
+  }
+
+  std::string suffix;
+  if (source_list->allow_inline &&
+      CSPSourceListIsHashOrNoncePresent(*source_list)) {
+    // If inline is allowed, but a hash or nonce is present, we ignore
+    // 'unsafe-inline'. Throw a reasonable error.
+    suffix =
+        " Note that 'unsafe-inline' is ignored if either a hash or nonce value "
+        "is present in the source list.";
+  } else {
+    // The hash that would allow the content, which Blink works out in
+    // CSPDirectiveListAllowInline() before it knows whether a refusal needs
+    // it, and the Page only for one.
+    std::string hash_value;
+    switch (inline_type) {
+      case InlineType::kNavigation:
+      case InlineType::kScriptAttribute:
+        hash_value = "sha256-...";
+        break;
+
+      case InlineType::kScript:
+      case InlineType::kScriptSpeculationRules:
+      case InlineType::kStyleAttribute:
+      case InlineType::kStyle:
+        hash_value = GetSha256String(source);
+        break;
+    }
+    suffix = base::StrCat({" Either the 'unsafe-inline' keyword, a hash ('",
+                           hash_value,
+                           "'), or a nonce ('nonce-...') is required to enable "
+                           "inline execution."});
+
+    if (!CheckUnsafeHashesAllowed(inline_type, source_list)) {
+      suffix = base::StrCat(
+          {suffix,
+           " Note that hashes do not apply to event handlers, style "
+           "attributes and javascript: navigations unless the "
+           "'unsafe-hashes' keyword is present."});
+    }
+
+    if (directive_type == CSPDirectiveName::kDefaultSrc) {
+      suffix = base::StrCat(
+          {suffix, " Note also that '", is_script ? "script" : "style",
+           "-src' was not explicitly set, so 'default-src' is used as a "
+           "fallback."});
+    }
+  }
+
+  const std::string raw_directive =
+      GetRawDirectiveForMessage(policy, directive_type);
+  const std::string message = base::StrCat(
+      {console_message,
+       " violates the following Content Security Policy directive '",
+       raw_directive, "'.", suffix});
+  const std::u16string effective_directive = DirectiveName(effective_type);
+  ReportViolation(
+      policy,
+      {.directive = effective_directive,
+       .blocked_uri = u"inline",
+       .console_message = message,
+       .sample = source_list->report_sample ? source : std::u16string_view(),
+       .element = element,
+       .location = &location});
+
+  return IsReportOnly(policy);
+}
+
+bool ContentSecurityPolicy::AllowEval(ReportingDisposition reporting,
+                                      ExceptionStatus exception_status,
+                                      std::u16string_view content) {
+  // https://w3c.github.io/webappsec-csp/#can-compile-strings
+  // 'trusted-types-eval' applies _only_ when Trusted Types is enforced, i.e.
+  // when some enforcing policy requires Trusted Types for 'script'.
+  const bool trusted_types_enforced = std::ranges::any_of(
+      policies_, [](const network::ContentSecurityPolicy& policy) {
+        return CSPDirectiveListRequiresTrustedTypes(policy) &&
+               !IsReportOnly(policy);
+      });
+  bool is_allowed = true;
+  for (const network::ContentSecurityPolicy& policy : policies_) {
+    is_allowed &= CSPDirectiveListAllowEval(policy, reporting, exception_status,
+                                            content, trusted_types_enforced);
+  }
+  return is_allowed;
+}
+
+// CSPDirectiveListAllowEval() and CheckEvalAndReportViolation(), as Chrome
+// 157 has them with CSPHashesV1 off, which leaves eval hashes unmatched.
+bool ContentSecurityPolicy::CSPDirectiveListAllowEval(
+    const network::ContentSecurityPolicy& policy,
+    ReportingDisposition reporting,
+    ExceptionStatus exception_status,
+    std::u16string_view content,
+    bool trusted_types_enforced) {
+  // https://w3c.github.io/webappsec-csp/#can-compile-strings: If Trusted Types
+  // are enforced and this policy's source list contains 'trusted-types-eval',
+  // this policy does not block (nor report) the evaluation.
+  if (trusted_types_enforced && CheckTrustedTypesEval(policy)) {
+    return true;
+  }
+  const CSPOperativeDirective directive =
+      OperativeDirective(policy, CSPDirectiveName::kScriptSrc);
+  if (reporting != ReportingDisposition::kReport) {
+    return IsReportOnly(policy) || CheckAllowEval(directive.source_list);
+  }
+  if (CheckAllowEval(directive.source_list)) {
+    return true;
+  }
+  std::string suffix;
+  if (directive.type == CSPDirectiveName::kDefaultSrc) {
+    suffix =
+        " Note that 'script-src' was not explicitly set, so 'default-src' is "
+        "used as a fallback.";
+  }
+  const std::string raw_directive =
+      GetRawDirectiveForMessage(policy, directive.type);
+  // The console message will only be printed inside ReportEvalViolation if the
+  // directive is report only (because the main part of the message is redundant
+  // with the text included in the exception thrown otherwise).
+  // Print the suffix here if that's not the case.
+  if (!suffix.empty() && !IsReportOnly(policy) && delegate_) {
+    delegate_->AddConsoleMessage(ConsoleLevel::kError, suffix);
+  }
+  const std::string message = base::StrCat(
+      {"Evaluating a string as JavaScript violates the following Content "
+       "Security Policy directive because 'unsafe-eval' is not an allowed "
+       "source of script: \"",
+       raw_directive, "\".", suffix, "\n"});
+  ReportViolation(
+      policy, {.directive = u"script-src",
+               .blocked_uri = u"eval",
+               .console_message = message,
+               .log_to_console =
+                   IsReportOnly(policy) ||
+                   exception_status == ExceptionStatus::kWillNotThrowException,
+               .sample = directive.source_list->report_sample
+                             ? content.substr(0, kMaxSampleLength)
+                             : std::u16string_view()});
+  return IsReportOnly(policy);
+}
+
+bool ContentSecurityPolicy::AllowWasmCodeGeneration(
+    ReportingDisposition reporting,
+    ExceptionStatus exception_status,
+    std::u16string_view content) {
+  bool is_allowed = true;
+  for (const network::ContentSecurityPolicy& policy : policies_) {
+    is_allowed &= CSPDirectiveListAllowWasmCodeGeneration(
+        policy, reporting, exception_status, content);
+  }
+  return is_allowed;
+}
+
+// CSPDirectiveListAllowWasmCodeGeneration() and
+// CheckWasmEvalAndReportViolation(), where a page's scheme has no
+// 'wasm-eval'.
+bool ContentSecurityPolicy::CSPDirectiveListAllowWasmCodeGeneration(
+    const network::ContentSecurityPolicy& policy,
+    ReportingDisposition reporting,
+    ExceptionStatus exception_status,
+    std::u16string_view content) {
+  if (reporting != ReportingDisposition::kReport) {
+    return IsReportOnly(policy) || CheckWasmEval(policy);
+  }
+  if (CheckWasmEval(policy)) {
+    return true;
+  }
+  const CSPOperativeDirective directive =
+      OperativeDirective(policy, CSPDirectiveName::kScriptSrc);
+  std::string suffix;
+  if (directive.type == CSPDirectiveName::kDefaultSrc) {
+    suffix =
+        " Note that 'script-src' was not explicitly set, so 'default-src' is "
+        "used as a fallback.";
+  }
+  const std::string raw_directive =
+      GetRawDirectiveForMessage(policy, directive.type);
+  const std::string message = base::StrCat(
+      {"Compiling or instantiating a WebAssembly module violates the following "
+       "Content Security policy directive because 'unsafe-eval' is not an "
+       "allowed source of script: \"",
+       raw_directive, "\".", suffix});
+  ReportViolation(
+      policy,
+      {.directive = u"script-src",
+       .blocked_uri = u"wasm-eval",
+       .console_message = message,
+       .log_to_console =
+           IsReportOnly(policy) ||
+           exception_status == ExceptionStatus::kWillNotThrowException,
+       .sample = directive.source_list->report_sample ? content
+                                                      : std::u16string_view()});
+  return IsReportOnly(policy);
 }
 
 void ContentSecurityPolicy::ComputeInternalStateForParsedPolicy(
@@ -428,6 +1142,44 @@ void ContentSecurityPolicy::ComputeInternalStateForParsedPolicy(
   if (policy.require_trusted_types_for ==
       network::CSPRequireTrustedTypesFor::kScript) {
     require_trusted_types_ = true;
+  }
+  // ShouldCheckEval()'s loop over the policies, kept as each comes.
+  should_check_eval_ |= CSPDirectiveListShouldCheckEval(policy);
+  // The first policy's messages, as Blink keeps them.
+  std::u16string disable_eval_message;
+  if (CSPDirectiveListShouldDisableEval(policy, disable_eval_message) &&
+      !disable_eval_error_message_) {
+    disable_eval_error_message_ = std::move(disable_eval_message);
+  }
+  std::u16string disable_wasm_eval_message;
+  if (CSPDirectiveListShouldDisableWasmEval(policy,
+                                            disable_wasm_eval_message) &&
+      !disable_wasm_eval_error_message_) {
+    disable_wasm_eval_error_message_ = std::move(disable_wasm_eval_message);
+  }
+  // Since hashes are per-directive, but inline content is checked against
+  // every directive that could apply, the algorithms of the script and style
+  // directives' hashes are the ones that matter.
+  for (const auto& [name, source_list] : policy.directives) {
+    switch (name) {
+      case CSPDirectiveName::kDefaultSrc:
+      case CSPDirectiveName::kScriptSrc:
+      case CSPDirectiveName::kScriptSrcAttr:
+      case CSPDirectiveName::kScriptSrcElem:
+      case CSPDirectiveName::kScriptSrcV2:
+      case CSPDirectiveName::kStyleSrc:
+      case CSPDirectiveName::kStyleSrcAttr:
+      case CSPDirectiveName::kStyleSrcElem:
+        for (const network::IntegrityMetadata& hash : source_list.hashes) {
+          hash_algorithms_used_.insert(hash.algorithm);
+        }
+        for (const network::IntegrityMetadata& hash : source_list.eval_hashes) {
+          hash_algorithms_used_.insert(hash.algorithm);
+        }
+        break;
+      default:
+        break;
+    }
   }
 }
 
