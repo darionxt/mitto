@@ -341,6 +341,23 @@ def test_a_download_whose_status_is_not_a_success_fails_and_keeps_the_document(
         assert page.evaluate("[window.marker, document.body.textContent]") == [1, "still here"]
 
 
+def test_a_304_aborts_the_navigation_and_keeps_the_document(session: mitto.Session, server: _Server) -> None:
+    server.routes["/not-modified"] = _Route(status=304, headers=[("Content-Type", "text/html")])
+    server.routes["/not-modified-file"] = _Route(
+        status=304, headers=[("Content-Type", "text/html"), ("Content-Disposition", "attachment")]
+    )
+    url = server.page("/", "<body>still here")
+
+    with _open_page(session, url) as page:
+        # NavigationURLLoaderImpl::OnReceiveResponse(): a 304 aborts the navigation before anything decides whether it
+        # is a download, so that an attachment's fails no more than another's.
+        for path in ("/not-modified", "/not-modified-file"):
+            page.evaluate(f"location.href = '{path}'")
+            assert _next(page) == PageNavigation(url=server.url(path), status=304, kept_document=True)
+        assert page.url == url
+        assert page.evaluate("document.body.textContent") == "still here"
+
+
 def test_a_response_that_chrome_sniffs_as_binary_is_a_download(session: mitto.Session, server: _Server) -> None:
     plain = [("Content-Type", "text/plain")]
     server.routes["/binary"] = _Route(b"text\x00more", headers=plain)

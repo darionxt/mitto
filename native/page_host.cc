@@ -880,6 +880,15 @@ bool IsSuccessfulStatus(int status) {
   return status >= 200 && status <= 299;
 }
 
+// Whether Content-Disposition says that `event` is an attachment, which
+// download_utils::MustDownload() downloads.
+bool IsAttachment(const RequestEvent& event) {
+  const std::optional<std::string> disposition =
+      HeaderValue(event.headers, "Content-Disposition");
+  return disposition && net::HttpContentDisposition(*disposition, std::string())
+                            .is_attachment();
+}
+
 // NavigationRequest::OnResponseStarted() and download_utils::IsDownload():
 // Chrome makes no document of a navigation's response that is a 204 or a 205,
 // nor of a download, which is one that Content-Disposition says is an
@@ -892,20 +901,16 @@ bool MakesDocument(const RequestEvent& event) {
   if (event.status == 204 || event.status == 205) {
     return false;
   }
-  if (const std::optional<std::string> disposition =
-          HeaderValue(event.headers, "Content-Disposition");
-      disposition && net::HttpContentDisposition(*disposition, std::string())
-                         .is_attachment()) {
-    return false;
-  }
   // One that the network service sniffs, of no type, */* or text/plain, is
   // decided by the type that it sniffs, as the browser sees that one, once
-  // sniffing ends.
+  // sniffing ends (FinishSniffing()), an attachment too, which the network
+  // service holds as it holds any other.
   const std::string mime_type = MimeTypeOf(event);
   if (mime_type.empty() || ShouldSniffContent(event, mime_type)) {
     return true;
   }
-  return !MustDownloadMimeType(mime_type) && IsSupportedMimeType(mime_type);
+  return !IsAttachment(event) && !MustDownloadMimeType(mime_type) &&
+         IsSupportedMimeType(mime_type);
 }
 
 // network::ParseTimingAllowOrigin() and TimingAllowOriginCheck(): whether a
@@ -2597,6 +2602,14 @@ void PageHost::OnRequestBodyEnded(const PageRequestBodyEnded& ended) {
 void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_started();
   request.set_response_url(GURL(event.url));
+  // NavigationURLLoaderImpl::OnReceiveResponse(): a 304 aborts the
+  // navigation, before anything decides whether it is a download, and the
+  // browser cancels its loader.
+  if (request.is_navigation() && event.status == 304) {
+    DropNavigation(request, event);
+    AbandonFromLaterTask(request.number());
+    return;
+  }
   // A download whose status is not a success fails, an object's too, before
   // the object's fallback content would drain its body, as
   // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
@@ -2744,12 +2757,13 @@ void PageHost::AbandonFromLaterTask(uint64_t number) {
 
 void PageHost::FinishSniffing(Request& request) {
   Request::Sniffing sniffing = request.TakeSniffing();
-  // A sniffed type that Chrome does not show, such as application/octet-stream
-  // for text/plain that holds binary bytes, or MHTML, makes it a download, as
-  // download_utils::IsDownload() decides from the type that the network
-  // service sniffed. Any other sniffed type reaches the Page as the
-  // response's own, which its document takes.
-  if (request.is_navigation() && (MustDownloadMimeType(sniffing.sniffed) ||
+  // An attachment, or a sniffed type that Chrome does not show, such as
+  // application/octet-stream for text/plain that holds binary bytes, or
+  // MHTML, makes it a download, as download_utils::IsDownload() decides from
+  // the type that the network service sniffed. Any other sniffed type reaches
+  // the Page as the response's own, which its document takes.
+  if (request.is_navigation() && (IsAttachment(sniffing.response) ||
+                                  MustDownloadMimeType(sniffing.sniffed) ||
                                   !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));

@@ -18,6 +18,18 @@
    "sandboxed": [
     "loads",
     "no document"
+   ],
+   "notModified": [
+    "stays",
+    "ORIGIN/child?notModified"
+   ],
+   "notModifiedAttachment": [
+    "stays",
+    "ORIGIN/child?notModifiedAttachment"
+   ],
+   "heldAttachment": [
+    "waits for its body",
+    "loads"
    ]
   },
   "elements": {
@@ -38,7 +50,10 @@
    "paths": [
     "/",
     "/child?attachment",
+    "/child?held",
     "/child?mhtml",
+    "/child?notModified",
+    "/child?notModifiedAttachment",
     "/child?sandboxed",
     "/child?sniffed",
     "/failed-attachment?attachment",
@@ -46,7 +61,11 @@
     "/failed-html-attachment?embed",
     "/failed-html-attachment?object",
     "/failed-mhtml?mhtml",
-    "/failed-sniffed?sniffed"
+    "/failed-sniffed?sniffed",
+    "/held-failed?held",
+    "/not-modified?attachment",
+    "/not-modified?html",
+    "/release?held"
    ],
    "downloads": {
     "attachment": "closed",

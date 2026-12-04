@@ -38,6 +38,30 @@
   await frame(
       'sandboxed', '/failed-attachment?sandboxed',
       'allow-scripts allow-same-origin');
+  // A 304 aborts, before anything decides whether it is a download.
+  await frame('notModified', '/not-modified?html', null);
+  await frame('notModifiedAttachment', '/not-modified?attachment', null);
+
+  // A 404 text/plain attachment fails only once the network service has
+  // sniffed its body, which the server holds until the page releases it.
+  {
+    const held = document.createElement('iframe');
+    held.src = '/child?held';
+    const first = loaded(held);
+    document.body.append(held);
+    await first;
+    let loads = false;
+    const load = loaded(held).then(() => { loads = true; });
+    held.src = '/held-failed?held';
+    await settle(1000);
+    const before = loads;
+    await fetch('/release?held');
+    await Promise.race([load, settle(3000)]);
+    record.frames.heldAttachment = [
+      before ? 'loads before its body' : 'waits for its body',
+      loads ? 'loads' : 'stays',
+    ];
+  }
 
   // An embed and an object of a type that a frame shows, whose response is a
   // 404 attachment: the events that each fires within the time, and how many

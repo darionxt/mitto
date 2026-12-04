@@ -299,14 +299,16 @@ class DownloadsServer:
     /navigate-top?NAME, documents that navigate themselves or the top-level frame to /attachment?NAME, and downloads:
     /attachment?NAME and /sniffed, which it sends in two halves, an attachment and a text whose binary byte makes a
     download of it, waiting a second between them for the client to close its connection, /failed-KIND?NAME, the same
-    as a 404 of each kind of _FAILED_DOWNLOADS, and /small-attachment?NAME, 16 bytes, after which it waits a second for
-    the same. It records the path of each request, but the favicon's, and of each download whether the client read it
+    as a 404 of each kind of _FAILED_DOWNLOADS, /small-attachment?NAME, 16 bytes, after which it waits a second for
+    the same, /not-modified?html and /not-modified?attachment, a 304, and /held-failed?NAME, a 404 text/plain
+    attachment whose body waits until /release?NAME. It records the path of each request, but the favicon's, and of each download whether the client read it
     or closed its connection before its end, or for a small one, whether it kept the connection or closed it."""
 
     def __init__(self) -> None:
         self.paths: list[str] = []
         self.downloads: dict[str, str] = {}
         self._observed = threading.Condition()
+        self._released: dict[str, threading.Event] = {}
         downloads_server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -327,6 +329,35 @@ class DownloadsServer:
                     return
                 if path == "/sniffed":
                     self._send_in_halves("sniffed", {"Content-Type": "text/plain"}, b"\0" * _DOWNLOAD_HALF)
+                    return
+                if path.startswith("/not-modified?"):
+                    # A 304 with no body, an attachment's for ?attachment.
+                    self.send_response(304)
+                    if path.endswith("?attachment"):
+                        self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    return
+                if path.startswith("/release?"):
+                    downloads_server.released(path.partition("?")[2]).set()
+                    self.send_response(204)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if path.startswith("/held-failed?"):
+                    # A 404 text/plain attachment, whose body waits until /release?NAME.
+                    name = path.partition("?")[2]
+                    self.send_response(404)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Content-Length", "4")
+                    self.end_headers()
+                    self.wfile.flush()
+                    downloads_server.released(name).wait(_TIMEOUT_SECONDS)
+                    try:
+                        self.wfile.write(b"held")
+                    except OSError:
+                        self.close_connection = True
                     return
                 if path.startswith("/failed-"):
                     kind, _, name = path.removeprefix("/failed-").partition("?")
@@ -405,6 +436,11 @@ class DownloadsServer:
         self._server = QuietServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         self.port = self._server.server_port
+
+    def released(self, name: str) -> threading.Event:
+        """The event that /release?NAME sets, which the body of /held-failed?NAME waits for."""
+        with self._observed:
+            return self._released.setdefault(name, threading.Event())
 
     def wait_for(self, names: Iterable[str]) -> None:
         """Wait, up to the timeout, until the server has seen how each download of `names` went."""

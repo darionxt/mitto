@@ -592,8 +592,9 @@ v8::Local<v8::Promise> Document::HasStorageAccess() const {
   // that no window shows, one whose frame went or one that its frame left,
   // rejects at once, in the relevant realm of the document, as Blink's
   // ScriptPromise::RejectWithDOMException() makes the promise even where a
-  // resolver would settle nothing.
-  if (!window_ || !window_->GetFrame()) {
+  // resolver would settle nothing. The standalone program's window, which
+  // has no frame, has one while it has its context.
+  if (!window_ || (!window_->GetFrame() && !window_->HasContext())) {
     const v8::Local<v8::Context> context =
         bindings::ReceiverRealmScope::CreationContext(isolate);
     const v8::Context::Scope context_scope(context);
