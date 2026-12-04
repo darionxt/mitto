@@ -1,0 +1,102 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+ "record": {
+  "clones": {
+   "created": [
+    "before",
+    "load",
+    "after"
+   ],
+   "cloneNode": [
+    "before",
+    "load",
+    "after"
+   ],
+   "cloneOfShown": [
+    "before",
+    "load",
+    "after"
+   ],
+   "deepClone": [
+    "before",
+    "load",
+    "after"
+   ],
+   "importNode": [
+    "before",
+    "load",
+    "after"
+   ],
+   "rangeClone": [
+    "before",
+    "load",
+    "after"
+   ],
+   "selectedcontent": [
+    "before",
+    "load",
+    "after"
+   ]
+  },
+  "removedWhileWaiting": {
+   "fetch": "rejected TypeError",
+   "responseText": "pending",
+   "blobText": "pending",
+   "blobArrayBuffer": "pending",
+   "blobStreamRead": "pending",
+   "storageEstimate": "pending",
+   "cachesOpen": "pending",
+   "locksRequest": "pending",
+   "locksQuery": "pending",
+   "permissions": "pending",
+   "imgDecode": "pending",
+   "postTask": "pending",
+   "schedulerYield": "pending",
+   "dynamicImport": "pending",
+   "cookieGet": "pending",
+   "whenDefined": "pending",
+   "hasStorageAccess": "resolved",
+   "writerClose": "pending",
+   "writerWrite": "pending",
+   "writerReady": "resolved",
+   "writerAbort": "pending",
+   "readerRead": "pending",
+   "readerCancel": "resolved",
+   "readerClosed": "pending",
+   "pipeTo": "pending",
+   "pipeToThisRealm": "pending",
+   "thisRealmPipeTo": "resolved",
+   "teeRead": "pending"
+  },
+  "calledOnceRemoved": {
+   "writerClose": "pending",
+   "writerWrite": "rejected TypeError",
+   "streamCancel": "resolved",
+   "readerRead": "rejected TypeError",
+   "blobText": "pending",
+   "responseText": "rejected InvalidStateError"
+  },
+  "calledOnceNavigatedAway": {
+   "writerClose": "pending",
+   "writerWrite": "pending",
+   "streamCancel": "pending",
+   "readerRead": "pending",
+   "blobText": "pending",
+   "responseText": "pending"
+  },
+  "nodeFilter": {
+   "windowProxyNavigated": "its realm then: Failed to execute 'nextNode' on 'NodeIterator': The provided callback is no longer runnable.",
+   "functionOfNavigatedRealm": "ran",
+   "windowProxyRemoved": "its realm then: Failed to execute 'nextNode' on 'NodeIterator': The provided callback is no longer runnable."
+  },
+  "hasStorageAccess": {
+   "top": "resolved true",
+   "frame": "resolved true",
+   "createdDocument": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (this realm)",
+   "parsedDocument": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (this realm)",
+   "removedFrame": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (another realm)",
+   "navigatedAway": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (another realm)"
+  }
+ }
+}

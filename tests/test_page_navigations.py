@@ -317,6 +317,30 @@ def test_a_204_and_a_download_keep_the_document(session: mitto.Session, server: 
         assert page.evaluate("[window.marker, document.body.textContent]") == [1, "still here"]
 
 
+def test_a_download_whose_status_is_not_a_success_fails_and_keeps_the_document(
+    session: mitto.Session, server: _Server
+) -> None:
+    attachment = [("Content-Type", "text/html"), ("Content-Disposition", "attachment")]
+    server.routes["/missing-file"] = _Route(b"x" * 200_000, status=404, headers=attachment)
+    server.routes["/broken-binary"] = _Route(b"text\x00more", status=500, headers=[("Content-Type", "text/plain")])
+    server.routes["/missing-mhtml"] = _Route(
+        b"MIME-Version: 1.0\r\n\r\n", status=404, headers=[("Content-Type", "multipart/related")]
+    )
+    url = server.page("/", "<body>still here")
+
+    with _open_page(session, url) as page:
+        # NavigationRequest::OnResponseStarted(): a download whose status is not a success fails with
+        # ERR_INVALID_RESPONSE, where Chrome shows its error page, and the document stays, as for any navigation that
+        # fails.
+        page.evaluate("window.marker = 1")
+        for path in ("/missing-file", "/broken-binary", "/missing-mhtml"):
+            page.evaluate(f"location.href = '{path}'")
+            with pytest.raises(mitto.RequestError, match="ERR_INVALID_RESPONSE"):
+                _next(page)
+        assert page.url == url
+        assert page.evaluate("[window.marker, document.body.textContent]") == [1, "still here"]
+
+
 def test_a_response_that_chrome_sniffs_as_binary_is_a_download(session: mitto.Session, server: _Server) -> None:
     plain = [("Content-Type", "text/plain")]
     server.routes["/binary"] = _Route(b"text\x00more", headers=plain)
