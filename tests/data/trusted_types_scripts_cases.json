@@ -325,6 +325,40 @@
     "headers": [],
     "body": "<!doctype html><html><head></head><body><svg><script type=\"text/x-later\" id=\"s\">out.ran.push(\"svg\");</script></svg><script>\nwindow.out = {events: [], log: [], ran: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction requireTrustedTypes() {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = \"require-trusted-types-for 'script'\";\n  document.head.append(m);\n  attempt('eval after meta', () => eval('1 + 1'));\n}\n\nconst s = document.getElementById('s');\nattempt('split', () => s.firstChild.splitText(9).data);\nattempt('children', () => s.childNodes.length);\nrequireTrustedTypes();\ns.removeAttribute('type');\ns.remove();\ndocument.querySelector('svg').append(s);\nfinish();\n</script></body></html>"
    }
+  },
+  "script-same-text-setter": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], ran: [], args: [], records: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction waiting(name, change, text = (s, value) => { s.textContent = value; }) {\n  const s = document.createElement('script');\n  s.type = 'text/x-unknown';\n  text(s, 'out.ran.push(\"' + name + '\");');\n  document.body.append(s);\n  if (change) change(s);\n  s.removeAttribute('type');\n  return s;\n}\n\nconst me = document.currentScript;\nconst own = me.firstChild;\nme.textContent = me.textContent;\nattempt('parsed textContent keeps its child', () => me.firstChild === own);\nme.text = me.text;\nattempt('parsed text keeps its child', () => me.firstChild === own);\n\nconst a = waiting('a');\nconst aText = a.firstChild;\nout.ran.push('a textContent');\na.textContent = a.textContent;\nout.ran.push('a text');\na.text = a.text;\nattempt('a keeps its child', () => a.firstChild === aText);\nout.ran.push('a append');\na.append('');\nattempt('a children', () => a.childNodes.length);\n\nconst b = waiting('b', s => s.firstChild.splitText(4));\nout.ran.push('b textContent');\nb.textContent = b.textContent;\nattempt('b children', () => b.childNodes.length);\n\nconst c = waiting('c', s => { s.firstChild.splitText(4); s.normalize(); });\nconst cText = c.firstChild;\nout.ran.push('c textContent');\nc.textContent = c.textContent;\nattempt('c keeps its child', () => c.firstChild === cText);\nout.ran.push('c append');\nc.append('');\n\nconst d = waiting('d', s => { s.textContent = ''; s.append(''); });\nattempt('d children before', () => d.childNodes.length);\nd.textContent = '';\nattempt('d children after', () => d.childNodes.length);\n\nconst e = waiting('e');\nout.ran.push('e textContent');\ne.textContent = 'out.ran.push(\"e2\");';\n\nconst svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');\ndocument.body.append(svg);\nconst f = document.createElementNS('http://www.w3.org/2000/svg', 'script');\nf.setAttribute('type', 'text/x-unknown');\nf.textContent = 'out.ran.push(\"f\");';\nsvg.append(f);\nf.removeAttribute('type');\nconst fText = f.firstChild;\nout.ran.push('f textContent');\nf.textContent = f.textContent;\nattempt('f keeps its child', () => f.firstChild === fText);\nout.ran.push('f append');\nf.append('');\nfinish();\n</script></body></html>"
+   }
+  },
+  "script-same-text-setter-observed": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], ran: [], args: [], records: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nnew MutationObserver(list => {\n  for (const r of list) {\n    if (r.target.localName === 'script') {\n      out.records.push(r.type + ' +' + r.addedNodes.length + ' -' + r.removedNodes.length);\n    }\n  }\n}).observe(document.body, {childList: true, subtree: true, characterData: true});\nfunction waiting(name, change, text = (s, value) => { s.textContent = value; }) {\n  const s = document.createElement('script');\n  s.type = 'text/x-unknown';\n  text(s, 'out.ran.push(\"' + name + '\");');\n  document.body.append(s);\n  if (change) change(s);\n  s.removeAttribute('type');\n  return s;\n}\n\nconst me = document.currentScript;\nconst own = me.firstChild;\nme.textContent = me.textContent;\nattempt('parsed textContent keeps its child', () => me.firstChild === own);\nme.text = me.text;\nattempt('parsed text keeps its child', () => me.firstChild === own);\n\nconst a = waiting('a');\nconst aText = a.firstChild;\nout.ran.push('a textContent');\na.textContent = a.textContent;\nout.ran.push('a text');\na.text = a.text;\nattempt('a keeps its child', () => a.firstChild === aText);\nout.ran.push('a append');\na.append('');\nattempt('a children', () => a.childNodes.length);\n\nconst b = waiting('b', s => s.firstChild.splitText(4));\nout.ran.push('b textContent');\nb.textContent = b.textContent;\nattempt('b children', () => b.childNodes.length);\n\nconst c = waiting('c', s => { s.firstChild.splitText(4); s.normalize(); });\nconst cText = c.firstChild;\nout.ran.push('c textContent');\nc.textContent = c.textContent;\nattempt('c keeps its child', () => c.firstChild === cText);\nout.ran.push('c append');\nc.append('');\n\nconst d = waiting('d', s => { s.textContent = ''; s.append(''); });\nattempt('d children before', () => d.childNodes.length);\nd.textContent = '';\nattempt('d children after', () => d.childNodes.length);\n\nconst e = waiting('e');\nout.ran.push('e textContent');\ne.textContent = 'out.ran.push(\"e2\");';\n\nconst svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');\ndocument.body.append(svg);\nconst f = document.createElementNS('http://www.w3.org/2000/svg', 'script');\nf.setAttribute('type', 'text/x-unknown');\nf.textContent = 'out.ran.push(\"f\");';\nsvg.append(f);\nf.removeAttribute('type');\nconst fText = f.firstChild;\nout.ran.push('f textContent');\nf.textContent = f.textContent;\nattempt('f keeps its child', () => f.firstChild === fText);\nout.ran.push('f append');\nf.append('');\nfinish();\n</script></body></html>"
+   }
+  },
+  "script-same-text-between-pieces": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], ran: [], args: [], records: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nconst p = trustedTypes.createPolicy('p', {createHTML: s => s, createScript: s => s});\ndocument.write(p.createHTML('<script id=s>out.ran.push(\"parser\");'));\nconst s = document.getElementById('s');\nconst t = s.firstChild;\nattempt('text so far', () => s.textContent);\ns.textContent = p.createScript(s.textContent);\nattempt('keeps its child', () => s.firstChild === t);\ndocument.write(p.createHTML('out.ran.push(\"later\");<\\/script>'));\n</script><script>\nattempt('children', () => document.getElementById('s').childNodes.length);\nfinish();\n</script></body></html>"
+   }
+  },
+  "script-same-text-default-policy": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], ran: [], args: [], records: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction finish() {\n  wait(100).then(() => { out.done = true; document.documentElement.setAttribute('data-out', JSON.stringify(out)); });\n}\nfunction waiting(name, change, text = (s, value) => { s.textContent = value; }) {\n  const s = document.createElement('script');\n  s.type = 'text/x-unknown';\n  text(s, 'out.ran.push(\"' + name + '\");');\n  document.body.append(s);\n  if (change) change(s);\n  s.removeAttribute('type');\n  return s;\n}\n\nconst p = trustedTypes.createPolicy('p', {createScript: s => s});\ntrustedTypes.createPolicy('default', {createScript: (s, type, sink) => {\n  out.args.push([s, type, sink]);\n  return s.includes('change') ? s + '/*p*/' : s;\n}});\nconst trusted = (s, value) => { s.textContent = p.createScript(value); };\n\nconst g = waiting('g', null, trusted);\nconst gText = g.firstChild;\nout.ran.push('g textContent');\ng.textContent = g.textContent;\nattempt('g keeps its child', () => g.firstChild === gText);\nout.ran.push('g append');\ng.append('');\n\nconst h = waiting('h change', null, trusted);\nconst hText = h.firstChild;\nout.ran.push('h textContent');\nh.textContent = h.textContent;\nattempt('h keeps its child', () => h.firstChild === hText);\nattempt('h text', () => h.text);\n\nconst i = waiting('i', s => { s.firstChild.data = 'out.ran.push(\"i2\");'; }, trusted);\nconst iText = i.firstChild;\nout.ran.push('i textContent');\ni.textContent = i.textContent;\nattempt('i keeps its child', () => i.firstChild === iText);\nout.ran.push('i append');\ni.append('');\nfinish();\n</script></body></html>"
+   }
   }
  },
  "record": {
@@ -1921,6 +1955,155 @@
      "This document requires 'TrustedScript' assignment. The action has been blocked."
     ]
    ]
+  },
+  "script-same-text-setter": {
+   "value": {
+    "events": [],
+    "log": [
+     "parsed textContent keeps its child ok true",
+     "parsed text keeps its child ok true",
+     "a keeps its child ok true",
+     "a children ok 2",
+     "b children ok 1",
+     "c keeps its child ok true",
+     "d children before ok 1",
+     "d children after ok 0",
+     "f keeps its child ok true"
+    ],
+    "ran": [
+     "a textContent",
+     "a text",
+     "a append",
+     "a",
+     "b textContent",
+     "b",
+     "c textContent",
+     "c append",
+     "c",
+     "e textContent",
+     "e2",
+     "f textContent",
+     "f append",
+     "f"
+    ],
+    "args": [],
+    "records": [],
+    "done": true
+   },
+   "console": []
+  },
+  "script-same-text-setter-observed": {
+   "value": {
+    "events": [],
+    "log": [
+     "parsed textContent keeps its child ok false",
+     "parsed text keeps its child ok false",
+     "a keeps its child ok false",
+     "a children ok 2",
+     "b children ok 1",
+     "c keeps its child ok false",
+     "d children before ok 1",
+     "d children after ok 0",
+     "f keeps its child ok false"
+    ],
+    "ran": [
+     "a textContent",
+     "a",
+     "a text",
+     "a append",
+     "b textContent",
+     "b",
+     "c textContent",
+     "c",
+     "c append",
+     "e textContent",
+     "e2",
+     "f textContent",
+     "f",
+     "f append"
+    ],
+    "args": [],
+    "records": [
+     "childList +1 -1",
+     "childList +1 -1",
+     "childList +1 -1",
+     "childList +1 -1",
+     "childList +1 -0",
+     "childList +1 -0",
+     "childList +1 -2",
+     "childList +1 -0",
+     "childList +0 -1",
+     "childList +1 -1",
+     "childList +1 -0",
+     "childList +0 -1",
+     "childList +1 -0",
+     "childList +0 -1",
+     "childList +1 -1",
+     "childList +1 -1",
+     "childList +1 -0"
+    ],
+    "done": true
+   },
+   "console": []
+  },
+  "script-same-text-between-pieces": {
+   "value": {
+    "events": [],
+    "log": [
+     "text so far ok out.ran.push(\"parser\");",
+     "keeps its child ok true",
+     "children ok 1"
+    ],
+    "ran": [
+     "parser",
+     "later"
+    ],
+    "args": [],
+    "records": [],
+    "done": true
+   },
+   "console": []
+  },
+  "script-same-text-default-policy": {
+   "value": {
+    "events": [],
+    "log": [
+     "g keeps its child ok true",
+     "h keeps its child ok false",
+     "h text ok out.ran.push(\"h change\");/*p*/",
+     "i keeps its child ok true"
+    ],
+    "ran": [
+     "g textContent",
+     "g append",
+     "g",
+     "h textContent",
+     "h change",
+     "i textContent",
+     "i append",
+     "i2"
+    ],
+    "args": [
+     [
+      "out.ran.push(\"g\");",
+      "TrustedScript",
+      "HTMLScriptElement textContent"
+     ],
+     [
+      "out.ran.push(\"h change\");",
+      "TrustedScript",
+      "HTMLScriptElement textContent"
+     ],
+     [
+      "out.ran.push(\"i2\");",
+      "TrustedScript",
+      "HTMLScriptElement textContent"
+     ]
+    ],
+    "records": [],
+    "done": true
+   },
+   "console": []
   }
  }
 }
