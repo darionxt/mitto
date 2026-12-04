@@ -161,3 +161,32 @@ def test_a_text_content_of_the_same_text_keeps_the_text_node_until_an_observer()
         check=False,
     )
     assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|true|2,backward false\n")
+
+
+# normalize() merges a textarea's Text children, telling it of the longer data before the merged node goes, as Blink's
+# DidModifyData() does, so an OpaqueRange's offsets collapse by that full replacement and the selection stays. Chrome for
+# Testing 157.0.8103.79 wrote "\"abcd\"|1|1,3|0,0" for this script, run by the page itself, with --dump-dom and no
+# DevTools protocol attached.
+_NORMALIZE_SCRIPT = """(() => {
+  const t = document.createElement("textarea");
+  t.append("ab", "cd");
+  t.setSelectionRange(1, 3, "backward");
+  const r = t.createValueRange(1, 3);
+  t.normalize();
+  return `${JSON.stringify(t.value)}|${t.childNodes.length}|${t.selectionStart},${t.selectionEnd}|${r.startOffset},${r.endOffset}`;
+})()"""
+
+
+def test_normalize_tells_a_textarea_of_the_merged_text() -> None:
+    program = os.environ.get("MITTO_PAGE_PROGRAM")
+    if not program:
+        pytest.skip("no Page program; set MITTO_PAGE_PROGRAM to run this test")
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=_NORMALIZE_SCRIPT,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr, result.stdout) == (0, "", '"abcd"|1|1,3|0,0\n')

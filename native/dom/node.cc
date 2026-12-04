@@ -444,6 +444,10 @@ void Node::Normalize() {
                 GetDocument().ExistingTraversals()) {
           traversals->DidMergeText(*text, *next_text, offset);
         }
+        // Blink's DidModifyData() before the merged node goes: the parent
+        // hears of the longer data, as a textarea moves its ranges by it.
+        text->ParentNode()->ChildrenChanged(ChildrenChangeType::kTextChanged,
+                                            *text, /*by_parser=*/false);
       }
       next_text->ParentNode()->ParserRemoveChild(*next_text);
     }
