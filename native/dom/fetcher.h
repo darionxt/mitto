@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "base/time/time.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/subresource_integrity.h"
 
 class GURL;
@@ -243,7 +244,19 @@ struct FetchRequestData {
   // Whether it gets no entry, as what a style sheet that the document may not
   // read asks for.
   bool no_resource_timing = false;
+  // Whether the context's policies refused it before it went, as Blink's
+  // ResourceFetcher makes a resource that has failed of such a request: its
+  // client hears that it started and ended, and nothing goes.
+  bool blocked = false;
 };
+
+// The request context of `data`, as Blink's ResourceRequest has it, which
+// names the fetch directive that holds it, and that of a request of
+// `destination` that is neither a beacon nor a ping.
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    const FetchRequestData& data);
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    FetchDestination destination);
 
 // A response, after any redirects.
 struct FetchResponseHead {

@@ -266,6 +266,24 @@ void HTMLLinkElement::Process(bool media_change) {
       (sheet_ && media_change)) {
     return;
   }
+  // An icon that the window's img-src refuses is reported as the link takes
+  // its URL, as LinkStyle::Process() asks AllowImageFromSource() before it
+  // tells the browser of the page's icons.
+  if (LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_icon &&
+      ShouldLoadLink()) {
+    const std::u16string_view href =
+        StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
+    const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
+    if (url.is_valid()) {
+      if (Window* const window = GetDocument().ExecutionContextWindow()) {
+        if (ContentSecurityPolicy* const csp =
+                window->GetContentSecurityPolicy()) {
+          csp->AllowImageFromSource(
+              url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect);
+        }
+      }
+    }
+  }
   // LinkLoader::LoadLink(), unless the link has a sheet: what it preloaded
   // before goes.
   if (!sheet_) {
@@ -424,8 +442,10 @@ bool HTMLLinkElement::LoadStylesheetIfNeeded() {
     params.charset = document.Encoding();
   }
   loading_ = true;
-  // LinkLoader: the element's local name.
+  // LinkLoader: the element's local name, and its nonce, which the
+  // document's policies take.
   params.initiator_name = u"link";
+  params.nonce = Nonce();
   Resource* const resource = document.Fetcher().RequestResource(params);
   if (!resource) {
     // A fetch that never starts fails at once.
@@ -695,6 +715,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   params.charset = document.Encoding();
   params.is_link_preload = true;
   params.initiator_name = u"link";
+  params.nonce = Nonce();
   return document.Fetcher().RequestResource(params);
 }
 

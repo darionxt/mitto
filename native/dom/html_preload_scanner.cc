@@ -1,5 +1,6 @@
 #include "mitto/dom/html_preload_scanner.h"
 
+#include <set>
 #include <utility>
 
 #include "base/memory/raw_ref.h"
@@ -256,6 +257,8 @@ void PreloadRequest::Start(Document& document) const {
   }
   params.render_blocking = render_blocking;
   params.initiator_name = initiator_name;
+  params.nonce = nonce;
+  params.parser_disposition = ParserDisposition::kParserInserted;
   document.Fetcher().RequestResource(params);
 }
 
@@ -508,7 +511,29 @@ class TokenPreloadScanner::StartTagScanner {
     for (const HtmlAttribute& attribute : attributes) {
       ProcessAttribute(attribute.name, attribute.value);
     }
+    MaybeClearNonceForDanglingMarkup(attributes);
     PostProcessAfterAttributes();
+  }
+
+  // Mirror the dangling-markup-injection mitigation in
+  // ContentSecurityPolicy::IsNonceableElement so the preload scanner cannot
+  // be tricked into authorizing a speculative fetch with a hijacked nonce.
+  // This is done as a separate pass after ProcessAttributes so we can skip
+  // the work entirely when no nonce is present.
+  void MaybeClearNonceForDanglingMarkup(
+      const std::vector<HtmlAttribute>& attributes) {
+    if (nonce_.empty()) {
+      return;
+    }
+    std::set<std::u16string_view> seen_names;
+    for (const HtmlAttribute& attribute : attributes) {
+      if (!seen_names.insert(attribute.name).second ||
+          ContentSecurityPolicy::ContainsDanglingMarkupSignal(
+              attribute.name, attribute.value)) {
+        nonce_.clear();
+        return;
+      }
+    }
   }
 
   void HandlePictureSourceUrl(PictureData& picture_data) {
@@ -608,6 +633,7 @@ class TokenPreloadScanner::StartTagScanner {
         type == ResourceType::kFont) {
       request->integrity = integrity_;
     }
+    request->nonce = nonce_;
     request->from_insertion_scanner = scanner_type_ == ScannerType::kInsertion;
     return request;
   }
@@ -682,6 +708,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (!integrity_set_ && name == u"integrity") {
       integrity_set_ = true;
       integrity_ = ParseIntegrityAttribute(value, nullptr);
+    } else if (name == u"nonce") {
+      nonce_ = value;
     } else if (name == u"type") {
       type_attribute_value_ = value;
       type_attribute_set_ = true;
@@ -766,6 +794,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (!integrity_set_ && name == u"integrity") {
       integrity_set_ = true;
       integrity_ = ParseIntegrityAttribute(value, nullptr);
+    } else if (name == u"nonce") {
+      nonce_ = value;
     } else if (name == u"imagesrcset" && !srcset_attribute_value_) {
       srcset_attribute_value_ = value;
     } else if (name == u"imagesizes" && !source_size_set_) {
@@ -984,6 +1014,7 @@ class TokenPreloadScanner::StartTagScanner {
   bool referrer_policy_set_ = false;
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool integrity_set_ = false;
+  std::u16string nonce_;
   bool disabled_ = false;
   IntegrityMetadataSet integrity_;
   bool loading_set_ = false;

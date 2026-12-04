@@ -528,6 +528,18 @@ bool Navigator::SendBeacon(const std::u16string& url_string,
   if (!body) {
     return false;
   }
+  // SendBeaconCommon(): one that the policies refuse fails as the network
+  // would, which sendBeacon() does not tell.
+  if (ContentSecurityPolicy* const csp = window.GetContentSecurityPolicy();
+      csp &&
+      !csp->AllowConnectToSource(
+          url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+    return true;
+  }
+  // The document's ResourceFetcher holds it to the report-only policies again,
+  // before anything else.
+  window.CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kBeacon,
+                            url);
   // ResourceFetcher::PrepareRequest() asks FrameFetchContext::CanRequest()
   // before StartLoad() holds the request to the keepalive quota: one whose URL
   // has a user or a password is blocked, with an entry of its own.

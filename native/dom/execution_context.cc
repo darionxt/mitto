@@ -276,6 +276,90 @@ bool ExecutionContext::IsWindow() const {
   return false;
 }
 
+namespace {
+
+// MemoryCache::RemoveFragmentIdentifierIfNeeded(): an HTTP URL without its
+// fragment, which a request's policies see, and any other URL as it is.
+GURL RemoveFragmentIdentifierIfNeeded(const GURL& url) {
+  if (!url.has_ref() || !url.SchemeIsHTTPOrHTTPS()) {
+    return url;
+  }
+  GURL::Replacements no_fragment;
+  no_fragment.ClearRef();
+  return url.ReplaceComponents(no_fragment);
+}
+
+// CheckCSPForRequestInternal() of the policies of `check_header_type`.
+bool CheckCSPForRequestInternal(
+    ContentSecurityPolicy& csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options,
+    ContentSecurityPolicy::CheckHeaderType check_header_type) {
+  const GURL checked = RemoveFragmentIdentifierIfNeeded(url);
+  return csp.AllowRequest(request_context, checked, options.nonce,
+                          options.integrity_metadata
+                              ? *options.integrity_metadata
+                              : IntegrityMetadataSet(),
+                          options.parser_disposition, checked,
+                          ContentSecurityPolicy::RedirectStatus::kNoRedirect,
+                          options.reporting, check_header_type);
+}
+
+}  // namespace
+
+void ExecutionContext::CheckCSPForRequest(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+  // A context without policies asks nothing, and copies no URL.
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return;
+  }
+  CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckReportOnly);
+}
+
+bool ExecutionContext::AllowedByEnforcedCSP(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return true;
+  }
+  return CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
+}
+
+bool ExecutionContext::AllowedByCSPForRequest(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  return AllowedByCSPForRequest(GetContentSecurityPolicy(), request_context,
+                                url, options);
+}
+
+// static
+bool ExecutionContext::AllowedByCSPForRequest(
+    ContentSecurityPolicy* csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return true;
+  }
+  CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckReportOnly);
+  return CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
+}
+
 bool ExecutionContext::BlocksCredentialedSubresource(const GURL& url) const {
   return HasUserInfo(url) &&
          IsBlockedCredentialedSubresource(url, UserInfoOf(GURL(Url())),
@@ -585,6 +669,23 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     return resolver->GetPromise();
   }
   const GURL& url = request->url();
+  // FetchLoaderBase::Start(): "should fetching |request| be blocked as content
+  // security returns blocked", a network error, which the console tells,
+  // before anything else holds the request.
+  if (ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+      csp &&
+      !csp->AllowConnectToSource(
+          url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+    AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Fetch API cannot load ", ElidedUrl(url),
+                      ". Refused to connect because it violates the "
+                      "document's Content Security Policy."}));
+    std::ignore = resolver->Reject(
+        context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
+                     isolate, "Failed to fetch")));
+    return resolver->GetPromise();
+  }
   // A request that the document refuses as it freezes fails from a task, which
   // waits for the document to come back.
   if (IsWindow() && !request->keepalive() &&
@@ -756,6 +857,10 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     PreloadedFetch::Start(*preload, std::move(loader), *this);
     return resolver->GetPromise();
   }
+  // Its ResourceFetcher holds it to the policies again, as to its report-only
+  // ones before anything else.
+  data.blocked = !AllowedByCSPForRequest(
+      ContentSecurityPolicy::RequestContext::kFetch, url);
   fetcher->Fetch(std::move(data), std::move(loader));
   return resolver->GetPromise();
 }

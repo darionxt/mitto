@@ -119,6 +119,17 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
     if (Fetched().failures.contains(url)) {
       continue;
     }
+    // One that the window's img-src refuses is not asked for, as Blink's
+    // DefaultFaviconAllowedByCSP() leaves the default one out and
+    // LinkStyle::Process() an icon link that it reported.
+    if (ContentSecurityPolicy* const csp = active->GetContentSecurityPolicy();
+        csp &&
+        !csp->AllowImageFromSource(
+            candidates[index], candidates[index],
+            ContentSecurityPolicy::RedirectStatus::kNoRedirect,
+            ContentSecurityPolicy::ReportingDisposition::kSuppressReporting)) {
+      continue;
+    }
     if (!active->BlocksCredentialedSubresource(candidates[index])) {
       break;
     }

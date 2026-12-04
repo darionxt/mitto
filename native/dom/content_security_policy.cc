@@ -169,6 +169,29 @@ bool SetSourceLocation(bindings::SecurityPolicyViolationEventInit& init) {
 using network::CSPDirectiveName;
 using InlineType = ContentSecurityPolicy::InlineType;
 
+// Blink's StripURLForUseInReport() of a violation of `effective_type`: a
+// frame-src or object-src violation of a URL of another origin than `origin`
+// shows only its origin, until Blink is more careful about navigations in
+// frames (https://crbug.com/633306).
+std::u16string StripURLForUseInReport(const url::Origin& origin,
+                                      const GURL& url,
+                                      CSPDirectiveName effective_type) {
+  if (!url.is_valid()) {
+    return std::u16string();
+  }
+  if (url.SchemeIsHTTPOrHTTPS() || url.SchemeIsWSOrWSS()) {
+    const bool can_safely_expose_url =
+        origin.IsSameOriginWith(url) ||
+        (effective_type != CSPDirectiveName::kFrameSrc &&
+         effective_type != CSPDirectiveName::kObjectSrc &&
+         effective_type != CSPDirectiveName::kFencedFrameSrc);
+    if (!can_safely_expose_url) {
+      return base::UTF8ToUTF16(url::Origin::Create(url).Serialize());
+    }
+  }
+  return StripURLForUseInReport(url);
+}
+
 bool IsReportOnly(const network::ContentSecurityPolicy& csp) {
   return csp.header.type == network::ContentSecurityPolicyType::kReport;
 }
@@ -769,6 +792,119 @@ bool CSPDirectiveListAllowDynamic(const network::ContentSecurityPolicy& csp,
                       directive_type);
 }
 
+bool AreAllMatchingIntegrityChecksPresent(
+    const network::CSPSourceList* directive,
+    const IntegrityMetadataSet& integrity_metadata) {
+  if (!directive || integrity_metadata.empty()) {
+    return false;
+  }
+
+  // The algorithms of an integrity attribute and of a source list are named
+  // alike.
+  const auto allows = [directive](const IntegrityMetadata& hash) {
+    return CSPSourceListAllowHash(
+        *directive,
+        network::IntegrityMetadata(
+            static_cast<network::IntegrityAlgorithm>(hash.algorithm),
+            hash.value));
+  };
+  // Check that all hashes present in the integrity metadata are allowed
+  // by the relevant policy:
+  for (const IntegrityMetadata& hash : integrity_metadata.hashes) {
+    // All integrity hashes must be listed in the CSP.
+    if (!allows(hash)) {
+      return false;
+    }
+  }
+
+  // Now check that all public keys present in the integrity metadata are
+  // allowed by the relevant policy:
+  for (const IntegrityMetadata& key : integrity_metadata.public_keys) {
+    // All integrity hashes must be listed in the CSP.
+    if (!allows(key)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool AllowDynamicWorker(const network::ContentSecurityPolicy& csp) {
+  const network::CSPSourceList* worker_src =
+      OperativeDirective(csp, CSPDirectiveName::kWorkerSrc).source_list;
+  return CheckDynamic(worker_src, CSPDirectiveName::kWorkerSrc);
+}
+
+bool CheckHeaderTypeMatches(
+    ContentSecurityPolicy::CheckHeaderType check_header_type,
+    ContentSecurityPolicy::ReportingDisposition reporting_disposition,
+    network::ContentSecurityPolicyType header_type) {
+  using CheckHeaderType = ContentSecurityPolicy::CheckHeaderType;
+  switch (reporting_disposition) {
+    case ContentSecurityPolicy::ReportingDisposition::kSuppressReporting:
+      switch (check_header_type) {
+        case CheckHeaderType::kCheckReportOnly:
+          return false;
+        case CheckHeaderType::kCheckAll:
+        case CheckHeaderType::kCheckEnforce:
+          return header_type == network::ContentSecurityPolicyType::kEnforce;
+      }
+    case ContentSecurityPolicy::ReportingDisposition::kReport:
+      switch (check_header_type) {
+        case CheckHeaderType::kCheckAll:
+          return true;
+        case CheckHeaderType::kCheckReportOnly:
+          return header_type == network::ContentSecurityPolicyType::kReport;
+        case CheckHeaderType::kCheckEnforce:
+          return header_type == network::ContentSecurityPolicyType::kEnforce;
+      }
+  }
+  NOTREACHED();
+}
+
+// GetDirectiveTypeFromRequestContextType(), of the contexts of a Page's
+// requests. AllowRequest() holds a prefetch to every directive before its
+// default-src.
+std::optional<CSPDirectiveName> GetDirectiveTypeFromRequestContextType(
+    ContentSecurityPolicy::RequestContext context) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  switch (context) {
+    case RequestContext::kBeacon:
+    case RequestContext::kEventSource:
+    case RequestContext::kFetch:
+    case RequestContext::kJson:
+    case RequestContext::kPing:
+    case RequestContext::kText:
+    case RequestContext::kXmlHttpRequest:
+      return CSPDirectiveName::kConnectSrc;
+
+    case RequestContext::kEmbed:
+    case RequestContext::kObject:
+      return CSPDirectiveName::kObjectSrc;
+
+    case RequestContext::kFavicon:
+    case RequestContext::kImage:
+      return CSPDirectiveName::kImgSrc;
+
+    case RequestContext::kFont:
+      return CSPDirectiveName::kFontSrc;
+
+    case RequestContext::kScript:
+    case RequestContext::kXslt:
+      return CSPDirectiveName::kScriptSrcElem;
+
+    case RequestContext::kWorker:
+      return CSPDirectiveName::kWorkerSrc;
+
+    case RequestContext::kStyle:
+      return CSPDirectiveName::kStyleSrcElem;
+
+    case RequestContext::kPrefetch:
+      return CSPDirectiveName::kDefaultSrc;
+  }
+  NOTREACHED();
+}
+
 bool CSPDirectiveListShouldCheckEval(
     const network::ContentSecurityPolicy& csp) {
   return !CheckAllowEval(
@@ -1169,6 +1305,23 @@ bool ContentSecurityPolicy::IsScriptInlineType(InlineType inline_type) {
 }
 
 // static
+bool ContentSecurityPolicy::ContainsDanglingMarkupSignal(
+    std::u16string_view attribute_name,
+    std::u16string_view attribute_value) {
+  const auto contains_signal = [](std::u16string_view text) {
+    for (const std::u16string_view signal : {u"<script", u"<style", u"<link"}) {
+      if (std::ranges::search(text, signal, [](char16_t a, char16_t b) {
+            return base::ToLowerASCII(a) == b;
+          }).begin() != text.end()) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return contains_signal(attribute_name) || contains_signal(attribute_value);
+}
+
+// static
 bool ContentSecurityPolicy::IsNonceableElement(const Element& element) {
   if (element.Nonce().empty()) {
     return false;
@@ -1189,20 +1342,9 @@ bool ContentSecurityPolicy::IsNonceableElement(const Element& element) {
   }
 
   if (nonceable) {
-    const auto contains_signal = [](std::u16string_view text) {
-      for (const std::u16string_view signal :
-           {u"<script", u"<style", u"<link"}) {
-        if (std::ranges::search(text, signal, [](char16_t a, char16_t b) {
-              return base::ToLowerASCII(a) == b;
-            }).begin() != text.end()) {
-          return true;
-        }
-      }
-      return false;
-    };
     for (const Element::Attribute& attribute : element.attributes()) {
-      if (contains_signal(attribute.name.local_name) ||
-          contains_signal(attribute.value)) {
+      if (ContainsDanglingMarkupSignal(attribute.name.local_name,
+                                       attribute.value)) {
         nonceable = false;
         break;
       }
@@ -1391,15 +1533,11 @@ bool ContentSecurityPolicy::AllowBaseURI(const GURL& url) {
   // `base-uri` isn't affected by 'upgrade-insecure-requests', so we use
   // CheckHeaderType::kCheckAll to check both report-only and enforce headers
   // here.
-  //
-  // AllowFromSource(): no scheme of a Page bypasses the policies, as an
-  // extension's may in Chrome (ShouldBypassContentSecurityPolicy()).
-  network::CSPCheckResult result = network::CSPCheckResult::Allowed();
-  for (const network::ContentSecurityPolicy& policy : policies_) {
-    result &= CSPDirectiveListAllowFromSource(
-        policy, this, CSPDirectiveName::kBaseURI, url, url);
-  }
-  return result.IsAllowed();
+  return AllowFromSource(
+      CSPDirectiveName::kBaseURI, url, url, RedirectStatus::kNoRedirect,
+      ReportingDisposition::kReport, CheckHeaderType::kCheckAll,
+      std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
 }
 
 // static
@@ -1416,17 +1554,239 @@ bool ContentSecurityPolicy::AllowBaseURI(
   return true;
 }
 
+// https://w3c.github.io/webappsec-csp/#does-request-violate-policy
+bool ContentSecurityPolicy::AllowRequest(
+    RequestContext request_context,
+    const GURL& url,
+    std::u16string_view nonce,
+    const IntegrityMetadataSet& integrity_metadata,
+    ParserDisposition parser_disposition,
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting,
+    CheckHeaderType check_header_type) {
+  // A document or worker without policies asks nothing more.
+  if (policies_.empty()) {
+    return true;
+  }
+  // [spec] https://w3c.github.io/webappsec-csp/#does-request-violate-policy
+  // 1. If request’s initiator is "prefetch", then return the result of
+  // executing "Does resource hint request violate policy?" on request and
+  // policy.
+  if (request_context == RequestContext::kPrefetch) {
+    return std::ranges::all_of(
+        policies_, [&](const network::ContentSecurityPolicy& policy) {
+          return !CheckHeaderTypeMatches(check_header_type, reporting,
+                                         policy.header.type) ||
+                 AllowResourceHintRequestForPolicy(
+                     policy, url, nonce, integrity_metadata, parser_disposition,
+                     url_before_redirects, redirect_status, reporting);
+        });
+  }
+
+  const std::optional<CSPDirectiveName> type =
+      GetDirectiveTypeFromRequestContextType(request_context);
+
+  if (!type) {
+    return true;
+  }
+  return AllowFromSource(*type, url, url_before_redirects, redirect_status,
+                         reporting, check_header_type, nonce,
+                         &integrity_metadata, parser_disposition);
+}
+
+bool ContentSecurityPolicy::AllowConnectToSource(
+    const GURL& url,
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting,
+    CheckHeaderType check_header_type) {
+  return AllowFromSource(
+      CSPDirectiveName::kConnectSrc, url, url_before_redirects, redirect_status,
+      reporting, check_header_type, std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
+bool ContentSecurityPolicy::AllowScriptFromSource(
+    const GURL& url,
+    std::u16string_view nonce,
+    const IntegrityMetadataSet& integrity_metadata,
+    ParserDisposition parser_disposition,
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting,
+    CheckHeaderType check_header_type) {
+  return AllowFromSource(CSPDirectiveName::kScriptSrcElem, url,
+                         url_before_redirects, redirect_status, reporting,
+                         check_header_type, nonce, &integrity_metadata,
+                         parser_disposition);
+}
+
+bool ContentSecurityPolicy::AllowWorkerContextFromSource(const GURL& url) {
+  return AllowFromSource(
+      CSPDirectiveName::kWorkerSrc, url, url, RedirectStatus::kNoRedirect,
+      ReportingDisposition::kReport, CheckHeaderType::kCheckAll,
+      std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
+bool ContentSecurityPolicy::AllowObjectFromSource(const GURL& url) {
+  return AllowFromSource(
+      CSPDirectiveName::kObjectSrc, url, url, RedirectStatus::kNoRedirect,
+      ReportingDisposition::kReport, CheckHeaderType::kCheckAll,
+      std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
+bool ContentSecurityPolicy::AllowImageFromSource(
+    const GURL& url,
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting,
+    CheckHeaderType check_header_type) {
+  return AllowFromSource(
+      CSPDirectiveName::kImgSrc, url, url_before_redirects, redirect_status,
+      reporting, check_header_type, std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
+bool ContentSecurityPolicy::AllowFromSource(
+    CSPDirectiveName type,
+    const GURL& url,
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting,
+    CheckHeaderType check_header_type,
+    std::u16string_view nonce,
+    const IntegrityMetadataSet* integrity_metadata,
+    ParserDisposition parser_disposition) {
+  // No scheme of a Page bypasses the policies, as an extension's may in
+  // Chrome (ShouldBypassContentSecurityPolicy()).
+  network::CSPCheckResult result = network::CSPCheckResult::Allowed();
+  for (const network::ContentSecurityPolicy& policy : policies_) {
+    if (!CheckHeaderTypeMatches(check_header_type, reporting,
+                                policy.header.type)) {
+      continue;
+    }
+    result &= CSPDirectiveListAllowFromSource(
+        policy, this, type, url, url_before_redirects, redirect_status,
+        reporting, nonce, integrity_metadata, parser_disposition);
+  }
+  return result.IsAllowed();
+}
+
+// [spec] https://w3c.github.io/webappsec-csp/#does-resource-hint-violate-policy
+bool ContentSecurityPolicy::AllowResourceHintRequestForPolicy(
+    const network::ContentSecurityPolicy& policy,
+    const GURL& url,
+    std::u16string_view nonce,
+    const IntegrityMetadataSet& integrity_metadata,
+    ParserDisposition parser_disposition,
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting) {
+  // The loop ignores default-src directives, which is the directive to report
+  // for resource hints. So we don't need to check report-only policies.
+  if (policy.header.type == network::ContentSecurityPolicyType::kEnforce) {
+    for (CSPDirectiveName type : {
+             CSPDirectiveName::kChildSrc,
+             CSPDirectiveName::kConnectSrc,
+             CSPDirectiveName::kFontSrc,
+             CSPDirectiveName::kFrameSrc,
+             CSPDirectiveName::kImgSrc,
+             CSPDirectiveName::kManifestSrc,
+             CSPDirectiveName::kMediaSrc,
+             CSPDirectiveName::kObjectSrc,
+             CSPDirectiveName::kScriptSrc,
+             CSPDirectiveName::kScriptSrcV2,
+             CSPDirectiveName::kScriptSrcElem,
+             CSPDirectiveName::kStyleSrc,
+             CSPDirectiveName::kStyleSrcElem,
+             CSPDirectiveName::kWorkerSrc,
+         }) {
+      if (CSPDirectiveListAllowFromSource(
+              policy, this, type, url, url_before_redirects, redirect_status,
+              ReportingDisposition::kSuppressReporting, nonce,
+              &integrity_metadata, parser_disposition)) {
+        return true;
+      }
+    }
+  }
+  // Check default-src with the given reporting disposition, to allow reporting
+  // if needed.
+  return CSPDirectiveListAllowFromSource(
+             policy, this, CSPDirectiveName::kDefaultSrc, url,
+             url_before_redirects, redirect_status, reporting, nonce,
+             &integrity_metadata, parser_disposition)
+      .IsAllowed();
+}
+
 // static
 network::CSPCheckResult ContentSecurityPolicy::CSPDirectiveListAllowFromSource(
     const network::ContentSecurityPolicy& policy,
     ContentSecurityPolicy* reporter,
     CSPDirectiveName type,
     const GURL& url,
-    const GURL& url_before_redirects) {
-  DCHECK(type == CSPDirectiveName::kBaseURI);
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting,
+    std::u16string_view nonce,
+    const IntegrityMetadataSet* integrity_metadata,
+    ParserDisposition parser_disposition) {
+  DCHECK(type == CSPDirectiveName::kBaseURI ||
+         type == CSPDirectiveName::kConnectSrc ||
+         type == CSPDirectiveName::kDefaultSrc ||
+         type == CSPDirectiveName::kFontSrc ||
+         type == CSPDirectiveName::kFormAction ||
+         // FrameSrc and ChildSrc enabled here only for the resource hint check
+         type == CSPDirectiveName::kChildSrc ||
+         type == CSPDirectiveName::kFrameSrc ||
+         type == CSPDirectiveName::kImgSrc ||
+         type == CSPDirectiveName::kManifestSrc ||
+         type == CSPDirectiveName::kMediaSrc ||
+         type == CSPDirectiveName::kObjectSrc ||
+         type == CSPDirectiveName::kScriptSrc ||
+         type == CSPDirectiveName::kScriptSrcV2 ||
+         type == CSPDirectiveName::kScriptSrcElem ||
+         type == CSPDirectiveName::kStyleSrc ||
+         type == CSPDirectiveName::kStyleSrcElem ||
+         type == CSPDirectiveName::kWorkerSrc);
+
+  if (type == CSPDirectiveName::kObjectSrc) {
+    if (url.SchemeIs(url::kAboutScheme)) {
+      return network::CSPCheckResult::Allowed();
+    }
+  }
+
+  if (type == CSPDirectiveName::kWorkerSrc && AllowDynamicWorker(policy)) {
+    return network::CSPCheckResult::Allowed();
+  }
+
   const CSPOperativeDirective directive = OperativeDirective(policy, type);
+  if (type == CSPDirectiveName::kScriptSrcElem ||
+      type == CSPDirectiveName::kStyleSrcElem) {
+    if (IsMatchingNoncePresent(directive.source_list, nonce)) {
+      return network::CSPCheckResult::Allowed();
+    }
+  }
+
+  if (type == CSPDirectiveName::kScriptSrcElem) {
+    if (parser_disposition == ParserDisposition::kNotParserInserted &&
+        CSPDirectiveListAllowDynamic(policy, type)) {
+      return network::CSPCheckResult::Allowed();
+    }
+    if (integrity_metadata && AreAllMatchingIntegrityChecksPresent(
+                                  directive.source_list, *integrity_metadata)) {
+      return network::CSPCheckResult::Allowed();
+    }
+    // 'strict-dynamic-url' and the hash of a URL count only where
+    // CSPHashesV1, an origin trial in Chrome 157, gives a document the
+    // extended hashes of script-src.
+  }
+
   return CheckSource(policy, reporter, directive.type, directive.source_list,
-                     url, type, url_before_redirects);
+                     url, type, url_before_redirects, redirect_status,
+                     reporting);
 }
 
 // static
@@ -1437,7 +1797,9 @@ network::CSPCheckResult ContentSecurityPolicy::CheckSource(
     const network::CSPSourceList* source_list,
     const GURL& url,
     CSPDirectiveName effective_type,
-    const GURL& url_before_redirects) {
+    const GURL& url_before_redirects,
+    RedirectStatus redirect_status,
+    ReportingDisposition reporting) {
   if (!source_list) {
     return network::CSPCheckResult::Allowed();
   }
@@ -1455,7 +1817,8 @@ network::CSPCheckResult ContentSecurityPolicy::CheckSource(
   network::CSPCheckResult result =
       url_to_check.is_valid()
           ? CSPSourceListAllows(*source_list, policy.self_origin, url_to_check,
-                                /*followed_redirect=*/false)
+                                /*followed_redirect=*/redirect_status ==
+                                    RedirectStatus::kFollowedRedirect)
           : network::CSPCheckResult::Blocked();
 
   if (result) {
@@ -1475,7 +1838,7 @@ network::CSPCheckResult ContentSecurityPolicy::CheckSource(
     }
   }
 
-  if (reporter) {
+  if (reporter && reporting == ReportingDisposition::kReport) {
     reporter->ReportViolationForCheckSource(policy, directive_type,
                                             *source_list, url, effective_type,
                                             url_before_redirects, suffix);
@@ -1529,7 +1892,9 @@ void ContentSecurityPolicy::ReportViolationForCheckSource(
   // GatherSecurityPolicyViolationEventData() strips the URL before any
   // redirect, which it may show whole.
   const std::u16string blocked_uri =
-      StripURLForUseInReport(url_before_redirects);
+      delegate_ ? StripURLForUseInReport(delegate_->GetSecurityOrigin(),
+                                         url_before_redirects, effective_type)
+                : StripURLForUseInReport(url_before_redirects);
   const std::u16string effective_directive = DirectiveName(effective_type);
   ReportViolation(policy, {.directive = effective_directive,
                            .blocked_uri = blocked_uri,

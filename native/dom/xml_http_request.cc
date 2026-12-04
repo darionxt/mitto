@@ -1039,12 +1039,27 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
                          !url_.SchemeIs(url::kDataScheme);
   loader_ = bindings::MakeGarbageCollected<XMLHttpRequestLoader>(this, context);
   loader_->SetTimeout(timeout_);
+  // ResourceFetcher holds it to the report-only policies before anything
+  // else, a data: or blob: URL too.
+  context->CheckCSPForRequest(
+      ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_);
   // ResourceFetcher refuses a request while the window's document freezes,
   // with Chrome's console error, and it fails as a network error, from a task
   // that waits for the document to come back.
   if (context->IsWindow() &&
       static_cast<Window*>(context)->GetDocument().RefusesRequestWhileFreezing(
           url_)) {
+    FailLoader();
+    return;
+  }
+  // CanRequest() then holds it to the enforced ones, as a network error too,
+  // with an entry of its own.
+  if (!context->AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_)) {
+    if (url_.SchemeIsHTTPOrHTTPS()) {
+      context->AddBlockedResourceTiming(url_, u"xmlhttprequest",
+                                        /*render_blocking=*/false);
+    }
     FailLoader();
     return;
   }

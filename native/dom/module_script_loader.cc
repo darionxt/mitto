@@ -223,10 +223,28 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
     FetchThroughDocument(request, *static_cast<Window*>(context));
     return;
   }
+  // The worker's ResourceFetcher holds it to the policies of its fetch client
+  // settings first, a data: or blob: URL too: for a module worker's top-level
+  // graph, the outside settings', its creator's, and otherwise the worker's
+  // own. One that they refuse fails as the fetcher fails it.
+  ContentSecurityPolicy* const csp =
+      !context ? nullptr
+      : request.destination == FetchDestination::kWorker
+          ? static_cast<WorkerGlobalScope*>(context)
+                ->OutsideContentSecurityPolicy()
+          : context->GetContentSecurityPolicy();
+  const bool blocked = !ExecutionContext::AllowedByCSPForRequest(
+      csp,
+      RequestContextOf(
+          DestinationOf(request.expected_module_type, request.destination)),
+      request.url,
+      {.nonce = options_.nonce,
+       .integrity_metadata = &options_.integrity_metadata,
+       .parser_disposition = options_.parser_state});
   // A worker's data: URL is answered in the Page, with no request, as
   // Blink's ResourceFetcher answers one from its static data, and one that
   // does not parse fails as its loader would.
-  if (request.url.SchemeIs(url::kDataScheme)) {
+  if (!blocked && request.url.SchemeIs(url::kDataScheme)) {
     std::optional<DataUrlResponse> response = ParseDataUrl(request.url);
     if (!response) {
       Finish(nullptr);
@@ -246,7 +264,8 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   // the fetch's settings, as the browser's BlobURLLoader answers it, from
   // later tasks: the worker's, or for its top-level graph, which has the
   // destination worker, its creator's, whose outside settings fetch it.
-  if (request.url.SchemeIsBlob() && context && context->HasContext()) {
+  if (!blocked && request.url.SchemeIsBlob() && context &&
+      context->HasContext()) {
     std::optional<BlobUrlRegistry::Entry> entry =
         PublicUrlManager::Resolve(*context, request.url);
     const url::Origin& settings_origin =
@@ -300,6 +319,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
       options_.render_blocking == RenderBlockingBehavior::kBlocking);
   data.render_blocking =
       options_.render_blocking == RenderBlockingBehavior::kBlocking;
+  data.blocked = blocked;
   fetcher->Fetch(std::move(data), std::make_unique<FetchClient>(*this));
 }
 
@@ -325,6 +345,8 @@ void ModuleScriptLoader::FetchThroughDocument(
   params.credentials = options_.credentials_mode;
   params.referrer_policy = request.options.referrer_policy;
   params.integrity = options_.integrity_metadata;
+  params.nonce = options_.nonce;
+  params.parser_disposition = options_.parser_state;
   params.priority_hint = options_.fetch_priority_hint;
   params.render_blocking =
       options_.render_blocking == RenderBlockingBehavior::kBlocking;

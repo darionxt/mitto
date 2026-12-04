@@ -10,6 +10,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/data_url.h"
@@ -83,6 +84,41 @@ FetchPriority AdjustPriorityWithPriorityHintAndRenderBlocking(
     priority = std::max(priority, FetchPriority::kHigh);
   }
   return priority;
+}
+
+// ResourceFetcher::DetermineRequestContext() of a resource of `params`: a
+// module's by its module type.
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    const FetchParameters& params) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  switch (params.type) {
+    case ResourceType::kImage:
+      return RequestContext::kImage;
+    case ResourceType::kCSSStyleSheet:
+      return RequestContext::kStyle;
+    case ResourceType::kScript:
+      switch (params.module_destination.value_or(FetchDestination::kScript)) {
+        case FetchDestination::kJson:
+          return RequestContext::kJson;
+        case FetchDestination::kStyle:
+          return RequestContext::kStyle;
+        case FetchDestination::kText:
+          return RequestContext::kText;
+        case FetchDestination::kWorker:
+          return RequestContext::kWorker;
+        default:
+          return RequestContext::kScript;
+      }
+    case ResourceType::kFont:
+      return RequestContext::kFont;
+    case ResourceType::kRaw:
+      return RequestContext::kFetch;
+    case ResourceType::kLinkPrefetch:
+      return RequestContext::kPrefetch;
+    case ResourceType::kXSLStyleSheet:
+      return RequestContext::kXslt;
+  }
+  NOTREACHED();
 }
 
 // MemoryCache::RemoveFragmentIdentifierIfNeeded(): an HTTP URL's resource is
@@ -489,9 +525,26 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
     without_user_info.url = WithoutUserInfo(params.url);
     return RequestResource(without_user_info);
   }
+  // PrepareResourceRequestForCacheAccess() holds it to the report-only
+  // policies first, which a speculative preload reports nothing to, as the
+  // element that takes it reports for both.
+  const ContentSecurityPolicy::RequestContext request_context =
+      RequestContextOf(params);
+  const RequestCSPOptions csp_options{
+      .nonce = params.nonce,
+      .integrity_metadata = &params.integrity,
+      .parser_disposition = params.parser_disposition,
+      .reporting = params.speculative_preload_type ==
+                           SpeculativePreloadType::kNotSpeculative
+                       ? ContentSecurityPolicy::ReportingDisposition::kReport
+                       : ContentSecurityPolicy::ReportingDisposition::
+                             kSuppressReporting};
+  window->CheckCSPForRequest(request_context, params.url, csp_options);
   // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
-  // for a preload: ResourceForBlockedRequest(), and its entry.
+  // for a preload: the enforced policies' refusal, and a URL with a user or a
+  // password, with ResourceForBlockedRequest(), and its entry.
   if (document->RefusesRequestWhileFreezing(params.url) ||
+      !window->AllowedByEnforcedCSP(request_context, params.url, csp_options) ||
       window->BlocksCredentialedSubresource(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
         params.type, params.url, params.mode, params.credentials);

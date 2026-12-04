@@ -188,7 +188,14 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
     Document& document,
     const GURL& url) {
   Window* const window = FetchingWindowOf(document);
-  if (!window || !url.is_valid() || !CanRequestInModeSameOrigin(*window, url)) {
+  if (!window || !url.is_valid()) {
+    return std::nullopt;
+  }
+  // The window's ResourceFetcher holds it to the report-only policies first,
+  // and CanRequest() to the enforced ones after its mode, as a request of
+  // context XSLT, which script-src holds.
+  window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kXslt, url);
+  if (!CanRequestInModeSameOrigin(*window, url)) {
     return std::nullopt;
   }
   FetchRequestData request;
@@ -196,6 +203,8 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
   request.url = url.spec();
   request.destination = FetchDestination::kXslt;
   request.initiator_type = u"xml";
+  request.blocked = !window->AllowedByEnforcedCSP(
+      ContentSecurityPolicy::RequestContext::kXslt, url);
   Collector collector;
   window->GetFetcher()->FetchSynchronously(std::move(request),
                                            base::TimeDelta(), collector);

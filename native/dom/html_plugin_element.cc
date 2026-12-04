@@ -518,9 +518,13 @@ bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
     return false;
   }
   // ContentSecurityPolicy::AllowObjectFromSource(): the document's object-src
-  // allows the URL, or reports its violation and refuses it. No request of a
-  // Page is held to a fetch directive yet: a Known Gap of #503's.
-  //
+  // allows the URL, or reports its violation and refuses it.
+  if (Window* const window = GetDocument().ExecutionContextWindow()) {
+    if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
+        csp && !csp->AllowObjectFromSource(url)) {
+      return false;
+    }
+  }
   // MixedContentChecker::ShouldBlockFetch() of the request context OBJECT,
   // which is blockable: no request of a Page is held to mixed content yet,
   // a Known Gap of #503's.

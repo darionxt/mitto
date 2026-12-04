@@ -89,6 +89,11 @@ struct FetchParameters {
   // Whether a style sheet that the document may not read asks for it, which
   // gives it no entry.
   bool from_origin_dirty_style_sheet = false;
+  // What of a script's request the document's policies look at besides its
+  // URL, as ResourceLoaderOptions carry it: its element's nonce, and whether a
+  // parser inserted the element.
+  std::u16string nonce;
+  ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
 };
 
 // PreloadHelper::GetResourceTypeFromAsAttribute(), of what a Page fetches,

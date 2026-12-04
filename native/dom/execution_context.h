@@ -9,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/execution_context/execution_context.h
 // Upstream: third_party/blink/renderer/core/frame/window_or_worker_global_scope.cc
 // Upstream: third_party/blink/renderer/core/frame/universal_global_scope.cc
+// Upstream: third_party/blink/renderer/core/loader/base_fetch_context.cc
 
 #ifndef MITTO_DOM_EXECUTION_CONTEXT_H_
 #define MITTO_DOM_EXECUTION_CONTEXT_H_
@@ -25,11 +26,13 @@
 #include "base/functional/callback.h"
 #include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/agent_cluster_key.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
@@ -61,6 +64,18 @@ class WorkerStarter;
 enum class FetchReferrerPolicy;
 enum class FetchCredentialsMode;
 enum class FetchMode;
+
+// What of a request the policies of its context look at besides its URL, as
+// Blink's ResourceLoaderOptions carry it: a script's nonce, integrity metadata
+// and whether a parser inserted its element, and whether a refusal reports,
+// which a speculative preload's does not. It lives on the stack of the check.
+struct RequestCSPOptions {
+  std::u16string_view nonce;
+  RAW_PTR_EXCLUSION const IntegrityMetadataSet* integrity_metadata = nullptr;
+  ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
+  ContentSecurityPolicy::ReportingDisposition reporting =
+      ContentSecurityPolicy::ReportingDisposition::kReport;
+};
 
 class ExecutionContext : public cppgc::GarbageCollectedMixin {
  public:
@@ -163,6 +178,31 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // password, as its FetchContext's ShouldBlockFetchAsCredentialedSubresource()
   // says.
   bool BlocksCredentialedSubresource(const GURL& url) const;
+  // BaseFetchContext's CheckCSPForRequest(): holds a request of
+  // `request_context` to `url`, an HTTP URL's fragment aside, to the
+  // context's report-only policies as it starts, before anything else holds
+  // it, as Blink's PrepareResourceRequestForCacheAccess() does.
+  void CheckCSPForRequest(ContentSecurityPolicy::RequestContext request_context,
+                          const GURL& url,
+                          const RequestCSPOptions& options = {});
+  // The check of its enforced policies that CanRequest() makes: whether they
+  // let the request go.
+  bool AllowedByEnforcedCSP(
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options = {});
+  // Both, for a request that nothing else holds back between them.
+  bool AllowedByCSPForRequest(
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options = {});
+  // The same of `csp`, the policies of another fetch client settings than the
+  // context's, as a worker's outside settings, or none.
+  static bool AllowedByCSPForRequest(
+      ContentSecurityPolicy* csp,
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options);
   // Adds the entry of a request of `url` that the context refused before it
   // went, as ResourceFetcher::RequestResource() adds it.
   void AddBlockedResourceTiming(const GURL& url,

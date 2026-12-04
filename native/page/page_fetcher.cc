@@ -543,6 +543,12 @@ void PageFetcher::Fetch(FetchRequestData data,
   const bool over_quota =
       counts_as_keepalive && data.body &&
       kKeepaliveInflightBytesQuota - keepalive_bytes_ < body_size;
+  // A request that the context's policies refused ends as Blink's
+  // ResourceForBlockedRequest() makes it end, cancelled, before anything goes.
+  if (data.blocked) {
+    started.client().OnResponseEnded(kNetErrorAborted);
+    return;
+  }
   std::optional<PageRequest> page_request = ToPageRequest(data);
   if (!page_request || over_quota) {
     started.client().OnResponseEnded(kFailed);
@@ -599,6 +605,10 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
                                      base::TimeDelta timeout,
                                      FetchClient& client) {
   std::u16string initiator_type = std::move(data.initiator_type);
+  if (data.blocked) {
+    client.OnResponseEnded(kNetErrorAborted);
+    return;
+  }
   std::optional<PageRequest> page_request = ToPageRequest(data);
   if (!page_request) {
     client.OnResponseEnded(kFailed);

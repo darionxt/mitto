@@ -39,8 +39,9 @@
 // to report-uri or report-to. Inline scripts, handlers, javascript: URLs,
 // code compiled from strings, WebAssembly, style elements and style
 // attributes are held to them as Blink's AllowInline(), AllowEval() and
-// AllowWasmCodeGeneration() check them, and a base element's URL to
-// base-uri; no request is held to them yet.
+// AllowWasmCodeGeneration() check them, a base element's URL to base-uri,
+// and the requests of a Page as they start to the fetch directives, as
+// AllowRequest() checks them.
 //
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.h
 // Upstream: third_party/blink/renderer/core/frame/csp/csp_directive_list.cc
@@ -57,6 +58,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/content_security_policy.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -66,6 +68,13 @@ namespace mitto {
 
 class Element;
 class ExecutionContext;
+
+// The HTML Standard's parser metadata, as Blink's ParserDisposition:
+// 'strict-dynamic' lets a script whose element no parser inserted load.
+enum class ParserDisposition {
+  kParserInserted,
+  kNotParserInserted,
+};
 
 class ContentSecurityPolicy final
     : public cppgc::GarbageCollected<ContentSecurityPolicy> {
@@ -138,6 +147,34 @@ class ContentSecurityPolicy final
   };
   // Whether a refusal reports a violation, as Blink's ReportingDisposition.
   enum class ReportingDisposition { kReport, kSuppressReporting };
+  // Which of the policies a check asks, as Blink's CheckHeaderType: a request
+  // is held to its report-only ones before the enforced ones.
+  enum class CheckHeaderType { kCheckAll, kCheckEnforce, kCheckReportOnly };
+  // Whether a request's URL is the one that it started with or one that a
+  // redirect gave it, as Blink's RedirectStatus: after a redirect, any path
+  // of a source's host matches.
+  enum class RedirectStatus { kNoRedirect, kFollowedRedirect };
+  // What a request of a Page's is for, as Blink's RequestContextType, of the
+  // contexts that a Page's requests have.
+  enum class RequestContext {
+    kBeacon,
+    kEventSource,
+    kFetch,
+    kJson,
+    kPing,
+    kText,
+    kXmlHttpRequest,
+    kEmbed,
+    kObject,
+    kFavicon,
+    kImage,
+    kFont,
+    kScript,
+    kXslt,
+    kWorker,
+    kStyle,
+    kPrefetch,
+  };
   // Whether the caller throws for a refusal, whose message the console then
   // does not repeat, as Blink's ExceptionStatus.
   enum class ExceptionStatus { kWillThrowException, kWillNotThrowException };
@@ -156,6 +193,10 @@ class ContentSecurityPolicy final
   // does not for an element whose tag had an attribute twice, or one of
   // whose attributes names or holds "<script", "<style" or "<link".
   static bool IsNonceableElement(const Element& element);
+  // ContainsDanglingMarkupSignal(): whether an attribute's name or value holds
+  // "<script", "<style" or "<link", in any case.
+  static bool ContainsDanglingMarkupSignal(std::u16string_view attribute_name,
+                                           std::u16string_view attribute_value);
 
   // Blink's AllowInline(): whether each policy lets `content` of `element`,
   // an inline script, handler, javascript: URL or style, run or apply, by
@@ -179,6 +220,50 @@ class ContentSecurityPolicy final
   static bool AllowBaseURI(
       const GURL& url,
       const std::vector<network::ContentSecurityPolicy>& policies);
+  // Blink's AllowRequest(): whether each policy of `check_header_type` lets
+  // a request of `request_context` go to `url`, by the directive for its
+  // context, or for a prefetch by any, as "Does resource hint request violate
+  // policy?" asks: a script's by `nonce`, by the hashes of all of its
+  // `integrity_metadata`, or by 'strict-dynamic' for one that no parser
+  // inserted, and a worker's by 'strict-dynamic' too. `url_before_redirects`
+  // is what a violation reports. A context that no directive holds goes.
+  bool AllowRequest(RequestContext request_context,
+                    const GURL& url,
+                    std::u16string_view nonce,
+                    const IntegrityMetadataSet& integrity_metadata,
+                    ParserDisposition parser_disposition,
+                    const GURL& url_before_redirects,
+                    RedirectStatus redirect_status,
+                    ReportingDisposition reporting,
+                    CheckHeaderType check_header_type);
+  // AllowConnectToSource(), AllowScriptFromSource(),
+  // AllowWorkerContextFromSource() and AllowObjectFromSource(): the same of
+  // connect-src, script-src-elem, worker-src and object-src.
+  bool AllowConnectToSource(
+      const GURL& url,
+      const GURL& url_before_redirects,
+      RedirectStatus redirect_status,
+      ReportingDisposition reporting = ReportingDisposition::kReport,
+      CheckHeaderType check_header_type = CheckHeaderType::kCheckAll);
+  bool AllowScriptFromSource(
+      const GURL& url,
+      std::u16string_view nonce,
+      const IntegrityMetadataSet& integrity_metadata,
+      ParserDisposition parser_disposition,
+      const GURL& url_before_redirects,
+      RedirectStatus redirect_status,
+      ReportingDisposition reporting = ReportingDisposition::kReport,
+      CheckHeaderType check_header_type = CheckHeaderType::kCheckAll);
+  bool AllowWorkerContextFromSource(const GURL& url);
+  bool AllowObjectFromSource(const GURL& url);
+  // AllowImageFromSource(): the same of img-src.
+  bool AllowImageFromSource(
+      const GURL& url,
+      const GURL& url_before_redirects,
+      RedirectStatus redirect_status,
+      ReportingDisposition reporting = ReportingDisposition::kReport,
+      CheckHeaderType check_header_type = CheckHeaderType::kCheckAll);
+
   // AllowEval(): whether each policy lets a script compile `content`, a
   // string that eval(), Function() or a timer takes, reporting a violation
   // of each that refuses it.
@@ -252,16 +337,45 @@ class ContentSecurityPolicy final
       const ContextLocation& location,
       InlineType inline_type,
       network::CSPDirectiveName effective_type);
-  // CSPDirectiveListAllowFromSource(), for base-uri, which takes none of the
-  // nonce, integrity and dynamic checks of the fetch directives, CheckSource()
-  // and ReportViolationForCheckSource() of `policy`, reporting a violation
-  // to `reporter` unless it is null.
+  // Blink's AllowFromSource() of directive `type` and the policies of
+  // `check_header_type`.
+  bool AllowFromSource(network::CSPDirectiveName type,
+                       const GURL& url,
+                       const GURL& url_before_redirects,
+                       RedirectStatus redirect_status,
+                       ReportingDisposition reporting,
+                       CheckHeaderType check_header_type,
+                       std::u16string_view nonce,
+                       const IntegrityMetadataSet* integrity_metadata,
+                       ParserDisposition parser_disposition);
+  // AllowResourceHintRequestForPolicy() of `policy`: any of its fetch
+  // directives, an enforced one's, lets a prefetch go, or else its
+  // default-src.
+  bool AllowResourceHintRequestForPolicy(
+      const network::ContentSecurityPolicy& policy,
+      const GURL& url,
+      std::u16string_view nonce,
+      const IntegrityMetadataSet& integrity_metadata,
+      ParserDisposition parser_disposition,
+      const GURL& url_before_redirects,
+      RedirectStatus redirect_status,
+      ReportingDisposition reporting);
+  // CSPDirectiveListAllowFromSource(), CheckSource() and
+  // ReportViolationForCheckSource() of `policy`, reporting a violation to
+  // `reporter` unless it is null or `reporting` suppresses it. Without
+  // `integrity_metadata`, a script has none.
   static network::CSPCheckResult CSPDirectiveListAllowFromSource(
       const network::ContentSecurityPolicy& policy,
       ContentSecurityPolicy* reporter,
       network::CSPDirectiveName type,
       const GURL& url,
-      const GURL& url_before_redirects);
+      const GURL& url_before_redirects,
+      RedirectStatus redirect_status = RedirectStatus::kNoRedirect,
+      ReportingDisposition reporting = ReportingDisposition::kReport,
+      std::u16string_view nonce = std::u16string_view(),
+      const IntegrityMetadataSet* integrity_metadata = nullptr,
+      ParserDisposition parser_disposition =
+          ParserDisposition::kParserInserted);
   static network::CSPCheckResult CheckSource(
       const network::ContentSecurityPolicy& policy,
       ContentSecurityPolicy* reporter,
@@ -269,7 +383,9 @@ class ContentSecurityPolicy final
       const network::CSPSourceList* source_list,
       const GURL& url,
       network::CSPDirectiveName effective_type,
-      const GURL& url_before_redirects);
+      const GURL& url_before_redirects,
+      RedirectStatus redirect_status,
+      ReportingDisposition reporting);
   void ReportViolationForCheckSource(
       const network::ContentSecurityPolicy& policy,
       network::CSPDirectiveName directive_type,

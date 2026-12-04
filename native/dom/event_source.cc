@@ -227,7 +227,31 @@ void EventSource::Connect() {
   loading_ = true;
   starting_ = true;
   auto client = std::make_unique<RequestClient>(this, request_number_);
-  if (current_url_.SchemeIs(url::kDataScheme)) {
+  // ResourceFetcher holds the request to the context's policies, a data: or
+  // blob: URL's too: to the report-only ones first, and then, in
+  // FrameFetchContext::CanRequest(), to the enforced ones, before it holds a
+  // URL with a user or a password.
+  context->CheckCSPForRequest(
+      ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
+  const bool refused_by_policy = !context->AllowedByEnforcedCSP(
+      ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
+  if (refused_by_policy) {
+    // An entry of its own, and the end of the request from a later task, as
+    // a URL with a user or a password has below.
+    if (current_url_.SchemeIsHTTPOrHTTPS()) {
+      context->AddBlockedResourceTiming(current_url_, u"other",
+                                        /*render_blocking=*/false);
+    }
+    PostTaskInContext(
+        context, TaskType::kNetworking,
+        base::BindOnce(
+            [](cppgc::Persistent<EventSource> source, uint64_t number) {
+              if (source->loading_ && source->request_number_ == number) {
+                source->EndRequest(kFailed);
+              }
+            },
+            cppgc::Persistent<EventSource>(this), request_number_));
+  } else if (current_url_.SchemeIs(url::kDataScheme)) {
     LocalSchemeFetch::Start(
         LocalSchemeFetch::AnswerDataUrl(current_url_, "GET"), std::move(client),
         *context);

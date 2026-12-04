@@ -486,6 +486,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
                                 potentially_render_blocking);
         params.integrity = std::move(integrity);
         params.charset = std::move(encoding);
+        // ScriptResource::Fetch(): the options' nonce and parser metadata,
+        // which the document's policies take.
+        params.nonce = options.nonce;
+        params.parser_disposition = options.parser_state;
         prepared_pending_script_ =
             ClassicPendingScript::Fetch(ScriptElement(), params, options);
         break;

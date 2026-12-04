@@ -701,6 +701,17 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   if (shut_down_) {
     return std::nullopt;
   }
+  // WorkerFetchContext's ResourceFetcher holds it to the worker's policies
+  // again, a data: or blob: URL too, as a script that no parser inserted.
+  if (!scope_->AllowedByCSPForRequest(
+          ContentSecurityPolicy::RequestContext::kScript, url,
+          {.parser_disposition = ParserDisposition::kNotParserInserted})) {
+    if (url.SchemeIsHTTPOrHTTPS()) {
+      scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
+                                       /*render_blocking=*/false);
+    }
+    return std::nullopt;
+  }
   // A data: URL's script never reaches the network.
   if (url.SchemeIs(url::kDataScheme)) {
     std::optional<DataUrlResponse> data = ParseDataUrl(url);
