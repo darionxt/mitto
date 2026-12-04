@@ -477,6 +477,32 @@
       form.reset();
       return radios.map((radio) => (radio.checked ? 1 : 0)).join("") + " " + entries(new FormData(form));
     }));
+  run("reset of a radio group that a reset changes", () => {
+    const outside = document.createElement("input");
+    outside.type = "radio";
+    outside.name = "g";
+    outside.defaultChecked = true;
+    outside.setAttribute("form", "nested");
+    const output = document.createElement("output");
+    output.setAttribute("form", "nested");
+    output.textContent = "od";
+    const form = document.createElement("form");
+    form.id = "nested";
+    form.innerHTML = "<input type=radio name=g checked><input type=radio name=g>";
+    output.appendChild(form);
+    document.body.append(outside, output);
+    const [inside, third] = form.children;
+    // The third unchecks the other two, which the reset then checks in turn,
+    // while the output's reset takes the form, and the two inside it, away.
+    third.checked = true;
+    output.value = "dirty";
+    form.reset();
+    const result = [outside.checked, inside.checked, third.checked, outside.form === null,
+      output.contains(form)].join(",");
+    outside.remove();
+    output.remove();
+    return result;
+  });
   run("reset of a checkbox with a checked attribute in a namespace", () =>
     holding("<input type=checkbox name=c>", (form) => {
       const checkbox = form.querySelector("input");

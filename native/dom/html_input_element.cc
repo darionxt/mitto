@@ -652,7 +652,11 @@ void HTMLInputElement::UncheckOthersOfRadioButtonGroup() {
   if (reset && name && !name->empty() &&
       static_cast<const Element*>(Form()) == &reset->Form()) {
     cppgc::Persistent<HTMLInputElement>& checked = reset->CheckedButton(*name);
-    if (checked) {
+    // A reset can take a button out of the group, as an output's reset
+    // takes out the form inside it, so the one it checked last counts only
+    // while it is still a peer.
+    if (checked && checked->GetCheckableType() == CheckableType::kRadio &&
+        checked->Form() == Form() && NameOf(*checked) == name) {
       if (checked.Get() != this && checked->Checked()) {
         checked->SetChecked(false);
       }

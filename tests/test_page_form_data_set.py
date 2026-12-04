@@ -156,10 +156,14 @@ def test_an_entry_list_finds_a_shared_direction_once() -> None:
 _RADIO_RESET_SCRIPT = """(() => {
   const form = document.createElement("form");
   let html = "";
-  for (let i = 0; i < 20000; ++i) html += "<input type=radio name=g checked>";
+  for (let i = 0; i < 20000; ++i) html += "<input type=radio name=g>";
   form.innerHTML = html;
   document.body.appendChild(form);
-  form.lastChild.checked = false;
+  // Dirty before their checked attribute comes, so that the setup looks at no group.
+  for (const radio of form.children) {
+    radio.checked = false;
+    radio.defaultChecked = true;
+  }
   form.firstChild.checked = true;
   const start = performance.now();
   form.reset();

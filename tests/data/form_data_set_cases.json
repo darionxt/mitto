@@ -40,6 +40,7 @@
   "a submitter inside a reset button of another form": "string:s:x i:x bs:x bs:x",
   "a submitter of the same form inside its reset button": "string:x",
   "reset of a radio group with several checked attributes": "string:001001 \"g\"=\"3\" \"h\"=\"b\"",
+  "reset of a radio group that a reset changes": "string:false,true,false,true,false",
   "reset of a checkbox with a checked attribute in a namespace": "string:false,false,",
   "formResetCallback of a reset button's click after a microtask": "string:reset:fc:"
  }
