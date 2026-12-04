@@ -126,9 +126,11 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   const HeapVector<HTMLElement>& GetListItems() const;
   int32_t ListIndexForOption(const HTMLOptionElement& option) const;
   HTMLOptionElement* SelectedOption() const;
-  // Whether it is required and nothing but a placeholder label option is
-  // selected, as Blink's ValueMissing() says.
-  bool ValueMissing() const;
+  // ListedElement: whether it is required and nothing but a placeholder
+  // label option is selected, as Blink's ValueMissing() says, and the
+  // message of that.
+  bool ValueMissing() const override;
+  std::u16string ValidationMessage() const override;
   // The selected index setter's work for the options collection's indexed
   // setter too, as Blink's SetOption().
   void SetOption(uint32_t index,

@@ -1156,6 +1156,10 @@ bool HTMLObjectElement::IsEnumeratable() const {
   return true;
 }
 
+bool HTMLObjectElement::WillValidate() const {
+  return false;
+}
+
 ListedElement* HTMLObjectElement::ToListedElementOrNull() {
   return this;
 }

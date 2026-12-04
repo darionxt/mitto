@@ -31,4 +31,8 @@ bool ImageInputType::IsAutoDirectionalityFormAssociated() const {
   return false;
 }
 
+bool ImageInputType::SupportsValidation() const {
+  return false;
+}
+
 }  // namespace mitto

@@ -46,7 +46,8 @@ bool IsOptional(const Element& element);
 bool IsReadWrite(const Element& element);
 bool IsReadOnly(const Element& element);
 bool IsPlaceholderShown(const Element& element);
-// :valid and :invalid. An element may be neither.
+// :valid and :invalid, by the element's constraint validation
+// (listed_element.h). An element may be neither.
 bool IsValid(const Element& element);
 bool IsInvalid(const Element& element);
 // :in-range and :out-of-range. An element may be neither.
@@ -65,11 +66,6 @@ bool IsTextField(const Element& element);
 bool IsRightToLeft(const Element& element);
 // The language that :lang() compares, or "" for none.
 std::u16string InheritedLanguage(const Element& element);
-// Whether `value` is a valid string of the temporal input type `type`, date,
-// datetime-local, month, time or week, as the selectors parse it, which
-// those input types sanitize their values with until the Runtime has
-// Blink's DateComponents (#281).
-bool IsValidTemporalValue(std::u16string_view type, std::u16string_view value);
 
 }  // namespace pseudo_class_state
 

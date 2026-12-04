@@ -792,6 +792,12 @@ mitto_bindings_interfaces = [
       "formMethod",
       "command",
       "commandForElement",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -941,6 +947,12 @@ mitto_bindings_interfaces = [
       "form",
       "type",
       "elements",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -971,6 +983,8 @@ mitto_bindings_interfaces = [
       "length",
       "indexed getter",
       "named getter",
+      "checkValidity",
+      "reportValidity",
     ]
   },
   {
@@ -1075,6 +1089,12 @@ mitto_bindings_interfaces = [
       "setRangeText",
       "setSelectionRange",
       "createValueRange",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -1213,6 +1233,12 @@ mitto_bindings_interfaces = [
       "getSVGDocument",
       "named getter",
       "named setter",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -1237,6 +1263,12 @@ mitto_bindings_interfaces = [
       "defaultValue",
       "value",
       "labels",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -1315,6 +1347,12 @@ mitto_bindings_interfaces = [
       "value",
       "labels",
       "showPicker",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -1446,6 +1484,12 @@ mitto_bindings_interfaces = [
       "setRangeText",
       "setSelectionRange",
       "createValueRange",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -3352,6 +3396,10 @@ mitto_bindings_interfaces = [
     name = "UserActivation"
     file = "user_activation"
     made_by_known_gaps = true
+  },
+  {
+    name = "ValidityState"
+    file = "validity_state"
   },
   {
     name = "Viewport"

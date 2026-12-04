@@ -35,4 +35,8 @@ namespace mitto {
 ButtonInputType::ButtonInputType(HTMLInputElement& element)
     : BaseButtonInputType(Type::kButton, element) {}
 
+bool ButtonInputType::SupportsValidation() const {
+  return false;
+}
+
 }  // namespace mitto

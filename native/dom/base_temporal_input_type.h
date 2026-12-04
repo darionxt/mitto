@@ -77,10 +77,22 @@ class BaseTemporalInputType : public InputType {
                              DateComponents* out) const;
   virtual bool SetMillisecondToDateComponents(double value,
                                               DateComponents* date) const = 0;
-  bool TypeMismatchFor(std::u16string_view value) const;
+  bool TypeMismatchFor(std::u16string_view value) const override;
+  bool TypeMismatch() const override;
+  // A required value that is empty, if the element is mutable.
+  bool ValueMissing(std::u16string_view value) const override;
 
  protected:
   BaseTemporalInputType(Type type, HTMLInputElement& element);
+
+  // InputType: the messages of dates and times, whose values Blink formats
+  // for the locale (see LocalizeValue() in input_type.h).
+  std::u16string BadInputText() const override;
+  std::u16string ValueNotEqualText(const Decimal& value) const override;
+  std::u16string RangeOverflowText(const Decimal& maximum) const override;
+  std::u16string RangeUnderflowText(const Decimal& minimum) const override;
+  std::u16string RangeInvalidText(const Decimal& minimum,
+                                  const Decimal& maximum) const override;
 
   std::u16string SerializeWithComponents(const DateComponents& date) const;
 

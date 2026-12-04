@@ -81,6 +81,10 @@ class HTMLTextAreaElement final : public TextControlElement {
   int32_t DefaultTabIndex() const override;
   // HTMLElement:
   bool IsLabelable() const override;
+  // ListedElement: required, mutable and empty, and the message of that.
+  // tooLong and tooShort come only from a user's edit, as for an input.
+  bool ValueMissing() const override;
+  std::u16string ValidationMessage() const override;
 
  protected:
   // Node: a copy keeps the value, which puts its selection at its start, and

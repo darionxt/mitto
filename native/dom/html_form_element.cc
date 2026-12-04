@@ -24,6 +24,8 @@
 
 #include "mitto/dom/html_form_element.h"
 
+#include <vector>
+
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_form_element.h"
 #include "mitto/dom/document.h"
@@ -214,16 +216,73 @@ const HeapVector<ListedElement>& HTMLFormElement::ListedElements() const {
 }
 
 void HTMLFormElement::AddRadioButton(HTMLInputElement& input) {
+  RadioButtonChanged();
+  const std::u16string* const name = input.FindAttribute(u"name");
+  input.radio_button_group_name_ = name ? *name : std::u16string();
   input.radio_button_place_ = radio_buttons_.size();
   radio_buttons_.push_back(&input);
+  std::vector<size_t>& places =
+      radio_button_places_[input.radio_button_group_name_];
+  input.radio_button_group_slot_ = places.size();
+  places.push_back(input.radio_button_place_);
 }
 
 void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
-  // The last radio button takes its place.
+  RadioButtonChanged();
+  // In its group's places, the last of the group takes its slot.
+  const auto found = radio_button_places_.find(input.radio_button_group_name_);
+  CHECK(found != radio_button_places_.end());
+  std::vector<size_t>& places = found->second;
+  HTMLInputElement* const moved_in_group = radio_buttons_[places.back()];
+  places[input.radio_button_group_slot_] = places.back();
+  moved_in_group->radio_button_group_slot_ = input.radio_button_group_slot_;
+  places.pop_back();
+  if (places.empty()) {
+    radio_group_states_.erase(found->first);
+    radio_button_places_.erase(found);
+  }
+  // Among all of them, the last radio button takes its place.
   HTMLInputElement* const last = radio_buttons_.back();
-  radio_buttons_.set(input.radio_button_place_, last);
-  last->radio_button_place_ = input.radio_button_place_;
+  if (last != &input) {
+    radio_buttons_.set(input.radio_button_place_, last);
+    radio_button_places_.find(last->radio_button_group_name_)
+        ->second[last->radio_button_group_slot_] = input.radio_button_place_;
+    last->radio_button_place_ = input.radio_button_place_;
+  }
   radio_buttons_.pop_back();
+}
+
+HTMLFormElement::RadioGroupState HTMLFormElement::GetRadioGroupState(
+    std::u16string_view name) const {
+  auto found = radio_group_states_.find(name);
+  if (found == radio_group_states_.end()) {
+    found = radio_group_states_
+                .emplace(std::u16string(name),
+                         std::pair<uint64_t, RadioGroupState>())
+                .first;
+  }
+  auto& [version, state] = found->second;
+  if (version != radio_buttons_version_) {
+    state = RadioGroupState();
+    for (const HTMLInputElement* const button : RadioButtonsNamed(name)) {
+      state.has_required |= button->FindAttribute(u"required") != nullptr;
+      state.has_checked |= button->Checked();
+    }
+    version = radio_buttons_version_;
+  }
+  return state;
+}
+
+std::vector<HTMLInputElement*> HTMLFormElement::RadioButtonsNamed(
+    std::u16string_view name) const {
+  std::vector<HTMLInputElement*> buttons;
+  const auto found = radio_button_places_.find(name);
+  if (found != radio_button_places_.end()) {
+    for (const size_t place : found->second) {
+      buttons.push_back(radio_buttons_[place]);
+    }
+  }
+  return buttons;
 }
 
 const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {
@@ -375,6 +434,52 @@ bindings::ScriptWrappable* HTMLFormElement::AnonymousNamedGetter(
 bool HTMLFormElement::NamedPropertyQuery(const std::u16string& name) {
   // HasNamedElements().
   return !Elements()->NamedItems(name).empty() || ElementFromPastNamesMap(name);
+}
+
+bool HTMLFormElement::CheckValidity() {
+  return !CheckInvalidControlsAndCollectUnhandled(nullptr);
+}
+
+bool HTMLFormElement::ReportValidity() {
+  // ValidateInteractively(), without what needs the focus and the layout.
+  ListedElement::List unhandled_invalid_controls;
+  return !CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls);
+}
+
+bool HTMLFormElement::IsValidElement() const {
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    if (!element->IsNotCandidateOrValid()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+int HTMLFormElement::CheckInvalidControlsAndCollectUnhandled(
+    std::vector<cppgc::Persistent<ListedElement>>* unhandled_invalid_controls) {
+  // Copy listedElements because event handlers called from
+  // ListedElement::checkValidity() might change listed_elements.
+  std::vector<cppgc::Persistent<ListedElement>> elements;
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    elements.emplace_back(element);
+  }
+  int invalid_controls_count = 0;
+  for (const cppgc::Persistent<ListedElement>& element : elements) {
+    if (element->Form() != this) {
+      continue;
+    }
+    // Blink's IsSubmittableElement(): every form control but a fieldset.
+    HTMLElement& html_element = element->ToHTMLElement();
+    const bool should_check_validity =
+        html_element.IsFormControlElement() &&
+        !html_element.HasHTMLTagName(u"fieldset");
+    if (should_check_validity &&
+        !element->CheckValidity(unhandled_invalid_controls) &&
+        element->Form() == this) {
+      ++invalid_controls_count;
+    }
+  }
+  return invalid_controls_count;
 }
 
 }  // namespace mitto

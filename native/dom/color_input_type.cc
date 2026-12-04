@@ -72,4 +72,8 @@ std::u16string ColorInputType::SanitizeValue(
   return kFallbackColorValue;
 }
 
+bool ColorInputType::SupportsRequired() const {
+  return false;
+}
+
 }  // namespace mitto

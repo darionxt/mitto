@@ -31,7 +31,9 @@
 // What an input element's type attribute makes of it, as Blink's InputType
 // has it: the mode of its value IDL attribute and how a value is sanitized,
 // whether it takes a placeholder or readonly, and what its value means as a
-// number. The element keeps one object of a subclass for its type, and a new
+// number, and its part in constraint validation: which constraints apply to
+// it, whether its value suffers from each, and Chrome's message for the
+// first. The element keeps one object of a subclass for its type, and a new
 // one when its type attribute names another. Blink's InputTypeView, the half
 // that draws the control and handles typing, has no counterpart, as nothing
 // draws or types in a Page.
@@ -220,7 +222,55 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // ParseToNumberOrNaN().
   Decimal ParseToNumberOrNaN(std::u16string_view value) const;
 
+  // Constraint validation, as Blink's InputType has it. Blink picks a type's
+  // ValueMissing(), TypeMismatchFor() and PatternMismatch() with a switch on
+  // the type, and a Page with a virtual function of the same subclasses.
+  //
+  // Whether the type is ever a candidate: all but the hidden type and the
+  // buttons that submit nothing.
+  virtual bool SupportsValidation() const;
+  // Whether the required attribute applies: to a candidate but a color, a
+  // range or a submit button.
+  virtual bool SupportsRequired() const;
+  virtual bool TypeMismatchFor(std::u16string_view value) const;
+  virtual bool TypeMismatch() const;
+  virtual bool ValueMissing(std::u16string_view value) const;
+  virtual bool PatternMismatch(std::u16string_view value) const;
+  // tooLong and tooShort, which Blink sets only for a value the user edited:
+  // never in a Page, which takes no input (roadmap, M9).
+  bool TooLong() const { return false; }
+  bool TooShort() const { return false; }
+  bool RangeUnderflow(std::u16string_view value) const;
+  bool RangeOverflow(std::u16string_view value) const;
+  // :in-range and :out-of-range, which a steppable type's value matches.
+  bool IsInRange(std::u16string_view value) const;
+  bool IsOutOfRange(std::u16string_view value) const;
+  bool StepMismatch(std::u16string_view value) const;
+  // validationMessage of a value with no custom error, as Blink's
+  // ValidationMessage() picks the first flag: the empty string for a valid
+  // one. Blink's second string, the title attribute of a pattern that the
+  // bubble shows, a Page has no use for.
+  std::u16string ValidationMessage() const;
+
  protected:
+  // The parts of the messages that a type gives, as Blink's InputType has
+  // them.
+  virtual std::u16string BadInputText() const;
+  virtual std::u16string ValueNotEqualText(const Decimal& value) const;
+  virtual std::u16string RangeOverflowText(const Decimal& maximum) const;
+  virtual std::u16string RangeUnderflowText(const Decimal& minimum) const;
+  virtual std::u16string ReversedRangeOutOfRangeText(
+      const Decimal& minimum,
+      const Decimal& maximum) const;
+  virtual std::u16string RangeInvalidText(const Decimal& minimum,
+                                          const Decimal& maximum) const;
+  virtual std::u16string TypeMismatchText() const;
+  virtual std::u16string ValueMissingText() const;
+  // A value as the locale shows it, which Blink's types of numbers, dates and
+  // times format for the locale: the value as it is, until #281's part F2
+  // (platform_locale.h).
+  virtual std::u16string LocalizeValue(std::u16string_view proposed) const;
+
   InputType(Type type, HTMLInputElement& element);
 
   HTMLInputElement& GetElement() const { return *element_; }

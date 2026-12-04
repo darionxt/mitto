@@ -57,6 +57,10 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   bool IsFormControlElement() const override;
   Element* FormOwner() const override;
 
+  // Whether :valid and :invalid match it, by IsValidElement(): a
+  // candidate's, and a fieldset's.
+  virtual bool MatchesValidityPseudoClasses() const;
+
   // Node: disabled as ListedElement says.
   bool IsDisabledFormControl() const override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;

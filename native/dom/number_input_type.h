@@ -58,6 +58,17 @@ class NumberInputType final : public TextFieldInputType {
   void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
       const override;
   void SetValueAsDecimal(const Decimal& value) const override;
+
+ protected:
+  // InputType: the messages of numbers.
+  std::u16string BadInputText() const override;
+  std::u16string ValueNotEqualText(const Decimal& value) const override;
+  std::u16string RangeOverflowText(const Decimal& maximum) const override;
+  std::u16string RangeUnderflowText(const Decimal& minimum) const override;
+  std::u16string RangeInvalidText(const Decimal& minimum,
+                                  const Decimal& maximum) const override;
+  // A number but one in scientific notation, in the locale's digits.
+  std::u16string LocalizeValue(std::u16string_view proposed) const override;
 };
 
 }  // namespace mitto

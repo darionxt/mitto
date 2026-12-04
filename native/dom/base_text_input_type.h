@@ -36,21 +36,44 @@
 #ifndef MITTO_DOM_BASE_TEXT_INPUT_TYPE_H_
 #define MITTO_DOM_BASE_TEXT_INPUT_TYPE_H_
 
+#include <string>
+#include <string_view>
+
 #include "mitto/dom/text_field_input_type.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+namespace bindings {
+class ScriptRegexp;
+}  // namespace bindings
 
 class BaseTextInputType : public TextFieldInputType {
  public:
   ~BaseTextInputType() override;
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
   // InputType:
   bool SupportsPlaceholder() const override;
   bool SupportsSelectionAPI() const override;
   bool IsAutoDirectionalityFormAssociated() const override;
+  // Whether the value, or with the multiple attribute an email address of
+  // it, does not match all of the pattern attribute, compiled with the v
+  // flag. A pattern that does not compile on its own matches anything, and
+  // adds Blink's console error, once for each pattern, as the type keeps the
+  // last one it compiled.
+  bool PatternMismatch(std::u16string_view value) const override;
 
  protected:
   BaseTextInputType(Type type, HTMLInputElement& element);
+
+ private:
+  bool PatternMismatchPerValue(std::u16string_view value) const;
+
+  mutable cppgc::Member<bindings::ScriptRegexp> regexp_;
+  mutable std::u16string pattern_for_regexp_;
 };
 
 }  // namespace mitto

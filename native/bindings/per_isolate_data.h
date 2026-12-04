@@ -230,6 +230,12 @@ class PerIsolateData {
   void set_omit_exception_context(bool omit) { omit_exception_context_ = omit; }
   bool omit_exception_context() const { return omit_exception_context_; }
 
+  // The context that ScriptRegexp compiles and runs its regular expressions
+  // in, which this makes the first time, as Blink's
+  // EnsureScriptRegexpContext() does, so that an isolate that never matches
+  // one makes none.
+  v8::Local<v8::Context> EnsureScriptRegexpContext();
+
   // What DictionaryConversionScope keeps.
   void PushDictionaryContext(std::string_view dictionary_name);
   void SetDictionaryPropertyName(std::string_view property_name);
@@ -256,6 +262,7 @@ class PerIsolateData {
   ObjectHooks object_hooks_;
   std::vector<DictionaryContext> dictionary_contexts_;
   bool omit_exception_context_ = false;
+  v8::Global<v8::Context> script_regexp_context_;
 };
 
 }  // namespace mitto::bindings

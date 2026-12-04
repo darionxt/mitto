@@ -51,6 +51,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_selected_content_element.h"
 #include "mitto/dom/miscellaneous_operations.h"
+#include "mitto/dom/platform_locale.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/select_type.h"
 #include "mitto/dom/window.h"
@@ -980,6 +981,20 @@ bool HTMLSelectElement::ShouldIgnoreDescendantsForElementTraversals(
   }
 
   return false;
+}
+
+std::u16string HTMLSelectElement::ValidationMessage() const {
+  if (!WillValidate()) {
+    return std::u16string();
+  }
+  if (CustomError()) {
+    return CustomValidationMessage();
+  }
+  if (ValueMissing()) {
+    return Locale::DefaultLocale().QueryString(
+        Locale::StringId::kValueMissingSelect);
+  }
+  return std::u16string();
 }
 
 }  // namespace mitto

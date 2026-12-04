@@ -108,4 +108,8 @@ bool HTMLOutputElement::IsDisabledFormControl() const {
   return false;
 }
 
+bool HTMLOutputElement::WillValidate() const {
+  return false;
+}
+
 }  // namespace mitto

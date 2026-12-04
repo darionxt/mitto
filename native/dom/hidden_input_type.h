@@ -51,6 +51,8 @@ class HiddenInputType final : public InputType {
                 bool value_changed,
                 TextControlSetValueSelection selection) override;
   bool IsAutoDirectionalityFormAssociated() const override;
+  // Never a candidate for constraint validation.
+  bool SupportsValidation() const override;
 };
 
 }  // namespace mitto

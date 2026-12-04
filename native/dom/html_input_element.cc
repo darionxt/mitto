@@ -603,6 +603,9 @@ void HTMLInputElement::SetChecked(bool checked) {
   const bool was_checked = Checked();
   dirty_checkedness_ = true;
   is_checked_ = checked;
+  if (radio_button_group_form_ && was_checked != checked) {
+    radio_button_group_form_->RadioButtonChanged();
+  }
   if (was_checked == checked || !checked ||
       GetCheckableType() != CheckableType::kRadio) {
     return;
@@ -700,6 +703,14 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
                                         const std::u16string* old_value,
                                         const std::u16string* new_value) {
   TextControlElement::AttributeChanged(name, old_value, new_value);
+  // Its checkedness, which the checked attribute of any namespace gives until
+  // it is dirty, and its required attribute play a part in its group's state;
+  // its name and type join it to another group.
+  if (radio_button_group_form_ &&
+      (name.local_name == u"checked" ||
+       (!name.namespace_uri && name.local_name == u"required"))) {
+    radio_button_group_form_->RadioButtonChanged();
+  }
   if (name.namespace_uri) {
     return;
   }
@@ -821,7 +832,7 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
     // RadioButtonGroupScope of the form: the radio buttons of the name that
     // have joined its groups, wherever they are, and this one, which the
     // parser may have associated before it joined.
-    for (HTMLInputElement* const input : form->RadioButtons().ToVector()) {
+    for (HTMLInputElement* const input : form->RadioButtonsNamed(*name)) {
       if (is_peer(*input)) {
         group.push_back(input);
       }
@@ -1040,6 +1051,85 @@ uint32_t HTMLInputElement::Height() const {
 
 void HTMLInputElement::SetHeight(uint32_t height) {
   SetReflectedUnsignedIntegerAttribute(u"height", height);
+}
+
+bool HTMLInputElement::TooLong() const {
+  return input_type_->TooLong();
+}
+
+bool HTMLInputElement::TooShort() const {
+  return input_type_->TooShort();
+}
+
+bool HTMLInputElement::TypeMismatch() const {
+  return input_type_->TypeMismatch();
+}
+
+// Value() copies the value, which Blink's String shares, so a constraint that
+// cannot apply answers before it is read: only a radio button's group, and
+// otherwise the required attribute, makes a value missing; only a pattern
+// attribute makes one mismatch; and only a steppable type has a range or a
+// step.
+bool HTMLInputElement::ValueMissing() const {
+  if (input_type_->type() != InputType::Type::kRadio &&
+      !FindAttribute(u"required")) {
+    return false;
+  }
+  return input_type_->ValueMissing(Value());
+}
+
+bool HTMLInputElement::PatternMismatch() const {
+  if (!FindAttribute(u"pattern")) {
+    return false;
+  }
+  return input_type_->PatternMismatch(Value());
+}
+
+bool HTMLInputElement::RangeUnderflow() const {
+  if (!input_type_->IsSteppable()) {
+    return false;
+  }
+  return input_type_->RangeUnderflow(Value());
+}
+
+bool HTMLInputElement::RangeOverflow() const {
+  if (!input_type_->IsSteppable()) {
+    return false;
+  }
+  return input_type_->RangeOverflow(Value());
+}
+
+bool HTMLInputElement::StepMismatch() const {
+  if (!input_type_->IsSteppable()) {
+    return false;
+  }
+  return input_type_->StepMismatch(Value());
+}
+
+std::u16string HTMLInputElement::ValidationMessage() const {
+  if (!WillValidate()) {
+    return std::u16string();
+  }
+  if (CustomError()) {
+    return CustomValidationMessage();
+  }
+
+  return input_type_->ValidationMessage();
+}
+
+bool HTMLInputElement::IsInRange() const {
+  return input_type_->IsSteppable() && WillValidate() &&
+         input_type_->IsInRange(Value());
+}
+
+bool HTMLInputElement::IsOutOfRange() const {
+  return input_type_->IsSteppable() && WillValidate() &&
+         input_type_->IsOutOfRange(Value());
+}
+
+bool HTMLInputElement::RecalcWillValidate() const {
+  return input_type_->SupportsValidation() &&
+         TextControlElement::RecalcWillValidate();
 }
 
 }  // namespace mitto

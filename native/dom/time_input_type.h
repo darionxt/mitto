@@ -56,6 +56,12 @@ class TimeInputType final : public BaseTemporalInputType {
   bool SetMillisecondToDateComponents(double value,
                                       DateComponents* date) const override;
 
+ protected:
+  // InputType: a time outside a range that crosses midnight.
+  std::u16string ReversedRangeOutOfRangeText(
+      const Decimal& minimum,
+      const Decimal& maximum) const override;
+
  private:
   bool ParseToDateComponentsInternal(std::u16string_view source,
                                      DateComponents* out) const override;

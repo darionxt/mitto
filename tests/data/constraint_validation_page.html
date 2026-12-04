@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Constraint validation</title>
+<body>
+<form id="f1">
+  <input id="t1" name="t1" required>
+  <input id="t2" name="t2" value="ok">
+  <fieldset id="fs1">
+    <legend><input id="l1" required></legend>
+    <input id="fs1in" value="x">
+  </fieldset>
+  <output id="o1"></output>
+  <object id="ob1"></object>
+  <button id="b1">go</button>
+  <input type="radio" id="r1" name="g" required>
+  <input type="radio" id="r2" name="g">
+</form>
+<input id="outside" form="f1" required>
+<fieldset id="fs2" disabled>
+  <legend><input id="inlegend" required></legend>
+  <input id="disabledbyfieldset" required>
+</fieldset>
+<datalist id="dl"><input id="indatalist" required><select id="sdl" required></select><textarea id="tadl" required></textarea></datalist>
+<select id="s1" required><option value="">Choose</option><option>a</option></select>
+<select id="s2" required size="2"><option value="">Choose</option><option>a</option></select>
+<select id="s3" required multiple><option value="">Choose</option><option>a</option></select>
+<select id="s4" required><optgroup label="g"><option value="">Choose</option></optgroup><option>a</option></select>
+<textarea id="ta1" required></textarea>
+</body>

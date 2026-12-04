@@ -53,6 +53,7 @@ class ColorInputType final : public InputType {
   // InputType:
   ValueMode GetValueMode() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  bool SupportsRequired() const override;
 };
 
 }  // namespace mitto

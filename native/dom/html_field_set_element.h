@@ -61,6 +61,15 @@ class HTMLFieldSetElement final : public HTMLFormControlElement {
   // Node: a fieldset is never disabled itself.
   bool IsDisabledFormControl() const override;
 
+  // HTMLFormControlElement and ListedElement: a fieldset is never a candidate
+  // for constraint validation, and is valid for :valid and :invalid unless a
+  // control in it is an invalid candidate.
+  bool MatchesValidityPseudoClasses() const override;
+  bool IsValidElement() const override;
+
+ protected:
+  bool RecalcWillValidate() const override;
+
  private:
   cppgc::Member<HTMLCollection> elements_;
 };

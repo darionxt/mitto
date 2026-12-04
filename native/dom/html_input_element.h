@@ -163,6 +163,21 @@ class HTMLInputElement final : public TextControlElement {
 
   // ListedElement: an image button is not in the elements collection.
   bool IsEnumeratable() const override;
+  // ListedElement: the constraints that the type applies to the value
+  // (input_type.h), and the message of the first that it suffers from.
+  bool TooLong() const override;
+  bool TooShort() const override;
+  bool TypeMismatch() const override;
+  bool ValueMissing() const override;
+  bool PatternMismatch() const override;
+  bool RangeUnderflow() const override;
+  bool RangeOverflow() const override;
+  bool StepMismatch() const override;
+  std::u16string ValidationMessage() const override;
+  // :in-range and :out-of-range: a candidate of a steppable type whose value
+  // is, or is not, within its range.
+  bool IsInRange() const;
+  bool IsOutOfRange() const;
   // HTMLElement: a hidden input is not labelable.
   bool IsLabelable() const override;
 
@@ -226,11 +241,17 @@ class HTMLInputElement final : public TextControlElement {
   // insertion join it one by one in tree order; or those of its tree with no
   // form, for one of neither. Selectors read the same group.
   std::vector<HTMLInputElement*> RadioButtonGroup();
+  // The form whose radio button groups it has joined, or null.
+  HTMLFormElement* RadioButtonGroupForm() const {
+    return radio_button_group_form_.Get();
+  }
 
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the
   // indeterminate flag, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;
+  // ListedElement: a candidate only of a type that supports validation.
+  bool RecalcWillValidate() const override;
 
  private:
   friend class HTMLFormElement;
@@ -292,10 +313,13 @@ class HTMLInputElement final : public TextControlElement {
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;
-  // The form whose radio button groups it has joined, and its place among
-  // that form's radio buttons, which the form keeps.
+  // The form whose radio button groups it has joined, the name it joined
+  // with, its place among that form's radio buttons and its slot among those
+  // of its name, which the form keeps.
   cppgc::Member<HTMLFormElement> radio_button_group_form_;
+  std::u16string radio_button_group_name_;
   size_t radio_button_place_ = 0;
+  size_t radio_button_group_slot_ = 0;
   bool has_been_password_field_ = false;
 };
 

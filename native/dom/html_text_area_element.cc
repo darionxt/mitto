@@ -34,6 +34,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/platform_locale.h"
 #include "mitto/dom/text.h"
 
 namespace mitto {
@@ -270,6 +271,29 @@ Node* HTMLTextAreaElement::CloneWithoutChildren(Document& document) const {
                            TextControlSetValueSelection::kSetSelectionToStart);
   textarea->is_dirty_ = is_dirty_;
   return copy;
+}
+
+std::u16string HTMLTextAreaElement::ValidationMessage() const {
+  if (!WillValidate()) {
+    return std::u16string();
+  }
+
+  if (CustomError()) {
+    return CustomValidationMessage();
+  }
+
+  if (ValueMissing()) {
+    return Locale::DefaultLocale().QueryString(Locale::StringId::kValueMissing);
+  }
+
+  return std::u16string();
+}
+
+bool HTMLTextAreaElement::ValueMissing() const {
+  // For textarea elements, the value is missing only if it is mutable.
+  // https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-required
+  return FindAttribute(u"required") && !IsDisabledFormControl() &&
+         !FindAttribute(u"readonly") && Value().empty();
 }
 
 }  // namespace mitto

@@ -36,4 +36,8 @@ namespace mitto {
 ResetInputType::ResetInputType(HTMLInputElement& element)
     : BaseButtonInputType(Type::kReset, element) {}
 
+bool ResetInputType::SupportsValidation() const {
+  return false;
+}
+
 }  // namespace mitto

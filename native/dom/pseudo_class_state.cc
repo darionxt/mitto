@@ -1,27 +1,19 @@
 #include "mitto/dom/pseudo_class_state.h"
 
-#include <stdint.h>
-
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <initializer_list>
-#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
-#include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/character_data.h"
-#include "mitto/dom/date_components.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/email_input_type.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
@@ -36,20 +28,10 @@
 #include "mitto/dom/shadow_root.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
-#include "url/gurl.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-exception.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-primitive.h"
-#include "v8/include/v8-regexp.h"
 
 namespace mitto::pseudo_class_state {
 
 namespace {
-
-bool IsHTMLSpace(char16_t c) {
-  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
-}
 
 bool HasAttribute(const Element& element, std::u16string_view name) {
   return element.FindAttribute(name) != nullptr;
@@ -70,36 +52,6 @@ bool IsInNamespace(const Element& element,
 bool IsOneOf(std::u16string_view value,
              std::initializer_list<std::u16string_view> values) {
   return std::find(values.begin(), values.end(), value) != values.end();
-}
-
-std::u16string StripHTMLSpace(std::u16string_view text) {
-  size_t start = 0;
-  size_t end = text.size();
-  while (start < end && IsHTMLSpace(text[start])) {
-    ++start;
-  }
-  while (end > start && IsHTMLSpace(text[end - 1])) {
-    --end;
-  }
-  return std::u16string(text.substr(start, end - start));
-}
-
-// Calls `visit` with each piece of `text` between commas.
-template <typename Visit>
-bool AnyCommaSeparated(std::u16string_view text, Visit visit) {
-  size_t start = 0;
-  while (true) {
-    const size_t comma = text.find(',', start);
-    const size_t length =
-        comma == std::u16string_view::npos ? comma : comma - start;
-    if (visit(text.substr(start, length))) {
-      return true;
-    }
-    if (comma == std::u16string_view::npos) {
-      return false;
-    }
-    start = comma + 1;
-  }
 }
 
 // D1: the type of an input, as Blink's InputType::NormalizeTypeName() gives
@@ -126,153 +78,9 @@ bool IsTextFieldType(std::u16string_view type) {
                         u"password", u"number"});
 }
 
-bool IsBaseTextType(std::u16string_view type) {
-  return IsOneOf(type,
-                 {u"text", u"search", u"tel", u"url", u"email", u"password"});
-}
-
 bool IsTemporalType(std::u16string_view type) {
   return IsOneOf(type,
                  {u"date", u"datetime-local", u"month", u"time", u"week"});
-}
-
-bool IsSteppableType(std::u16string_view type) {
-  return IsTemporalType(type) || type == u"number" || type == u"range";
-}
-
-// Blink's ParseToDoubleForNumberType(): the HTML Standard's valid
-// floating-point number.
-std::optional<double> ParseNumber(std::u16string_view text) {
-  if (text.empty() || text.back() == '.') {
-    return std::nullopt;
-  }
-  const char16_t first = text.front();
-  if (first != '-' && first != '.' && !base::IsAsciiDigit(first)) {
-    return std::nullopt;
-  }
-  for (const char16_t c : text) {
-    if (!base::IsAsciiDigit(c) && c != '-' && c != '+' && c != '.' &&
-        c != 'e' && c != 'E') {
-      return std::nullopt;
-    }
-  }
-  double value;
-  if (!base::StringToDouble(base::UTF16ToUTF8(text), &value) ||
-      !std::isfinite(value)) {
-    return std::nullopt;
-  }
-  return value == 0 ? 0 : value;
-}
-
-// A value of a type of dates and times, parsed by Blink's DateComponents as
-// the type parses it (base_temporal_input_type.h): milliseconds since the
-// epoch in UTC, months since 1970-01 for a month, and milliseconds since
-// midnight for a time.
-std::optional<double> ParseTemporal(std::u16string_view type,
-                                    std::u16string_view text) {
-  DateComponents date;
-  size_t end = 0;
-  bool parsed = false;
-  if (type == u"date") {
-    parsed = date.ParseDate(text, 0, end);
-  } else if (type == u"month") {
-    parsed = date.ParseMonth(text, 0, end);
-  } else if (type == u"week") {
-    parsed = date.ParseWeek(text, 0, end);
-  } else if (type == u"time") {
-    parsed = date.ParseTime(text, 0, end);
-  } else if (type == u"datetime-local") {
-    parsed = date.ParseDateTimeLocal(text, 0, end);
-  }
-  if (!parsed || end != text.length()) {
-    return std::nullopt;
-  }
-  return type == u"month" ? date.MonthsSinceEpoch()
-                          : date.MillisecondsSinceEpoch();
-}
-
-// A value of a steppable type, parsed for the type.
-std::optional<double> ParseForType(std::u16string_view type,
-                                   std::u16string_view text) {
-  if (type == u"number" || type == u"range") {
-    return ParseNumber(text);
-  }
-  return ParseTemporal(type, text);
-}
-
-std::optional<double> ParsedAttribute(const Element& input,
-                                      std::u16string_view type,
-                                      std::u16string_view name) {
-  const std::u16string* text = input.FindAttribute(name);
-  return text ? ParseForType(type, *text) : std::nullopt;
-}
-
-double DefaultMinimum(std::u16string_view type) {
-  if (type == u"number") {
-    return -std::numeric_limits<double>::max();
-  }
-  if (type == u"range" || type == u"time") {
-    return 0;
-  }
-  // Blink's CreateStepRange() of each type.
-  if (type == u"month") {
-    return DateComponents::MinimumMonth();
-  }
-  if (type == u"week") {
-    return DateComponents::MinimumWeek();
-  }
-  if (type == u"datetime-local") {
-    return DateComponents::MinimumDateTime();
-  }
-  return DateComponents::MinimumDate();
-}
-
-double DefaultMaximum(std::u16string_view type) {
-  if (type == u"number") {
-    return std::numeric_limits<double>::max();
-  }
-  if (type == u"range") {
-    return 100;
-  }
-  if (type == u"time") {
-    return DateComponents::MaximumTime();
-  }
-  if (type == u"month") {
-    return DateComponents::MaximumMonth();
-  }
-  if (type == u"week") {
-    return DateComponents::MaximumWeek();
-  }
-  if (type == u"datetime-local") {
-    return DateComponents::MaximumDateTime();
-  }
-  return DateComponents::MaximumDate();
-}
-
-struct StepRange {
-  double minimum;
-  double maximum;
-  bool has_minimum;
-  bool has_maximum;
-
-  // A time range whose maximum is below its minimum, which wraps around
-  // midnight.
-  bool reversed = false;
-};
-
-StepRange StepRangeOf(const Element& input, std::u16string_view type) {
-  const std::optional<double> minimum = ParsedAttribute(input, type, u"min");
-  const std::optional<double> maximum = ParsedAttribute(input, type, u"max");
-  StepRange range{minimum.value_or(DefaultMinimum(type)),
-                  maximum.value_or(DefaultMaximum(type)), minimum.has_value(),
-                  maximum.has_value()};
-  if (type == u"range" && range.maximum < range.minimum) {
-    range.maximum = range.minimum;
-  }
-  range.reversed = type == u"time" &&
-                   (range.has_minimum || range.has_maximum) &&
-                   range.maximum < range.minimum;
-  return range;
 }
 
 // An input element, which keeps its checkedness, its indeterminate flag and
@@ -430,261 +238,9 @@ bool IsDefaultButton(const Element& element) {
   return false;
 }
 
-bool IsInDataList(const Element& element) {
-  for (const Element* ancestor = element.ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"datalist")) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// D5: whether a form control is a candidate for constraint validation.
-bool WillValidate(const Element& element) {
-  if (IsInDataList(element) || IsActuallyDisabled(element)) {
-    return false;
-  }
-  if ((element.HasHTMLTagName(u"input") ||
-       element.HasHTMLTagName(u"textarea")) &&
-      HasAttribute(element, u"readonly")) {
-    return false;
-  }
-  if (element.HasHTMLTagName(u"input")) {
-    return !IsOneOf(InputType(element),
-                    {u"button", u"hidden", u"image", u"reset"});
-  }
-  if (element.HasHTMLTagName(u"button")) {
-    return IsSubmitButton(element);
-  }
-  return element.HasHTMLTagName(u"select") ||
-         element.HasHTMLTagName(u"textarea");
-}
-
 bool SupportsRequired(std::u16string_view type) {
   return IsTextFieldType(type) || IsTemporalType(type) ||
          IsOneOf(type, {u"checkbox", u"radio", u"file"});
-}
-
-bool IsTypeMismatch(const Element& input,
-                    std::u16string_view type,
-                    std::u16string_view value) {
-  if (value.empty()) {
-    return false;
-  }
-  if (type == u"email") {
-    if (!HasAttribute(input, u"multiple")) {
-      return !EmailInputType::IsValidEmailAddress(value);
-    }
-    return AnyCommaSeparated(value, [](std::u16string_view piece) {
-      return !EmailInputType::IsValidEmailAddress(StripHTMLSpace(piece));
-    });
-  }
-  if (type == u"url") {
-    return !GURL(base::UTF16ToUTF8(value)).is_valid();
-  }
-  return false;
-}
-
-v8::MaybeLocal<v8::String> ToV8String(v8::Isolate* isolate,
-                                      std::u16string_view text) {
-  return v8::String::NewFromTwoByte(
-      isolate, reinterpret_cast<const uint16_t*>(text.data()),
-      v8::NewStringType::kNormal, static_cast<int>(text.size()));
-}
-
-v8::MaybeLocal<v8::RegExp> CompileWithFlagV(v8::Isolate* isolate,
-                                            v8::Local<v8::Context> context,
-                                            std::u16string_view source) {
-  v8::Local<v8::String> source_string;
-  if (!ToV8String(isolate, source).ToLocal(&source_string)) {
-    return {};
-  }
-  return v8::RegExp::New(context, source_string, v8::RegExp::kUnicodeSets);
-}
-
-// Whether `value` does not match all of `pattern`, compiled with the v
-// flag, as Blink's BaseTextInputType::PatternMismatchPerValue() checks it. A
-// pattern that does not compile on its own matches anything, even when the
-// anchors around it would make one that does.
-bool MismatchesPattern(std::u16string_view pattern, std::u16string_view value) {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  if (!isolate || !isolate->InContext()) {
-    return false;
-  }
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  const v8::TryCatch try_catch(isolate);
-  if (CompileWithFlagV(isolate, context, pattern).IsEmpty()) {
-    return false;
-  }
-  std::u16string source = u"^(?:";
-  source += pattern;
-  source += u")$";
-  v8::Local<v8::RegExp> regexp;
-  v8::Local<v8::String> value_string;
-  v8::Local<v8::Value> match;
-  if (!CompileWithFlagV(isolate, context, source).ToLocal(&regexp) ||
-      !ToV8String(isolate, value).ToLocal(&value_string) ||
-      !regexp->Exec(context, value_string).ToLocal(&match)) {
-    return false;
-  }
-  return match->IsNull();
-}
-
-bool IsPatternMismatch(const Element& input,
-                       std::u16string_view type,
-                       std::u16string_view value) {
-  const std::u16string* pattern = input.FindAttribute(u"pattern");
-  if (!pattern || value.empty() || !IsBaseTextType(type)) {
-    return false;
-  }
-  if (type == u"email" && HasAttribute(input, u"multiple")) {
-    return AnyCommaSeparated(value, [pattern](std::u16string_view piece) {
-      return MismatchesPattern(*pattern, piece);
-    });
-  }
-  return MismatchesPattern(*pattern, value);
-}
-
-// Whether `value` of a type of dates and times mismatches its step from
-// `base`, as Blink's StepRange::StepMismatch() works it out in decimal
-// arithmetic, with the step that StepRange::ParseStep() reads with the type's
-// StepDescription, none for "any".
-bool IsTemporalStepMismatch(const Element& input,
-                            std::u16string_view type,
-                            double value,
-                            double base) {
-  using Description = mitto::StepRange::StepDescription;
-  Description description;
-  if (type == u"date") {
-    description = Description(
-        1, 0, 86400000, mitto::StepRange::kParsedStepValueShouldBeInteger);
-  } else if (type == u"month") {
-    description =
-        Description(1, 0, 1, mitto::StepRange::kParsedStepValueShouldBeInteger);
-  } else if (type == u"week") {
-    description =
-        Description(1, -259200000, 604800000,
-                    mitto::StepRange::kParsedStepValueShouldBeInteger);
-  } else if (type == u"time" || type == u"datetime-local") {
-    description = Description(
-        60, 0, 1000, mitto::StepRange::kScaledStepValueShouldBeInteger);
-  }
-  const std::u16string* attribute = input.FindAttribute(u"step");
-  const Decimal step = mitto::StepRange::ParseStep(
-      kRejectAny, description,
-      attribute ? std::u16string_view(*attribute) : std::u16string_view());
-  // The range's limits play no part in a step mismatch.
-  const Decimal decimal_base = Decimal::FromDouble(base);
-  const mitto::StepRange range(decimal_base, decimal_base, decimal_base,
-                               /*has_min=*/false, /*has_max=*/false,
-                               /*supports_reversed_range=*/false, step,
-                               description);
-  return range.StepMismatch(Decimal::FromDouble(value));
-}
-
-bool IsRadioValueMissing(const Element& radio) {
-  const std::optional<RadioGroup> group = RadioGroupOf(radio);
-  if (!group || group->checked) {
-    return false;
-  }
-  return std::any_of(
-      group->members.begin(), group->members.end(),
-      [](const Element* member) { return HasAttribute(*member, u"required"); });
-}
-
-bool IsInputValid(const Element& input) {
-  const std::u16string type = InputType(input);
-  const std::u16string value = InputValue(input, type).value_or(u"");
-  const bool required = HasAttribute(input, u"required");
-  if ((IsTextFieldType(type) || IsTemporalType(type)) && required &&
-      value.empty()) {
-    return false;
-  }
-  if ((type == u"checkbox" && required && !IsInputChecked(input, type)) ||
-      (type == u"radio" && IsRadioValueMissing(input)) ||
-      // FileInputType::ValueMissing(): required, and no file in its list.
-      (type == u"file" && required && value.empty())) {
-    return false;
-  }
-  if (IsTypeMismatch(input, type, value) ||
-      IsPatternMismatch(input, type, value)) {
-    return false;
-  }
-  if (!IsSteppableType(type)) {
-    return true;
-  }
-  const std::optional<double> parsed = ParseForType(type, value);
-  if (!parsed) {
-    return true;
-  }
-  const StepRange range = StepRangeOf(input, type);
-  if (range.reversed ? (*parsed > range.maximum && *parsed < range.minimum)
-                     : (*parsed < range.minimum || *parsed > range.maximum)) {
-    return false;
-  }
-  if (type == u"number" || type == u"range") {
-    // Blink's InputType::StepMismatch(): its type's step range, whose base is
-    // the minimum, else the value attribute, else 0.
-    const mitto::InputType& input_type = AsInput(input).GetInputType();
-    return !input_type.CreateStepRange(kRejectAny)
-                .StepMismatch(input_type.ParseToNumber(value, Decimal::Nan()));
-  }
-  // FindStepBase(): the minimum, else the value attribute, else the type's
-  // default, the first day of 1970-W01 for a week.
-  std::optional<double> base = ParsedAttribute(input, type, u"min");
-  if (!base) {
-    base = ParsedAttribute(input, type, u"value");
-  }
-  if (!base) {
-    base = type == u"week" ? -259200000.0 : 0.0;
-  }
-  return !IsTemporalStepMismatch(input, type, *parsed, *base);
-}
-
-// Whether a candidate for constraint validation is valid.
-bool IsCandidateValid(const Element& element) {
-  if (element.HasHTMLTagName(u"input")) {
-    return IsInputValid(element);
-  }
-  if (element.HasHTMLTagName(u"textarea")) {
-    return !(HasAttribute(element, u"required") &&
-             TextAreaValue(element).empty());
-  }
-  if (element.HasHTMLTagName(u"select")) {
-    return !static_cast<const HTMLSelectElement&>(element).ValueMissing();
-  }
-  return true;
-}
-
-// Whether a fieldset holds, or a form owns, an invalid candidate.
-bool HasInvalidControl(const Element& container) {
-  // A form's listed elements, a fieldset's descendants.
-  if (container.HasHTMLTagName(u"form")) {
-    for (ListedElement* const listed :
-         static_cast<const HTMLFormElement&>(container)
-             .ListedElements()
-             .ToVector()) {
-      const HTMLElement& element = listed->ToHTMLElement();
-      if (IsFormControl(element) && WillValidate(element) &&
-          !IsCandidateValid(element)) {
-        return true;
-      }
-    }
-    return false;
-  }
-  for (const Node* node = container.FirstChild(); node;
-       node = node->NextInTree(&container)) {
-    if (!node->IsElementNode()) {
-      continue;
-    }
-    const auto& element = static_cast<const Element&>(*node);
-    if (IsFormControl(element) && WillValidate(element) &&
-        !IsCandidateValid(element)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // D8: whether a node is editable or an editing host. In design mode, every
@@ -842,10 +398,6 @@ const std::optional<std::u16string>& DocumentContentLanguage(
 
 }  // namespace
 
-bool IsValidTemporalValue(std::u16string_view type, std::u16string_view value) {
-  return IsTemporalType(type) && ParseForType(type, value).has_value();
-}
-
 bool IsLink(const Element& element) {
   if (element.HasHTMLTagName(u"a") || element.HasHTMLTagName(u"area")) {
     return HasAttribute(element, u"href");
@@ -985,66 +537,42 @@ bool IsPlaceholderShown(const Element& element) {
          InputValue(element, type).value_or(u"").empty();
 }
 
+// :valid and :invalid, as Blink's SelectorChecker asks the element: a form,
+// and a form control that MatchesValidityPseudoClasses(), a candidate for
+// constraint validation or a fieldset, by its IsValidElement().
 bool IsValid(const Element& element) {
-  if (element.HasHTMLTagName(u"fieldset") || element.HasHTMLTagName(u"form")) {
-    return !HasInvalidControl(element);
+  if (element.HasHTMLTagName(u"form")) {
+    return static_cast<const HTMLFormElement&>(element).IsValidElement();
   }
-  return IsFormControl(element) && WillValidate(element) &&
-         IsCandidateValid(element);
+  if (!element.IsHTMLElement() ||
+      !static_cast<const HTMLElement&>(element).IsFormControlElement()) {
+    return false;
+  }
+  const auto& control = static_cast<const HTMLFormControlElement&>(element);
+  return control.MatchesValidityPseudoClasses() && control.IsValidElement();
 }
 
 bool IsInvalid(const Element& element) {
-  if (element.HasHTMLTagName(u"fieldset") || element.HasHTMLTagName(u"form")) {
-    return HasInvalidControl(element);
+  if (element.HasHTMLTagName(u"form")) {
+    return !static_cast<const HTMLFormElement&>(element).IsValidElement();
   }
-  return IsFormControl(element) && WillValidate(element) &&
-         !IsCandidateValid(element);
+  if (!element.IsHTMLElement() ||
+      !static_cast<const HTMLElement&>(element).IsFormControlElement()) {
+    return false;
+  }
+  const auto& control = static_cast<const HTMLFormControlElement&>(element);
+  return control.MatchesValidityPseudoClasses() && !control.IsValidElement();
 }
 
+// :in-range and :out-of-range: an input's IsInRange() and IsOutOfRange().
 bool IsInRange(const Element& element) {
-  if (!element.HasHTMLTagName(u"input") || !WillValidate(element)) {
-    return false;
-  }
-  const std::u16string type = InputType(element);
-  if (!IsSteppableType(type)) {
-    return false;
-  }
-  const std::optional<double> value =
-      ParseForType(type, InputValue(element, type).value_or(u""));
-  if (!value) {
-    return true;
-  }
-  const StepRange range = StepRangeOf(element, type);
-  if (range.reversed) {
-    return *value >= range.minimum || *value <= range.maximum;
-  }
-  if (!range.has_minimum && !range.has_maximum && type != u"range") {
-    return false;
-  }
-  return range.minimum <= *value && *value <= range.maximum;
+  return element.HasHTMLTagName(u"input") &&
+         static_cast<const HTMLInputElement&>(element).IsInRange();
 }
 
 bool IsOutOfRange(const Element& element) {
-  if (!element.HasHTMLTagName(u"input") || !WillValidate(element)) {
-    return false;
-  }
-  const std::u16string type = InputType(element);
-  if (!IsSteppableType(type)) {
-    return false;
-  }
-  const std::optional<double> value =
-      ParseForType(type, InputValue(element, type).value_or(u""));
-  if (!value) {
-    return false;
-  }
-  const StepRange range = StepRangeOf(element, type);
-  if (range.reversed) {
-    return *value > range.maximum && *value < range.minimum;
-  }
-  if (!range.has_minimum && !range.has_maximum && type != u"range") {
-    return false;
-  }
-  return *value < range.minimum || *value > range.maximum;
+  return element.HasHTMLTagName(u"input") &&
+         static_cast<const HTMLInputElement&>(element).IsOutOfRange();
 }
 
 bool IsDefined(const Element& element) {

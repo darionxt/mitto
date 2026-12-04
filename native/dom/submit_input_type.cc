@@ -36,4 +36,8 @@ namespace mitto {
 SubmitInputType::SubmitInputType(HTMLInputElement& element)
     : BaseButtonInputType(Type::kSubmit, element) {}
 
+bool SubmitInputType::SupportsRequired() const {
+  return false;
+}
+
 }  // namespace mitto

@@ -53,6 +53,8 @@ class TextFieldInputType : public InputType {
                 bool value_changed,
                 TextControlSetValueSelection selection) override;
   bool SupportsReadOnly() const override;
+  // A required text field whose value is empty, if it is mutable.
+  bool ValueMissing(std::u16string_view value) const override;
 
  protected:
   TextFieldInputType(Type type, HTMLInputElement& element);

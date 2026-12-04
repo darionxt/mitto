@@ -50,6 +50,7 @@ class RangeInputType final : public InputType {
 
   // InputType:
   ValueMode GetValueMode() const override;
+  bool SupportsRequired() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   void SanitizeValueInResponseToMinOrMaxAttributeChange() override;
   void StepAttributeChanged() override;
@@ -60,6 +61,14 @@ class RangeInputType final : public InputType {
   double ValueAsDouble() const override;
   void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
       const override;
+
+ protected:
+  // InputType: the messages of a range.
+  std::u16string ValueNotEqualText(const Decimal& value) const override;
+  std::u16string RangeOverflowText(const Decimal& maximum) const override;
+  std::u16string RangeUnderflowText(const Decimal& minimum) const override;
+  std::u16string RangeInvalidText(const Decimal& minimum,
+                                  const Decimal& maximum) const override;
 };
 
 }  // namespace mitto

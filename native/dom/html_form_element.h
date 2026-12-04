@@ -36,15 +36,19 @@
 
 #include <stdint.h>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -115,18 +119,54 @@ class HTMLFormElement final : public HTMLElement {
                              bool only_match_images);
   // Blink's RadioButtonGroupScope of a form: the radio buttons that have
   // joined its groups, in no order, each while the form stays its form
-  // owner, wherever it is, which HTMLInputElement adds and removes.
+  // owner, wherever it is, which HTMLInputElement adds and removes. As Blink's
+  // map of them by name, it knows each group by the name the button joined
+  // with, which a button joins again whenever its name changes, so a group is
+  // found without a look at the others.
   void AddRadioButton(HTMLInputElement& input);
   void RemoveRadioButton(HTMLInputElement& input);
-  const HeapVector<HTMLInputElement>& RadioButtons() const {
-    return radio_buttons_;
-  }
+  // The radio buttons that joined with `name`, in no order.
+  std::vector<HTMLInputElement*> RadioButtonsNamed(
+      std::u16string_view name) const;
+  // Whether the group of `name` has a radio button that is required and one
+  // that is checked, as Blink's RadioButtonGroup keeps its required count and
+  // its checked button: found again only after a change of the membership,
+  // the attributes or the checkedness of the form's radio buttons, which they
+  // tell RadioButtonChanged(), so a check of each button of a group looks at
+  // the group once.
+  struct RadioGroupState {
+    bool has_required = false;
+    bool has_checked = false;
+  };
+  RadioGroupState GetRadioGroupState(std::u16string_view name) const;
+  void RadioButtonChanged() { ++radio_buttons_version_; }
+
+  // checkValidity() and reportValidity(): whether none of its submittable
+  // elements is an invalid candidate, after a cancelable invalid event at
+  // each that is, in tree order, as Blink's
+  // CheckInvalidControlsAndCollectUnhandled() fires them. Blink's
+  // reportValidity() then focuses the first such element whose event no
+  // listener canceled and that can take focus, and shows its bubble, and adds
+  // a console error for each that cannot, which needs the focus and the
+  // layout that a Page has none of (roadmap, M9).
+  bool CheckValidity();
+  bool ReportValidity();
+  // Blink's IsValidElement(), for :valid and :invalid: none of its listed
+  // elements is an invalid candidate.
+  bool IsValidElement() const;
 
   // Node: the elements that the parser associated with it lose it if it
   // leaves their tree.
   void RemovedFrom(Node& insertion_point) override;
 
  private:
+  // Fires the invalid events of CheckValidity(), adds the elements whose
+  // event no listener canceled to `unhandled_invalid_controls`, if given, and
+  // returns how many were invalid.
+  int CheckInvalidControlsAndCollectUnhandled(
+      std::vector<cppgc::Persistent<ListedElement>>*
+          unhandled_invalid_controls);
+
   // The root of where its listed elements may be, Blink's
   // GetListedElementsScope(), unless it is a host's reference target, when
   // the tree of the outermost such host is, ReferenceTargetScope().
@@ -148,6 +188,15 @@ class HTMLFormElement final : public HTMLElement {
   std::map<std::u16string, size_t> past_names_;
   HeapVector<Element> past_name_elements_;
   HeapVector<HTMLInputElement> radio_buttons_;
+  // The places in radio_buttons_ of the buttons that joined with each name.
+  std::map<std::u16string, std::vector<size_t>, std::less<>>
+      radio_button_places_;
+  // The state of each group that was asked for, with the version of the
+  // radio buttons it was found at.
+  uint64_t radio_buttons_version_ = 1;
+  mutable std::
+      map<std::u16string, std::pair<uint64_t, RadioGroupState>, std::less<>>
+          radio_group_states_;
   bool has_elements_associated_by_parser_ = false;
   bool has_elements_associated_by_form_attribute_ = false;
   bool did_finish_parsing_children_ = false;

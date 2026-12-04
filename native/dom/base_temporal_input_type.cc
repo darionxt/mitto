@@ -36,6 +36,7 @@
 #include "base/time/time.h"
 #include "mitto/dom/date_components.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -78,6 +79,55 @@ void BaseTemporalInputType::SetValueAsDouble(
 
 bool BaseTemporalInputType::TypeMismatchFor(std::u16string_view value) const {
   return !value.empty() && !ParseToDateComponents(value, nullptr);
+}
+
+bool BaseTemporalInputType::TypeMismatch() const {
+  return TypeMismatchFor(GetElement().Value());
+}
+
+bool BaseTemporalInputType::ValueMissing(std::u16string_view value) const {
+  // For text-mode input elements (including dates), the value is missing only
+  // if it is mutable.
+  // https://html.spec.whatwg.org/multipage/input.html#the-required-attribute
+  return GetElement().FindAttribute(u"required") && value.empty() &&
+         GetElement().IsMutable();
+}
+
+std::u16string BaseTemporalInputType::BadInputText() const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kBadInputDatetime);
+}
+
+std::u16string BaseTemporalInputType::ValueNotEqualText(
+    const Decimal& value) const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kValueNotEqualDatetime,
+      LocalizeValue(Serialize(value)));
+}
+
+std::u16string BaseTemporalInputType::RangeOverflowText(
+    const Decimal& maximum) const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kRangeOverflowDatetime,
+      LocalizeValue(Serialize(maximum)));
+}
+
+std::u16string BaseTemporalInputType::RangeUnderflowText(
+    const Decimal& minimum) const {
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kRangeUnderflowDatetime,
+      LocalizeValue(Serialize(minimum)));
+}
+
+std::u16string BaseTemporalInputType::RangeInvalidText(
+    const Decimal& minimum,
+    const Decimal& maximum) const {
+  DCHECK(minimum > maximum)
+      << "RangeInvalidText should only be called with minimum>maximum";
+
+  return Locale::DefaultLocale().QueryString(
+      Locale::StringId::kRangeInvalidDatetime,
+      LocalizeValue(Serialize(minimum)), LocalizeValue(Serialize(maximum)));
 }
 
 Decimal BaseTemporalInputType::ParseToNumber(

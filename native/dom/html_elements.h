@@ -250,9 +250,11 @@ class HTMLObjectElement final : public HTMLPlugInElement, public ListedElement {
   // The form attribute of the bindings: the form owner, retargeted.
   HTMLElement* FormForBinding() const { return RetargetedForm(); }
 
-  // ListedElement:
+  // ListedElement: an object element is never a candidate for constraint
+  // validation, so checkValidity() and reportValidity() give true.
   const HTMLElement& ToHTMLElement() const override;
   bool IsEnumeratable() const override;
+  bool WillValidate() const override;
 
   // HTMLElement:
   ListedElement* ToListedElementOrNull() override;

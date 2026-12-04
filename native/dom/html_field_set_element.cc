@@ -73,4 +73,29 @@ bool HTMLFieldSetElement::IsDisabledFormControl() const {
   return false;
 }
 
+bool HTMLFieldSetElement::MatchesValidityPseudoClasses() const {
+  return true;
+}
+
+bool HTMLFieldSetElement::IsValidElement() const {
+  // Its elements collection's form controls: those of its descendants.
+  for (const Node* node = FirstChild(); node; node = node->NextInTree(this)) {
+    if (!node->IsElementNode() ||
+        !static_cast<const Element*>(node)->IsHTMLElement()) {
+      continue;
+    }
+    auto& element =
+        const_cast<HTMLElement&>(static_cast<const HTMLElement&>(*node));
+    if (element.IsFormControlElement() &&
+        !element.ToListedElementOrNull()->IsNotCandidateOrValid()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool HTMLFieldSetElement::RecalcWillValidate() const {
+  return false;
+}
+
 }  // namespace mitto

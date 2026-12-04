@@ -27,11 +27,14 @@
 #include <algorithm>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/strings/string_util.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/platform_locale.h"
 #include "third_party/icu/source/common/unicode/idna.h"
 #include "third_party/icu/source/common/unicode/unistr.h"
+#include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto {
 
@@ -72,6 +75,44 @@ bool IsHTMLLineBreak(char16_t c) {
 
 bool ContainsOnlyAscii(std::u16string_view text) {
   return std::ranges::all_of(text, [](char16_t c) { return c < 0x80; });
+}
+
+bool IsInvalidLocalPartCharacter(char16_t ch) {
+  if (ch >= 0x80) {
+    return true;
+  }
+  return kLocalPartCharacters.find(base::ToLowerASCII(ch)) ==
+         std::u16string_view::npos;
+}
+
+bool IsInvalidDomainCharacter(char16_t ch) {
+  if (ch >= 0x80) {
+    return true;
+  }
+  return !base::IsAsciiLower(ch) && !base::IsAsciiUpper(ch) &&
+         !base::IsAsciiDigit(ch) && ch != '.' && ch != '-';
+}
+
+bool CheckValidDotUsage(std::u16string_view domain) {
+  if (domain.empty()) {
+    return true;
+  }
+  if (domain.front() == '.' || domain.back() == '.') {
+    return false;
+  }
+  return domain.find(u"..") == std::u16string_view::npos;
+}
+
+// The index of the first character of `text` for which `invalid` holds, or
+// npos.
+template <typename Predicate>
+size_t FindCharacter(std::u16string_view text, Predicate invalid) {
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (invalid(text[i])) {
+      return i;
+    }
+  }
+  return std::u16string_view::npos;
 }
 
 // A label of the pattern's domain: [a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?,
@@ -159,7 +200,7 @@ bool EmailInputType::IsValidEmailAddress(std::u16string_view address) {
 std::u16string EmailInputType::ConvertFromVisibleValue(
     std::u16string_view visible) const {
   const std::u16string sanitized_value = SanitizeValue(visible);
-  if (!GetElement().HasAttribute(u"multiple")) {
+  if (!GetElement().FindAttribute(u"multiple")) {
     return ConvertEmailAddressToAscii(sanitized_value);
   }
   std::u16string builder;
@@ -189,7 +230,7 @@ std::u16string EmailInputType::SanitizeValue(
       no_line_break_value.push_back(c);
     }
   }
-  if (!GetElement().HasAttribute(u"multiple")) {
+  if (!GetElement().FindAttribute(u"multiple")) {
     return std::u16string(StripHTMLSpaces(no_line_break_value));
   }
   std::u16string stripped_value;
@@ -207,6 +248,93 @@ std::u16string EmailInputType::SanitizeValue(
 
 void EmailInputType::MultipleAttributeChanged() {
   GetElement().SetValueFromRenderer(SanitizeValue(GetElement().Value()));
+}
+
+std::optional<std::u16string> EmailInputType::FindInvalidAddress(
+    std::u16string_view value) const {
+  if (value.empty()) {
+    return std::nullopt;
+  }
+  if (!GetElement().FindAttribute(u"multiple")) {
+    return IsValidEmailAddress(value)
+               ? std::nullopt
+               : std::optional<std::u16string>(std::u16string(value));
+  }
+  for (const std::u16string_view address : ParseMultipleValues(value)) {
+    const std::u16string_view stripped = StripHTMLSpaces(address);
+    if (!IsValidEmailAddress(stripped)) {
+      return std::u16string(stripped);
+    }
+  }
+  return std::nullopt;
+}
+
+bool EmailInputType::TypeMismatchFor(std::u16string_view value) const {
+  return FindInvalidAddress(value).has_value();
+}
+
+bool EmailInputType::TypeMismatch() const {
+  return TypeMismatchFor(GetElement().Value());
+}
+
+std::u16string EmailInputType::TypeMismatchText() const {
+  const Locale& locale = Locale::DefaultLocale();
+  const std::optional<std::u16string> found =
+      FindInvalidAddress(GetElement().Value());
+  DCHECK(found);
+  const std::u16string invalid_address = found.value_or(std::u16string());
+  if (invalid_address.empty()) {
+    return locale.QueryString(Locale::StringId::kTypeMismatchEmailEmpty);
+  }
+  const std::u16string at_sign = u"@";
+  const size_t at_index = invalid_address.find('@');
+  if (at_index == std::u16string::npos) {
+    return locale.QueryString(Locale::StringId::kTypeMismatchEmailNoAtSign,
+                              at_sign, invalid_address);
+  }
+  // We check validity against an ASCII value because of difficulty to check
+  // invalid characters. However we should show Unicode value, which a Page
+  // cannot (see the header).
+  const std::u16string& unicode_address = invalid_address;
+  const std::u16string_view local_part =
+      std::u16string_view(invalid_address).substr(0, at_index);
+  const std::u16string_view domain =
+      std::u16string_view(invalid_address).substr(at_index + 1);
+  if (local_part.empty()) {
+    return locale.QueryString(Locale::StringId::kTypeMismatchEmailEmptyLocal,
+                              at_sign, unicode_address);
+  }
+  if (domain.empty()) {
+    return locale.QueryString(Locale::StringId::kTypeMismatchEmailEmptyDomain,
+                              at_sign, unicode_address);
+  }
+  size_t invalid_char_index =
+      FindCharacter(local_part, IsInvalidLocalPartCharacter);
+  if (invalid_char_index != std::u16string_view::npos) {
+    const size_t char_length =
+        U16_IS_LEAD(local_part[invalid_char_index]) ? 2 : 1;
+    return locale.QueryString(
+        Locale::StringId::kTypeMismatchEmailInvalidLocal, at_sign,
+        local_part.substr(invalid_char_index, char_length));
+  }
+  invalid_char_index = FindCharacter(domain, IsInvalidDomainCharacter);
+  if (invalid_char_index != std::u16string_view::npos) {
+    const size_t char_length = U16_IS_LEAD(domain[invalid_char_index]) ? 2 : 1;
+    return locale.QueryString(Locale::StringId::kTypeMismatchEmailInvalidDomain,
+                              at_sign,
+                              domain.substr(invalid_char_index, char_length));
+  }
+  if (!CheckValidDotUsage(domain)) {
+    const size_t at_index_in_unicode = unicode_address.find('@');
+    DCHECK_NE(at_index_in_unicode, std::u16string::npos);
+    return locale.QueryString(
+        Locale::StringId::kTypeMismatchEmailInvalidDots, u".",
+        std::u16string_view(unicode_address).substr(at_index_in_unicode + 1));
+  }
+  if (GetElement().FindAttribute(u"multiple")) {
+    return locale.QueryString(Locale::StringId::kTypeMismatchMultipleEmail);
+  }
+  return locale.QueryString(Locale::StringId::kTypeMismatchEmail);
 }
 
 }  // namespace mitto

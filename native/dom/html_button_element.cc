@@ -160,7 +160,9 @@ void HTMLButtonElement::SetCommandForElement(Element* element) {
 }
 
 // A command or commandfor attribute makes a button of no valid type a button,
-// which removing it leaves, until the type attribute changes.
+// which removing it leaves, until the type attribute changes, and a new type
+// attribute that is not valid makes it a button while it has one, which
+// removing it leaves too, as Blink's ParseAttribute() sets type_.
 void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* old_value,
                                          const std::u16string* new_value) {
@@ -169,7 +171,8 @@ void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
     return;
   }
   if (name.local_name == u"type") {
-    command_seen_ = false;
+    command_seen_ = !ButtonType(new_value) &&
+                    (FindAttribute(u"command") || FindAttribute(u"commandfor"));
   } else if ((name.local_name == u"command" ||
               name.local_name == u"commandfor") &&
              new_value && !ButtonType(FindAttribute(u"type"))) {
@@ -179,6 +182,10 @@ void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
 
 bool HTMLButtonElement::IsLabelable() const {
   return true;
+}
+
+bool HTMLButtonElement::RecalcWillValidate() const {
+  return Type() == u"submit" && HTMLFormControlElement::RecalcWillValidate();
 }
 
 }  // namespace mitto
