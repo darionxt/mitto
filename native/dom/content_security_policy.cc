@@ -1514,7 +1514,8 @@ void ContentSecurityPolicy::ReportViolationForCheckSource(
          " Note that '*' matches only URLs with network schemes ('http', "
          "'https', 'ws', 'wss'), or URLs whose scheme matches `self`'s "
          "scheme. The scheme '",
-         url.scheme(), ":' must be added explicitly."});
+         url.is_valid() ? url.scheme() : std::string_view(),
+         ":' must be added explicitly."});
   }
 
   const std::string raw_directive =

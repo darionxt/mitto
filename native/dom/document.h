@@ -220,9 +220,10 @@ class Document : public Node {
     return window_ ? window_.Get() : creator_.Get();
   }
   // The window of its execution context while that is live, as Blink's
-  // GetExecutionContext() gives it: its window while the window has its
-  // frame, none once the frame has gone, as Document::Shutdown() clears it,
-  // and for a document of no window the one that made it.
+  // GetExecutionContext() gives it: its window until the window is closed,
+  // its frame and context gone, as Document::Shutdown() clears it, which the
+  // standalone program's window, of no frame, is not while it has its
+  // context, and for a document of no window the one that made it.
   Window* ExecutionContextWindow() const;
   // The tasks that the document's elements queue theirs in, as Blink's
   // GetTaskRunner(): its window's, or for a document of no window, such as

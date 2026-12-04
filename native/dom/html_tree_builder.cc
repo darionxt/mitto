@@ -1323,12 +1323,9 @@ class HtmlTreeBuilder {
               .namespace_uri = std::u16string(html_names::kXhtmlNamespace)},
           /*asynchronous=*/false);
       // A customized built-in object loads nothing until the parser has put
-      // in its children, as an object that the parser makes, and a style
-      // element waits for all of its text.
+      // in its children, as an object that the parser makes.
       if (element->HasHTMLTagName(u"object")) {
         static_cast<HTMLObjectElement*>(element.Get())->SetCreatedByParser();
-      } else if (element->HasHTMLTagName(u"style")) {
-        static_cast<HTMLStyleElement*>(element.Get())->SetCreatedByParser();
       }
       for (const HtmlAttribute& attribute : token.attributes) {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);

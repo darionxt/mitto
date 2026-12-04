@@ -124,28 +124,16 @@ void HTMLStyleElement::ProcessAndNotify() {
   }
 }
 
-bool HTMLStyleElement::AllowInlineStyle(const std::u16string& text) {
-  // CSP is bypassed for style elements in user agent shadow DOM, of which a
-  // Page has none. A document of no execution context, such as one whose
-  // window has gone on to another or lost its frame, has no policies to ask
-  // and refuses it.
-  Window* const context = GetDocument().ExecutionContextWindow();
-  if (!context) {
-    return false;
-  }
-  ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
-  // Without policies, which allow everything, nothing more is asked.
-  if (csp->GetParsedPolicies().empty()) {
-    return true;
-  }
+bool HTMLStyleElement::AllowInlineStyle(ContentSecurityPolicy& csp,
+                                        const std::u16string& text) {
   ContentSecurityPolicy::ContextLocation location;
   if (start_position_) {
     location = {.url = GetDocument().url(),
                 .line = start_position_->line + 1,
                 .column = start_position_->column + 1};
   }
-  return csp->AllowInline(ContentSecurityPolicy::InlineType::kStyle, this, text,
-                          Nonce(), location);
+  return csp.AllowInline(ContentSecurityPolicy::InlineType::kStyle, this, text,
+                         Nonce(), location);
 }
 
 HTMLStyleElement::ProcessingResult HTMLStyleElement::Process() {
@@ -154,16 +142,28 @@ HTMLStyleElement::ProcessingResult HTMLStyleElement::Process() {
   }
   // StyleElement::CreateSheetOrModule(). A Page has no declarative CSS
   // modules, which Chrome 157 does not enable, so the policies check only
-  // its text as style.
-  const std::u16string text = ChildTextContent();
-  const bool passes_content_security_policy_checks = AllowInlineStyle(text);
+  // its text as style, whatever its type. CSP is bypassed for style elements
+  // in user agent shadow DOM, of which a Page has none. A document of no
+  // execution context, such as one whose window has gone on to another or
+  // been closed, has no policies to ask and refuses it.
+  const std::u16string* type = FindAttribute(u"type");
+  const bool is_css = !type || type->empty() ||
+                      base::EqualsCaseInsensitiveASCII(*type, u"text/css");
+  Window* const context = GetDocument().ExecutionContextWindow();
+  ContentSecurityPolicy* const csp =
+      context ? context->GetContentSecurityPolicy() : nullptr;
+  const bool asks_policies = csp && !csp->GetParsedPolicies().empty();
+  // A sheet of another type that no policy checks reads none of its text.
+  std::u16string text;
+  if (is_css || asks_policies) {
+    text = ChildTextContent();
+  }
+  const bool passes_content_security_policy_checks =
+      context && (!asks_policies || AllowInlineStyle(*csp, text));
   if (sheet_) {
     ClearSheet();
   }
-  const std::u16string* type = FindAttribute(u"type");
-  if (!passes_content_security_policy_checks ||
-      (type && !type->empty() &&
-       !base::EqualsCaseInsensitiveASCII(*type, u"text/css"))) {
+  if (!passes_content_security_policy_checks || !is_css) {
     return passes_content_security_policy_checks
                ? ProcessingResult::kSuccessful
                : ProcessingResult::kFatalError;

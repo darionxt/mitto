@@ -1933,8 +1933,10 @@ void Document::ProcessBaseElement() {
       base_element_url = ResolveUrlKeepingFailure(FallbackBaseUrl(), stripped);
     }
   }
-  const bool data_or_javascript = base_element_url.SchemeIs("data") ||
-                                  base_element_url.SchemeIs("javascript");
+  // A URL that is not valid has no scheme, as a KURL has none.
+  const bool data_or_javascript =
+      base_element_url.is_valid() && (base_element_url.SchemeIs("data") ||
+                                      base_element_url.SchemeIs("javascript"));
   if (data_or_javascript && window_) {
     window_->AddConsoleMessage(
         ConsoleLevel::kError,
@@ -2151,7 +2153,7 @@ MarkupPosition Document::EventHandlerPosition() const {
 
 Window* Document::ExecutionContextWindow() const {
   if (window_) {
-    return window_->GetFrame() ? window_.Get() : nullptr;
+    return window_->Closed() ? nullptr : window_.Get();
   }
   return creator_.Get();
 }

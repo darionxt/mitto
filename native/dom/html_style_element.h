@@ -25,6 +25,8 @@
 
 namespace mitto {
 
+class ContentSecurityPolicy;
+
 class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
  public:
   static HTMLStyleElement* Create(Document& document);
@@ -74,10 +76,11 @@ class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
   // Process(), and error at the element if the policies refused its text, as
   // HTMLStyleElement's callers of StyleElement do.
   void ProcessAndNotify();
-  // CreateSheetOrModule()'s check: whether the policies of the element's
-  // execution context let `text` apply, as a classic style element's, which
-  // Blink's style-src and its fallbacks check, with the element's nonce.
-  bool AllowInlineStyle(const std::u16string& text);
+  // CreateSheetOrModule()'s check: whether `csp`, the policies of the
+  // element's execution context, let `text` apply, as a classic style
+  // element's, which Blink's style-src and its fallbacks check, with the
+  // element's nonce.
+  bool AllowInlineStyle(ContentSecurityPolicy& csp, const std::u16string& text);
   // StyleElement::ClearSheet().
   void ClearSheet();
   // Whether its sheet is being made, or an import of it still loads.
