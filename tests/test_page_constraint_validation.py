@@ -115,30 +115,46 @@ def test_validation_follows_the_features_of_blink_that_it_asks() -> None:
     )
 
 
-# A form's checkValidity() of many radio buttons of their own names: each finds its group among the form's radio
-# buttons of its name, as Blink's RadioButtonGroupScope keeps them by name, rather than among all of them.
+# A form's checkValidity() of 10,000 radio buttons of their own names, and the removal of 50,000 of one name: each finds
+# its group among the form's radio buttons of its name, as Blink's RadioButtonGroupScope keeps them by name, rather than
+# among all of them, and a removal takes a button out of its group with no look at the rest.
 _RADIO_SCRIPT = """(() => {
   const form = document.createElement("form");
+  // Element's append(), as a form's named getter would look among its controls for "append" each time.
+  const append = Element.prototype.append;
   for (let i = 0; i < 10000; i++) {
     const radio = document.createElement("input");
     radio.type = "radio";
     radio.name = "r" + i;
     radio.required = true;
-    form.append(radio);
+    append.call(form, radio);
   }
   document.body.append(form);
-  const start = performance.now();
+  let start = performance.now();
   const valid = form.checkValidity();
-  return JSON.stringify({ valid, time: performance.now() - start });
+  const time = performance.now() - start;
+  const group = document.createElement("form");
+  for (let i = 0; i < 50000; i++) {
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "same";
+    append.call(group, radio);
+  }
+  start = performance.now();
+  group.textContent = "";
+  return JSON.stringify({ valid, time, removal: performance.now() - start });
 })()"""
 _RADIO_BUDGET_MS = 1000
+# 50,000 radio buttons of one name leave their form in about 9 ms on an M4, and took 557 ms with a look at the group for
+# each.
+_RADIO_REMOVAL_BUDGET_MS = 250
 # The sanitizer jobs set these for their builds, which run five to ten times as slowly, so the budget doesn't hold there.
 _SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
 
 
 @pytest.mark.alone
 def test_a_form_of_many_radio_buttons_validates_in_proportion() -> None:
-    """A form's checkValidity() looks at each radio button's own group, not at every radio button of the form.
+    """A form's checkValidity() looks at each radio button's own group, and a removal at none.
 
     On a sanitizer build it skips: the hosted sanitizer runners run five to ten times as slowly, so the budget doesn't
     fit there.
@@ -148,6 +164,7 @@ def test_a_form_of_many_radio_buttons_validates_in_proportion() -> None:
     timing: dict[str, Any] = json.loads(_run_program(_RADIO_SCRIPT))
     assert timing["valid"] is False
     assert timing["time"] < _RADIO_BUDGET_MS
+    assert timing["removal"] < _RADIO_REMOVAL_BUDGET_MS
 
 
 # A pattern that does not compile: what Chrome for Testing 157.0.8103.79 gave for this script on an empty page, and the

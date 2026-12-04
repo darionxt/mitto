@@ -25,7 +25,7 @@
   "valueMissing of a select once its option is chosen": "string:true|valid|\"\"|true|valueMissing|\"Please select an item in the list.\"",
   "valueMissing of a select whose placeholder gets a value": "string:valid|valueMissing",
   "valueMissing of a select of no option": "string:valueMissing",
-  "namespaced required and multiple apply no constraint": "string:text:false:valid,date:false:valid,checkbox:false:valid,file:false:valid,radio:false:valid,email:false:typeMismatch:A part following '@' should not contain the symbol ','.,file:Please select a file.",
+  "namespaced required and multiple apply no constraint": "string:text:false:valid,date:false:valid,checkbox:false:valid,file:false:valid,radio:false:valid,email:false:typeMismatch:A part following '@' should not contain the symbol ','.,spaced:\"a@b ,c@d\":typeMismatch,patternMismatch,file:Please select a file.",
   "valueMissing of a textarea": "string:true|valueMissing|\"Please fill out this field.\";true|valid|\"\";false|valid|\"\"",
   "typeMismatch of email values": "string:\"a@b\":false,\"a@b.c\":false,\"a\":true,\"@b\":true,\"a@\":true,\"a b@c\":true,\"a@b..c\":true,\"a@-b\":true,\"a@b_c\":true,\"a.b+c@d-e.f\":false,\"ä@b\":true,\"a@ä\":true",
   "typeMismatch of multiple email values": "string:\"a@b,c@d\":false,\"a@b,c@d\":false,\"a@b,\":true,\",a@b\":true,\"a@b,c\":true,\"\":false",

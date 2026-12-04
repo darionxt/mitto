@@ -162,6 +162,10 @@
     email.setAttributeNS("urn:test", "multiple", "");
     email.value = "a@b,c@d";
     results.push(`email:${email.multiple}:${flags(email)}:${email.validationMessage}`);
+    const spaced = input("email", { pattern: "a@b,c@d" });
+    spaced.setAttributeNS("urn:test", "multiple", "");
+    spaced.value = "a@b ,c@d";
+    results.push(`spaced:${JSON.stringify(spaced.value)}:${flags(spaced)}`);
     const file = input("file", { required: "" });
     file.setAttributeNS("urn:test", "multiple", "");
     results.push(`file:${file.validationMessage}`);

@@ -200,7 +200,7 @@ bool EmailInputType::IsValidEmailAddress(std::u16string_view address) {
 std::u16string EmailInputType::ConvertFromVisibleValue(
     std::u16string_view visible) const {
   const std::u16string sanitized_value = SanitizeValue(visible);
-  if (!GetElement().HasAttribute(u"multiple")) {
+  if (!GetElement().FindAttribute(u"multiple")) {
     return ConvertEmailAddressToAscii(sanitized_value);
   }
   std::u16string builder;
@@ -230,7 +230,7 @@ std::u16string EmailInputType::SanitizeValue(
       no_line_break_value.push_back(c);
     }
   }
-  if (!GetElement().HasAttribute(u"multiple")) {
+  if (!GetElement().FindAttribute(u"multiple")) {
     return std::u16string(StripHTMLSpaces(no_line_break_value));
   }
   std::u16string stripped_value;

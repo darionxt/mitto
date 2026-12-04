@@ -24,7 +24,6 @@
 
 #include "mitto/dom/html_form_element.h"
 
-#include <algorithm>
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
@@ -221,25 +220,30 @@ void HTMLFormElement::AddRadioButton(HTMLInputElement& input) {
   input.radio_button_group_name_ = name ? *name : std::u16string();
   input.radio_button_place_ = radio_buttons_.size();
   radio_buttons_.push_back(&input);
-  radio_button_places_[input.radio_button_group_name_].push_back(
-      input.radio_button_place_);
+  std::vector<size_t>& places =
+      radio_button_places_[input.radio_button_group_name_];
+  input.radio_button_group_slot_ = places.size();
+  places.push_back(input.radio_button_place_);
 }
 
 void HTMLFormElement::RemoveRadioButton(HTMLInputElement& input) {
+  // In its group's places, the last of the group takes its slot.
   const auto found = radio_button_places_.find(input.radio_button_group_name_);
   CHECK(found != radio_button_places_.end());
-  std::erase(found->second, input.radio_button_place_);
-  if (found->second.empty()) {
+  std::vector<size_t>& places = found->second;
+  HTMLInputElement* const moved_in_group = radio_buttons_[places.back()];
+  places[input.radio_button_group_slot_] = places.back();
+  moved_in_group->radio_button_group_slot_ = input.radio_button_group_slot_;
+  places.pop_back();
+  if (places.empty()) {
     radio_button_places_.erase(found);
   }
-  // The last radio button takes its place.
-  const size_t last_place = radio_buttons_.size() - 1;
+  // Among all of them, the last radio button takes its place.
   HTMLInputElement* const last = radio_buttons_.back();
   if (last != &input) {
     radio_buttons_.set(input.radio_button_place_, last);
-    std::ranges::replace(
-        radio_button_places_.find(last->radio_button_group_name_)->second,
-        last_place, input.radio_button_place_);
+    radio_button_places_.find(last->radio_button_group_name_)
+        ->second[last->radio_button_group_slot_] = input.radio_button_place_;
     last->radio_button_place_ = input.radio_button_place_;
   }
   radio_buttons_.pop_back();
