@@ -19,12 +19,15 @@
     f.onload = resolve;
     f.src = src;
   });
-  // How a promise ends, if it does: watched from this realm.
+  // How a promise ends, if it does: watched from this realm, with this
+  // realm's then() and reactions, whose jobs are this realm's, so that no job
+  // of the frame's realm, which may run no more, stands between.
+  const then = Promise.prototype.then;
   const watch = (make) => {
     const box = {r: 'pending'};
     try {
-      Promise.resolve(make()).then(
-          () => { box.r = 'resolved'; },
+      then.call(
+          make(), () => { box.r = 'resolved'; },
           (e) => { box.r = `rejected ${e && e.name}`; });
     } catch (e) {
       box.r = `threw ${e && e.name}`;
@@ -156,8 +159,11 @@
     reader: new w.ReadableStream().getReader(),
     blob: new w.Blob(['x']),
     response: new w.Response('x'),
+    resolved: w.Promise.resolve(1),
   });
   const later = {
+    // A promise of the frame's realm that has settled: the watch sees it.
+    settledBefore: (o) => o.resolved,
     writerClose: (o) => o.writer.close(),
     writerWrite: (o) => o.writer.write(1),
     streamCancel: (o) => o.stream.cancel(),

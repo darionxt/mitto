@@ -70,6 +70,7 @@
    "teeRead": "pending"
   },
   "calledOnceRemoved": {
+   "settledBefore": "resolved",
    "writerClose": "pending",
    "writerWrite": "rejected TypeError",
    "streamCancel": "resolved",
@@ -78,12 +79,13 @@
    "responseText": "rejected InvalidStateError"
   },
   "calledOnceNavigatedAway": {
+   "settledBefore": "resolved",
    "writerClose": "pending",
-   "writerWrite": "pending",
+   "writerWrite": "rejected TypeError",
    "streamCancel": "pending",
-   "readerRead": "pending",
+   "readerRead": "rejected TypeError",
    "blobText": "pending",
-   "responseText": "pending"
+   "responseText": "rejected InvalidStateError"
   },
   "nodeFilter": {
    "windowProxyNavigated": "its realm then: Failed to execute 'nextNode' on 'NodeIterator': The provided callback is no longer runnable.",

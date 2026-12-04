@@ -781,6 +781,10 @@ class PageHost final : public PageChannel::Delegate {
   // ERR_INVALID_RESPONSE, so that a frame commits Chrome's error page, and the
   // request goes with no download.
   void FailDownloadNavigation(Request& request, const RequestEvent& event);
+  // A navigation whose response is a 304, which aborts as one that is no
+  // document, before anything decides whether it is a download, and whose
+  // request the browser cancels.
+  void AbortNotModifiedNavigation(Request& request, const RequestEvent& event);
   // Ends request `number` from a later task, as the browser's cancel reaches
   // the network service's URLLoader: the body reads on until then, and one
   // that has not come whole by then closes its connection.

@@ -2607,10 +2607,11 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_response_url(GURL(event.url));
   // NavigationURLLoaderImpl::OnReceiveResponse(): a 304 aborts the
   // navigation, before anything decides whether it is a download, and the
-  // browser cancels its loader.
-  if (request.is_navigation() && event.status == 304) {
-    DropNavigation(request, event);
-    AbandonFromLaterTask(request.number());
+  // browser cancels its loader; one that the network service sniffs reaches
+  // the browser once sniffing ends (FinishSniffing()).
+  if (request.is_navigation() && event.status == 304 &&
+      !ShouldSniffContent(event, MimeTypeOf(event))) {
+    AbortNotModifiedNavigation(request, event);
     return;
   }
   // A download whose status is not a success fails, an object's too, before
@@ -2742,6 +2743,12 @@ void PageHost::FailDownloadNavigation(Request& request,
   AbandonFromLaterTask(request.number());
 }
 
+void PageHost::AbortNotModifiedNavigation(Request& request,
+                                          const RequestEvent& event) {
+  DropNavigation(request, event);
+  AbandonFromLaterTask(request.number());
+}
+
 void PageHost::AbandonFromLaterTask(uint64_t number) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
@@ -2760,6 +2767,11 @@ void PageHost::AbandonFromLaterTask(uint64_t number) {
 
 void PageHost::FinishSniffing(Request& request) {
   Request::Sniffing sniffing = request.TakeSniffing();
+  if (request.is_navigation() && sniffing.response.status == 304) {
+    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
+    AbortNotModifiedNavigation(request, sniffing.response);
+    return;
+  }
   // An attachment, or a sniffed type that Chrome does not show, such as
   // application/octet-stream for text/plain that holds binary bytes, or
   // MHTML, makes it a download, as download_utils::IsDownload() decides from
