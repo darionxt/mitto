@@ -138,8 +138,9 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
     // FAVICON, goes through the window's ResourceFetcher, which holds it to
     // the report-only policies, and then CanRequest() to the enforced ones,
     // which refuse an icon link's that they refuse, with an entry of its own,
-    // as the next is tried. ImageDownloader reads a data: URL with no request.
-    if (candidates[index].SchemeIsHTTPOrHTTPS()) {
+    // as the next is tried. ImageDownloader reads a data: URL with no request,
+    // and a blob: URL's goes as any other.
+    if (!candidates[index].SchemeIs(url::kDataScheme)) {
       active->CheckCSPForRequest(
           ContentSecurityPolicy::RequestContext::kFavicon, candidates[index]);
       if (!active->AllowedByEnforcedCSP(
@@ -181,6 +182,9 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
 
 std::vector<GURL> FaviconCandidates(const Document& document,
                                     bool* is_default) {
+  if (is_default) {
+    *is_default = false;
+  }
   std::vector<GURL> favicons;
   if (const HTMLHeadElement* head = document.Head()) {
     for (Node* child = head->FirstChild(); child;

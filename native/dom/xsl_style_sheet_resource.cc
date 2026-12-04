@@ -167,9 +167,14 @@ bool CanRequestForXml(Window& window,
   if (request_context != ContentSecurityPolicy::RequestContext::kSubresource) {
     window.CheckCSPForRequest(request_context, url);
   }
-  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
-  // one before the Page refuses it for its origin.
-  const bool data_url = url.SchemeIs(url::kDataScheme);
+  // CanRequest() asks no mode of an XSLT style sheet's data: URL, so the
+  // enforced policies hold one before the Page refuses it for its origin,
+  // unless the document freezes, which refuses it first; the XML parser's
+  // own origin check comes before any raw read.
+  const bool data_url =
+      url.SchemeIs(url::kDataScheme) &&
+      request_context == ContentSecurityPolicy::RequestContext::kXslt &&
+      !window.GetDocument().FreezingInProgress();
   if (!data_url && !CanRequestInModeSameOrigin(window, url)) {
     return false;
   }

@@ -428,9 +428,10 @@ void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
   }
   // CanRequest() asks no mode of a data: URL, so the enforced policies hold
   // one, with an entry of its own, before the Page refuses it for its origin.
+  // A document that freezes refuses it first.
   const bool refused_by_policy =
       window && params.url.is_valid() &&
-      params.url.SchemeIs(url::kDataScheme) &&
+      params.url.SchemeIs(url::kDataScheme) && !document.FreezingInProgress() &&
       !window->AllowedByEnforcedCSP(
           ContentSecurityPolicy::RequestContext::kXslt, params.url);
   if (refused_by_policy) {

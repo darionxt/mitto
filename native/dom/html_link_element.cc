@@ -136,11 +136,14 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
     } else if (link_type == u"alternate") {
       is_alternate = true;
     } else if (link_type == u"icon") {
-      // "shortcut icon" too, as "shortcut" is ignored.
+      // "shortcut icon" too, as "shortcut" is ignored. The last icon type
+      // that the relations name is the link's, as Blink keeps one.
       is_icon = true;
+      is_touch_icon = false;
     } else if (link_type == u"apple-touch-icon" ||
                link_type == u"apple-touch-icon-precomposed") {
       is_touch_icon = true;
+      is_icon = false;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
     } else if (link_type == u"dns-prefetch") {

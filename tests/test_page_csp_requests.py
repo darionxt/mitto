@@ -9,7 +9,8 @@ script, with nonces, a hash of their integrity metadata and 'strict-dynamic', a 
 sheets, an @import and images of the parser and of a script, a data: image and an icon; workers of a URL, of a blob: URL
 and of a module, and a worker whose own policy holds its fetch() and importScripts(); a prefetch; an object; an image
 that the preload scanner finds while the parser waits; and the default favicon and an icon link's under a report-only
-img-src, each recorded in a profile of its own, as Chrome's favicon service asks once for an origin. The expected values in tests/data/csp_requests_cases.json, which
+img-src, and an icon link whose relations name a touch icon too, in each order, each recorded in a profile of its own, as
+Chrome's favicon service asks once for an origin. The expected values in tests/data/csp_requests_cases.json, which
 holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
 what each request came to, the fields of each securitypolicyviolation event, the page's console lines, and the methods
 and paths that each origin was asked for, so that a request that a policy refuses never reaches a server.
