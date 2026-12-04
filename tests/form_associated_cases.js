@@ -604,10 +604,25 @@
     input.disabled = false;
     const own = take() + " " + input.matches(":disabled");
     fieldset.remove();
+    const removed = take();
+    input.disabled = true;
+    input.disabled = false;
+    const detached = take();
     a.remove();
     b.remove();
+    // One disabled before it goes into an enabled fieldset.
+    const second = document.createElement("input", { is: "face-input" });
+    second.disabled = true;
+    const enabled = document.createElement("fieldset");
+    document.body.appendChild(enabled);
+    enabled.appendChild(second);
+    const insertedDisabled = take();
+    enabled.disabled = true;
+    second.disabled = false;
+    const cleared = take() + " " + second.matches(":disabled");
+    enabled.remove();
     take();
-    return [inserted, changed, moved, disabled, own].join(" | ");
+    return [inserted, changed, moved, disabled, own, removed, detached, insertedDisabled, cleared].join(" | ");
   });
   run("a customized output's :enabled and :disabled", () => {
     class FaceOutput extends HTMLOutputElement {

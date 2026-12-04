@@ -316,11 +316,15 @@ void ElementInternals::DidChangeForm() {
 }
 
 void ElementInternals::DisabledStateMightBeChanged() {
-  if (!ancestor_disabled_) {
-    ancestor_disabled_ = HasDisabledFieldSetAncestor();
+  // Blink's IsActuallyDisabled(): the target's own attribute first, so that
+  // the fieldsets are looked at, and kept, only without it.
+  bool new_disabled = target_->FindAttribute(u"disabled");
+  if (!new_disabled) {
+    if (!ancestor_disabled_) {
+      ancestor_disabled_ = HasDisabledFieldSetAncestor();
+    }
+    new_disabled = *ancestor_disabled_;
   }
-  const bool new_disabled =
-      target_->FindAttribute(u"disabled") || *ancestor_disabled_;
   if (is_disabled_ == new_disabled) {
     return;
   }
@@ -329,6 +333,32 @@ void ElementInternals::DisabledStateMightBeChanged() {
 }
 
 void ElementInternals::ForgetAncestorDisabledState() {
+  ancestor_disabled_.reset();
+}
+
+void ElementInternals::ForgetAncestorDisabledStateOnRemoval(
+    const Node& insertion_point) {
+  // A removal adds no fieldset ancestor, so Blink keeps what it knew of an
+  // enabled element that was in no datalist: one among the ancestors it
+  // keeps, or at the point it left and above.
+  if (ancestor_disabled_ == false) {
+    bool was_in_data_list = false;
+    for (const Node* node = target_->ParentNode(); node && !was_in_data_list;
+         node = node->ParentNode()) {
+      was_in_data_list =
+          node->IsElementNode() &&
+          static_cast<const Element*>(node)->HasHTMLTagName(u"datalist");
+    }
+    for (const Node* node = &insertion_point; node && !was_in_data_list;
+         node = node->ParentNode()) {
+      was_in_data_list =
+          node->IsElementNode() &&
+          static_cast<const Element*>(node)->HasHTMLTagName(u"datalist");
+    }
+    if (!was_in_data_list) {
+      return;
+    }
+  }
   ancestor_disabled_.reset();
 }
 

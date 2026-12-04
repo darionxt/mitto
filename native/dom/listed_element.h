@@ -185,9 +185,13 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // first legend, found again each time.
   bool HasDisabledFieldSetAncestor() const;
   // A subclass that keeps what it found of the fieldset ancestors, as Blink
-  // keeps ancestor_disabled_state_, forgets it: on an insertion, a removal
-  // and a fieldset's notice.
+  // keeps ancestor_disabled_state_, forgets it: on an insertion and a
+  // fieldset's notice, and on a removal from `insertion_point` unless it
+  // knew the element enabled outside a datalist, as Blink's RemovedFrom()
+  // keeps that.
   virtual void ForgetAncestorDisabledState() {}
+  virtual void ForgetAncestorDisabledStateOnRemoval(
+      const Node& insertion_point);
 
   // Whether the element is a candidate as its willValidate says, which
   // IsNotCandidateOrValid() asks, as Blink's asks HTMLElement::willValidate():

@@ -200,7 +200,7 @@ void ListedElement::InsertedInto(Node& insertion_point) {
 }
 
 void ListedElement::RemovedFrom(Node& insertion_point) {
-  ForgetAncestorDisabledState();
+  ForgetAncestorDisabledStateOnRemoval(insertion_point);
   HTMLElement& element = ToHTMLElement();
   if (insertion_point.IsConnected() && element.FindAttribute(u"form")) {
     SetFormAttributeTargetObserver(nullptr);
@@ -323,6 +323,11 @@ bool ListedElement::HasDisabledFieldSetAncestor() const {
     }
   }
   return false;
+}
+
+void ListedElement::ForgetAncestorDisabledStateOnRemoval(
+    const Node& insertion_point) {
+  ForgetAncestorDisabledState();
 }
 
 void ListedElement::DisabledAttributeChanged() {

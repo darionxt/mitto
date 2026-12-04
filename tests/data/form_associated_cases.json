@@ -50,7 +50,7 @@
   "a form's checkValidity with one": "string:true,false,false,2",
   "willValidate of a read-only or disabled element": "string:true,false,false",
   "setFormValue of each kind": "string:undefined undefined undefined undefined undefined undefined undefined undefined threw TypeError",
-  "a customized input's form attribute": "string:input:associated=ia ia |  ib | input:associated=null input:associated=ib |  true | input:disabled=true input:disabled=false true",
+  "a customized input's form attribute": "string:input:associated=ia ia |  ib | input:associated=null input:associated=ib |  true | input:disabled=true input:disabled=false true | input:associated=null | input:disabled=true input:disabled=false | input:disabled=true |  true",
   "a customized output's :enabled and :disabled": "string:false,false,false,false",
   "a customized div of a form-associated definition": "string:div:disabled=true 2 true [object HTMLDivElement]",
   "RadioNodeList with one": "string:[object RadioNodeList] r1,r2 x",

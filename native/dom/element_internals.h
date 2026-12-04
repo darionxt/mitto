@@ -267,6 +267,8 @@ class ElementInternals final : public bindings::ScriptWrappable,
   void DidChangeForm() override;
   void DisabledStateMightBeChanged() override;
   void ForgetAncestorDisabledState() override;
+  void ForgetAncestorDisabledStateOnRemoval(
+      const Node& insertion_point) override;
   bool ElementWillValidate() const override;
   bool ReadOnlyPreventsConstraintValidation() const override;
   bool IsReadOnly() const override;
