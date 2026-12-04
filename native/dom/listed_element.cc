@@ -331,6 +331,7 @@ void ListedElement::ForgetAncestorDisabledStateOnRemoval(
 }
 
 void ListedElement::DisabledAttributeChanged() {
+  RememberDisabledAttribute();
   DisabledStateMightBeChanged();
 }
 

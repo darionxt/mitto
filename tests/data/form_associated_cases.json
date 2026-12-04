@@ -53,6 +53,10 @@
   "a customized input's form attribute": "string:input:associated=ia ia |  ib | input:associated=null input:associated=ib |  true | input:disabled=true input:disabled=false true | input:associated=null | input:disabled=true input:disabled=false | input:disabled=true |  true",
   "a customized output's :enabled and :disabled": "string:false,false,false,false",
   "a customized div of a form-associated definition": "string:div:disabled=true 2 true [object HTMLDivElement]",
+  "a late upgrade of a customized input with the disabled attribute": "string: true",
+  "a customized object's form attribute": "string:oa,1,0,oa ob,1,0,oa",
+  "a customized image in a RadioNodeList": "string:[object RadioNodeList] ri 2",
+  "removing all of a disabled fieldset's children": "string:bc:associated=null bc:disabled=false",
   "RadioNodeList with one": "string:[object RadioNodeList] r1,r2 x",
   "form elements after a name change": "string:[object HTMLElement]#nc null [object HTMLElement]#nc"
  }

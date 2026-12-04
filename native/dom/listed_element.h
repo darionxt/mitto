@@ -190,6 +190,10 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // knew the element enabled outside a datalist, as Blink's RemovedFrom()
   // keeps that.
   virtual void ForgetAncestorDisabledState() {}
+  // A subclass that keeps whether the element has its disabled attribute, as
+  // Blink keeps is_element_disabled_, looks at it again: on
+  // DisabledAttributeChanged() and AncestorDisabledStateWasChanged().
+  virtual void RememberDisabledAttribute() {}
   virtual void ForgetAncestorDisabledStateOnRemoval(
       const Node& insertion_point);
 

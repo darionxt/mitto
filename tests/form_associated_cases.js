@@ -651,6 +651,78 @@
     return [take(), form.elements.length, div.matches(":disabled"), show(form.elements.namedItem("d"))].join(" ");
   });
 
+  run("a late upgrade of a customized input with the disabled attribute", () => {
+    class LateInput extends HTMLInputElement {
+      static formAssociated = true;
+      formDisabledCallback(disabled) {
+        log.push("late:disabled=" + disabled);
+      }
+    }
+    const div = document.createElement("div");
+    div.innerHTML = "<input is=late-input disabled>";
+    document.body.appendChild(div);
+    customElements.define("late-input", LateInput, { extends: "input" });
+    const result = take() + " " + div.firstChild.matches(":disabled");
+    div.remove();
+    return result;
+  });
+  run("a customized object's form attribute", () => {
+    class FaceObject extends HTMLObjectElement {
+      static formAssociated = true;
+    }
+    customElements.define("face-object", FaceObject, { extends: "object" });
+    const a = document.createElement("form");
+    a.id = "oa";
+    const b = document.createElement("form");
+    b.id = "ob";
+    const label = document.createElement("label");
+    label.htmlFor = "fo";
+    document.body.append(a, b, label);
+    const object = document.createElement("object", { is: "face-object" });
+    object.id = "fo";
+    object.setAttribute("form", "oa");
+    document.body.appendChild(object);
+    const before = [idOf(object.form), a.elements.length, b.elements.length, idOf(label.form)].join(",");
+    object.setAttribute("form", "ob");
+    const after = [idOf(object.form), a.elements.length, b.elements.length, idOf(label.form)].join(",");
+    a.remove();
+    b.remove();
+    label.remove();
+    object.remove();
+    return before + " " + after;
+  });
+  run("a customized image in a RadioNodeList", () => {
+    class FaceImage extends HTMLImageElement {
+      static formAssociated = true;
+    }
+    customElements.define("face-image", FaceImage, { extends: "img" });
+    const form = document.createElement("form");
+    form.id = "rf";
+    form.innerHTML = "<input id=ri name=m>";
+    document.body.appendChild(form);
+    const image = document.createElement("img", { is: "face-image" });
+    image.id = "rimg";
+    image.setAttribute("name", "m");
+    image.setAttribute("form", "rf");
+    document.body.appendChild(image);
+    const named = form.elements.namedItem("m");
+    const result = [show(named), named && named.length !== undefined ? ids(named) : idOf(named), form.elements.length].join(" ");
+    form.remove();
+    image.remove();
+    return result;
+  });
+  run("removing all of a disabled fieldset's children", () => {
+    const form = document.createElement("form");
+    form.id = "bf";
+    form.innerHTML = "<fieldset disabled><legend></legend><legend><face-control id=bc></face-control></legend></fieldset>";
+    document.body.appendChild(form);
+    take();
+    form.firstChild.textContent = "";
+    const result = take();
+    form.remove();
+    return result;
+  });
+
   // Lists.
   run("RadioNodeList with one", () => {
     const form = document.createElement("form");

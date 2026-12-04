@@ -267,6 +267,7 @@ class ElementInternals final : public bindings::ScriptWrappable,
   void DidChangeForm() override;
   void DisabledStateMightBeChanged() override;
   void ForgetAncestorDisabledState() override;
+  void RememberDisabledAttribute() override;
   void ForgetAncestorDisabledStateOnRemoval(
       const Node& insertion_point) override;
   bool ElementWillValidate() const override;
@@ -293,6 +294,10 @@ class ElementInternals final : public bindings::ScriptWrappable,
   std::optional<bindings::ValidityStateFlags> validity_flags_;
   // The disabled state that formDisabledCallback was last given.
   bool is_disabled_ = false;
+  // Whether the target had its disabled attribute when the internals last
+  // heard of it, as Blink keeps it: a customized form control's upgrade
+  // tells the control of the attribute, not its internals.
+  bool element_disabled_ = false;
   // Whether a fieldset ancestor disabled the target when the internals last
   // looked, as Blink keeps it until an insertion, a removal or a fieldset's
   // notice: a customized form control's internals hear of no fieldset, and

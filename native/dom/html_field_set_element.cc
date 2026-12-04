@@ -104,7 +104,10 @@ void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
   // Its first legend changes only as a legend comes or goes. Blink looks at
   // its legends on any change, which tells no element anything more, since
   // an element that comes or goes hears of its own insertion or removal.
-  if (!MayHaveFormAssociatedCustomElements() || !child.IsElementNode() ||
+  // While RemoveChildren() takes them all out, which Blink tells it of once
+  // they are gone, each element under them hears of its own removal.
+  if (!MayHaveFormAssociatedCustomElements() || IsRemovingAllChildren() ||
+      !child.IsElementNode() ||
       !static_cast<Element&>(child).HasHTMLTagName(u"legend")) {
     return;
   }

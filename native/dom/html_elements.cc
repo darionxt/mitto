@@ -47,6 +47,7 @@
 #include "mitto/bindings/v8_html_video_element.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/html_form_element.h"
@@ -1161,6 +1162,12 @@ bool HTMLObjectElement::WillValidate() const {
 }
 
 ListedElement* HTMLObjectElement::ToListedElementOrNull() {
+  // Blink's ListedElement::From() asks for a form-associated custom element
+  // before an object, so a customized object of a form-associated definition
+  // is listed through its ElementInternals, whose form owner may differ.
+  if (IsFormAssociatedCustomElement()) {
+    return &EnsureElementInternals();
+  }
   return this;
 }
 

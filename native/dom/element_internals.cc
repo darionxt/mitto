@@ -318,7 +318,7 @@ void ElementInternals::DidChangeForm() {
 void ElementInternals::DisabledStateMightBeChanged() {
   // Blink's IsActuallyDisabled(): the target's own attribute first, so that
   // the fieldsets are looked at, and kept, only without it.
-  bool new_disabled = target_->FindAttribute(u"disabled");
+  bool new_disabled = element_disabled_;
   if (!new_disabled) {
     if (!ancestor_disabled_) {
       ancestor_disabled_ = HasDisabledFieldSetAncestor();
@@ -330,6 +330,10 @@ void ElementInternals::DisabledStateMightBeChanged() {
   }
   is_disabled_ = new_disabled;
   custom_element::EnqueueFormDisabledCallback(*target_, new_disabled);
+}
+
+void ElementInternals::RememberDisabledAttribute() {
+  element_disabled_ = target_->FindAttribute(u"disabled");
 }
 
 void ElementInternals::ForgetAncestorDisabledState() {

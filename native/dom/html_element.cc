@@ -166,8 +166,8 @@ void HTMLElement::FormAssociatedAttributeChanged(
   }
   if (name.local_name == u"disabled" && !old_value != !new_value) {
     EnsureElementInternals().DisabledAttributeChanged();
-  } else if (name.local_name == u"form" &&
-             ToListedElementOrNull()->IsElementInternals()) {
+  } else if (name.local_name == u"form" && !IsFormControlElement() &&
+             !HasHTMLTagName(u"object")) {
     // A form control or an object, customized, takes its form attribute
     // itself, as Blink's ParseAttribute() does, and its internals never hear
     // of it.
