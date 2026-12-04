@@ -44,6 +44,7 @@ namespace mitto {
 
 class HTMLOptGroupElement;
 class HTMLSelectElement;
+class OptionTextObserver;
 
 class HTMLOptionElement final : public HTMLElement {
  public:
@@ -88,8 +89,10 @@ class HTMLOptionElement final : public HTMLElement {
   bool Selected() const { return is_selected_; }
   // Its selectedness, and the select's selection algorithm after it.
   void SetSelected(bool selected);
-  // Its selectedness alone, as its select sets it.
-  void SetSelectedState(bool selected);
+  // Its selectedness alone, as its select sets it, and the option's own
+  // mutation observer after it unless `skip_mutation_observer_update`.
+  void SetSelectedState(bool selected,
+                        bool skip_mutation_observer_update = false);
   void SetDirty(bool value) { is_dirty_ = value; }
 
   // The select that it belongs to, which WalkAncestorsForRelatedParts()
@@ -122,6 +125,21 @@ class HTMLOptionElement final : public HTMLElement {
   // a selected one updates its select's selectedcontent elements.
   void FinishParsingChildren();
 
+  // Node: its text may have changed, and from its first element child on, its
+  // own mutation observer may watch its descendants.
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+  // Blink's UpdateMutationObserver(): the option gets its own mutation
+  // observer of its descendants' text while it needs one, and loses it after.
+  // Blink's update from a style recalc never comes in a Page, which has no
+  // style.
+  void UpdateMutationObserver();
+  // What its text's change tells, as Blink's DidChangeTextContent() does:
+  // a select's validity and rendered text and the option's label in its
+  // shadow tree, none of which a Page has, so it does nothing yet.
+  void DidChangeTextContent();
+
   // Element: the selected attribute sets a clean option's selectedness, a
   // copy's too.
   void AttributeChanged(const QualifiedName& name,
@@ -135,11 +153,20 @@ class HTMLOptionElement final : public HTMLElement {
   // CollectOptionInnerText() with its HTML spaces stripped and collapsed.
   std::u16string CollapsedText() const;
   void WalkAncestorsAndUpdate();
+  // Blink's NeedsMutationObserver(): an option with an element child that a
+  // menu list renders, its selected one. A list box's options need one once
+  // the select has computed style, which a Page has none of.
+  bool NeedsMutationObserver() const;
 
   cppgc::Member<HTMLSelectElement> nearest_ancestor_select_;
   cppgc::Member<HTMLOptGroupElement> nearest_ancestor_optgroup_;
+  // Its own observer of its descendants' text, as Blink's text_observer_.
+  cppgc::Member<OptionTextObserver> text_observer_;
   bool is_selected_ = false;
   bool is_dirty_ = false;
+  // Whether an element child has come, as Blink's was_element_inserted_:
+  // until then, its children's changes tell it of each change of its text.
+  bool was_element_inserted_ = false;
 };
 
 }  // namespace mitto

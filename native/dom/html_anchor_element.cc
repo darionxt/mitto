@@ -47,7 +47,6 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_anchor_element.h"
 #include "mitto/dom/blob_url_registry.h"
-#include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
@@ -56,7 +55,6 @@
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/resolved_url.h"
-#include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
@@ -384,15 +382,6 @@ HTMLAnchorElement::HTMLAnchorElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLAnchorElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLAnchorElement::kWrapperTypeInfo;
-}
-
-void HTMLAnchorElement::SetTextContent(const std::u16string& text) {
-  // The DOM standard's "string replace all", one record for observers.
-  const ChildListMutationScope mutation(*this);
-  RemoveChildren();
-  if (!text.empty()) {
-    ParserAppendChild(Text::Create(GetDocument(), text));
-  }
 }
 
 }  // namespace mitto
