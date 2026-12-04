@@ -874,6 +874,12 @@ bool ShouldSniffContent(const RequestEvent& event,
                                   /*http_response_headers=*/nullptr, mime_type);
 }
 
+// network::IsSuccessfulStatus(): a status of 2xx.
+// Upstream: services/network/public/cpp/header_util.cc
+bool IsSuccessfulStatus(int status) {
+  return status >= 200 && status <= 299;
+}
+
 // NavigationRequest::OnResponseStarted() and download_utils::IsDownload():
 // Chrome makes no document of a navigation's response that is a 204 or a 205,
 // nor of a download, which is one that Content-Disposition says is an
@@ -2591,16 +2597,21 @@ void PageHost::OnRequestBodyEnded(const PageRequestBodyEnded& ended) {
 void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_started();
   request.set_response_url(GURL(event.url));
-  if (RendersObjectFallback(request, event)) {
-    // No response reaches the Page, which has no record of one to make a
-    // document of, and its body stays here.
-    frame_navigation_responses_.erase(request.number());
-    request.set_drains_for_fallback();
-    request.ReadIfCredited();
+  // A download whose status is not a success fails, an object's too, before
+  // the object's fallback content would drain its body, as
+  // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
+  if (request.is_navigation() && !MakesDocument(event)) {
+    if (IsSuccessfulStatus(event.status)) {
+      DropNavigation(request, event);
+    } else {
+      FailDownloadNavigation(request, event);
+    }
     return;
   }
-  if (request.is_navigation() && !MakesDocument(event)) {
-    DropNavigation(request, event);
+  // One whose type the network service sniffs is decided once it has.
+  if (RendersObjectFallback(request, event) &&
+      !ShouldSniffContent(event, MimeTypeOf(event))) {
+    DrainForFallback(request);
     return;
   }
   // URLLoader::OnResponseStarted(): Opaque Response Blocking holds a
@@ -2636,16 +2647,25 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   StartResponse(request, event);
 }
 
+void PageHost::DrainForFallback(Request& request) {
+  // No response reaches the Page, which has no record of one to make a
+  // document of, and its body stays here.
+  frame_navigation_responses_.erase(request.number());
+  request.set_drains_for_fallback();
+  request.ReadIfCredited();
+}
+
 bool PageHost::RendersObjectFallback(const Request& request,
                                      const RequestEvent& event) const {
-  // NavigationRequest::ShouldRenderFallbackContentForResponse(), which
-  // decides before a download: an object's response whose status is not a
-  // success reaches the Page, which reads its body to the end and shows the
-  // object's fallback content, whatever its type or Content-Disposition.
+  // NavigationRequest::ShouldRenderFallbackContentForResponse(): an object's
+  // response whose status is not a success makes no document: its body drains
+  // and the object shows its fallback content, but for one that would be a
+  // download, which fails first (FailDownloadNavigation()) and shows the
+  // fallback content with no body read.
   const auto frame = frame_navigation_responses_.find(request.number());
   return frame != frame_navigation_responses_.end() &&
          frame->second.kind == PageRequestKind::kObject &&
-         (event.status < 200 || event.status > 299);
+         !IsSuccessfulStatus(event.status);
 }
 
 void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
@@ -2670,22 +2690,56 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   if (request.checks().downloads_withheld && event.status != 204 &&
       event.status != 205) {
     // The body reads on, as the network service's URLLoader fills its pipe,
-    // until the browser's cancel reaches it, from a later task: one that has
-    // not come whole by then closes its connection.
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(
-                       [](base::WeakPtr<PageHost> host, uint64_t number) {
-                         if (!host) {
-                           return;
-                         }
-                         if (const auto found = host->requests_.find(number);
-                             found != host->requests_.end()) {
-                           found->second->AbandonAfterReading();
-                           host->requests_.erase(found);
-                         }
-                       },
-                       weak_factory_.GetWeakPtr(), request.number()));
+    // until the browser's cancel reaches it.
+    AbandonFromLaterTask(request.number());
   }
+}
+
+void PageHost::FailDownloadNavigation(Request& request,
+                                      const RequestEvent& event) {
+  // NavigationRequest::OnResponseStarted(): IsFailedDownload(), a download
+  // whose status is not a success, as the loader decided it before a sandbox
+  // could withhold it, goes to OnRequestFailedInternal() with
+  // ERR_INVALID_RESPONSE, for Chrome's error page, and never to the download
+  // manager. The Page hears it as a navigation that failed before its
+  // response: a frame commits Chrome's error page, whose entry asks for it
+  // again, and the top-level frame keeps its document, where Chrome shows its
+  // error page.
+  request.set_keeps_document();
+  if (const auto frame = frame_navigation_responses_.find(request.number());
+      frame != frame_navigation_responses_.end()) {
+    KeepFailedFrameNavigation(request, frame->second);
+    frame_navigation_responses_.erase(frame);
+  }
+  if (request.is_top_level_navigation()) {
+    PushNavigated(event.url, event.status, net::ERR_INVALID_RESPONSE);
+  }
+  if (channel_) {
+    PageResponseEnded ended;
+    ended.number = request.number();
+    ended.net_error = net::ERR_INVALID_RESPONSE;
+    channel_->Send(EncodeResponseEnded(ended));
+  }
+  // The NavigationRequest goes with its loader, whose cancel reaches the
+  // network service from a later task.
+  request.ReadIfCredited();
+  AbandonFromLaterTask(request.number());
+}
+
+void PageHost::AbandonFromLaterTask(uint64_t number) {
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<PageHost> host, uint64_t number) {
+                       if (!host) {
+                         return;
+                       }
+                       if (const auto found = host->requests_.find(number);
+                           found != host->requests_.end()) {
+                         found->second->AbandonAfterReading();
+                         host->requests_.erase(found);
+                       }
+                     },
+                     weak_factory_.GetWeakPtr(), number));
 }
 
 void PageHost::FinishSniffing(Request& request) {
@@ -2699,7 +2753,16 @@ void PageHost::FinishSniffing(Request& request) {
                                   !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
-    DropNavigation(request, sniffing.response);
+    if (IsSuccessfulStatus(sniffing.response.status)) {
+      DropNavigation(request, sniffing.response);
+    } else {
+      FailDownloadNavigation(request, sniffing.response);
+    }
+    return;
+  }
+  if (RendersObjectFallback(request, sniffing.response)) {
+    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
+    DrainForFallback(request);
     return;
   }
   if (StartResponse(request, sniffing.response, sniffing.response.headers,
