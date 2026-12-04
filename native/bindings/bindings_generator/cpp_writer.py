@@ -1456,9 +1456,9 @@ class _InterfaceWriter:
         deferred_receiver: list[str],
     ) -> list[str] | None:
         """Web IDL's overload resolution for two overloads with optional arguments whose numbers of arguments overlap, as
-        Window's postMessage() has: by how many arguments the call gives, as the effective overload set has them, then
-        by type at the distinguishing argument where both take that many, as bind_gen's dispatcher does. None for any
-        other overloads."""
+        Window's postMessage() has, or leave a number between them that neither takes, as setRangeText() has: by how
+        many arguments the call gives, as the effective overload set has them, then by type at the distinguishing
+        argument where both take that many, as bind_gen's dispatcher does. None for any other overloads."""
         if len(overloads) != 2 or any(
             argument.is_variadic for overload in overloads for argument in overload.arguments
         ):
@@ -1483,7 +1483,15 @@ class _InterfaceWriter:
         for count in range(most, fewest - 1, -1):
             takers = [overload for overload in overloads if required(overload) <= count <= len(overload.arguments)]
             if not takers:
-                return None
+                # A count that neither takes, as setRangeText()'s 2 between its overloads of 1 and of 3 or 4, fails
+                # overload resolution, as bind_gen's dispatcher falls through to "Overload resolution failed.".
+                body += [
+                    f"if (info.Length() == {count}) {{",
+                    '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                    "  return;",
+                    "}",
+                ]
+                continue
             if len(takers) == 1:
                 calls = call(takers[0], where, False)
             else:

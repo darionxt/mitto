@@ -60,7 +60,6 @@ mitto_bindings_interfaces = [
   {
     name = "AbstractRange"
     file = "abstract_range"
-    made_by_known_gaps = true
     implemented = [
       "startContainer",
       "endContainer",
@@ -1069,6 +1068,13 @@ mitto_bindings_interfaces = [
       "valueAsNumber",
       "stepUp",
       "stepDown",
+      "select",
+      "selectionStart",
+      "selectionEnd",
+      "selectionDirection",
+      "setRangeText",
+      "setSelectionRange",
+      "createValueRange",
     ]
   },
   {
@@ -1421,7 +1427,6 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLTextAreaElement"
     file = "html_text_area_element"
-    header = "html_elements"
     implemented = [
       "cols",
       "rows",
@@ -1430,6 +1435,17 @@ mitto_bindings_interfaces = [
       "autocomplete",
       "form",
       "labels",
+      "type",
+      "defaultValue",
+      "value",
+      "textLength",
+      "select",
+      "selectionStart",
+      "selectionEnd",
+      "selectionDirection",
+      "setRangeText",
+      "setSelectionRange",
+      "createValueRange",
     ]
   },
   {
@@ -1892,6 +1908,16 @@ mitto_bindings_interfaces = [
     missing = [
       "constructor",
       "viewTransition",
+    ]
+  },
+  {
+    name = "OpaqueRange"
+    file = "opaque_range"
+
+    # They need layout (roadmap, M9).
+    missing = [
+      "getClientRects",
+      "getBoundingClientRect",
     ]
   },
   {

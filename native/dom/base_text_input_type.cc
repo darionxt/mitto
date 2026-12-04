@@ -33,6 +33,10 @@ bool BaseTextInputType::SupportsPlaceholder() const {
   return true;
 }
 
+bool BaseTextInputType::SupportsSelectionAPI() const {
+  return true;
+}
+
 bool BaseTextInputType::IsAutoDirectionalityFormAssociated() const {
   return true;
 }

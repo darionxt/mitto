@@ -46,6 +46,7 @@ class BaseTextInputType : public TextFieldInputType {
 
   // InputType:
   bool SupportsPlaceholder() const override;
+  bool SupportsSelectionAPI() const override;
   bool IsAutoDirectionalityFormAssociated() const override;
 
  protected:

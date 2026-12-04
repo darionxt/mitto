@@ -57,6 +57,7 @@ namespace mitto {
 
 class FileList;
 class HTMLInputElement;
+enum class TextControlSetValueSelection;
 
 namespace bindings {
 class ExceptionState;
@@ -153,12 +154,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // value IDL attribute does, which fires no event. `value_changed` says
   // whether it differs from the value before.
   virtual void SetValue(const std::u16string& sanitized_value,
-                        bool value_changed);
+                        bool value_changed,
+                        TextControlSetValueSelection selection);
 
   // Whether the dir attribute's auto reads the element's value.
   virtual bool IsAutoDirectionalityFormAssociated() const;
   virtual bool SupportsPlaceholder() const;
   virtual bool SupportsReadOnly() const;
+  // Whether the selection API applies: a text field's of the types text,
+  // search, url, tel and password.
+  virtual bool SupportsSelectionAPI() const;
   // Blink's ShouldRespectListAttribute() of each type: a text field's but a
   // password's, a date's or time's, a range's and a color's.
   bool ShouldRespectListAttribute() const;

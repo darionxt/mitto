@@ -48,6 +48,7 @@
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_table_elements.h"
 #include "mitto/dom/html_template_element.h"
+#include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/html_title_element.h"
 #include "mitto/dom/html_ulist_element.h"
 #include "mitto/dom/html_unknown_element.h"

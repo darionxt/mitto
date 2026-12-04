@@ -50,7 +50,8 @@ class TextFieldInputType : public InputType {
   ValueMode GetValueMode() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   void SetValue(const std::u16string& sanitized_value,
-                bool value_changed) override;
+                bool value_changed,
+                TextControlSetValueSelection selection) override;
   bool SupportsReadOnly() const override;
 
  protected:

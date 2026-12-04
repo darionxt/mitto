@@ -201,7 +201,9 @@ bool InputType::CanSetValue(std::u16string_view) {
   return true;
 }
 
-void InputType::SetValue(const std::u16string& sanitized_value, bool) {
+void InputType::SetValue(const std::u16string& sanitized_value,
+                         bool,
+                         TextControlSetValueSelection) {
   // This SetValue() implementation is used only for ValueMode::kValue except
   // TextFieldInputType. That is to say, type=color, type=range, and temporal
   // input types.
@@ -214,6 +216,10 @@ bool InputType::SupportsPlaceholder() const {
 }
 
 bool InputType::SupportsReadOnly() const {
+  return false;
+}
+
+bool InputType::SupportsSelectionAPI() const {
   return false;
 }
 

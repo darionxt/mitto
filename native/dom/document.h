@@ -223,6 +223,10 @@ class Document : public Node {
   // document of Blink shares the window's execution context. Null outside a
   // window's context.
   WindowTasks* GetTasks() const;
+  // A selectionchange event at the document in a task, unless one waits
+  // already, as Blink's ScheduleSelectionchangeEvent() queues it for a text
+  // control in a shadow tree, whose own does not go out of the tree.
+  void ScheduleSelectionchangeEvent();
   // The window's location, and none for a document of no window.
   mitto::Location* Location() const;
   // The host of the document's origin, and nothing for an opaque one.
@@ -1174,6 +1178,9 @@ class Document : public Node {
   raw_ptr<IndexedDbHost> indexed_db_host_ = nullptr;
   raw_ptr<StorageBucketHost> storage_bucket_host_ = nullptr;
   cppgc::Member<Window> window_;
+  // Indicate whether there is one scheduled selectionchange event on the
+  // document.
+  bool has_scheduled_selectionchange_event_on_document_ = false;
   cppgc::Member<Window> creator_;
   cppgc::Member<Element> css_target_;
   cppgc::Member<HTMLCollection> images_;

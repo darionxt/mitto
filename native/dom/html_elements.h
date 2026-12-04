@@ -1,9 +1,7 @@
 // The elements of the HTML Standard whose classes have little of their own
 // beyond their interface: their reflected attributes, with those that Blink's
 // classes read by hand, such as a form control's formAction and a meter's
-// numbers. Each other member of theirs is a Known Gap. The textarea form
-// control among them has its form owner (html_form_control_element.h) and
-// gets the rest of its behaviour with forms; the other form controls have
+// numbers. Each other member of theirs is a Known Gap. The form controls have
 // files of their own.
 //
 // Upstream: third_party/blink/renderer/core/html/html_tag_names.json5
@@ -399,31 +397,6 @@ class HTMLTableCaptionElement final : public HTMLElement {
   explicit HTMLTableCaptionElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLTextAreaElement final : public HTMLFormControlElement {
- public:
-  static HTMLTextAreaElement* Create(Document& document);
-
-  explicit HTMLTextAreaElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  int32_t DefaultTabIndex() const override;
-  bool IsLabelable() const override;
-
-  // The members of the interface beyond its reflected attributes: cols and
-  // rows are the content attribute's positive integer, else 20 and 2, which
-  // setting 0 writes.
-  uint32_t Cols() const;
-  void SetCols(uint32_t cols);
-  uint32_t Rows() const;
-  void SetRows(uint32_t rows);
-  int32_t MaxLength() const;
-  void SetMaxLength(int32_t length, bindings::ExceptionState& exception_state);
-  int32_t MinLength() const;
-  void SetMinLength(int32_t length, bindings::ExceptionState& exception_state);
-  std::u16string IDLExposedAutofillValue() const;
-  void SetIDLExposedAutofillValue(const std::u16string& value);
 };
 
 class HTMLTimeElement final : public HTMLElement {

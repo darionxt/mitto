@@ -57,6 +57,10 @@ Text* Text::SplitText(uint32_t offset,
     return next;
   }
   SetDataWithoutUpdate(Data().substr(0, offset));
+  // DidModifyData(): the parent hears of the shorter data before the new node
+  // goes in, as a textarea's value clamps its selection to it.
+  parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this,
+                          /*by_parser=*/false);
   if (Node* const sibling = NextSibling()) {
     parent->ParserInsertBefore(next, *sibling);
   } else {

@@ -29,6 +29,7 @@
 #include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -291,27 +292,10 @@ std::optional<std::u16string> InputValue(const Element& input,
   return AsInput(input).Value();
 }
 
-// A textarea's text: its Text children's data, with CR LF and CR as LF.
+// A textarea's value (html_text_area_element.h), which follows its text until
+// a script sets it.
 std::u16string TextAreaValue(const Element& textarea) {
-  std::u16string text;
-  for (const Node* child = textarea.FirstChild(); child;
-       child = child->NextSibling()) {
-    if (child->IsTextNode()) {
-      text += static_cast<const CharacterData*>(child)->Data();
-    }
-  }
-  std::u16string value;
-  for (size_t i = 0; i < text.size(); ++i) {
-    if (text[i] != '\r') {
-      value += text[i];
-      continue;
-    }
-    value += u'\n';
-    if (i + 1 < text.size() && text[i + 1] == '\n') {
-      ++i;
-    }
-  }
-  return value;
+  return static_cast<const HTMLTextAreaElement&>(textarea).Value();
 }
 
 // D3: the form owner of a listed element (listed_element.h).

@@ -69,7 +69,9 @@ std::u16string FileInputType::ValueInFilenameValueMode() const {
   return u"C:\\fakepath\\" + file_list_->Item(0)->Name();
 }
 
-void FileInputType::SetValue(const std::u16string&, bool value_changed) {
+void FileInputType::SetValue(const std::u16string&,
+                             bool value_changed,
+                             TextControlSetValueSelection) {
   if (!value_changed) {
     return;
   }

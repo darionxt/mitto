@@ -1,8 +1,9 @@
 // The HTML Standard's HTMLInputElement, with its value in the mode of its
-// type, which its InputType gives, and the checkedness of a checkbox and a
-// radio button and what a click does to them, as Blink's HTMLInputElement,
-// CheckboxInputType and RadioInputType have it. The rest of a form control's
-// behaviour comes with forms.
+// type, which its InputType gives, the selection of a type that has the
+// selection API (text_control_element.h), and the checkedness of a checkbox
+// and a radio button and what a click does to them, as Blink's
+// HTMLInputElement, CheckboxInputType and RadioInputType have it. The rest of
+// a form control's behaviour comes with forms.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
@@ -15,12 +16,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/text_control_element.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -32,8 +34,9 @@ class FileList;
 class HTMLDataListElement;
 class HTMLFormElement;
 class InputType;
+class OpaqueRange;
 
-class HTMLInputElement final : public HTMLFormControlElement {
+class HTMLInputElement final : public TextControlElement {
  public:
   static HTMLInputElement* Create(Document& document);
 
@@ -89,6 +92,37 @@ class HTMLInputElement final : public HTMLFormControlElement {
                         bindings::ExceptionState& exception_state);
   void StepUp(int32_t n, bindings::ExceptionState& exception_state);
   void StepDown(int32_t n, bindings::ExceptionState& exception_state);
+  // The selection, null for a type without the selection API, whose setters
+  // throw Blink's InvalidStateError, as do setSelectionRange() and
+  // setRangeText(), and createValueRange() its NotSupportedError.
+  std::optional<uint32_t> SelectionStartForBinding(
+      bindings::ExceptionState& exception_state) const;
+  std::optional<uint32_t> SelectionEndForBinding(
+      bindings::ExceptionState& exception_state) const;
+  std::optional<std::u16string> SelectionDirectionForBinding(
+      bindings::ExceptionState& exception_state) const;
+  void SetSelectionStartForBinding(std::optional<uint32_t> start,
+                                   bindings::ExceptionState& exception_state);
+  void SetSelectionEndForBinding(std::optional<uint32_t> end,
+                                 bindings::ExceptionState& exception_state);
+  void SetSelectionDirectionForBinding(
+      const std::optional<std::u16string>& direction,
+      bindings::ExceptionState& exception_state);
+  void SetSelectionRangeForBinding(
+      uint32_t start,
+      uint32_t end,
+      const std::optional<std::u16string>& direction,
+      bindings::ExceptionState& exception_state);
+  void SetRangeText(const std::u16string& replacement,
+                    bindings::ExceptionState& exception_state);
+  void SetRangeText(const std::u16string& replacement,
+                    uint32_t start,
+                    uint32_t end,
+                    const std::u16string& selection_mode,
+                    bindings::ExceptionState& exception_state);
+  OpaqueRange* CreateValueRange(uint32_t start_offset,
+                                uint32_t end_offset,
+                                bindings::ExceptionState& exception_state);
   bool Indeterminate() const { return is_indeterminate_; }
   void SetIndeterminate(bool indeterminate) {
     is_indeterminate_ = indeterminate;
@@ -97,10 +131,6 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // setting 0 throws.
   uint32_t Size() const;
   void SetSize(uint32_t size, bindings::ExceptionState& exception_state);
-  int32_t MaxLength() const;
-  void SetMaxLength(int32_t length, bindings::ExceptionState& exception_state);
-  int32_t MinLength() const;
-  void SetMinLength(int32_t length, bindings::ExceptionState& exception_state);
   std::u16string FormAction() const;
   void SetFormAction(const std::u16string& action);
   std::u16string FormEnctype() const;
@@ -145,13 +175,24 @@ class HTMLInputElement final : public HTMLFormControlElement {
   bool Checked() const;
   void SetChecked(bool checked);
 
+  // TextControlElement: a type of a text field, number among them, keeps a
+  // selection. What Blink's inner editor would hold is the value.
+  bool IsTextControl() const override;
+  std::u16string InnerEditorValue() const override;
+  uint32_t InnerEditorValueLength() const override;
+
   // The value in the mode of its type, as Blink's Value() gives it: its own
   // value, its value attribute (empty for none), that attribute or "on", or
   // the name of its first file.
-  std::u16string Value() const;
+  std::u16string Value() const override;
   // Blink's SetValue() with no event, as a script's setting of the value
-  // does: the value sanitized, set as its type sets one.
-  void SetValue(const std::u16string& value);
+  // does: the value sanitized, set as its type sets one, with the selection
+  // at its end if it changed.
+  void SetValue(const std::u16string& value) {
+    SetValue(value, TextControlSetValueSelection::kSetSelectionToEnd);
+  }
+  void SetValue(const std::u16string& value,
+                TextControlSetValueSelection selection) override;
   // Blink's SetNonAttributeValue(): its own value, now dirty.
   void SetNonAttributeValue(const std::u16string& sanitized_value);
   // Blink's SetNonDirtyValue(): SetValue(), and the value not dirty.
@@ -220,6 +261,9 @@ class HTMLInputElement final : public HTMLFormControlElement {
   // Blink's DispatchInputAndChangeEventIfNeeded(): input, then change, at a
   // connected checkbox or a radio button that is checked.
   void DispatchInputAndChangeEventIfNeeded();
+  // Blink's InvalidStateError for a type without the selection API.
+  void ThrowDoesNotSupportSelection(
+      bindings::ExceptionState& exception_state) const;
   // Blink's UpdateHasBeenPasswordField(), on a new type: a text field that
   // is or has been a password field.
   void UpdateHasBeenPasswordField();

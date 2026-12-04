@@ -1,0 +1,498 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/html/forms/text_control_element.cc
+
+#include "mitto/dom/text_control_element.h"
+
+#include <algorithm>
+#include <limits>
+#include <string>
+#include <utility>
+
+#include "base/check_op.h"
+#include "base/functional/bind.h"
+#include "base/notreached.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/opaque_range.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+namespace {
+
+// Blink's Event::CreateBubble(): a trusted event that bubbles, which no one
+// may cancel.
+Event* CreateBubble(const std::u16string& type) {
+  bindings::EventInit init;
+  init.bubbles = true;
+  Event* const event = Event::Create(type, init);
+  event->SetTrusted(true);
+  return event;
+}
+
+// Whether the document's frame takes a selection of no direction as forward,
+// as Blink's EditingBehavior::ShouldConsiderSelectionAsDirectional() does on
+// Windows. A document of no frame has no editing behaviour.
+bool ShouldConsiderSelectionAsDirectional(const Document& document) {
+  const Window* const window = document.DefaultView();
+  return window && window->GetFrame();
+}
+
+std::u16string DirectionString(TextFieldSelectionDirection direction) {
+  switch (direction) {
+    case kSelectionHasNoDirection:
+      return u"none";
+    case kSelectionHasForwardDirection:
+      return u"forward";
+    case kSelectionHasBackwardDirection:
+      return u"backward";
+  }
+  NOTREACHED();
+}
+
+}  // namespace
+
+TextControlElement::TextControlElement(Document& document,
+                                       const std::u16string& local_name)
+    : HTMLFormControlElement(document, local_name) {
+  cached_selection_direction_ = ShouldConsiderSelectionAsDirectional(document)
+                                    ? kSelectionHasForwardDirection
+                                    : kSelectionHasNoDirection;
+}
+
+TextControlElement::~TextControlElement() = default;
+
+TextControlElement::ScopedSkipValueAutoDiff::ScopedSkipValueAutoDiff(
+    TextControlElement& element)
+    : auto_reset_(&element.skip_next_set_value_auto_diff_, true) {}
+
+TextControlElement::ScopedSkipValueAutoDiff::~ScopedSkipValueAutoDiff() =
+    default;
+
+void TextControlElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLFormControlElement::Trace(visitor);
+  opaque_ranges_.Trace(visitor);
+}
+
+void TextControlElement::SetSelectionStart(uint32_t start) {
+  SetSelectionRangeForBinding(start, std::max(start, SelectionEnd()),
+                              SelectionDirection());
+}
+
+void TextControlElement::SetSelectionEnd(uint32_t end) {
+  SetSelectionRangeForBinding(std::min(end, SelectionStart()), end,
+                              SelectionDirection());
+}
+
+void TextControlElement::SetSelectionDirection(
+    const std::u16string& direction) {
+  SetSelectionRangeForBinding(SelectionStart(), SelectionEnd(), direction);
+}
+
+void TextControlElement::Select() {
+  SetSelectionRangeForBinding(0, std::numeric_limits<uint32_t>::max());
+  // Blink then focuses the control, which a Page has no focus for (roadmap,
+  // M9).
+  RestoreCachedSelection();
+}
+
+void TextControlElement::SetRangeText(
+    const std::u16string& replacement,
+    bindings::ExceptionState& exception_state) {
+  SetRangeText(replacement, SelectionStart(), SelectionEnd(), u"preserve",
+               exception_state);
+}
+
+void TextControlElement::SetRangeText(
+    const std::u16string& replacement,
+    uint32_t start,
+    uint32_t end,
+    const std::u16string& selection_mode,
+    bindings::ExceptionState& exception_state) {
+  if (start > end) {
+    exception_state.ThrowDOMException(
+        "IndexSizeError",
+        base::StrCat({"The provided start value (", base::NumberToString(start),
+                      ") is larger than the provided end value (",
+                      base::NumberToString(end), ")."}));
+    return;
+  }
+
+  const std::u16string original_text = InnerEditorValue();
+  const uint32_t text_length = static_cast<uint32_t>(original_text.length());
+  const uint32_t replacement_length =
+      static_cast<uint32_t>(replacement.length());
+  uint32_t new_selection_start = SelectionStart();
+  uint32_t new_selection_end = SelectionEnd();
+
+  start = std::min(start, text_length);
+  end = std::min(end, text_length);
+
+  std::u16string text = original_text.substr(0, start);
+  text += replacement;
+  text += original_text.substr(end);
+
+  // Suppress SetValue()'s automatic full-value diff within this scope to avoid
+  // emitting a duplicate OpaqueRange update; then commit the precise
+  // programmatic edit.
+  {
+    ScopedSkipValueAutoDiff skip_value_auto_diff(*this);
+    SetValue(text, TextControlSetValueSelection::kDoNotSet);
+    CommitProgrammaticOpaqueRangeEdit(original_text, start, end);
+  }
+
+  if (selection_mode == u"select") {
+    new_selection_start = start;
+    new_selection_end = start + replacement_length;
+  } else if (selection_mode == u"start") {
+    new_selection_start = new_selection_end = start;
+  } else if (selection_mode == u"end") {
+    new_selection_start = new_selection_end = start + replacement_length;
+  } else {
+    DCHECK(selection_mode == u"preserve");
+    const int64_t delta = static_cast<int64_t>(replacement_length) -
+                          (static_cast<int64_t>(end) - start);
+
+    if (new_selection_start > end) {
+      new_selection_start = static_cast<uint32_t>(new_selection_start + delta);
+    } else if (new_selection_start > start) {
+      new_selection_start = start;
+    }
+
+    if (new_selection_end > end) {
+      new_selection_end = static_cast<uint32_t>(new_selection_end + delta);
+    } else if (new_selection_end > start) {
+      new_selection_end = start + replacement_length;
+    }
+  }
+
+  SetSelectionRangeForBinding(new_selection_start, new_selection_end);
+}
+
+void TextControlElement::SetSelectionRangeForBinding(
+    uint32_t start,
+    uint32_t end,
+    const std::optional<std::u16string>& direction_string) {
+  TextFieldSelectionDirection direction = kSelectionHasNoDirection;
+  if (direction_string == u"forward") {
+    direction = kSelectionHasForwardDirection;
+  } else if (direction_string == u"backward") {
+    direction = kSelectionHasBackwardDirection;
+  }
+  if (SetSelectionRange(start, end, direction)) {
+    ScheduleSelectEvent();
+  }
+}
+
+bool TextControlElement::SetSelectionRange(
+    uint32_t start,
+    uint32_t end,
+    TextFieldSelectionDirection direction) {
+  if (!IsTextControl()) {
+    return false;
+  }
+  const uint32_t editor_value_length = InnerEditorValueLength();
+  end = std::min(end, editor_value_length);
+  start = std::min(start, end);
+  if (direction == kSelectionHasNoDirection &&
+      ShouldConsiderSelectionAsDirectional(GetDocument())) {
+    direction = kSelectionHasForwardDirection;
+  }
+  const bool did_change = CacheSelection(start, end, direction);
+
+  // ShouldApplySelectionCache(): no element has focus, so the cached
+  // selection is the selection.
+  if (did_change) {
+    ScheduleSelectionchangeEventOnThisOrDocument();
+  }
+  return did_change;
+}
+
+bool TextControlElement::CacheSelection(uint32_t start,
+                                        uint32_t end,
+                                        TextFieldSelectionDirection direction) {
+  DCHECK_LE(start, end);
+  const bool did_change = cached_selection_start_ != start ||
+                          cached_selection_end_ != end ||
+                          cached_selection_direction_ != direction;
+  cached_selection_start_ = start;
+  cached_selection_end_ = end;
+  cached_selection_direction_ = direction;
+  return did_change;
+}
+
+uint32_t TextControlElement::SelectionStart() const {
+  if (!IsTextControl()) {
+    return 0;
+  }
+  return cached_selection_start_;
+}
+
+uint32_t TextControlElement::SelectionEnd() const {
+  if (!IsTextControl()) {
+    return 0;
+  }
+  return cached_selection_end_;
+}
+
+std::u16string TextControlElement::SelectionDirection() const {
+  // Ensured by HTMLInputElement::SelectionDirectionForBinding().
+  DCHECK(IsTextControl());
+  return DirectionString(cached_selection_direction_);
+}
+
+int32_t TextControlElement::MaxLength() const {
+  return TextControlMaxLength(*this);
+}
+
+int32_t TextControlElement::MinLength() const {
+  return TextControlMinLength(*this);
+}
+
+void TextControlElement::SetMaxLength(
+    int32_t new_value,
+    bindings::ExceptionState& exception_state) {
+  SetTextControlMaxLength(*this, new_value, exception_state);
+}
+
+void TextControlElement::SetMinLength(
+    int32_t new_value,
+    bindings::ExceptionState& exception_state) {
+  SetTextControlMinLength(*this, new_value, exception_state);
+}
+
+void TextControlElement::RestoreCachedSelection() {
+  if (SetSelectionRange(cached_selection_start_, cached_selection_end_,
+                        cached_selection_direction_)) {
+    ScheduleSelectEvent();
+  }
+}
+
+void TextControlElement::ScheduleSelectEvent() {
+  // Document::EnqueueAnimationFrameEvent(): a document of no window runs no
+  // animation frames.
+  if (Window* const window = GetDocument().DefaultView()) {
+    window->EnqueueAnimationFrameEvent(*this, *CreateBubble(u"select"));
+  }
+}
+
+void TextControlElement::ScheduleSelectionchangeEventOnThisOrDocument() {
+  // DispatchSelectionchangeEventPerElement is stable.
+  if (!IsInShadowTree()) {
+    ScheduleSelectionchangeEvent();
+  } else {
+    GetDocument().ScheduleSelectionchangeEvent();
+  }
+}
+
+void TextControlElement::ScheduleSelectionchangeEvent() {
+  // CoalesceSelectionchangeEvent is stable.
+  if (has_scheduled_selectionchange_event_) {
+    return;
+  }
+  has_scheduled_selectionchange_event_ = true;
+  selectionchange_posted_ = PostSelectionchangeEvent();
+}
+
+bool TextControlElement::PostSelectionchangeEvent() {
+  // EnqueueEvent(): a task of the element's execution context, which resets
+  // the flag as the event fires (ResetEventQueueStatus()).
+  WindowTasks* const tasks = GetDocument().GetTasks();
+  if (!tasks) {
+    return false;
+  }
+  const uint64_t task = ++selectionchange_task_;
+  tasks->PostTask(
+      TaskType::kMiscPlatformAPI,
+      base::BindOnce(
+          [](const cppgc::Persistent<TextControlElement>& element,
+             const cppgc::Persistent<Event>& event, uint64_t task) {
+            if (!element->has_scheduled_selectionchange_event_ ||
+                task <= element->selectionchange_fired_through_) {
+              return;
+            }
+            // DispatchEnqueuedEvent(): a target whose document has lost its
+            // window cancels the event and leaves the flag set, so no posting
+            // of it fires.
+            if (!element->GetDocument().GetTasks()) {
+              element->selectionchange_fired_through_ =
+                  element->selectionchange_task_;
+              element->selectionchange_posted_ = false;
+              return;
+            }
+            element->selectionchange_fired_through_ =
+                element->selectionchange_task_;
+            element->has_scheduled_selectionchange_event_ = false;
+            element->DispatchEvent(event.Get());
+          },
+          cppgc::Persistent<TextControlElement>(this),
+          cppgc::Persistent<Event>(CreateBubble(u"selectionchange")), task));
+  return true;
+}
+
+void TextControlElement::DidMoveToNewDocument(Document& old_document) {
+  HTMLFormControlElement::DidMoveToNewDocument(old_document);
+  if (has_scheduled_selectionchange_event_ && selectionchange_posted_) {
+    PostSelectionchangeEvent();
+  }
+}
+
+void TextControlElement::DisconnectAllOpaqueRanges() {
+  while (!opaque_ranges_.empty()) {
+    opaque_ranges_.back()->Disconnect();
+  }
+}
+
+void TextControlElement::RemovedFrom(Node& insertion_point) {
+  if (insertion_point.IsConnected()) {
+    DisconnectAllOpaqueRanges();
+  }
+  HTMLFormControlElement::RemovedFrom(insertion_point);
+}
+
+void TextControlElement::RegisterOpaqueRange(OpaqueRange* range) {
+  opaque_ranges_.push_back(range);
+}
+
+void TextControlElement::UnregisterOpaqueRange(OpaqueRange* range) {
+  // DisconnectAllOpaqueRanges() takes them from the back.
+  if (!opaque_ranges_.empty() && opaque_ranges_.back() == range) {
+    opaque_ranges_.pop_back();
+    return;
+  }
+  bool found = false;
+  opaque_ranges_.EraseIf([range, &found](OpaqueRange* item) {
+    if (found || item != range) {
+      return false;
+    }
+    found = true;
+    return true;
+  });
+}
+
+OpaqueRange* TextControlElement::CreateValueRange(
+    uint32_t start_offset,
+    uint32_t end_offset,
+    bindings::ExceptionState& exception_state) {
+  // Value().length(), which for a type with the selection API is the inner
+  // editor's.
+  const uint32_t length = InnerEditorValueLength();
+  if (start_offset > length || end_offset > length) {
+    exception_state.ThrowDOMException(
+        "IndexSizeError", "Start or end offset exceeds value length.");
+    return nullptr;
+  }
+
+  // Auto-collapse backwards ranges to match Range behavior.
+  if (start_offset > end_offset) {
+    end_offset = start_offset;
+  }
+
+  return OpaqueRange::Create(GetDocument(), this, start_offset, end_offset);
+}
+
+void TextControlElement::NotifyOpaqueRangesOfTextChange(
+    uint32_t change_offset,
+    uint32_t deleted_count,
+    uint32_t inserted_count,
+    uint32_t value_length) const {
+  if (opaque_ranges_.empty()) {
+    return;
+  }
+  for (OpaqueRange* const range : opaque_ranges_.ToVector()) {
+    range->UpdateOffsetsForTextChange(change_offset, deleted_count,
+                                      inserted_count, value_length);
+  }
+}
+
+void TextControlElement::ApplyOpaqueRangeUpdate(const std::u16string& old_value,
+                                                uint32_t sel_start,
+                                                uint32_t sel_end) {
+  const std::u16string new_value = InnerEditorValue();
+  if (old_value == new_value) {
+    return;
+  }
+
+  const uint32_t old_length = static_cast<uint32_t>(old_value.length());
+  const uint32_t new_length = static_cast<uint32_t>(new_value.length());
+
+  // Clamp selection to valid range.
+  uint32_t selection_start = std::min(sel_start, old_length);
+  uint32_t selection_end = std::min(sel_end, old_length);
+  if (selection_start > selection_end) {
+    std::swap(selection_start, selection_end);
+  }
+
+  // Longest common prefix that can't advance past the original selection start.
+  uint32_t prefix = 0;
+  while (prefix < old_length && prefix < new_length &&
+         old_value[prefix] == new_value[prefix]) {
+    ++prefix;
+  }
+  prefix = std::min(prefix, selection_start);
+
+  // Longest common suffix that avoids overlapping the prefix and doesn't extend
+  // beyond the original selection end.
+  const uint32_t max_old_suffix = old_length - prefix;
+  const uint32_t max_new_suffix = new_length - prefix;
+  // Maximum suffix length bounded by the original selection end.
+  const uint32_t maximum_suffix_length = old_length - selection_end;
+  const uint32_t suffix_limit =
+      std::min(max_old_suffix, std::min(max_new_suffix, maximum_suffix_length));
+
+  uint32_t suffix = 0;
+  while (suffix < suffix_limit && old_value[old_length - 1 - suffix] ==
+                                      new_value[new_length - 1 - suffix]) {
+    ++suffix;
+  }
+
+  // Compute net change as a delete + insert at the prefix.
+  const uint32_t deleted_count = old_length - prefix - suffix;
+  const uint32_t inserted_count = new_length - prefix - suffix;
+  if (deleted_count || inserted_count) {
+    // The value is the inner editor's.
+    NotifyOpaqueRangesOfTextChange(prefix, deleted_count, inserted_count,
+                                   new_length);
+  }
+}
+
+void TextControlElement::CommitProgrammaticOpaqueRangeEdit(
+    const std::u16string& old_value,
+    uint32_t old_sel_start,
+    uint32_t old_sel_end) {
+  // OpaqueRange is stable.
+  if (opaque_ranges_.empty()) {
+    return;
+  }
+  ApplyOpaqueRangeUpdate(old_value, old_sel_start, old_sel_end);
+}
+
+}  // namespace mitto
