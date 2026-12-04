@@ -1,6 +1,7 @@
 // What the bindings keep for each context of a Page's isolate, as Blink keeps
 // it in V8PerContextData and ScriptState: whether the context is a secure
-// context, and in which context a binding call makes the wrappers it returns.
+// context, whether it is still valid, and in which context a binding call
+// makes the wrappers it returns.
 //
 // A Page has a context for each of its frames' windows, so what differs from
 // one document to another is kept with its context, not with the isolate.
@@ -37,6 +38,21 @@ void SetCrossOriginIsolated(v8::Local<v8::Context> context, bool isolated);
 
 // Whether `context` is cross-origin isolated. One that was never told is not.
 bool IsCrossOriginIsolated(v8::Local<v8::Context> context);
+
+// Whether the execution context of `context` has gone, as the embedder
+// answers it: a window's once its frame goes or navigates to another
+// document. The Page program sets it once, before any context; without it,
+// none has.
+using ContextGoneCheck = bool (*)(v8::Isolate* isolate,
+                                  v8::Local<v8::Context> context);
+void SetContextGoneCheck(ContextGoneCheck check);
+
+// Whether `context` has gone, as Blink's ScriptState::ContextIsValid() is
+// false once LocalWindowProxy::DisposeContext() has disposed its
+// V8PerContextData: after that, the promises that the bindings make in it
+// settle nothing (script_promise.h), and the constructs that its global
+// exposes and no script had read give undefined (idl_member_installer.h).
+bool IsContextGone(v8::Isolate* isolate, v8::Local<v8::Context> context);
 
 // The relevant realm of a binding call's receiver, where the call makes the
 // wrappers that it returns, as Blink's bindings convert a return value with

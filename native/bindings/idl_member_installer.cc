@@ -8,6 +8,7 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/interface_table.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "v8/include/v8-container.h"
@@ -133,6 +134,15 @@ void ExposedConstructGetter(v8::Local<v8::Name> name,
   v8::Local<v8::Context> context;
   if (!info.Holder()->GetCreationContext(isolate).ToLocal(&context)) {
     context = isolate->GetCurrentContext();
+  }
+  // None once that context has gone, as GetExposedInterfaceObject(),
+  // GetExposedNamespaceObject() and CreateLegacyFactoryFunctionFunction() give
+  // undefined for a ScriptState whose context is no longer valid: V8 then
+  // keeps undefined as the property's value, and only the constructs that a
+  // script read before stay.
+  if (IsContextGone(isolate, context)) {
+    info.GetReturnValue().SetUndefined();
+    return;
   }
   // Made in that context, as V8PerContextData::ConstructorForTypeSlowCase()
   // enters it, so that what installs by the context, such as a member of an

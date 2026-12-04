@@ -16,7 +16,17 @@ constexpr int kContextSecureIndex = 2;
 // execution context bound to it (execution_context.cc).
 constexpr int kContextCrossOriginIsolatedIndex = 3;
 
+ContextGoneCheck g_context_gone_check = nullptr;
+
 }  // namespace
+
+void SetContextGoneCheck(ContextGoneCheck check) {
+  g_context_gone_check = check;
+}
+
+bool IsContextGone(v8::Isolate* isolate, v8::Local<v8::Context> context) {
+  return g_context_gone_check && g_context_gone_check(isolate, context);
+}
 
 void SetSecureContext(v8::Local<v8::Context> context, bool secure) {
   context->SetEmbedderDataV2(
