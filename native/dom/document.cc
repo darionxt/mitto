@@ -2151,14 +2151,15 @@ MarkupPosition Document::EventHandlerPosition() const {
 }
 
 std::optional<MarkupPosition> Document::ParserPositionOutsideWrite() const {
-  if (!parser_ || IsInDocumentWrite()) {
+  if (!parser_ || !parser_->IsScriptable() || IsInDocumentWrite()) {
     return std::nullopt;
   }
   return parser_->TextPosition();
 }
 
 std::optional<MarkupPosition> Document::ParsingLinePosition() const {
-  if (!parser_ || IsInDocumentWrite() || !parser_->IsParsingAtLineNumber()) {
+  if (!parser_ || !parser_->IsScriptable() || IsInDocumentWrite() ||
+      !parser_->IsParsingAtLineNumber()) {
     return std::nullopt;
   }
   return parser_->TextPosition();

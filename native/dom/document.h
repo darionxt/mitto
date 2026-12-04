@@ -796,14 +796,14 @@ class Document : public Node {
   // while it has one, for the handlers that content attributes set, and the
   // start of the markup otherwise.
   MarkupPosition EventHandlerPosition() const;
-  // Where the document's parser is while it has one and no write() runs, as
-  // Blink's StyleElement and IsStyleAttributeChangeAllowed() take
+  // Where the document's scriptable parser is while it has one and no write()
+  // runs, as Blink's StyleElement and IsStyleAttributeChangeAllowed() take
   // GetScriptableDocumentParser()->GetTextPosition() for the place of a style
   // element or a style attribute, and nothing otherwise.
   std::optional<MarkupPosition> ParserPositionOutsideWrite() const;
   // The place that Blink's CaptureSourceLocation() gives a window's document
-  // while no script runs: where its parser is while it parses at a line,
-  // outside a write(), and nothing otherwise.
+  // while no script runs: where its scriptable parser is while it parses at a
+  // line, outside a write(), and nothing otherwise.
   std::optional<MarkupPosition> ParsingLinePosition() const;
   // Document::OpenForNavigation(): a parser for the document's response,
   // which `client` feeds, with the document loading.

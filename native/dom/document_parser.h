@@ -149,6 +149,12 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   bool IsParsing() const { return state_ == State::kParsing; }
   // Where the parser is in the markup (HTMLDocumentParser::GetTextPosition()).
   MarkupPosition TextPosition() const;
+  // Whether Blink's parser of this kind is a ScriptableDocumentParser, which
+  // GetScriptableDocumentParser() gives: all but an image's or a media's
+  // RawDataDocumentParser.
+  bool IsScriptable() const {
+    return kind_ != Kind::kImage && kind_ != Kind::kMedia;
+  }
   // ScriptableDocumentParser::IsParsingAtLineNumber(): parsing, and neither
   // waiting for a script nor running one.
   bool IsParsingAtLineNumber() const {

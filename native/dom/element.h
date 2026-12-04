@@ -420,6 +420,10 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
+  // Blink's SetInlineStyleProperty() calls, whose style attribute synchronizes
+  // later and passes no check of the policies: the style attribute set to
+  // `style`, as a document of a kind builds its elements' style.
+  void SetInlineStyleProperties(const std::u16string& style);
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
   // the check, which may run script, took the node away.
@@ -742,6 +746,7 @@ class Element : public Node {
   void StyleAttributeChanged(const QualifiedName& name,
                              const std::u16string* old_value,
                              const std::u16string& value);
+
   void ForgetElementsSetFor(std::u16string_view name);
 
   QualifiedName tag_name_;

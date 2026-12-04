@@ -1450,9 +1450,13 @@ network::CSPCheckResult ContentSecurityPolicy::CheckSource(
                                 ? GURL(reporter->delegate_->Url())
                                 : url;
   std::string suffix;
+  // A URL that is not valid, as a base element's may be, has no scheme, host
+  // or path as a KURL has none, and so matches no source.
   network::CSPCheckResult result =
-      CSPSourceListAllows(*source_list, policy.self_origin, url_to_check,
-                          /*followed_redirect=*/false);
+      url_to_check.is_valid()
+          ? CSPSourceListAllows(*source_list, policy.self_origin, url_to_check,
+                                /*followed_redirect=*/false)
+          : network::CSPCheckResult::Blocked();
 
   if (result) {
     if (CheckDynamic(source_list, effective_type)) {

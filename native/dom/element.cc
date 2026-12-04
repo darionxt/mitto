@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -2352,12 +2353,26 @@ void Element::UpdateNonce(const QualifiedName& name,
   }
 }
 
+namespace {
+
+// Whether SetInlineStyleProperties() runs.
+bool g_setting_inline_style_properties = false;
+
+}  // namespace
+
+void Element::SetInlineStyleProperties(const std::u16string& style) {
+  const base::AutoReset<bool> setting(&g_setting_inline_style_properties, true);
+  SetAttributeWithoutValidation(u"style", style);
+}
+
 void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string& value) {
   // Element::AttributeChanged(): the style attribute of a styled element,
-  // unless its value stays the same.
-  if (name.namespace_uri || name.local_name != u"style" ||
+  // unless its value stays the same, or it synchronizes properties that
+  // were set.
+  if (g_setting_inline_style_properties || name.namespace_uri ||
+      name.local_name != u"style" ||
       (tag_name_.namespace_uri != html_names::kXhtmlNamespace &&
        tag_name_.namespace_uri != html_names::kSvgNamespace &&
        tag_name_.namespace_uri != html_names::kMathMlNamespace) ||
