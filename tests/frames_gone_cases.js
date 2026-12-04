@@ -1,8 +1,9 @@
 // What becomes of the realm of a frame that goes or navigates away: the
 // promises of its APIs that a call started before its frame was removed, its
-// objects once it has gone, a NodeFilter that is its WindowProxy, and
-// document.hasStorageAccess() of a document with and without a frame; and the
-// load event of a cloned iframe, which fires as the clone is inserted.
+// objects once it has gone, a NodeFilter that is its WindowProxy,
+// document.hasStorageAccess() of a document with and without a frame, and the
+// interface objects of its window that no script had read; and the load event
+// of a cloned iframe, which fires as the clone is inserted.
 // It runs in a top-level page at an HTTP origin, on the server of
 // tests/test_page_frames.py, and gives a promise of what each case saw, which
 // that test compares with what Chrome 157 gave for it.
@@ -275,6 +276,61 @@
     const d = f.contentDocument;
     await navigate(f, '/child?access-new');
     await access('navigatedAway', () => d.hasStorageAccess());
+    f.remove();
+  }
+
+  // The constructs that a frame's window exposes, once its context has gone:
+  // an interface object, an alias, a namespace or a factory function that no
+  // script had read is undefined, and stays so, while one that a script read
+  // before stays.
+  record.interfaceObjects = {};
+  const kind = (v) => v === undefined ? 'undefined' : typeof v;
+  {
+    const f = await addFrame('/child?interfaces-removed');
+    const w = f.contentWindow;
+    // Reads WritableStream and Blob, and makes the interface object of the
+    // writer, which no script reads from the window.
+    const writer = new w.WritableStream().getWriter();
+    w.Blob;
+    const bare = w.eval(
+        '() => [typeof Headers, typeof DOMParser, typeof Option].join()');
+    const hidden = [];
+    w.addEventListener('pagehide', () => hidden.push(kind(w.TextDecoder)));
+    f.remove();
+    const r = record.interfaceObjects;
+    r.pagehide = hidden.join();
+    // The bare names of a script of the window's own realm.
+    r.bareNames = bare();
+    for (const name of [
+      'Event', 'URL', 'TextEncoder', 'AbortController', 'TransformStream',
+      'Node', 'Window', 'Document', 'webkitURL', 'CSS', 'Image', 'Audio',
+      'WritableStreamDefaultWriter', 'WritableStream', 'Blob', 'Promise',
+      'Intl', 'WebAssembly',
+    ]) {
+      r[name] = kind(w[name]);
+    }
+    r.readAgain = kind(w.Event);
+    const d = Object.getOwnPropertyDescriptor(w, 'Request');
+    r.descriptor = d ? [
+      kind(d.value), d.writable, d.enumerable, d.configurable, 'get' in d,
+    ].join() : 'none';
+    r.inOperator = 'Response' in w;
+    r.ownNames = Object.getOwnPropertyNames(w).includes('Element');
+    r.writerConstructor = kind(Object.getPrototypeOf(writer).constructor);
+  }
+  {
+    const f = await addFrame('/child?interfaces-old');
+    const w = f.contentWindow;
+    const bare = w.eval(
+        '() => [typeof Event, typeof CSS, typeof Image, ' +
+        'typeof TransformStream].join()');
+    const readBefore = w.eval('URL; () => typeof URL');
+    await navigate(f, '/child?interfaces-new');
+    const r = record.interfaceObjects;
+    r.navigatedBareNames = bare();
+    r.navigatedReadBefore = readBefore();
+    // The WindowProxy, which shows the frame's new window.
+    r.navigatedProxy = kind(w.Event);
     f.remove();
   }
   return record;
