@@ -13,16 +13,6 @@
 
 namespace mitto::bindings {
 
-namespace {
-
-ContextGoneCheck g_context_gone_check = nullptr;
-
-}  // namespace
-
-void SetContextGoneCheck(ContextGoneCheck check) {
-  g_context_gone_check = check;
-}
-
 // Made in the relevant realm of the current call's receiver, as Blink makes a
 // member's promises with the receiver's ScriptState, and otherwise in the
 // current one (per_context_data.h).
@@ -51,7 +41,7 @@ v8::Local<v8::Context> ScriptPromiseResolver::ContextToSettleIn(
   }
   // ScriptPromiseResolverBase::PrepareToResolveOrReject(): no
   // ExecutionContext, no settling.
-  if (g_context_gone_check && g_context_gone_check(isolate, context)) {
+  if (IsContextGone(isolate, context)) {
     return v8::Local<v8::Context>();
   }
   return context;

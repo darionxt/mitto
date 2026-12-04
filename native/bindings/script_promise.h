@@ -26,20 +26,13 @@ namespace mitto::bindings {
 
 class ScriptFunction;
 
-// Whether the execution context of `context` has gone, as the embedder
-// answers it: a window's once its frame goes or navigates to another
-// document. The Page program sets it once, before any context; without it,
-// none has.
-using ContextGoneCheck = bool (*)(v8::Isolate* isolate,
-                                  v8::Local<v8::Context> context);
-void SetContextGoneCheck(ContextGoneCheck check);
-
 // A promise of the context that it is made in, and the means to settle it,
 // which settles it in that context. Settling it again does nothing, and its
 // promise stays reachable once it has settled, as Blink's resolver keeps it.
-// Once the execution context of its context has gone, it settles nothing, as
-// Blink's resolver finds no ExecutionContext of its ScriptState then, so that
-// its promise stays pending.
+// Once the execution context of its context has gone (IsContextGone() in
+// per_context_data.h), it settles nothing, as Blink's resolver finds no
+// ExecutionContext of its ScriptState then, so that its promise stays
+// pending.
 class ScriptPromiseResolver final
     : public cppgc::GarbageCollected<ScriptPromiseResolver> {
  public:

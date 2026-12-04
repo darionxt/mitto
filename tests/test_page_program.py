@@ -119,6 +119,12 @@ def test_a_timer_that_a_later_task_sets_keeps_the_program_running(program: Path)
     assert _evaluate(program, script) == "2"
 
 
+def test_string_of_the_result_runs_while_the_window_has_its_constructs(program: Path) -> None:
+    # String() of what the script gave may run its script, before the window goes: an interface object that it reads
+    # for the first time then is still there, where it would give undefined once the window had gone.
+    assert _evaluate(program, "({toString() { return new TextEncoder().encoding; }})") == "utf-8"
+
+
 def test_a_script_that_throws_prints_what_it_threw(program: Path) -> None:
     result = _run(program, "throw new TypeError('no ' + 'good')")
 

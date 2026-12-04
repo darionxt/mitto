@@ -99,6 +99,36 @@
    "parsedDocument": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (this realm)",
    "removedFrame": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (another realm)",
    "navigatedAway": "rejected InvalidStateError: hasStorageAccess: Cannot be used unless the document is fully active. (another realm)"
+  },
+  "interfaceObjects": {
+   "pagehide": "function",
+   "bareNames": "undefined,undefined,undefined",
+   "Event": "undefined",
+   "URL": "undefined",
+   "TextEncoder": "undefined",
+   "AbortController": "undefined",
+   "TransformStream": "undefined",
+   "Node": "undefined",
+   "Window": "undefined",
+   "Document": "undefined",
+   "webkitURL": "undefined",
+   "CSS": "undefined",
+   "Image": "undefined",
+   "Audio": "undefined",
+   "WritableStreamDefaultWriter": "undefined",
+   "WritableStream": "function",
+   "Blob": "function",
+   "Promise": "function",
+   "Intl": "object",
+   "WebAssembly": "object",
+   "readAgain": "undefined",
+   "descriptor": "undefined,true,false,true,false",
+   "inOperator": true,
+   "ownNames": true,
+   "writerConstructor": "function",
+   "navigatedBareNames": "undefined,undefined,undefined,undefined",
+   "navigatedReadBefore": "function",
+   "navigatedProxy": "function"
   }
  }
 }

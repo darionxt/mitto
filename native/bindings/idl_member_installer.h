@@ -8,6 +8,7 @@
 // Upstream: third_party/blink/renderer/platform/bindings/idl_member_installer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/generated_code_helper.cc
 // Upstream: third_party/blink/renderer/platform/bindings/v8_object_constructor.cc
+// Upstream: third_party/blink/renderer/platform/bindings/v8_set_return_value.cc
 
 #ifndef MITTO_BINDINGS_IDL_MEMBER_INSTALLER_H_
 #define MITTO_BINDINGS_IDL_MEMBER_INSTALLER_H_
@@ -212,7 +213,9 @@ struct ExposedConstructInfo {
 // IDLMemberInstaller::InstallExposedConstructs() does: V8 makes the object the
 // first time a page reads it, and the property is a data property from then
 // on. V8 installs a template's lazy data properties before its others, last
-// first, as Chrome's window shows.
+// first, as Chrome's window shows. Once the global's context has gone
+// (IsContextGone() in per_context_data.h), the first read gives undefined,
+// which stays the property's value.
 void InstallExposedConstruct(v8::Isolate* isolate,
                              v8::Local<v8::ObjectTemplate> instance_template,
                              const ExposedConstructInfo& construct);
