@@ -1928,15 +1928,15 @@ void Document::ProcessBaseElement() {
     const std::u16string_view stripped =
         base::TrimString(*href, u" \t\n\f\r", base::TRIM_ALL);
     if (!stripped.empty()) {
-      base_element_url = FallbackBaseUrl().Resolve(stripped);
-      // A URL that is not valid keeps what it was given, as a KURL does.
-      if (!base_element_url.is_valid()) {
-        base_element_url = GURL(stripped);
-      }
+      // KURL(FallbackBaseURL(), href): one that does not resolve keeps the
+      // canonicalizer's output, so that a policy names and refuses it.
+      base_element_url = ResolveUrlKeepingFailure(FallbackBaseUrl(), stripped);
     }
   }
-  const bool data_or_javascript = base_element_url.SchemeIs("data") ||
-                                  base_element_url.SchemeIs("javascript");
+  // A URL that is not valid has no scheme, as a KURL has none.
+  const bool data_or_javascript =
+      base_element_url.is_valid() && (base_element_url.SchemeIs("data") ||
+                                      base_element_url.SchemeIs("javascript"));
   if (data_or_javascript && window_) {
     window_->AddConsoleMessage(
         ConsoleLevel::kError,
@@ -1946,13 +1946,26 @@ void Document::ProcessBaseElement() {
   if (base_element_url == base_element_url_) {
     return;
   }
-  // The HTML Standard's frozen base URL: the fallback base URL for a URL of
-  // data or javascript. Blink also gives it to a document of no execution
-  // context, but every document of a Page has one, those that a script makes
-  // as much as its window's, as DocumentInit::WithExecutionContext() gives
-  // them theirs.
-  base_element_url_ =
-      !data_or_javascript ? base_element_url : FallbackBaseUrl();
+  // https://html.spec.whatwg.org/multipage/semantics.html#the-base-element
+  // > If any of the following are true:
+  // > - urlRecord is failure;
+  // > - urlRecord's scheme is "data" or "javascript"; or
+  // > - running Is base allowed for Document? on urlRecord and document
+  // >   returns "Blocked"
+  // > then set element's frozen base URL to document's fallback base URL and
+  // > return.
+  //
+  // The policies are those of the document's execution context, its window
+  // or the window that made it, as DocumentInit::WithExecutionContext() gives
+  // a document that a script makes its creator's. A document of none, such as
+  // one whose window has gone on to another or lost its frame, gets the
+  // fallback too.
+  Window* const context = ExecutionContextWindow();
+  base_element_url_ = !data_or_javascript && context &&
+                              context->GetContentSecurityPolicy()->AllowBaseURI(
+                                  base_element_url)
+                          ? base_element_url
+                          : FallbackBaseUrl();
   UpdateBaseUrl();
 }
 
@@ -2136,6 +2149,28 @@ DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,
 
 MarkupPosition Document::EventHandlerPosition() const {
   return parser_ ? parser_->TextPosition() : MarkupPosition();
+}
+
+Window* Document::ExecutionContextWindow() const {
+  if (window_) {
+    return window_->LostFrame() ? nullptr : window_.Get();
+  }
+  return creator_.Get();
+}
+
+std::optional<MarkupPosition> Document::ParserPositionOutsideWrite() const {
+  if (!parser_ || !parser_->IsScriptable() || IsInDocumentWrite()) {
+    return std::nullopt;
+  }
+  return parser_->TextPosition();
+}
+
+std::optional<MarkupPosition> Document::ParsingLinePosition() const {
+  if (!parser_ || !parser_->IsScriptable() || IsInDocumentWrite() ||
+      !parser_->IsParsingAtLineNumber()) {
+    return std::nullopt;
+  }
+  return parser_->TextPosition();
 }
 
 void Document::DetachParser() {

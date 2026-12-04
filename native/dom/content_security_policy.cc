@@ -28,6 +28,8 @@
 //
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.cc
 // Upstream: third_party/blink/renderer/core/frame/csp/csp_directive_list.cc
+// Upstream: third_party/blink/renderer/core/frame/csp/csp_source.cc
+// Upstream: third_party/blink/renderer/core/frame/csp/source_list_directive.cc
 // Upstream: third_party/blink/renderer/core/frame/csp/trusted_types_directive.cc
 
 #include "mitto/dom/content_security_policy.h"
@@ -39,6 +41,7 @@
 #include <vector>
 
 #include "base/base64.h"
+#include "base/check.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr_exclusion.h"
@@ -61,6 +64,7 @@
 #include "mitto/page_messages.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "url/gurl.h"
+#include "url/url_util.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-debug.h"
 #include "v8/include/v8-isolate.h"
@@ -174,6 +178,69 @@ std::u16string DirectiveName(CSPDirectiveName name) {
   return base::UTF8ToUTF16(network::ToString(name));
 }
 
+// KURL::ElidedString(): a URL of more than 1024 characters, its first 511 and
+// last 510 around "...".
+std::string ElidedString(const GURL& url) {
+  const std::string& string = url.possibly_invalid_spec();
+  if (string.length() <= 1024) {
+    return string;
+  }
+  return base::StrCat({std::string_view(string).substr(0, 511), "...",
+                       std::string_view(string).substr(string.length() - 510)});
+}
+
+// The start of the console's message of ReportViolationForCheckSource().
+std::string_view CheckSourcePrefix(CSPDirectiveName effective_type) {
+  switch (effective_type) {
+    case CSPDirectiveName::kBaseURI:
+      return "Setting the document's base URI to '";
+    case CSPDirectiveName::kConnectSrc:
+      return "Connecting to '";
+    case CSPDirectiveName::kDefaultSrc:
+      // This would occur if we try to fetch content without an explicit
+      // destination - i.e. resource hints (prefetch, preconnect).
+      return "Fetching content from '";
+    case CSPDirectiveName::kFontSrc:
+      return "Loading the font '";
+    case CSPDirectiveName::kFormAction:
+      return "Sending form data to '";
+    case CSPDirectiveName::kImgSrc:
+      return "Loading the image '";
+    case CSPDirectiveName::kManifestSrc:
+      return "Loading a manifest from '";
+    case CSPDirectiveName::kMediaSrc:
+      return "Loading media from  '";
+    case CSPDirectiveName::kObjectSrc:
+      return "Loading plugin data from '";
+    case CSPDirectiveName::kScriptSrc:
+    case CSPDirectiveName::kScriptSrcV2:
+    case CSPDirectiveName::kScriptSrcAttr:
+    case CSPDirectiveName::kScriptSrcElem:
+      return "Loading the script '";
+    case CSPDirectiveName::kStyleSrc:
+    case CSPDirectiveName::kStyleSrcAttr:
+    case CSPDirectiveName::kStyleSrcElem:
+      return "Loading the stylesheet '";
+    case CSPDirectiveName::kWorkerSrc:
+      return "Creating a worker from '";
+    case CSPDirectiveName::kBlockAllMixedContent:
+    case CSPDirectiveName::kChildSrc:
+    case CSPDirectiveName::kFencedFrameSrc:
+    case CSPDirectiveName::kFrameAncestors:
+    case CSPDirectiveName::kFrameSrc:
+    case CSPDirectiveName::kReportTo:
+    case CSPDirectiveName::kReportURI:
+    case CSPDirectiveName::kRequireTrustedTypesFor:
+    case CSPDirectiveName::kSandbox:
+    case CSPDirectiveName::kTreatAsPublicAddress:
+    case CSPDirectiveName::kTrustedTypes:
+    case CSPDirectiveName::kUpgradeInsecureRequests:
+    case CSPDirectiveName::kUnknown:
+      NOTREACHED();
+  }
+  NOTREACHED();
+}
+
 std::string GetRawDirectiveForMessage(const network::ContentSecurityPolicy& csp,
                                       CSPDirectiveName directive_name) {
   const auto raw = csp.raw_directives.find(directive_name);
@@ -280,6 +347,301 @@ bool IsStyleDirective(CSPDirectiveName directive_type) {
           directive_type == CSPDirectiveName::kStyleSrcAttr ||
           directive_type == CSPDirectiveName::kStyleSrcElem ||
           directive_type == CSPDirectiveName::kDefaultSrc);
+}
+
+// Blink's renderer matches a URL to a source list on its own, as
+// csp_source.cc and source_list_directive.cc have it, where 'self' matches as
+// CSPSourceMatchesAsSelf() says, unlike the network service's matcher.
+
+enum class SchemeMatchingResult {
+  kNotMatching,
+  kMatchingUpgrade,
+  kMatchingExact
+};
+
+enum class PortMatchingResult {
+  kNotMatching,
+  kMatchingWildcard,
+  kMatchingUpgrade,
+  kMatchingExact
+};
+
+SchemeMatchingResult SchemeMatches(const network::CSPSource& source,
+                                   std::string_view protocol,
+                                   std::string_view self_protocol) {
+  const std::string_view scheme =
+      source.scheme.empty() ? self_protocol : source.scheme;
+
+  if (scheme == protocol) {
+    return SchemeMatchingResult::kMatchingExact;
+  }
+
+  if ((scheme == "http" && protocol == "https") ||
+      (scheme == "ws" && protocol == "wss")) {
+    return SchemeMatchingResult::kMatchingUpgrade;
+  }
+
+  return SchemeMatchingResult::kNotMatching;
+}
+
+bool HostMatches(const network::CSPSource& source, std::string_view host) {
+  if (source.is_host_wildcard) {
+    if (source.host.empty()) {
+      // host-part = "*"
+      return true;
+    }
+    if (host.ends_with(base::StrCat({".", source.host}))) {
+      // host-part = "*." 1*host-char *( "." 1*host-char )
+      return true;
+    }
+    return false;
+  }
+  return source.host == host;
+}
+
+bool HostMatches(const network::CSPSource& source, const GURL& url) {
+  // Chromium currently has an issue handling non-special URLs. The url.Host()
+  // function returns an empty string for them. See
+  // crbug.com/40063064 for details.
+  //
+  // In the future, once non-special URLs are fully supported, we might consider
+  // checking the host information for them too.
+  //
+  // For now, we check `url.IsStandard()` to maintain consistent behavior
+  // regardless of the url::StandardCompliantNonSpecialSchemeURLParsing feature
+  // state.
+  if (!url.IsStandard()) {
+    return HostMatches(source, "");
+  }
+  return HostMatches(source, url.host());
+}
+
+bool PathMatches(const network::CSPSource& source, std::string_view url_path) {
+  if (source.path.empty() || (source.path == "/" && url_path.empty())) {
+    return true;
+  }
+
+  // DecodeUrlEscapeSequences(), in UTF-8 or else Latin-1.
+  url::UrlEscapeDecoder unescaped(url_path,
+                                  url::DecodeUrlMode::kUtf8OrIsomorphic);
+  const std::string path = base::UTF16ToUTF8(unescaped.view());
+
+  if (source.path.ends_with('/')) {
+    return path.starts_with(source.path);
+  }
+
+  return path == source.path;
+}
+
+// known_ports.cc's IsDefaultPortForProtocol() and DefaultPortForProtocol().
+bool IsDefaultPortForProtocol(int port, std::string_view protocol) {
+  if (protocol.empty()) {
+    return false;
+  }
+
+  switch (port) {
+    case 80:
+      return protocol == "http" || protocol == "ws";
+    case 443:
+      return protocol == "https" || protocol == "wss";
+    case 21:
+      return protocol == "ftp";
+  }
+  return false;
+}
+
+int DefaultPortForProtocol(std::string_view protocol) {
+  if (protocol == "http" || protocol == "ws") {
+    return 80;
+  }
+  if (protocol == "https" || protocol == "wss") {
+    return 443;
+  }
+  if (protocol == "ftp") {
+    return 21;
+  }
+
+  return 0;
+}
+
+PortMatchingResult PortMatches(const network::CSPSource& source,
+                               std::string_view self_protocol,
+                               int port,
+                               std::string_view protocol) {
+  if (source.is_port_wildcard) {
+    return PortMatchingResult::kMatchingWildcard;
+  }
+
+  if (port == source.port) {
+    if (port == url::PORT_UNSPECIFIED) {
+      return PortMatchingResult::kMatchingWildcard;
+    }
+    return PortMatchingResult::kMatchingExact;
+  }
+
+  bool is_scheme_http;  // needed for detecting an upgrade when the port is 0
+  is_scheme_http =
+      source.scheme.empty() ? "http" == self_protocol : "http" == source.scheme;
+
+  if ((source.port == 80 ||
+       ((source.port == url::PORT_UNSPECIFIED || source.port == 443) &&
+        is_scheme_http)) &&
+      (port == 443 || (port == url::PORT_UNSPECIFIED &&
+                       DefaultPortForProtocol(protocol) == 443))) {
+    return PortMatchingResult::kMatchingUpgrade;
+  }
+
+  if (port == url::PORT_UNSPECIFIED) {
+    if (IsDefaultPortForProtocol(source.port, protocol)) {
+      return PortMatchingResult::kMatchingExact;
+    }
+    return PortMatchingResult::kNotMatching;
+  }
+
+  if (source.port == url::PORT_UNSPECIFIED) {
+    if (IsDefaultPortForProtocol(port, protocol)) {
+      return PortMatchingResult::kMatchingExact;
+    }
+    return PortMatchingResult::kNotMatching;
+  }
+
+  return PortMatchingResult::kNotMatching;
+}
+
+// Helper inline functions for Port and Scheme MatchingResult enums
+bool RequiresUpgrade(const PortMatchingResult result) {
+  return result == PortMatchingResult::kMatchingUpgrade;
+}
+bool RequiresUpgrade(const SchemeMatchingResult result) {
+  return result == SchemeMatchingResult::kMatchingUpgrade;
+}
+
+bool CanUpgrade(const PortMatchingResult result) {
+  return result == PortMatchingResult::kMatchingUpgrade ||
+         result == PortMatchingResult::kMatchingWildcard;
+}
+
+bool CanUpgrade(const SchemeMatchingResult result) {
+  return result == SchemeMatchingResult::kMatchingUpgrade;
+}
+
+bool CSPSourceIsSchemeOnly(const network::CSPSource& source) {
+  return source.host.empty() && (!source.is_host_wildcard);
+}
+
+bool CSPSourceMatches(const network::CSPSource& source,
+                      std::string_view self_protocol,
+                      const GURL& url,
+                      bool followed_redirect) {
+  SchemeMatchingResult schemes_match =
+      SchemeMatches(source, url.scheme(), self_protocol);
+  if (schemes_match == SchemeMatchingResult::kNotMatching) {
+    return false;
+  }
+  if (CSPSourceIsSchemeOnly(source)) {
+    return true;
+  }
+  bool paths_match = followed_redirect || PathMatches(source, url.path());
+  PortMatchingResult ports_match =
+      PortMatches(source, self_protocol, url.IntPort(), url.scheme());
+
+  // if either the scheme or the port would require an upgrade (e.g. from http
+  // to https) then check that both of them can upgrade to ensure that we don't
+  // run into situations where we only upgrade the port but not the scheme or
+  // viceversa
+  if ((RequiresUpgrade(schemes_match) || (RequiresUpgrade(ports_match))) &&
+      (!CanUpgrade(schemes_match) || !CanUpgrade(ports_match))) {
+    return false;
+  }
+
+  return HostMatches(source, url) &&
+         ports_match != PortMatchingResult::kNotMatching && paths_match;
+}
+
+bool CSPSourceMatchesAsSelf(const network::CSPSource& source, const GURL& url) {
+  // https://w3c.github.io/webappsec-csp/#match-url-to-source-expression
+  // Step 4.
+  const std::string_view protocol = url.scheme();
+  SchemeMatchingResult schemes_match =
+      SchemeMatches(source, protocol, source.scheme);
+
+  if (protocol == "file" &&
+      schemes_match == SchemeMatchingResult::kMatchingExact) {
+    // Determining the origin of a file URL is left as an exercise to the reader
+    // https://url.spec.whatwg.org/#concept-url-origin. Let's always match file
+    // URLs against 'self' delivered from a file. This avoids inconsistencies
+    // between file:/// and file://localhost/.
+    return true;
+  }
+
+  bool hosts_match = HostMatches(source, url);
+  PortMatchingResult ports_match =
+      PortMatches(source, source.scheme, url.IntPort(), protocol);
+
+  // check if the origin is exactly matching
+  if (schemes_match == SchemeMatchingResult::kMatchingExact && hosts_match &&
+      (ports_match == PortMatchingResult::kMatchingExact ||
+       ports_match == PortMatchingResult::kMatchingWildcard)) {
+    return true;
+  }
+
+  bool ports_match_or_defaults =
+      (ports_match == PortMatchingResult::kMatchingExact ||
+       ((IsDefaultPortForProtocol(source.port, source.scheme) ||
+         source.port == url::PORT_UNSPECIFIED) &&
+        (!url.has_port() ||
+         IsDefaultPortForProtocol(url.IntPort(), protocol))));
+
+  return hosts_match && ports_match_or_defaults &&
+         (protocol == "https" || protocol == "wss" || source.scheme == "http");
+}
+
+bool HasSourceMatchInList(const std::vector<network::CSPSource>& list,
+                          std::string_view self_protocol,
+                          const GURL& url,
+                          bool followed_redirect) {
+  for (const network::CSPSource& source : list) {
+    if (CSPSourceMatches(source, self_protocol, url, followed_redirect)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+network::CSPCheckResult CSPSourceListAllows(
+    const network::CSPSourceList& source_list,
+    const network::CSPSource& self_source,
+    const GURL& url,
+    bool followed_redirect) {
+  // Wildcards match network schemes ('http', 'https', 'ftp', 'ws', 'wss'), and
+  // the scheme of the protected resource:
+  // https://w3c.github.io/webappsec-csp/#match-url-to-source-expression. Other
+  // schemes, including custom schemes, must be explicitly listed in a source
+  // list.
+  if (source_list.allow_star) {
+    if (url.SchemeIsHTTPOrHTTPS() ||
+        (!url.scheme().empty() &&
+         base::EqualsCaseInsensitiveASCII(url.scheme(), self_source.scheme))) {
+      return network::CSPCheckResult::Allowed();
+    }
+  }
+
+  if (source_list.allow_self && CSPSourceMatchesAsSelf(self_source, url)) {
+    return network::CSPCheckResult::Allowed();
+  }
+
+  if (HasSourceMatchInList(source_list.sources, self_source.scheme, url,
+                           followed_redirect)) {
+    return network::CSPCheckResult::Allowed();
+  }
+
+  if (source_list.allow_star) {
+    if (url.SchemeIs("ws") || url.SchemeIs("wss")) {
+      return network::CSPCheckResult::AllowedOnlyIfWildcardMatchesWs();
+    }
+  }
+
+  return network::CSPCheckResult::Blocked();
 }
 
 bool CSPSourceListAllowNonce(const network::CSPSourceList& source_list,
@@ -731,12 +1093,27 @@ void ContentSecurityPolicy::ReportViolation(
     }
   }
   // CaptureSourceLocation(): the running script's place, or else where the
-  // inline content is.
-  if (!SetSourceLocation(init) && violation.location &&
-      violation.location->line > 0) {
-    init.source_file = SourceFileOf(GURL(violation.location->url));
-    init.line_number = violation.location->line;
-    init.column_number = violation.location->column;
+  // inline content is, or for a violation of none, such as a URL's, where a
+  // window's document's parser is, as ExecutionContextCSPDelegate's
+  // GetSourceLocation() gives it.
+  if (!SetSourceLocation(init)) {
+    if (violation.location) {
+      if (violation.location->line > 0) {
+        init.source_file = SourceFileOf(GURL(violation.location->url));
+        init.line_number = violation.location->line;
+        init.column_number = violation.location->column;
+      }
+    } else if (delegate_->IsWindow()) {
+      if (Document* const document =
+              static_cast<Window*>(delegate_.Get())->Document()) {
+        if (const std::optional<MarkupPosition> position =
+                document->ParsingLinePosition()) {
+          init.source_file = SourceFileOf(GURL(document->UrlForBinding()));
+          init.line_number = position->line + 1;
+          init.column_number = position->column + 1;
+        }
+      }
+    }
   }
   init.sample = ViolationSample(violation.sample_prefix, violation.sample);
   // ExecutionContextCSPDelegate::DispatchViolationEvent(): from a networking
@@ -842,6 +1219,11 @@ bool ContentSecurityPolicy::AllowInline(InlineType inline_type,
                                         std::u16string_view nonce,
                                         const ContextLocation& location,
                                         ReportingDisposition reporting) {
+  // Without policies everything is allowed, and the content needs no hashing,
+  // so the parser's style attributes and inline content cost nothing more.
+  if (policies_.empty()) {
+    return true;
+  }
   const std::vector<network::IntegrityMetadata> csp_hash_values =
       FillInCSPHashValues(content, hash_algorithms_used_);
 
@@ -1003,6 +1385,155 @@ bool ContentSecurityPolicy::CheckInlineAndReportViolation(
        .location = &location});
 
   return IsReportOnly(policy);
+}
+
+bool ContentSecurityPolicy::AllowBaseURI(const GURL& url) {
+  // `base-uri` isn't affected by 'upgrade-insecure-requests', so we use
+  // CheckHeaderType::kCheckAll to check both report-only and enforce headers
+  // here.
+  //
+  // AllowFromSource(): no scheme of a Page bypasses the policies, as an
+  // extension's may in Chrome (ShouldBypassContentSecurityPolicy()).
+  network::CSPCheckResult result = network::CSPCheckResult::Allowed();
+  for (const network::ContentSecurityPolicy& policy : policies_) {
+    result &= CSPDirectiveListAllowFromSource(
+        policy, this, CSPDirectiveName::kBaseURI, url, url);
+  }
+  return result.IsAllowed();
+}
+
+// static
+bool ContentSecurityPolicy::AllowBaseURI(
+    const GURL& url,
+    const std::vector<network::ContentSecurityPolicy>& policies) {
+  for (const network::ContentSecurityPolicy& policy : policies) {
+    if (!CSPDirectiveListAllowFromSource(policy, /*reporter=*/nullptr,
+                                         CSPDirectiveName::kBaseURI, url, url)
+             .IsAllowed()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// static
+network::CSPCheckResult ContentSecurityPolicy::CSPDirectiveListAllowFromSource(
+    const network::ContentSecurityPolicy& policy,
+    ContentSecurityPolicy* reporter,
+    CSPDirectiveName type,
+    const GURL& url,
+    const GURL& url_before_redirects) {
+  DCHECK(type == CSPDirectiveName::kBaseURI);
+  const CSPOperativeDirective directive = OperativeDirective(policy, type);
+  return CheckSource(policy, reporter, directive.type, directive.source_list,
+                     url, type, url_before_redirects);
+}
+
+// static
+network::CSPCheckResult ContentSecurityPolicy::CheckSource(
+    const network::ContentSecurityPolicy& policy,
+    ContentSecurityPolicy* reporter,
+    CSPDirectiveName directive_type,
+    const network::CSPSourceList* source_list,
+    const GURL& url,
+    CSPDirectiveName effective_type,
+    const GURL& url_before_redirects) {
+  if (!source_list) {
+    return network::CSPCheckResult::Allowed();
+  }
+
+  // If |url| is empty, fall back to the policy URL to ensure that
+  // <object>'s without a `src` can be blocked/allowed, as they can
+  // still load plugins even though they don't actually have a URL.
+  // FallbackUrlForPlugin(): the URL of the document or worker, none without.
+  const GURL url_to_check = url.is_empty() && reporter && reporter->delegate_
+                                ? GURL(reporter->delegate_->Url())
+                                : url;
+  std::string suffix;
+  // A URL that is not valid, as a base element's may be, has no scheme, host
+  // or path as a KURL has none, and so matches no source.
+  network::CSPCheckResult result =
+      url_to_check.is_valid()
+          ? CSPSourceListAllows(*source_list, policy.self_origin, url_to_check,
+                                /*followed_redirect=*/false)
+          : network::CSPCheckResult::Blocked();
+
+  if (result) {
+    if (CheckDynamic(source_list, effective_type)) {
+      // We ignore URL-based allowlists if we're allowing dynamic script
+      // injection.
+      suffix =
+          " Note that 'strict-dynamic' is present, so host-based allowlisting "
+          "is disabled.";
+    } else if (!source_list->url_hashes.empty()) {
+      // We ignore URL-based allowlists if there's a URL hash present.
+      suffix =
+          " Note that the directive contains a URL hash, so host-based "
+          "allowlisting is disabled.";
+    } else {
+      return result;
+    }
+  }
+
+  if (reporter) {
+    reporter->ReportViolationForCheckSource(policy, directive_type,
+                                            *source_list, url, effective_type,
+                                            url_before_redirects, suffix);
+  }
+
+  return network::CSPCheckResult(IsReportOnly(policy));
+}
+
+void ContentSecurityPolicy::ReportViolationForCheckSource(
+    const network::ContentSecurityPolicy& policy,
+    CSPDirectiveName directive_type,
+    const network::CSPSourceList& source_list,
+    const GURL& url,
+    CSPDirectiveName effective_type,
+    const GURL& url_before_redirects,
+    std::string_view suffix) {
+  std::string message_suffix(suffix);
+  const std::string directive_name = network::ToString(directive_type);
+  const std::string effective_directive_name =
+      network::ToString(effective_type);
+  if (directive_name != effective_directive_name) {
+    message_suffix =
+        base::StrCat({message_suffix, " Note that '", effective_directive_name,
+                      "' was not explicitly set, so '", directive_name,
+                      "' is used as a fallback."});
+  }
+
+  // Wildcards match network schemes ('http', 'https', 'ws', 'wss'), and the
+  // scheme of the protected resource:
+  // https://w3c.github.io/webappsec-csp/#match-url-to-source-expression.
+  // Other schemes, including custom schemes, must be explicitly listed in a
+  // source list.
+  if (source_list.allow_star) {
+    message_suffix = base::StrCat(
+        {message_suffix,
+         " Note that '*' matches only URLs with network schemes ('http', "
+         "'https', 'ws', 'wss'), or URLs whose scheme matches `self`'s "
+         "scheme. The scheme '",
+         url.is_valid() ? url.scheme() : std::string_view(),
+         ":' must be added explicitly."});
+  }
+
+  const std::string raw_directive =
+      GetRawDirectiveForMessage(policy, directive_type);
+  // The hash of the URL that Blink adds for a script or worker goes only to
+  // reports, which a Page does not send.
+  const std::string message = base::StrCat(
+      {CheckSourcePrefix(effective_type), ElidedString(url),
+       "' violates the following Content Security Policy directive: \"",
+       raw_directive, "\".", message_suffix});
+  // GatherSecurityPolicyViolationEventData() strips the URL before any
+  // redirect, which it may show whole.
+  const std::u16string blocked_uri =
+      StripURLForUseInReport(url_before_redirects);
+  const std::u16string effective_directive = DirectiveName(effective_type);
+  ReportViolation(policy, {.directive = effective_directive,
+                           .blocked_uri = blocked_uri,
+                           .console_message = message});
 }
 
 bool ContentSecurityPolicy::AllowEval(ReportingDisposition reporting,

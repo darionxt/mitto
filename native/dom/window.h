@@ -349,8 +349,16 @@ class Window final : public WindowProperties, public ExecutionContext {
 
   // The window's frame, which the Page sets while the window is its frame's,
   // and clears once another window takes its place.
-  void SetFrame(mitto::Frame* frame) { frame_ = frame; }
+  void SetFrame(mitto::Frame* frame) {
+    lost_frame_ = !frame && (frame_ || lost_frame_);
+    frame_ = frame;
+  }
   mitto::Frame* GetFrame() const { return frame_; }
+  // Whether the window has lost the frame that it had, as the window of a
+  // removed, closed or replaced frame has, whose document Blink shuts down,
+  // but for one that the back/forward cache keeps. The standalone program's
+  // window, which never has a frame, has not.
+  bool LostFrame() const { return lost_frame_ && !IsInBackForwardCache(); }
   // What drops the window's document from the back/forward cache that keeps
   // it, which the Page sets while the cache does: once a script tries to run
   // in its context, as Blink's LocalFrame::EvictFromBackForwardCache() does
@@ -484,6 +492,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   raw_ptr<NavigationClient> navigation_client_ = nullptr;
   std::unique_ptr<HistoryItem> current_history_item_;
   raw_ptr<mitto::Frame> frame_ = nullptr;
+  bool lost_frame_ = false;
   base::RepeatingClosure back_forward_cache_eviction_;
   // The name of the Page program's own window, which has no frame to keep it.
   std::u16string frameless_name_;

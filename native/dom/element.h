@@ -420,6 +420,10 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
+  // Blink's SetInlineStyleProperty() calls, whose style attribute synchronizes
+  // later and passes no check of the policies: the style attribute set to
+  // `style`, as a document of a kind builds its elements' style.
+  void SetInlineStyleProperties(const std::u16string& style);
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
   // the check, which may run script, took the node away.
@@ -733,6 +737,16 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
+  // Blink's StyleAttributeChanged() for a style attribute of no namespace that
+  // the parser or a script changes from `old_value`, null for none, to
+  // `value`, past which a copy's attributes go: the policies of the element's
+  // execution context check it, as IsStyleAttributeChangeAllowed() does, for
+  // an element of HTML, SVG or MathML. A Page applies no inline style before
+  // M9, so a refusal only reports its violation.
+  void StyleAttributeChanged(const QualifiedName& name,
+                             const std::u16string* old_value,
+                             const std::u16string& value);
+
   void ForgetElementsSetFor(std::u16string_view name);
 
   QualifiedName tag_name_;

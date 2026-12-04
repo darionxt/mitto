@@ -151,6 +151,8 @@ class Document : public Node {
 
   // The members of the interface.
   std::u16string UrlForBinding() const { return url_; }
+  // The same, borrowed, for a caller that may not need a copy.
+  const std::u16string& url() const { return url_; }
   std::u16string CompatMode() const;
   // The name of the document's encoding, which charset and inputEncoding give
   // too.
@@ -217,6 +219,12 @@ class Document : public Node {
   Window* ContextWindow() const {
     return window_ ? window_.Get() : creator_.Get();
   }
+  // The window of its execution context while that is live, as Blink's
+  // GetExecutionContext() gives it: its window until the window loses its
+  // frame, as Document::Shutdown() clears it, which the standalone program's
+  // window, of no frame from the start, never does, and for a document of no
+  // window the one that made it.
+  Window* ExecutionContextWindow() const;
   // The tasks that the document's elements queue theirs in, as Blink's
   // GetTaskRunner(): its window's, or for a document of no window, such as
   // one that createHTMLDocument() made, the current window's, as such a
@@ -794,6 +802,15 @@ class Document : public Node {
   // while it has one, for the handlers that content attributes set, and the
   // start of the markup otherwise.
   MarkupPosition EventHandlerPosition() const;
+  // Where the document's scriptable parser is while it has one and no write()
+  // runs, as Blink's StyleElement and IsStyleAttributeChangeAllowed() take
+  // GetScriptableDocumentParser()->GetTextPosition() for the place of a style
+  // element or a style attribute, and nothing otherwise.
+  std::optional<MarkupPosition> ParserPositionOutsideWrite() const;
+  // The place that Blink's CaptureSourceLocation() gives a window's document
+  // while no script runs: where its scriptable parser is while it parses at a
+  // line, outside a write(), and nothing otherwise.
+  std::optional<MarkupPosition> ParsingLinePosition() const;
   // Document::OpenForNavigation(): a parser for the document's response,
   // which `client` feeds, with the document loading.
   DocumentParser& OpenForNavigation(

@@ -20,6 +20,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
+#include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/processing_instruction.h"
@@ -332,7 +333,8 @@ void XmlDomBuilder::StartElement(
 
   // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
   // the parser's, of the parser's document, already started where its
-  // scripts never run, and its text begins where the reader is.
+  // scripts never run, and its text begins where the reader is, and a style
+  // element's too, before a constructor may insert it.
   const auto make_parser_script = [&](Element& created) {
     if (IsHtmlScript(created)) {
       auto& script = static_cast<HTMLScriptElement&>(created);
@@ -348,6 +350,11 @@ void XmlDomBuilder::StartElement(
         script.SetAlreadyStarted();
       }
       script.SetStartPosition(position.line, position.column);
+    } else if (created.HasHTMLTagName(u"style")) {
+      // A style element makes its sheet of all of its text, which starts
+      // where the reader is, though its sheet blocks nothing, as this parser
+      // does not wait for style sheets.
+      static_cast<HTMLStyleElement&>(created).SetCreatedByXmlParser();
     }
   };
 
@@ -466,13 +473,15 @@ Element* XmlDomBuilder::EndElement() {
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
   // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), which an
-  // object waits for too.
+  // object and a style element wait for too.
   if (IsHtmlScript(*element)) {
     static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
   } else if (IsSvgScript(*element)) {
     static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
   } else if (element->HasHTMLTagName(u"object")) {
     static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"style")) {
+    static_cast<HTMLStyleElement*>(element)->FinishParsingChildren();
   }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.

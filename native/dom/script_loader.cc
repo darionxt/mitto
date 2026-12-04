@@ -341,7 +341,7 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   ContentSecurityPolicy* const csp = context_window->GetContentSecurityPolicy();
   if (!src && !csp->GetParsedPolicies().empty()) {
     ContentSecurityPolicy::ContextLocation location{
-        .url = element_document.UrlForBinding(), .line = 1, .column = 1};
+        .url = element_document.url(), .line = 1, .column = 1};
     if (!element_document.IsInDocumentWrite()) {
       location.line = ScriptElement().StartLine() + 1;
       location.column = ScriptElement().StartColumn() + 1;

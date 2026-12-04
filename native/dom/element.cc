@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -16,6 +17,7 @@
 #include "mitto/bindings/v8_element.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_reactions.h"
@@ -391,6 +393,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   ForgetExplicitlySetElements(added.name);
   SlotAttributeChanged(*this, added.name, nullptr, &added.value);
   AttributeChanged(added.name, nullptr, &added.value);
+  StyleAttributeChanged(added.name, nullptr, added.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
   }
@@ -437,6 +440,7 @@ void Element::SetAttributeValueInternal(size_t index,
   ForgetExplicitlySetElements(changed.name);
   SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
   AttributeChanged(changed.name, &old_value, &changed.value);
+  StyleAttributeChanged(changed.name, &old_value, changed.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
   }
@@ -2347,6 +2351,58 @@ void Element::UpdateNonce(const QualifiedName& name,
   } else if (!value->empty()) {
     nonce_ = *value;
   }
+}
+
+namespace {
+
+// Whether SetInlineStyleProperties() runs.
+bool g_setting_inline_style_properties = false;
+
+}  // namespace
+
+void Element::SetInlineStyleProperties(const std::u16string& style) {
+  const base::AutoReset<bool> setting(&g_setting_inline_style_properties, true);
+  SetAttributeWithoutValidation(u"style", style);
+}
+
+void Element::StyleAttributeChanged(const QualifiedName& name,
+                                    const std::u16string* old_value,
+                                    const std::u16string& value) {
+  // Element::AttributeChanged(): the style attribute of a styled element,
+  // unless its value stays the same, or it synchronizes properties that
+  // were set.
+  if (g_setting_inline_style_properties || name.namespace_uri ||
+      name.local_name != u"style" ||
+      (tag_name_.namespace_uri != html_names::kXhtmlNamespace &&
+       tag_name_.namespace_uri != html_names::kSvgNamespace &&
+       tag_name_.namespace_uri != html_names::kMathMlNamespace) ||
+      (old_value && *old_value == value)) {
+    return;
+  }
+  // IsStyleAttributeChangeAllowed(). CSP is bypassed for an element in a
+  // user agent shadow tree, of which a Page has none. Without policies, which
+  // allow everything, nothing more is asked, so the parser's style attributes
+  // cost nothing.
+  Window* const context = GetDocument().ExecutionContextWindow();
+  if (!context) {
+    return;
+  }
+  ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
+  if (csp->GetParsedPolicies().empty()) {
+    return;
+  }
+  // The parser's place while it parses and no write() runs, and none
+  // otherwise.
+  ContentSecurityPolicy::ContextLocation location;
+  Document& document = GetDocument();
+  if (const std::optional<MarkupPosition> position =
+          document.ParserPositionOutsideWrite()) {
+    location = {.url = document.url(),
+                .line = position->line + 1,
+                .column = position->column + 1};
+  }
+  csp->AllowInline(ContentSecurityPolicy::InlineType::kStyleAttribute, this,
+                   value, std::u16string_view(), location);
 }
 
 void Element::HideNonce() {
