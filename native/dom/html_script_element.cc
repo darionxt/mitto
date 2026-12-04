@@ -7,11 +7,9 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_script_element.h"
-#include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/script_loader.h"
-#include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "url/gurl.h"
 
@@ -104,12 +102,7 @@ void HTMLScriptElement::SetTextContent(const std::u16string& text) {
   // to the stringified attribute value. Perform the usual attribute setter
   // steps."
   SetScriptText(text);
-  // The DOM standard's "string replace all", one record for observers.
-  const ChildListMutationScope mutation(*this);
-  RemoveChildren();
-  if (!text.empty()) {
-    ParserAppendChild(mitto::Text::Create(GetDocument(), text));
-  }
+  Node::SetTextContent(text);
 }
 
 std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
