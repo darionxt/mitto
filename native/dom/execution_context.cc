@@ -748,6 +748,9 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
                                                 upload_body, stream);
     loader->SetModes(request->redirect_mode(), request->integrity(),
                      request->url());
+    // ResourceFetcher holds a data: or blob: URL's fetch to the report-only
+    // policies again too, before it answers it.
+    CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
     if (Resource* const preload = MatchFetchPreload(*request)) {
       PreloadedFetch::Start(*preload, std::move(loader), *this);
       return resolver->GetPromise();
@@ -853,14 +856,13 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
       signal, upload_body, upload_body ? body->Stream() : nullptr);
   loader->SetModes(request->redirect_mode(), request->integrity(),
                    request->url());
+  // Its ResourceFetcher holds it to the report-only policies again before
+  // anything else, a preload's match too; the enforced ones have let it go.
+  CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
   if (Resource* const preload = MatchFetchPreload(*request)) {
     PreloadedFetch::Start(*preload, std::move(loader), *this);
     return resolver->GetPromise();
   }
-  // Its ResourceFetcher holds it to the policies again, as to its report-only
-  // ones before anything else.
-  data.blocked = !AllowedByCSPForRequest(
-      ContentSecurityPolicy::RequestContext::kFetch, url);
   fetcher->Fetch(std::move(data), std::move(loader));
   return resolver->GetPromise();
 }

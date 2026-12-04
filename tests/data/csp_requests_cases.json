@@ -3393,7 +3393,54 @@
      "self-json-import": "ok 1"
     }
    },
-   "console": []
+   "console": [],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/es"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/j.json"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/x"
+    ],
+    [
+     "{A}",
+     "POST",
+     "/b"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/es"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/j.json"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/x"
+    ],
+    [
+     "{B}",
+     "POST",
+     "/b"
+    ]
+   ]
   },
   "connect-self": {
    "value": {
@@ -3537,6 +3584,33 @@
     [
      "error",
      "Connecting to 'http://{B}/j.json' violates the following Content Security Policy directive: \"connect-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/es"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/j.json"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/x"
+    ],
+    [
+     "{A}",
+     "POST",
+     "/b"
     ]
    ]
   },
@@ -3722,6 +3796,53 @@
     [
      "info",
      "Connecting to 'http://{B}/j.json' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/es"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/j.json"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/x"
+    ],
+    [
+     "{A}",
+     "POST",
+     "/b"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/es"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/j.json"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/x"
+    ],
+    [
+     "{B}",
+     "POST",
+     "/b"
     ]
    ]
   },
@@ -3988,6 +4109,13 @@
      "error",
      "Connecting to 'http://{A}/j.json' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
    ]
   },
   "no-policy-scripts": {
@@ -4005,7 +4133,34 @@
      "self": "load"
     }
    },
-   "console": []
+   "console": [],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/m.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s2.js"
+    ]
+   ]
   },
   "scripts": {
    "value": {
@@ -4071,6 +4226,33 @@
     [
      "error",
      "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/m.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s2.js"
     ]
    ]
   },
@@ -4139,6 +4321,33 @@
      "info",
      "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc' 'sha256-FZSZfa6yizNuMEi3EFxC6M/oYO6Wji7lZ12IddR5yUY='\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/m.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s2.js"
+    ]
    ]
   },
   "strict-dynamic": {
@@ -4194,6 +4403,23 @@
      "warning",
      "A parser-blocking, cross site (i.e. different eTLD+1) script, http://{B}/s.js, is invoked via document.write. The network request for this script MAY be blocked by the browser in this or a future page load due to poor network connectivity. If blocked in this page load, it will be confirmed in a subsequent console message. See https://www.chromestatus.com/feature/5718547946799104 for more details."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/m.js"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/s.js"
+    ]
    ]
   },
   "no-policy-styles": {
@@ -4210,7 +4436,29 @@
      "self-img": "load"
     }
    },
-   "console": []
+   "console": [],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/i.svg"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/c.css"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/i.svg"
+    ]
+   ]
   },
   "styles-images": {
    "value": {
@@ -4339,6 +4587,18 @@
     [
      "error",
      "Loading the image 'http://{B}/i.svg' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/i.svg"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
     ]
    ]
   },
@@ -4470,6 +4730,28 @@
      "info",
      "Loading the image 'http://{B}/i.svg' violates the following Content Security Policy directive: \"img-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/i.svg"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/c.css"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/i.svg"
+    ]
    ]
   },
   "default-src": {
@@ -4600,6 +4882,18 @@
      "error",
      "Loading the image 'http://{B}/i.svg' violates the following Content Security Policy directive: \"default-src 'self' 'unsafe-inline'\". Note that 'img-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/i.svg"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
    ]
   },
   "worker-src-none": {
@@ -4661,6 +4955,13 @@
     [
      "error",
      "Creating a worker from 'http://{A}/w.js' violates the following Content Security Policy directive: \"worker-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
     ]
    ]
   },
@@ -4724,6 +5025,13 @@
      "error",
      "Creating a worker from 'http://{A}/w.js' violates the following Content Security Policy directive: \"child-src 'none'\". Note that 'worker-src' was not explicitly set, so 'child-src' is used as a fallback. The action has been blocked."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
    ]
   },
   "script-src-workers": {
@@ -4754,6 +5062,18 @@
      "error",
      "Creating a worker from 'blob:http://{A}/{uuid}' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-abc'\". Note that 'worker-src' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/w.js"
+    ]
    ]
   },
   "worker-src-self": {
@@ -4783,6 +5103,18 @@
     [
      "error",
      "Creating a worker from 'blob:http://{A}/{uuid}' violates the following Content Security Policy directive: \"worker-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/w.js"
     ]
    ]
   },
@@ -4840,6 +5172,23 @@
      "error",
      "Loading the script 'http://{B}/s.js' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/s.js"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/w2.js"
+    ]
    ]
   },
   "prefetch-default-src": {
@@ -4866,6 +5215,13 @@
      "error",
      "Fetching content from 'http://{B}/x' violates the following Content Security Policy directive: \"default-src 'self' 'unsafe-inline'\". The action has been blocked."
     ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
    ]
   },
   "prefetch-connect-src": {
@@ -4874,7 +5230,19 @@
     "events": [],
     "r": {}
    },
-   "console": []
+   "console": [],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/x"
+    ]
+   ]
   },
   "object-src-none": {
    "value": {
@@ -4901,6 +5269,13 @@
     [
      "error",
      "Loading plugin data from 'http://{A}/i.svg' violates the following Content Security Policy directive: \"object-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
     ]
    ]
   },
@@ -4929,6 +5304,18 @@
     [
      "error",
      "Loading the image 'http://{B}/i.svg' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/slow.js"
     ]
    ]
   }

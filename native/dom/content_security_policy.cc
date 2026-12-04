@@ -874,6 +874,7 @@ std::optional<CSPDirectiveName> GetDirectiveTypeFromRequestContextType(
     case RequestContext::kFetch:
     case RequestContext::kJson:
     case RequestContext::kPing:
+    case RequestContext::kSubresource:
     case RequestContext::kText:
     case RequestContext::kXmlHttpRequest:
       return CSPDirectiveName::kConnectSrc;
@@ -1252,6 +1253,14 @@ void ContentSecurityPolicy::ReportViolation(
     }
   }
   init.sample = ViolationSample(violation.sample_prefix, violation.sample);
+  // A worker's outside settings, its creator's policies over its top-level
+  // module graph, fire no event, as Blink's OutsideSettingsCSPDelegate
+  // dispatches one only behind
+  // DispatchWorkerCSPViolationEventForModuleGraphFetching, experimental in
+  // Chrome 157.
+  if (!delegate_->IsWindow() && delegate_->GetContentSecurityPolicy() != this) {
+    return;
+  }
   // ExecutionContextCSPDelegate::DispatchViolationEvent(): from a networking
   // task, at the element while it is in the window's document, or else at the
   // document or the worker.

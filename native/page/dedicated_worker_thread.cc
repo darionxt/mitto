@@ -706,10 +706,8 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   if (!scope_->AllowedByCSPForRequest(
           ContentSecurityPolicy::RequestContext::kScript, url,
           {.parser_disposition = ParserDisposition::kNotParserInserted})) {
-    if (url.SchemeIsHTTPOrHTTPS()) {
-      scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
-                                       /*render_blocking=*/false);
-    }
+    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
+                                     /*render_blocking=*/false);
     return std::nullopt;
   }
   // A data: URL's script never reaches the network.

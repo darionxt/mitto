@@ -1,6 +1,5 @@
 #include "mitto/dom/html_preload_scanner.h"
 
-#include <set>
 #include <utility>
 
 #include "base/memory/raw_ref.h"
@@ -504,14 +503,17 @@ class TokenPreloadScanner::StartTagScanner {
 
   bool GetMatched() const { return matched_; }
 
-  void ProcessAttributes(const std::vector<HtmlAttribute>& attributes) {
+  // `has_duplicate_attribute` says whether the tokenizer dropped an
+  // attribute of a name that the tag already had.
+  void ProcessAttributes(const std::vector<HtmlAttribute>& attributes,
+                         bool has_duplicate_attribute) {
     if (tag_.empty()) {
       return;
     }
     for (const HtmlAttribute& attribute : attributes) {
       ProcessAttribute(attribute.name, attribute.value);
     }
-    MaybeClearNonceForDanglingMarkup(attributes);
+    MaybeClearNonceForDanglingMarkup(attributes, has_duplicate_attribute);
     PostProcessAfterAttributes();
   }
 
@@ -520,15 +522,19 @@ class TokenPreloadScanner::StartTagScanner {
   // be tricked into authorizing a speculative fetch with a hijacked nonce.
   // This is done as a separate pass after ProcessAttributes so we can skip
   // the work entirely when no nonce is present.
+  // The tokenizer drops a repeated attribute, so its flag tells of one.
   void MaybeClearNonceForDanglingMarkup(
-      const std::vector<HtmlAttribute>& attributes) {
+      const std::vector<HtmlAttribute>& attributes,
+      bool has_duplicate_attribute) {
     if (nonce_.empty()) {
       return;
     }
-    std::set<std::u16string_view> seen_names;
+    if (has_duplicate_attribute) {
+      nonce_.clear();
+      return;
+    }
     for (const HtmlAttribute& attribute : attributes) {
-      if (!seen_names.insert(attribute.name).second ||
-          ContentSecurityPolicy::ContainsDanglingMarkupSignal(
+      if (ContentSecurityPolicy::ContainsDanglingMarkupSignal(
               attribute.name, attribute.value)) {
         nonce_.clear();
         return;
@@ -1184,7 +1190,8 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
       StartTagScanner scanner(tag, media_values_, features_,
                               device_pixel_ratio_, scanner_type_,
                               foreign_content);
-      scanner.ProcessAttributes(token.attributes);
+      scanner.ProcessAttributes(token.attributes,
+                                token.has_duplicate_attribute);
       if (in_picture_ && media_values_.viewport_width) {
         scanner.HandlePictureSourceUrl(picture_data_);
       }

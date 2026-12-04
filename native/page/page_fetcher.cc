@@ -543,13 +543,18 @@ void PageFetcher::Fetch(FetchRequestData data,
   const bool over_quota =
       counts_as_keepalive && data.body &&
       kKeepaliveInflightBytesQuota - keepalive_bytes_ < body_size;
+  std::optional<PageRequest> page_request = ToPageRequest(data);
   // A request that the context's policies refused ends as Blink's
-  // ResourceForBlockedRequest() makes it end, cancelled, before anything goes.
+  // ResourceForBlockedRequest() makes it end, cancelled, before anything goes,
+  // with an entry of its own.
   if (data.blocked) {
+    if (page_request && !data.no_resource_timing) {
+      requests_->AddBlockedResourceTiming(*page_request, data.render_blocking,
+                                          std::move(data.initiator_type));
+    }
     started.client().OnResponseEnded(kNetErrorAborted);
     return;
   }
-  std::optional<PageRequest> page_request = ToPageRequest(data);
   if (!page_request || over_quota) {
     started.client().OnResponseEnded(kFailed);
     return;
@@ -605,11 +610,15 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
                                      base::TimeDelta timeout,
                                      FetchClient& client) {
   std::u16string initiator_type = std::move(data.initiator_type);
+  std::optional<PageRequest> page_request = ToPageRequest(data);
   if (data.blocked) {
+    if (page_request && !data.no_resource_timing) {
+      requests_->AddBlockedResourceTiming(*page_request, data.render_blocking,
+                                          std::move(initiator_type));
+    }
     client.OnResponseEnded(kNetErrorAborted);
     return;
   }
-  std::optional<PageRequest> page_request = ToPageRequest(data);
   if (!page_request) {
     client.OnResponseEnded(kFailed);
     return;

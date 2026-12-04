@@ -111,6 +111,13 @@ class PageRequests {
 
   // Gives request `number`, which has just started, no entry.
   void DropResourceTiming(uint64_t number);
+  // Adds the entry of `request`, of the current context, which its policies
+  // refused before it went, as ResourceFetcher::RequestResource() adds that of
+  // a blocked resource: for a module of a module worker's top-level graph, to
+  // its creator's timeline.
+  void AddBlockedResourceTiming(const PageRequest& request,
+                                bool render_blocking,
+                                std::u16string initiator_type);
 
   // The same for a dedicated worker's script, which Chrome's browser fetches
   // and its WorkerMainScriptLoader times in the creator's timeline as

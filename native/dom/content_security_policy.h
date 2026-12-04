@@ -162,6 +162,7 @@ class ContentSecurityPolicy final
     kFetch,
     kJson,
     kPing,
+    kSubresource,
     kText,
     kXmlHttpRequest,
     kEmbed,

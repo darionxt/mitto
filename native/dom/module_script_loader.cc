@@ -237,7 +237,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
       csp,
       RequestContextOf(
           DestinationOf(request.expected_module_type, request.destination)),
-      request.url,
+      WithoutUserInfo(request.url),
       {.nonce = options_.nonce,
        .integrity_metadata = &options_.integrity_metadata,
        .parser_disposition = options_.parser_state});

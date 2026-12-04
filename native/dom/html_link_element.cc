@@ -266,21 +266,27 @@ void HTMLLinkElement::Process(bool media_change) {
       (sheet_ && media_change)) {
     return;
   }
-  // An icon that the window's img-src refuses is reported as the link takes
-  // its URL, as LinkStyle::Process() asks AllowImageFromSource() before it
-  // tells the browser of the page's icons.
-  if (LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_icon &&
-      ShouldLoadLink()) {
+  // LinkStyle::Process(): an icon link of a URL goes no further where it
+  // loads nothing, where its document has no execution context, or where the
+  // window's img-src refuses the URL, which it reports, before it tells the
+  // browser of the page's icons and loads what its other relations ask for.
+  if (LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_icon) {
     const std::u16string_view href =
         StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
     const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
     if (url.is_valid()) {
-      if (Window* const window = GetDocument().ExecutionContextWindow()) {
-        if (ContentSecurityPolicy* const csp =
-                window->GetContentSecurityPolicy()) {
-          csp->AllowImageFromSource(
-              url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect);
-        }
+      if (!ShouldLoadLink()) {
+        return;
+      }
+      Window* const window = GetDocument().ExecutionContextWindow();
+      if (!window) {
+        return;
+      }
+      if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
+          csp &&
+          !csp->AllowImageFromSource(
+              url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+        return;
       }
     }
   }

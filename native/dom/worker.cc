@@ -107,17 +107,16 @@ void Worker::Start(const GURL& url, const bindings::WorkerOptions& options) {
   ExecutionContext& context = ExecutionContext::Current();
   // CheckAllowedByCSPForNoThrow(): a script that the creator's policies
   // refuse fails as one that did not come, with an error from a later task,
-  // once the script has the worker, which never starts.
+  // once the script has the worker, which never starts, and which the task
+  // keeps until then.
   if (ContentSecurityPolicy* const csp = context.GetContentSecurityPolicy();
       csp && !csp->AllowWorkerContextFromSource(url)) {
     PostTaskInContext(&context, TaskType::kInternalLoading,
                       base::BindOnce(
-                          [](cppgc::WeakPersistent<Worker> worker) {
-                            if (worker) {
-                              worker->DidFailToFetchScript();
-                            }
+                          [](cppgc::Persistent<Worker> worker) {
+                            worker->DidFailToFetchScript();
                           },
-                          cppgc::WeakPersistent<Worker>(this)));
+                          cppgc::Persistent<Worker>(this)));
     return;
   }
   WorkerStartOptions start;

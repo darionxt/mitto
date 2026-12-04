@@ -236,12 +236,10 @@ void EventSource::Connect() {
   const bool refused_by_policy = !context->AllowedByEnforcedCSP(
       ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
   if (refused_by_policy) {
-    // An entry of its own, and the end of the request from a later task, as
-    // a URL with a user or a password has below.
-    if (current_url_.SchemeIsHTTPOrHTTPS()) {
-      context->AddBlockedResourceTiming(current_url_, u"other",
-                                        /*render_blocking=*/false);
-    }
+    // An entry of its own, whatever its scheme, and the end of the request
+    // from a later task, as a URL with a user or a password has below.
+    context->AddBlockedResourceTiming(current_url_, u"other",
+                                      /*render_blocking=*/false);
     PostTaskInContext(
         context, TaskType::kNetworking,
         base::BindOnce(

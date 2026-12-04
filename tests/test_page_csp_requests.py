@@ -10,7 +10,8 @@ sheets, an @import and images of the parser and of a script, a data: image and a
 and of a module, and a worker whose own policy holds its fetch() and importScripts(); a prefetch; an object; and an image
 that the preload scanner finds while the parser waits. The expected values in tests/data/csp_requests_cases.json, which
 holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
-what each request came to, the fields of each securitypolicyviolation event, and the page's console lines.
+what each request came to, the fields of each securitypolicyviolation event, the page's console lines, and the methods
+and paths that each origin was asked for, so that a request that a policy refuses never reaches a server.
 """
 
 from __future__ import annotations
@@ -46,7 +47,10 @@ _BLOB = re.compile(r"blob:http://\{A\}/[0-9a-f-]{36}")
 class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         assert isinstance(self.server, _Server)
-        page = self.server.case["pages"].get(self.path.split("?")[0])
+        path = self.path.split("?")[0]
+        if self.command == "GET":
+            self.server.hit("GET", path)
+        page = self.server.case["pages"].get(path)
         if page is None:
             self.send_error(404)
             return
@@ -64,7 +68,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self) -> None:
+        assert isinstance(self.server, _Server)
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.hit("POST", self.path.split("?")[0])
         self.do_GET()
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -72,12 +78,24 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 
 class _Server(QuietServer):
-    """Serves a case's pages, with {A} and {B} in their bodies and header lines named by the two origins."""
+    """Serves a case's pages, with {A} and {B} in their bodies and header lines named by the two origins.
 
-    def __init__(self, case: dict[str, Any], origins: dict[str, str]) -> None:
+    `hits` gathers, for both servers, which origin was asked for which method and path.
+    """
+
+    def __init__(
+        self, case: dict[str, Any], origins: dict[str, str], label: str, hits: set[tuple[str, str, str]]
+    ) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.case = case
         self.origins = origins
+        self.label = label
+        self.hits = hits
+        self.lock = threading.Lock()
+
+    def hit(self, method: str, path: str) -> None:
+        with self.lock:
+            self.hits.add((self.label, method, path))
 
     def substitute(self, text: str) -> str:
         for placeholder, origin in self.origins.items():
@@ -95,10 +113,11 @@ def page_program(native_library: Any) -> None:
 
 
 @contextlib.contextmanager
-def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str]]]:
-    """Open the page of `case` on {A}, beside {B}, and give its Page and the two origins."""
+def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str], set[tuple[str, str, str]]]]:
+    """Open the page of `case` on {A}, beside {B}, and give its Page, the two origins and what they were asked for."""
     origins: dict[str, str] = {}
-    servers = [_Server(case, origins), _Server(case, origins)]
+    hits: set[tuple[str, str, str]] = set()
+    servers = [_Server(case, origins, "{A}", hits), _Server(case, origins, "{B}", hits)]
     for server in servers:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     origins["{A}"] = f"127.0.0.1:{servers[0].server_port}"
@@ -110,7 +129,7 @@ def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str]]]:
                 f"http://{origins['{A}']}{case['start']}", timeout=_TIMEOUT_SECONDS
             ) as page,
         ):
-            yield page, origins
+            yield page, origins, hits
     finally:
         for server in servers:
             server.shutdown()
@@ -133,7 +152,7 @@ def _as_recorded(text: str, origins: dict[str, str]) -> str:
 def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
     expected = _AS_CHROME[name]
     events = len(expected["value"]["events"])
-    with _page_of(_CASES[name]) as (page, origins):
+    with _page_of(_CASES[name]) as (page, origins, hits):
         # The case says when it is done; the violation events come later, from tasks.
         deadline = time.monotonic() + _TIMEOUT_SECONDS
         found = _out_of(page)
@@ -145,5 +164,9 @@ def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
         time.sleep(_SETTLE_SECONDS)
         settled = _out_of(page)
         console = [[message.level, _as_recorded(message.text, origins)] for message in page.console_messages]
+        # The default favicon, which Chrome's favicon service asked for in the first case of its record alone, as it
+        # keeps it for the origin, is left out.
+        asked = sorted([list(hit) for hit in hits if hit[2] != "/favicon.ico"])
     assert settled == expected["value"]
     assert console == expected["console"]
+    assert asked == expected["hits"]

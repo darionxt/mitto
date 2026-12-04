@@ -416,6 +416,15 @@ void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
   // same-origin, with Blink's console error, and the resource that it gives
   // instead fails at once, as one that a fetch never starts for does here.
   Window* const window = document.DefaultView();
+  // ResourceFetcher holds it to the report-only policies before CanRequest()
+  // refuses it for its origin, as RequestResource() does for one that it lets
+  // through.
+  if (window && params.url.is_valid() &&
+      !url::Origin::Create(params.url)
+           .IsSameOriginWith(window->GetSecurityOrigin())) {
+    window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kXslt,
+                               params.url);
+  }
   Resource* const resource =
       window && params.url.is_valid() &&
               CanRequestInModeSameOrigin(*window, params.url)

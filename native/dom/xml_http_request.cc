@@ -1056,10 +1056,8 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   // with an entry of its own.
   if (!context->AllowedByEnforcedCSP(
           ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_)) {
-    if (url_.SchemeIsHTTPOrHTTPS()) {
-      context->AddBlockedResourceTiming(url_, u"xmlhttprequest",
-                                        /*render_blocking=*/false);
-    }
+    context->AddBlockedResourceTiming(url_, u"xmlhttprequest",
+                                      /*render_blocking=*/false);
     FailLoader();
     return;
   }
