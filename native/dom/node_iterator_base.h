@@ -14,6 +14,7 @@
 
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-traced-handle.h"
@@ -67,6 +68,11 @@ class NodeIteratorBase {
   // its frame navigates.
   cppgc::Member<ExecutionContext> incumbent_;
   cppgc::Member<ExecutionContext> relevant_;
+  // The filter's creation context then, its relevant realm, which the call
+  // runs in and whose Error says that it may run no more, as Blink's
+  // CallbackInterfaceBase keeps its relevant ScriptState: a WindowProxy's
+  // stays that of the window that it was then.
+  v8::TracedReference<v8::Context> relevant_context_;
   // Whether the filter has a relevant realm, as CallbackInterfaceBase gives
   // it one: a function's own, or the creation context of an object that the
   // incumbent realm could reach then, and none for an object of no creation

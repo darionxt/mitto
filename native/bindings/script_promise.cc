@@ -13,6 +13,16 @@
 
 namespace mitto::bindings {
 
+namespace {
+
+ContextGoneCheck g_context_gone_check = nullptr;
+
+}  // namespace
+
+void SetContextGoneCheck(ContextGoneCheck check) {
+  g_context_gone_check = check;
+}
+
 // Made in the relevant realm of the current call's receiver, as Blink makes a
 // member's promises with the receiver's ScriptState, and otherwise in the
 // current one (per_context_data.h).
@@ -33,13 +43,31 @@ void ScriptPromiseResolver::Resolve(v8::Isolate* isolate) {
   Resolve(isolate, v8::Undefined(isolate));
 }
 
+v8::Local<v8::Context> ScriptPromiseResolver::ContextToSettleIn(
+    v8::Isolate* isolate) const {
+  v8::Local<v8::Context> context;
+  if (!resolver_.Get(isolate)->GetCreationContext(isolate).ToLocal(&context)) {
+    return isolate->GetCurrentContext();
+  }
+  // ScriptPromiseResolverBase::PrepareToResolveOrReject(): no
+  // ExecutionContext, no settling.
+  if (g_context_gone_check && g_context_gone_check(isolate, context)) {
+    return v8::Local<v8::Context>();
+  }
+  return context;
+}
+
 void ScriptPromiseResolver::Resolve(v8::Isolate* isolate,
                                     v8::Local<v8::Value> value) {
   if (settled_) {
     return;
   }
+  const v8::Local<v8::Context> context = ContextToSettleIn(isolate);
+  if (context.IsEmpty()) {
+    return;
+  }
   settled_ = true;
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  const v8::Context::Scope context_scope(context);
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kDoNotRunMicrotasks);
   std::ignore = resolver_.Get(isolate)->Resolve(context, value);
@@ -50,8 +78,12 @@ void ScriptPromiseResolver::Reject(v8::Isolate* isolate,
   if (settled_) {
     return;
   }
+  const v8::Local<v8::Context> context = ContextToSettleIn(isolate);
+  if (context.IsEmpty()) {
+    return;
+  }
   settled_ = true;
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  const v8::Context::Scope context_scope(context);
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kDoNotRunMicrotasks);
   std::ignore = resolver_.Get(isolate)->Reject(context, reason);

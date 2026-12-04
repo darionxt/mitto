@@ -776,11 +776,27 @@ class PageHost final : public PageChannel::Delegate {
   // A navigation whose response the Page makes no document of: it keeps its
   // document, and the library reads the body to its end and drops it.
   void DropNavigation(Request& request, const RequestEvent& event);
+  // A navigation whose response would be a download but whose status is not a
+  // success: it fails as one that failed before its response, with
+  // ERR_INVALID_RESPONSE, so that a frame commits Chrome's error page, and the
+  // request goes with no download.
+  void FailDownloadNavigation(Request& request, const RequestEvent& event);
+  // A navigation whose response is a 304, which aborts as one that is no
+  // document, before anything decides whether it is a download, and whose
+  // request the browser cancels.
+  void AbortNotModifiedNavigation(Request& request, const RequestEvent& event);
+  // Ends request `number` from a later task, as the browser's cancel reaches
+  // the network service's URLLoader: the body reads on until then, and one
+  // that has not come whole by then closes its connection.
+  void AbandonFromLaterTask(uint64_t number);
   // Whether `event`, the response to `request`, is an object's frame's whose
   // status is not a success, which makes no document and no download, but
   // the object's fallback content once its body has drained.
   bool RendersObjectFallback(const Request& request,
                              const RequestEvent& event) const;
+  // Reads the body of such a response to its end, which reaches the Page as
+  // the navigation's failure once it has.
+  void DrainForFallback(Request& request);
   // Tells the Page that the response of `request` has started.
   // Returns whether the response reached the Page: a frame's navigation that
   // its parent's embedder policy blocks ended instead.

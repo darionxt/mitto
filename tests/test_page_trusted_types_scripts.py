@@ -12,13 +12,17 @@ worker whose own response requires Trusted Types beside one whose does not, and 
 which its creator's policy holds or not, take the next document in the same window. Four give a script its text, by a
 setter, the parser or a setter in a frame without a policy, then change its children but not their text, splitting the
 Text or appending an empty one, before a later meta element or the adopting document requires Trusted Types, and the
-script still runs; an HTML script and an SVG one whose type was unknown at first are among them. The expected values in
+script still runs; an HTML script and an SVG one whose type was unknown at first are among them. Four more set a
+script's text or textContent to the text it has, which keeps a sole Text child and prepares nothing unless a mutation
+observer has observed the document: a parsed script, scripts whose type was unknown when they went in, their text split,
+normalized or emptied, an SVG script, the same under an observer, a script that the parser holds open between two
+writes under a policy, and scripts whose default policy keeps or changes the text. The expected values in
 tests/data/trusted_types_scripts_cases.json, which holds each case's pages too, are what headless Chrome for Testing
 157.0.8103.79 gave for the same pages, the same twice: what each call gave or threw, which scripts ran, what the default
-policy saw, the fields of each securitypolicyviolation event at the document, and the page's console lines, which a
-worker's lines are among. Those four were recorded with --dump-dom and no DevTools protocol, which can change what a
-same-text child change does; their console lines come from Chrome's log, at the level that the DevTools records give
-the same lines.
+policy saw, the records an observer got, the fields of each securitypolicyviolation event at the document, and the
+page's console lines, which a worker's lines are among. Those eight were recorded with --dump-dom and no DevTools
+protocol, which can change what a same-text child change does; their console lines come from Chrome's log, at the level
+that the DevTools records give the same lines.
 """
 
 from __future__ import annotations

@@ -1,0 +1,80 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/ of a DownloadsServer of tests/test_page_frames.py, the same twice",
+ "record": {
+  "frames": {
+   "attachment": [
+    "loads",
+    "no document"
+   ],
+   "sniffed": [
+    "loads",
+    "no document"
+   ],
+   "mhtml": [
+    "loads",
+    "no document"
+   ],
+   "sandboxed": [
+    "loads",
+    "no document"
+   ],
+   "notModified": [
+    "stays",
+    "ORIGIN/child?notModified"
+   ],
+   "notModifiedAttachment": [
+    "stays",
+    "ORIGIN/child?notModifiedAttachment"
+   ],
+   "heldAttachment": [
+    "waits for its body",
+    "loads"
+   ]
+  },
+  "elements": {
+   "embed": {
+    "fired": [
+     "load"
+    ],
+    "frames": 1
+   },
+   "object": {
+    "fired": [
+     "error"
+    ],
+    "frames": 0
+   }
+  },
+  "server": {
+   "paths": [
+    "/",
+    "/child?attachment",
+    "/child?held",
+    "/child?mhtml",
+    "/child?notModified",
+    "/child?notModifiedAttachment",
+    "/child?sandboxed",
+    "/child?sniffed",
+    "/failed-attachment?attachment",
+    "/failed-attachment?sandboxed",
+    "/failed-html-attachment?embed",
+    "/failed-html-attachment?object",
+    "/failed-mhtml?mhtml",
+    "/failed-sniffed?sniffed",
+    "/held-failed?held",
+    "/not-modified?attachment",
+    "/not-modified?html",
+    "/release?held"
+   ],
+   "downloads": {
+    "attachment": "closed",
+    "embed": "closed",
+    "mhtml": "closed",
+    "object": "closed",
+    "sandboxed": "closed",
+    "sniffed": "closed"
+   }
+  }
+ }
+}
