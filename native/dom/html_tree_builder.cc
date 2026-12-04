@@ -61,6 +61,7 @@
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -1143,11 +1144,14 @@ class HtmlTreeBuilder {
                 foreign || !is_allowed ? std::nullopt : IsAttributeOf(token),
                 element_allowed ? registry : nullptr);
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
-    // style elements that the parser makes hold scripts back.
+    // style elements that the parser makes hold scripts back, and an object
+    // loads nothing until the parser has put in its children.
     if (!foreign && token.name == u"link") {
       static_cast<HTMLLinkElement*>(element)->SetCreatedByParser();
     } else if (!foreign && token.name == u"style") {
       static_cast<HTMLStyleElement*>(element)->SetCreatedByParser();
+    } else if (element->HasHTMLTagName(u"object")) {
+      static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
     }
     if (!foreign) {
       AssociateWithFormElementPointer(*element);
@@ -1315,6 +1319,11 @@ class HtmlTreeBuilder {
               .local_name = token.name,
               .namespace_uri = std::u16string(html_names::kXhtmlNamespace)},
           /*asynchronous=*/false);
+      // A customized built-in object loads nothing until the parser has put
+      // in its children, as an object that the parser makes.
+      if (element->HasHTMLTagName(u"object")) {
+        static_cast<HTMLObjectElement*>(element.Get())->SetCreatedByParser();
+      }
       for (const HtmlAttribute& attribute : token.attributes) {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
@@ -1924,8 +1933,14 @@ class HtmlTreeBuilder {
       static_cast<HTMLStyleElement&>(element).FinishParsingChildren();
     } else if (element.HasHTMLTagName(u"form")) {
       static_cast<HTMLFormElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"object")) {
+      static_cast<HTMLObjectElement&>(element).FinishParsingChildren();
     } else if (element.HasHTMLTagName(u"option")) {
       static_cast<HTMLOptionElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"script")) {
+      static_cast<HTMLScriptElement&>(element).FinishParsingChildren();
+    } else if (IsSvgElementNamed(element, {u"script"})) {
+      static_cast<SVGScriptElement&>(element).FinishParsingChildren();
     }
     shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);
@@ -1973,7 +1988,7 @@ class HtmlTreeBuilder {
                                ? location.next_child->PreviousSibling()
                                : location.parent->LastChild();
     if (previous && previous->IsTextNode()) {
-      static_cast<Text*>(previous)->AppendData(std::u16string(text));
+      static_cast<Text*>(previous)->ParserAppendData(std::u16string(text));
       return;
     }
     Document& document = location.parent->GetDocument();

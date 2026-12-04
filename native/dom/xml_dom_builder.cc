@@ -16,6 +16,7 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
@@ -405,6 +406,12 @@ void XmlDomBuilder::StartElement(
   if (parser_input) {
     parser_input->SetCreatedByParser();
   }
+  // An object loads nothing until the parser has put in its children, as
+  // Blink's BeginParsingChildren() and CreateElementFlags::ByParser() have
+  // it.
+  if (element->HasHTMLTagName(u"object")) {
+    static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
+  }
   // The attributes go on after a constructor, which may have set some, one
   // by one, so that observed ones queue attributeChangedCallback.
   for (const Element::Attribute& attribute : prefixed_attributes) {
@@ -458,6 +465,15 @@ Element* XmlDomBuilder::EndElement() {
   }
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
+  // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), which an
+  // object waits for too.
+  if (IsHtmlScript(*element)) {
+    static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
+  } else if (IsSvgScript(*element)) {
+    static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"object")) {
+    static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
+  }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.
   if (scripts_already_started_ || !element->IsConnected()) {
@@ -587,7 +603,8 @@ bool XmlDomBuilder::UpdateLeafTextNode() {
   if (!leaf_text_node_) {
     return true;
   }
-  leaf_text_node_->AppendData(std::exchange(buffered_text_, std::u16string()));
+  leaf_text_node_->ParserAppendData(
+      std::exchange(buffered_text_, std::u16string()));
   leaf_text_node_ = nullptr;
   return !stopped_;
 }

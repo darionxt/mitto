@@ -18,6 +18,7 @@
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -49,12 +50,18 @@ bool CanReadContent(const ExecutionContext& context, const GURL& url) {
 Worker* Worker::Create(const bindings::TrustedString& trusted_script_url,
                        const bindings::WorkerOptions& options,
                        bindings::ExceptionState& exception_state) {
-  const std::u16string& script_url = trusted_script_url.value;
   ExecutionContext& context = ExecutionContext::Current();
   // DedicatedWorker::Create().
   if (!context.HasContext()) {
     exception_state.ThrowDOMException("InvalidAccessError",
                                       "The context provided is invalid.");
+    return nullptr;
+  }
+  std::u16string compliant;
+  const std::u16string& script_url = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScriptURL, trusted_script_url, &context,
+      "Worker", "constructor", compliant, exception_state);
+  if (exception_state.HadException()) {
     return nullptr;
   }
   // AbstractWorker::ResolveURL(). A URL of another origin throws, as
@@ -75,7 +82,12 @@ Worker* Worker::Create(const bindings::TrustedString& trusted_script_url,
     return nullptr;
   }
   Worker* const worker = bindings::MakeGarbageCollected<Worker>();
-  worker->Start(url, options);
+  // A default policy that took the creator's context away, as removing its
+  // frame does, leaves a worker that never starts, which
+  // DedicatedWorker::ContextDestroyed() would have ended.
+  if (context.HasContext()) {
+    worker->Start(url, options);
+  }
   return worker;
 }
 

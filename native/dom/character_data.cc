@@ -230,6 +230,10 @@ void CharacterData::AppendData(const std::u16string& data) {
   ReplaceDataInternal(Length(), 0, data);
 }
 
+void CharacterData::ParserAppendData(const std::u16string& data) {
+  ReplaceDataInternal(Length(), 0, data, /*by_parser=*/true);
+}
+
 void CharacterData::SetDataWithoutUpdate(const std::u16string& data) {
   // Counted as Blink's DidModifyData() counts it through the parent, and its
   // SetDataFromAttributeChange() counts a processing instruction's.
@@ -245,7 +249,8 @@ void CharacterData::TruncateParentlessDataWithoutUpdate(uint32_t length) {
 
 void CharacterData::ReplaceDataInternal(uint32_t offset,
                                         uint32_t count,
-                                        const std::u16string& data) {
+                                        const std::u16string& data,
+                                        bool by_parser) {
   // Blink's SetDataAndUpdate() counts each change.
   GetDocument().IncDOMTreeVersion();
   ModifyData([offset, count, &data](std::u16string& current) {
@@ -260,8 +265,7 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
   // CharacterData::DidModifyData(): the parent hears of it, as a style
   // element reads its text again.
   if (Node* const parent = ParentNode()) {
-    parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this,
-                            /*by_parser=*/false);
+    parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this, by_parser);
   }
 }
 

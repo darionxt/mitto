@@ -182,6 +182,8 @@ constexpr auto kRequestKindNames =
         {"xslt", PageRequestKind::kXslt},
         {"ping", PageRequestKind::kPing},
         {"event_source", PageRequestKind::kEventSource},
+        {"object", PageRequestKind::kObject},
+        {"embed", PageRequestKind::kEmbed},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
@@ -1258,6 +1260,11 @@ class PageHost::Request final : public RequestClient {
   // download manager reads it.
   bool keeps_document() const { return keeps_document_; }
   void set_keeps_document() { keeps_document_ = true; }
+  // An object's navigation whose response falls back: the library reads its
+  // body to its end and drops it, as Chrome's
+  // ObjectNavigationFallbackBodyLoader drains it, then tells the Page.
+  bool drains_for_fallback() const { return drains_for_fallback_; }
+  void set_drains_for_fallback() { drains_for_fallback_ = true; }
   // What a navigation went as, which a traversal to its document repeats.
   const FetchParams& navigation_fetch() const { return navigation_fetch_; }
   void set_navigation_fetch(const FetchParams& fetch) {
@@ -1687,6 +1694,7 @@ class PageHost::Request final : public RequestClient {
   const GURL first_url_;
   FetchParams navigation_fetch_;
   bool keeps_document_ = false;
+  bool drains_for_fallback_ = false;
   std::optional<Sniffing> sniffing_;
   // The state of its context's ORB, as its URLLoaderFactory keeps it, which
   // the request holds from its start, as a URLLoader its factory, and the
@@ -1951,7 +1959,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // document that the new one replaces, whose parent the frame tree counts
   // from.
   if (context.is_worker && (asked.kind == PageRequestKind::kNavigation ||
-                            asked.kind == PageRequestKind::kIframe)) {
+                            IsFrameNavigationKind(asked.kind))) {
     Refuse("a navigation that a worker starts");
     return;
   }
@@ -1966,7 +1974,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // parent's document is.
   bool credentialless_navigation = false;
   bool downloads_withheld = context.downloads_sandboxed;
-  if (asked.kind == PageRequestKind::kIframe) {
+  if (IsFrameNavigationKind(asked.kind)) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
         target->second.parent == kNoDocument) {
@@ -2007,8 +2015,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // NavigationRequest of it, but the caller hears only of the top-level
   // frame's.
   const bool top_level = asked.kind == PageRequestKind::kNavigation;
-  const bool is_navigation =
-      top_level || asked.kind == PageRequestKind::kIframe;
+  const bool is_navigation = top_level || IsFrameNavigationKind(asked.kind);
   if (top_level) {
     PageEvent started;
     started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
@@ -2085,10 +2092,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   if (net_error != net::OK) {
     // A frame's navigation that fails so commits Chrome's error page, whose
     // entry the library has no request of to repeat: one to it goes nowhere.
-    if (asked.kind == PageRequestKind::kIframe &&
+    if (IsFrameNavigationKind(asked.kind) &&
+        asked.kind != PageRequestKind::kObject &&
         net_error != net::ERR_ABORTED) {
       NavigationRecord record;
       record.parent = frame_parent;
+      record.kind = asked.kind;
       failed_frame_navigations_.insert_or_assign(asked.target,
                                                  std::move(record));
     }
@@ -2272,7 +2281,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     options.fetch->expected_public_keys.emplace_back(key.begin(), key.end());
   }
   options.report_upload_progress = asked.reports_upload;
-  if (asked.kind == PageRequestKind::kIframe) {
+  if (IsFrameNavigationKind(asked.kind)) {
     // The frame's newest navigation takes the place of an error page that
     // waits to commit, with what was deferred to its console.
     error_page_console_.erase(asked.target);
@@ -2280,7 +2289,8 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     frame_navigation_responses_[asked.number] = {
         .parent = frame_parent,
         .target = asked.target,
-        .credentialless = credentialless_navigation};
+        .credentialless = credentialless_navigation,
+        .kind = asked.kind};
   }
   // A frame's navigation is held to its parent's embedder policy, from the
   // parent's origin, as NavigationRequest::GetParentFrameOrOuterDocument()
@@ -2288,7 +2298,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // CoepBlockIframe() let through.
   std::optional<CrossOriginEmbedderPolicy> parent_embedder_policy;
   url::Origin parent_origin;
-  if (asked.kind == PageRequestKind::kIframe && !credentialless_navigation) {
+  if (IsFrameNavigationKind(asked.kind) && !credentialless_navigation) {
     parent_embedder_policy = contexts_.at(frame_parent).coep;
     parent_origin = contexts_.at(frame_parent).origin;
   }
@@ -2581,6 +2591,14 @@ void PageHost::OnRequestBodyEnded(const PageRequestBodyEnded& ended) {
 void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   request.set_started();
   request.set_response_url(GURL(event.url));
+  if (RendersObjectFallback(request, event)) {
+    // No response reaches the Page, which has no record of one to make a
+    // document of, and its body stays here.
+    frame_navigation_responses_.erase(request.number());
+    request.set_drains_for_fallback();
+    request.ReadIfCredited();
+    return;
+  }
   if (request.is_navigation() && !MakesDocument(event)) {
     DropNavigation(request, event);
     return;
@@ -2616,6 +2634,18 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     }
   }
   StartResponse(request, event);
+}
+
+bool PageHost::RendersObjectFallback(const Request& request,
+                                     const RequestEvent& event) const {
+  // NavigationRequest::ShouldRenderFallbackContentForResponse(), which
+  // decides before a download: an object's response whose status is not a
+  // success reaches the Page, which reads its body to the end and shows the
+  // object's fallback content, whatever its type or Content-Disposition.
+  const auto frame = frame_navigation_responses_.find(request.number());
+  return frame != frame_navigation_responses_.end() &&
+         frame->second.kind == PageRequestKind::kObject &&
+         (event.status < 200 || event.status > 299);
 }
 
 void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
@@ -3059,8 +3089,8 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
     }
     return;
   }
-  if (request.keeps_document()) {
-    // A download's body goes nowhere.
+  if (request.keeps_document() || request.drains_for_fallback()) {
+    // A download's body goes nowhere, nor one that an object drains.
     request.AddCredit(static_cast<uint32_t>(size));
     request.ReadIfCredited();
     return;
@@ -3117,7 +3147,18 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     }
     worker_scripts_.erase(number);
   }
-  if (request.keeps_document()) {
+  if (request.drains_for_fallback()) {
+    // The drained body's end, or its failure, as the fallback body loader's
+    // OnComplete() or BodyLoadFailed(): the Page's frame hears that the
+    // navigation failed, which shows the object's fallback content in place
+    // of an error page.
+    if (channel_) {
+      PageResponseEnded ended;
+      ended.number = number;
+      ended.net_error = net::ERR_HTTP_RESPONSE_CODE_FAILURE;
+      channel_->Send(EncodeResponseEnded(ended));
+    }
+  } else if (request.keeps_document()) {
     // The Page heard that it ended when its response started.
   } else if (request.is_navigation() && !request.started()) {
     // The Page's frame lets the navigation go: the top-level frame keeps its
@@ -4149,6 +4190,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         record->url = found->second.url;
         record->referrer = std::move(found->second.referrer);
         record->parent = committed.parent;
+        record->kind = found->second.kind;
         context.url = std::move(found->second.url);
         context.coep = found->second.coep;
         context.dip = found->second.dip;
@@ -4927,7 +4969,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // asks. An entry that a navigation within the document made has the
   // document's origin as its Initiator, and the document's Referer.
   const PageRequestTemplate& navigation = options_.requests.at(
-      top_level ? PageRequestKind::kNavigation : PageRequestKind::kIframe);
+      top_level ? PageRequestKind::kNavigation : record.kind);
   RequestOptions options = navigation.options;
   *options.fetch = record.fetch;
   if (traversal.same_document_entry && record.origin.opaque()) {
@@ -4984,7 +5026,10 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   error_page_console_.erase(document);
   failed_frame_navigations_.erase(document);
   frame_navigation_responses_[traversal.number] = {
-      .parent = parent, .target = document, .credentialless = credentialless};
+      .parent = parent,
+      .target = document,
+      .credentialless = credentialless,
+      .kind = record.kind};
   StartRequest(
       traversal.number, document, context.origin, url, navigation.headers,
       std::move(options), std::nullopt, nullptr,
@@ -5017,6 +5062,11 @@ void PageHost::KeepRecord(uint64_t document,
 
 void PageHost::KeepFailedFrameNavigation(const Request& request,
                                          const FrameNavigationResponse& frame) {
+  // An object's navigation that fails shows its fallback content, never an
+  // error page that would hold the record.
+  if (frame.kind == PageRequestKind::kObject) {
+    return;
+  }
   // The Referer starts from the same URL again, as FetchRules does, which the
   // request's policy applies to for the same URL.
   const FetchParams& fetch = request.navigation_fetch();
@@ -5031,6 +5081,7 @@ void PageHost::KeepFailedFrameNavigation(const Request& request,
     }
   }
   record.parent = frame.parent;
+  record.kind = frame.kind;
   failed_frame_navigations_.insert_or_assign(frame.target, std::move(record));
 }
 

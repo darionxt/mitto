@@ -62,12 +62,13 @@ class TrustedScript final : public bindings::ScriptWrappable {
   const std::u16string& ToString() const { return data_; }
   const std::u16string& ToJSON() const { return data_; }
 
-  // Blink's TrustedTypesCodeGenerationCheck() without enforcement, which its
-  // CodeGenerationCheckCallbackInMainThread() runs for each dynamic
-  // compilation, as the Page sets it on each isolate: eval() and Function()
-  // of a TrustedScript compile its data, and any other object that is not a
-  // string goes back as it is. Without a Content-Security-Policy, which no
-  // Page enforces yet, V8 never asks about a string.
+  // Blink's CodeGenerationCheckCallbackInMainThread(), as the Page sets it on
+  // each isolate for each dynamic compilation, without the
+  // Content-Security-Policy's check that part 3 of #503 adds: eval() and
+  // Function() of a TrustedScript compile its data, any other object that is
+  // not a string goes back as it is, and a string, which V8 asks about only
+  // in a context whose policies check eval, goes through Trusted Types
+  // (TrustedTypesCodeGenerationCheck() in trusted_types_util.h).
   static v8::ModifyCodeGenerationFromStringsResult CodeGenerationCheck(
       v8::Local<v8::Context> context,
       v8::Local<v8::Value> source,

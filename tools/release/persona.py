@@ -210,6 +210,22 @@ _KINDS = {
         own="event_source",
         from_load_flags=frozenset({"pragma", "cache-control"}),
     ),
+    # The navigation of an object's or an embed's frame goes as an iframe's, but for its destination, and its hints in
+    # a navigation's order too.
+    "object": _KindSource(
+        credentials_mode="include",
+        lines="frame_object",
+        hints="client_hints_navigation",
+        hints_in_navigation_order=True,
+        own="frame_object",
+    ),
+    "embed": _KindSource(
+        credentials_mode="include",
+        lines="frame_embed",
+        hints="client_hints_navigation",
+        hints_in_navigation_order=True,
+        own="frame_embed",
+    ),
 }
 
 KIND_CASES = {kind: source.own or kind for kind, source in _KINDS.items()}

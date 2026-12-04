@@ -403,7 +403,16 @@ enum class PageRequestKind : uint8_t {
   // An EventSource's GET of its event stream, in mode cors, whose one line, if
   // any, says the last event's ID.
   kEventSource = 19,
+  // The navigations of the frames of an object and of an embed element, to
+  // the destinations object and embed, which name the frame's document as
+  // an iframe's does.
+  kObject = 20,
+  kEmbed = 21,
 };
+
+// Whether `kind` is that of a frame's navigation, an iframe's, an object's or
+// an embed's, which names the frame's document.
+bool IsFrameNavigationKind(PageRequestKind kind);
 
 // What a Page's request says of its mode, as Fetch names it, where 0 leaves
 // the Request Kind's own.

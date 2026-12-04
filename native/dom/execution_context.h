@@ -419,6 +419,16 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // ExecutionContext::AddConsoleMessage().
   void AddConsoleMessage(ConsoleLevel level, std::string text);
 
+  // Whether the context compiles code from strings without asking, and the
+  // message of the EvalError that a refusal throws, as Blink's
+  // LocalWindowProxy::Initialize() and DisableEval() set them from the
+  // policies (ContentSecurityPolicy::ShouldCheckEval()): only a context whose
+  // policies check eval asks the code generation callback about a string.
+  // Each context has its own, which a context that this is bound to later
+  // takes too.
+  void SetCodeGenerationFromStrings(bool allowed,
+                                    const std::u16string& error_message);
+
   // The resource that a link preloaded as fetch which a request of `method`
   // for `url` takes, if any, as Blink's MatchPreload() gives it. `has_header`
   // says whether the request has a header of a name.
@@ -441,9 +451,14 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
 
   // Runs a callback that queueMicrotask() queued, from its microtask.
   static void RunQueuedMicrotask(void* data);
+  // Gives `context` what SetCodeGenerationFromStrings() last said.
+  void ApplyCodeGenerationFromStrings(v8::Isolate* isolate,
+                                      v8::Local<v8::Context> context) const;
 
   ErrorEventState error_event_state_;
   ConsoleSink console_sink_;
+  bool code_generation_from_strings_allowed_ = true;
+  std::u16string code_generation_error_message_;
   PageStart start_;
   PageConnection connection_;
   uint64_t context_id_ = kNoDocument;

@@ -923,6 +923,9 @@ mitto_bindings_interfaces = [
     header = "html_elements"
     implemented = [
       "src",
+      "getSVGDocument",
+      "named getter",
+      "named setter",
     ]
   },
   {
@@ -1021,6 +1024,7 @@ mitto_bindings_interfaces = [
       "srcdoc",
       "contentDocument",
       "contentWindow",
+      "getSVGDocument",
       "featurePolicy",
     ]
   },
@@ -1204,6 +1208,11 @@ mitto_bindings_interfaces = [
       "data",
       "codeBase",
       "form",
+      "contentDocument",
+      "contentWindow",
+      "getSVGDocument",
+      "named getter",
+      "named setter",
     ]
   },
   {

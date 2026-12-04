@@ -19,6 +19,7 @@
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_media_element.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -54,7 +55,9 @@ class HTMLDirectoryElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class HTMLEmbedElement final : public HTMLElement {
+// Blink's HTMLEmbedElement: src, else code, and type decide what it loads,
+// once it has either, and a change of src or type loads it again.
+class HTMLEmbedElement final : public HTMLPlugInElement {
  public:
   static HTMLEmbedElement* Create(Document& document);
 
@@ -68,6 +71,22 @@ class HTMLEmbedElement final : public HTMLElement {
   std::u16string Src() const { return ReflectedURLAttribute(u"src"); }
   void SetSrc(const bindings::TrustedString& src,
               bindings::ExceptionState& exception_state);
+
+ protected:
+  // Element:
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+  void DidCloneAttributes() override;
+  // HTMLPlugInElement:
+  bool LayoutObjectIsNeeded() const override;
+
+ private:
+  // HTMLEmbedElement::ParseAttribute() of src, code and type.
+  void ParseEmbedAttribute(const QualifiedName& name,
+                           const std::u16string* new_value);
+  // HTMLPlugInElement:
+  void UpdatePluginInternal() override;
 };
 
 class HTMLFontElement final : public HTMLElement {
@@ -213,7 +232,11 @@ class HTMLModElement final : public HTMLElement {
 
 // A listed element with its form owner (listed_element.h), as Blink's
 // HTMLObjectElement is one.
-class HTMLObjectElement final : public HTMLElement, public ListedElement {
+// Blink's HTMLObjectElement: data and type decide what it loads, and a change
+// of either, or of its children while it shows what it loaded, loads it
+// again. What fails, or what nothing loads, fires error, and its fallback
+// content, if any, shows in place of a frame.
+class HTMLObjectElement final : public HTMLPlugInElement, public ListedElement {
  public:
   static HTMLObjectElement* Create(Document& document);
 
@@ -251,6 +274,43 @@ class HTMLObjectElement final : public HTMLElement, public ListedElement {
   std::u16string CodeBase() const { return ReflectedURLAttribute(u"codebase"); }
   void SetCodeBase(const bindings::TrustedString& code_base,
                    bindings::ExceptionState& exception_state);
+
+  // The parser made it, which asks for no plugin update until an attribute
+  // does, and has put in all of its children, which asks for one, and which
+  // HTMLObjectElement::UpdatePluginInternal() waits for.
+  void SetCreatedByParser();
+  void FinishParsingChildren();
+
+  // HTMLObjectElement::RenderFallbackContent(): error at the element for
+  // `dispatch_error`, then its frame goes and its fallback content shows,
+  // as Chrome's browser asks for an object whose navigation failed or whose
+  // response's status is not a success.
+  void RenderFallbackContent(bool dispatch_error);
+  // HTMLFrameOwnerElement:
+  void RenderFallbackContent(Frame& frame) override;
+
+  // HTMLPlugInElement:
+  bool UsesFallbackContent() const override;
+
+  void DidCloneAttributes() override;
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+
+ private:
+  // HTMLObjectElement::ParseAttribute() of type, data and classid.
+  void ParseObjectAttribute(const QualifiedName& name,
+                            const std::u16string* new_value);
+  // HTMLObjectElement::ReloadPluginOnAttributeChange().
+  void ReloadPluginOnAttributeChange(std::u16string_view name);
+  // HTMLObjectElement::HasFallbackContent(): a child but white space and
+  // param elements.
+  bool HasFallbackContent() const;
+  // HTMLPlugInElement:
+  void UpdatePluginInternal() override;
+
+  bool has_finished_parsing_children_ = true;
+  bool use_fallback_content_ = false;
 };
 
 class HTMLParamElement final : public HTMLElement {

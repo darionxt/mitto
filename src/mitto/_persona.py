@@ -76,6 +76,9 @@ class RequestKind(StrEnum):
             it was followed from, from an http: page or to the page's origin.
         EVENT_SOURCE: An EventSource's GET of its event stream, in mode cors, of cache mode no-store and with no CORS
             preflight, which says the last event's ID in a Last-Event-ID line when it connects again.
+        OBJECT: The navigation of a frame that an object element holds, of an HTML document or another type that a
+            frame shows, whose parent is the Initiator.
+        EMBED: The navigation of a frame that an embed element holds, whose parent is the Initiator.
     """
 
     NAVIGATION = "navigation"
@@ -95,6 +98,8 @@ class RequestKind(StrEnum):
     XSLT = "xslt"
     PING = "ping"
     EVENT_SOURCE = "event_source"
+    OBJECT = "object"
+    EMBED = "embed"
 
 
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.

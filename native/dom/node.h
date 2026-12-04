@@ -274,7 +274,8 @@ class Node : public EventTarget {
   // but for what a document holds: a child that a document cannot hold goes
   // nowhere (CheckParserAcceptChild()). `from_parser` says that the HTML or
   // XML parser inserts it, whose slot checks go in the order of Blink's
-  // ContainerNode::ParserAppendChild().
+  // ContainerNode::ParserAppendChild(), and which this node hears of as the
+  // parser's (ChildrenChanged()).
   void ParserAppendChild(Node* child, bool from_parser = false);
   // Inserts `child`, which has no parent, before `next`, a child of this node,
   // as ParserAppendChild() appends it.

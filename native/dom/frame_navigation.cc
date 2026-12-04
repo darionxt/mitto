@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,10 +18,13 @@
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/origin.h"
+#include "url/url_canon.h"
 #include "url/url_constants.h"
+#include "url/url_util.h"
 
 namespace mitto {
 
@@ -216,8 +220,26 @@ Frame* FindFrameForNavigation(Frame& source,
   }
   // CreateNewWindow().
   Window& window = *source.DomWindow();
-  if (!window.GetDocument().PageDismissalEventBeingDispatched() &&
-      CanDisplay(window, url) &&
+  if (window.GetDocument().PageDismissalEventBeingDispatched()) {
+    return nullptr;
+  }
+  // A javascript: URL that the new window would run goes through the
+  // opener's Trusted Types first, which a default policy or a report shows
+  // though Chrome's pop-up blocker then opens nothing.
+  if (url.SchemeIs(url::kJavaScriptScheme)) {
+    const std::string_view spec = url.spec();
+    url::RawCanonOutputW<1024> decoded;
+    url::DecodeUrlEscapeSequences(
+        spec.substr(std::string_view(url::kJavaScriptScheme).size() + 1),
+        url::DecodeUrlMode::kUtf8OrIsomorphic, &decoded);
+    const std::optional<std::u16string> source_text =
+        TrustedTypesCheckForJavascriptURLinNavigation(
+            std::u16string(decoded.view()), &window);
+    if (!source_text || source_text->empty()) {
+      return nullptr;
+    }
+  }
+  if (CanDisplay(window, url) &&
       window.GetDocument().IsSandboxed(SandboxFlags::kPopups)) {
     window.AddConsoleMessage(
         ConsoleLevel::kError,

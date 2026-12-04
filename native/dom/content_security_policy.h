@@ -102,6 +102,16 @@ class ContentSecurityPolicy final
 
   // Writes `message` to the console as an error, or keeps it until bound.
   void LogToConsole(std::string message);
+  // Writes `message` to the console as information, as Blink's
+  // recommendations, once bound.
+  void LogInfoToConsole(std::string message);
+
+  // Blink's ShouldCheckEval(): whether a policy, enforced or report-only,
+  // checks what code a script compiles from strings, which requiring Trusted
+  // Types does, and EvalDisabledErrorMessage(), the message of the EvalError
+  // that a refusal throws.
+  bool ShouldCheckEval() const;
+  std::u16string EvalDisabledErrorMessage() const;
 
   // Blink's AllowTrustedTypeAssignmentFailure(): reports a sink's failed
   // Trusted Type assignment, which `message` describes, of `sample` at the
@@ -142,6 +152,11 @@ class ContentSecurityPolicy final
 
   void ComputeInternalStateForParsedPolicy(
       const network::ContentSecurityPolicy& policy);
+  // Gives the delegate's context ShouldCheckEval(), as Blink's
+  // LocalWindowProxy::Initialize() and ApplyPolicySideEffectsToDelegate()'s
+  // DisableEval() do, if these are its policies, and not, for a worker, those
+  // of its creator.
+  void UpdateCodeGenerationOfDelegate();
 
   // The document's window or the worker, whose console hears what the
   // policies say, which the policies of a document that its window left do

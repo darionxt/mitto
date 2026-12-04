@@ -365,6 +365,10 @@ def _document_replays() -> dict[str, Replay]:
         "frame_same_origin": Replay(RequestKind.IFRAME, page=DOCUMENTS_FRAMES_PATH),
         "frame_same_site": Replay(RequestKind.IFRAME, host=SAME_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
         "frame_cross_site": Replay(RequestKind.IFRAME, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
+        "frame_object": Replay(RequestKind.OBJECT, page=DOCUMENTS_FRAMES_PATH),
+        "frame_object_cross_site": Replay(RequestKind.OBJECT, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
+        "frame_embed": Replay(RequestKind.EMBED, page=DOCUMENTS_FRAMES_PATH),
+        "frame_embed_cross_site": Replay(RequestKind.EMBED, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
         "frame_script": Replay(
             RequestKind.SCRIPT, host=CROSS_SITE_HOST, page=frame, page_host=CROSS_SITE_HOST, made_by_a_page=285
         ),

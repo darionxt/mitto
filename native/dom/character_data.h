@@ -33,6 +33,9 @@ class CharacterData : public Node {
                                uint32_t count,
                                bindings::ExceptionState& exception_state) const;
   void AppendData(const std::u16string& data);
+  // Blink's ParserAppendData(): the parser's append, which the parent hears
+  // of as the parser's, so that a script element keeps its [[ScriptText]].
+  void ParserAppendData(const std::u16string& data);
   void InsertData(uint32_t offset,
                   const std::u16string& data,
                   bindings::ExceptionState& exception_state);
@@ -109,10 +112,12 @@ class CharacterData : public Node {
  private:
   // The DOM standard's "replace data", with `count` already cut to what the
   // data holds after `offset`: the observers hear of it and the live ranges in
-  // the node move.
+  // the node move. `by_parser` says whether the parent hears of it as the
+  // parser's, as Blink's kUpdateFromParser does.
   void ReplaceDataInternal(uint32_t offset,
                            uint32_t count,
-                           const std::u16string& data);
+                           const std::u16string& data,
+                           bool by_parser = false);
   // Makes `change` to the data, and queues a record of it for the observers
   // that it concerns.
   void ModifyData(base::FunctionRef<void(std::u16string& data)> change);

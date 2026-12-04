@@ -88,13 +88,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           // names a target.
           CHECK((!frame->request.user_activation && !frame->request.reload) ||
                 frame->request.kind == mitto::PageRequestKind::kNavigation ||
-                frame->request.kind == mitto::PageRequestKind::kIframe);
+                mitto::IsFrameNavigationKind(frame->request.kind));
           CHECK(!frame->request.keepalive ||
                 frame->request.kind == mitto::PageRequestKind::kFetch ||
                 frame->request.kind == mitto::PageRequestKind::kBeacon ||
                 frame->request.kind == mitto::PageRequestKind::kPing);
           CHECK((frame->request.target != 0) ==
-                (frame->request.kind == mitto::PageRequestKind::kIframe));
+                mitto::IsFrameNavigationKind(frame->request.kind));
           CHECK(!frame->request.no_referrer || frame->request.referrer.empty());
           // Only a fetch has a cache mode or a redirect mode of its own.
           CHECK((frame->request.cache_mode == mitto::PageCacheMode::kDefault &&

@@ -1555,7 +1555,7 @@ void Node::ParserAppendChild(Node* child, bool from_parser) {
   NodeVector post_connection;
   NotifyNodeInserted(*child, post_connection);
   slot_assignment::DidInsertChild(*child, from_parser);
-  DidInsertNodes({child}, post_connection, /*by_parser=*/true);
+  DidInsertNodes({child}, post_connection, from_parser);
 }
 
 void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
@@ -1574,7 +1574,7 @@ void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
   NodeVector post_connection;
   NotifyNodeInserted(*child, post_connection);
   slot_assignment::DidInsertChild(*child, from_parser);
-  DidInsertNodes({child}, post_connection, /*by_parser=*/true);
+  DidInsertNodes({child}, post_connection, from_parser);
 }
 
 void Node::ParserRemoveChild(Node& child) {

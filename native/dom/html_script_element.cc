@@ -38,6 +38,8 @@ HTMLScriptElement::HTMLScriptElement(Document& document)
     : HTMLElement(document, u"script"),
       loader_(bindings::MakeGarbageCollected<ScriptLoader>(*this)) {}
 
+HTMLScriptElement::~HTMLScriptElement() = default;
+
 const bindings::WrapperTypeInfo* HTMLScriptElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLScriptElement::kWrapperTypeInfo;
 }
@@ -97,6 +99,11 @@ void HTMLScriptElement::SetText(const bindings::TrustedString& trusted_text,
 }
 
 void HTMLScriptElement::SetTextContent(const std::u16string& text) {
+  // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values
+  // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
+  // to the stringified attribute value. Perform the usual attribute setter
+  // steps."
+  SetScriptText(text);
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
@@ -135,6 +142,36 @@ bool HTMLScriptElement::Supports(const std::u16string& type) {
 
 void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
   loader_->SetCreatedByParser(parser_document);
+}
+
+void HTMLScriptElement::SetScriptText(const std::u16string& text) {
+  // A script that has started reads the slot no more.
+  if (loader_->AlreadyStarted()) {
+    ReleaseScriptText();
+    return;
+  }
+  script_text_ = text;
+}
+
+void HTMLScriptElement::ReleaseScriptText() {
+  std::u16string().swap(script_text_);
+}
+
+bool HTMLScriptElement::ChildTextIsScriptText(
+    const std::u16string& child_text) const {
+  return child_text == script_text_;
+}
+
+std::string_view HTMLScriptElement::InterfaceName() const {
+  return "HTMLScriptElement";
+}
+
+void HTMLScriptElement::FinishParsingChildren() {
+  // A script whose children the API changed keeps the slot that the API gave
+  // it, and one that has started, as a fragment's has, reads it no more.
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
+    script_text_ = ChildTextContent();
+  }
 }
 
 void HTMLScriptElement::SetAlreadyStarted() {
@@ -276,6 +313,7 @@ void HTMLScriptElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
+  children_changed_by_api_ |= !by_parser;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||

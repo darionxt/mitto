@@ -776,6 +776,11 @@ class PageHost final : public PageChannel::Delegate {
   // A navigation whose response the Page makes no document of: it keeps its
   // document, and the library reads the body to its end and drops it.
   void DropNavigation(Request& request, const RequestEvent& event);
+  // Whether `event`, the response to `request`, is an object's frame's whose
+  // status is not a success, which makes no document and no download, but
+  // the object's fallback content once its body has drained.
+  bool RendersObjectFallback(const Request& request,
+                             const RequestEvent& event) const;
   // Tells the Page that the response of `request` has started.
   // Returns whether the response reached the Page: a frame's navigation that
   // its parent's embedder policy blocks ended instead.
@@ -925,6 +930,9 @@ class PageHost final : public PageChannel::Delegate {
     // record of the frame's document keeps for a traversal to repeat.
     FetchParams fetch;
     std::string referrer;
+    // Its Request Kind, an iframe's, an object's or an embed's, which a
+    // traversal that repeats it goes as.
+    PageRequestKind kind = PageRequestKind::kIframe;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a
@@ -1049,6 +1057,10 @@ class PageHost final : public PageChannel::Delegate {
     // The origin that the document committed with, an opaque one under a
     // sandbox, which an entry within the document goes as.
     url::Origin origin;
+    // For a frame's, the Request Kind of its navigation, which a traversal
+    // repeats it as, as Chrome's controller takes the destination from the
+    // frame's element.
+    PageRequestKind kind = PageRequestKind::kIframe;
   };
   std::map<uint64_t, NavigationRecord> records_;
   // What a traversal to the entry of a frame's error page repeats, as
