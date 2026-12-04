@@ -9,6 +9,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace mitto {
 
@@ -50,6 +51,23 @@ class ScriptElementBase {
   // Fire load and error at the element, which do not bubble.
   virtual void DispatchLoadEvent() = 0;
   virtual void DispatchErrorEvent() = 0;
+
+  // Whether `child_text`, the children's text, is Trusted Types'
+  // [[ScriptText]], as Blink's ScriptTextInternalSlot() keeps it: the empty
+  // string of a new element, the text that the parser gave it at its end
+  // tag, unless something else changed its children first, or that a setter
+  // gave it, a TrustedScript's wherever a policy requires one. The element
+  // keeps the slot whether or not a policy requires Trusted Types yet, and
+  // compares the text, as Blink does, so that a change of the children that
+  // keeps the text passes a policy that comes later.
+  virtual bool ChildTextIsScriptText(
+      const std::u16string& child_text) const = 0;
+  // Lets the slot go once the script has started, after which nothing reads
+  // it.
+  virtual void ReleaseScriptText() = 0;
+  // The interface's name, "HTMLScriptElement" or "SVGScriptElement", as
+  // Blink's GetElementName() gives it for that check's sink.
+  virtual std::string_view InterfaceName() const = 0;
 
  protected:
   ~ScriptElementBase() = default;

@@ -40,6 +40,7 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/subresource_integrity.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
@@ -194,6 +195,33 @@ void ExecutionContext::BindToContext(v8::Isolate* isolate,
   context->SetEmbedderDataV2(
       kBoundExecutionContextIndex,
       v8::External::New(isolate, this, v8::kExternalPointerTypeTagDefault));
+  ApplyCodeGenerationFromStrings(isolate, context);
+}
+
+void ExecutionContext::SetCodeGenerationFromStrings(
+    bool allowed,
+    const std::u16string& error_message) {
+  code_generation_from_strings_allowed_ = allowed;
+  code_generation_error_message_ = error_message;
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  if (!isolate) {
+    return;
+  }
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (V8ContextOf(isolate, this).ToLocal(&context) &&
+      From(isolate, context) == this) {
+    ApplyCodeGenerationFromStrings(isolate, context);
+  }
+}
+
+void ExecutionContext::ApplyCodeGenerationFromStrings(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> context) const {
+  context->AllowCodeGenerationFromStrings(
+      code_generation_from_strings_allowed_);
+  context->SetErrorMessageForCodeGenerationFromStrings(
+      bindings::ToV8String(isolate, code_generation_error_message_));
 }
 
 ExecutionContext::HeldTask::HeldTask() = default;
@@ -304,7 +332,16 @@ int32_t ExecutionContext::SetTimeout(
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments,
     bindings::ExceptionState& exception_state) {
-  const std::u16string& handler = trusted_handler.value;
+  // DOMTimer::setTimeout(): Trusted Types hold the string first, as Chrome
+  // does before the timer's other checks.
+  std::u16string compliant;
+  const std::u16string& handler = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, trusted_handler, this,
+      IsWindow() ? "Window" : "WorkerGlobalScope", "setTimeout", compliant,
+      exception_state);
+  if (exception_state.HadException()) {
+    return 0;
+  }
   // As Chrome, a string handler gets none of the arguments.
   return timers_ ? timers_->SetTimeout(handler, timeout) : 0;
 }
@@ -327,7 +364,14 @@ int32_t ExecutionContext::SetInterval(
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments,
     bindings::ExceptionState& exception_state) {
-  const std::u16string& handler = trusted_handler.value;
+  std::u16string compliant;
+  const std::u16string& handler = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, trusted_handler, this,
+      IsWindow() ? "Window" : "WorkerGlobalScope", "setInterval", compliant,
+      exception_state);
+  if (exception_state.HadException()) {
+    return 0;
+  }
   return timers_ ? timers_->SetInterval(handler, timeout) : 0;
 }
 

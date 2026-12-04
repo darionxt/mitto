@@ -1708,6 +1708,8 @@ SVGScriptElement::SVGScriptElement(Document& document)
     : SVGElement(document, u"script"),
       loader_(bindings::MakeGarbageCollected<ScriptLoader>(*this)) {}
 
+SVGScriptElement::~SVGScriptElement() = default;
+
 const bindings::WrapperTypeInfo* SVGScriptElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGScriptElement::kWrapperTypeInfo;
 }
@@ -1847,6 +1849,7 @@ void SVGScriptElement::ChildrenChanged(ChildrenChangeType type,
                                        Node& child,
                                        bool by_parser) {
   SVGElement::ChildrenChanged(type, child, by_parser);
+  children_changed_by_api_ |= !by_parser;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||
@@ -1869,6 +1872,36 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
     // ParseAttribute(), as SvgScriptElementAsyncAttribute has it: a script
     // whose async attribute comes or goes is no longer forced async.
     loader_->HandleAsyncAttribute();
+  }
+}
+
+void SVGScriptElement::SetScriptText(const std::u16string& text) {
+  // A script that has started reads the slot no more.
+  if (loader_->AlreadyStarted()) {
+    ReleaseScriptText();
+    return;
+  }
+  script_text_ = text;
+}
+
+void SVGScriptElement::ReleaseScriptText() {
+  std::u16string().swap(script_text_);
+}
+
+bool SVGScriptElement::ChildTextIsScriptText(
+    const std::u16string& child_text) const {
+  return child_text == script_text_;
+}
+
+std::string_view SVGScriptElement::InterfaceName() const {
+  return "SVGScriptElement";
+}
+
+void SVGScriptElement::FinishParsingChildren() {
+  // A script whose children the API changed keeps the slot that the API gave
+  // it, and one that has started, as a fragment's has, reads it no more.
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
+    script_text_ = ChildTextContent();
   }
 }
 

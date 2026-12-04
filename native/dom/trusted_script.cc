@@ -36,6 +36,7 @@
 
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_trusted_script.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
@@ -56,18 +57,18 @@ v8::ModifyCodeGenerationFromStringsResult TrustedScript::CodeGenerationCheck(
     bool is_code_like) {
   // TrustedTypesUseCodeLike is not on for stable, so V8 marks no object
   // code-like and `is_code_like` changes nothing.
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  if (TrustedScript* const script =
-          bindings::V8TrustedScript::ToWrappable(isolate, source)) {
-    return {true, bindings::ToV8String(isolate, script->Data())};
+  //
+  // With Trusted Types, we always run the TT check first because of
+  // reporting, and because a default policy might want to stringify or modify
+  // the original source. When TT enforcement is disabled, codegen is always
+  // allowed, and we just use the check to stringify any trusted type source.
+  // Part 3 of #503 adds the Content-Security-Policy's check after it.
+  auto [codegen_allowed_by_tt, stringified_source] =
+      TrustedTypesCodeGenerationCheck(context, source);
+  if (!codegen_allowed_by_tt) {
+    return {false, v8::MaybeLocal<v8::String>()};
   }
-  // A string, which only a context that forbids code from strings asks
-  // about, and which no Page has, compiles as it is, and any other object
-  // goes back to eval() unchanged.
-  if (source->IsString()) {
-    return {true, source.As<v8::String>()};
-  }
-  return {true, v8::MaybeLocal<v8::String>()};
+  return {true, stringified_source};
 }
 
 }  // namespace mitto

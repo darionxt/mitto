@@ -465,8 +465,13 @@ Element* XmlDomBuilder::EndElement() {
   }
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
-  // Element::FinishParsingChildren(), which an object waits for.
-  if (element->HasHTMLTagName(u"object")) {
+  // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), which an
+  // object waits for too.
+  if (IsHtmlScript(*element)) {
+    static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
+  } else if (IsSvgScript(*element)) {
+    static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"object")) {
     static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
   }
   // A script runs only where scripts run, and only while it is connected;
@@ -598,7 +603,8 @@ bool XmlDomBuilder::UpdateLeafTextNode() {
   if (!leaf_text_node_) {
     return true;
   }
-  leaf_text_node_->AppendData(std::exchange(buffered_text_, std::u16string()));
+  leaf_text_node_->ParserAppendData(
+      std::exchange(buffered_text_, std::u16string()));
   leaf_text_node_ = nullptr;
   return !stopped_;
 }

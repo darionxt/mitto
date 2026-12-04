@@ -25,6 +25,7 @@
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/subresource_integrity.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_encoding_registry.h"
@@ -250,6 +251,25 @@ bool ScriptLoader::IsScriptForEventSupported() const {
          base::EqualsCaseInsensitiveASCII(stripped_event, u"onload()");
 }
 
+void ScriptLoader::SetAlreadyStarted() {
+  already_started_ = true;
+  ScriptElement().ReleaseScriptText();
+}
+
+std::optional<std::u16string> ScriptLoader::GetScriptText() const {
+  // Step 3 of
+  // https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-prepare-the-script-url-and-text
+  // called from § 4.1.3.3, step 4 of
+  // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
+  std::u16string child_text_content = element_->ChildTextContent();
+  if (ScriptElement().ChildTextIsScriptText(child_text_content)) {
+    return child_text_content;
+  }
+  return GetStringForScriptExecution(
+      child_text_content, ScriptElement().InterfaceName(),
+      TrustedTypesContextOf(element_->GetDocument()));
+}
+
 PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // Step 1.
   if (already_started_) {
@@ -262,7 +282,15 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     force_async_ = true;
   }
   // Steps 5 to 7.
-  const std::u16string source_text = element_->ChildTextContent();
+  //
+  // Trusted Types additionally requires:
+  // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
+  // - Step 4: Execute the Prepare the script URL and text algorithm upon the
+  //     script element. If that algorithm threw an error, then return. The
+  //     script is not executed.
+  // - Step 5: Let source text be the element's [[ScriptText]] internal slot
+  //     value.
+  const std::u16string source_text = GetScriptText().value_or(u"");
   const std::optional<std::u16string> src =
       ScriptElement().SourceAttributeValue();
   if (!src && source_text.empty()) {
@@ -285,7 +313,7 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     parser_inserted_ = true;
     force_async_ = false;
   }
-  already_started_ = true;
+  SetAlreadyStarted();
   // Step 15.
   if (parser_inserted_ && parser_document_ != &element_document) {
     return nullptr;
