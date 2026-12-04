@@ -14,10 +14,8 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.h
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.cc
-// Upstream:
-// third_party/blink/renderer/core/dom/mutation_observer_registration.cc
-// Upstream:
-// third_party/blink/renderer/core/dom/mutation_observer_interest_group.cc
+// Upstream: third_party/blink/renderer/core/dom/mutation_observer_registration.cc
+// Upstream: third_party/blink/renderer/core/dom/mutation_observer_interest_group.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 
 #ifndef MITTO_DOM_MUTATION_OBSERVER_H_
