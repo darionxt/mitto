@@ -117,8 +117,8 @@ def test_validation_follows_the_features_of_blink_that_it_asks() -> None:
 
 # A form's checkValidity() of 10,000 radio buttons of their own names, and that of 50,000 of one name and their removal:
 # each finds its group among the form's radio buttons of its name, as Blink's RadioButtonGroupScope keeps them by name,
-# rather than among all of them, the group's state is found once for them all, and a removal takes a button out of its
-# group with no look at the rest.
+# rather than among all of them, the group's state is found once for them all, though a listener sets an attribute of
+# each, and a removal takes a button out of its group with no look at the rest.
 _RADIO_SCRIPT = """(() => {
   const form = document.createElement("form");
   // Element's append(), as a form's named getter would look among its controls for "append" each time.
@@ -142,6 +142,8 @@ _RADIO_SCRIPT = """(() => {
     append.call(group, radio);
   }
   for (const radio of Array.prototype.slice.call(group.elements, 0, 10000)) radio.required = true;
+  // An attribute that plays no part in the group's state leaves it as found.
+  group.addEventListener("invalid", (event) => event.target.setAttribute("aria-invalid", "true"), true);
   start = performance.now();
   const groupValid = group.checkValidity();
   const groupTime = performance.now() - start;

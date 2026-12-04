@@ -599,13 +599,13 @@ bool HTMLInputElement::Checked() const {
 }
 
 void HTMLInputElement::SetChecked(bool checked) {
-  if (radio_button_group_form_) {
-    radio_button_group_form_->RadioButtonChanged();
-  }
   // Blink's HTMLInputElement::SetChecked(): dirty, also when it stays.
   const bool was_checked = Checked();
   dirty_checkedness_ = true;
   is_checked_ = checked;
+  if (radio_button_group_form_ && was_checked != checked) {
+    radio_button_group_form_->RadioButtonChanged();
+  }
   if (was_checked == checked || !checked ||
       GetCheckableType() != CheckableType::kRadio) {
     return;
@@ -703,9 +703,12 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
                                         const std::u16string* old_value,
                                         const std::u16string* new_value) {
   TextControlElement::AttributeChanged(name, old_value, new_value);
-  // Its checkedness, which the checked attribute gives until it is dirty, and
-  // its required attribute play a part in its group's state.
-  if (radio_button_group_form_) {
+  // Its checkedness, which the checked attribute of any namespace gives until
+  // it is dirty, and its required attribute play a part in its group's state;
+  // its name and type join it to another group.
+  if (radio_button_group_form_ &&
+      (name.local_name == u"checked" ||
+       (!name.namespace_uri && name.local_name == u"required"))) {
     radio_button_group_form_->RadioButtonChanged();
   }
   if (name.namespace_uri) {
