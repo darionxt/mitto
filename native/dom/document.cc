@@ -1946,13 +1946,27 @@ void Document::ProcessBaseElement() {
   if (base_element_url == base_element_url_) {
     return;
   }
-  // The HTML Standard's frozen base URL: the fallback base URL for a URL of
-  // data or javascript. Blink also gives it to a document of no execution
-  // context, but every document of a Page has one, those that a script makes
-  // as much as its window's, as DocumentInit::WithExecutionContext() gives
-  // them theirs.
+  // https://html.spec.whatwg.org/multipage/semantics.html#the-base-element
+  // > If any of the following are true:
+  // > - urlRecord is failure;
+  // > - urlRecord's scheme is "data" or "javascript"; or
+  // > - running Is base allowed for Document? on urlRecord and document
+  // >   returns "Blocked"
+  // > then set element's frozen base URL to document's fallback base URL and
+  // > return.
+  //
+  // The policies are those of the document's execution context, its window
+  // or the window that made it. Blink also gives the fallback to a document
+  // of no execution context, but every document of a Page has one, those
+  // that a script makes as much as its window's, as
+  // DocumentInit::WithExecutionContext() gives them theirs.
+  Window* const context = ContextWindow();
   base_element_url_ =
-      !data_or_javascript ? base_element_url : FallbackBaseUrl();
+      !data_or_javascript &&
+              (!context || context->GetContentSecurityPolicy()->AllowBaseURI(
+                               base_element_url))
+          ? base_element_url
+          : FallbackBaseUrl();
   UpdateBaseUrl();
 }
 
@@ -2136,6 +2150,20 @@ DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,
 
 MarkupPosition Document::EventHandlerPosition() const {
   return parser_ ? parser_->TextPosition() : MarkupPosition();
+}
+
+std::optional<MarkupPosition> Document::ParserPositionOutsideWrite() const {
+  if (!parser_ || IsInDocumentWrite()) {
+    return std::nullopt;
+  }
+  return parser_->TextPosition();
+}
+
+std::optional<MarkupPosition> Document::ParsingLinePosition() const {
+  if (!parser_ || IsInDocumentWrite() || !parser_->IsParsingAtLineNumber()) {
+    return std::nullopt;
+  }
+  return parser_->TextPosition();
 }
 
 void Document::DetachParser() {

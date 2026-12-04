@@ -36,8 +36,11 @@
 // Trusted Types (trusted_types_util.h) and their trusted-types the names of
 // policies, and a violation goes to the console and fires
 // securitypolicyviolation, as Blink's ReportViolation() does; no report goes
-// to report-uri or report-to. Nothing else holds a request or a script to
-// them yet.
+// to report-uri or report-to. Inline scripts, handlers, javascript: URLs,
+// code compiled from strings, WebAssembly, style elements and style
+// attributes are held to them as Blink's AllowInline(), AllowEval() and
+// AllowWasmCodeGeneration() check them, and a base element's URL to
+// base-uri; no request is held to them yet.
 //
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.h
 // Upstream: third_party/blink/renderer/core/frame/csp/csp_directive_list.cc
@@ -54,6 +57,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/content_security_policy.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -165,6 +169,15 @@ class ContentSecurityPolicy final
       std::u16string_view nonce,
       const ContextLocation& location,
       ReportingDisposition reporting = ReportingDisposition::kReport);
+  // Blink's AllowBaseURI(): whether each policy's base-uri, enforced or
+  // report-only, lets `url` be the document's base URL, reporting a
+  // violation of each that does not.
+  bool AllowBaseURI(const GURL& url);
+  // The same of `policies`, reporting nothing, as the preload scanner asks
+  // it of the policies that its document had when it started.
+  static bool AllowBaseURI(
+      const GURL& url,
+      const std::vector<network::ContentSecurityPolicy>& policies);
   // AllowEval(): whether each policy lets a script compile `content`, a
   // string that eval(), Function() or a timer takes, reporting a violation
   // of each that refuses it.
@@ -238,6 +251,32 @@ class ContentSecurityPolicy final
       const ContextLocation& location,
       InlineType inline_type,
       network::CSPDirectiveName effective_type);
+  // CSPDirectiveListAllowFromSource(), for base-uri, which takes none of the
+  // nonce, integrity and dynamic checks of the fetch directives, CheckSource()
+  // and ReportViolationForCheckSource() of `policy`, reporting a violation
+  // to `reporter` unless it is null.
+  static network::CSPCheckResult CSPDirectiveListAllowFromSource(
+      const network::ContentSecurityPolicy& policy,
+      ContentSecurityPolicy* reporter,
+      network::CSPDirectiveName type,
+      const GURL& url,
+      const GURL& url_before_redirects);
+  static network::CSPCheckResult CheckSource(
+      const network::ContentSecurityPolicy& policy,
+      ContentSecurityPolicy* reporter,
+      network::CSPDirectiveName directive_type,
+      const network::CSPSourceList* source_list,
+      const GURL& url,
+      network::CSPDirectiveName effective_type,
+      const GURL& url_before_redirects);
+  void ReportViolationForCheckSource(
+      const network::ContentSecurityPolicy& policy,
+      network::CSPDirectiveName directive_type,
+      const network::CSPSourceList& source_list,
+      const GURL& url,
+      network::CSPDirectiveName effective_type,
+      const GURL& url_before_redirects,
+      std::string_view suffix);
   bool CSPDirectiveListAllowEval(const network::ContentSecurityPolicy& policy,
                                  ReportingDisposition reporting,
                                  ExceptionStatus exception_status,

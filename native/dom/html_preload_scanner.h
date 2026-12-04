@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/fetcher.h"
@@ -150,9 +151,9 @@ class TokenPreloadScanner {
  public:
   enum class ScannerType { kMainDocument, kInsertion };
 
-  // For `document`, whose referrer policy, media values and pixel ratio it
-  // takes now, as Blink's CachedDocumentParameters and MediaValuesCached
-  // keep them.
+  // For `document`, whose referrer policy, media values, pixel ratio and
+  // Content-Security-Policies it takes now, as Blink's
+  // CachedDocumentParameters and MediaValuesCached keep them.
   TokenPreloadScanner(Document& document, ScannerType scanner_type);
   TokenPreloadScanner(const TokenPreloadScanner&) = delete;
   TokenPreloadScanner& operator=(const TokenPreloadScanner&) = delete;
@@ -195,6 +196,9 @@ class TokenPreloadScanner {
   std::vector<ForeignContentType> foreign_content_stack_;
   PictureData picture_data_;
   GURL predicted_base_element_url_;
+  // The policies of the document's execution context, whose base-uri a
+  // predicted base URL has to pass.
+  std::vector<network::ContentSecurityPolicy> content_security_policy_;
   CssPreloadScanner css_scanner_;
 };
 

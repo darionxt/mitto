@@ -20,6 +20,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
+#include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/processing_instruction.h"
@@ -408,9 +409,12 @@ void XmlDomBuilder::StartElement(
   }
   // An object loads nothing until the parser has put in its children, as
   // Blink's BeginParsingChildren() and CreateElementFlags::ByParser() have
-  // it.
+  // it, and a style element makes its sheet of all of its text, which starts
+  // where the reader is.
   if (element->HasHTMLTagName(u"object")) {
     static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
+  } else if (element->HasHTMLTagName(u"style")) {
+    static_cast<HTMLStyleElement*>(element)->SetCreatedByParser();
   }
   // The attributes go on after a constructor, which may have set some, one
   // by one, so that observed ones queue attributeChangedCallback.
@@ -466,13 +470,15 @@ Element* XmlDomBuilder::EndElement() {
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
   // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), which an
-  // object waits for too.
+  // object and a style element wait for too.
   if (IsHtmlScript(*element)) {
     static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
   } else if (IsSvgScript(*element)) {
     static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
   } else if (element->HasHTMLTagName(u"object")) {
     static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"style")) {
+    static_cast<HTMLStyleElement*>(element)->FinishParsingChildren();
   }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.

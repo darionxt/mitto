@@ -733,6 +733,15 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
+  // Blink's StyleAttributeChanged() for a style attribute of no namespace that
+  // the parser or a script changes from `old_value`, null for none, to
+  // `value`, past which a copy's attributes go: the policies of the element's
+  // execution context check it, as IsStyleAttributeChangeAllowed() does, for
+  // an element of HTML, SVG or MathML. A Page applies no inline style before
+  // M9, so a refusal only reports its violation.
+  void StyleAttributeChanged(const QualifiedName& name,
+                             const std::u16string* old_value,
+                             const std::u16string& value);
   void ForgetElementsSetFor(std::u16string_view name);
 
   QualifiedName tag_name_;

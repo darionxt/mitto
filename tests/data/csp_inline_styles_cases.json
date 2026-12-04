@@ -1,0 +1,1552 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "cases": {
+  "no-policy": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><style onload=\"out.loads.push('head style load')\" onerror=\"out.loads.push('head style error')\">\n@import \"/imp.css?head\"; a { color: red }</style>\n</head><body>\n<div id=d1 style=\"color: red\"></div>\n<svg><rect id=r1 style=\"fill: red\"/></svg>\n<math><mi id=m1 style=\"color: red\">x</mi></math>\n<style onload=\"out.loads.push('body style load')\" onerror=\"out.loads.push('body style error')\">b { color: red }</style>\n<template id=t1><div style=\"color: teal\"></div><style>t { color: red }</style></template>\n<script>\nconst d = document.getElementById('d1');\nattempt('setAttribute', () => d.setAttribute('style', 'color: blue'));\nattempt('setAttribute again', () => d.setAttribute('style', 'color: blue'));\nattempt('setAttributeNS', () => d.setAttributeNS(null, 'style', 'color: lime'));\nattempt('Attr value', () => { d.getAttributeNode('style').value = 'color: olive'; });\nattempt('removeAttribute', () => d.removeAttribute('style'));\nattempt('toggleAttribute', () => d.toggleAttribute('style'));\nattempt('svg setAttribute', () => document.getElementById('r1').setAttribute('style', 'fill: blue'));\nattempt('detached', () => document.createElement('span').setAttribute('style', 'color: navy'));\nattempt('xlink style', () => d.setAttributeNS('http://www.w3.org/1999/xlink', 'style', 'color: gray'));\nattempt('cloneNode', () => d.cloneNode(true).getAttribute('style'));\nattempt('importNode', () => document.importNode(d, true).getAttribute('style'));\nattempt('innerHTML attribute', () => { const p = document.createElement('div'); document.body.append(p);\n  p.innerHTML = '<p style=\"color: maroon\"></p>'; return p.childNodes.length; });\nattempt('innerHTML style', () => { const p = document.createElement('div'); document.body.append(p);\n  p.innerHTML = '<style>c { color: red }</style>'; return p.childNodes.length; });\nconst s1 = addStyle('created style', 'd { color: red }');\nattempt('text change', () => { s1.textContent = 'e { color: red }'; });\nattempt('type change', () => { s1.type = 'text/x-other'; });\nattempt('remove', () => s1.remove());\naddStyle('empty style', '');\nattempt('other type', () => { const s = watch(document.createElement('style'), 'other type style');\n  s.type = 'text/x-other'; s.textContent = 'f { color: red }'; document.head.append(s); });\nattempt('DOMParser attribute', () => new DOMParser().parseFromString('<div style=\"color: pink\"></div>',\n  'text/html').body.childNodes.length);\nattempt('DOMParser style', () => new DOMParser().parseFromString('<style>g{}</style>', 'text/html')\n  .head.childNodes.length);\nattempt('createHTMLDocument attribute', () => { const doc = document.implementation.createHTMLDocument('');\n  doc.body.innerHTML = '<div style=\"color: aqua\"></div>'; return doc.body.childNodes.length; });\nattempt('createHTMLDocument style', () => { const doc = document.implementation.createHTMLDocument('');\n  doc.body.innerHTML = '<style>h{}</style>'; return doc.body.childNodes.length; });\nattempt('template', () => document.getElementById('t1').content.childNodes.length);\nattempt('base', base);\nfinish(() => { out.imports = resources('/imp.css'); });\n</script></body></html>"
+   },
+   "/imp.css": {
+    "headers": [
+     [
+      "Content-Type",
+      "text/css"
+     ]
+    ],
+    "body": "i { color: red }"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "style-src-none": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "style-src 'none'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><style onload=\"out.loads.push('head style load')\" onerror=\"out.loads.push('head style error')\">\n@import \"/imp.css?head\"; a { color: red }</style>\n</head><body>\n<div id=d1 style=\"color: red\"></div>\n<svg><rect id=r1 style=\"fill: red\"/></svg>\n<math><mi id=m1 style=\"color: red\">x</mi></math>\n<style onload=\"out.loads.push('body style load')\" onerror=\"out.loads.push('body style error')\">b { color: red }</style>\n<template id=t1><div style=\"color: teal\"></div><style>t { color: red }</style></template>\n<script>\nconst d = document.getElementById('d1');\nattempt('setAttribute', () => d.setAttribute('style', 'color: blue'));\nattempt('setAttribute again', () => d.setAttribute('style', 'color: blue'));\nattempt('setAttributeNS', () => d.setAttributeNS(null, 'style', 'color: lime'));\nattempt('Attr value', () => { d.getAttributeNode('style').value = 'color: olive'; });\nattempt('removeAttribute', () => d.removeAttribute('style'));\nattempt('toggleAttribute', () => d.toggleAttribute('style'));\nattempt('svg setAttribute', () => document.getElementById('r1').setAttribute('style', 'fill: blue'));\nattempt('detached', () => document.createElement('span').setAttribute('style', 'color: navy'));\nattempt('xlink style', () => d.setAttributeNS('http://www.w3.org/1999/xlink', 'style', 'color: gray'));\nattempt('cloneNode', () => d.cloneNode(true).getAttribute('style'));\nattempt('importNode', () => document.importNode(d, true).getAttribute('style'));\nattempt('innerHTML attribute', () => { const p = document.createElement('div'); document.body.append(p);\n  p.innerHTML = '<p style=\"color: maroon\"></p>'; return p.childNodes.length; });\nattempt('innerHTML style', () => { const p = document.createElement('div'); document.body.append(p);\n  p.innerHTML = '<style>c { color: red }</style>'; return p.childNodes.length; });\nconst s1 = addStyle('created style', 'd { color: red }');\nattempt('text change', () => { s1.textContent = 'e { color: red }'; });\nattempt('type change', () => { s1.type = 'text/x-other'; });\nattempt('remove', () => s1.remove());\naddStyle('empty style', '');\nattempt('other type', () => { const s = watch(document.createElement('style'), 'other type style');\n  s.type = 'text/x-other'; s.textContent = 'f { color: red }'; document.head.append(s); });\nattempt('DOMParser attribute', () => new DOMParser().parseFromString('<div style=\"color: pink\"></div>',\n  'text/html').body.childNodes.length);\nattempt('DOMParser style', () => new DOMParser().parseFromString('<style>g{}</style>', 'text/html')\n  .head.childNodes.length);\nattempt('createHTMLDocument attribute', () => { const doc = document.implementation.createHTMLDocument('');\n  doc.body.innerHTML = '<div style=\"color: aqua\"></div>'; return doc.body.childNodes.length; });\nattempt('createHTMLDocument style', () => { const doc = document.implementation.createHTMLDocument('');\n  doc.body.innerHTML = '<style>h{}</style>'; return doc.body.childNodes.length; });\nattempt('template', () => document.getElementById('t1').content.childNodes.length);\nattempt('base', base);\nfinish(() => { out.imports = resources('/imp.css'); });\n</script></body></html>"
+   },
+   "/imp.css": {
+    "headers": [
+     [
+      "Content-Type",
+      "text/css"
+     ]
+    ],
+    "body": "i { color: red }"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "nonce-and-hash": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "style-src 'nonce-s1' 'sha256-9NwQsXQKYuKakTeayoe8aUR4HMDVmsanD/+zskejKO4=' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=' 'unsafe-inline'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script></head><body>\n<style nonce=s1 onload=\"out.loads.push('nonce style load')\" onerror=\"out.loads.push('nonce style error')\">j{}</style>\n<style nonce=bad onload=\"out.loads.push('bad nonce load')\" onerror=\"out.loads.push('bad nonce error')\">j{}</style>\n<style onload=\"out.loads.push('hashed load')\" onerror=\"out.loads.push('hashed error')\">k { color: red }</style>\n<style nonce=s1 title=\"<style>\" onload=\"out.loads.push('odd nonce load')\" onerror=\"out.loads.push('odd nonce error')\">l{}</style>\n<div id=d1 style=\"color: green\"></div>\n<script>\naddStyle('IDL nonce', 'm{}', 's1');\nattempt('attribute nonce', () => { const s = watch(document.createElement('style'), 'attribute nonce');\n  s.setAttribute('nonce', 's1'); s.textContent = 'n{}'; document.head.append(s); });\naddStyle('created hashed', 'k { color: red }');\nattempt('hashed attribute', () => document.getElementById('d1').setAttribute('style', 'color: green'));\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "unsafe-hashes": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M='"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script></head><body>\n<div id=d1 style=\"color: green\"></div>\n<div id=d2 style=\"color: red\"></div>\n<style onload=\"out.loads.push('hashed load')\" onerror=\"out.loads.push('hashed error')\">color: green</style>\n<script>\nattempt('matching', () => document.getElementById('d2').setAttribute('style', 'color: green'));\nattempt('other', () => document.getElementById('d2').setAttribute('style', 'color: blue'));\naddStyle('other style', 'o{}');\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "style-src-elem-none": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "style-src-elem 'none'; style-src-attr 'unsafe-inline'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script></head><body>\n<style onload=\"out.loads.push('style load')\" onerror=\"out.loads.push('style error')\">p { color: red }</style>\n<div id=d1 style=\"color: red\"></div>\n<script>\nattempt('setAttribute', () => document.getElementById('d1').setAttribute('style', 'color: blue'));\naddStyle('created style', 'q { color: red; background: blue; border: 1px solid green }');\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "style-src-attr-none": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "style-src-attr 'none'; style-src 'unsafe-inline'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script></head><body>\n<style onload=\"out.loads.push('style load')\" onerror=\"out.loads.push('style error')\">p { color: red }</style>\n<div id=d1 style=\"color: red\"></div>\n<script>\nattempt('setAttribute', () => document.getElementById('d1').setAttribute('style', 'color: blue'));\naddStyle('created style', 'q { color: red; background: blue; border: 1px solid green }');\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "default-src": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'unsafe-inline'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script></head><body>\n<style onload=\"out.loads.push('style load')\" onerror=\"out.loads.push('style error')\">p { color: red }</style>\n<div id=d1 style=\"color: red\"></div>\n<script>\nattempt('setAttribute', () => document.getElementById('d1').setAttribute('style', 'color: blue'));\naddStyle('created style', 'q { color: red; background: blue; border: 1px solid green }');\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "report-only": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "style-src 'none' 'report-sample'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script></head><body>\n<style onload=\"out.loads.push('style load')\" onerror=\"out.loads.push('style error')\">p { color: red }</style>\n<div id=d1 style=\"color: red\"></div>\n<script>\nattempt('setAttribute', () => document.getElementById('d1').setAttribute('style', 'color: blue'));\naddStyle('created style', 'q { color: red; background: blue; border: 1px solid green }');\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "report-only-base": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "style-src 'self' 'report-sample'; base-uri 'none'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><base href=\"/ro-base/\">\n</head><body>\n<style onload=\"out.loads.push('style load')\" onerror=\"out.loads.push('style error')\">t { color: red }</style>\n<div style=\"color: red; background: blue; border: 1px solid green; margin: 0\"></div>\n<script>\nattempt('base', base);\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "meta": {
+   "/p": {
+    "headers": [],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><style onload=\"out.loads.push('before style load')\" onerror=\"out.loads.push('before style error')\">r{}</style>\n<meta http-equiv=\"Content-Security-Policy\" content=\"style-src 'none'; base-uri 'none'\">\n<style onload=\"out.loads.push('after style load')\" onerror=\"out.loads.push('after style error')\">s{}</style>\n</head><body>\n<div style=\"color: red\"></div>\n<base href=\"/meta-base/\">\n<script>\nattempt('base', base);\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "base-uri": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "base-uri 'self'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n</script><base href=\"http://localhost/x/\">\n</head><body>\n<img id=i1 src=\"pic.svg\">\n<script>\nconst b = document.querySelector('base');\nattempt('parsed base', base);\nattempt('img src', () => document.getElementById('i1').src.replace(location.origin, '{O}'));\nattempt('same origin', () => { b.href = '/same/'; return base(); });\nattempt('other origin', () => { b.href = 'http://localhost/y/'; return base(); });\nattempt('url-encoded host', () => { b.href = 'http://%6cocalhost/z/'; return base(); });\nattempt('no href', () => { b.removeAttribute('href'); return base(); });\nattempt('created base', () => { const c = document.createElement('base'); c.href = 'http://localhost/w/';\n  document.head.prepend(c); const r = base(); c.remove(); return r; });\nfinish(() => { out.pictures = resources('pic.svg'); });\n</script></body></html>"
+   },
+   "/pic.svg": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  },
+  "xhtml": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "style-src 'none'"
+     ],
+     [
+      "Content-Type",
+      "application/xhtml+xml; charset=utf-8"
+     ]
+    ],
+    "body": "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><script><![CDATA[\nwindow.out = {events: [], log: [], loads: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI.replace(location.origin, '{O}'),\n  e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nfunction watch(el, name) {\n  el.addEventListener('load', () => out.loads.push(name + ' load'));\n  el.addEventListener('error', () => out.loads.push(name + ' error'));\n  return el;\n}\nfunction addStyle(name, text, nonce) {\n  const s = watch(document.createElement('style'), name);\n  if (nonce !== undefined) s.nonce = nonce;\n  s.textContent = text;\n  document.head.append(s);\n  return s;\n}\nconst base = () => document.baseURI.replace(location.origin, '{O}');\nconst resources = part => performance.getEntriesByType('resource').filter(e => e.name.includes(part))\n  .map(e => e.name.replace(location.origin, '{O}') + ' ' + e.initiatorType);\nfunction finish(extra) {\n  window.addEventListener('load', () => wait(300).then(() => {\n    if (extra) extra();\n    out.loads.sort();\n    out.done = true;\n  }));\n}\n]]></script><style>u { color: red }</style>\n</head><body>\n<div id=\"x1\" style=\"color: red\"></div>\n<script>\nattempt('x setAttribute', () => document.getElementById('x1').setAttribute('style', 'color: blue'));\nfinish();\n</script></body></html>"
+   },
+   "/favicon.ico": {
+    "headers": [
+     [
+      "Content-Type",
+      "image/svg+xml"
+     ]
+    ],
+    "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"/>"
+   }
+  }
+ },
+ "record": {
+  "no-policy": {
+   "value": {
+    "events": [],
+    "log": [
+     "setAttribute ok",
+     "setAttribute again ok",
+     "setAttributeNS ok",
+     "Attr value ok",
+     "removeAttribute ok",
+     "toggleAttribute ok true",
+     "svg setAttribute ok",
+     "detached ok",
+     "xlink style ok",
+     "cloneNode ok ",
+     "importNode ok ",
+     "innerHTML attribute ok 1",
+     "innerHTML style ok 1",
+     "text change ok",
+     "type change ok",
+     "remove ok",
+     "other type ok",
+     "DOMParser attribute ok 1",
+     "DOMParser style ok 1",
+     "createHTMLDocument attribute ok 1",
+     "createHTMLDocument style ok 1",
+     "template ok 2",
+     "base ok {O}/p"
+    ],
+    "loads": [
+     "body style load",
+     "created style load",
+     "created style load",
+     "created style load",
+     "empty style load",
+     "head style load"
+    ],
+    "imports": [
+     "{O}/imp.css?head css"
+    ],
+    "done": true
+   },
+   "console": []
+  },
+  "style-src-none": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      34,
+      105,
+      "/p",
+      "style-src 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      37,
+      31,
+      "/p",
+      "style-src 'none'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      38,
+      37,
+      "/p",
+      "style-src 'none'",
+      "",
+      "rect"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      39,
+      36,
+      "/p",
+      "style-src 'none'",
+      "",
+      "mi"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      40,
+      96,
+      "/p",
+      "style-src 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "",
+      0,
+      0,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      44,
+      33,
+      "/p",
+      "style-src 'none'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      46,
+      35,
+      "/p",
+      "style-src 'none'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      47,
+      65,
+      "/p",
+      "style-src 'none'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      49,
+      36,
+      "/p",
+      "style-src 'none'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      50,
+      65,
+      "/p",
+      "style-src 'none'",
+      "",
+      "rect"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      51,
+      58,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      56,
+      15,
+      "/p",
+      "style-src 'none'",
+      "",
+      "P"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      58,
+      15,
+      "/p",
+      "style-src 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      21,
+      17,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      60,
+      47,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      60,
+      47,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      61,
+      40,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      21,
+      17,
+      "/p",
+      "style-src 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      65,
+      78,
+      "/p",
+      "style-src 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      66,
+      54,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      68,
+      50,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      71,
+      22,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      73,
+      22,
+      "/p",
+      "style-src 'none'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "setAttribute ok",
+     "setAttribute again ok",
+     "setAttributeNS ok",
+     "Attr value ok",
+     "removeAttribute ok",
+     "toggleAttribute ok true",
+     "svg setAttribute ok",
+     "detached ok",
+     "xlink style ok",
+     "cloneNode ok ",
+     "importNode ok ",
+     "innerHTML attribute ok 1",
+     "innerHTML style ok 1",
+     "text change ok",
+     "type change ok",
+     "remove ok",
+     "other type ok",
+     "DOMParser attribute ok 1",
+     "DOMParser style ok 1",
+     "createHTMLDocument attribute ok 1",
+     "createHTMLDocument style ok 1",
+     "template ok 2",
+     "base ok {O}/p"
+    ],
+    "loads": [
+     "body style error",
+     "created style error",
+     "created style error",
+     "created style error",
+     "empty style error",
+     "head style error",
+     "other type style error"
+    ],
+    "imports": [
+     "{O}/imp.css?head css"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-/fiUaAvAbbQ9/hmBG7pw8gyKWzTpYEPAmgDLBf2oZ9Q='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-tt1uJEsVCWXSutrV7UiXdcRaVHlWvVndUCJUUZsKtn0='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-O28scEPi1wp28nkUG+W8j5nTbUOBZEuee0EWEjDpinQ='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-g9xVkxhur56NPRA7dMby0qho3ak3rwpNPux9paJjK/s='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-9PK+x51HIBJTF8W3h1GfrMo58ngBW77+9GoJi1XM6sw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-DgRpL2tIaOl1wDnouTJCaeL2uVNxoq8SfQBCzRGjPd8='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-BP1thPNtqnSsqvF6qJLsobJYYu3zqiKT9sHSw4zvApw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-qpCuTXOlmI6BCRZEbTMWDmNFwniwmH8hg0yld3h3E8U='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-O79ShlB1TPMs8gkpDkUJkWQhFvGaFJZxt9WDobQhS3U='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-tkSbCh5zRBHrFzQVnLPbVsFoqBTROmau8lDNxWH5FSU='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-mq9dbch59XVxRMu8qP1rdFAjkzBCVi+sB8lKeTM4O4Y='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-aSkiTGbIqKx9JE+AVlRCO3BouCjjchQP6faQQ1VelKg='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-cSruL40PWrYtaDG5sqQu3gLY1M5PIWVRFc8MZH5QBfc='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-cSruL40PWrYtaDG5sqQu3gLY1M5PIWVRFc8MZH5QBfc='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-/gNxuVz3SdgrcAaKRMpeI+c/ITOi+EgivEaiX7TcUJY='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-5TSzIF484EyO4kS/YU/o7a0GWyKw4qPDe8pheQ97Ny8='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-vz6LH0DgSdSJ2yqPT4xC0GL7Gk6LTE/ZSHpi+yYGwbE='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-bqQva48wYTNXEw59Wy/kL+hSmVacXDLTsy6tyVcXkNA='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-d7Tm0EP937ip43ZCsTKWHeSkQX6fxHRg3ink4sX32gA='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ]
+   ]
+  },
+  "nonce-and-hash": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      36,
+      104,
+      "/p",
+      "style-src 'nonce-s1' 'sha256-9NwQsXQKYuKakTeayoe8aUR4HMDVmsanD/+zskejKO4=' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=' 'unsafe-inline'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      39,
+      33,
+      "/p",
+      "style-src 'nonce-s1' 'sha256-9NwQsXQKYuKakTeayoe8aUR4HMDVmsanD/+zskejKO4=' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=' 'unsafe-inline'",
+      "",
+      "DIV"
+     ]
+    ],
+    "log": [
+     "attribute nonce ok",
+     "hashed attribute ok"
+    ],
+    "loads": [
+     "IDL nonce load",
+     "attribute nonce load",
+     "bad nonce error",
+     "created hashed load",
+     "hashed load",
+     "nonce style load",
+     "odd nonce load"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'nonce-s1' 'sha256-9NwQsXQKYuKakTeayoe8aUR4HMDVmsanD/+zskejKO4=' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=' 'unsafe-inline''. Note that 'unsafe-inline' is ignored if either a hash or nonce value is present in the source list. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'nonce-s1' 'sha256-9NwQsXQKYuKakTeayoe8aUR4HMDVmsanD/+zskejKO4=' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=' 'unsafe-inline''. Note that 'unsafe-inline' is ignored if either a hash or nonce value is present in the source list. The action has been blocked."
+    ]
+   ]
+  },
+  "unsafe-hashes": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      36,
+      31,
+      "/p",
+      "style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M='",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      40,
+      54,
+      "/p",
+      "style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M='",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      21,
+      17,
+      "/p",
+      "style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M='",
+      "",
+      "STYLE"
+     ]
+    ],
+    "log": [
+     "matching ok",
+     "other ok"
+    ],
+    "loads": [
+     "hashed load",
+     "other style error"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=''. Either the 'unsafe-inline' keyword, a hash ('sha256-9PK+x51HIBJTF8W3h1GfrMo58ngBW77+9GoJi1XM6sw='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'unsafe-hashes' 'sha256-HLYQotPQVFHlyWBffjUNhxiEp+gC3dhxk60JPorML7M=''. Either the 'unsafe-inline' keyword, a hash ('sha256-SlEMkwuqXv/kYCQ4OaEd9Z2QQ3WSQPLDZATE/uN6uJU='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ]
+   ]
+  },
+  "style-src-elem-none": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      35,
+      86,
+      "/p",
+      "style-src-elem 'none'; style-src-attr 'unsafe-inline'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      21,
+      17,
+      "/p",
+      "style-src-elem 'none'; style-src-attr 'unsafe-inline'",
+      "",
+      "STYLE"
+     ]
+    ],
+    "log": [
+     "setAttribute ok"
+    ],
+    "loads": [
+     "created style error",
+     "style error"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src-elem 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-ngewhhP73WDIbgwseeu52VAAJgKdGUsu1IUQQsAm8m4='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src-elem 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-q3wVboCd+0SEbbOSc3If71NBUTK/li21fzRw0iLj+ic='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ]
+   ]
+  },
+  "style-src-attr-none": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      36,
+      31,
+      "/p",
+      "style-src-attr 'none'; style-src 'unsafe-inline'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      38,
+      61,
+      "/p",
+      "style-src-attr 'none'; style-src 'unsafe-inline'",
+      "",
+      "DIV"
+     ]
+    ],
+    "log": [
+     "setAttribute ok"
+    ],
+    "loads": [
+     "created style load",
+     "style load"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src-attr 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src-attr 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-9PK+x51HIBJTF8W3h1GfrMo58ngBW77+9GoJi1XM6sw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ]
+   ]
+  },
+  "default-src": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      35,
+      86,
+      "/p",
+      "default-src 'none'; script-src 'unsafe-inline'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      36,
+      31,
+      "/p",
+      "default-src 'none'; script-src 'unsafe-inline'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      38,
+      61,
+      "/p",
+      "default-src 'none'; script-src 'unsafe-inline'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      21,
+      17,
+      "/p",
+      "default-src 'none'; script-src 'unsafe-inline'",
+      "",
+      "STYLE"
+     ]
+    ],
+    "log": [
+     "setAttribute ok"
+    ],
+    "loads": [
+     "created style error",
+     "style error"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'default-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-ngewhhP73WDIbgwseeu52VAAJgKdGUsu1IUQQsAm8m4='), or a nonce ('nonce-...') is required to enable inline execution. Note also that 'style-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'default-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. Note also that 'style-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'default-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-9PK+x51HIBJTF8W3h1GfrMo58ngBW77+9GoJi1XM6sw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. Note also that 'style-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'default-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-q3wVboCd+0SEbbOSc3If71NBUTK/li21fzRw0iLj+ic='), or a nonce ('nonce-...') is required to enable inline execution. Note also that 'style-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+    ]
+   ]
+  },
+  "report-only": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "report",
+      "p { color: red }",
+      200,
+      "/p",
+      35,
+      86,
+      "/p",
+      "style-src 'none' 'report-sample'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "report",
+      "color: red",
+      200,
+      "/p",
+      36,
+      31,
+      "/p",
+      "style-src 'none' 'report-sample'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "report",
+      "color: blue",
+      200,
+      "/p",
+      38,
+      61,
+      "/p",
+      "style-src 'none' 'report-sample'",
+      "",
+      "DIV"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "report",
+      "q { color: red; background: blue; border",
+      200,
+      "/p",
+      21,
+      17,
+      "/p",
+      "style-src 'none' 'report-sample'",
+      "",
+      "STYLE"
+     ]
+    ],
+    "log": [
+     "setAttribute ok"
+    ],
+    "loads": [
+     "created style load",
+     "style load"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "info",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-ngewhhP73WDIbgwseeu52VAAJgKdGUsu1IUQQsAm8m4='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-9PK+x51HIBJTF8W3h1GfrMo58ngBW77+9GoJi1XM6sw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-q3wVboCd+0SEbbOSc3If71NBUTK/li21fzRw0iLj+ic='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ]
+  },
+  "report-only-base": {
+   "value": {
+    "events": [
+     [
+      "{O}/ro-base/",
+      "base-uri",
+      "base-uri",
+      "report",
+      "",
+      200,
+      "/p",
+      34,
+      33,
+      "/p",
+      "style-src 'self' 'report-sample'; base-uri 'none'",
+      "",
+      "#document"
+     ],
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "report",
+      "t { color: red }",
+      200,
+      "/p",
+      36,
+      86,
+      "/p",
+      "style-src 'self' 'report-sample'; base-uri 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "report",
+      "color: red; background: blue; border: 1p",
+      200,
+      "/p",
+      37,
+      79,
+      "/p",
+      "style-src 'self' 'report-sample'; base-uri 'none'",
+      "",
+      "DIV"
+     ]
+    ],
+    "log": [
+     "base ok {O}/ro-base/"
+    ],
+    "loads": [
+     "style load"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "info",
+     "Setting the document's base URI to 'http://{A}/ro-base/' violates the following Content Security Policy directive: \"base-uri 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'self' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-YErp57notF1gAIe71fHomPqj0tyyEQfM2ZltNjIhJjg='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'self' 'report-sample''. Either the 'unsafe-inline' keyword, a hash ('sha256-NX9RTT6LdaY2DUIvulop2DP8jfCJDFrXjwD7+EzmXE0='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ]
+  },
+  "meta": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      36,
+      98,
+      "/p",
+      "style-src 'none'; base-uri 'none'",
+      "",
+      "STYLE"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      38,
+      25,
+      "/p",
+      "style-src 'none'; base-uri 'none'",
+      "",
+      "DIV"
+     ],
+     [
+      "{O}/meta-base/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      39,
+      26,
+      "/p",
+      "style-src 'none'; base-uri 'none'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "base ok {O}/p"
+    ],
+    "loads": [
+     "after style error",
+     "before style load"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-20K7jJGyoJBULG3JejR3sgao028nqWw/BmRa+n3Gac8='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Setting the document's base URI to 'http://{A}/meta-base/' violates the following Content Security Policy directive: \"base-uri 'none'\". The action has been blocked."
+    ]
+   ]
+  },
+  "base-uri": {
+   "value": {
+    "events": [
+     [
+      "http://localhost/x/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      34,
+      43,
+      "/p",
+      "base-uri 'self'",
+      "",
+      "#document"
+     ],
+     [
+      "http://localhost/y/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      42,
+      40,
+      "/p",
+      "base-uri 'self'",
+      "",
+      "#document"
+     ],
+     [
+      "http://localhost/z/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      43,
+      44,
+      "/p",
+      "base-uri 'self'",
+      "",
+      "#document"
+     ],
+     [
+      "http://localhost/w/",
+      "base-uri",
+      "base-uri",
+      "enforce",
+      "",
+      200,
+      "/p",
+      46,
+      17,
+      "/p",
+      "base-uri 'self'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "parsed base ok {O}/p",
+     "img src ok {O}/pic.svg",
+     "same origin ok {O}/same/",
+     "other origin ok {O}/p",
+     "url-encoded host ok {O}/p",
+     "no href ok {O}/p",
+     "created base ok {O}/p"
+    ],
+    "loads": [],
+    "pictures": [
+     "{O}/pic.svg img"
+    ],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Setting the document's base URI to 'http://localhost/x/' violates the following Content Security Policy directive: \"base-uri 'self'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Setting the document's base URI to 'http://localhost/y/' violates the following Content Security Policy directive: \"base-uri 'self'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Setting the document's base URI to 'http://localhost/z/' violates the following Content Security Policy directive: \"base-uri 'self'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Setting the document's base URI to 'http://localhost/w/' violates the following Content Security Policy directive: \"base-uri 'self'\". The action has been blocked."
+    ]
+   ]
+  },
+  "xhtml": {
+   "value": {
+    "events": [
+     [
+      "inline",
+      "style-src-elem",
+      "style-src-elem",
+      "enforce",
+      "",
+      200,
+      "/p",
+      34,
+      19,
+      "/p",
+      "style-src 'none'",
+      "",
+      "style"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      36,
+      32,
+      "/p",
+      "style-src 'none'",
+      "",
+      "div"
+     ],
+     [
+      "inline",
+      "style-src-attr",
+      "style-src-attr",
+      "enforce",
+      "",
+      200,
+      "/p",
+      38,
+      63,
+      "/p",
+      "style-src 'none'",
+      "",
+      "div"
+     ]
+    ],
+    "log": [
+     "x setAttribute ok"
+    ],
+    "loads": [],
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-H7ecJ5fLz7K65SFpt66SeWCdST/t2m+4cQpxJpjQyRE='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ],
+    [
+     "error",
+     "Applying inline style violates the following Content Security Policy directive 'style-src 'none''. Either the 'unsafe-inline' keyword, a hash ('sha256-9PK+x51HIBJTF8W3h1GfrMo58ngBW77+9GoJi1XM6sw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present. The action has been blocked."
+    ]
+   ]
+  }
+ }
+}

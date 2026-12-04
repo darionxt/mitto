@@ -9,6 +9,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/sizes_attribute_parser.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_write_intervention.h"
 #include "mitto/dom/fetcher.h"
@@ -1010,6 +1011,10 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
   }
   media_values_.strict_mode = !document.InQuirksMode();
   css_scanner_.SetReferrerPolicy(referrer_policy_);
+  if (Window* const context = document.ContextWindow()) {
+    content_security_policy_ =
+        context->GetContentSecurityPolicy()->GetParsedPolicies();
+  }
 }
 
 TokenPreloadScanner::~TokenPreloadScanner() = default;
@@ -1173,11 +1178,10 @@ void TokenPreloadScanner::UpdatePredictedBaseUrl(const HtmlToken& token) {
     return;
   }
   const GURL url = document_url_.Resolve(StripHTMLSpaces(*href));
-  // A Page enforces no Content Security Policy's base-uri yet.
-  predicted_base_element_url_ =
-      url.is_valid() && !url.SchemeIs("data") && !url.SchemeIs("javascript")
-          ? url
-          : GURL();
+  const bool is_valid_base_url =
+      url.is_valid() && !url.SchemeIs("data") && !url.SchemeIs("javascript") &&
+      ContentSecurityPolicy::AllowBaseURI(url, content_security_policy_);
+  predicted_base_element_url_ = is_valid_base_url ? url : GURL();
 }
 
 HtmlPreloadScanner::Result::Result() = default;

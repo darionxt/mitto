@@ -7,6 +7,7 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_style_element.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/qualified_name.h"
@@ -49,11 +50,15 @@ void HTMLStyleElement::Trace(cppgc::Visitor* visitor) const {
 void HTMLStyleElement::SetCreatedByParser() {
   created_by_parser_ = true;
   has_finished_parsing_children_ = false;
+  start_position_ = GetDocument().ParserPositionOutsideWrite();
 }
 
 void HTMLStyleElement::FinishParsingChildren() {
-  Process();
+  const ProcessingResult result = Process();
   has_finished_parsing_children_ = true;
+  if (result == ProcessingResult::kFatalError) {
+    ScheduleEvent(/*loaded=*/false);
+  }
 }
 
 Node::InsertionNotificationRequest HTMLStyleElement::InsertedInto(
@@ -62,7 +67,7 @@ Node::InsertionNotificationRequest HTMLStyleElement::InsertedInto(
   // StyleElement::ProcessStyleSheet(): one the parser makes waits for the
   // end of its text.
   if (IsConnected() && has_finished_parsing_children_) {
-    Process();
+    ProcessAndNotify();
   }
   return InsertionNotificationRequest::kInsertionDone;
 }
@@ -79,7 +84,7 @@ void HTMLStyleElement::ChildrenChanged(ChildrenChangeType type,
                                        bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
   if (has_finished_parsing_children_) {
-    Process();
+    ProcessAndNotify();
   }
 }
 
@@ -108,19 +113,55 @@ void HTMLStyleElement::AttributeChanged(const QualifiedName& name,
   // A change of media changes which rules apply, and fetches nothing.
 }
 
-void HTMLStyleElement::Process() {
-  if (!IsConnected()) {
-    return;
+void HTMLStyleElement::ProcessAndNotify() {
+  if (Process() == ProcessingResult::kFatalError) {
+    ScheduleEvent(/*loaded=*/false);
   }
-  // StyleElement::CreateSheetOrModule(), for a sheet that no Content
-  // Security Policy refuses, which a Page does not enforce for style.
+}
+
+bool HTMLStyleElement::AllowInlineStyle(const std::u16string& text) {
+  // CSP is bypassed for style elements in user agent shadow DOM, of which a
+  // Page has none. A document of no execution context, which every document
+  // of a Page has, would refuse it.
+  Window* const context = GetDocument().ContextWindow();
+  if (!context) {
+    return true;
+  }
+  ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
+  // Without policies, which allow everything, the document's URL, which a
+  // data: URL's document holds whole, is not copied for each element.
+  if (csp->GetParsedPolicies().empty()) {
+    return true;
+  }
+  ContentSecurityPolicy::ContextLocation location;
+  if (start_position_) {
+    location = {.url = GetDocument().UrlForBinding(),
+                .line = start_position_->line + 1,
+                .column = start_position_->column + 1};
+  }
+  return csp->AllowInline(ContentSecurityPolicy::InlineType::kStyle, this, text,
+                          Nonce(), location);
+}
+
+HTMLStyleElement::ProcessingResult HTMLStyleElement::Process() {
+  if (!IsConnected()) {
+    return ProcessingResult::kSuccessful;
+  }
+  // StyleElement::CreateSheetOrModule(). A Page has no declarative CSS
+  // modules, which Chrome 157 does not enable, so the policies check only
+  // its text as style.
+  const std::u16string text = ChildTextContent();
+  const bool passes_content_security_policy_checks = AllowInlineStyle(text);
   if (sheet_) {
     ClearSheet();
   }
   const std::u16string* type = FindAttribute(u"type");
-  if (type && !type->empty() &&
-      !base::EqualsCaseInsensitiveASCII(*type, u"text/css")) {
-    return;
+  if (!passes_content_security_policy_checks ||
+      (type && !type->empty() &&
+       !base::EqualsCaseInsensitiveASCII(*type, u"text/css"))) {
+    return passes_content_security_policy_checks
+               ? ProcessingResult::kSuccessful
+               : ProcessingResult::kFatalError;
   }
   Document& document = GetDocument();
   const std::u16string* media = FindAttribute(u"media");
@@ -154,9 +195,10 @@ void HTMLStyleElement::Process() {
       document, GURL(), GURL(), StyleSheetReferrer(), document.Encoding(), this,
       nullptr);
   sheet_->SetRenderBlocking(render_blocking);
-  sheet_->ParseAuthorStyleSheet(ChildTextContent());
+  sheet_->ParseAuthorStyleSheet(text);
   loading_ = false;
   sheet_->CheckLoaded();
+  return ProcessingResult::kSuccessful;
 }
 
 void HTMLStyleElement::ClearSheet() {

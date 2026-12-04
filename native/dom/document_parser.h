@@ -149,6 +149,11 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   bool IsParsing() const { return state_ == State::kParsing; }
   // Where the parser is in the markup (HTMLDocumentParser::GetTextPosition()).
   MarkupPosition TextPosition() const;
+  // ScriptableDocumentParser::IsParsingAtLineNumber(): parsing, and neither
+  // waiting for a script nor running one.
+  bool IsParsingAtLineNumber() const {
+    return IsParsing() && !IsPaused() && !IsExecutingScript();
+  }
   bool IsStopping() const { return state_ == State::kStopping; }
   bool IsStopped() const { return state_ >= State::kStopped; }
   bool IsDetached() const { return state_ == State::kDetached; }
