@@ -40,6 +40,8 @@ BaseButtonInputType::BaseButtonInputType(Type type, HTMLInputElement& element)
 
 BaseButtonInputType::~BaseButtonInputType() = default;
 
+void BaseButtonInputType::AppendToFormData(FormData& form_data) const {}
+
 bool BaseButtonInputType::IsAutoDirectionalityFormAssociated() const {
   return true;
 }

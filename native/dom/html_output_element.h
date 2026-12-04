@@ -73,6 +73,12 @@ class HTMLOutputElement final : public HTMLFormControlElement {
   // whatever its custom error.
   bool WillValidate() const override;
 
+ protected:
+  // HTMLFormControlElement: back to the default value mode with its default
+  // value as its text, unless that is its value already, as Blink's
+  // ResetImpl().
+  void ResetImpl() override;
+
  private:
   // The DOM standard's "string replace all", as Blink's setTextContent().
   void ReplaceAllWithText(const std::u16string& text);

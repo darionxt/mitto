@@ -68,6 +68,9 @@ class FileInputType final : public InputType {
 
   // Required, and no file selected.
   bool ValueMissing(std::u16string_view value) const override;
+  // Each of its files, or for none a File of no name and no bytes, of the
+  // type application/octet-stream.
+  void AppendToFormData(FormData& form_data) const override;
 
  protected:
   std::u16string ValueMissingText() const override;

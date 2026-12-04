@@ -31,10 +31,23 @@
 
 #include "mitto/dom/reset_input_type.h"
 
+#include "mitto/dom/event.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_input_element.h"
+
 namespace mitto {
 
 ResetInputType::ResetInputType(HTMLInputElement& element)
     : BaseButtonInputType(Type::kReset, element) {}
+
+void ResetInputType::HandleDOMActivateEvent(Event& event) {
+  HTMLFormElement* const form = GetElement().Form();
+  if (GetElement().IsDisabledFormControl() || !form) {
+    return;
+  }
+  form->Reset();
+  event.SetDefaultHandled();
+}
 
 bool ResetInputType::SupportsValidation() const {
   return false;

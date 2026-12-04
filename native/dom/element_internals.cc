@@ -263,6 +263,32 @@ bool ElementInternals::IsElementInternals() const {
   return true;
 }
 
+void ElementInternals::AppendToFormData(FormData& form_data) {
+  if (target_->IsDisabledFormControl() || value_.IsNull()) {
+    return;
+  }
+  const std::u16string* const name = target_->FindAttribute(u"name");
+  if (FormData* const entries = value_.GetAsFormData()) {
+    for (size_t i = 0; i < entries->size(); ++i) {
+      const FormData::Entry& entry = *entries->EntryAt(i);
+      if (entry.IsFile()) {
+        form_data.Append(entry.name(), entry.file(), std::nullopt);
+      } else {
+        form_data.Append(entry.name(), entry.value());
+      }
+    }
+    return;
+  }
+  if (!name || name->empty()) {
+    return;
+  }
+  if (File* const file = value_.GetAsFile()) {
+    form_data.AppendFromElement(*name, file);
+  } else {
+    form_data.AppendFromElement(*name, value_.GetAsString());
+  }
+}
+
 bool ElementInternals::CustomError() const {
   return validity_flags_ && validity_flags_->custom_error;
 }

@@ -31,6 +31,7 @@
 namespace mitto {
 
 class FileList;
+class FormData;
 class HTMLDataListElement;
 class HTMLFormElement;
 class InputType;
@@ -146,13 +147,23 @@ class HTMLInputElement final : public TextControlElement {
   uint32_t Height() const;
   void SetHeight(uint32_t height);
 
-  // Node:
+  // Node: its type's activation (InputType::HandleDOMActivateEvent()), as
+  // Blink's RunActivationBehavior() runs it for a click no listener canceled.
   bool HasActivationBehavior() const override;
   EventDispatchHandlingState* LegacyPreActivationBehavior(
       Event& event) override;
   void RunActivationBehaviorBeforeDOMActivate(
       Event& event,
       EventDispatchHandlingState* state) override;
+  void RunActivationBehavior(Event& event,
+                             EventDispatchHandlingState* state) override;
+
+  // ListedElement's and HTMLFormControlElement's: its type's entries, for a
+  // type that has any, and whether it is a submit button and the submitter.
+  void AppendToFormData(FormData& form_data) override;
+  bool CanBeSuccessfulSubmitButton() const override;
+  bool IsActivatedSubmit() const override;
+  void SetActivatedSubmit(bool flag) override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
   // Element:
@@ -252,6 +263,10 @@ class HTMLInputElement final : public TextControlElement {
   Node* CloneWithoutChildren(Document& document) const override;
   // ListedElement: a candidate only of a type that supports validation.
   bool RecalcWillValidate() const override;
+  // HTMLFormControlElement: Blink's ResetImpl(): the value attribute as its
+  // own value, or no files, neither dirty, and the checked attribute as its
+  // checkedness, not dirty.
+  void ResetImpl() override;
 
  private:
   friend class HTMLFormElement;
@@ -310,6 +325,7 @@ class HTMLInputElement final : public TextControlElement {
   bool is_checked_ = false;
   bool dirty_checkedness_ = false;
   bool is_indeterminate_ = false;
+  bool is_activated_submit_ = false;
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;

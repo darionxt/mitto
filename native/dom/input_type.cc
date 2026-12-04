@@ -50,6 +50,7 @@
 #include "mitto/dom/date_time_local_input_type.h"
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/file_input_type.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/hidden_input_type.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/image_input_type.h"
@@ -198,6 +199,33 @@ void InputType::Trace(cppgc::Visitor* visitor) const {
 std::u16string_view InputType::FormControlTypeAsString() const {
   return kTypeNames[static_cast<size_t>(type_)].first;
 }
+
+bool InputType::IsFormDataAppendable() const {
+  // There is no form data unless there's a name for non-image types.
+  const std::u16string* const name = GetElement().FindAttribute(u"name");
+  return name && !name->empty();
+}
+
+void InputType::AppendToFormData(FormData& form_data) const {
+  const HTMLInputElement& element = GetElement();
+  const std::u16string* const name = element.FindAttribute(u"name");
+  if (type_ != Type::kSubmit) {
+    form_data.AppendFromElement(name ? *name : std::u16string(),
+                                element.Value());
+  }
+  if (IsAutoDirectionalityFormAssociated()) {
+    if (const std::u16string* const dirname =
+            element.FindAttribute(u"dirname")) {
+      form_data.AppendFromElement(*dirname, element.DirectionForFormData());
+    }
+  }
+}
+
+bool InputType::CanBeSuccessfulSubmitButton() const {
+  return false;
+}
+
+void InputType::HandleDOMActivateEvent(Event& event) {}
 
 bool InputType::IsAutoDirectionalityFormAssociated() const {
   return false;

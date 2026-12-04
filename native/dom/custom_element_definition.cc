@@ -460,6 +460,10 @@ bool CustomElementDefinition::HasFormDisabledCallback() const {
   return !form_disabled_callback_.IsEmpty();
 }
 
+bool CustomElementDefinition::HasFormResetCallback() const {
+  return !form_reset_callback_.IsEmpty();
+}
+
 HTMLElement* CustomElementDefinition::CreateElementForConstructor(
     Document& document) {
   HTMLElement* element = nullptr;
@@ -767,6 +771,12 @@ void CustomElementDefinition::EnqueueFormDisabledCallback(Element& element,
       element, *CustomElementReaction::CreateFormDisabled(*this, is_disabled));
 }
 
+void CustomElementDefinition::EnqueueFormResetCallback(Element& element) {
+  custom_element_reactions::Enqueue(
+      element, *CustomElementReaction::CreateCallback(
+                   CustomElementReaction::Kind::kFormReset, *this));
+}
+
 void CustomElementDefinition::RunCallback(
     const v8::TracedReference<v8::Function>& callback,
     Element& element,
@@ -861,6 +871,10 @@ void CustomElementDefinition::RunFormAssociatedCallback(
                                        ? nullable_form->ToV8(isolate)
                                        : v8::Null(isolate).As<v8::Value>()};
                              });
+}
+
+void CustomElementDefinition::RunFormResetCallback(Element& element) {
+  RunCallback(form_reset_callback_, element, {});
 }
 
 void CustomElementDefinition::RunFormDisabledCallback(Element& element,

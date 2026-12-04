@@ -84,6 +84,12 @@ class TextControlElement : public HTMLFormControlElement {
   uint32_t SelectionStart() const;
   uint32_t SelectionEnd() const;
   std::u16string SelectionDirection() const;
+
+  // The entry of its dirname attribute, as Blink's DirectionForFormData()
+  // finds it: the dir attribute of it or its nearest HTML ancestor with an
+  // ltr or rtl one, as written, or the directionality of one with auto, or
+  // "ltr"; a telephone input looks no further than itself.
+  std::u16string DirectionForFormData() const;
   void SetSelectionStart(uint32_t start);
   void SetSelectionEnd(uint32_t end);
   void SetSelectionDirection(const std::u16string& direction);

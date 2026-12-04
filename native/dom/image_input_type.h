@@ -50,6 +50,13 @@ class ImageInputType final : public BaseButtonInputType {
   bool IsAutoDirectionalityFormAssociated() const override;
   // Never a candidate for constraint validation.
   bool SupportsValidation() const override;
+  // As the submitter, the x and y of where its click was, as name.x and
+  // name.y, or x and y without a name. Blink keeps where an activation's
+  // click was, which a Page's input does not give it, so they are 0, as
+  // they are in Blink for a button that no click activated.
+  bool IsFormDataAppendable() const override;
+  void AppendToFormData(FormData& form_data) const override;
+  bool CanBeSuccessfulSubmitButton() const override;
 };
 
 }  // namespace mitto

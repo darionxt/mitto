@@ -79,6 +79,16 @@ void HTMLFormControlElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
+bool HTMLFormControlElement::CanBeSuccessfulSubmitButton() const {
+  return false;
+}
+
+bool HTMLFormControlElement::IsActivatedSubmit() const {
+  return false;
+}
+
+void HTMLFormControlElement::SetActivatedSubmit(bool flag) {}
+
 const HTMLElement& HTMLFormControlElement::ToHTMLElement() const {
   return *this;
 }

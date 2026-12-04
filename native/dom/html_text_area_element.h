@@ -39,6 +39,8 @@
 
 namespace mitto {
 
+class FormData;
+
 class HTMLTextAreaElement final : public TextControlElement {
  public:
   static HTMLTextAreaElement* Create(Document& document);
@@ -85,11 +87,19 @@ class HTMLTextAreaElement final : public TextControlElement {
   // tooLong and tooShort come only from a user's edit, as for an input.
   bool ValueMissing() const override;
   std::u16string ValidationMessage() const override;
+  // Its name and its value, as Blink's AppendToFormData() gives them, with
+  // the dirname attribute's entry. Blink's value with the line breaks of
+  // wrap=hard needs the lines of its layout, which a Page has none of
+  // (roadmap, M9), so it gives the value as it is.
+  void AppendToFormData(FormData& form_data) override;
 
  protected:
   // Node: a copy keeps the value, which puts its selection at its start, and
   // whether it is dirty, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;
+  // HTMLFormControlElement: its default value, not dirty, as Blink's
+  // ResetImpl() sets it.
+  void ResetImpl() override;
 
  private:
   void SetNonDirtyValue(const std::u16string& value,

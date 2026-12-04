@@ -31,9 +31,20 @@
 
 #include "mitto/dom/hidden_input_type.h"
 
+#include "base/strings/string_util.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
 
 namespace mitto {
+
+void HiddenInputType::AppendToFormData(FormData& form_data) const {
+  const std::u16string* const name = GetElement().FindAttribute(u"name");
+  if (name && base::EqualsCaseInsensitiveASCII(*name, u"_charset_")) {
+    form_data.AppendFromElement(*name, form_data.EncodingName());
+    return;
+  }
+  InputType::AppendToFormData(form_data);
+}
 
 HiddenInputType::HiddenInputType(HTMLInputElement& element)
     : InputType(Type::kHidden, element) {}

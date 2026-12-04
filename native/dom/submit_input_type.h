@@ -45,6 +45,10 @@ class SubmitInputType final : public BaseButtonInputType {
 
   // InputType:
   bool SupportsRequired() const override;
+  // As the submitter, its name and its value, or "Submit" without a value
+  // attribute.
+  void AppendToFormData(FormData& form_data) const override;
+  bool CanBeSuccessfulSubmitButton() const override;
 };
 
 }  // namespace mitto

@@ -157,6 +157,14 @@ void EnqueueFormAssociatedCallback(Element& element,
   }
 }
 
+void EnqueueFormResetCallback(Element& element) {
+  CustomElementDefinition* const definition =
+      element.GetCustomElementDefinition();
+  if (definition && definition->HasFormResetCallback()) {
+    definition->EnqueueFormResetCallback(element);
+  }
+}
+
 void EnqueueFormDisabledCallback(Element& element, bool is_disabled) {
   CustomElementDefinition* const definition =
       element.GetCustomElementDefinition();

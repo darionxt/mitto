@@ -61,6 +61,7 @@ namespace mitto {
 class Document;
 class Element;
 class FormAttributeTargetObserver;
+class FormData;
 class HTMLElement;
 class HTMLFormElement;
 class Node;
@@ -92,6 +93,10 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   virtual bool IsEnumeratable() const = 0;
   // Whether it is the ElementInternals of a form-associated custom element.
   virtual bool IsElementInternals() const;
+  // Its entries of its form's entry list, as Blink's AppendToFormData() adds
+  // them, which the form asks of it unless it is disabled: none, but for a
+  // subclass with entries.
+  virtual void AppendToFormData(FormData& form_data);
 
   // The HTML Standard's "reset the form owner", as Blink's ResetFormOwner()
   // runs it.

@@ -2,8 +2,9 @@
 // a string or a File, as Blink's FormData keeps them. A Blob that goes in
 // becomes a File named "blob", or the name given, of the same bytes. Its
 // body is multipart/form-data, as Blink's EncodeMultiPartFormData() writes
-// it. `new FormData(form)` is a Known Gap until forms build entry lists
-// (#281): it gives an empty FormData.
+// it. `new FormData(form, submitter)` takes the entry list that the form
+// constructs (html_form_element.h), in UTF-8, the encoding that a hidden
+// input named _charset_ gives.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/form_data.h
 // Upstream: third_party/blink/renderer/core/html/forms/form_data.cc
@@ -81,7 +82,11 @@ class FormData final : public bindings::ScriptWrappable {
     std::string ContentType() const;
   };
 
-  // `new FormData(form, submitter)`.
+  // `new FormData(form, submitter)`, as Blink's Create() checks its
+  // arguments: a submitter must be a submit button whose form owner is the
+  // form, and the form must not be constructing its entry list already. It
+  // holds the entries of the list, apart from the FormData that the formdata
+  // event gave.
   static FormData* Create(const std::optional<HTMLFormElement*>& form,
                           HTMLElement* submitter,
                           bindings::ExceptionState& exception_state);
@@ -113,6 +118,15 @@ class FormData final : public bindings::ScriptWrappable {
            Blob* blob,
            const std::optional<std::u16string>& filename);
   bindings::PairIterationSource* CreateIterationSource();
+
+  // An entry of a form's entry list, as Blink's AppendFromElement() adds
+  // it, with each lone surrogate of the name and the value as U+FFFD.
+  void AppendFromElement(const std::u16string& name,
+                         const std::u16string& value);
+  void AppendFromElement(const std::u16string& name, File* file);
+  void AppendFromElement(const std::u16string& name, int value);
+  // The name of the encoding of the entry list: UTF-8.
+  std::u16string EncodingName() const { return u"UTF-8"; }
 
   size_t size() const { return entries_.size(); }
   const Entry* EntryAt(size_t index) const { return entries_[index]; }

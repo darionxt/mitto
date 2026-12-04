@@ -918,6 +918,48 @@ EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
   NOTREACHED();
 }
 
+void HTMLInputElement::RunActivationBehavior(
+    Event& event,
+    EventDispatchHandlingState* state) {
+  if (event.DefaultPrevented() || event.DefaultHandled()) {
+    return;
+  }
+  input_type_->HandleDOMActivateEvent(event);
+  if (event.DefaultHandled()) {
+    return;
+  }
+  TextControlElement::RunActivationBehavior(event, state);
+}
+
+void HTMLInputElement::AppendToFormData(FormData& form_data) {
+  if (input_type_->IsFormDataAppendable()) {
+    input_type_->AppendToFormData(form_data);
+  }
+}
+
+bool HTMLInputElement::IsActivatedSubmit() const {
+  return is_activated_submit_;
+}
+
+void HTMLInputElement::SetActivatedSubmit(bool flag) {
+  is_activated_submit_ = flag;
+}
+
+bool HTMLInputElement::CanBeSuccessfulSubmitButton() const {
+  return input_type_->CanBeSuccessfulSubmitButton();
+}
+
+void HTMLInputElement::ResetImpl() {
+  if (input_type_->GetValueMode() == InputType::ValueMode::kValue) {
+    const std::u16string* const value = FindAttribute(u"value");
+    SetNonDirtyValue(value ? *value : std::u16string());
+  } else if (input_type_->GetValueMode() == InputType::ValueMode::kFilename) {
+    SetNonDirtyValue(std::u16string());
+  }
+  SetChecked(FindAttribute(u"checked") != nullptr);
+  dirty_checkedness_ = false;
+}
+
 void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
     Event& event,
     EventDispatchHandlingState* handling_state) {

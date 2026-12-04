@@ -22,6 +22,10 @@
 
 #include "mitto/dom/image_input_type.h"
 
+#include "base/strings/strcat.h"
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/html_input_element.h"
+
 namespace mitto {
 
 ImageInputType::ImageInputType(HTMLInputElement& element)
@@ -29,6 +33,30 @@ ImageInputType::ImageInputType(HTMLInputElement& element)
 
 bool ImageInputType::IsAutoDirectionalityFormAssociated() const {
   return false;
+}
+
+bool ImageInputType::IsFormDataAppendable() const {
+  return true;
+}
+
+void ImageInputType::AppendToFormData(FormData& form_data) const {
+  if (!GetElement().IsActivatedSubmit()) {
+    return;
+  }
+  constexpr int kClickX = 0;
+  constexpr int kClickY = 0;
+  const std::u16string* const name = GetElement().FindAttribute(u"name");
+  if (!name || name->empty()) {
+    form_data.AppendFromElement(u"x", kClickX);
+    form_data.AppendFromElement(u"y", kClickY);
+    return;
+  }
+  form_data.AppendFromElement(base::StrCat({*name, u".x"}), kClickX);
+  form_data.AppendFromElement(base::StrCat({*name, u".y"}), kClickY);
+}
+
+bool ImageInputType::CanBeSuccessfulSubmitButton() const {
+  return true;
 }
 
 bool ImageInputType::SupportsValidation() const {

@@ -31,10 +31,31 @@
 
 #include "mitto/dom/submit_input_type.h"
 
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
+
 namespace mitto {
 
 SubmitInputType::SubmitInputType(HTMLInputElement& element)
     : BaseButtonInputType(Type::kSubmit, element) {}
+
+void SubmitInputType::AppendToFormData(FormData& form_data) const {
+  InputType::AppendToFormData(form_data);
+  if (GetElement().IsActivatedSubmit()) {
+    const std::u16string* const name = GetElement().FindAttribute(u"name");
+    // ValueOrDefaultLabel().
+    const std::u16string* const value = GetElement().FindAttribute(u"value");
+    form_data.AppendFromElement(name ? *name : std::u16string(),
+                                value ? *value
+                                      : Locale::DefaultLocale().QueryString(
+                                            Locale::StringId::kSubmitLabel));
+  }
+}
+
+bool SubmitInputType::CanBeSuccessfulSubmitButton() const {
+  return true;
+}
 
 bool SubmitInputType::SupportsRequired() const {
   return false;

@@ -26,13 +26,19 @@
 
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_form_element.h"
+#include "mitto/dom/custom_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/form_data_event.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_controls_collection.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -453,6 +459,66 @@ bool HTMLFormElement::IsValidElement() const {
     }
   }
   return true;
+}
+
+void HTMLFormElement::Reset() {
+  if (is_in_reset_function_ || !GetDocument().DefaultView()) {
+    return;
+  }
+  is_in_reset_function_ = true;
+  bindings::EventInit init;
+  init.bubbles = true;
+  init.cancelable = true;
+  Event* const event = Event::Create(u"reset", init);
+  event->SetTrusted(true);
+  if (!DispatchEvent(event)) {
+    is_in_reset_function_ = false;
+    return;
+  }
+  // A copy, since a reset can change the tree.
+  std::vector<cppgc::Persistent<ListedElement>> elements;
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    elements.emplace_back(element);
+  }
+  for (const cppgc::Persistent<ListedElement>& element : elements) {
+    HTMLElement& html_element = element->ToHTMLElement();
+    if (element->IsElementInternals()) {
+      custom_element::EnqueueFormResetCallback(html_element);
+    } else if (html_element.IsFormControlElement()) {
+      static_cast<HTMLFormControlElement&>(html_element).Reset();
+    }
+  }
+  is_in_reset_function_ = false;
+}
+
+FormData* HTMLFormElement::ConstructEntryList(
+    HTMLFormControlElement* submitter) {
+  if (is_constructing_entry_list_) {
+    return nullptr;
+  }
+  FormData* const form_data = FormData::Create();
+  const base::AutoReset<bool> entry_list_scope(&is_constructing_entry_list_,
+                                               true);
+  if (submitter) {
+    submitter->SetActivatedSubmit(true);
+  }
+  // A copy, since an element's entries can change the tree.
+  std::vector<cppgc::Persistent<ListedElement>> elements;
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    elements.emplace_back(element);
+  }
+  for (const cppgc::Persistent<ListedElement>& element : elements) {
+    if (!element->ToHTMLElement().IsDisabledFormControl()) {
+      element->AppendToFormData(*form_data);
+    }
+  }
+  FormDataEvent* const event = FormDataEvent::Create(*form_data);
+  event->SetTrusted(true);
+  DispatchEvent(event);
+  if (submitter) {
+    submitter->SetActivatedSubmit(false);
+  }
+  return form_data;
 }
 
 int HTMLFormElement::CheckInvalidControlsAndCollectUnhandled(
