@@ -28,6 +28,7 @@ NodeIteratorBase::NodeIteratorBase(v8::Isolate* isolate,
     v8::Local<v8::Context> creation_context;
     if (filter->GetCreationContext(isolate).ToLocal(&creation_context)) {
       relevant_ = ExecutionContext::From(isolate, creation_context);
+      relevant_context_.Reset(isolate, creation_context);
     }
     // CallbackInterfaceBase: a function is of its own realm; another object
     // has its creation context only if the incumbent realm may reach it
@@ -52,6 +53,7 @@ void NodeIteratorBase::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(filter_);
   visitor->Trace(incumbent_);
   visitor->Trace(relevant_);
+  visitor->Trace(relevant_context_);
 }
 
 v8::Local<v8::Object> NodeIteratorBase::Filter() const {
@@ -94,10 +96,8 @@ std::optional<uint16_t> NodeIteratorBase::AcceptNode(
         "provided callback failed due to cross origin access.");
     return std::nullopt;
   }
-  v8::Local<v8::Context> relevant;
-  if (!filter->GetCreationContext(isolate).ToLocal(&relevant)) {
-    relevant = context;
-  }
+  const v8::Local<v8::Context> relevant =
+      relevant_context_.IsEmpty() ? context : relevant_context_.Get(isolate);
   if ((relevant_ && !relevant_->HasContext()) ||
       !ExecutionContext::IsCallbackRunnable(isolate, relevant,
                                             incumbent_.Get())) {

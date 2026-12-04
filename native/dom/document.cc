@@ -20,9 +20,11 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
@@ -62,6 +64,7 @@
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/mathml_element.h"
+#include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_iterator.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -76,7 +79,6 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/script_forbidden_scope.h"
-#include "mitto/dom/script_values.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
@@ -586,20 +588,30 @@ std::u16string Document::ReadyState() const {
 
 v8::Local<v8::Promise> Document::HasStorageAccess() const {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  v8::Local<v8::Promise::Resolver> resolver;
-  if (!v8::Promise::Resolver::New(isolate->GetCurrentContext())
-           .ToLocal(&resolver)) {
-    return v8::Local<v8::Promise>();
+  // DocumentStorageAccess::hasStorageAccess(): a document with no frame, one
+  // that no window shows, one whose frame went or one that its frame left,
+  // rejects at once, in the relevant realm of the document, as Blink's
+  // ScriptPromise::RejectWithDOMException() makes the promise even where a
+  // resolver would settle nothing. The standalone program's window, which
+  // has no frame, has one while it has its context.
+  if (!window_ || (!window_->GetFrame() && !window_->HasContext())) {
+    const v8::Local<v8::Context> context =
+        bindings::ReceiverRealmScope::CreationContext(isolate);
+    const v8::Context::Scope context_scope(context);
+    return bindings::RejectedPromise(
+        isolate,
+        CreateDOMException(isolate, "InvalidStateError",
+                           "hasStorageAccess: Cannot be used unless the "
+                           "document is fully active."));
   }
-  // Blink answers false for an opaque origin, a credentialless document and
-  // outside a secure context, and otherwise whether the document's cookies are
-  // enabled, which they are in a new profile. The top-level about:blank, whose
-  // scripts are those of the standalone program, has a page's.
-  const bool access = window_ &&
-                      !(GetOrigin().opaque() && window_->IsInFrame()) &&
+  // Otherwise it resolves at once: false for an opaque origin, a
+  // credentialless document and outside a secure context, and otherwise
+  // whether the document's cookies are enabled, which they are in a new
+  // profile. The top-level about:blank, whose scripts are those of the
+  // standalone program, has a page's.
+  const bool access = !(GetOrigin().opaque() && window_->IsInFrame()) &&
                       !credentialless_ && window_->IsSecureContextForBindings();
-  ResolveFromTask(isolate, resolver, v8::Boolean::New(isolate, access));
-  return resolver->GetPromise();
+  return bindings::PromiseResolve(isolate, v8::Boolean::New(isolate, access));
 }
 
 const base::UnguessableToken& Document::CredentiallessNonce() const {

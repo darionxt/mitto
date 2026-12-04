@@ -10,8 +10,9 @@ through the Session, tests/frames_place_cases.js for a frame's viewport, its anc
 API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active,
 tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame,
 tests/frames_downloads_cases.js, on a DownloadsServer, for frames whose sandbox withholds downloads, and
-tests/frames_blob_cases.js for frames that navigate to blob: URLs, with their UUIDs taken out, and
-tests/frames_history_cases.js for frames in the session history. The other tests check
+tests/frames_failed_downloads_cases.js for downloads whose status is not a success, tests/frames_blob_cases.js for
+frames that navigate to blob: URLs, with their UUIDs taken out, tests/frames_history_cases.js for frames in the session
+history, and tests/frames_gone_cases.js for the realms of frames that go and for cloned frames. The other tests check
 what a frame reports, what the Session hears of a frame's document, and what frames do as they go or move, where the
 expected values are what the same Chrome gave for the same scripts.
 """
@@ -63,6 +64,10 @@ _INACTIVE_ASYNC_CASES = (_TESTS / "frames_inactive_async_cases.js").read_text()
 _INACTIVE_ASYNC_AS_CHROME = json.loads((_TESTS / "data" / "frames_inactive_async_cases.json").read_text())
 _DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
 _DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
+_FAILED_DOWNLOADS_CASES = (_TESTS / "frames_failed_downloads_cases.js").read_text()
+_FAILED_DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_failed_downloads_cases.json").read_text())
+_GONE_CASES = (_TESTS / "frames_gone_cases.js").read_text()
+_GONE_AS_CHROME = json.loads((_TESTS / "data" / "frames_gone_cases.json").read_text())
 _BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
 _BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
 _JAVASCRIPT_URL_CASES = (_TESTS / "frames_javascript_url_cases.js").read_text()
@@ -273,20 +278,37 @@ _NAVIGATE_TOP_PAGE = (
 )
 
 
+# The header lines and a byte of the body that it repeats of each kind of 404 at /failed-KIND?NAME of a
+# DownloadsServer: one that would be a download, as an attachment, a text whose binary byte the network service sniffs
+# as one, and MHTML, and the same as an HTML document for an object, whose fallback content takes the place of a 404.
+_FAILED_DOWNLOADS: dict[str, tuple[dict[str, str], bytes]] = {
+    "attachment": (
+        {"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=failed.bin"},
+        b"d",
+    ),
+    "sniffed": ({"Content-Type": "text/plain"}, b"\0"),
+    "mhtml": ({"Content-Type": "multipart/related"}, b"m"),
+    "html-attachment": ({"Content-Type": "text/html", "Content-Disposition": "attachment"}, b"h"),
+}
+
+
 class DownloadsServer:
-    """The server of tests/frames_downloads_cases.js, which answers as answer() does but for /download-link, a document
-    whose link with download it follows once it has loaded, /blob-download-link, one whose link with download goes to a
-    blob: URL that it made, /navigate-self?NAME and /navigate-top?NAME, documents that
-    navigate themselves or the top-level frame to /attachment?NAME, and downloads: /attachment?NAME and /sniffed, which
-    it sends in two halves, an attachment and a text whose binary byte makes a download of it, waiting a second between
-    them for the client to close its connection, and /small-attachment?NAME, 16 bytes, after which it waits a second
-    for the same. It records the path of each request, but the favicon's, and of each download whether the client read
-    it or closed its connection before its end, or for a small one, whether it kept the connection or closed it."""
+    """The server of tests/frames_downloads_cases.js and tests/frames_failed_downloads_cases.js, which answers as
+    answer() does but for /download-link, a document whose link with download it follows once it has loaded,
+    /blob-download-link, one whose link with download goes to a blob: URL that it made, /navigate-self?NAME and
+    /navigate-top?NAME, documents that navigate themselves or the top-level frame to /attachment?NAME, and downloads:
+    /attachment?NAME and /sniffed, which it sends in two halves, an attachment and a text whose binary byte makes a
+    download of it, waiting a second between them for the client to close its connection, /failed-KIND?NAME, the same
+    as a 404 of each kind of _FAILED_DOWNLOADS, /small-attachment?NAME, 16 bytes, after which it waits a second for
+    the same, /not-modified?html and /not-modified?attachment, a 304, and /held-failed?NAME, a 404 text/plain
+    attachment whose body waits until /release?NAME. It records the path of each request, but the favicon's, and of each download whether the client read it
+    or closed its connection before its end, or for a small one, whether it kept the connection or closed it."""
 
     def __init__(self) -> None:
         self.paths: list[str] = []
         self.downloads: dict[str, str] = {}
         self._observed = threading.Condition()
+        self._released: dict[str, threading.Event] = {}
         downloads_server = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -308,6 +330,41 @@ class DownloadsServer:
                 if path == "/sniffed":
                     self._send_in_halves("sniffed", {"Content-Type": "text/plain"}, b"\0" * _DOWNLOAD_HALF)
                     return
+                if path.startswith("/not-modified?"):
+                    # A 304 with no body, an attachment's for ?attachment.
+                    self.send_response(304)
+                    if path.endswith("?attachment"):
+                        self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    return
+                if path.startswith("/release?"):
+                    downloads_server.released(path.partition("?")[2]).set()
+                    self.send_response(204)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if path.startswith("/held-failed?"):
+                    # A 404 text/plain attachment, whose body waits until /release?NAME.
+                    name = path.partition("?")[2]
+                    self.send_response(404)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Content-Length", "4")
+                    self.end_headers()
+                    self.wfile.flush()
+                    downloads_server.released(name).wait(_TIMEOUT_SECONDS)
+                    try:
+                        self.wfile.write(b"held")
+                    except OSError:
+                        self.close_connection = True
+                    return
+                if path.startswith("/failed-"):
+                    kind, _, name = path.removeprefix("/failed-").partition("?")
+                    failed = _FAILED_DOWNLOADS.get(kind)
+                    if failed is not None:
+                        self._send_in_halves(name, failed[0], failed[1] * _DOWNLOAD_HALF, status=404)
+                        return
                 if path.startswith("/small-attachment?"):
                     self._send_whole(path.partition("?")[2])
                     return
@@ -328,8 +385,8 @@ class DownloadsServer:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def _send_in_halves(self, name: str, headers: dict[str, str], half: bytes) -> None:
-                self.send_response(200)
+            def _send_in_halves(self, name: str, headers: dict[str, str], half: bytes, status: int = 200) -> None:
+                self.send_response(status)
                 for header, value in headers.items():
                     self.send_header(header, value)
                 self.send_header("Content-Length", str(2 * len(half)))
@@ -379,6 +436,11 @@ class DownloadsServer:
         self._server = QuietServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         self.port = self._server.server_port
+
+    def released(self, name: str) -> threading.Event:
+        """The event that /release?NAME sets, which the body of /held-failed?NAME waits for."""
+        with self._observed:
+            return self._released.setdefault(name, threading.Event())
 
     def wait_for(self, names: Iterable[str]) -> None:
         """Wait, up to the timeout, until the server has seen how each download of `names` went."""
@@ -486,15 +548,15 @@ def test_listeners_and_callbacks_of_documents_not_fully_active_are_chrome_s(page
         assert record[section] == expected, section
 
 
-def _downloads_cases(path: str, downloads: Iterable[str]) -> dict[str, Any]:
-    """What tests/frames_downloads_cases.js gives on a page at `path` of a DownloadsServer of its own, with what the
-    server saw once it has seen how each download of `downloads` went, before the Session's end closes its connections
-    and runs its documents' listeners, and the server's origin as ORIGIN."""
+def _downloads_cases(path: str, downloads: Iterable[str], cases: str = _DOWNLOADS_CASES) -> dict[str, Any]:
+    """What `cases`, tests/frames_downloads_cases.js unless it names another, gives on a page at `path` of a
+    DownloadsServer of its own, with what the server saw once it has seen how each download of `downloads` went, before
+    the Session's end closes its connections and runs its documents' listeners, and the server's origin as ORIGIN."""
     server = DownloadsServer()
     origin = f"http://127.0.0.1:{server.port}"
     try:
         with mitto.Session() as session, session._open_page(origin + path, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            record = page.evaluate(_DOWNLOADS_CASES, timeout=_TIMEOUT_SECONDS)
+            record = page.evaluate(cases, timeout=_TIMEOUT_SECONDS)
             server.wait_for(downloads)
             record["server"] = server.seen()
     finally:
@@ -513,6 +575,31 @@ def test_frames_downloads_are_chrome_s() -> None:
 
     removed_later = _DOWNLOADS_AS_CHROME["removedLater"]
     assert _downloads_cases("/?removed-later", removed_later["server"]["downloads"]) == removed_later
+
+
+@pytest.mark.usefixtures("page_program")
+def test_failed_downloads_of_frames_are_chrome_s() -> None:
+    # tests/frames_failed_downloads_cases.js against tests/data/frames_failed_downloads_cases.json, as Chrome for
+    # Testing 157 gave it: each frame commits Chrome's error page, and the browser cancels each request, an object's
+    # too, whose fallback content shows with no body read.
+    as_chrome = _FAILED_DOWNLOADS_AS_CHROME["record"]
+    record = _downloads_cases("/", as_chrome["server"]["downloads"], _FAILED_DOWNLOADS_CASES)
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_the_realms_of_frames_that_go_and_cloned_frames_are_chrome_s(page_url: str) -> None:
+    # tests/frames_gone_cases.js against tests/data/frames_gone_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_GONE_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _GONE_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
 
 
 @pytest.mark.usefixtures("page_program")
