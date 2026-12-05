@@ -219,6 +219,19 @@
   const childEvent = message(child.contentWindow, (event) => event.data === 'down');
   child.contentWindow.postMessage('down', '*');
   record.messages['page to its frame'] = of(await childEvent);
+  const fromSandboxed = message(window, (event) => event.data === 'sandboxed');
+  const poster = document.createElement('iframe');
+  poster.sandbox = 'allow-scripts';
+  poster.srcdoc = `<script>parent.postMessage('sandboxed', '*'); parent.postMessage('sandboxed', '*');<\/script>`;
+  document.body.append(poster);
+  const sandboxedEvent = await fromSandboxed;
+  const secondSandboxed = await message(window, (event) => event.data === 'sandboxed');
+  record.messages['sandboxed frame to the page'] = of(sandboxedEvent);
+  record.messages['sandboxed frame to the page, twice the same'] =
+    run(() => Origin.from(sandboxedEvent).isSameOrigin(Origin.from(sandboxedEvent)));
+  record.messages['sandboxed frame to the page, its next message the same'] =
+    run(() => Origin.from(sandboxedEvent).isSameOrigin(Origin.from(secondSandboxed)));
+  poster.remove();
   const channel = new MessageChannel();
   const portEvent = message(channel.port2);
   channel.port2.start();
