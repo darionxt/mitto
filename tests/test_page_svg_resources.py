@@ -178,7 +178,7 @@ def test_an_fe_image_loads_once_it_is_in_a_document_of_a_window_unless_its_href_
     assert sorted(before) == ["/", "/first.png", "/last.png"]
 
 
-def test_an_fe_image_with_no_href_loads_nothing_whatever_the_base_url_but_an_empty_href_names_it(
+def test_an_fe_image_with_no_href_asks_for_nothing_whatever_the_base_url_but_an_empty_href_names_it(
     session: mitto.Session, server: _Server
 ) -> None:
     _images(server, "removed", "removed_xlink", "last")
@@ -205,16 +205,27 @@ def test_an_fe_image_with_no_href_loads_nothing_whatever_the_base_url_but_an_emp
             """
             removed.removeAttribute('href');
             removedXlink.removeAttributeNS('http://www.w3.org/1999/xlink', 'href');
+            filter.append(fe('http://[::1'));
             filter.append(fe('/last.png'));
             """,
         )
         assert server.wait_for_path("/last.png")
         before = _without_favicon(server.paths())
+        # Blink blocks the request of no URL, or of one that is not valid, which leaves an entry all the same.
+        blocked = _run(
+            page,
+            """
+            return performance.getEntriesByType('resource')
+                .filter(entry => entry.name === '' || entry.name.startsWith('http://['))
+                .map(entry => [entry.name, entry.initiatorType, entry.duration, entry.responseStatus]);
+            """,
+        )
         # Blink's null string completes to no URL, where an empty one completes to the base URL.
         _run(page, "filter.append(fe(''));")
         assert server.wait_for_path("/base/")
 
     assert sorted(before) == ["/", "/last.png", "/removed.png", "/removed_xlink.png"]
+    assert blocked == [["", "other", 0, 0]] * 3 + [["http://[::1/", "other", 0, 0]]
 
 
 def test_an_fe_image_that_names_an_element_of_the_document_loads_when_that_element_changes_after_the_url_moved(
@@ -275,8 +286,9 @@ def test_an_fe_image_takes_href_over_xlink_href_and_loads_again_as_it_changes(
             document.getElementById('markup').setAttribute('href', 'changed.png');
             """,
         )
-        # Its request has gone before the href goes, which loads nothing.
-        assert server.wait_for_path("/changed.png")
+        # Each request has gone before the page closes, and the changed one before its href goes, which loads nothing.
+        for path in ("/xlink.png", "/won.png", "/kept.png", "/markup.png", "/changed.png"):
+            assert server.wait_for_path(path)
         _run(page, "document.getElementById('markup').removeAttribute('href'); filter.append(fe('last.png'));")
         assert server.wait_for_path("/last.png")
 

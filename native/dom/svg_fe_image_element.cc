@@ -31,6 +31,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/window.h"
 #include "url/gurl.h"
 #include "url/url_util.h"
 
@@ -130,19 +131,15 @@ void SVGFEImageElement::BuildPendingResource() {
   if (!IsConnected()) {
     return;
   }
-  // Blink completes no URL from a null string, so the fetch that it starts
-  // for no href fails before it asks for anything.
-  const std::optional<std::u16string> href = HrefString(*this);
-  if (!href) {
-    return;
-  }
   // A href that names an element of the document draws that element, which
-  // Blink observes for its drawing, and loads nothing.
-  if (IsLocalReference(*href, GetDocument())) {
+  // Blink observes for its drawing, and loads nothing. No href is Blink's null
+  // string, which names nothing of the document and completes to no URL.
+  const std::optional<std::u16string> href = HrefString(*this);
+  if (href && IsLocalReference(*href, GetDocument())) {
     ObserveTarget(*href);
     return;
   }
-  FetchImageResource(*href);
+  FetchImageResource(href);
 }
 
 void SVGFEImageElement::ObserveTarget(const std::u16string& href) {
@@ -164,14 +161,27 @@ void SVGFEImageElement::ObserveTarget(const std::u16string& href) {
       bindings::MakeGarbageCollected<SVGFEImageTargetObserver>(*this, id);
 }
 
-void SVGFEImageElement::FetchImageResource(const std::u16string& href) {
+void SVGFEImageElement::FetchImageResource(
+    const std::optional<std::u16string>& href) {
   // ImageResourceContent::Fetch(): an image, as an img's is, with the
   // element's local name as its initiator. A document of no window fetches
   // nothing, as Blink's documents of no frame do not.
   FetchParameters params;
-  params.url = GetDocument().CompleteUrl(href);
+  params.url = href ? GetDocument().CompleteUrl(*href) : GURL();
   params.type = ResourceType::kImage;
   params.initiator_name = LocalName();
+  // ResourceFetcher::PrepareRequest() blocks a URL that is not valid, the
+  // null one of no href too, with ResourceForBlockedRequest(): no request,
+  // but an entry, which the Page's fetcher leaves to its callers. It names
+  // the text that Blink's KURL keeps of a URL that does not resolve.
+  if (!params.url.is_valid()) {
+    if (Window* const window = GetDocument().DefaultView()) {
+      window->AddBlockedResourceTiming(
+          href ? GURL(GetDocument().UnresolvedUrlSpec(*href)) : GURL(),
+          params.initiator_name, /*render_blocking=*/false);
+    }
+    return;
+  }
   cached_image_ = GetDocument().Fetcher().RequestResource(params);
   if (cached_image_) {
     cached_image_->AddClient(this);

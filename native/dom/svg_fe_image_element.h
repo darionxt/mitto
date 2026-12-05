@@ -23,14 +23,15 @@
 // it is there: a request of an image, mode no-cors, which holds the document's
 // load event back while it loads, and whose entry of the Performance Timeline
 // says "other", as Blink's filter makes of the local name it gives. With
-// neither href nor xlink:href it loads nothing, whatever the base URL, but an
-// empty href names the base URL. A href that names an element of its own
-// document loads nothing, though its element observes that ID as Blink's
-// does, and loads once an element of it comes or goes while the URL names
-// another document, as after history.pushState(). Leaving the document lets
-// the load go, as Blink cancels a load that nothing uses any more. Blink draws
-// the image into a filter and fires no event at the element for it; a Page
-// draws nothing.
+// neither href nor xlink:href, or a URL that is not valid, it asks for
+// nothing, whatever the base URL, though the request that Blink blocks has an
+// entry all the same; an empty href names the base URL. A href that names an
+// element of its own document loads nothing, though its element observes that
+// ID as Blink's does, and loads once an element of it comes or goes while the
+// URL names another document, as after history.pushState(). Leaving the
+// document lets the load go, as Blink cancels a load that nothing uses any
+// more. Blink draws the image into a filter and fires no event at the element
+// for it; a Page draws nothing.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_fe_image_element.h
 // Upstream: third_party/blink/renderer/core/svg/svg_fe_image_element.cc
@@ -81,7 +82,7 @@ class SVGFEImageElement final : public SVGFilterPrimitiveStandardAttributes,
   // ClearResourceReferences() and ClearImageResource().
   void BuildPendingResource();
   void ObserveTarget(const std::u16string& href);
-  void FetchImageResource(const std::u16string& href);
+  void FetchImageResource(const std::optional<std::u16string>& href);
   void ClearResourceReferences();
   void ClearImageResource();
 
