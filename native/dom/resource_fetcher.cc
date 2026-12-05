@@ -389,6 +389,11 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   const auto speculative = [](const Resource* resource) {
     return resource->IsUnusedPreload() && !resource->IsLinkPreload();
   };
+  // GetSVGCacheIdentifier() gives SVG documents a memory cache of their own,
+  // which holds no preload.
+  const auto apart = [](const Resource* resource) {
+    return resource->GetType() == ResourceType::kSVGDocument;
+  };
   // Blink's memory cache keeps one resource of a URL, which took the place of
   // those before it, so a preload that goes as the newest of its URL leaves
   // none of them in it. The others go too, but for a link preload, which
@@ -399,6 +404,9 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   bool any = false;
   for (size_t i = 0; i < resources_.size(); ++i) {
     const Resource* const resource = resources_[i];
+    if (apart(resource)) {
+      continue;
+    }
     if (speculative(resource)) {
       any = true;
       gone.insert(CacheKeyOf(resource->Url()));
@@ -409,7 +417,10 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   if (!any) {
     return;
   }
-  resources_.EraseIf([&gone, &speculative](Resource* resource) {
+  resources_.EraseIf([&gone, &speculative, &apart](Resource* resource) {
+    if (apart(resource)) {
+      return false;
+    }
     if (speculative(resource)) {
       return true;
     }

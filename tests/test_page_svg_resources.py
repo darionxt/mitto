@@ -881,6 +881,8 @@ def test_a_use_element_shares_a_load_of_its_url_that_an_image_of_the_url_came_be
             root.append(use('first', 'sprite.svg#a'));
             const image = new Image();
             image.src = 'sprite.svg';
+            // The image's load starts from a microtask.
+            await null;
             root.append(use('second', 'sprite.svg#b'));
             """,
         )
@@ -892,6 +894,47 @@ def test_a_use_element_shares_a_load_of_its_url_that_an_image_of_the_url_came_be
     # Blink's memory cache keeps an SVG document under a cache identifier of its own, so the image's request, which goes
     # alone, hides nothing from the second use element, which takes the first one's load.
     assert heard == {"first": [_LOAD], "second": [_LOAD]}
+    assert _without_favicon(server.paths()).count("/sprite.svg") == 2
+
+
+def test_a_use_element_takes_a_load_of_its_url_that_an_unused_preload_of_an_image_came_after(
+    session: mitto.Session, server: _Server
+) -> None:
+    hold = threading.Event()
+    _svg_documents(server, "sprite")
+    server.routes["/sprite.svg"].hold = hold
+    server.route("/writes.js", b"document.write('<textarea>');", "text/javascript")
+    # The scanner asks for the written image while the written script loads, which makes the image text, so its preload
+    # goes unused, and a task after DOMContentLoaded, once the parser has let it go, adds a second use element.
+    url = server.page(
+        "/",
+        "<script>window.heard = {}; function note(event) { (heard[event.target.id] ??= []).push(event.type); }"
+        "addEventListener('DOMContentLoaded', () => setTimeout(() => {"
+        " const second = document.createElementNS('http://www.w3.org/2000/svg', 'use');"
+        " second.id = 'second'; second.onload = second.onerror = note; second.setAttribute('href', 'sprite.svg#b');"
+        " document.getElementById('root').append(second); }, 0));</script>"
+        "<svg id='root' width='1' height='1'><use id='first' href='sprite.svg#a' onload='note(event)'"
+        " onerror='note(event)'/></svg>"
+        "<script>document.write('<script src=writes.js><\\/script><img src=sprite.svg>');</script>",
+    )
+
+    def answer_later() -> None:
+        _wait_for_count(server, "/sprite.svg", 2)
+        time.sleep(1)
+        hold.set()
+
+    answerer = threading.Thread(target=answer_later)
+    answerer.start()
+    try:
+        with _open_page(session, url) as page:
+            heard = page.evaluate("heard", timeout=_TIMEOUT_SECONDS)
+    finally:
+        hold.set()
+        answerer.join()
+
+    # ClearPreloads(kClearSpeculativeMarkupPreloads) lets the image's preload go from the memory cache, which keeps SVG
+    # documents apart, so the second use element takes the first one's load.
+    assert heard == {"first": ["load"], "second": ["load"]}
     assert _without_favicon(server.paths()).count("/sprite.svg") == 2
 
 
