@@ -55,6 +55,21 @@ Element* HTMLFormControlElement::FormOwner() const {
   return Form();
 }
 
+bool HTMLFormControlElement::IsFormControlElementWithState() const {
+  return HasHTMLTagName(u"input") || HasHTMLTagName(u"select") ||
+         HasHTMLTagName(u"textarea");
+}
+
+bool HTMLFormControlElement::MatchesUserInvalidPseudo() const {
+  return force_user_valid_ && IsFormControlElementWithState() &&
+         MatchesValidityPseudoClasses() && !IsValidElement();
+}
+
+bool HTMLFormControlElement::MatchesUserValidPseudo() const {
+  return force_user_valid_ && IsFormControlElementWithState() &&
+         MatchesValidityPseudoClasses() && IsValidElement();
+}
+
 bool HTMLFormControlElement::MatchesValidityPseudoClasses() const {
   return WillValidate();
 }

@@ -39,8 +39,10 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/form_data_encoder.h"
@@ -152,14 +154,18 @@ FormSubmission::FormSubmission(SubmitMethod method,
                                Window* target_window,
                                FrameLoadType load_type,
                                Window* origin_window,
-                               bool no_referrer)
+                               bool no_referrer,
+                               NavigationPolicy navigation_policy,
+                               network::SourceLocation source_location)
     : method_(method),
       action_(std::move(action)),
       source_element_(source_element),
       target_window_(target_window),
       load_type_(load_type),
       origin_window_(origin_window),
-      no_referrer_(no_referrer) {}
+      no_referrer_(no_referrer),
+      navigation_policy_(navigation_policy),
+      source_location_(std::move(source_location)) {}
 
 FormSubmission::~FormSubmission() = default;
 
@@ -277,6 +283,16 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
     action_url = action_url.ReplaceComponents(replacements);
   }
 
+  // The activating event's policy, of the click under a DOMActivate, where a
+  // script's event leaves the policy to a sandbox that withholds pop-ups.
+  const bool untrusted_event = event && !event->IsTrusted();
+  if (event && event->UnderlyingEvent()) {
+    event = event->UnderlyingEvent();
+  }
+  const NavigationPolicy navigation_policy =
+      NavigationPolicyForFrame(NavigationPolicyFromEvent(event, *origin_window),
+                               untrusted_event, *origin_window);
+
   FrameLoadRequest frame_request;
   frame_request.url = action_url;
   frame_request.reason = copied_attributes.method == SubmitMethod::kPost
@@ -301,23 +317,27 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   target_or_base_target =
       CleanNavigationTarget(std::move(target_or_base_target));
 
-  // FindOrCreateFrameForNavigation(): any name of no frame, _blank among
-  // them, opens a new window, which Chrome's pop-up blocker refuses to a
-  // submission that the user did not start, and then nothing navigates. The
-  // Page program's own window has no frame, and names itself alone.
+  // FindOrCreateFrameForNavigation(): a policy of another tab or window lets
+  // the user's action override any target, and the form's own frame asks for
+  // it. Otherwise any name of no frame, _blank among them, opens a new
+  // window, which Chrome's pop-up blocker refuses to a submission that the
+  // user did not start, and then nothing navigates. The Page program's own
+  // window has no frame, and names itself alone.
   Window* target_window = origin_window;
-  if (Frame* const frame = origin_window->GetFrame()) {
-    Frame* const found =
-        FindFrameForNavigation(*frame, target_or_base_target, action_url);
-    target_window = found ? found->DomWindow() : nullptr;
-  } else if (!target_or_base_target.empty() &&
-             !base::EqualsCaseInsensitiveASCII(target_or_base_target,
-                                               u"_self") &&
-             !base::EqualsCaseInsensitiveASCII(target_or_base_target,
-                                               u"_top") &&
-             !base::EqualsCaseInsensitiveASCII(target_or_base_target,
-                                               u"_parent")) {
-    target_window = nullptr;
+  if (navigation_policy == NavigationPolicy::kCurrentTab) {
+    if (Frame* const frame = origin_window->GetFrame()) {
+      Frame* const found =
+          FindFrameForNavigation(*frame, target_or_base_target, action_url);
+      target_window = found ? found->DomWindow() : nullptr;
+    } else if (!target_or_base_target.empty() &&
+               !base::EqualsCaseInsensitiveASCII(target_or_base_target,
+                                                 u"_self") &&
+               !base::EqualsCaseInsensitiveASCII(target_or_base_target,
+                                                 u"_top") &&
+               !base::EqualsCaseInsensitiveASCII(target_or_base_target,
+                                                 u"_parent")) {
+      target_window = nullptr;
+    }
   }
 
   // Apply replacement now, before any async steps, as the result may change.
@@ -330,7 +350,8 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   return bindings::MakeGarbageCollected<FormSubmission>(
       copied_attributes.method, std::move(action_url),
       frame_request.source_element, target_window, load_type, origin_window,
-      no_referrer);
+      no_referrer, navigation_policy,
+      ContentSecurityPolicy::CaptureSourceLocation(*origin_window));
 }
 
 void FormSubmission::Trace(cppgc::Visitor* visitor) const {
@@ -342,7 +363,8 @@ void FormSubmission::Trace(cppgc::Visitor* visitor) const {
 void FormSubmission::Navigate() {
   Window* const target_window = target_window_.Get();
   Window* const origin_window = origin_window_.Get();
-  if (!target_window || !origin_window || target_window->LostFrame()) {
+  if (!target_window || !origin_window || target_window->LostFrame() ||
+      navigation_policy_ != NavigationPolicy::kCurrentTab) {
     return;
   }
   FrameLoadRequest frame_request;
@@ -355,6 +377,7 @@ void FormSubmission::Navigate() {
   if (no_referrer_) {
     frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
   }
+  frame_request.source_location = source_location_;
   mitto::Navigate(*target_window, frame_request, load_type_);
 }
 

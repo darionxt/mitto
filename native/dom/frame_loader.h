@@ -22,6 +22,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
@@ -80,6 +81,9 @@ struct FrameLoadRequest {
   // The initiator's outgoing referrer, taken with its policy as the navigation
   // started, for one that starts again.
   std::optional<GURL> referrer;
+  // Where a form's submission began (CaptureSourceLocation()), which a
+  // violation of the initiator's form-action names.
+  network::SourceLocation source_location;
 };
 
 // LocalFrame::Navigate(): drops a navigation past the rate limit, makes a

@@ -45,6 +45,7 @@
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "url/origin.h"
@@ -712,6 +713,17 @@ void StartNavigation(Window& window,
                                               .GetContentSecurityPolicy()
                                               ->GetParsedPolicies();
   }
+  // A form's submission, whose initiator's form-action Chrome's browser
+  // checks with the policies that the navigation started with.
+  const bool is_form_submission =
+      request.reason == ClientNavigationReason::kFormSubmissionGet ||
+      request.reason == ClientNavigationReason::kFormSubmissionPost;
+  std::vector<network::ContentSecurityPolicy> form_action_policies;
+  if (is_form_submission && !url.SchemeIs(url::kAboutScheme)) {
+    form_action_policies = origin_window.GetDocument()
+                               .GetContentSecurityPolicy()
+                               ->GetParsedPolicies();
+  }
   // The navigate event, which may cancel the navigation, or intercept it,
   // which makes it one within the document, committed already. It fires only
   // where the window that starts the navigation can reach the frame's, as
@@ -800,6 +812,29 @@ void StartNavigation(Window& window,
       origin_window.IsolatedByDocumentPolicy();
   navigation.blob_url_resolved = url.SchemeIsBlob();
   navigation.blob_url_entry = std::move(blob_url_entry);
+  // NavigationRequest::CheckContentSecurityPolicy(): Chrome's browser checks a
+  // form's submission against its initiator's form-action before anything
+  // goes to the network, here where the Session would start it, and ends a
+  // refused one with ERR_ABORTED and no error page, which aborts the frame's
+  // ongoing Navigation API navigation once the initiator has heard of the
+  // violation. A redirect's hops are #503's, which may move this check into
+  // the library with them.
+  if (!form_action_policies.empty() &&
+      !origin_window.GetDocument()
+           .GetContentSecurityPolicy()
+           ->AllowFormActionNavigation(form_action_policies, url,
+                                       request.source_location)) {
+    PostTaskInContext(
+        &window, TaskType::kNetworking,
+        base::BindOnce(
+            [](const cppgc::WeakPersistent<Window>& window) {
+              if (window && window->HasContext() && window->GetFrame()) {
+                window->Navigation()->InformAboutCanceledNavigation();
+              }
+            },
+            cppgc::WeakPersistent<Window>(&window)));
+    return;
+  }
   client->BeginNavigation(navigation);
 }
 

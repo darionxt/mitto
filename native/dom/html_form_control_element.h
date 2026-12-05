@@ -69,9 +69,22 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   // candidate's, and a fieldset's.
   virtual bool MatchesValidityPseudoClasses() const;
 
+  // The user validity of an input, a select and a textarea, Blink's
+  // HTMLFormControlElementWithState: from a form's submission attempt on
+  // (ForceUserValid()), :user-valid and :user-invalid match as its validity
+  // says, as they do in Chrome once a person has edited it and left it,
+  // which comes with input (roadmap, M9), until a reset
+  // (ClearUserHasEditedTheField()).
+  bool IsFormControlElementWithState() const;
+  void ForceUserValid() { force_user_valid_ = true; }
+  void ClearUserHasEditedTheField() { force_user_valid_ = false; }
+  bool MatchesUserInvalidPseudo() const;
+  bool MatchesUserValidPseudo() const;
+
   // The HTML Standard's reset algorithm, which its form's reset() runs, as
   // Blink's Reset() runs its subclass's ResetImpl(): nothing, but for a
-  // control with a value or a state to go back to.
+  // control with a value or a state to go back to, which forgets its user
+  // validity too.
   void Reset() { ResetImpl(); }
 
   // A submit button, as Blink's CanBeSuccessfulSubmitButton() says, which
@@ -119,6 +132,7 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual void ResetImpl() {}
 
  private:
+  bool force_user_valid_ = false;
   // The popover target and what the popovertargetaction attribute asks of
   // it, as Blink's PopoverTargetElement keeps them, the command that does it.
   struct PopoverTarget {

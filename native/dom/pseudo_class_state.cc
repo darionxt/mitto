@@ -596,6 +596,23 @@ bool IsInvalid(const Element& element) {
   return IsValidElementOf(element) == false;
 }
 
+// :user-invalid and :user-valid: a control with state's user validity, as
+// HTMLFormControlElementWithState::MatchesUserInvalidPseudo() and
+// MatchesUserValidPseudo() say. Nothing else matches either.
+bool IsUserInvalid(const Element& element) {
+  return element.IsHTMLElement() &&
+         static_cast<const HTMLElement&>(element).IsFormControlElement() &&
+         static_cast<const HTMLFormControlElement&>(element)
+             .MatchesUserInvalidPseudo();
+}
+
+bool IsUserValid(const Element& element) {
+  return element.IsHTMLElement() &&
+         static_cast<const HTMLElement&>(element).IsFormControlElement() &&
+         static_cast<const HTMLFormControlElement&>(element)
+             .MatchesUserValidPseudo();
+}
+
 // :in-range and :out-of-range: an input's IsInRange() and IsOutOfRange().
 bool IsInRange(const Element& element) {
   return element.HasHTMLTagName(u"input") &&

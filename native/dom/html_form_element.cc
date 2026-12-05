@@ -633,6 +633,19 @@ void HTMLFormElement::PrepareForSubmission(const Event* event,
 
   const cppgc::Persistent<HTMLFormElement> self(this);
   const cppgc::Persistent<HTMLFormControlElement> submit_button(submitter);
+  // Blink's check of a control that the end of the file closed is behind
+  // UnclosedFormControlIsInvalid, experimental in Chrome 157.
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    HTMLElement& html_element = element->ToHTMLElement();
+    if (html_element.IsFormControlElement()) {
+      auto& control = static_cast<HTMLFormControlElement&>(html_element);
+      // After attempting form submission we have to make the controls start
+      // matching :user-valid/:user-invalid.
+      if (control.IsFormControlElementWithState()) {
+        control.ForceUserValid();
+      }
+    }
+  }
   bool should_submit = false;
   {
     const base::AutoReset<bool> submit_event_handler_scope(

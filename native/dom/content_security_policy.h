@@ -68,6 +68,7 @@ namespace mitto {
 
 class Element;
 class ExecutionContext;
+class Window;
 
 // The HTML Standard's parser metadata, as Blink's ParserDisposition:
 // 'strict-dynamic' lets a script whose element no parser inserted load.
@@ -259,8 +260,28 @@ class ContentSecurityPolicy final
   bool AllowObjectFromSource(const GURL& url);
   // AllowFormAction(): the same of form-action, which a form's submission to
   // a javascript: URL asks in the document, as Blink's renderer asks it; the
-  // browser asks it of every other URL.
+  // browser asks it of every other URL, as AllowFormActionNavigation() does.
   bool AllowFormAction(const GURL& url);
+  // NavigationRequest::CheckContentSecurityPolicy()'s form-action, as Chrome's
+  // browser checks the navigation of a form's submission to `url` before its
+  // request: `policies`, the initiator's as the submission began, report-only
+  // ones first and then enforced ones, each violation reported to this
+  // document, the initiator's, as LocalFrameMojoHandler takes the browser's
+  // (ReportBrowserViolation()), with `source_location` where the submission
+  // began, which the browser keeps only for a script of this document's
+  // origin. Whether the enforced ones allow it. Its redirects are #503's.
+  bool AllowFormActionNavigation(
+      const std::vector<network::ContentSecurityPolicy>& policies,
+      const GURL& url,
+      const network::SourceLocation& source_location);
+  // LocalFrameMojoHandler::ReportContentSecurityPolicyViolation(): a
+  // violation that Chrome's browser found, the console's line as the network
+  // service wrote it, and the securitypolicyviolation event.
+  void ReportBrowserViolation(const network::CSPViolation& violation);
+  // Blink's CaptureSourceLocation() of `window`: the running script's URL,
+  // line and column, or else where the window's document's parser is, or
+  // nothing.
+  static network::SourceLocation CaptureSourceLocation(const Window& window);
   // AllowImageFromSource(): the same of img-src.
   bool AllowImageFromSource(
       const GURL& url,
@@ -316,6 +337,9 @@ class ContentSecurityPolicy final
     RAW_PTR_EXCLUSION Element* element = nullptr;
     // Where the content is, which the event names while no script runs.
     RAW_PTR_EXCLUSION const ContextLocation* location = nullptr;
+    // Where a violation that the browser found took place, which the event
+    // names in place of the running script's.
+    RAW_PTR_EXCLUSION const network::SourceLocation* browser_location = nullptr;
   };
   // Blink's ReportViolation() of `policy`: the console's line, an error or for
   // a report-only policy information, and the securitypolicyviolation event

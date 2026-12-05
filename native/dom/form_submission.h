@@ -52,7 +52,9 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/navigation_policy.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -105,7 +107,9 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
                  Window* target_window,
                  FrameLoadType load_type,
                  Window* origin_window,
-                 bool no_referrer);
+                 bool no_referrer,
+                 NavigationPolicy navigation_policy,
+                 network::SourceLocation source_location);
   ~FormSubmission();
 
   void Trace(cppgc::Visitor* visitor) const;
@@ -117,7 +121,10 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   Window* TargetWindow() const { return target_window_.Get(); }
 
   // Blink's Navigate(): the navigation of the target's frame, unless that
-  // window has lost its frame since.
+  // window has lost its frame since. One whose activating click asked for a
+  // new tab or window, which the form's own frame then asks for, navigates
+  // nothing, as Chrome's pop-up blocker refuses it without the user's
+  // activation (navigation_policy.h).
   void Navigate();
 
  private:
@@ -129,6 +136,9 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   FrameLoadType load_type_ = FrameLoadType::kStandard;
   cppgc::WeakMember<Window> origin_window_;
   bool no_referrer_ = false;
+  NavigationPolicy navigation_policy_ = NavigationPolicy::kCurrentTab;
+  // Where the submission began, which the browser's form-action check names.
+  network::SourceLocation source_location_;
 };
 
 }  // namespace mitto

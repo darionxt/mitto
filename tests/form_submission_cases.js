@@ -581,6 +581,84 @@
           .join("");
       }));
 
+  await run("form-action refuses a GET submission", async () => {
+    const iframe = frame("s37");
+    const start = landed(iframe);
+    iframe.srcdoc = "<meta http-equiv=Content-Security-Policy content=\"form-action 'none'\">" +
+      "<form id=f action=/refused><input name=a value=1></form>" +
+      "<script>function go() { document.getElementById('f').requestSubmit(); }<\/script>";
+    await start;
+    const win = iframe.contentWindow;
+    const path = (url) => String(url).replace(/^[^/]*\/\/[^/]*/, "");
+    const events = [];
+    win.navigation.addEventListener("navigate", (e) =>
+      events.push("navigate:" + e.navigationType + ":" + path(e.destination.url)));
+    win.navigation.addEventListener("navigateerror", (e) => events.push("navigateerror:" + e.error.name));
+    win.document.addEventListener("securitypolicyviolation", (e) => events.push("violation:" + [path(e.blockedURI),
+      e.violatedDirective, e.effectiveDirective, e.originalPolicy, e.disposition, e.statusCode, e.sample,
+      path(e.sourceFile), e.lineNumber, e.columnNumber, e.documentURI, path(e.referrer)].join(",")));
+    const loads = [];
+    iframe.addEventListener("load", () => loads.push(path(iframe.contentWindow.location.href)));
+    win.go();
+    events.push("submitted");
+    await wait(1000);
+    iframe.remove();
+    return [events.join(" "), loads.join(" ") || "none"].join(" | ");
+  });
+  await run("a script's modified clicks of a link and a submit button", () =>
+    holding("<a id=a target=s38 href=/linked>a</a><a id=j target=s38 href='javascript:top.jsRan.push(1)'>j</a>" +
+      "<form id=f target=s39 action=/clicked><button id=b>b</button></form>", async ($) => {
+      const one = frame("s38");
+      const two = frame("s39");
+      window.jsRan = [];
+      const results = [];
+      // Ctrl alone and Meta alone are left out: Chrome on macOS opens a new tab for Meta, and on Windows for Ctrl.
+      for (const init of [{shiftKey: true}, {altKey: true}, {button: 1}, {metaKey: true, altKey: true},
+        {ctrlKey: true, altKey: true}, {ctrlKey: true, shiftKey: true}, {}]) {
+        const ran = window.jsRan.length;
+        const landings = [landed(one, 500), landed(two, 500)];
+        const options = {bubbles: true, cancelable: true, ...init};
+        $("a").dispatchEvent(new MouseEvent("click", options));
+        $("b").dispatchEvent(new MouseEvent("click", options));
+        $("j").dispatchEvent(new MouseEvent("click", options));
+        const where = await Promise.all(landings);
+        await wait(100);
+        results.push((Object.keys(init).join("+") || "none") + ":" + where.join(",") + "," +
+          (window.jsRan.length - ran));
+      }
+      one.remove();
+      two.remove();
+      return results.join(" ");
+    }));
+  await run(":user-valid and :user-invalid after a submission attempt", () =>
+    holding("<form id=f target=s40 action=/user><input id=r required><input id=v value=x required>" +
+      "<select id=s required><option value=''>none</option></select><textarea id=t required></textarea>" +
+      "<input id=n name=n><button id=b>b</button></form>" +
+      "<form id=g target=s40 action=/user novalidate><input id=q required></form>" +
+      "<form id=h target=s40 action=/user><input id=p required></form>", async ($) => {
+      const iframe = frame("s40");
+      const ids = ["r", "v", "s", "t", "n", "b", "q", "p"];
+      const state = () => ids.map((id) =>
+        id + ($(id).matches(":user-invalid") ? "!" : "") + ($(id).matches(":user-valid") ? "+" : "")).join(" ");
+      const steps = ["before:" + state()];
+      $("r").addEventListener("invalid", () => steps.push("in invalid:" + $("r").matches(":user-invalid")),
+        {once: true});
+      $("f").requestSubmit();
+      steps.push("requestSubmit:" + state());
+      $("g").requestSubmit();
+      $("h").submit();
+      steps.push("novalidate and submit():" + state());
+      steps.push("clone:" + $("r").cloneNode().matches(":user-invalid") + "," +
+        $("s").cloneNode(true).matches(":user-invalid"));
+      $("v").value = "";
+      steps.push("emptied:" + state());
+      $("f").reset();
+      steps.push("reset:" + state());
+      await wait(300);
+      iframe.remove();
+      return steps.join(" / ");
+    }));
+
   // POST, which navigates nowhere in a Page yet but still fires its events.
   await run("a POST submission's events", () =>
     holding("<form id=f method=post target=s21 action=/posted><input name=a value=1></form>", async ($) => {

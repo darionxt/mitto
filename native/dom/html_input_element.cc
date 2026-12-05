@@ -1034,6 +1034,7 @@ void HTMLInputElement::ResetImpl() {
   }
   SetChecked(FindAttribute(u"checked") != nullptr);
   dirty_checkedness_ = false;
+  ClearUserHasEditedTheField();
 }
 
 void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
