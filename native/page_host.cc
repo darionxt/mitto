@@ -1303,6 +1303,12 @@ class PageHost::Request final : public RequestClient {
   const std::optional<NavigationPost>& navigation_post() const {
     return navigation_post_;
   }
+  // The POST that the navigation's first hop sent, the same that a 307 or a
+  // 308 sends again, which the record of a frame's error page, at the URL that
+  // the navigation started at, keeps after a redirect that ended it.
+  const std::optional<NavigationPost>& first_navigation_post() const {
+    return navigation_post_ ? navigation_post_ : first_navigation_post_;
+  }
   void set_navigation_post(NavigationPost post) {
     navigation_post_ = std::move(post);
   }
@@ -1471,7 +1477,8 @@ class PageHost::Request final : public RequestClient {
       timing_tainted_ = true;
     }
     ++redirect_count_;
-    if (event.new_method != "POST") {
+    if (event.new_method != "POST" && navigation_post_) {
+      first_navigation_post_ = std::move(navigation_post_);
       navigation_post_.reset();
     }
     cross_origin_redirect_ =
@@ -1733,6 +1740,7 @@ class PageHost::Request final : public RequestClient {
   const GURL first_url_;
   FetchParams navigation_fetch_;
   std::optional<NavigationPost> navigation_post_;
+  std::optional<NavigationPost> first_navigation_post_;
   bool keeps_document_ = false;
   bool drains_for_fallback_ = false;
   std::optional<Sniffing> sniffing_;
@@ -2318,14 +2326,14 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // FrameLoader::ResourceRequestForReload(): a reload of a form's POST sends
   // the entry's form data again, which keeps its identifier, as Blink's
   // HistoryItem keeps the EncodedFormData, so the cache keys its response as
-  // it did the first one's.
+  // it did the first one's. The identifier goes with the body alone, whatever
+  // Content-Type goes with it, which the reload of a javascript: URL's or an
+  // XSLT result's document leaves out.
   if (asked.reload && is_navigation && body && asked.method == "POST") {
     const auto record =
         records_.find(top_level ? TopDocumentOf(context_id) : asked.target);
     if (record != records_.end() && record->second.post &&
-        record->second.post->body == *body &&
-        headers.GetHeader(net::HttpRequestHeaders::kContentType) ==
-            record->second.post->content_type) {
+        record->second.post->body == *body) {
       options.upload_identifier = record->second.post->upload_identifier;
     }
   }
@@ -3370,7 +3378,22 @@ void PageHost::AbandonRequests() {
 size_t PageHost::RequestsInFlight() {
   std::erase_if(sending_jobs_,
                 [](const base::WeakPtr<RunningRequest>& job) { return !job; });
-  return requests_.size() + sending_jobs_.size();
+  // A navigation's POST whose response came whole, but which the Page has made
+  // no document of yet, nor let go, counts as one of its requests, as the
+  // library holds its body for the document's record, so that the Page holds
+  // no more of those bodies at once than of its requests'.
+  size_t held_posts = 0;
+  for (const auto& [number, response] : navigation_responses_) {
+    if (response.post && !requests_.contains(number)) {
+      ++held_posts;
+    }
+  }
+  for (const auto& [number, response] : frame_navigation_responses_) {
+    if (response.post && !requests_.contains(number)) {
+      ++held_posts;
+    }
+  }
+  return requests_.size() + sending_jobs_.size() + held_posts;
 }
 
 // static
@@ -5266,12 +5289,13 @@ void PageHost::KeepFailedFrameNavigation(const Request& request,
     return;
   }
   // The Referer starts from the same URL again, as FetchRules does, which the
-  // request's policy applies to for the same URL.
+  // request's policy applies to for the same URL. The record is of the first
+  // hop, with its POST, as the error page's entry is at its URL (Known Gap).
   const FetchParams& fetch = request.navigation_fetch();
   NavigationRecord record;
   record.fetch = fetch;
   record.url = request.first_url();
-  record.post = request.navigation_post();
+  record.post = request.first_navigation_post();
   if (!fetch.no_referrer_source) {
     if (fetch.referrer_source) {
       record.referrer = fetch.referrer_source->spec();
