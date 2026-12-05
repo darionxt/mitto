@@ -77,11 +77,16 @@ void ReportUncaughtError(v8::Isolate* isolate,
                          std::u16string text,
                          ReportToConsole to_console);
 
+// V8Initializer's ExtractMessageForConsole(): for a DOMException with a
+// message, which V8's message may say nothing of, its name and message, the
+// unsanitized one if it has one, and else nothing.
+std::u16string ExtractMessageForConsole(v8::Isolate* isolate,
+                                        v8::Local<v8::Value> exception);
+
 // What the console says of `exception`, an error that no listener canceled,
 // whose ErrorEvent said `text`, as Blink's ErrorEvent::MessageForConsole()
-// gives it: for a DOMException with a message, which V8's message may say
-// nothing of, "Uncaught " and its name and message, as V8Initializer's
-// ExtractMessageForConsole() has it, and else `text`.
+// gives it: "Uncaught " and ExtractMessageForConsole() if it gives anything,
+// and else `text`.
 std::u16string MessageForConsole(v8::Isolate* isolate,
                                  v8::Local<v8::Value> exception,
                                  const std::u16string& text);
