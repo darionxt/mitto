@@ -11,6 +11,9 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/data_url.h"
@@ -21,11 +24,13 @@
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
 #include "mitto/url_user_info.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -53,6 +58,7 @@ FetchPriority TypeToPriority(ResourceType type) {
     case ResourceType::kXSLStyleSheet:
       return FetchPriority::kHigh;
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
       return FetchPriority::kLow;
     case ResourceType::kLinkPrefetch:
       return FetchPriority::kVeryLow;
@@ -94,6 +100,8 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   using RequestContext = ContentSecurityPolicy::RequestContext;
   switch (params.type) {
     case ResourceType::kImage:
+    // SVGResourceDocumentContent::Fetch() sets an image's.
+    case ResourceType::kSVGDocument:
       return RequestContext::kImage;
     case ResourceType::kCSSStyleSheet:
       return RequestContext::kStyle;
@@ -150,6 +158,7 @@ std::string_view CacheKeyOf(const GURL& url) {
 FetchDestination DestinationOf(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
       return FetchDestination::kImage;
     case ResourceType::kCSSStyleSheet:
       return FetchDestination::kStyle;
@@ -167,11 +176,13 @@ FetchDestination DestinationOf(ResourceType type) {
 }
 
 // The mode and credentials mode of a request of `type`'s Request Kind that
-// names none: @font-face's for a font, fetch()'s for a raw request, and the
-// kind's own for an XSLT style sheet, which only goes in mode same-origin.
+// names none: @font-face's for a font, fetch()'s for a raw request, the
+// kind's own for an XSLT style sheet, which only goes in mode same-origin,
+// and an image's for an SVG document, whose mode same-origin goes with it.
 std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kScript:
     case ResourceType::kLinkPrefetch:
@@ -192,12 +203,22 @@ bool IsLoadEventBlockingResourceType(ResourceType type) {
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kFont:
     case ResourceType::kXSLStyleSheet:
+    case ResourceType::kSVGDocument:
       return true;
     case ResourceType::kScript:
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
       return false;
   }
+}
+
+// Whether `feature` is on for the Page, or on, its setting for stable, with
+// no isolate that has the bindings' data.
+bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
 }
 
 }  // namespace
@@ -339,11 +360,14 @@ void ResourceFetcher::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(blocking_);
 }
 
-Resource* ResourceFetcher::CachedResource(const GURL& url) const {
+Resource* ResourceFetcher::CachedResource(const GURL& url,
+                                          ResourceType type) const {
   const GURL key = WithoutFragment(url);
+  const bool svg_document = type == ResourceType::kSVGDocument;
   for (size_t i = resources_.size(); i > 0; --i) {
     Resource* const resource = resources_[i - 1];
     if (WithoutFragment(resource->Url()) == key && resource->InMemoryCache() &&
+        (resource->GetType() == ResourceType::kSVGDocument) == svg_document &&
         !IsRevokedBlob(*resource)) {
       return resource;
     }
@@ -378,6 +402,11 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   const auto speculative = [](const Resource* resource) {
     return resource->IsUnusedPreload() && !resource->IsLinkPreload();
   };
+  // GetSVGCacheIdentifier() gives SVG documents a memory cache of their own,
+  // which holds no preload.
+  const auto apart = [](const Resource* resource) {
+    return resource->GetType() == ResourceType::kSVGDocument;
+  };
   // Blink's memory cache keeps one resource of a URL, which took the place of
   // those before it, so a preload that goes as the newest of its URL leaves
   // none of them in it. The others go too, but for a link preload, which
@@ -388,6 +417,9 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   bool any = false;
   for (size_t i = 0; i < resources_.size(); ++i) {
     const Resource* const resource = resources_[i];
+    if (apart(resource)) {
+      continue;
+    }
     if (speculative(resource)) {
       any = true;
       gone.insert(CacheKeyOf(resource->Url()));
@@ -398,7 +430,10 @@ void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
   if (!any) {
     return;
   }
-  resources_.EraseIf([&gone, &speculative](Resource* resource) {
+  resources_.EraseIf([&gone, &speculative, &apart](Resource* resource) {
+    if (apart(resource)) {
+      return false;
+    }
     if (speculative(resource)) {
       return true;
     }
@@ -444,6 +479,25 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
     return nullptr;
   }
   return resource;
+}
+
+bool ResourceFetcher::IsLastAsked(const Resource& resource) const {
+  // Only a resource asked for since can take its place, so the URLs of the
+  // others need no look.
+  std::optional<GURL> key;
+  for (size_t i = 0; i < resources_.size(); ++i) {
+    const Resource* const other = resources_[i];
+    if (other->LastAsked() <= resource.LastAsked()) {
+      continue;
+    }
+    if (!key) {
+      key = WithoutFragment(resource.Url());
+    }
+    if (WithoutFragment(other->Url()) == *key) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool ResourceFetcher::CanUse(const Resource& existing,
@@ -503,9 +557,13 @@ bool ResourceFetcher::CanUse(const Resource& existing,
       !(existing.IsUnusedPreload() && existing.IsLinkPreload())) {
     return false;
   }
-  // Images are reused without cache validation, even with no-store, as
-  // kReuseNoStoreImageOnSameSrcReassignment has it.
-  if (existing.GetType() == ResourceType::kImage) {
+  // An image is reused without cache validation, even with no-store, as
+  // kReuseNoStoreImageOnSameSrcReassignment has it, while the document has
+  // asked for nothing else at its URL since: Blink's cached_resources_map_
+  // keeps the last resource of each URL, of any type, an SVG document's too,
+  // which the memory cache keeps apart. The cache's rules decide for any
+  // other, which the Session's cache answers.
+  if (existing.GetType() == ResourceType::kImage && IsLastAsked(existing)) {
     return true;
   }
   // An unused preload is the one a request matches, as MatchPreload() takes
@@ -541,23 +599,39 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                        ? ContentSecurityPolicy::ReportingDisposition::kReport
                        : ContentSecurityPolicy::ReportingDisposition::
                              kSuppressReporting};
+  // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL without
+  // its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded() leaves
+  // it, which their console messages show, though the entry of a request that
+  // they block keeps it.
+  const GURL checked_url = WithoutFragment(params.url);
   // A prefetch has no request context yet, as LinkPrefetchResource::Fetch()
   // names none, so no report-only policy holds it.
   if (params.type != ResourceType::kLinkPrefetch) {
-    window->CheckCSPForRequest(request_context, params.url, csp_options);
+    window->CheckCSPForRequest(request_context, checked_url, csp_options);
   }
   // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
-  // for a preload: the enforced policies' refusal, and a URL with a user or a
-  // password, with ResourceForBlockedRequest(), and its entry.
+  // for a preload, with ResourceForBlockedRequest(), and its entry: a request
+  // in mode same-origin of another origin, but for a data: URL and one that
+  // the document may not show, which CanRequest() refuses first, the enforced
+  // policies' refusal, a use element's data: URL, as RemoveDataUrlInSvgUse
+  // has it, both of those with Chrome's console error of an access check, and
+  // a URL with a user or a password.
   // CanRequest() refuses a URL that the document may not show before it asks
   // the enforced policies, as SecurityOrigin::CanDisplay() refuses it, whose
   // direct-launch scheme holds navigations alone, so the policies report
   // nothing of one, which goes on as before.
+  const bool data_url = params.url.SchemeIs(url::kDataScheme);
   const bool displayable =
       CanDisplaySubresource(window->GetSecurityOrigin(), params.url);
   if (document->RefusesRequestWhileFreezing(params.url) ||
-      (displayable && !window->AllowedByEnforcedCSP(request_context, params.url,
-                                                    csp_options)) ||
+      (params.mode == FetchMode::kSameOrigin && !data_url && displayable &&
+       !CanRequestInModeSameOrigin(*window, checked_url)) ||
+      (displayable && !window->AllowedByEnforcedCSP(
+                          request_context, checked_url, csp_options)) ||
+      (data_url && params.initiator_name == u"use" &&
+       IsStableFeatureEnabled(
+           bindings::RuntimeFeature::kRemoveDataUrlInSvgUse) &&
+       !CanRequestInModeSameOrigin(*window, checked_url)) ||
       window->BlocksCredentialedSubresource(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
         params.type, params.url, params.mode, params.credentials);
@@ -577,7 +651,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   // newest resource of the URL, as Blink's memory cache keeps one.
   Resource* existing = UnusedPreload(params.url, params.type);
   if (!existing || !CanUse(*existing, params)) {
-    existing = CachedResource(params.url);
+    existing = CachedResource(params.url, params.type);
   }
   if (existing && CanUse(*existing, params)) {
     if (existing->IsUnusedPreload() && !params.is_link_preload) {
@@ -598,6 +672,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
       // the scanner's own request for a link, which it returns first.
       existing->SetIsLinkPreload(true);
     }
+    existing->SetLastAsked(++asks_);
     return existing;
   }
   Resource* const resource = bindings::MakeGarbageCollected<Resource>(
@@ -614,6 +689,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                                params.speculative_preload_type !=
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
+  resource->SetLastAsked(++asks_);
   resource->SetFetcher(this);
   // The memory cache let a revoked blob: URL's resources go, so a new one of
   // the URL, which a revoke from another partition lets load again, does not

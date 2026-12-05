@@ -580,6 +580,13 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="event-source-posted",
         ),
         pytest.param(
+            "image-in-mode-same-origin-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4, fixed=(2, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an image's request in mode same-origin with a credentials mode "
+            "of its own",
+            id="image-in-mode-same-origin-without-credentials",
+        ),
+        pytest.param(
             "event-source-in-mode-no-cors",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=19, fixed=(3, 0, 0, 0, 0))})",
             "the library refused a message from the Page: an EventSource's request in a mode or credentials mode that "

@@ -3158,7 +3158,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGUseElement"
     file = "svg_use_element"
-    header = "svg_elements"
     implemented = [
       "href",
       "x",
