@@ -156,6 +156,7 @@ void DispatchPostMessage(Window& window,
            process.isolated_by_document_policy)) {
     MessageEvent* const error = MessageEvent::CreateError(origin, source);
     error->SetRemoteSource(remote_source);
+    error->SetSenderOrigin(source_origin);
     window.DispatchEvent(error);
     return;
   }
@@ -163,6 +164,7 @@ void DispatchPostMessage(Window& window,
       std::move(data), origin, source, MessagePort::PortsOf(ports),
       user_activation);
   event->SetRemoteSource(remote_source);
+  event->SetSenderOrigin(source_origin);
   window.DispatchEvent(event);
 }
 
