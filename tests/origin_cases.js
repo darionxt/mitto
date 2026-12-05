@@ -1,8 +1,9 @@
 // What a page gets of the Origin interface: new opaque origins, the origins of strings that parse as URLs and of those
 // that do not, of other Origins, of the objects that Origin.from() reads (links, URL objects, windows, a worker's global
-// scope, message events of messages and of scripts), and how each compares with others for the same origin and the
-// same site. The page is at /app/page?PORT, where PORT is a second server's, of another origin but the same site, and
-// /blank is an empty document of either. No origin is ever shown as text, since an Origin has none in Chrome 157.
+// scope, message events of messages, of server-sent events and of scripts, a blob:null URL of a worker), and how each
+// compares with others for the same origin and the same site. The page is at /app/page?PORT, where PORT is a second
+// server's, of another origin but the same site; /blank is an empty document of either, /stream an event stream of one
+// event that any origin may read, and /redirect?to=URL redirects to URL. No origin is ever shown as text, since an Origin has none in Chrome 157.
 // The value is a promise for a record of sections, which tests/data/origin_cases.json holds as Chrome gave it.
 (async () => {
   const SAME_SITE = `http://127.0.0.1:${location.search.slice(1)}`;
@@ -86,6 +87,7 @@
     'blob:foo://host/path', 'foo://host/path', 'foo:bar', 'mailto:a@b.c', 'urn:x', 'view-source:https://a.com/',
     '', ' https://example.com ', 'not a url', 'https://', 'http://[::', '/relative', 'https://exa mple.com/',
     'https://a.com:99999/', 'http://%41.com/', 'https://\u{d800}.com/', location.href, `${location.origin}/x`,
+    '//example.com/share',
   ];
   record.strings = {};
   // Keyed by the URL with JSON's escapes, for the lone surrogate.
@@ -227,6 +229,20 @@
   new BroadcastChannel(name).postMessage('broadcast');
   record.messages['broadcast channel'] = of(await broadcast);
   receiver.close();
+  const streamed = async (url) => {
+    const source = new EventSource(url);
+    const event = await message(source);
+    source.close();
+    return event;
+  };
+  const ownStream = await streamed('/stream');
+  record.messages['event stream of the page\'s origin'] = of(ownStream);
+  const redirected = await streamed(`/redirect?to=${encodeURIComponent(`${SAME_SITE}/stream`)}`);
+  record.messages['event stream redirected to another origin of its site'] = of(redirected);
+  record.messages['event stream redirected, the second server\'s'] =
+    run(() => Origin.from(redirected).isSameOrigin(Origin.from(SAME_SITE)));
+  ownStream.initMessageEvent('message', false, false, 'x', location.origin);
+  record.messages['event stream, initialized after'] = of(ownStream);
   selfEvent.initMessageEvent('message', false, false, 'x', location.origin);
   record.messages['window to itself, initialized after'] = of(selfEvent);
   const replay = new MessageEvent('message', {origin: location.origin, source: window});
@@ -260,5 +276,26 @@
     'data: worker': await fromWorker(`data:text/javascript,${encodeURIComponent(workerScript)}`),
   };
   URL.revokeObjectURL(workerBlob);
+
+  // A blob:null URL that a data: worker made, while the worker lives: its origin is the worker's on the worker's thread
+  // alone, and a new opaque one elsewhere, as Blink keeps such a URL's origin for its thread.
+  const nullBlobWorker = new Worker(`data:text/javascript,${encodeURIComponent(`
+    const url = URL.createObjectURL(new Blob(['x']));
+    postMessage({
+      url, 'its own': Origin.from(url).isSameOrigin(Origin.from(self)),
+      'twice the same': Origin.from(url).isSameOrigin(Origin.from(url)),
+    });`)}`);
+  const made = (await message(nullBlobWorker)).data;
+  record['null blob URL'] = {
+    'in the worker, its own': made['its own'],
+    'in the worker, twice the same': made['twice the same'],
+    'in the page': of(made.url),
+    'in the page, twice the same': run(() => Origin.from(made.url).isSameOrigin(Origin.from(made.url))),
+    'in the page, a URL object of it twice the same': run(() => {
+      const url = new URL(made.url);
+      return Origin.from(url).isSameOrigin(Origin.from(url));
+    }),
+  };
+  nullBlobWorker.terminate();
   return record;
 })()

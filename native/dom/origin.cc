@@ -16,21 +16,22 @@
 #include "mitto/bindings/v8_url.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/bindings/v8_worker_global_scope.h"
-#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_area_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/message_event.h"
+#include "mitto/dom/public_url_manager.h"
+#include "mitto/dom/resolved_url.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/url.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
-#include "url/url_constants.h"
 #include "url/url_util.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -69,39 +70,38 @@ std::string RegistrableDomainOf(const std::string& host) {
   return dot == std::string::npos ? host : host.substr(dot + 1);
 }
 
-// The origin of `element`'s link, as each GetDOMOrigin() of Blink's takes it,
-// which asks no access check, since no script reaches an element of another
-// origin: an <a>'s or an <area>'s href, resolved against its document, and an
-// SVG <a>'s href, or else its xlink:href; none without such an attribute.
+// The origin of `element`'s link, as each GetDOMOrigin() of Blink's takes it
+// in `current`, which asks no access check, since no script reaches an element
+// of another origin: an <a>'s or an <area>'s href, resolved against its
+// document, and an SVG <a>'s href, or else its xlink:href; none without such
+// an attribute.
 std::optional<url::Origin> OriginOfLink(const Element& element,
-                                        const std::u16string* href) {
+                                        const std::u16string* href,
+                                        const ExecutionContext* current) {
   if (!href) {
     return std::nullopt;
   }
-  return Origin::OfUrl(
-      element.GetDocument().CompleteUrl(StripHTMLSpaces(*href)));
+  return PublicUrlManager::OriginOf(
+      element.GetDocument().CompleteUrl(StripHTMLSpaces(*href)), current);
 }
 
-std::optional<url::Origin> OriginOfSvgLink(const Element& element) {
+std::optional<url::Origin> OriginOfSvgLink(const Element& element,
+                                           const ExecutionContext* current) {
   std::optional<std::u16string> href =
       element.GetAttributeNS(std::nullopt, u"href");
   if (!href) {
     href = element.GetAttributeNS(std::u16string(html_names::kXlinkNamespace),
                                   u"href");
   }
-  if (!href) {
-    return std::nullopt;
-  }
-  return Origin::OfUrl(
-      element.GetDocument().CompleteUrl(StripHTMLSpaces(*href)));
+  return OriginOfLink(element, href ? &*href : nullptr, current);
 }
 
-// GetDOMOriginUtilsFromV8Object() and GetDOMOrigin() of what `object` is, for
-// the current window `accessing`, null in a worker: none if it is none of
-// them, or one that gives none.
+// GetDOMOriginUtilsFromV8Object() and GetDOMOrigin() of what `object` is, in
+// the current context `current`, null for none: none if it is none of them,
+// or one that gives none.
 std::optional<url::Origin> OriginOfObject(v8::Isolate* isolate,
                                           v8::Local<v8::Value> object,
-                                          const Window* accessing) {
+                                          const ExecutionContext* current) {
   // An event other than a message's has none, and so has a message event that
   // a script made or initialized, whose origin is but a string.
   if (const MessageEvent* const event =
@@ -110,23 +110,26 @@ std::optional<url::Origin> OriginOfObject(v8::Isolate* isolate,
   }
   if (const Element* const element =
           bindings::V8HTMLAnchorElement::ToWrappable(isolate, object)) {
-    return OriginOfLink(*element, element->FindAttribute(u"href"));
+    return OriginOfLink(*element, element->FindAttribute(u"href"), current);
   }
   if (const Element* const element =
           bindings::V8HTMLAreaElement::ToWrappable(isolate, object)) {
-    return OriginOfLink(*element, element->FindAttribute(u"href"));
+    return OriginOfLink(*element, element->FindAttribute(u"href"), current);
   }
   if (const Element* const element =
           bindings::V8SVGAElement::ToWrappable(isolate, object)) {
-    return OriginOfSvgLink(*element);
+    return OriginOfSvgLink(*element, current);
   }
   if (const URL* const url = bindings::V8URL::ToWrappable(isolate, object)) {
-    return Origin::OfUrl(GURL(url->Href()));
+    return PublicUrlManager::OriginOf(GURL(url->Href()), current);
   }
   // A window that the current one may access, as
   // BindingSecurity::ShouldAllowAccessTo() asks.
   if (const Window* const window =
           bindings::V8Window::ToWrappable(isolate, object)) {
+    const Window* const accessing = current && current->IsWindow()
+                                        ? static_cast<const Window*>(current)
+                                        : nullptr;
     if (!accessing || !accessing->HasDocument() || !window->HasDocument() ||
         !Window::CanAccess(*accessing, *window)) {
       return std::nullopt;
@@ -146,14 +149,6 @@ Origin::Origin(url::Origin origin) : origin_(std::move(origin)) {}
 
 Origin::~Origin() = default;
 
-// static
-url::Origin Origin::OfUrl(const GURL& url) {
-  if (url.SchemeIs(url::kBlobScheme)) {
-    return BlobUrlRegistry::Get().OriginOf(url);
-  }
-  return url::Origin::Create(url);
-}
-
 const bindings::WrapperTypeInfo* Origin::GetWrapperTypeInfo() const {
   return &bindings::V8Origin::kWrapperTypeInfo;
 }
@@ -167,18 +162,26 @@ Origin* Origin::Create() {
 Origin* Origin::From(v8::Local<v8::Value> value,
                      bindings::ExceptionState& exception_state) {
   v8::Isolate* const isolate = exception_state.GetIsolate();
+  // The current realm's ScriptState, whose window LocalDOMWindow::From()
+  // gives, and whose thread SecurityOrigin::Create() runs on.
+  const ExecutionContext* const current =
+      ExecutionContext::From(isolate, isolate->GetCurrentContext());
   if (value->IsString()) {
     std::u16string serialized_url;
     if (!bindings::FromV8String(isolate, value, &serialized_url)) {
       return nullptr;
     }
-    const GURL url(serialized_url);
-    if (!url.is_valid()) {
+    // KURL(), which resolves it against no base, so that a reference such as
+    // "//host/path" parses as no URL, where GURL takes it on Windows for a
+    // UNC path's file: URL.
+    const ResolvedURL url(serialized_url);
+    if (!url.IsValid()) {
       exception_state.ThrowTypeError(
           "The string provided cannot be parsed as a serialized URL.");
       return nullptr;
     }
-    return bindings::MakeGarbageCollected<Origin>(OfUrl(url));
+    return bindings::MakeGarbageCollected<Origin>(
+        PublicUrlManager::OriginOf(GURL(url.GetString()), current));
   }
   if (!value->IsObject()) {
     exception_state.ThrowTypeError(kNoOrigin);
@@ -188,11 +191,8 @@ Origin* Origin::From(v8::Local<v8::Value> value,
           bindings::V8Origin::ToWrappable(isolate, value)) {
     return bindings::MakeGarbageCollected<Origin>(origin->origin_);
   }
-  // LocalDOMWindow::From() of the current realm's ScriptState.
-  const Window* const accessing =
-      Window::From(isolate, isolate->GetCurrentContext());
   if (std::optional<url::Origin> origin =
-          OriginOfObject(isolate, value, accessing)) {
+          OriginOfObject(isolate, value, current)) {
     return bindings::MakeGarbageCollected<Origin>(*std::move(origin));
   }
   exception_state.ThrowTypeError(kNoOrigin);

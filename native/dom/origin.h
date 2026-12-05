@@ -15,6 +15,7 @@
 // Upstream: third_party/blink/renderer/core/workers/worker_global_scope.cc
 // Upstream: third_party/blink/renderer/core/events/message_event.cc
 // Upstream: third_party/blink/renderer/platform/weborigin/security_origin.cc
+// Upstream: third_party/blink/renderer/platform/blob/blob_url_null_origin_map.cc
 // Upstream: services/network/public/cpp/cors/origin_access_entry.cc
 
 #ifndef MITTO_DOM_ORIGIN_H_
@@ -24,8 +25,6 @@
 #include "url/origin.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
-
-class GURL;
 
 namespace mitto {
 
@@ -37,11 +36,6 @@ class Origin final : public bindings::ScriptWrappable {
  public:
   explicit Origin(url::Origin origin);
   ~Origin() override;
-
-  // SecurityOrigin::Create() of `url`: its origin, a registered blob:null
-  // URL's that of the context that made it, and a new opaque origin for each
-  // URL of none, such as data:, about:blank, or one that does not parse.
-  static url::Origin OfUrl(const GURL& url);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 

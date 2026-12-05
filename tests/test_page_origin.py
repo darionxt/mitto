@@ -3,14 +3,15 @@
 tests/origin_cases.js runs in a Page at an HTTP origin, with frames of its own origin, of another origin of its site,
 of another site and sandboxed, and gives what Origin gives: new opaque origins, the origins of strings that parse as
 URLs and the errors of those that do not, how tuple origins compare for the same origin and the same site, and the
-origins of links, URL objects, windows, a worker's global scope and message events, or the TypeError of what gives
-none. tests/data/origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same script, with
+origins of links, URL objects, windows, a worker's global scope, message events of messages and of event streams, and
+a worker's blob:null URL, or the TypeError of what gives none. tests/data/origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same script, with
 the page's URL as PAGE and its origin as ORIGIN.
 """
 
 import http.server
 import json
 import threading
+import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,9 @@ from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 120
 _TESTS = Path(__file__).parent
-_CASES = (_TESTS / "origin_cases.js").read_text()
-_AS_CHROME = json.loads((_TESTS / "data" / "origin_cases.json").read_text())
+_CASES = (_TESTS / "origin_cases.js").read_text(encoding="utf-8")
+_AS_CHROME = json.loads((_TESTS / "data" / "origin_cases.json").read_text(encoding="utf-8"))
+_EVENT_STREAM = b"data: x\n\n"
 
 
 @pytest.fixture
@@ -38,15 +40,32 @@ def page_program(native_library: Any) -> None:
 
 @pytest.fixture
 def page_url() -> Iterator[str]:
-    """The URL of an empty page on 127.0.0.1, with the port of a second such server as its query."""
+    """The URL of an empty page on 127.0.0.1, with the port of a second such server as its query.
+
+    Each server gives an empty document for any path but two: /stream, an event stream of one event that any origin may
+    read, and /redirect?to=URL, a redirect to URL.
+    """
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self) -> None:
-            body = b"<!doctype html><title>t</title><body>"
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
+            if self.path.startswith("/redirect?to="):
+                self.send_response(302)
+                self.send_header("Location", urllib.parse.unquote(self.path.split("=", 1)[1]))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if self.path.startswith("/stream"):
+                body = _EVENT_STREAM
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "no-store")
+            else:
+                body = b"<!doctype html><title>t</title><body>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

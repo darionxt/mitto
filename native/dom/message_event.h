@@ -68,10 +68,10 @@ class MessageEvent final : public Event {
   // in the event's.
   void SetRemoteSource(RemoteWindow* window);
   // The sender's origin, which Origin.from() gives, as Blink's
-  // GetSecurityOrigin() for an event that a message made: a window's, and
-  // the receiving context's for a BroadcastChannel's. None for a port's or a
-  // worker's message, or once a script has initialized the event, whose origin
-  // is then but a string.
+  // GetSecurityOrigin() for an event that a message made: a window's, the
+  // receiving context's for a BroadcastChannel's, and the last response's for
+  // an EventSource's. None for a port's or a worker's message, or once a
+  // script has initialized the event, whose origin is then but a string.
   void SetSenderOrigin(url::Origin origin) {
     sender_origin_ = std::move(origin);
   }

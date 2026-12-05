@@ -86,7 +86,8 @@
    "http://%41.com/": "tuple",
    "https://\\ud800.com/": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': The string provided cannot be parsed as a serialized URL.",
    "PAGE": "tuple, the page's, of its site",
-   "ORIGIN/x": "tuple, the page's, of its site"
+   "ORIGIN/x": "tuple, the page's, of its site",
+   "//example.com/share": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': The string provided cannot be parsed as a serialized URL."
   },
   "tuple comparisons": {
    "https://example.com/a": "SSs.ss.........................SS...",
@@ -238,6 +239,10 @@
    "page to its frame": "tuple, the page's, of its site",
    "port": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': An origin cannot be extracted from the given parameter.",
    "broadcast channel": "tuple, the page's, of its site",
+   "event stream of the page's origin": "tuple, the page's, of its site",
+   "event stream redirected to another origin of its site": "tuple, of its site",
+   "event stream redirected, the second server's": "true",
+   "event stream, initialized after": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': An origin cannot be extracted from the given parameter.",
    "window to itself, initialized after": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': An origin cannot be extracted from the given parameter.",
    "made with the page as its source": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': An origin cannot be extracted from the given parameter."
   },
@@ -264,6 +269,13 @@
     "Origin.length": 0,
     "its message event": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': An origin cannot be extracted from the given parameter."
    }
+  },
+  "null blob URL": {
+   "in the worker, its own": true,
+   "in the worker, twice the same": true,
+   "in the page": "opaque",
+   "in the page, twice the same": "false",
+   "in the page, a URL object of it twice the same": "false"
   }
  }
 }

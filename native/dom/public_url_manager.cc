@@ -6,9 +6,13 @@
 
 #include "base/functional/bind.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/threading/platform_thread.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/remote_window.h"
+#include "mitto/dom/window.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -26,9 +30,34 @@ std::u16string PublicUrlManager::RegisterUrl(
         [](uint64_t id) { BlobUrlRegistry::Get().RevokeAllOf(id); },
         context_id));
   }
-  return base::UTF8ToUTF16(registry.Register(std::move(blob),
-                                             context.GetSecurityOrigin(),
-                                             context.StorageKey(), context_id));
+  std::optional<RendererProcess> process;
+  if (context.IsWindow()) {
+    process = static_cast<const Window&>(context).Process();
+  }
+  return base::UTF8ToUTF16(
+      registry.Register(std::move(blob), context.GetSecurityOrigin(),
+                        context.StorageKey(), context_id, std::move(process)));
+}
+
+// static
+url::Origin PublicUrlManager::OriginOf(const GURL& url,
+                                       const ExecutionContext* current) {
+  url::Origin origin = url::Origin::Create(url);
+  if (!origin.opaque() || !url.SchemeIs(url::kBlobScheme)) {
+    return origin;
+  }
+  const std::optional<BlobUrlRegistry::Entry> entry =
+      BlobUrlRegistry::Get().ResolveEntry(url.GetWithoutRef());
+  if (!entry || entry->thread != base::PlatformThread::CurrentRef()) {
+    return origin;
+  }
+  if (entry->process &&
+      !(current && current->IsWindow() &&
+        IsInSameProcess(*entry->process,
+                        static_cast<const Window*>(current)->Process()))) {
+    return origin;
+  }
+  return entry->origin;
 }
 
 // static
