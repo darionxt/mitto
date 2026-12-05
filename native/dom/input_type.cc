@@ -329,6 +329,22 @@ void InputType::StepAttributeChanged() {}
 
 void InputType::MultipleAttributeChanged() {}
 
+void InputType::SrcAttributeChanged() {}
+
+void InputType::OnAttach() {}
+
+void InputType::EnsureFallbackContent() {}
+
+void InputType::EnsurePrimaryContent() {}
+
+uint32_t InputType::Width() const {
+  return 0;
+}
+
+uint32_t InputType::Height() const {
+  return 0;
+}
+
 FileList* InputType::Files() {
   return nullptr;
 }
