@@ -40,6 +40,14 @@ v8::Local<v8::Value> WindowProperties::AnonymousNamedGetter(
       }
     }
   }
+  // The cross-origin interceptors ask for the child frames too
+  // (cross_origin_properties.h): a caller of another origin reaches no more.
+  const Window* const current =
+      Window::From(isolate, isolate->GetCurrentContext());
+  if (!current || !current->HasDocument() ||
+      !Window::CanAccess(*current, *window)) {
+    return v8::Local<v8::Value>();
+  }
   Document& document = window->GetDocument();
   if (!document.IsHTMLDocument()) {
     return v8::Local<v8::Value>();

@@ -25,7 +25,8 @@ class WindowProperties : public EventTarget {
   // item, and otherwise the images, forms, embeds and objects of that name
   // and the elements of that ID, one as itself and more as a collection.
   // Empty for none. A child frame of the name comes first, as Blink's
-  // FrameTree::ScopedChild() finds it.
+  // FrameTree::ScopedChild() finds it, and is all that a caller of another
+  // origin gets.
   v8::Local<v8::Value> AnonymousNamedGetter(const std::u16string& name);
 
  protected:

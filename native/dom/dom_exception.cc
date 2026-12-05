@@ -5,6 +5,7 @@
 
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_messages.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_dom_exception.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -50,13 +51,35 @@ constexpr auto kLegacyCodes = std::to_array<LegacyCode>({
 
 // static
 DOMException* DOMException::Create(const std::u16string& message,
-                                   const std::u16string& name) {
-  return bindings::MakeGarbageCollected<DOMException>(message, name);
+                                   const std::u16string& name,
+                                   const std::u16string& unsanitized_message) {
+  return bindings::MakeGarbageCollected<DOMException>(message, name,
+                                                      unsanitized_message);
+}
+
+// static
+void DOMException::Throw(v8::Isolate* isolate,
+                         const std::u16string& name,
+                         const std::u16string& message,
+                         const std::u16string& unsanitized_message) {
+  // V8ThrowDOMException::CreateOrEmpty(): of the current realm, whatever the
+  // receiver of the call that throws it, and with the stack where it is
+  // thrown, which `new DOMException()` has not.
+  const bindings::ReceiverRealmScope current_realm(isolate);
+  const v8::Local<v8::Object> wrapper =
+      Create(message, name, unsanitized_message)->ToV8(isolate);
+  if (!isolate->IsExecutionTerminating()) {
+    v8::Exception::CaptureStackTrace(isolate->GetCurrentContext(), wrapper);
+  }
+  isolate->ThrowException(wrapper);
 }
 
 DOMException::DOMException(const std::u16string& message,
-                           const std::u16string& name)
-    : message_(message), name_(name) {}
+                           const std::u16string& name,
+                           const std::u16string& unsanitized_message)
+    : message_(message),
+      unsanitized_message_(unsanitized_message),
+      name_(name) {}
 
 DOMException::~DOMException() = default;
 
@@ -89,6 +112,12 @@ bindings::PerIsolateData::DOMExceptionHooks DOMException::BindingsHooks() {
         base::UTF8ToUTF16(bindings::ExceptionMessages::AddContextToMessage(
             context_type, class_name, property_name,
             base::UTF16ToUTF8(dom_exception->message_)));
+    if (!dom_exception->unsanitized_message_.empty()) {
+      dom_exception->unsanitized_message_ =
+          base::UTF8ToUTF16(bindings::ExceptionMessages::AddContextToMessage(
+              context_type, class_name, property_name,
+              base::UTF16ToUTF8(dom_exception->unsanitized_message_)));
+    }
     return true;
   };
   return hooks;
