@@ -50,6 +50,7 @@
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/sandbox_flags.h"
@@ -753,7 +754,8 @@ void HTMLFormElement::ScheduleFormSubmission(
       !document.GetContentSecurityPolicy()->AllowFormAction(action)) {
     return;
   }
-  Window* const target_window = form_submission->TargetWindow();
+  const cppgc::Persistent<Window> target_window(
+      form_submission->TargetWindow());
   if (!target_window) {
     return;
   }
@@ -770,13 +772,23 @@ void HTMLFormElement::ScheduleFormSubmission(
   }
   Document& target_document = target_window->GetDocument();
   // Cancel parsing if the form submission is targeted at this frame.
-  if (target_window == window) {
+  if (target_window.Get() == window) {
     target_document.CancelParsing();
   }
   // Cancel pending javascript url navigations for the target frame. This new
   // form submission should take precedence over them.
   target_document.CancelPendingJavaScriptUrls();
-  last_submission_window_ = target_window;
+  // Cancel any pre-existing attempt to navigate the target frame which was
+  // already sent to the browser process so this form submission will take
+  // precedence over it.
+  if (NavigationClient* const client = target_window->GetNavigationClient()) {
+    client->CancelClientNavigation();
+  }
+  // Its navigateerror listeners may have taken the target's frame away.
+  if (target_window->LostFrame()) {
+    return;
+  }
+  last_submission_window_ = target_window.Get();
   last_submission_ = target_window->ScheduleFormSubmission(
       base::BindOnce(&FormSubmission::Navigate,
                      cppgc::Persistent<FormSubmission>(form_submission.Get())));

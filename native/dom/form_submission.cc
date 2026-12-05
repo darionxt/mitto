@@ -333,11 +333,6 @@ void FormSubmission::Navigate() {
       !action_.SchemeIs(url::kJavaScriptScheme)) {
     return;
   }
-  if (!action_.SchemeIs(url::kJavaScriptScheme) &&
-      !FormSubmissionNavigationAllowed(*origin_window, action_,
-                                       source_element_.Get())) {
-    return;
-  }
   FrameLoadRequest frame_request;
   frame_request.url = action_;
   frame_request.reason = method_ == SubmitMethod::kPost
@@ -349,12 +344,6 @@ void FormSubmission::Navigate() {
     frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
   }
   mitto::Navigate(*target_window, frame_request, load_type_);
-}
-
-bool FormSubmissionNavigationAllowed(Window& origin_window,
-                                     const GURL& url,
-                                     Element* source_element) {
-  return true;
 }
 
 }  // namespace mitto

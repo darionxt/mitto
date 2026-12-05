@@ -413,10 +413,15 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   if (!value) {
     return;
   }
+  // If a navigation begins during the javascript: url's execution, ignore
+  // the return value of the script. Otherwise, replacing the document with a
+  // string result would cancel the navigation. A form submission that the
+  // script planned counts, as Blink's IsFormSubmissionPending() does.
   Frame* const frame = window.GetFrame();
   if (frame && window.HasDocument() && &window.GetDocument() == &document &&
-      !(navigation && !had_navigation &&
-        navigation->HasProvisionalNavigation())) {
+      !(!had_navigation &&
+        ((navigation && navigation->HasProvisionalNavigation()) ||
+         window.IsFormSubmissionPending()))) {
     frame->CommitJavaScriptUrlResult(*std::move(value));
   }
 }
@@ -429,15 +434,21 @@ void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document,
   if (!document) {
     return;
   }
-  // A task that a cancel left behind finds nothing, as Blink cancels it, and
-  // none runs once the document is no longer its frame's, as Blink's loop
-  // stops once the document has lost its frame.
+  // A task that a cancel left behind does nothing, as Blink cancels it, not
+  // even the document's check of whether it has loaded, and none runs once
+  // the document is no longer its frame's, as Blink's loop stops once the
+  // document has lost its frame.
+  std::optional<std::vector<std::u16string>> sources =
+      document->TakePendingJavaScriptUrls(task);
+  if (!sources) {
+    return;
+  }
   const auto current = [&document] {
     Window* const window = document->DefaultView();
     return window && window->GetFrame() && window->HasDocument() &&
            &window->GetDocument() == document.Get();
   };
-  for (std::u16string& source : document->TakePendingJavaScriptUrls(task)) {
+  for (std::u16string& source : *sources) {
     if (!current()) {
       return;
     }

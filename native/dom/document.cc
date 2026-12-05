@@ -2638,9 +2638,10 @@ std::optional<uint64_t> Document::AddPendingJavaScriptUrl(
   return ++javascript_url_task_;
 }
 
-std::vector<std::u16string> Document::TakePendingJavaScriptUrls(uint64_t task) {
+std::optional<std::vector<std::u16string>> Document::TakePendingJavaScriptUrls(
+    uint64_t task) {
   if (!javascript_url_task_posted_ || task != javascript_url_task_) {
-    return {};
+    return std::nullopt;
   }
   javascript_url_task_posted_ = false;
   return std::exchange(pending_javascript_urls_, {});

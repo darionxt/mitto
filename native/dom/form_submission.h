@@ -37,7 +37,9 @@
 //
 // A POST submission's body comes with POST through the Session (#281): such a
 // submission fires its events and plans its navigation as Blink's, and then
-// navigates nowhere, a Known Gap.
+// navigates nowhere, a Known Gap. Chrome's browser checks the navigation to a
+// URL that is not javascript:, its redirects too, against the document's CSP
+// form-action, which a Page lets go, a Known Gap of #503.
 //
 // Upstream: third_party/blink/renderer/core/loader/form_submission.h
 // Upstream: third_party/blink/renderer/core/loader/form_submission.cc
@@ -128,15 +130,6 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   cppgc::WeakMember<Window> origin_window_;
   bool no_referrer_ = false;
 };
-
-// The hook through which CSP's form-action checks the navigation of a form's
-// submission to a URL that is not javascript:, which Chrome's browser checks,
-// its redirects included: it gets the window that submits, the URL and the
-// submit button, or the form, as the navigation starts, and says whether the
-// navigation goes on. It lets every one go until #503 checks them.
-bool FormSubmissionNavigationAllowed(Window& origin_window,
-                                     const GURL& url,
-                                     Element* source_element);
 
 }  // namespace mitto
 

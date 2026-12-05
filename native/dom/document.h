@@ -882,9 +882,11 @@ class Document : public Node {
   // URLs that wait for the task that runs them, which document.open() and
   // CancelParsing() cancel, with that task. Adding returns the number of the
   // task that the caller posts, where none waits for the list yet, and the
-  // task takes the list only while it is the one that the list waits for.
+  // task takes the list only while it is the one that the list waits for:
+  // one that a cancel left behind gets nothing, as Blink's never runs.
   std::optional<uint64_t> AddPendingJavaScriptUrl(std::u16string source);
-  std::vector<std::u16string> TakePendingJavaScriptUrls(uint64_t task);
+  std::optional<std::vector<std::u16string>> TakePendingJavaScriptUrls(
+      uint64_t task);
   bool HasPendingJavaScriptUrls() const {
     return !pending_javascript_urls_.empty();
   }

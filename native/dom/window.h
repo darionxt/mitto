@@ -368,6 +368,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // it only while it is the one planned.
   uint64_t ScheduleFormSubmission(base::OnceClosure navigate);
   void CancelFormSubmission() { planned_form_submission_ = 0; }
+  // Frame::IsFormSubmissionPending(): a form's submission has planned the
+  // navigation of the window's frame, which has not started yet.
+  bool IsFormSubmissionPending() const { return planned_form_submission_ != 0; }
   void CancelFormSubmission(uint64_t number) {
     if (planned_form_submission_ == number) {
       planned_form_submission_ = 0;

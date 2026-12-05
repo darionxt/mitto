@@ -5,7 +5,8 @@ so each frame that a form submits into loads it too, and each case's value is co
 157.0.8103.79 gave for the same script on the same markup, in tests/data/form_submission_cases.json: submit buttons,
 submit() and requestSubmit() with their errors, the submit event, interactive validation, the submit button's
 overrides, the action's query, the entry list's encodings, dialog submissions, javascript: actions, planned
-navigations, targets, a sandbox without allow-forms, form-action, the navigate event and a POST's events.
+navigations and what cancels them, javascript: URLs that a submission cancels or outlasts, targets, a sandbox without
+allow-forms, form-action, the navigate event and a POST's events.
 docs/runtime.md, "Forms", says what a Page does.
 """
 

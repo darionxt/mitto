@@ -320,6 +320,97 @@
       iframe.remove();
       return [where, window.jsUrlRan].join(" | ");
     }));
+  await run("a frame's javascript: URL that a submission canceled fires no load", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.name = "s23";
+    const loads = [];
+    iframe.onload = () => loads.push(iframe.contentWindow.location.href.replace(/^[^/]*\/\/[^/]*/, ""));
+    const form = document.createElement("form");
+    form.target = "s23";
+    form.action = "/formaction";
+    document.body.append(form);
+    iframe.src = "javascript:false";
+    document.body.append(iframe);
+    form.submit();
+    await wait(1000);
+    iframe.remove();
+    form.remove();
+    return loads.join(" ");
+  });
+  await run("a submission inside a javascript: URL wins over its result", async () => {
+    const iframe = frame("s24");
+    const start = landed(iframe);
+    iframe.srcdoc = "<form id=f action=/fromjs><input name=a value=1></form>" +
+      "<a id=a href=\"javascript:document.getElementById('f').submit(), 'result'\">a</a>";
+    await start;
+    const loads = [];
+    iframe.addEventListener("load", () => loads.push(
+      iframe.contentWindow.location.href.replace(/^[^/]*\/\/[^/]*/, "") + ":" +
+      iframe.contentDocument.body.textContent.trim()));
+    iframe.contentDocument.getElementById("a").click();
+    await wait(1000);
+    iframe.remove();
+    return loads.join(" ");
+  });
+  await run("a submission into a frame whose navigation waits", () =>
+    holding("<form id=f target=s25 action=/submitted><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s25");
+      const start = landed(iframe);
+      iframe.src = "/start";
+      await start;
+      const events = [];
+      const navigation = iframe.contentWindow.navigation;
+      navigation.addEventListener("navigate", (e) =>
+        events.push("navigate:" + e.destination.url.replace(/^[^/]*\/\/[^/]*/, "")));
+      navigation.addEventListener("navigateerror", (e) => events.push("navigateerror:" + e.error.name));
+      const loads = [];
+      iframe.addEventListener("load", () => loads.push(iframe.contentWindow.location.href.replace(/^[^/]*\/\/[^/]*/, "")));
+      iframe.contentWindow.location.href = "/pending";
+      events.push("location set");
+      $("f").requestSubmit();
+      events.push("submitted");
+      await wait(1000);
+      iframe.remove();
+      return [events.join(" "), loads.join(" ")].join(" | ");
+    }));
+  await run("a form's second submission to another frame", () =>
+    holding("<form id=f target=s26 action=/first><input name=a value=1></form>" +
+      "<form id=g target=s28 action=/first><input name=a value=1></form>", async ($) => {
+      const one = frame("s26");
+      const two = frame("s27");
+      const three = frame("s28");
+      const four = frame("s29");
+      const landings = [landed(one, 1000), landed(two, 1000), landed(three, 1000), landed(four, 1000)];
+      // requestSubmit() cancels the form's last planned submission; submit() does not.
+      $("f").requestSubmit();
+      $("f").target = "s27";
+      $("f").action = "/second";
+      $("f").requestSubmit();
+      $("g").submit();
+      $("g").target = "s29";
+      $("g").action = "/second";
+      $("g").submit();
+      const where = await Promise.all(landings);
+      for (const iframe of [one, two, three, four]) iframe.remove();
+      return where.join(" ");
+    }));
+  await run("window.stop() in the parent cancels a frame's planned submission", async () => {
+    const parent = frame("s30");
+    const start = landed(parent);
+    parent.srcdoc = "<iframe name=s31></iframe><form id=f target=s31 action=/stopped><input name=a value=1></form>";
+    await start;
+    const child = parent.contentDocument.querySelector("iframe");
+    const loads = [];
+    child.addEventListener("load", () => loads.push(child.contentWindow.location.href.replace(/^[^/]*\/\/[^/]*/, "")));
+    parent.contentDocument.getElementById("f").requestSubmit();
+    parent.contentWindow.stop();
+    await wait(1000);
+    // The same submission without the stop.
+    parent.contentDocument.getElementById("f").requestSubmit();
+    await wait(1000);
+    parent.remove();
+    return loads.join(" ") || "none";
+  });
   await run("a form removed in its formdata event", () =>
     holding("<form id=f target=s17 action=/gone><input name=a value=1></form>", async ($) => {
       const iframe = frame("s17");
