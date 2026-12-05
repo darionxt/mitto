@@ -168,6 +168,23 @@
       const formData = new FormData(form);
       return [seen.join(" | "), entries(formData), formData !== given, entries(given)].join(" || ");
     }));
+  run("a submitter moved to another form by a formdata listener", () =>
+    holding("<button id=b name=n value=v>b</button>", (form) => {
+      const other = document.createElement("form");
+      other.innerHTML = "<input name=x value=y>";
+      document.body.appendChild(other);
+      const button = form.querySelector("#b");
+      let nested = "";
+      form.addEventListener("formdata", () => {
+        other.appendChild(button);
+        // Blink clears the submitter's flag only after the event, so its entry is still there.
+        nested = entries(new FormData(other));
+      }, { once: true });
+      const outer = entries(new FormData(form, button));
+      const after = entries(new FormData(other));
+      other.remove();
+      return [outer, nested, after].join(" | ");
+    }));
   run("the FormDataEvent constructor", () => {
     const formData = new FormData();
     const event = new FormDataEvent("custom", { formData, bubbles: true });
