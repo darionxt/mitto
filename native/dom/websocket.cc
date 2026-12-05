@@ -43,6 +43,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_websocket.h"
@@ -170,6 +171,22 @@ void WebSocket::Trace(cppgc::Visitor* visitor) const {
 
 std::u16string WebSocket::Url() const {
   return url_.is_valid() ? base::UTF8ToUTF16(url_.spec()) : std::u16string();
+}
+
+uint16_t WebSocket::ReadyState() {
+  if (state_ != kClosed && HasContextGone(v8::Isolate::GetCurrent())) {
+    state_ = kClosed;
+  }
+  return state_;
+}
+
+bool WebSocket::HasContextGone(v8::Isolate* isolate) {
+  if (!context_) {
+    return true;
+  }
+  v8::Local<v8::Context> context;
+  return !ToV8(isolate)->GetCreationContext(isolate).ToLocal(&context) ||
+         bindings::IsContextGone(isolate, context);
 }
 
 void WebSocket::Connect(const std::u16string& url,

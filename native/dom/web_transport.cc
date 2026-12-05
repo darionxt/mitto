@@ -24,6 +24,7 @@
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/web_transport_error.h"
+#include "url/gurl.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -61,7 +62,7 @@ WebTransport* WebTransport::Create(const std::u16string& url,
                                    const bindings::WebTransportOptions& options,
                                    bindings::ExceptionState& exception_state) {
   WebTransport* const transport = bindings::MakeGarbageCollected<WebTransport>(
-      &ExecutionContext::Current(), url);
+      &ExecutionContext::Current());
   transport->Init(url, options, exception_state);
   if (exception_state.HadException()) {
     return nullptr;
@@ -69,8 +70,7 @@ WebTransport* WebTransport::Create(const std::u16string& url,
   return transport;
 }
 
-WebTransport::WebTransport(ExecutionContext* context, const std::u16string& url)
-    : context_(context), url_string_(url) {}
+WebTransport::WebTransport(ExecutionContext* context) : context_(context) {}
 
 WebTransport::~WebTransport() = default;
 
@@ -98,10 +98,10 @@ void WebTransport::Init(const std::u16string& url_for_diagnostics,
     return;
   }
   // KURL(NullURL(), url).
-  const ResolvedURL resolved(url_string_);
+  const ResolvedURL resolved(url_for_diagnostics);
   if (!resolved.IsValid()) {
-    // Do not use `url_` in the error message, since we want to display the
-    // original URL and not the canonicalized version stored in `url_`.
+    // Do not use the parsed URL in the error message, since we want to
+    // display the original URL and not the canonicalized version.
     exception_state.ThrowDOMException(
         "SyntaxError",
         base::StrCat({"The URL '", base::UTF16ToUTF8(url_for_diagnostics),
@@ -127,18 +127,18 @@ void WebTransport::Init(const std::u16string& url_for_diagnostics,
                       "WebTransport URLs."}));
     return;
   }
-  url_ = GURL(resolved.GetString());
+  const GURL url(resolved.GetString());
 
   ExecutionContext* const execution_context = context_.Get();
   ContentSecurityPolicy* const csp =
       execution_context->GetContentSecurityPolicy();
   if (csp &&
       !csp->AllowConnectToSource(
-          url_, url_, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+          url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
     refusal_ = WebTransportError::CreateWithStack(
         isolate, /*stream_error_code=*/std::nullopt,
         base::UTF8ToUTF16(base::StrCat(
-            {"Refused to connect to '", ElidedUrl(url_),
+            {"Refused to connect to '", ElidedUrl(url),
              "' because it violates the document's Content Security "
              "Policy"})),
         WebTransportError::ErrorSource::kSession);
@@ -222,8 +222,11 @@ v8::Local<v8::Promise> WebTransport::Closed() {
     if (refusal_) {
       closed_->Reject(isolate, refusal_->ToV8(isolate));
     } else {
-      // A WebTransportCloseInfo of its defaults.
-      const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+      // A WebTransportCloseInfo of its defaults, of the promise's realm, as
+      // Blink converts it with the property's ScriptState.
+      const v8::Local<v8::Context> context =
+          bindings::ReceiverRealmScope::CreationContext(isolate);
+      const v8::Context::Scope context_scope(context);
       const v8::Local<v8::Object> info = v8::Object::New(isolate);
       std::ignore = info->CreateDataProperty(
           context, v8::String::NewFromUtf8Literal(isolate, "closeCode"),

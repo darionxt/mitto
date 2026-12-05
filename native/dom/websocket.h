@@ -95,7 +95,9 @@ class WebSocket final : public EventTarget {
 
   // The members of the interface.
   std::u16string Url() const;
-  uint16_t ReadyState() const { return state_; }
+  // CLOSED once its execution context has gone, as DOMWebSocket's
+  // ContextDestroyed() closes it.
+  uint16_t ReadyState();
 
  private:
   // DOMWebSocket::Connect() with WebSocketCommon::Connect(), up to the
@@ -103,6 +105,9 @@ class WebSocket final : public EventTarget {
   void Connect(const std::u16string& url,
                const std::vector<std::u16string>& protocols,
                bindings::ExceptionState& exception_state);
+  // Whether its execution context has gone, as Blink's
+  // ExecutionContextLifecycleObserver::GetExecutionContext() is null then.
+  bool HasContextGone(v8::Isolate* isolate);
   // The error event of a socket that connect-src refused, made as it
   // refused it, from a task of the WebSocket task source, as DOMWebSocket's
   // EventQueue dispatches it.

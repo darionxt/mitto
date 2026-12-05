@@ -25,7 +25,6 @@
 #include <string>
 
 #include "mitto/bindings/script_wrappable.h"
-#include "url/gurl.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -48,7 +47,7 @@ class WebTransport final : public bindings::ScriptWrappable {
                               const bindings::WebTransportOptions& options,
                               bindings::ExceptionState& exception_state);
 
-  WebTransport(ExecutionContext* context, const std::u16string& url);
+  explicit WebTransport(ExecutionContext* context);
   ~WebTransport() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -70,9 +69,6 @@ class WebTransport final : public bindings::ScriptWrappable {
             bindings::ExceptionState& exception_state);
 
   const cppgc::WeakMember<ExecutionContext> context_;
-  // The URL as it was given, which Init() checks.
-  const std::u16string url_string_;
-  GURL url_;
   // The error that `ready` and `closed` are rejected with, once the
   // Content-Security-Policy has refused the transport.
   cppgc::Member<WebTransportError> refusal_;
