@@ -234,8 +234,8 @@ def _document_replays() -> dict[str, Replay]:
         # RequestKind.MODULE_TEXT comes with the Chrome 158 run, when the Supported Window becomes 156-158, by the
         # owner's choice of 2026-11-19: Chrome 155 has no text modules, so no Baseline of 155 holds one.
         "module_text": Replay(RequestKind.MODULE, page=_PATHS["module"], made_by_a_page=291),
-        # An feImage asks for its image as an img does, from the Page's document. A use element's other document is an
-        # image asked for in mode same-origin, which a caller can say, until a Page's use element asks for it too.
+        # An feImage asks for its image as an img does, and a use element for its other document as an image in mode
+        # same-origin, from the Page's document.
         "svg_fe_image": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
         "svg_use": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
         "xhr_get": Replay(RequestKind.XHR, page=start),
