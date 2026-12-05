@@ -940,7 +940,7 @@ void HTMLElement::ShowPopoverInternal(
       ToggleEvent::CreateTrusted(u"beforetoggle", u"closed", u"open",
                                  /*cancelable=*/true, invoker);
   // ShadowRootReferenceTarget makes an invoker's events composed.
-  event->SetComposed(invoker != nullptr);
+  event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
   if (!DispatchEvent(event)) {
     return;
   }
@@ -1024,7 +1024,7 @@ void HTMLElement::ShowPopoverInternal(
   }
   ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
       u"toggle", old_state, u"open", /*cancelable=*/false, invoker);
-  after_event->SetComposed(invoker != nullptr);
+  after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
   QueueToggleEvent(*this, popover_data_, after_event, /*cancelable=*/true);
 }
 
@@ -1071,7 +1071,7 @@ void HTMLElement::HidePopoverInternal(
     ToggleEvent* const event =
         ToggleEvent::CreateTrusted(u"beforetoggle", u"open", u"closed",
                                    /*cancelable=*/false, invoker);
-    event->SetComposed(invoker != nullptr);
+    event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
     DispatchEvent(event);
     if (!IsPopoverReady(PopoverTriggerAction::kHide, exception_state,
                         /*include_event_handler_text=*/true, &document)) {
@@ -1102,7 +1102,7 @@ void HTMLElement::HidePopoverInternal(
     }
     ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
         u"toggle", old_state, u"closed", /*cancelable=*/false, invoker);
-    after_event->SetComposed(invoker != nullptr);
+    after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
     QueueToggleEvent(*this, popover_data_, after_event, /*cancelable=*/true);
   }
 

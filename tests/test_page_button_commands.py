@@ -85,29 +85,44 @@ def _run_program(script: str, *flags: str) -> str:
     return result.stdout
 
 
-# A command inside a shadow tree and the toggle events of the dialog that a command shows there: composed with
-# ShadowRootReferenceTarget, as Chrome 157 has it, and not without it. What Chrome for Testing 157.0.8103.79 gave for
-# this script, twice with each, the second time with --disable-blink-features=ShadowRootReferenceTarget.
+# A command inside a shadow tree and the toggle events of the dialog and the popover that commands show there:
+# composed with ShadowRootReferenceTarget, as Chrome 157 has it, and not without it. What Chrome for Testing
+# 157.0.8103.79 gave for this script, twice with each, the second time with
+# --disable-blink-features=ShadowRootReferenceTarget.
 _COMPOSED = """(() => {
   document.body.innerHTML = "<div id=host></div>";
   const root = document.getElementById("host").attachShadow({ mode: "open" });
   root.innerHTML = "<button id=b commandfor=t command=--x></button><div id=t></div>" +
-    "<button id=s commandfor=d command=show-modal></button><dialog id=d></dialog>";
+    "<button id=s commandfor=d command=show-modal></button><dialog id=d></dialog>" +
+    "<button id=p commandfor=q command=toggle-popover></button><div id=q popover></div>";
   const seen = [];
   const outside = (e) => seen.push("document:" + e.type + ":" + e.composed);
   for (const type of ["command", "beforetoggle"]) document.addEventListener(type, outside, { capture: true });
   root.getElementById("t").addEventListener("command", (e) => seen.push("target:" + e.composed));
-  root.getElementById("d").addEventListener("beforetoggle", (e) => seen.push("dialog:" + e.composed + ":" + e.source.id));
+  root.getElementById("d").addEventListener("beforetoggle", (e) => {
+    if (e.source) seen.push("dialog:" + e.composed + ":" + e.source.id);
+  });
+  root.getElementById("q").addEventListener("beforetoggle", (e) => {
+    seen.push("popover:" + e.newState + ":" + e.composed);
+  });
   root.getElementById("b").click();
   root.getElementById("s").click();
+  root.getElementById("d").close();
+  root.getElementById("p").click();
+  root.getElementById("p").click();
   for (const type of ["command", "beforetoggle"]) document.removeEventListener(type, outside, { capture: true });
   document.body.textContent = "";
   return JSON.stringify(seen);
 })()"""
 
 _COMPOSED_IN_CHROME: dict[tuple[str, ...], list[str]] = {
-    (): ["target:true", "dialog:true:s"],
-    ("--disable-blink-features=ShadowRootReferenceTarget",): ["target:false", "dialog:false:s"],
+    (): ["target:true", "dialog:true:s", "popover:open:true", "popover:closed:true"],
+    ("--disable-blink-features=ShadowRootReferenceTarget",): [
+        "target:false",
+        "dialog:false:s",
+        "popover:open:false",
+        "popover:closed:false",
+    ],
 }
 
 
@@ -172,14 +187,17 @@ _TOGGLE_EVENTS = """(async () => {
 _TOGGLE_EVENTS_IN_CHROME = {
     "command": "toggle(closed,open,b,true) toggle(open,closed,b,true) toggle(closed,closed,b,true)",
     "target": "toggle(closed,open,t,true) toggle(open,closed,t,true)",
-    "dialog": "toggle(closed,open,s,true) toggle(open,closed,c,true) toggle(closed,open,s,true) toggle(open,closed,r,true)",
+    "dialog": (
+        "toggle(closed,open,s,true) toggle(open,closed,c,true) toggle(closed,open,s,true) toggle(open,closed,r,true)"
+    ),
     "close": "v w",
 }
 
 
 # Dialog commands whose command listener removed the dialog's frame, and a script's calls on a dialog of a removed
 # frame: what Chrome for Testing 157.0.8103.79 gave for this script, twice. close and request-close find the dialog in
-# a document that is not active, and leave it open; show-modal opens nothing; showModal() throws; close() closes it.
+# a document that is not active, and leave it open, and so does a request to close whose cancel listener removes the
+# frame; show-modal opens nothing; showModal() throws; close() closes it.
 _REMOVED_FRAME = """(() => {
   const made = (markup) => {
     const frame = document.createElement("iframe");
@@ -200,6 +218,14 @@ _REMOVED_FRAME = """(() => {
     $("d").addEventListener("command", () => frame.remove(), { once: true });
     $(id).click();
     results[name] = [$("d").open, JSON.stringify($("d").returnValue), events.join(" ")].join(",");
+  }
+  for (const [name, call] of [["request-close in cancel", (d) => d.requestClose("x")],
+    ["request-close command in cancel", (d, $) => $("r").click()]]) {
+    const [frame, $] = made(markup);
+    $("d").showModal();
+    $("d").addEventListener("cancel", () => frame.remove(), { once: true });
+    call($("d"), $);
+    results[name] = [$("d").open, JSON.stringify($("d").returnValue)].join(",");
   }
   const [frame, $] = made("<dialog id=d></dialog><dialog id=e></dialog><dialog id=f></dialog>");
   $("e").show();
@@ -222,6 +248,8 @@ _REMOVED_FRAME_IN_CHROME = {
     "close": 'true,"",',
     "request-close": 'true,"",',
     "show-modal": 'false,"",',
+    "request-close in cancel": 'true,""',
+    "request-close command in cancel": 'true,""',
     "scripts": (
         "InvalidStateError: Failed to execute 'showModal' on 'HTMLDialogElement': Invalid for dialogs within documents "
         "that are not fully active.,false,true,false,y"

@@ -212,7 +212,7 @@ void HTMLDialogElement::RequestCloseInternal(
       DispatchEvent(cancel);
     }
     if (!cancel->DefaultPrevented() && close_watcher_ == watcher &&
-        close_watcher_enabled_ && GetDocument().DefaultView()) {
+        close_watcher_enabled_ && IsDocumentActive()) {
       DestroyCloseWatcher();
       // CloseWatcherFiredClose().
       const cppgc::Persistent<Element> source(request_close_source_element_);
