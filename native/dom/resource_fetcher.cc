@@ -347,11 +347,14 @@ void ResourceFetcher::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(blocking_);
 }
 
-Resource* ResourceFetcher::CachedResource(const GURL& url) const {
+Resource* ResourceFetcher::CachedResource(const GURL& url,
+                                          ResourceType type) const {
   const GURL key = WithoutFragment(url);
+  const bool svg_document = type == ResourceType::kSVGDocument;
   for (size_t i = resources_.size(); i > 0; --i) {
     Resource* const resource = resources_[i - 1];
     if (WithoutFragment(resource->Url()) == key && resource->InMemoryCache() &&
+        (resource->GetType() == ResourceType::kSVGDocument) == svg_document &&
         !IsRevokedBlob(*resource)) {
       return resource;
     }
@@ -599,7 +602,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   // newest resource of the URL, as Blink's memory cache keeps one.
   Resource* existing = UnusedPreload(params.url, params.type);
   if (!existing || !CanUse(*existing, params)) {
-    existing = CachedResource(params.url);
+    existing = CachedResource(params.url, params.type);
   }
   if (existing && CanUse(*existing, params)) {
     if (existing->IsUnusedPreload() && !params.is_link_preload) {

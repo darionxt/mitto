@@ -117,8 +117,11 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   Resource* RequestResource(const FetchParameters& params);
 
   // The document's resource of `url`, an HTTP URL's fragment aside, if it has
-  // one that a request may take.
-  Resource* CachedResource(const GURL& url) const;
+  // one that a request may take, of those that Blink's memory cache keeps
+  // under the cache identifier of `type`: GetSVGCacheIdentifier() keeps an
+  // SVG document's apart from every other type's.
+  Resource* CachedResource(const GURL& url,
+                           ResourceType type = ResourceType::kImage) const;
   // Lets the resources of `url`, its fragment aside, go from those a later
   // request may take, as MemoryCache::RemoveURLFromCache() lets a revoked
   // blob: URL's go: a load that has its resource goes on, and an unused

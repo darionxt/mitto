@@ -142,13 +142,15 @@ bool IsXmlExternalEntityMimeType(std::string_view mime_type) {
 
 }  // namespace
 
+url::Origin RequestUrlOrigin(const GURL& url) {
+  return url.SchemeIsBlob() ? BlobUrlRegistry::Get().OriginOf(url)
+                            : url::Origin::Create(url);
+}
+
 bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
   // SecurityOrigin::CanRequest(): an opaque origin may request a blob:null
-  // URL that it made, as BlobURLNullOriginMap gives the URL its origin.
-  const url::Origin target = url.SchemeIsBlob()
-                                 ? BlobUrlRegistry::Get().OriginOf(url)
-                                 : url::Origin::Create(url);
-  if (target.IsSameOriginWith(window.GetSecurityOrigin())) {
+  // URL that it made.
+  if (RequestUrlOrigin(url).IsSameOriginWith(window.GetSecurityOrigin())) {
     return true;
   }
   const GURL document_url(window.GetDocument().UrlForBinding());

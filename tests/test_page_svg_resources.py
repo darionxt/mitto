@@ -866,6 +866,35 @@ def test_a_use_element_takes_href_over_xlink_href_and_each_change_fetches_again(
     assert paths.count("/again.svg") == paths.count("/fragment.svg") == paths.count("/missing.svg") == 2
 
 
+def test_a_use_element_shares_a_load_of_its_url_that_an_image_of_the_url_came_between(
+    session: mitto.Session, server: _Server
+) -> None:
+    hold = threading.Event()
+    _svg_documents(server, "sprite")
+    server.routes["/sprite.svg"].hold = hold
+    url = server.page("/", _ROOT)
+
+    with _open_page(session, url) as page:
+        _use(
+            page,
+            """
+            root.append(use('first', 'sprite.svg#a'));
+            const image = new Image();
+            image.src = 'sprite.svg';
+            root.append(use('second', 'sprite.svg#b'));
+            """,
+        )
+        assert _wait_for_count(server, "/sprite.svg", 2)
+        _use(page, "await sleep(300);")
+        hold.set()
+        heard = _use(page, "await until(() => heard.first.length && heard.second.length); return heard;")
+
+    # Blink's memory cache keeps an SVG document under a cache identifier of its own, so the image's request, which goes
+    # alone, hides nothing from the second use element, which takes the first one's load.
+    assert heard == {"first": [_LOAD], "second": [_LOAD]}
+    assert _without_favicon(server.paths()).count("/sprite.svg") == 2
+
+
 # What a use element of the page's origin, one of another origin and one of a data: URL fire, in that order, what the
 # policies hear of them, and the console's lines of the policies and of the access check, for a policy of images of
 # the page. {origin} and {cross} stand for the page's origin and the other one.
