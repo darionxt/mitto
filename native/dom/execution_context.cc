@@ -302,9 +302,9 @@ bool CheckCSPForRequestInternal(
   return csp.AllowRequest(
       request_context, checked, options.nonce,
       options.integrity_metadata ? *options.integrity_metadata : none,
-      options.parser_disposition, checked,
-      ContentSecurityPolicy::RedirectStatus::kNoRedirect, options.reporting,
-      check_header_type);
+      options.parser_disposition,
+      options.url_before_redirects ? *options.url_before_redirects : checked,
+      options.redirect_status, options.reporting, check_header_type);
 }
 
 }  // namespace

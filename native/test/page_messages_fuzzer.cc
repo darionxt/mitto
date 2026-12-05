@@ -163,6 +163,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kCancel:
         case mitto::PageMessage::kSendDeferredRequest:
+        case mitto::PageMessage::kFollowRedirect:
           CHECK_EQ(payload.size(), 8u);
           break;
         case mitto::PageMessage::kKnownGap:
@@ -403,6 +404,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kPermissionsPolicy:
         case mitto::PageMessage::kIsolation:
         case mitto::PageMessage::kRestore:
+        case mitto::PageMessage::kRedirect:
           // Only a Session sends these.
           NOTREACHED();
       }

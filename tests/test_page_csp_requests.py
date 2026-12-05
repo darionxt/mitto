@@ -14,7 +14,12 @@ Chrome's favicon service asks once for an origin. Other cases make WebSockets an
 worker, whose constructors connect-src holds: what each constructor threw, a refused socket's url, readyState and events,
 a refused transport's two rejected promises, and a page's uncaught rejection of one. A socket or transport that its
 policy allows goes to /ws-open or /wt-open, which Chrome connects and the Page does not, a Known Gap, so what Chrome's
-connection said and asked for there is left out. The expected values in tests/data/csp_requests_cases.json, which
+connection said and asked for there is left out. Redirect cases hold the requests' redirects to the policies: those of
+fetch(), keepalive or not, XMLHttpRequests, an EventSource, sendBeacon(), scripts, a module's import, a style sheet and
+images, to another origin and back, report-only, with a source's path; a worker's script, fetch() and importScripts();
+a fetch() that a window borrows from another, held to the policies of the window it is called on; a JSON module of a
+module worker, held to its creator's; and a keepalive fetch() that window.stop() lets go of, whose redirect, which the
+server answers only once the page has stopped, is followed. The expected values in tests/data/csp_requests_cases.json, which
 holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
 what each request came to, the fields of each securitypolicyviolation event, the page's console lines, its uncaught
 errors where a case has them, and the methods and paths that each origin was asked for, so that a request that a policy
@@ -42,6 +47,8 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 120
 # How long a case may go on saying more once it has found what Chrome did.
 _SETTLE_SECONDS = 0.5
+# How long a page that waits for other paths to be asked for waits at most.
+_GATE_SECONDS = 10.0
 _DATA: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "csp_requests_cases.json").read_text(encoding="utf-8")
 )
@@ -62,6 +69,13 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         data = self.server.substitute(page.get("body", "")).encode("utf-8")
+        # A gate that times out fails the case, which then has a hit that no record has, and answers nothing.
+        if page.get("after_paths") and not self.server.wait_for_paths(page["after_paths"]):
+            self.server.hit("GATE-TIMEOUT", path)
+            self.send_error(504)
+            return
+        if page.get("hold_head_ms"):
+            time.sleep(page["hold_head_ms"] / 1000)
         self.send_response(page.get("status", 200))
         for name, value in page.get("headers", []):
             self.send_header(name, self.server.substitute(value))
@@ -87,22 +101,35 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 class _Server(QuietServer):
     """Serves a case's pages, with {A} and {B} in their bodies and header lines named by the two origins.
 
-    `hits` gathers, for both servers, which origin was asked for which method and path.
+    `hits` gathers, for both servers, which origin was asked for which method and path, and `seen` tells of each. A page
+    with `after_paths` is answered once its origin has been asked for each of those paths.
     """
 
     def __init__(
-        self, case: dict[str, Any], origins: dict[str, str], label: str, hits: set[tuple[str, str, str]]
+        self,
+        case: dict[str, Any],
+        origins: dict[str, str],
+        label: str,
+        hits: set[tuple[str, str, str]],
+        seen: threading.Condition,
     ) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.case = case
         self.origins = origins
         self.label = label
         self.hits = hits
-        self.lock = threading.Lock()
+        self.seen = seen
 
     def hit(self, method: str, path: str) -> None:
-        with self.lock:
+        with self.seen:
             self.hits.add((self.label, method, path))
+            self.seen.notify_all()
+
+    def wait_for_paths(self, paths: list[str]) -> bool:
+        with self.seen:
+            return self.seen.wait_for(
+                lambda: all((self.label, "GET", path) in self.hits for path in paths), _GATE_SECONDS
+            )
 
     def substitute(self, text: str) -> str:
         for placeholder, origin in self.origins.items():
@@ -124,7 +151,8 @@ def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str], set[t
     """Open the page of `case` on {A}, beside {B}, and give its Page, the two origins and what they were asked for."""
     origins: dict[str, str] = {}
     hits: set[tuple[str, str, str]] = set()
-    servers = [_Server(case, origins, "{A}", hits), _Server(case, origins, "{B}", hits)]
+    seen = threading.Condition()
+    servers = [_Server(case, origins, "{A}", hits, seen), _Server(case, origins, "{B}", hits, seen)]
     for server in servers:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     origins["{A}"] = f"127.0.0.1:{servers[0].server_port}"
@@ -168,6 +196,9 @@ def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
         ):
             time.sleep(0.05)
             found = _out_of(page)
+        # A request may reach a server after the page is done, such as a keepalive request's next hop.
+        while not {tuple(hit) for hit in expected["hits"]} <= hits.copy() and time.monotonic() < deadline:
+            time.sleep(0.05)
         time.sleep(_SETTLE_SECONDS)
         settled = _out_of(page)
         console = [[message.level, _as_recorded(message.text, origins)] for message in page.console_messages]

@@ -21,6 +21,7 @@
 #include "base/time/time.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -38,7 +39,10 @@ class PageFetcher final : public Fetcher {
   // The fetcher of a document, or of a worker.
   enum class Kind { kDocument, kWorker };
 
-  PageFetcher(PageRequests& requests, Kind kind);
+  // `context` is the window or the worker whose fetcher this is, whose
+  // policies hold the redirects of its requests, as a ResourceFetcher's
+  // FetchContext is its owner's, whichever realm called it.
+  PageFetcher(PageRequests& requests, Kind kind, ExecutionContext& context);
 
   PageFetcher(const PageFetcher&) = delete;
   PageFetcher& operator=(const PageFetcher&) = delete;
@@ -98,6 +102,7 @@ class PageFetcher final : public Fetcher {
   // The requests that Stop() stopped.
   std::vector<std::unique_ptr<Request>> stopped_;
   const Kind kind_;
+  const cppgc::WeakPersistent<ExecutionContext> context_;
   // The bytes of the bodies of the open keepalive requests.
   size_t keepalive_bytes_ = 0;
   // The final URLs of the responses that have come whole, as the Session
