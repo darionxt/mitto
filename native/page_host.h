@@ -920,15 +920,56 @@ class PageHost final : public PageChannel::Delegate {
   std::map<uint64_t, Context> contexts_;
   // The largest ID the Page has given a context.
   uint64_t last_context_id_ = kNoDocument;
+  // How many bodies of forms' POSTs the library holds for the Page, for their
+  // requests, navigations' responses that the Page has made no document of
+  // yet, frames' error pages and documents' records, each of which counts as
+  // one of the Page's requests at once while it lives (RequestsInFlight()),
+  // so that the Page cannot make the library hold any number of them.
+  class HeldPostCount : public base::RefCounted<HeldPostCount> {
+   public:
+    HeldPostCount();
+    HeldPostCount(const HeldPostCount&) = delete;
+    HeldPostCount& operator=(const HeldPostCount&) = delete;
+
+    size_t value() const { return value_; }
+    void Add() { ++value_; }
+    void Remove() { --value_; }
+
+   private:
+    friend class base::RefCounted<HeldPostCount>;
+    ~HeldPostCount();
+
+    size_t value_ = 0;
+  };
+  // A POST's body, which a navigation's request, its response, its record and
+  // the records copied from it share, as Blink's entries share an
+  // EncodedFormData, and which HeldPostCount counts while it lives.
+  class HeldPostBody : public base::RefCounted<HeldPostBody> {
+   public:
+    HeldPostBody(std::vector<char> bytes, scoped_refptr<HeldPostCount> count);
+    HeldPostBody(const HeldPostBody&) = delete;
+    HeldPostBody& operator=(const HeldPostBody&) = delete;
+
+    const std::vector<char>& bytes() const { return bytes_; }
+
+   private:
+    friend class base::RefCounted<HeldPostBody>;
+    ~HeldPostBody();
+
+    const std::vector<char> bytes_;
+    const scoped_refptr<HeldPostCount> count_;
+  };
   // A form's POST that a navigation's last hop sent, which a traversal to its
   // document repeats from the cache alone, as Chrome's FrameNavigationEntry
   // keeps its post data: its body, its Content-Type and the identifier that
   // the cache keys its response by.
   struct NavigationPost {
-    std::vector<char> body;
+    scoped_refptr<const HeldPostBody> body;
     std::string content_type;
     int64_t upload_identifier = 0;
   };
+  const scoped_refptr<HeldPostCount> held_post_count_ =
+      base::MakeRefCounted<HeldPostCount>();
   // The navigations of frames whose responses the Page has and has not made a
   // document of yet, by number: the final URL, the frame's parent and its
   // document that the new one replaces.

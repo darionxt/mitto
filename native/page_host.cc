@@ -1477,8 +1477,12 @@ class PageHost::Request final : public RequestClient {
       timing_tainted_ = true;
     }
     ++redirect_count_;
+    // Only a frame's navigation keeps the first hop's POST past it, for the
+    // record of its error page; the top-level frame's lets it go.
     if (event.new_method != "POST" && navigation_post_) {
-      first_navigation_post_ = std::move(navigation_post_);
+      if (is_navigation() && !is_top_level_navigation()) {
+        first_navigation_post_ = std::move(navigation_post_);
+      }
       navigation_post_.reset();
     }
     cross_origin_redirect_ =
@@ -1976,7 +1980,7 @@ void PageHost::StartRequest(uint64_t number,
       options.upload_identifier = GenerateFormDataIdentifier();
     }
     request->set_navigation_post(NavigationPost{
-        .body = *body,
+        .body = base::MakeRefCounted<HeldPostBody>(*body, held_post_count_),
         .content_type = headers.GetHeader(net::HttpRequestHeaders::kContentType)
                             .value_or(std::string()),
         .upload_identifier = options.upload_identifier});
@@ -2333,7 +2337,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     const auto record =
         records_.find(top_level ? TopDocumentOf(context_id) : asked.target);
     if (record != records_.end() && record->second.post &&
-        record->second.post->body == *body) {
+        record->second.post->body->bytes() == *body) {
       options.upload_identifier = record->second.post->upload_identifier;
     }
   }
@@ -3375,25 +3379,24 @@ void PageHost::AbandonRequests() {
   sending_jobs_.clear();
 }
 
+PageHost::HeldPostCount::HeldPostCount() = default;
+
+PageHost::HeldPostCount::~HeldPostCount() = default;
+
+PageHost::HeldPostBody::HeldPostBody(std::vector<char> bytes,
+                                     scoped_refptr<HeldPostCount> count)
+    : bytes_(std::move(bytes)), count_(std::move(count)) {
+  count_->Add();
+}
+
+PageHost::HeldPostBody::~HeldPostBody() {
+  count_->Remove();
+}
+
 size_t PageHost::RequestsInFlight() {
   std::erase_if(sending_jobs_,
                 [](const base::WeakPtr<RunningRequest>& job) { return !job; });
-  // A navigation's POST whose response came whole, but which the Page has made
-  // no document of yet, nor let go, counts as one of its requests, as the
-  // library holds its body for the document's record, so that the Page holds
-  // no more of those bodies at once than of its requests'.
-  size_t held_posts = 0;
-  for (const auto& [number, response] : navigation_responses_) {
-    if (response.post && !requests_.contains(number)) {
-      ++held_posts;
-    }
-  }
-  for (const auto& [number, response] : frame_navigation_responses_) {
-    if (response.post && !requests_.contains(number)) {
-      ++held_posts;
-    }
-  }
-  return requests_.size() + sending_jobs_.size() + held_posts;
+  return requests_.size() + sending_jobs_.size() + held_post_count_->value();
 }
 
 // static
@@ -5190,7 +5193,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       headers.SetHeader(net::HttpRequestHeaders::kContentType,
                         record.post->content_type);
     }
-    body = record.post->body;
+    body = record.post->body->bytes();
   }
   if (traversal.same_document_entry && record.origin.opaque()) {
     options.fetch->initiator.reset();
