@@ -42,8 +42,9 @@ class PublicUrlManager {
   // of a window's process; a new opaque origin elsewhere, as for any URL of no
   // origin.
   static url::Origin OriginOf(const GURL& url, const ExecutionContext* current);
-  // Revokes `url` if it is a blob: URL without a fragment that a context of
-  // `context`'s origin and storage key made, as Blink's Revoke() and the
+  // Revokes `url` if it is a blob: URL without a fragment of `context`'s origin
+  // on its thread, by OriginOf(), that a context of `context`'s origin and
+  // storage key made, as Blink's Revoke() and the
   // browser check.
   static void Revoke(ExecutionContext& context, const GURL& url);
   // What a load of `url` from `context` finds, as Resolve() asks the

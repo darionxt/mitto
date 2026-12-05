@@ -92,6 +92,12 @@ void PublicUrlManager::Revoke(ExecutionContext& context, const GURL& url) {
   if (!context.HasContext() || !url.SchemeIs("blob") || url.has_ref()) {
     return;
   }
+  // Nor one of another origin, as the context's thread sees it: a blob:null
+  // URL that another thread made is a new opaque origin's there, so a worker
+  // of the maker's origin revokes nothing of it, the browser's blob included.
+  if (!OriginOf(url, &context).IsSameOriginWith(context.GetSecurityOrigin())) {
+    return;
+  }
   BlobUrlRegistry::Get().Revoke(url, context.GetSecurityOrigin(),
                                 context.StorageKey());
 }
