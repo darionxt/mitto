@@ -803,9 +803,11 @@ class RequestJob final : public net::URLRequest::Delegate,
   // the Content-Length from it, and rewinds it for a redirect or a retry. The
   // job outlives the request, and a restart needs the body again.
   void SetBody() {
-    request_->set_upload(net::ElementsUploadDataStream::CreateWithReader(
-        std::make_unique<net::UploadBytesElementReader>(
-            base::as_byte_span(*body_))));
+    std::vector<std::unique_ptr<net::UploadElementReader>> readers;
+    readers.push_back(std::make_unique<net::UploadBytesElementReader>(
+        base::as_byte_span(*body_)));
+    request_->set_upload(std::make_unique<net::ElementsUploadDataStream>(
+        std::move(readers), options_.upload_identifier));
   }
 
   std::string_view AcceptCHFrame(const net::TransportInfo& info) const {

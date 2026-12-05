@@ -1,0 +1,189 @@
+"""A form's POST in a Page that a Session opened, as Chrome 157 gives it.
+
+tests/form_post_cases.js runs on tests/data/form_post_page.html, and each case's value is compared with what Chrome for
+Testing 157.0.8103.79 gave for the same script on the same markup, in tests/data/form_post_cases.json. The local server
+answers each POST with a document titled with its method and path, keeps each request with its body, which a case reads
+at /log, so each body is compared byte for byte with the one that Chrome sent, and answers by the path with a 303 or a
+307, or with Cache-Control no-store or max-age, as the recording's server did. The Session keeps responses in memory, as
+Chrome always has a cache, so that a traversal to a POST's entry may find its response. docs/runtime.md, "Forms", says
+what a Page does.
+"""
+
+import dataclasses
+import http.server
+import json
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
+
+_TIMEOUT_SECONDS = 300
+_TESTS = Path(__file__).resolve().parent
+_CASES = (_TESTS / "form_post_cases.js").read_text(encoding="utf-8")
+_PAGE = (_TESTS / "data" / "form_post_page.html").read_bytes()
+_CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "form_post_cases.json").read_text(encoding="utf-8"))[
+    "cases"
+]
+# What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
+_KNOWN_GAPS = {
+    "post_into_an_object_s_frame": "a POST into an object's or an embed's frame goes nowhere",
+    "back_to_a_fragment_of_a_post": "a traversal to an entry that a navigation within the document made goes as a GET",
+}
+
+
+@dataclasses.dataclass
+class Served:
+    """The page's URL, and each request that the server was asked."""
+
+    url: str
+    requests: list[dict[str, Any]]
+
+
+def _cache_headers(path: str) -> list[tuple[str, str]]:
+    if "nostore" in path:
+        return [("Cache-Control", "no-store")]
+    if "maxage" in path:
+        return [("Cache-Control", "max-age=3600")]
+    return []
+
+
+@pytest.fixture(scope="module")
+def served() -> Iterator[Served]:
+    """Serve the page at /page, and a document of its method and path for every other request, keeping each."""
+    requests: list[dict[str, Any]] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _answer(self, body: bytes, headers: list[tuple[str, str]]) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            for name, value in headers:
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _redirect(self, status: int, location: str) -> None:
+            self.send_response(status)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            if self.path == "/log":
+                self._answer(json.dumps(requests).encode(), [])
+                return
+            requests.append({"method": "GET", "path": self.path})
+            if "waiting" in self.path:
+                time.sleep(1)
+            if self.path.startswith("/page"):
+                self._answer(_PAGE, [])
+            else:
+                self._answer(f"<title>GET {self.path}</title>".encode(), _cache_headers(self.path))
+
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            requests.append(
+                {
+                    "method": "POST",
+                    "path": self.path,
+                    "content_type": self.headers.get("Content-Type"),
+                    "origin": self.headers.get("Origin"),
+                    "cache_control": self.headers.get("Cache-Control"),
+                    "body": body.decode("latin-1"),
+                }
+            )
+            if "303" in self.path:
+                self._redirect(303, "/after303")
+            elif "307" in self.path and "redirected" not in self.path:
+                self._redirect(307, self.path + "&redirected")
+            else:
+                self._answer(f"<title>POST {self.path}</title>".encode(), _cache_headers(self.path))
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield Served(f"http://127.0.0.1:{server.server_port}/page", requests)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _library() -> None:
+    library_path = _native.find_library()
+    if library_path is None:
+        pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+
+
+@pytest.fixture(scope="module")
+def cases(served: Served) -> dict[str, str]:
+    """Run the cases in a Page that a Session with a cache opened, or skip without a Page program."""
+    _library()
+    with (
+        mitto.Session(cache="memory") as session,
+        session._open_page(served.url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
+    page_cases: dict[str, str] = json.loads(result)
+    return page_cases
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(name, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[name], strict=True))
+        if name in _KNOWN_GAPS
+        else name
+        for name in _CHROME_CASES
+    ],
+)
+def test_a_form_post_case_gives_what_chrome_gives(cases: dict[str, str], name: str) -> None:
+    assert cases.get(name) == _CHROME_CASES[name]
+
+
+def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
+    assert list(cases) == list(_CHROME_CASES)
+
+
+def test_a_post_too_large_for_a_message_goes_nowhere(served: Served) -> None:
+    """A body that leaves its request no room in a frame of 16 MiB is a Known Gap: the frame keeps its document."""
+    _library()
+    script = """(async () => {
+      const iframe = document.createElement("iframe");
+      iframe.name = "large";
+      document.body.append(iframe);
+      const div = document.createElement("div");
+      div.innerHTML = "<form method=post target=large action=/large><textarea name=a></textarea></form>" +
+        "<form method=post target=large action=/small><input name=a value=1></form>";
+      document.body.append(div);
+      const [large, small] = div.querySelectorAll("form");
+      large.elements.a.value = "x".repeat(16 * 1024 * 1024);
+      large.submit();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const before = iframe.contentDocument.URL;
+      const loaded = new Promise((resolve) => iframe.addEventListener("load", resolve, {once: true}));
+      small.submit();
+      await loaded;
+      return JSON.stringify([before, iframe.contentDocument.title]);
+    })()"""
+    with (
+        mitto.Session() as session,
+        session._open_page(served.url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = json.loads(page.evaluate(script, timeout=_TIMEOUT_SECONDS))
+    assert result == ["about:blank", "POST /small"]
+    paths = [request["path"] for request in served.requests if request["method"] == "POST"]
+    assert "/large" not in paths
+    assert "/small" in paths

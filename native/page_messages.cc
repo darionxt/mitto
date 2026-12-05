@@ -260,6 +260,7 @@ constexpr std::string_view kPingToLinePrefix = "Ping-To: ";
 // event's ID, which the network service sends among the lines that CORS takes
 // no notice of.
 constexpr std::string_view kLastEventIdLinePrefix = "Last-Event-ID: ";
+constexpr std::string_view kContentTypeLinePrefix = "Content-Type: ";
 
 // The flags of a request, which take every bit of their byte: a new flag needs
 // a byte of its own. 1 was a fetch of mode same-origin, which the mode says
@@ -934,6 +935,29 @@ std::optional<std::string> CheckPing(const PageRequest& request) {
   return std::nullopt;
 }
 
+// Why a navigation's request that has a method, header lines or a body is not
+// a form's submission as Blink's FormSubmission makes it: a POST of the
+// top-level frame or of an iframe, of a body of bytes, whose only line, if
+// any, is its Content-Type. The navigations of an object's and an embed's
+// frame take none.
+std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
+  if (request.kind != PageRequestKind::kNavigation &&
+      request.kind != PageRequestKind::kIframe) {
+    return "a navigation with a method, header lines or a body";
+  }
+  const std::string_view headers = request.headers;
+  const bool typed = headers.starts_with(kContentTypeLinePrefix) &&
+                     headers.ends_with('\n') &&
+                     headers.size() > kContentTypeLinePrefix.size() + 1 &&
+                     headers.find('\n') == headers.size() - 1;
+  if (request.method != "POST" || !request.body ||
+      (!headers.empty() && !typed)) {
+    return "a navigation that is not a POST of a body whose only line, if "
+           "any, is its Content-Type";
+  }
+  return std::nullopt;
+}
+
 // Why an EventSource's request is not what EventSource::Connect() makes: a GET
 // with no body whose only line, if any, says the last event's ID.
 std::optional<std::string> CheckEventSource(const PageRequest& request) {
@@ -1144,10 +1168,14 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
       request.kind != PageRequestKind::kEventSource;
   if (fetched_by_an_element &&
       (request.method != "GET" || !request.headers.empty() || request.body)) {
-    return base::unexpected(
-        navigates ? "a navigation with a method, header lines or a body"
-                  : "a request of an element's kind with a method, header "
-                    "lines or a body");
+    if (!navigates) {
+      return base::unexpected(
+          "a request of an element's kind with a method, header lines or a "
+          "body");
+    }
+    if (std::optional<std::string> why = CheckFormSubmission(request)) {
+      return base::unexpected(*why);
+    }
   }
   if (std::optional<std::string> why = CheckRequestModes(request)) {
     return base::unexpected(*why);

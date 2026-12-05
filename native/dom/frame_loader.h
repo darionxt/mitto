@@ -84,6 +84,10 @@ struct FrameLoadRequest {
   // Where a form's submission began (CaptureSourceLocation()), which a
   // violation of the initiator's form-action names.
   network::SourceLocation source_location;
+  // A form's POST: its body and its Content-Type, as Blink's FormSubmission
+  // puts them in the request. None for a GET.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
 };
 
 // LocalFrame::Navigate(): drops a navigation past the rate limit, makes a

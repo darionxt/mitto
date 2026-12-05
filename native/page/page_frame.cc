@@ -1,6 +1,7 @@
 #include "mitto/page/page_frame.h"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1569,14 +1570,37 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     BeginBlobUrlNavigation(request);
     return;
   }
+  // A form's POST goes nowhere, a Known Gap, into an object's or an embed's
+  // frame, which the Session has no Baselines of, and with a body that leaves
+  // its request no room in a frame, of nearly 16 MiB, which streaming would
+  // send without its size: Chrome sends both. The navigation that waits goes
+  // on.
+  if (request.post_body) {
+    const HTMLFrameOwnerElement* const owner = parent_ ? Owner() : nullptr;
+    if (owner && (owner->OwnerType() == FrameOwnerElementType::kObject ||
+                  owner->OwnerType() == FrameOwnerElementType::kEmbed)) {
+      return;
+    }
+    const size_t referrer_size =
+        request.names_referrer ? request.initiator_referrer.spec().size() : 0;
+    if (kRequestOverhead + request.url.spec().size() + 4 +
+            std::string_view("Content-Type: \n").size() +
+            request.post_content_type.size() + referrer_size +
+            request.post_body->size() >
+        kMaxPayloadSize) {
+      return;
+    }
+  }
   const base::TimeTicks now = base::TimeTicks::Now();
   const SandboxFlags sandbox =
       parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
   // Navigator::Navigate(): a navigation the same as the one that waits, of
-  // the same initiator, origin, referrer and history handling, which started
-  // less than 3 seconds before while no script wrote a cookie, is dropped,
-  // and the one that waits goes on, unless the sandbox has changed since.
-  if (provisional_ && request.url == provisional_request_.url &&
+  // the same initiator, origin, referrer and history handling, both GETs,
+  // which started less than 3 seconds before while no script wrote a cookie,
+  // is dropped, and the one that waits goes on, unless the sandbox has
+  // changed since.
+  if (provisional_ && !request.post_body && !provisional_request_.post_body &&
+      request.url == provisional_request_.url &&
       sandbox == provisional_sandbox_ &&
       request.reload == provisional_request_.reload &&
       request.replace == provisional_request_.replace &&
@@ -1638,6 +1662,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     page_request.referrer_policy = PageReferrerPolicy::kNoReferrer;
   } else if (request.names_referrer) {
     page_request.referrer = request.initiator_referrer.spec();
+  }
+  // A form's POST, with its body and the Content-Type line that takes the
+  // place of the Persona's.
+  if (request.post_body) {
+    page_request.method = "POST";
+    if (!request.post_content_type.empty()) {
+      page_request.headers =
+          base::StrCat({"Content-Type: ", request.post_content_type, "\n"});
+    }
+    page_request.body = *request.post_body;
   }
   // DidChangeFramePolicy(): the browser takes the frame's sandbox as the
   // navigation starts, which decides whether its response may be a download
@@ -1712,14 +1746,17 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   // traversal, which a revoke after that leaves to the navigation, if the
   // initiator's origin made it. One that names none, or one of an opaque
   // origin, a blob:null URL, whose origin the Session cannot check (a Known
-  // Gap), fails as Chrome's BlobURLLoader fails a token of no Blob.
+  // Gap), fails as Chrome's BlobURLLoader fails a token of no Blob. So does a
+  // form's POST, which Chrome's fails with ERR_METHOD_NOT_SUPPORTED instead, a
+  // Known Gap.
   const std::optional<BlobUrlRegistry::Entry> entry =
       request.blob_url_resolved
           ? request.blob_url_entry
           : BlobUrlRegistry::Get().ResolveEntry(request.url);
   const url::Origin url_origin = url::Origin::Create(request.url);
   if (!entry || !entry->blob || url_origin.opaque() ||
-      !url_origin.IsSameOriginWith(request.initiator_origin)) {
+      !url_origin.IsSameOriginWith(request.initiator_origin) ||
+      request.post_body) {
     runner_->send().Run(EncodeAboutBlankNavigation(
         window_->DocumentId(), request.initiator,
         PageLocalNavigationKind::kBlobUrlNotFound, request.url.spec()));

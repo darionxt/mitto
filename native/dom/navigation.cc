@@ -21,8 +21,12 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/error_event.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/form_submission.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation_activation.h"
 #include "mitto/dom/navigation_client.h"
@@ -867,6 +871,35 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
       window_->GetSecurityOrigin().IsSameOriginWith(
           params.source_element->GetDocument().GetOrigin())) {
     fields.source_element = params.source_element;
+  }
+  // A navigation that a POST form or one of its controls starts has the
+  // form's data, which runs its entry list again, as Blink's
+  // FormData::Create() does, so a second formdata event fires, whose
+  // listeners may start another navigation or take the frame away. What it
+  // would throw goes nowhere, as Blink's ASSERT_NO_EXCEPTION drops it in a
+  // release build.
+  if (Element* const source = fields.source_element;
+      source && source->IsHTMLElement()) {
+    auto* const html = static_cast<HTMLElement*>(source);
+    HTMLFormControlElement* const control =
+        html->IsFormControlElement()
+            ? static_cast<HTMLFormControlElement*>(html)
+            : nullptr;
+    HTMLFormElement* const form = control ? control->Form()
+                                  : html->HasHTMLTagName(u"form")
+                                      ? static_cast<HTMLFormElement*>(html)
+                                      : nullptr;
+    if (form && FormSubmission::Attributes::Of(*form).method ==
+                    FormSubmission::SubmitMethod::kPost) {
+      {
+        const v8::TryCatch ignore(isolate);
+        bindings::ExceptionState exception_state(isolate);
+        fields.form_data = FormData::Create(form, control, exception_state);
+      }
+      if (ongoing_navigate_event_ || !window_->GetFrame()) {
+        return DispatchResult::kAbort;
+      }
+    }
   }
   fields.url = params.url;
   fields.fragment = params.fragment;

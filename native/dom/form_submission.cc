@@ -35,6 +35,7 @@
 #include <utility>
 
 #include "base/containers/span.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -156,7 +157,9 @@ FormSubmission::FormSubmission(SubmitMethod method,
                                Window* origin_window,
                                bool no_referrer,
                                NavigationPolicy navigation_policy,
-                               network::SourceLocation source_location)
+                               network::SourceLocation source_location,
+                               std::optional<std::string> post_body,
+                               std::string post_content_type)
     : method_(method),
       action_(std::move(action)),
       source_element_(source_element),
@@ -165,7 +168,9 @@ FormSubmission::FormSubmission(SubmitMethod method,
       origin_window_(origin_window),
       no_referrer_(no_referrer),
       navigation_policy_(navigation_policy),
-      source_location_(std::move(source_location)) {}
+      source_location_(std::move(source_location)),
+      post_body_(std::move(post_body)),
+      post_content_type_(std::move(post_content_type)) {}
 
 FormSubmission::~FormSubmission() = default;
 
@@ -249,9 +254,31 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
     return nullptr;
   }
 
+  // A POST submission's body, as Blink's Create() makes it: a multipart one
+  // with its boundary, or the entries written as the form's own method and
+  // enctype say, and its Content-Type. A mailto: action's would go in its URL
+  // (AppendMailtoPostFormDataToURL()), where a Page navigates no more than to
+  // any other URL that is not HTTP, HTTPS or blob:.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
+  if (copied_attributes.method == SubmitMethod::kPost) {
+    if (is_multi_part_form) {
+      FormData::MultipartBody body = dom_form_data->EncodeMultiPartFormData();
+      post_content_type = base::StrCat(
+          {base::UTF16ToUTF8(encoding_type), "; boundary=", body.boundary});
+      post_body = std::move(body.bytes);
+    } else {
+      post_body = dom_form_data->EncodeFormData(
+          attributes.method != SubmitMethod::kGet &&
+                  encoding_type == u"text/plain"
+              ? form_data_encoder::EncodingType::kTextPlain
+              : form_data_encoder::EncodingType::kFormUrlEncoded);
+      post_content_type = base::UTF16ToUTF8(encoding_type);
+    }
+  }
+
   // A GET submission's entries are its action's query, as the form's own
-  // method decides how they are written, as Blink's does. A POST
-  // submission's body comes with POST through the Session (#281).
+  // method decides how they are written, as Blink's does.
   if (copied_attributes.method != SubmitMethod::kPost &&
       !action_url.SchemeIs(url::kJavaScriptScheme)) {
     const std::string query = dom_form_data->EncodeFormData(
@@ -351,7 +378,8 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
       copied_attributes.method, std::move(action_url),
       frame_request.source_element, target_window, load_type, origin_window,
       no_referrer, navigation_policy,
-      ContentSecurityPolicy::CaptureSourceLocation(*origin_window));
+      ContentSecurityPolicy::CaptureSourceLocation(*origin_window),
+      std::move(post_body), std::move(post_content_type));
 }
 
 void FormSubmission::Trace(cppgc::Visitor* visitor) const {
@@ -378,6 +406,8 @@ void FormSubmission::Navigate() {
     frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
   }
   frame_request.source_location = source_location_;
+  frame_request.post_body = post_body_;
+  frame_request.post_content_type = post_content_type_;
   mitto::Navigate(*target_window, frame_request, load_type_);
 }
 

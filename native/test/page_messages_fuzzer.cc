@@ -112,6 +112,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK(!frame->request.streams_body ||
                 (frame->request.kind == mitto::PageRequestKind::kFetch &&
                  !frame->request.body));
+          // A navigation's request has a method, lines or a body only as a
+          // form's POST of a body of the top-level frame or of an iframe.
+          CHECK((frame->request.kind != mitto::PageRequestKind::kNavigation &&
+                 !mitto::IsFrameNavigationKind(frame->request.kind)) ||
+                (frame->request.method == "GET" &&
+                 frame->request.headers.empty() && !frame->request.body) ||
+                ((frame->request.kind == mitto::PageRequestKind::kNavigation ||
+                  frame->request.kind == mitto::PageRequestKind::kIframe) &&
+                 frame->request.method == "POST" && frame->request.body));
           // Only a fetch of mode same-origin asks the cache alone.
           CHECK(frame->request.cache_mode !=
                     mitto::PageCacheMode::kOnlyIfCached ||

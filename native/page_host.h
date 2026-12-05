@@ -920,6 +920,15 @@ class PageHost final : public PageChannel::Delegate {
   std::map<uint64_t, Context> contexts_;
   // The largest ID the Page has given a context.
   uint64_t last_context_id_ = kNoDocument;
+  // A form's POST that a navigation's last hop sent, which a traversal to its
+  // document repeats from the cache alone, as Chrome's FrameNavigationEntry
+  // keeps its post data: its body, its Content-Type and the identifier that
+  // the cache keys its response by.
+  struct NavigationPost {
+    std::vector<char> body;
+    std::string content_type;
+    int64_t upload_identifier = 0;
+  };
   // The navigations of frames whose responses the Page has and has not made a
   // document of yet, by number: the final URL, the frame's parent and its
   // document that the new one replaces.
@@ -946,6 +955,7 @@ class PageHost final : public PageChannel::Delegate {
     // record of the frame's document keeps for a traversal to repeat.
     FetchParams fetch;
     std::string referrer;
+    std::optional<NavigationPost> post;
     // Its Request Kind, an iframe's, an object's or an embed's, which a
     // traversal that repeats it goes as.
     PageRequestKind kind = PageRequestKind::kIframe;
@@ -1004,6 +1014,7 @@ class PageHost final : public PageChannel::Delegate {
     // traversal to its document repeats.
     FetchParams fetch;
     std::string referrer;
+    std::optional<NavigationPost> post;
     // Whether its Cache-Control says no-store.
     bool no_store = false;
     // Whether its Content-Security-Policy sandboxes its document's origin.
@@ -1060,6 +1071,9 @@ class PageHost final : public PageChannel::Delegate {
     FetchParams fetch;
     GURL url;
     std::string referrer;
+    // The POST of a form that the navigation's last hop sent, which a
+    // traversal to an entry of the navigation's takes from the cache alone.
+    std::optional<NavigationPost> post;
     std::vector<GURL> same_document_urls;
     size_t same_document_url_bytes = 0;
     // Whether document.open() gave the document about:blank, or a traversal

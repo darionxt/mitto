@@ -424,24 +424,18 @@ def _document_replays() -> dict[str, Replay]:
             RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
         ),
         "navigation_form_get": Replay(RequestKind.NAVIGATION, page=DOCUMENTS_FORMS_PATH),
-        # A Page's script submits these forms into frames, as the case page's script did, with no user activation.
-        "iframe_form_urlencoded": Replay(
-            RequestKind.IFRAME, _POST, body={"data": _FORM_FIELDS}, page=IFRAME_FORMS_PATH
-        ),
-        "iframe_form_multipart": Replay(
-            RequestKind.IFRAME,
-            _POST,
-            body={
-                "data": {"name": "mitto", 'a "b"': "d e&f+g"},
-                "files": {"file": ('file "name".txt', b"file text\n", "text/plain")},
-            },
-            page=IFRAME_FORMS_PATH,
-        ),
-        "iframe_form_text": Replay(
-            RequestKind.IFRAME, _POST, body={"data": "name=mitto\r\na b&c=d e&f+g\r\n"}, page=IFRAME_FORMS_PATH
-        ),
-        "iframe_form_cross_site": Replay(
-            RequestKind.IFRAME, _POST, host=CROSS_SITE_HOST, body={"data": _FORM_FIELDS}, page=IFRAME_FORMS_PATH
+        # The page's script submits these forms into frames, one after another, with no user activation, as a Page's
+        # does, and the one into the other site's frame last.
+        **dict.fromkeys(
+            ("iframe_form_urlencoded", "iframe_form_multipart", "iframe_form_text", "iframe_form_cross_site"),
+            Replay(
+                RequestKind.IFRAME,
+                _POST,
+                page=IFRAME_FORMS_PATH,
+                through_page=True,
+                until=_PATHS["iframe_form_cross_site"],
+                settles=True,
+            ),
         ),
         "navigation_form_text": Replay(
             RequestKind.NAVIGATION,

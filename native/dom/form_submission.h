@@ -35,12 +35,12 @@
 // a dialog's result; and the window that it navigates, with the navigation
 // that a task runs once the form has planned it (html_form_element.h).
 //
-// A POST submission's body comes with POST through the Session (#281): such a
-// submission fires its events as Blink's, and then navigates nowhere, and
-// leaves its target as it was, a Known Gap (html_form_element.h). Chrome's
-// browser checks the navigation to a URL that is not javascript:, its redirects
-// too, against the document's CSP form-action, which a Page lets go, a Known
-// Gap of #503.
+// A POST submission's body goes with its navigation through the Session,
+// multipart, urlencoded or text/plain, with its Content-Type. Chrome's browser
+// checks the navigation to a URL that is not javascript: against the
+// document's CSP form-action, which the Page checks where the Session would
+// start it (frame_loader.cc), and its redirects too, which a Page lets go, a
+// Known Gap of #503.
 //
 // Upstream: third_party/blink/renderer/core/loader/form_submission.h
 // Upstream: third_party/blink/renderer/core/loader/form_submission.cc
@@ -109,7 +109,9 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
                  Window* origin_window,
                  bool no_referrer,
                  NavigationPolicy navigation_policy,
-                 network::SourceLocation source_location);
+                 network::SourceLocation source_location,
+                 std::optional<std::string> post_body,
+                 std::string post_content_type);
   ~FormSubmission();
 
   void Trace(cppgc::Visitor* visitor) const;
@@ -139,6 +141,9 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   NavigationPolicy navigation_policy_ = NavigationPolicy::kCurrentTab;
   // Where the submission began, which the browser's form-action check names.
   network::SourceLocation source_location_;
+  // A POST's body and its Content-Type, which go with its navigation.
+  std::optional<std::string> post_body_;
+  std::string post_content_type_;
 };
 
 }  // namespace mitto

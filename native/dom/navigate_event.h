@@ -35,6 +35,7 @@ class ExceptionState;
 class AbortController;
 class AbortSignal;
 class Element;
+class FormData;
 class NavigationDestination;
 class Window;
 
@@ -55,6 +56,9 @@ class NavigateEvent final : public Event {
     bool cancelable = true;
     std::optional<std::u16string> download_request;
     RAW_PTR_EXCLUSION Element* source_element = nullptr;
+    // A POST form's data, for a navigation that its form or one of its
+    // controls starts.
+    RAW_PTR_EXCLUSION mitto::FormData* form_data = nullptr;
     // Where it goes, whether it is to a fragment, how it loads, the state
     // that pushState() or replaceState() gave, and the entry that a
     // traversal goes to, as Blink's dispatch params keep them.
@@ -92,8 +96,8 @@ class NavigateEvent final : public Event {
   bool UserInitiated() const { return false; }
   bool HashChange() const { return hash_change_; }
   AbortSignal* Signal() const;
-  // A form's data, which only a form's navigation has: #281's.
-  bindings::ScriptWrappable* FormData() const { return nullptr; }
+  // A POST form's data, which only a form's navigation has.
+  mitto::FormData* FormData() const { return form_data_.Get(); }
   const std::optional<std::u16string>& DownloadRequest() const {
     return download_request_;
   }
@@ -150,6 +154,7 @@ class NavigateEvent final : public Event {
   const bool hash_change_;
   const std::optional<std::u16string> download_request_;
   cppgc::Member<Element> source_element_;
+  cppgc::Member<mitto::FormData> form_data_;
   const GURL url_;
   const bool fragment_;
   const FrameLoadType load_type_;

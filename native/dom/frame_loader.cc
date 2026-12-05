@@ -223,12 +223,14 @@ void MaybeEnqueueHashChange(Window& window,
   }
 }
 
-// FrameLoader::ShouldPerformFragmentNavigation(): not of a frameset, which a
-// link in a frame of it loads again.
+// FrameLoader::ShouldPerformFragmentNavigation(): a GET, not a form's POST,
+// and not of a frameset, which a link in a frame of it loads again.
 bool ShouldPerformFragmentNavigation(const Document& document,
+                                     const FrameLoadRequest& request,
                                      const GURL& url,
                                      FrameLoadType type) {
-  return type != FrameLoadType::kReload && url.has_ref() &&
+  return !request.post_body && type != FrameLoadType::kReload &&
+         url.has_ref() &&
          EqualIgnoringFragment(url, GURL(document.UrlForBinding())) &&
          !document.IsFrameSet();
 }
@@ -342,7 +344,7 @@ void CommitFragmentFromBrowser(cppgc::WeakPersistent<Document> document,
     return;
   }
   request.origin_window = origin_window.Get();
-  if (ShouldPerformFragmentNavigation(*document, request.url, type)) {
+  if (ShouldPerformFragmentNavigation(*document, request, request.url, type)) {
     CommitSameDocumentNavigation(window, request, type, /*from_browser=*/true);
   } else if (origin_window && origin_window->HasContext()) {
     StartNavigation(window, request, type);
@@ -626,7 +628,7 @@ void StartNavigation(Window& window,
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
-  if (ShouldPerformFragmentNavigation(document, url, type)) {
+  if (ShouldPerformFragmentNavigation(document, request, url, type)) {
     if (!IsOfAnotherProcess(request.origin_window, window)) {
       CommitSameDocumentNavigation(window, request, type,
                                    /*from_browser=*/false);
@@ -813,6 +815,8 @@ void StartNavigation(Window& window,
       origin_window.IsolatedByDocumentPolicy();
   navigation.blob_url_resolved = url.SchemeIsBlob();
   navigation.blob_url_entry = std::move(blob_url_entry);
+  navigation.post_body = request.post_body;
+  navigation.post_content_type = request.post_content_type;
   // NavigationRequest::CheckContentSecurityPolicy(): Chrome's browser checks a
   // form's submission against its initiator's form-action before anything
   // goes to the network, here where the Session would start it, and ends a

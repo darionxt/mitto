@@ -43,6 +43,13 @@ inline constexpr size_t kFrameHeaderSize = 8;
 // it hold more than this for one message.
 inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 
+// What a kRequest's payload holds beside its URL, method, header lines,
+// referrer, public keys and body: the document's ID, the number, nine bytes of
+// kind, flags, modes, policy, priority and the cache and redirect modes, the
+// target, four sizes, the count of keys and the byte that says whether a body
+// follows.
+inline constexpr size_t kRequestOverhead = 51;
+
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
 

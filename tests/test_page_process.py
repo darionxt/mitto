@@ -431,8 +431,15 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         pytest.param(
             "navigation-with-a-method",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=3)})",
-            "the library refused a message from the Page: a navigation with a method, header lines or a body",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line, if "
+            "any, is its Content-Type",
             id="navigation-with-a-method",
+        ),
+        pytest.param(
+            "object-frame-with-a-method",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=20)})",
+            "the library refused a message from the Page: a navigation with a method, header lines or a body",
+            id="object-frame-with-a-method",
         ),
         pytest.param(
             "fetch-with-activation",
