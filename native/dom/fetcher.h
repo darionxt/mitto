@@ -256,6 +256,10 @@ struct FetchRequestData {
   std::u16string csp_nonce;
   IntegrityMetadataSet csp_integrity;
   ParserDisposition csp_parser_disposition = ParserDisposition::kParserInserted;
+  // Whether a module worker's outside settings fetch it, whose policies are
+  // its creator's: a module of the worker's top-level graph, whatever its
+  // module type makes its destination.
+  bool csp_outside_settings = false;
 };
 
 // What a redirect of a request is held to, which its fetcher keeps from its
@@ -275,7 +279,7 @@ struct FetchRedirectChecks {
   ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
   // Whether its fetch client settings are a module worker's outside
   // settings, whose policies are its creator's: the request of a module of
-  // the worker's top-level graph, of destination worker.
+  // the worker's top-level graph.
   bool outside_settings = false;
 };
 FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);

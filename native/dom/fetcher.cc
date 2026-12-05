@@ -225,7 +225,7 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
   checks.nonce = data.csp_nonce;
   checks.integrity = data.csp_integrity;
   checks.parser_disposition = data.csp_parser_disposition;
-  checks.outside_settings = data.destination == FetchDestination::kWorker;
+  checks.outside_settings = data.csp_outside_settings;
   return checks;
 }
 

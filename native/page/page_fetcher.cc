@@ -176,12 +176,12 @@ class PageFetcher::Request final : public PageRequests::Client,
   // The fetcher has stopped it: the Session hears nothing more of it from its
   // client.
   void Stop() { stopped_ = true; }
-  // What its redirects are held to, and the context that started it, whose
-  // policies hold them.
+  // What its redirects are held to, and the context whose fetcher started
+  // it, whose policies hold them.
   void set_redirect_checks(FetchRedirectChecks checks,
-                           ExecutionContext& context) {
+                           ExecutionContext* context) {
     redirect_checks_ = std::move(checks);
-    context_ = &context;
+    context_ = context;
   }
 
   // PageRequests::Client:
@@ -349,8 +349,10 @@ PageRequestKind KindOf(const FetchRequestData& data) {
 
 }  // namespace
 
-PageFetcher::PageFetcher(PageRequests& requests, Kind kind)
-    : requests_(requests), kind_(kind) {}
+PageFetcher::PageFetcher(PageRequests& requests,
+                         Kind kind,
+                         ExecutionContext& context)
+    : requests_(requests), kind_(kind), context_(&context) {}
 
 PageFetcher::~PageFetcher() {
   Stop();
@@ -561,8 +563,7 @@ void PageFetcher::Fetch(FetchRequestData data,
       counts_as_keepalive && data.body &&
       kKeepaliveInflightBytesQuota - keepalive_bytes_ < body_size;
   // What its redirects are held to, before its URL goes to the request.
-  started.set_redirect_checks(RedirectChecksOf(data),
-                              ExecutionContext::Current());
+  started.set_redirect_checks(RedirectChecksOf(data), context_.Get());
   std::optional<PageRequest> page_request = ToPageRequest(data);
   // A request that the context's policies refused ends as Blink's
   // ResourceForBlockedRequest() makes it end, cancelled, before anything goes,
@@ -599,10 +600,10 @@ class SynchronousClient final : public PageRequests::Client {
  public:
   SynchronousClient(FetchClient& client,
                     FetchRedirectChecks redirect_checks,
-                    ExecutionContext& context)
+                    ExecutionContext* context)
       : client_(client),
         redirect_checks_(std::move(redirect_checks)),
-        context_(&context) {}
+        context_(context) {}
 
   // The final URL of a response that came whole.
   const std::optional<std::string>& finished_url() const {
@@ -660,7 +661,7 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
   }
   page_request->synchronous = true;
   SynchronousClient page_client(client, std::move(redirect_checks),
-                                ExecutionContext::Current());
+                                context_.Get());
   requests_->StartSynchronous(*std::move(page_request), page_client, timeout,
                               std::move(initiator_type));
   if (page_client.finished_url()) {

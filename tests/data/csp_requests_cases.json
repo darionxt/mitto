@@ -12176,6 +12176,1646 @@
    "start": "/p",
    "wait_ms": 6000,
    "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "redirect-borrowed-fetch": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/es": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/event-stream"
+      ]
+     ],
+     "body": "data: x\n\n"
+    },
+    "/s.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "self.loaded = (self.loaded || []).concat('s');"
+    },
+    "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/c.css": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/css"
+      ]
+     ],
+     "body": "p { color: red; }"
+    },
+    "/i.svg": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/w.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "postMessage('w');"
+    },
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/rb/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/es": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/s.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/m.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/c.css": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/i.svg": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/w.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/favicon.ico": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/es": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/s.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/m.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/c.css": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/i.svg": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/w.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/favicon.ico": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/x": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/es": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/s.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/m.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/c.css": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/i.svg": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/b": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/w.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/favicon.ico": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/rw.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Location",
+       "/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'self'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url, keepalive = true) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status + ' ' + sub(r.url) + ' ' + r.redirected, said));\n  if (keepalive) {\n    await step(prefix + 'fetch-keepalive',\n               () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  }\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status + ' ' + sub(x.responseURL));\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  if (keepalive) {\n    await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  }\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nconst f = document.createElement('iframe');\nconst loaded = new Promise(r => f.onload = r);\nf.src = '/f';\ndocument.body.append(f);\nawait loaded;\nawait step('borrowed-from-frame', () => frames[0].fetch.call(window, '/rb/x').then(r => 'ok ' + r.status + ' ' + sub(r.url), said));\nawait step('borrowed-into-frame', () => window.fetch.call(frames[0], '/rb/x').then(r => 'ok ' + r.status + ' ' + sub(r.url), said));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    },
+    "/f": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/html"
+      ]
+     ],
+     "body": "<!DOCTYPE html><p>f</p>"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "redirect-module-worker-json": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/es": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/event-stream"
+      ]
+     ],
+     "body": "data: x\n\n"
+    },
+    "/s.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "self.loaded = (self.loaded || []).concat('s');"
+    },
+    "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/c.css": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/css"
+      ]
+     ],
+     "body": "p { color: red; }"
+    },
+    "/i.svg": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/w.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "postMessage('w');"
+    },
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/rb/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/es": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/s.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/m.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/c.css": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/i.svg": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/w.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/favicon.ico": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/es": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/s.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/m.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/c.css": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/i.svg": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/w.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/favicon.ico": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/x": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/es": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/s.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/m.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/c.css": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/i.svg": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/b": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/w.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/favicon.ico": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/rw.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Location",
+       "/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'self'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url, keepalive = true) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status + ' ' + sub(r.url) + ' ' + r.redirected, said));\n  if (keepalive) {\n    await step(prefix + 'fetch-keepalive',\n               () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  }\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status + ' ' + sub(x.responseURL));\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  if (keepalive) {\n    await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  }\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nconst start = (url) => new Promise(resolve => {\n  const w = new Worker(url, {type: 'module'});\n  w.onmessage = e => resolve('message ' + e.data);\n  w.onerror = () => resolve('error');\n  setTimeout(() => resolve('none'), 3000);\n});\nawait step('module-worker-json-away', () => start('/mw-away.js'));\nawait step('module-worker-json-back', () => start('/mw-back.js'));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    },
+    "/d.json": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "application/json"
+      ]
+     ],
+     "body": "{\"a\": 1}"
+    },
+    "/rb/d.json": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/d.json"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/d.json": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/d.json"
+      ]
+     ],
+     "body": ""
+    },
+    "/mw-away.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ],
+      [
+       "Content-Security-Policy",
+       "connect-src *"
+      ]
+     ],
+     "body": "import d from '/rb/d.json' with {type: 'json'}; postMessage(JSON.stringify(d));"
+    },
+    "/mw-back.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ],
+      [
+       "Content-Security-Policy",
+       "connect-src *"
+      ]
+     ],
+     "body": "import d from '/ra/d.json' with {type: 'json'}; postMessage(JSON.stringify(d));"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "redirect-window-stop-keepalive": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/es": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/event-stream"
+      ]
+     ],
+     "body": "data: x\n\n"
+    },
+    "/s.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "self.loaded = (self.loaded || []).concat('s');"
+    },
+    "/m.js": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "export default 1;"
+    },
+    "/c.css": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/css"
+      ]
+     ],
+     "body": "p { color: red; }"
+    },
+    "/i.svg": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/w.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ]
+     ],
+     "body": "postMessage('w');"
+    },
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/rb/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/es": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/s.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/m.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/c.css": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/i.svg": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/w.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/favicon.ico": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/es": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/s.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/m.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/c.css": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/i.svg": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/w.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/favicon.ico": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/x": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/es": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/es"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/s.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/s.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/m.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/m.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/c.css": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/c.css"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/i.svg": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/i.svg"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/b": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/w.js": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb7/favicon.ico": {
+     "status": 307,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/favicon.ico"
+      ]
+     ],
+     "body": ""
+    },
+    "/rw.js": {
+     "status": 302,
+     "headers": [
+      [
+       "Location",
+       "/w.js"
+      ]
+     ],
+     "body": ""
+    },
+    "/p": {
+     "headers": [],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url, keepalive = true) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status + ' ' + sub(r.url) + ' ' + r.redirected, said));\n  if (keepalive) {\n    await step(prefix + 'fetch-keepalive',\n               () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  }\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status + ' ' + sub(x.responseURL));\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  if (keepalive) {\n    await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  }\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nconst keep = fetch('/rbh/x', {keepalive: true}).then(r => 'ok ' + r.status, said);\nconst plain = fetch('/rbh/b').then(r => 'ok ' + r.status, said);\nawait tick(100);\nwindow.stop();\nawait step('keepalive-after-stop', () => keep);\nawait step('plain-after-stop', () => plain);\nawait tick(1200);\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    },
+    "/rbh/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": "",
+     "hold_head_ms": 500
+    },
+    "/rbh/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": "",
+     "hold_head_ms": 500
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
   }
  },
  "record": {
@@ -17299,6 +18939,141 @@
      "{A}",
      "GET",
      "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "redirect-borrowed-fetch": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "http://{A}/rb/x",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "",
+      0,
+      0,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "borrowed-from-frame": "TypeError: Failed to fetch",
+     "borrowed-into-frame": "ok 200 http://{B}/x"
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'http://{B}/x' violates the following Content Security Policy directive: \"connect-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/f"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/rb/x"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/x"
+    ]
+   ],
+   "uncaught": []
+  },
+  "redirect-module-worker-json": {
+   "value": {
+    "done": true,
+    "events": [],
+    "r": {
+     "module-worker-json-away": "error",
+     "module-worker-json-back": "message {\"a\":1}"
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'http://{B}/d.json' violates the following Content Security Policy directive: \"connect-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/d.json"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/mw-away.js"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/mw-back.js"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/ra/d.json"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/rb/d.json"
+    ]
+   ],
+   "uncaught": []
+  },
+  "redirect-window-stop-keepalive": {
+   "value": {
+    "done": true,
+    "events": [],
+    "r": {
+     "keepalive-after-stop": "TypeError: Failed to fetch",
+     "plain-after-stop": "TypeError: Failed to fetch"
+    }
+   },
+   "console": [],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/rbh/b"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/rbh/x"
+    ],
+    [
+     "{B}",
+     "GET",
+     "/x"
     ]
    ],
    "uncaught": []

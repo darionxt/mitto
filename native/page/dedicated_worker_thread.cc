@@ -301,8 +301,8 @@ void DedicatedWorkerThread::Scope::Start() {
           scheduler_->TaskRunner(TaskType::kNetworking),
           base::Unretained(this)));
   requests_->SetAbortSynchronousRequests(thread_->abort_synchronous_load());
-  fetcher_ =
-      std::make_unique<PageFetcher>(*requests_, PageFetcher::Kind::kWorker);
+  fetcher_ = std::make_unique<PageFetcher>(*requests_,
+                                           PageFetcher::Kind::kWorker, *scope_);
   scope_->SetFetcher(fetcher_.get());
   // The worker's own Cache API, IndexedDB and Storage Buckets, as its
   // creator's frame's storage key reaches them, unless its origin is opaque

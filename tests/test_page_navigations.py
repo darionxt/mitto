@@ -513,6 +513,29 @@ def test_window_stop_rejects_a_keepalive_fetch_whose_request_reads_its_body_to_i
         assert written.wait(20)
 
 
+def test_window_stop_lets_a_keepalive_fetch_follow_the_redirect_that_comes_after_it(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    written = threading.Event()
+    server.routes["/keep"] = _Route(status=302, headers=[("Location", "/big")], hold=held)
+    server.routes["/big"] = _Route(
+        b"x" * (32 * 1024 * 1024), headers=[("Content-Type", "application/octet-stream")], written=written
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate("window.result = fetch('/keep', {keepalive: true}).then(() => 'ok', (e) => e.name); 0")
+        assert server.wait_for("/keep")
+        page.evaluate("window.stop()")
+        assert page.evaluate("window.result") == "TypeError"
+        # The redirect comes once the fetch has rejected: the request goes on without its client, as Chrome's browser
+        # takes it over, follows it and reads the body it leads to to its end.
+        held.set()
+        assert server.wait_for("/big")
+        assert written.wait(20)
+
+
 def test_window_stop_cancels_the_loads_that_wait_for_their_turn(session: mitto.Session, server: _Server) -> None:
     held = threading.Event()
     for i in range(6):

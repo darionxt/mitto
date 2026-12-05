@@ -161,6 +161,7 @@ def test_a_redirect_that_is_not_followed_goes_as_it_went(origins: tuple[Redirect
     assert unfollowed_scenario(origins) == _record()["unfollowed"]
 
 
+@pytest.mark.alone
 def test_the_read_timer_of_the_next_hop_runs_from_that_hop(origins: tuple[RedirectServer, RedirectServer]) -> None:
     run, after_hop = read_timeout_scenario(origins)
 

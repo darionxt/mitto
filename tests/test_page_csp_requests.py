@@ -14,7 +14,12 @@ Chrome's favicon service asks once for an origin. Other cases make WebSockets an
 worker, whose constructors connect-src holds: what each constructor threw, a refused socket's url, readyState and events,
 a refused transport's two rejected promises, and a page's uncaught rejection of one. A socket or transport that its
 policy allows goes to /ws-open or /wt-open, which Chrome connects and the Page does not, a Known Gap, so what Chrome's
-connection said and asked for there is left out. The expected values in tests/data/csp_requests_cases.json, which
+connection said and asked for there is left out. Redirect cases hold the requests' redirects to the policies: those of
+fetch(), keepalive or not, XMLHttpRequests, an EventSource, sendBeacon(), scripts, a module's import, a style sheet and
+images, to another origin and back, report-only, with a source's path; a worker's script, fetch() and importScripts();
+a fetch() that a window borrows from another, held to the policies of the window it is called on; a JSON module of a
+module worker, held to its creator's; and a keepalive fetch() that window.stop() lets go of, whose redirect, which the
+server holds the head of past the stop, is followed. The expected values in tests/data/csp_requests_cases.json, which
 holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
 what each request came to, the fields of each securitypolicyviolation event, the page's console lines, its uncaught
 errors where a case has them, and the methods and paths that each origin was asked for, so that a request that a policy
@@ -62,6 +67,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         data = self.server.substitute(page.get("body", "")).encode("utf-8")
+        if page.get("hold_head_ms"):
+            time.sleep(page["hold_head_ms"] / 1000)
         self.send_response(page.get("status", 200))
         for name, value in page.get("headers", []):
             self.send_header(name, self.server.substitute(value))

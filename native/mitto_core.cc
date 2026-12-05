@@ -543,8 +543,10 @@ class RequestJob final : public net::URLRequest::Delegate,
     owned_detached_client_ =
         std::make_unique<DetachedClient>(*this, std::move(check_response));
     client_ = owned_detached_client_.get();
-    // A redirect that its client held goes on with no client to check it.
+    // A redirect that its client held goes on with no client to check it, and
+    // the response of the hop that it leads to is read once it starts.
     if (held_redirect_) {
+      read_wanted_ = true;
       FollowRedirect();
       return;
     }

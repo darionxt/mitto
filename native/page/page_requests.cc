@@ -960,12 +960,23 @@ void PageRequests::OnRedirect(const PageRedirect& redirect) {
 
 void PageRequests::ProcessRedirect(const PageRedirect& redirect) {
   const auto found = open_.find(redirect.number);
-  // A request that the Page has let go ends, from its cancel, without an
-  // answer.
-  if (found == open_.end() || !found->second.client) {
+  if (found == open_.end()) {
     return;
   }
   Open& open = found->second;
+  if (!open.client) {
+    // A keepalive request that window.stop() let go of goes on in the
+    // Session, as Chrome's browser takes it over, and follows its redirect
+    // with no check of the document's, a Known Gap. Any other that the Page
+    // has let go of ends without an answer: from its cancel, with its worker,
+    // or, for a keepalive one whose document has gone, by the Session's
+    // following it once it hears that the document went.
+    if (open.drains) {
+      sender_->SendForRequest(redirect.number,
+                              EncodeFollowRedirect(redirect.number));
+    }
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   const RequestContextScope context_scope(

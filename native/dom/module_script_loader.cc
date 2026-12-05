@@ -340,6 +340,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   data.csp_nonce = options_.nonce;
   data.csp_integrity = options_.integrity_metadata;
   data.csp_parser_disposition = options_.parser_state;
+  data.csp_outside_settings = request.destination == FetchDestination::kWorker;
   fetcher->Fetch(std::move(data), std::make_unique<FetchClient>(*this));
 }
 
