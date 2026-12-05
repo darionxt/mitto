@@ -135,6 +135,7 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "event_source_reconnect",
         "event_source_credentials",
         "worker_event_source",
+        "svg_fe_image",
         *iframe_forms,
         *markup,
     }
@@ -158,6 +159,7 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "event_source_reconnect",
         "event_source_credentials",
         "worker_event_source",
+        "svg_fe_image",
         *iframe_forms,
         *markup,
     }
@@ -179,6 +181,7 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "event_source_reconnect",
         "event_source_credentials",
         "worker_event_source",
+        "svg_fe_image",
         *iframe_forms,
     }
     # Only the traversal clicks a page's links, where the person recording did.

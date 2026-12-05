@@ -840,6 +840,8 @@ source_set("dom") {
     "svg_element_factory.h",
     "svg_elements.cc",
     "svg_elements.h",
+    "svg_fe_image_element.cc",
+    "svg_fe_image_element.h",
     "svg_geometry.cc",
     "svg_geometry.h",
     "svg_image_element.cc",

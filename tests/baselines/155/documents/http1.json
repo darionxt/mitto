@@ -374,6 +374,42 @@
     "module_text": {
       "refused": true
     },
+    "svg_fe_image": {
+      "request_line": "GET /case/svg-fe-image HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: image",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "svg_use": {
+      "request_line": "GET /case/svg-use HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: same-origin",
+        "Sec-Fetch-Dest: image",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
     "xhr_get": {
       "request_line": "GET /case/xhr-get HTTP/1.1",
       "headers": [

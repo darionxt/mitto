@@ -445,15 +445,6 @@ class SVGFEGaussianBlurElement final
   void SetStdDeviation(float std_deviation_x, float std_deviation_y);
 };
 
-class SVGFEImageElement final : public SVGFilterPrimitiveStandardAttributes {
- public:
-  static SVGFEImageElement* Create(Document& document);
-
-  explicit SVGFEImageElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
 class SVGFEMergeElement final : public SVGFilterPrimitiveStandardAttributes {
  public:
   static SVGFEMergeElement* Create(Document& document);

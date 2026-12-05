@@ -33,7 +33,6 @@
 #include "mitto/bindings/v8_svg_fe_func_g_element.h"
 #include "mitto/bindings/v8_svg_fe_func_r_element.h"
 #include "mitto/bindings/v8_svg_fe_gaussian_blur_element.h"
-#include "mitto/bindings/v8_svg_fe_image_element.h"
 #include "mitto/bindings/v8_svg_fe_merge_element.h"
 #include "mitto/bindings/v8_svg_fe_merge_node_element.h"
 #include "mitto/bindings/v8_svg_fe_morphology_element.h"
@@ -927,18 +926,6 @@ void SVGFEGaussianBlurElement::SetStdDeviation(float std_deviation_x,
                                                float std_deviation_y) {
   StdDeviationX()->SetBaseValue(std_deviation_x);
   StdDeviationY()->SetBaseValue(std_deviation_y);
-}
-
-// static
-SVGFEImageElement* SVGFEImageElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<SVGFEImageElement>(document);
-}
-
-SVGFEImageElement::SVGFEImageElement(Document& document)
-    : SVGFilterPrimitiveStandardAttributes(document, u"feImage") {}
-
-const bindings::WrapperTypeInfo* SVGFEImageElement::GetWrapperTypeInfo() const {
-  return &bindings::V8SVGFEImageElement::kWrapperTypeInfo;
 }
 
 // static
