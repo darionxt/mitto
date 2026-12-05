@@ -717,10 +717,16 @@ void StartNavigation(Window& window,
                                               ->GetParsedPolicies();
   }
   // A form's submission, whose initiator's form-action Chrome's browser
-  // checks with the policies that the navigation started with.
+  // checks with the policies that the navigation started with, and a reload
+  // that sends a form's POST again, which DetermineNavigationType() makes
+  // kWebNavigationTypeFormResubmittedReload, so RenderFrameImpl's
+  // BeginNavigation() says it is a form's submission too, of the document
+  // that reloads, as LocalFrame::Reload() makes it the initiator.
   const bool is_form_submission =
       request.reason == ClientNavigationReason::kFormSubmissionGet ||
-      request.reason == ClientNavigationReason::kFormSubmissionPost;
+      request.reason == ClientNavigationReason::kFormSubmissionPost ||
+      (request.reason == ClientNavigationReason::kReload &&
+       request.post_body.has_value());
   std::vector<network::ContentSecurityPolicy> form_action_policies;
   if (is_form_submission && !url.SchemeIs(url::kAboutScheme)) {
     form_action_policies = origin_window.GetDocument()
@@ -818,12 +824,12 @@ void StartNavigation(Window& window,
   navigation.post_body = request.post_body;
   navigation.post_content_type = request.post_content_type;
   // NavigationRequest::CheckContentSecurityPolicy(): Chrome's browser checks a
-  // form's submission against its initiator's form-action before anything
-  // goes to the network, here where the Session would start it, and ends a
-  // refused one with ERR_ABORTED and no error page, which aborts the frame's
-  // ongoing Navigation API navigation once the initiator has heard of the
-  // violation. A redirect's hops are #503's, which may move this check into
-  // the library with them.
+  // form's submission, or a reload of its POST, against its initiator's
+  // form-action before anything goes to the network, here where the Session
+  // would start it, and ends a refused one with ERR_ABORTED and no error page,
+  // which aborts the frame's ongoing Navigation API navigation once the
+  // initiator has heard of the violation. A redirect's hops are #503's, which
+  // may move this check into the library with them.
   if (!form_action_policies.empty() &&
       !origin_window.GetDocument()
            .GetContentSecurityPolicy()
