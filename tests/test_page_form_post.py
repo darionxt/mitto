@@ -80,7 +80,7 @@ def served() -> Iterator[Served]:
             if self.path == "/log":
                 self._answer(json.dumps(requests).encode(), [])
                 return
-            requests.append({"method": "GET", "path": self.path})
+            requests.append({"method": "GET", "path": self.path, "referer": self.headers.get("Referer")})
             if "waiting" in self.path:
                 time.sleep(1)
             if self.path.startswith("/page"):
@@ -96,6 +96,7 @@ def served() -> Iterator[Served]:
                     "path": self.path,
                     "content_type": self.headers.get("Content-Type"),
                     "origin": self.headers.get("Origin"),
+                    "referer": self.headers.get("Referer"),
                     "cache_control": self.headers.get("Cache-Control"),
                     "body": body.decode("latin-1"),
                 }

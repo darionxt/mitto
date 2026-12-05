@@ -4,8 +4,8 @@
 // formdata event, frames with waiting navigations, other schemes, redirects, and reloads and traversals of a POST's
 // document. The server answers each POST with a document titled with its method and path, and keeps each request,
 // with its body, at /log, so each case's value holds what reached the server: the method, the path, the Content-Type
-// and the body, each multipart boundary as BOUNDARY, Cache-Control and whether Origin came. Its value is the record as
-// JSON, each case's value or error by name.
+// and the body, each multipart boundary as BOUNDARY, Cache-Control and Origin, the page's own as origin. Its value is
+// the record as JSON, each case's value or error by name.
 
 (async () => {
   const cases = {};
@@ -21,7 +21,7 @@
         r.content_type ? r.content_type.replace(boundary, "BOUNDARY") : null,
         r.body === undefined ? null : r.body.replace(boundary, "BOUNDARY"),
         r.cache_control ?? null,
-        r.origin ? "origin" : null,
+        r.origin === location.origin ? "origin" : (r.origin ?? null),
       ]);
   const run = async (name, f) => {
     const before = (await log()).length;
@@ -318,6 +318,41 @@
       return value;
     });
   }
+  // A form whose rel has noreferrer sends Referer and Origin as its document's policy makes them, as Chrome 157's
+  // FormSubmission::Navigate() makes its request anew, without the SetNoReferrer() of Create().
+  await run("referrer_of_a_noreferrer_form", async () => {
+    const iframe = await frame("nref");
+    const sent = [];
+    for (const method of ["get", "post"]) {
+      const before = (await log()).length;
+      await post(
+        iframe,
+        `<form method=${method} rel=noreferrer target=nref action=/nref-${method}><input name=a value=1></form>`,
+      );
+      for (const r of (await log()).slice(before)) {
+        sent.push([r.method, r.referer === location.href ? "page" : (r.referer ?? null)]);
+      }
+    }
+    iframe.remove();
+    return sent;
+  });
+  // A form's POST from a document whose referrer policy is no-referrer, which sends Origin: null.
+  await run("post_from_a_no_referrer_document", async () => {
+    const iframe = await frame("nr", "/page#nr");
+    const doc = iframe.contentDocument;
+    const meta = doc.createElement("meta");
+    meta.name = "referrer";
+    meta.content = "no-referrer";
+    doc.head.append(meta);
+    const div = doc.createElement("div");
+    div.innerHTML = "<form method=post action=/no-referrer><input name=a value=1></form>";
+    doc.body.append(div);
+    const loaded = landed(iframe);
+    div.querySelector("form").submit();
+    const value = {loaded: await loaded, ...state(iframe)};
+    iframe.remove();
+    return value;
+  });
   await run("post_to_a_data_url", async () => {
     const iframe = await frame("d");
     const value = await post(iframe, `<form method=post target=d action="data:text/html,<title>data</title>"></form>`);
@@ -422,6 +457,23 @@
       return value;
     });
   }
+  // A reload after the parent's document.open() of a POST's document, which gives the document the parent's URL and
+  // leaves its entry, whose POST goes again to the entry's URL, as Blink's HistoryItem::GenerateResourceRequest() has it.
+  await run("reload_after_the_parent_opens_a_post_s_document", async () => {
+    const iframe = await frame("op");
+    await post(iframe, `<form method=post action="/opened" target=op><input name=a value=1></form>`);
+    const doc = iframe.contentDocument;
+    doc.open();
+    doc.write("<title>opened</title>");
+    doc.close();
+    const url = iframe.contentWindow.location.pathname;
+    await sleep(100);
+    const loaded = landed(iframe);
+    iframe.contentWindow.location.reload();
+    const value = {url, loaded: await loaded, ...state(iframe)};
+    iframe.remove();
+    return value;
+  });
   // A frame whose parent and grandparent are both at /page: Chrome's browser cancels a GET of /page there, as the
   // frame would embed its own URL a third time, and lets a form's POST to it go.
   for (const method of ["get", "post"]) {
