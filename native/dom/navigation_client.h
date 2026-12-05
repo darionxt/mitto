@@ -12,6 +12,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "mitto/content_security_policy.h"
@@ -77,6 +78,16 @@ struct NavigationRequest {
   // named then, if anything, which a revoke after that leaves to it.
   bool blob_url_resolved = false;
   std::optional<BlobUrlRegistry::Entry> blob_url_entry;
+  // A form's submission, whose initiator's form-action Chrome's browser holds
+  // it to as it starts and at each redirect.
+  bool form_submission = false;
+  // Where it started, as Blink's FrameLoadRequest captured it, which a
+  // violation that Chrome's browser finds of it names.
+  network::SourceLocation source_location;
+  // A frame's navigation to a data: or blob: URL that its parent's frame-src
+  // refused as it started, which Chrome's browser ends with
+  // ERR_BLOCKED_BY_CSP: the frame commits an error page.
+  bool blocked_by_csp = false;
 };
 
 struct HistoryItem;
@@ -120,6 +131,17 @@ class NavigationClient {
   // window's document's origin, opened that document with document.open(),
   // as Blink tells its browser with DidOpenDocumentInputStream().
   virtual void DidOpenDocument(const Window& opener) = 0;
+  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(): a meta element of the
+  // document of `window`, the window's, added the enforced policy `content`,
+  // which Chrome's browser keeps in the document's policy container too.
+  virtual void DidAddContentSecurityPolicy(const Window& window,
+                                           std::string_view content) = 0;
+  // FrameLoader::DidDropNavigation(): Chrome's browser dropped a navigation
+  // of the window's top-level frame whose start aborted the document's
+  // loading before its load event, so the frame has stopped loading for
+  // good, as the browser hears DidStopLoading(), which the Session hears of
+  // as of the document's load.
+  virtual void DidStopLoadingForDroppedNavigation() = 0;
 
   // FrameLoader::HasProvisionalNavigation(): a navigation that a document
   // started waits for its response, which a traversal, which Chrome's browser

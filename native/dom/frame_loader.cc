@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -49,6 +51,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
+#include "mitto/navigation_csp.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -484,6 +487,67 @@ void ProcessJavaScriptUrl(Window& window, const GURL& url) {
   }
 }
 
+// NavigationRequest::CheckContentSecurityPolicy() of the navigation of
+// `window` to `url`, a data: or blob: URL, which `origin_window` starts, as
+// Chrome's browser checks it with the policies that each document has as the
+// navigation starts: a form's submission against the initiator's form-action,
+// and a frame's against its parent's frame-src, as it starts and again at its
+// response, which the Page has at once, so that a report-only policy reports
+// it twice. The initiator and the parent hear of each violation, as
+// LocalFrameMojoHandler takes the browser's.
+NavigationCspResult CheckLocalNavigationCsp(
+    Window& window,
+    const Window& origin_window,
+    const GURL& url,
+    bool is_form_submission,
+    const network::SourceLocation& source_location) {
+  // Who hears of each violation.
+  constexpr uint64_t kInitiator = 1;
+  constexpr uint64_t kParent = 2;
+  const Window* parent = nullptr;
+  if (const Frame* const frame = window.GetFrame();
+      frame && frame->Parent()) {
+    parent = frame->Parent()->DomWindow();
+  }
+  const auto document_of = [](const Window& of, uint64_t id) {
+    NavigationCspDocument document;
+    document.document = id;
+    document.origin = of.GetSecurityOrigin();
+    document.policies =
+        of.GetDocument().GetContentSecurityPolicy()->GetParsedPolicies();
+    return document;
+  };
+  NavigationCsp csp;
+  if (is_form_submission) {
+    csp.initiator = document_of(origin_window, kInitiator);
+  }
+  if (parent && parent->HasDocument()) {
+    csp.parent = document_of(*parent, kParent);
+  }
+  csp.source_location = source_location;
+  if (!csp.initiator && !csp.parent) {
+    return NavigationCspResult::kAllowed;
+  }
+  NavigationCspCheck check =
+      CheckNavigationCsp(csp, url, url, /*has_followed_redirect=*/false,
+                         /*is_response_check=*/false);
+  if (check.result == NavigationCspResult::kAllowed && csp.parent) {
+    NavigationCspCheck response =
+        CheckNavigationCsp(csp, url, url, /*has_followed_redirect=*/false,
+                           /*is_response_check=*/true);
+    std::ranges::move(response.violations,
+                      std::back_inserter(check.violations));
+  }
+  for (const NavigationCspViolation& found : check.violations) {
+    const Window& hears = found.document == kInitiator ? origin_window : *parent;
+    if (hears.HasContext()) {
+      hears.GetDocument().GetContentSecurityPolicy()->ReportBrowserViolation(
+          found.violation);
+    }
+  }
+  return check.result;
+}
+
 }  // namespace
 
 // FrameLoader::ShouldClose(): beforeunload at the window's document, then at
@@ -615,6 +679,16 @@ void StartNavigation(Window& window,
               request.referrer_policy != FetchReferrerPolicy::kDefault
           ? request.referrer_policy
           : origin_window.GetDocument().GetReferrerPolicy();
+  // A form's submission, whose initiator's form-action Chrome's browser
+  // checks, and where the navigation started, which a violation that the
+  // browser finds of it names: a submission's as it began.
+  const bool is_form_submission =
+      request.reason == ClientNavigationReason::kFormSubmissionGet ||
+      request.reason == ClientNavigationReason::kFormSubmissionPost;
+  const network::SourceLocation source_location =
+      is_form_submission
+          ? request.source_location
+          : ContentSecurityPolicy::CaptureSourceLocation(origin_window);
   // FrameNavigationDisabler and the page dismissal events: a navigation that
   // beforeunload, pagehide or unload starts does not start, nor one of a
   // frame whose document commits.
@@ -714,17 +788,6 @@ void StartNavigation(Window& window,
                                               .GetContentSecurityPolicy()
                                               ->GetParsedPolicies();
   }
-  // A form's submission, whose initiator's form-action Chrome's browser
-  // checks with the policies that the navigation started with.
-  const bool is_form_submission =
-      request.reason == ClientNavigationReason::kFormSubmissionGet ||
-      request.reason == ClientNavigationReason::kFormSubmissionPost;
-  std::vector<network::ContentSecurityPolicy> form_action_policies;
-  if (is_form_submission && !url.SchemeIs(url::kAboutScheme)) {
-    form_action_policies = origin_window.GetDocument()
-                               .GetContentSecurityPolicy()
-                               ->GetParsedPolicies();
-  }
   // The navigate event, which may cancel the navigation, or intercept it,
   // which makes it one within the document, committed already. It fires only
   // where the window that starts the navigation can reach the frame's, as
@@ -770,6 +833,12 @@ void StartNavigation(Window& window,
   if (!client || !window.HasContext() || !origin_window.HasContext()) {
     return;
   }
+  // Whether the top-level document's load event has yet to run, which
+  // aborting it stops for good.
+  const bool load_waits =
+      (!frame || !frame->Parent()) &&
+      document.GetLoadEventProgress() ==
+          Document::LoadEventProgress::kLoadEventNotRun;
   // Aborting the document fires its readystatechange, whose listener may do
   // the same.
   document.Abort();
@@ -813,36 +882,26 @@ void StartNavigation(Window& window,
       origin_window.IsolatedByDocumentPolicy();
   navigation.blob_url_resolved = url.SchemeIsBlob();
   navigation.blob_url_entry = std::move(blob_url_entry);
-  // NavigationRequest::CheckContentSecurityPolicy(): Chrome's browser checks a
-  // form's submission against its initiator's form-action before anything
-  // goes to the network, here where the Session would start it, and ends a
-  // refused one with ERR_ABORTED and no error page, which aborts the frame's
-  // ongoing Navigation API navigation once the initiator has heard of the
-  // violation. A redirect's hops are #503's, which may move this check into
-  // the library with them.
-  if (!form_action_policies.empty() &&
-      !origin_window.GetDocument()
-           .GetContentSecurityPolicy()
-           ->AllowFormActionNavigation(form_action_policies, url,
-                                       request.source_location)) {
-    // Only the refused navigation aborts, as the browser ends that one: a
-    // navigation that a violation listener starts meanwhile goes on.
-    PostTaskInContext(
-        &window, TaskType::kNetworking,
-        base::BindOnce(
-            [](const cppgc::WeakPersistent<Window>& window,
-               const cppgc::WeakPersistent<NavigateEvent>& refused) {
-              if (window && window->HasContext() && window->GetFrame() &&
-                  refused &&
-                  window->Navigation()->OngoingNavigateEvent() ==
-                      refused.Get()) {
-                window->Navigation()->InformAboutCanceledNavigation();
-              }
-            },
-            cppgc::WeakPersistent<Window>(&window),
-            cppgc::WeakPersistent<NavigateEvent>(
-                window.Navigation()->OngoingNavigateEvent())));
-    return;
+  navigation.form_submission = is_form_submission;
+  navigation.source_location = source_location;
+  // NavigationRequest::CheckContentSecurityPolicy() of a navigation to a
+  // data: or blob: URL, which the Page answers itself, as Chrome's browser
+  // checks it here, where it hears of it; the library checks every other
+  // navigation. A refused form's submission goes nowhere, as the browser
+  // drops it: the frame's ongoing Navigation API navigation stays ongoing
+  // until something else aborts it, as Blink's DidDropNavigation() leaves it,
+  // and a top-level document whose load event had yet to run has stopped
+  // loading.
+  if (url.SchemeIs(url::kDataScheme) || url.SchemeIsBlob()) {
+    const NavigationCspResult result = CheckLocalNavigationCsp(
+        window, origin_window, url, is_form_submission, source_location);
+    if (result == NavigationCspResult::kAborted) {
+      if (load_waits && window.GetNavigationClient() == client) {
+        client->DidStopLoadingForDroppedNavigation();
+      }
+      return;
+    }
+    navigation.blocked_by_csp = result == NavigationCspResult::kBlocked;
   }
   client->BeginNavigation(navigation);
 }

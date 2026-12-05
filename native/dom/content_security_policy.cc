@@ -1678,67 +1678,6 @@ bool ContentSecurityPolicy::AllowFormAction(const GURL& url) {
       /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
 }
 
-namespace {
-
-// RenderFrameHostCSPContext: the initiator's frame, to which the browser
-// reports what its checks find.
-class InitiatorCSPContext final : public network::CSPContext {
- public:
-  InitiatorCSPContext(ContentSecurityPolicy& policy, url::Origin origin)
-      : policy_(&policy), origin_(std::move(origin)) {}
-
-  void ReportContentSecurityPolicyViolation(
-      network::CSPViolation violation) override {
-    policy_->ReportBrowserViolation(violation);
-  }
-
-  // RenderFrameHostCSPContext::SanitizeDataForUseInCspViolation(): a frame's
-  // URL and a source location of another origin than the frame's show their
-  // origin alone, at no line.
-  void SanitizeDataForUseInCspViolation(
-      CSPDirectiveName directive,
-      GURL* blocked_url,
-      network::SourceLocation* source_location) const override {
-    const GURL source_location_url(source_location->url);
-    if ((directive == CSPDirectiveName::kFrameSrc ||
-         directive == CSPDirectiveName::kFencedFrameSrc) &&
-        !origin_.IsSameOriginWith(*blocked_url)) {
-      *blocked_url = blocked_url->DeprecatedGetOriginAsURL();
-    }
-    if (!origin_.IsSameOriginWith(source_location_url)) {
-      source_location->url =
-          source_location_url.DeprecatedGetOriginAsURL().spec();
-      source_location->line = 0;
-      source_location->column = 0;
-    }
-  }
-
- private:
-  // On the stack only, as the garbage collector scans it.
-  RAW_PTR_EXCLUSION ContentSecurityPolicy* const policy_;
-  const url::Origin origin_;
-};
-
-}  // namespace
-
-bool ContentSecurityPolicy::AllowFormActionNavigation(
-    const std::vector<network::ContentSecurityPolicy>& policies,
-    const GURL& url,
-    const network::SourceLocation& source_location) {
-  // Report-only policies first, then the enforced ones, which block it, as
-  // Fetch's main fetch has it.
-  InitiatorCSPContext context(
-      *this, delegate_ ? delegate_->GetSecurityOrigin() : url::Origin());
-  context.IsAllowedByCsp(
-      policies, CSPDirectiveName::kFormAction, url, url,
-      /*has_followed_redirect=*/false, source_location,
-      network::CSPContext::CheckCSPDisposition::kCheckReportOnlyCsp);
-  return static_cast<bool>(context.IsAllowedByCsp(
-      policies, CSPDirectiveName::kFormAction, url, url,
-      /*has_followed_redirect=*/false, source_location,
-      network::CSPContext::CheckCSPDisposition::kCheckEnforcedCsp));
-}
-
 void ContentSecurityPolicy::ReportBrowserViolation(
     const network::CSPViolation& violation) {
   if (!delegate_) {

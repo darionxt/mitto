@@ -1559,6 +1559,15 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   if (TraversalWaits()) {
     return;
   }
+  // NavigationRequest::CheckContentSecurityPolicy(): a frame's data: or blob:
+  // URL that its parent's frame-src refused ends with ERR_BLOCKED_BY_CSP, and
+  // the frame commits an error page.
+  if (request.blocked_by_csp) {
+    StopLoaderAndNavigations();
+    CommitLocalErrorPageSoon(request, PendingSandboxFlags(),
+                             PendingContainerPolicy());
+    return;
+  }
   // Chrome's browser answers a frame's data: URL itself.
   if (parent_ && request.url.SchemeIs(url::kDataScheme)) {
     BeginDataUrlNavigation(request);
@@ -1633,6 +1642,12 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   page_request.url = request.url.spec();
   page_request.user_activation = request.user_activation;
   page_request.reload = request.reload;
+  // What the Session holds the navigation to its initiator's form-action
+  // with, and where a violation that it finds says it began.
+  page_request.form_submission = request.form_submission;
+  page_request.source_url = request.source_location.url;
+  page_request.source_line = request.source_location.line;
+  page_request.source_column = request.source_location.column;
   page_request.referrer_policy = ToPageReferrerPolicy(request.referrer_policy);
   if (request.names_referrer && request.initiator_referrer.is_empty()) {
     page_request.referrer_policy = PageReferrerPolicy::kNoReferrer;
@@ -1976,6 +1991,25 @@ void PageFrame::TellOfLocalUrl(const GURL& url) {
 void PageFrame::DidOpenDocument(const Window& opener) {
   runner_->send().Run(
       EncodeDocumentOpened(window_->DocumentId(), opener.DocumentId()));
+}
+
+void PageFrame::DidStopLoadingForDroppedNavigation() {
+  if (parent_ || !window_ || !window_->HasDocument()) {
+    return;
+  }
+  runner_->requests().SendLoaded(window_->DocumentId());
+}
+
+void PageFrame::DidAddContentSecurityPolicy(const Window& window,
+                                            std::string_view content) {
+  // PolicyContainerHost::AddContentSecurityPolicies(), as the Session keeps
+  // each document's policies. A document that it never loaded has none there.
+  const uint64_t document = window.DocumentId();
+  if (document == kNoDocument || content.size() > kMaxPayloadSize - 8) {
+    return;
+  }
+  runner_->sender()->SendFromContext(document,
+                                     EncodePolicyAdded(document, content));
 }
 
 void PageFrame::NotifyNavigationApiOfDisposedEntries() {
@@ -2389,6 +2423,18 @@ PageFrame* PageFrame::FindFrame(uint64_t id) {
   }
   for (const std::unique_ptr<PageFrame>& child : children_) {
     if (PageFrame* const found = child->FindFrame(id)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+PageFrame* PageFrame::FindFrameOfDocument(uint64_t document) {
+  if (window_ && window_->DocumentId() == document) {
+    return this;
+  }
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    if (PageFrame* const found = child->FindFrameOfDocument(document)) {
       return found;
     }
   }

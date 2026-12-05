@@ -327,6 +327,17 @@ enum class PageMessage : uint32_t {
   // To the Session: the number of a request whose kRedirect the Page took and
   // whose redirect it follows, a 64-bit number.
   kFollowRedirect = 321,
+  // To the Session: the content of a meta element whose http-equiv is
+  // Content-Security-Policy, which the document that it names took, in the
+  // head, as Blink's HttpEquiv adds it to the document's policy container,
+  // an enforced policy that the browser's PolicyContainerHost keeps too.
+  kPolicyAdded = 322,
+  // To the Page: a violation of a document's policies that the Session found
+  // as one of its navigations started or followed a redirect, as PageViolation
+  // says, which Chrome's browser reports to that document's frame with
+  // LocalFrame::ReportContentSecurityPolicyViolation(). It comes before the
+  // end of a navigation that it refuses.
+  kViolation = 323,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -819,6 +830,16 @@ struct PageRequest {
   // kRequestBodyEnded, as a ReadableStream gives it: no body here, a method
   // with a body, and no keepalive.
   bool streams_body = false;
+  // A navigation of a form's submission, which its initiator's form-action
+  // holds as it starts and at each redirect, as Blink's
+  // BeginNavigationParams::is_form_submission says it. Only a navigation.
+  bool form_submission = false;
+  // Where a navigation started, as Blink's FrameLoadRequest captured it: the
+  // script's URL, line and column, or the parser's, which a violation that it
+  // causes names. Empty and 0 for any request that is not a navigation.
+  std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
 };
 
 // How much more of a request's body a Page has taken, or, for a body that
@@ -908,6 +929,37 @@ struct PageIsolation {
 struct PageRedirect {
   uint64_t number = 0;
   std::string new_url;
+};
+
+// A violation that the Session found, as Chrome's network::mojom::CSPViolation
+// carries it, but for the report endpoints, since Reporting is left out.
+struct PageViolation {
+  PageViolation();
+  PageViolation(const PageViolation&);
+  PageViolation(PageViolation&&);
+  PageViolation& operator=(const PageViolation&);
+  PageViolation& operator=(PageViolation&&);
+  ~PageViolation();
+
+  // The document that hears of it, a window's.
+  uint64_t document = 0;
+  // Whether the policy only reports.
+  bool report_only = false;
+  // The directive of the policy that held the URL, which may be the fallback
+  // of the effective one, and the effective one, as Chrome names them.
+  std::string directive;
+  std::string effective_directive;
+  // The line that the console shows, as the network service wrote it.
+  std::string console_message;
+  // In UTF-8: the URL that the policy blocked, as much of it as the document
+  // may see.
+  std::string blocked_url;
+  // The policy's header value.
+  std::string header;
+  // Where the navigation started, as much of it as the document may see.
+  std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
 };
 
 // What the headers of the response of navigation `navigation` say of its
@@ -1469,6 +1521,8 @@ struct FrameFromPage {
   uint64_t deferred_to_send = 0;
   // kFollowRedirect.
   uint64_t redirect_followed = 0;
+  // kPolicyAdded: the meta element's content.
+  std::string policy_added;
   // kCookieStoreGet.
   PageCookieStoreGet cookie_store_get;
   // kCookieStoreSet.
@@ -1580,6 +1634,8 @@ struct FrameFromSession {
   uint64_t restore = 0;
   // kRedirect.
   PageRedirect redirect;
+  // kViolation.
+  PageViolation violation;
   // kPermissionsPolicy.
   PagePermissionsPolicy permissions_policy;
   // kStorageEntries.
@@ -1642,6 +1698,10 @@ std::string EncodeIsolation(const PageIsolation& isolation);
 // The URL fits in a frame.
 std::string EncodeRedirect(const PageRedirect& redirect);
 std::string EncodeFollowRedirect(uint64_t number);
+std::string EncodePolicyAdded(uint64_t document, std::string_view content);
+// Whether `violation` fits in a frame, which EncodeViolation() needs.
+bool ViolationFits(const PageViolation& violation);
+std::string EncodeViolation(const PageViolation& violation);
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy);
 std::string EncodeGetCookies(uint64_t document, uint64_t question);
 // `line` is at most kMaxCookieLineSize bytes.

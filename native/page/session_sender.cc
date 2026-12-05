@@ -42,6 +42,11 @@ void SessionSender::Send(std::string frame) {
   send_.Run(std::move(frame));
 }
 
+bool SessionSender::Named(uint64_t context) {
+  const base::AutoLock lock(lock_);
+  return context != kNoDocument && context <= last_context_;
+}
+
 void SessionSender::SendFromContext(uint64_t context, std::string frame) {
   const base::AutoLock lock(lock_);
   if (forgotten_.contains(context) || stored_.contains(context)) {

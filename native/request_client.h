@@ -114,10 +114,14 @@ class RunningRequest {
   // it, as Chrome's KeepAliveURLLoader finishes a keepalive request after its
   // renderer has gone. `check_response` takes the place of the client's
   // CheckResponse(), so that the request's checks go on with it, as the
-  // network service's CORS checks go on without the renderer.
+  // network service's CORS checks go on without the renderer. A redirect
+  // that the client held is followed, or ends the request with
+  // `held_redirect_error` where that is not net::OK, as KeepAliveURLLoader
+  // refuses a redirect that its WillFollowRedirect() does not allow.
   // Upstream: content/browser/loader/keep_alive_url_loader.h
   virtual void Detach(
-      base::RepeatingCallback<int(const RequestEvent&)> check_response) = 0;
+      base::RepeatingCallback<int(const RequestEvent&)> check_response,
+      int held_redirect_error) = 0;
 
   // For a body that streams: goes on with a read of it that waits, now that
   // more of it, or its end, is in its channel. This may end the request.
@@ -131,6 +135,10 @@ class RunningRequest {
 
   // Follows the redirect that the client's HoldsRedirect() held.
   virtual void FollowRedirect() = 0;
+  // Ends the request with `net_error` in place of following the redirect that
+  // the client's HoldsRedirect() held, as Chrome's browser ends one that its
+  // own checks refuse once the renderer has let it go.
+  virtual void RefuseRedirect(int net_error) = 0;
 
  protected:
   virtual ~RunningRequest() = default;

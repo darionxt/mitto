@@ -68,6 +68,19 @@
 namespace mitto {
 namespace {
 
+// The net error that ends a navigation that a check of its policies refused.
+int NetErrorOf(NavigationCspResult result) {
+  switch (result) {
+    case NavigationCspResult::kAllowed:
+      return net::OK;
+    case NavigationCspResult::kAborted:
+      return net::ERR_ABORTED;
+    case NavigationCspResult::kBlocked:
+      return net::ERR_BLOCKED_BY_CSP;
+  }
+  NOTREACHED();
+}
+
 // The load flags of a fetch()'s cache mode, as Blink's
 // WebURLRequest::GetLoadFlagsForWebUrlRequest() gives them.
 // Upstream: third_party/blink/renderer/platform/exported/web_url_request.cc
@@ -1008,16 +1021,21 @@ class KeepaliveShare {
 // redirects included, before the redirect is followed or any of the response
 // goes to the Page, as Chrome's network service and browser hold them: the
 // Fetch Standard's CORS check, mode same-origin's, Cross-Origin-Resource-
-// Policy, and a worker's embedder policy. A keepalive request takes them along
-// when it outlives its Page.
+// Policy, and a worker's embedder policy, and those of Chrome's browser: a
+// navigation's Content-Security-Policies and a keepalive request's
+// connect-src. A keepalive request takes them along when it outlives its
+// Page.
 // Upstream: services/network/cors/cors_url_loader.cc
 // Upstream: services/network/public/cpp/cors/cors.cc
 // Upstream: content/browser/worker_host/dedicated_worker_host.cc
+// Upstream: content/browser/renderer_host/navigation_request.cc
+// Upstream: content/browser/loader/keep_alive_url_loader.cc
 class PageHost::ResponseChecks {
  public:
   ResponseChecks(FetchChecks checks, url::Origin document_origin, GURL url)
       : checks_(checks),
         document_origin_(std::move(document_origin)),
+        first_url_(url),
         last_url_(std::move(url)) {}
 
   const FetchChecks& checks() const { return checks_; }
@@ -1029,10 +1047,28 @@ class PageHost::ResponseChecks {
   // Whether a redirect of a frame's navigation to a URL with credentials
   // ended it.
   bool credentialed_redirect() const { return credentialed_redirect_; }
+  // The violations of a navigation's policies that the checks have found
+  // since this was last asked, for the documents that hear of them.
+  std::vector<NavigationCspViolation> TakeViolations() {
+    return std::exchange(violations_, {});
+  }
+  // The net error that ends the request once the Page lets the redirect that
+  // the last check passed go (kFollowRedirect), or net::OK to follow it: the
+  // checks that Blink makes of a redirect after its own of the document's
+  // policies, and those of Chrome's browser that the renderer hears the end
+  // of only once it has let the redirect go.
+  int follow_error() const { return follow_error_; }
+  // Makes this the copy that a keepalive request takes along when it
+  // outlives its Page, which ends a redirect that the checks refuse at once,
+  // as no Page lets it go.
+  void Detach() { detached_ = true; }
 
   // Whether the response that `event` describes passes: net::OK, or the net
   // error that ends the request.
   int Check(const RequestEvent& event) {
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED) {
+      follow_error_ = net::OK;
+    }
     // NavigationRequest::OnRequestRedirected(): EnforceCOEP() on each redirect
     // of a frame's navigation, before WillRedirectRequest() looks at where it
     // goes. Its response is held to it, and to its parent's
@@ -1041,6 +1077,19 @@ class PageHost::ResponseChecks {
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
         BlockedByParentResourcePolicy(event)) {
       return net::ERR_BLOCKED_BY_RESPONSE;
+    }
+    // Then CheckContentSecurityPolicy() of the URL that the redirect goes
+    // to: form-action and frame-src, whose violations are reported with the
+    // URL that the navigation started at.
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
+        checks_.navigation_csp) {
+      NavigationCspCheck csp = CheckNavigationCsp(
+          *checks_.navigation_csp, GURL(event.new_url), first_url_,
+          /*has_followed_redirect=*/true, /*is_response_check=*/false);
+      std::ranges::move(csp.violations, std::back_inserter(violations_));
+      if (csp.result != NavigationCspResult::kAllowed) {
+        return NetErrorOf(csp.result);
+      }
     }
     // NavigationRequest::OnRequestRedirected(): then each redirect of a
     // frame's navigation is held to CheckCredentialedSubresource().
@@ -1065,18 +1114,39 @@ class PageHost::ResponseChecks {
     if (!AllowsByCors(event) || !AllowsRedirectLocation(event)) {
       return net::ERR_FAILED;
     }
+    // KeepAliveURLLoader::WillFollowRedirect(): Chrome's browser holds each
+    // redirect of a document's keepalive request that it follows to the
+    // connect-src of the document's policy container as it is then, with no
+    // violation, and matches a source's path on the first one. The Page hears
+    // of the redirect first, as KeepAliveURLLoader forwards it to a renderer
+    // that is still there, and of the end once it lets it go.
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
+        checks_.keepalive_policies &&
+        !IsKeepaliveRedirectAllowedByCsp(checks_.keepalive_policies->data,
+                                         GURL(event.new_url), first_url_,
+                                         GURL(event.url) != first_url_)) {
+      if (detached_) {
+        return net::ERR_BLOCKED_BY_CSP;
+      }
+      follow_error_ = net::ERR_BLOCKED_BY_CSP;
+    }
     // ResourceLoader::WillFollowRedirect(): FetchContext::CanRequest() blocks
-    // a redirect of a subresource's as it blocks its first URL, which a
-    // document's keepalive request hears of with its response.
+    // a redirect of a subresource's as it blocks its first URL, after the
+    // Page's check of the document's policies, so the Page hears of the
+    // redirect and the request ends once the Page lets it go. A document's
+    // keepalive request hears of it with its response.
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
         checks_.client_user_info &&
         IsBlockedCredentialedSubresource(
             GURL(event.new_url), *checks_.client_user_info, document_origin_)) {
       redirect_blocked_ = true;
     }
-    if (redirect_blocked_ && (event.type == MITTO_EVENT_RESPONSE_STARTED ||
-                              !checks_.browser_follows_redirects)) {
+    if (redirect_blocked_ && event.type == MITTO_EVENT_RESPONSE_STARTED) {
       return net::ERR_BLOCKED_BY_CLIENT;
+    }
+    if (redirect_blocked_ && !checks_.browser_follows_redirects &&
+        follow_error_ == net::OK) {
+      follow_error_ = net::ERR_BLOCKED_BY_CLIENT;
     }
     // URLLoader::OnReceivedRedirect() and OnResponseStarted(): each response
     // of a request of mode no-cors is held to its
@@ -1215,6 +1285,8 @@ class PageHost::ResponseChecks {
 
   const FetchChecks checks_;
   const url::Origin document_origin_;
+  // The URL the request started at, which a navigation's violations report.
+  const GURL first_url_;
   // The URL of the hop the request is at.
   GURL last_url_;
   bool cors_ = false;
@@ -1222,6 +1294,9 @@ class PageHost::ResponseChecks {
   bool credentialed_redirect_ = false;
   // Whether the renderer would block a redirect.
   bool redirect_blocked_ = false;
+  std::vector<NavigationCspViolation> violations_;
+  int follow_error_ = net::OK;
+  bool detached_ = false;
 };
 
 // One request of a Page's, which hears how its job goes and sends that to the
@@ -1465,11 +1540,22 @@ class PageHost::Request final : public RequestClient {
   void set_job(base::WeakPtr<RunningRequest> job) { job_ = std::move(job); }
   // Whether the Page has a redirect of it to answer, which this takes.
   bool TakeHeldRedirect() { return std::exchange(holds_redirect_, false); }
-  // Follows the redirect that the Page let go.
+  // Follows the redirect that the Page let go, or ends the request where
+  // the checks that come after the Page's refuse it (ResponseChecks::
+  // follow_error()), from a later task, as Chrome's browser hears the
+  // renderer's FollowRedirect().
   void LetRedirectGo() {
-    if (job_) {
-      job_->FollowRedirect();
+    if (!job_) {
+      return;
     }
+    if (const int net_error = response_checks_.follow_error();
+        net_error != net::OK) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(&RunningRequest::RefuseRedirect, job_, net_error));
+      return;
+    }
+    job_->FollowRedirect();
   }
   // Lets the job go on without this Request, if it is still running, held to
   // the same checks, and still counting among the keepalive requests in
@@ -1510,14 +1596,21 @@ class PageHost::Request final : public RequestClient {
             }
             return static_cast<int>(net::OK);
           },
-          base::Owned(std::make_unique<ResponseChecks>(response_checks_)),
-          orb_state_, orb, base::Owned(std::move(keepalive_share_))));
+          base::Owned(DetachedChecks()), orb_state_, orb,
+          base::Owned(std::move(keepalive_share_))),
+          response_checks_.follow_error());
       if (body_channel_ && !end_written_) {
         base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
             FROM_HERE, base::BindOnce(&RunningRequest::FailBody, job_));
       }
       job_.reset();
     }
+  }
+  // The copy of the checks that the job takes along without the Page.
+  std::unique_ptr<ResponseChecks> DetachedChecks() const {
+    auto checks = std::make_unique<ResponseChecks>(response_checks_);
+    checks->Detach();
+    return checks;
   }
   // Lets the job end once //net has sent its request, as a dedicated worker's
   // that ends (RunningRequest::AbandonOnceSent()), with its share of the
@@ -1612,6 +1705,9 @@ class PageHost::Request final : public RequestClient {
   // RequestClient:
   int CheckResponse(const RequestEvent& event) override {
     const int net_error = response_checks_.Check(event);
+    // The violations that a navigation's redirect found go to their
+    // documents before the navigation's end.
+    host_->SendViolations(response_checks_.TakeViolations());
     // Chrome's browser warns the parent's console of it.
     if (response_checks_.credentialed_redirect()) {
       host_->WarnOfCredentialedSubresource();
@@ -2053,6 +2149,24 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // frame's.
   const bool top_level = asked.kind == PageRequestKind::kNavigation;
   const bool is_navigation = top_level || IsFrameNavigationKind(asked.kind);
+  // The policies that NavigationRequest holds a navigation to, as they are
+  // as it starts: its frame's parent's frame-src, and for a form's
+  // submission, the form-action of the document that started it, with where
+  // the navigation began. Any other navigation has no check.
+  std::optional<NavigationCsp> navigation_csp;
+  if (is_navigation &&
+      (frame_parent != kNoDocument || asked.form_submission)) {
+    navigation_csp.emplace();
+    if (frame_parent != kNoDocument) {
+      navigation_csp->parent = NavigationCspDocumentOf(frame_parent);
+    }
+    if (asked.form_submission) {
+      navigation_csp->initiator = NavigationCspDocumentOf(context_id);
+    }
+    navigation_csp->source_location.url = asked.source_url;
+    navigation_csp->source_location.line = asked.source_line;
+    navigation_csp->source_location.column = asked.source_column;
+  }
   if (top_level) {
     PageEvent started;
     started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
@@ -2096,12 +2210,28 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       return;
     }
   }
+  // NavigationRequest::BeginNavigationImpl(): CheckContentSecurityPolicy() as
+  // the navigation starts, before CheckCredentialedSubresource(), whose
+  // violations go to their documents before the navigation's end.
+  int csp_error = net::OK;
+  if (navigation_csp && url.is_valid() && url.SchemeIsHTTPOrHTTPS()) {
+    NavigationCspCheck check =
+        CheckNavigationCsp(*navigation_csp, url, url,
+                           /*has_followed_redirect=*/false,
+                           /*is_response_check=*/false);
+    SendViolations(std::move(check.violations));
+    csp_error = NetErrorOf(check.result);
+  }
   // These fail as such a request fails in Chrome, and the Page goes on.
   int net_error = net::OK;
   if (!url.is_valid()) {
     net_error = net::ERR_INVALID_URL;
   } else if (!url.SchemeIsHTTPOrHTTPS()) {
     net_error = net::ERR_UNKNOWN_URL_SCHEME;
+  } else if (csp_error != net::OK) {
+    // form-action's ERR_ABORTED leaves the frame its document, and
+    // frame-src's ERR_BLOCKED_BY_CSP commits Chrome's error page in a frame.
+    net_error = csp_error;
   } else if (frame_parent != kNoDocument &&
              BlocksCredentialedSubresource(
                  url, contexts_.at(frame_parent).LastCommittedUrl())) {
@@ -2144,6 +2274,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     channel_->Send(EncodeResponseEnded(ended));
     if (top_level) {
       PushNavigated(asked.url, 0, net_error);
+      if (net_error == net::ERR_ABORTED) {
+        PushStoppedLoadingOnDrop(context_id);
+      }
     }
     return;
   }
@@ -2379,7 +2512,14 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       .frame_ancestor_urls = std::move(frame_ancestor_urls),
       .parent_embedder_policy = std::move(parent_embedder_policy),
       .parent_origin = std::move(parent_origin),
-      .parent_committed_url = std::move(parent_committed_url)};
+      .parent_committed_url = std::move(parent_committed_url),
+      .navigation_csp = std::move(navigation_csp)};
+  // KeepAliveURLLoader holds the redirects that Chrome's browser follows of a
+  // document's keepalive request, a deferred one's too, to the document's
+  // policy container.
+  if (checks.browser_follows_redirects) {
+    checks.keepalive_policies = context.policy_container;
+  }
   if (asked.deferred) {
     deferred_bytes_ += deferred_size;
     deferred_bytes_of_context_[context_id] += deferred_size;
@@ -2667,17 +2807,21 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   // the object's fallback content would drain its body, as
   // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
   if (request.is_navigation() && !MakesDocument(event)) {
-    if (IsSuccessfulStatus(event.status)) {
-      DropNavigation(request, event);
-    } else {
+    if (!IsSuccessfulStatus(event.status)) {
       FailDownloadNavigation(request, event);
+    } else if (!BlocksNavigationResponseByCsp(request, event)) {
+      // Once CheckContentSecurityPolicy() has passed the response, as for
+      // one that makes a document.
+      DropNavigation(request, event);
     }
     return;
   }
   // One whose type the network service sniffs is decided once it has.
   if (RendersObjectFallback(request, event) &&
       !ShouldSniffContent(event, MimeTypeOf(event))) {
-    DrainForFallback(request);
+    if (!BlocksNavigationResponseByCsp(request, event)) {
+      DrainForFallback(request);
+    }
     return;
   }
   // URLLoader::OnResponseStarted(): Opaque Response Blocking holds a
@@ -2831,16 +2975,18 @@ void PageHost::FinishSniffing(Request& request) {
                                   !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
-    if (IsSuccessfulStatus(sniffing.response.status)) {
-      DropNavigation(request, sniffing.response);
-    } else {
+    if (!IsSuccessfulStatus(sniffing.response.status)) {
       FailDownloadNavigation(request, sniffing.response);
+    } else if (!BlocksNavigationResponseByCsp(request, sniffing.response)) {
+      DropNavigation(request, sniffing.response);
     }
     return;
   }
   if (RendersObjectFallback(request, sniffing.response)) {
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
-    DrainForFallback(request);
+    if (!BlocksNavigationResponseByCsp(request, sniffing.response)) {
+      DrainForFallback(request);
+    }
     return;
   }
   if (StartResponse(request, sniffing.response, sniffing.response.headers,
@@ -2972,8 +3118,9 @@ void PageHost::PushDeferredConsole(std::vector<std::string> messages) {
   }
 }
 
-void PageHost::BlockFrameNavigation(Request& request) {
-  // OnRequestFailedInternal() with ERR_BLOCKED_BY_RESPONSE: the request goes,
+void PageHost::BlockFrameNavigation(Request& request, int net_error) {
+  // OnRequestFailedInternal() with ERR_BLOCKED_BY_RESPONSE or
+  // ERR_BLOCKED_BY_CSP: the request goes,
   // and the frame commits Chrome's error page, which the Page makes once it
   // hears that the navigation ended so. The Page has heard the end then, so
   // nothing more of the request reaches it, and the Request goes from a later
@@ -2987,7 +3134,7 @@ void PageHost::BlockFrameNavigation(Request& request) {
   if (channel_) {
     PageResponseEnded ended;
     ended.number = request.number();
-    ended.net_error = net::ERR_BLOCKED_BY_RESPONSE;
+    ended.net_error = net_error;
     channel_->Send(EncodeResponseEnded(ended));
   }
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -2998,6 +3145,84 @@ void PageHost::BlockFrameNavigation(Request& request) {
                        }
                      },
                      weak_factory_.GetWeakPtr(), request.number()));
+}
+
+bool PageHost::BlocksNavigationResponseByCsp(Request& request,
+                                             const RequestEvent& event) {
+  const std::optional<NavigationCsp>& csp = request.checks().navigation_csp;
+  if (!csp || !csp->parent) {
+    return false;
+  }
+  NavigationCspCheck check = CheckNavigationCsp(
+      *csp, GURL(event.url), request.first_url(),
+      /*has_followed_redirect=*/event.redirected, /*is_response_check=*/true);
+  SendViolations(std::move(check.violations));
+  if (check.result == NavigationCspResult::kAllowed) {
+    return false;
+  }
+  BlockFrameNavigation(request, NetErrorOf(check.result));
+  return true;
+}
+
+NavigationCspDocument PageHost::NavigationCspDocumentOf(uint64_t id) const {
+  const Context& context = contexts_.at(id);
+  NavigationCspDocument document;
+  document.document = id;
+  // RenderFrameHostImpl::GetLastCommittedOrigin(), opaque where a response's
+  // Content-Security-Policy sandboxed it, as AncestorOrigins() has it.
+  document.origin = InheritsResponseSandbox(id)
+                        ? context.origin.DeriveNewOpaqueOrigin()
+                        : context.origin;
+  document.policies = context.policy_container->data;
+  return document;
+}
+
+void PageHost::SendViolations(std::vector<NavigationCspViolation> violations) {
+  // A string of the violation that is not UTF-8, such as a header value's,
+  // reaches Blink as none, as mojo's String::FromUtf8() makes it.
+  const auto text = [](std::string& value) {
+    return base::IsStringUTF8(value) ? std::move(value) : std::string();
+  };
+  for (NavigationCspViolation& found : violations) {
+    // A document that has gone, or that the back/forward cache keeps, hears
+    // nothing, as RenderFrameHostCSPContext reports to no frame then.
+    if (!channel_ || !contexts_.contains(found.document)) {
+      continue;
+    }
+    network::CSPViolation& violation = found.violation;
+    PageViolation sent;
+    sent.document = found.document;
+    sent.report_only =
+        violation.type == network::ContentSecurityPolicyType::kReport;
+    sent.directive = text(violation.directive);
+    sent.effective_directive = text(violation.effective_directive);
+    sent.console_message = text(violation.console_message);
+    sent.blocked_url = violation.blocked_url.is_valid()
+                           ? violation.blocked_url.spec()
+                           : std::string();
+    sent.header = text(violation.header);
+    sent.source_url = text(violation.source_location.url);
+    sent.source_line = violation.source_location.line;
+    sent.source_column = violation.source_location.column;
+    if (ViolationFits(sent)) {
+      channel_->Send(EncodeViolation(sent));
+    }
+  }
+}
+
+void PageHost::OnPolicyAdded(uint64_t document, const std::string& content) {
+  // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(): an enforced policy of
+  // a meta element, 'self' being the document's origin or, for an opaque one,
+  // the origin it was made from, as the Page parses it, which
+  // PolicyContainerHost::AddContentSecurityPolicies() appends to the
+  // document's, and so to those that a keepalive request of it reads.
+  Context& context = contexts_.at(document);
+  std::ranges::move(
+      network::ParseContentSecurityPolicies(
+          content, network::ContentSecurityPolicyType::kEnforce,
+          network::ContentSecurityPolicySource::kMeta,
+          context.origin.GetTupleOrPrecursorTupleIfOpaque().GetURL()),
+      std::back_inserter(context.policy_container->data));
 }
 
 bool PageHost::StartResponse(Request& request, const RequestEvent& event) {
@@ -3032,6 +3257,10 @@ bool PageHost::StartResponse(Request& request,
         .no_store = CacheControlContainsNoStore(
             HeaderField(event.headers, "cache-control")),
         .sandboxes_origin = SandboxesOrigin(event.headers)};
+    // The Content-Security-Policies that the network service parses from its
+    // header lines, 'self' being the response's origin.
+    network::AddContentSecurityPolicyFromHeaders(
+        event.headers, url, navigation_responses_[request.number()].policies);
   }
   // Where a frame's document, or a worker, that the Page makes of it comes
   // from. A frame's document has its response's embedder policy, as Chrome's
@@ -3049,7 +3278,12 @@ bool PageHost::StartResponse(Request& request,
     const CrossOriginEmbedderPolicy coep =
         FrameEmbedderPolicyOf(frame->second.parent, event);
     if (BlocksFrameNavigation(request, event, coep)) {
-      BlockFrameNavigation(request);
+      BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
+      return false;
+    }
+    // NavigationRequest::OnResponseStarted(): CheckContentSecurityPolicy()
+    // of the response, after the embedder policy and before the throttles.
+    if (BlocksNavigationResponseByCsp(request, event)) {
       return false;
     }
     // AncestorThrottle::WillProcessResponse(), after the embedder policy:
@@ -3066,10 +3300,12 @@ bool PageHost::StartResponse(Request& request,
         error_page_console_[frame->second.target] =
             std::move(ancestors_check.document_errors);
       }
-      BlockFrameNavigation(request);
+      BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
       return false;
     }
     frame->second.console_errors = std::move(ancestors_check.document_errors);
+    network::AddContentSecurityPolicyFromHeaders(
+        event.headers, GURL(event.url), frame->second.policies);
     frame->second.url = GURL(event.url);
     frame->second.fetch = request.navigation_fetch();
     frame->second.referrer = event.referrer;
@@ -3307,6 +3543,9 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     if (request.is_top_level_navigation()) {
       PushNavigated(request.first_url().possibly_invalid_spec(), 0,
                     net_error == net::OK ? net::ERR_FAILED : net_error);
+      if (net_error == net::ERR_ABORTED) {
+        PushStoppedLoadingOnDrop(request.context());
+      }
     }
     if (channel_) {
       PageResponseEnded ended;
@@ -4283,6 +4522,10 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           return;
         }
         context.credentialless = parent.credentialless;
+        // NavigationPolicyContainerBuilder: a frame's initial about:blank
+        // takes a copy of its parent's policies.
+        context.policy_container =
+            base::MakeRefCounted<PolicyContainer>(parent.policy_container->data);
       }
       context.url = GURL(url::kAboutBlankURL);
       break;
@@ -4307,6 +4550,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         navigated_status = found->second.status;
         navigated_no_store = found->second.no_store;
         context.response_sandboxed_origin = found->second.sandboxes_origin;
+        context.policy_container = base::MakeRefCounted<PolicyContainer>(
+            std::move(found->second.policies));
         coop_ignored = found->second.coop_ignored;
         dip_ignored = found->second.dip_ignored;
         navigation_responses_.erase(found);
@@ -4340,6 +4585,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.credentialless = found->second.credentialless;
         context.policy_headers = std::move(found->second.policy_headers);
         context.response_sandboxed_origin = found->second.sandboxes_origin;
+        context.policy_container = base::MakeRefCounted<PolicyContainer>(
+            std::move(found->second.policies));
         deferred_console = std::move(found->second.console_errors);
         replaced = found->second.target;
         frame_navigation_responses_.erase(found);
@@ -4388,6 +4635,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.dip = started->second.dip;
       context.response_sandboxed_origin =
           started->second.response_sandboxed_origin;
+      context.policy_container = base::MakeRefCounted<PolicyContainer>(
+          std::move(started->second.policies));
       // Blink's Document::CookieURL() is its blob: URL, which no cookie
       // matches, so it reads none and writes none, and neither do the
       // documents that take it, as its frames' initial about:blank does.
@@ -4455,6 +4704,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.cookie_url = started->second.cookie_url;
         context.response_sandboxed_origin =
             started->second.response_sandboxed_origin;
+        context.policy_container = base::MakeRefCounted<PolicyContainer>(
+            std::move(started->second.policies));
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutBlankURL);
       } else if (committed.source == PageDocumentSource::kSrcdoc) {
@@ -4464,6 +4715,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.coep = parent.coep;
         context.dip = parent.dip;
         context.cookie_url = CookieUrlOf(parent);
+        context.policy_container =
+            base::MakeRefCounted<PolicyContainer>(parent.policy_container->data);
         context.url = GURL(url::kAboutSrcdocURL);
       } else if (committed.source == PageDocumentSource::kErrorPage) {
         // NavigationRequest::GetOriginToCommit(): an error page's origin is
@@ -4506,6 +4759,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.dip = started->second.dip;
         context.response_sandboxed_origin =
             started->second.response_sandboxed_origin;
+        context.policy_container = base::MakeRefCounted<PolicyContainer>(
+            std::move(started->second.policies));
         about_blank_navigations_.erase(started);
         context.url = url;
       }
@@ -4892,6 +5147,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
   started.cookie_url = CookieUrlOf(initiator->second);
+  started.policies = initiator->second.policy_container->data;
   // IsDocumentToCommitAnonymous(), as the navigation starts.
   const Context& frame = contexts_.at(document);
   started.credentialless =
@@ -5164,8 +5420,24 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     parent_embedder_policy = contexts_.at(parent).coep;
     parent_origin = contexts_.at(parent).origin;
   }
+  // CheckContentSecurityPolicy() holds a history navigation of a frame to its
+  // parent's frame-src as it starts, and at each redirect and its response,
+  // with no place that it began.
+  NavigationCsp navigation_csp;
+  navigation_csp.parent = NavigationCspDocumentOf(parent);
+  NavigationCspCheck start = CheckNavigationCsp(
+      navigation_csp, url, url, /*has_followed_redirect=*/false,
+      /*is_response_check=*/false);
+  SendViolations(std::move(start.violations));
   error_page_console_.erase(document);
   failed_frame_navigations_.erase(document);
+  if (start.result != NavigationCspResult::kAllowed) {
+    PageResponseEnded ended;
+    ended.number = traversal.number;
+    ended.net_error = NetErrorOf(start.result);
+    channel_->Send(EncodeResponseEnded(ended));
+    return;
+  }
   frame_navigation_responses_[traversal.number] = {
       .parent = parent,
       .target = document,
@@ -5183,7 +5455,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
           .frame_ancestor_urls = std::move(frame_ancestor_urls),
           .parent_embedder_policy = std::move(parent_embedder_policy),
           .parent_origin = std::move(parent_origin),
-          .parent_committed_url = contexts_.at(parent).LastCommittedUrl()});
+          .parent_committed_url = contexts_.at(parent).LastCommittedUrl(),
+          .navigation_csp = std::move(navigation_csp)});
 }
 
 void PageHost::KeepRecord(uint64_t document,
@@ -5264,6 +5537,20 @@ void PageHost::PushNavigated(std::string url,
   navigated.url = std::move(url);
   navigated.restored = restored;
   Push(std::move(navigated));
+}
+
+void PageHost::PushStoppedLoadingOnDrop(uint64_t id) {
+  Context* top = FindContext(id);
+  while (top && top->parent != kNoDocument) {
+    top = FindContext(top->parent);
+  }
+  if (!top || top->is_worker || top->stopped_loading) {
+    return;
+  }
+  top->stopped_loading = true;
+  PageEvent event;
+  event.type = MITTO_PAGE_EVENT_LOADED;
+  Push(std::move(event));
 }
 
 // static
@@ -5783,6 +6070,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       if (context->parent != kNoDocument) {
         return;
       }
+      FindContext(frame->document)->stopped_loading = true;
       PageEvent event;
       event.type = MITTO_PAGE_EVENT_LOADED;
       Push(std::move(event));
@@ -5834,6 +6122,9 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kFrameAttributes:
       OnFrameAttributes(frame->document, frame->frame_credentialless,
                         frame->frame_downloads_sandboxed);
+      return;
+    case PageMessage::kPolicyAdded:
+      OnPolicyAdded(frame->document, frame->policy_added);
       return;
     case PageMessage::kCacheStorage:
       OnCacheStorage(std::move(frame->cache_storage_call), frame->document,
@@ -5921,6 +6212,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kIsolation:
     case PageMessage::kRestore:
     case PageMessage::kRedirect:
+    case PageMessage::kViolation:
       // ReadFrameFromPage() refuses these.
       NOTREACHED();
   }

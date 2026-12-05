@@ -538,14 +538,19 @@ class RequestJob final : public net::URLRequest::Delegate,
     CheckSentAfter(kFirstSentCheck);
   }
 
-  void Detach(base::RepeatingCallback<int(const RequestEvent&)> check_response)
-      override {
+  void Detach(base::RepeatingCallback<int(const RequestEvent&)> check_response,
+              int held_redirect_error) override {
     owned_detached_client_ =
         std::make_unique<DetachedClient>(*this, std::move(check_response));
     client_ = owned_detached_client_.get();
     // A redirect that its client held goes on with no client to check it, and
-    // the response of the hop that it leads to is read once it starts.
+    // the response of the hop that it leads to is read once it starts, unless
+    // the checks that it was held to refuse it.
     if (held_redirect_) {
+      if (held_redirect_error != net::OK) {
+        RefuseRedirect(held_redirect_error);
+        return;
+      }
       read_wanted_ = true;
       FollowRedirect();
       return;
@@ -1053,6 +1058,14 @@ class RequestJob final : public net::URLRequest::Delegate,
     const net::RedirectInfo redirect_info = *std::move(held_redirect_);
     held_redirect_.reset();
     GoOnFromRedirect(redirect_info);
+  }
+
+  void RefuseRedirect(int net_error) override {
+    if (!held_redirect_) {
+      return;
+    }
+    held_redirect_.reset();
+    Finish(net_error);
   }
 
   // Goes on from a redirect that its client has let go, as the network
