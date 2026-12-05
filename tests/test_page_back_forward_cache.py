@@ -449,6 +449,40 @@ def test_a_keepalive_request_outlives_the_eviction_of_its_page(session: mitto.Se
         assert page.evaluate("window.marker ?? null") is None
 
 
+def test_a_keepalive_redirect_that_waits_in_a_kept_page_goes_on_as_the_page_is_evicted(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    held = threading.Event()
+    redirected = threading.Event()
+    written = threading.Event()
+    server.routes["/keep"] = Route(b"", 302, [("Location", "/big")], hold=held, written=redirected)
+    server.routes["/big"] = Route(
+        b"x" * (32 * 1024 * 1024), headers=[("Content-Type", "application/octet-stream")], written=written
+    )
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "window.bc = new BroadcastChannel('x'); bc.onmessage = () => 0;"
+            " fetch('/keep', {keepalive: true}).catch(() => 0);"
+            " setTimeout(() => { location.href = '/b'; }, 200); 0"
+        )
+        assert _next_document(page).url == second
+        # The redirect comes while the page is in the cache, whose frozen window holds it, as Blink's loaders buffer
+        # what comes while their frame is frozen: the Session has had it for some time once the server has written it.
+        held.set()
+        assert redirected.wait(TIMEOUT_SECONDS)
+        _wait(page, 400)
+        assert not server.wait_for_path("/big", timeout=0)
+        # Evicted, the page lets the request go without an answer, and the Session follows the redirect itself and
+        # reads the body that it leads to to its end, as Chrome's browser finishes a keepalive request without its
+        # renderer.
+        page.evaluate("new BroadcastChannel('x').postMessage(1); 0")
+        assert server.wait_for_path("/big")
+        assert written.wait(TIMEOUT_SECONDS)
+
+
 def test_a_kept_page_sends_its_deferred_requests_as_it_goes_in(session: mitto.Session, server: RecordingServer) -> None:
     # Chrome 157's FetchLaterManager sends each as its context enters the cache, once the next page has been asked for,
     # where send_on_enter_bfcache is on by default, and the page that comes back says it was activated.

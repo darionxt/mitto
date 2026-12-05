@@ -543,6 +543,13 @@ class RequestJob final : public net::URLRequest::Delegate,
     owned_detached_client_ =
         std::make_unique<DetachedClient>(*this, std::move(check_response));
     client_ = owned_detached_client_.get();
+    // A redirect that its client held goes on with no client to check it, and
+    // the response of the hop that it leads to is read once it starts.
+    if (held_redirect_) {
+      read_wanted_ = true;
+      FollowRedirect();
+      return;
+    }
     ReadBody();
   }
 
@@ -1030,7 +1037,30 @@ class RequestJob final : public net::URLRequest::Delegate,
     // ThrottlingURLLoader carries the restart's time on the redirect that it
     // makes, and not on the ones after it.
     critical_ch_restart_ = base::TimeTicks();
+    // A Page checks a redirect of its own request before the request follows
+    // it, as Chrome's network service waits for the renderer's
+    // FollowRedirect(). Any other client lets it go on at once.
+    if (client_->HoldsRedirect(redirect_info.new_url)) {
+      held_redirect_.emplace(redirect_info);
+      return;
+    }
+    GoOnFromRedirect(redirect_info);
+  }
 
+  // RunningRequest:
+  void FollowRedirect() override {
+    if (!held_redirect_) {
+      return;
+    }
+    const net::RedirectInfo redirect_info = *std::move(held_redirect_);
+    held_redirect_.reset();
+    GoOnFromRedirect(redirect_info);
+  }
+
+  // Goes on from a redirect that its client has let go, as the network
+  // service does once the renderer follows it. This may delete the job, so
+  // nothing may touch it afterwards.
+  void GoOnFromRedirect(const net::RedirectInfo& redirect_info) {
     // Step 13 of https://fetch.spec.whatwg.org/#http-redirect-fetch, which
     // Chrome does in ResourceLoader::WillFollowRedirect() in Blink. The header
     // stays gone if a later hop comes back to this origin. Fetch does not name
@@ -1218,6 +1248,9 @@ class RequestJob final : public net::URLRequest::Delegate,
     net::HttpRequestHeaders modified_headers;
   };
   std::optional<DeferredRedirect> deferred_redirect_;
+  // A redirect that the client holds until it lets the request follow it
+  // (RequestClient::HoldsRedirect()).
+  std::optional<net::RedirectInfo> held_redirect_;
   // What to send as the body, which `request_` reads from.
   std::optional<std::vector<char>> body_;
   // The stream body, which `request_` owns and drops on a 303.

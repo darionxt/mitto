@@ -32,6 +32,7 @@
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/fetcher.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/modulator.h"
@@ -300,8 +301,8 @@ void DedicatedWorkerThread::Scope::Start() {
           scheduler_->TaskRunner(TaskType::kNetworking),
           base::Unretained(this)));
   requests_->SetAbortSynchronousRequests(thread_->abort_synchronous_load());
-  fetcher_ =
-      std::make_unique<PageFetcher>(*requests_, PageFetcher::Kind::kWorker);
+  fetcher_ = std::make_unique<PageFetcher>(*requests_,
+                                           PageFetcher::Kind::kWorker, *scope_);
   scope_->SetFetcher(fetcher_.get());
   // The worker's own Cache API, IndexedDB and Storage Buckets, as its
   // creator's frame's storage key reaches them, unless its origin is opaque
@@ -648,6 +649,9 @@ void DedicatedWorkerThread::Scope::OnResponse(FrameFromSession frame) {
     case PageMessage::kUploadProgress:
       requests_->OnUploadProgress(frame.upload_progress);
       return;
+    case PageMessage::kRedirect:
+      requests_->OnRedirect(frame.redirect);
+      return;
     default:
       NOTREACHED();
   }
@@ -660,7 +664,15 @@ constexpr char16_t kImportedScriptInitiatorType[] = u"other";
 // What importScripts() hears of one script's request.
 class ImportedScriptClient final : public PageRequests::Client {
  public:
-  ImportedScriptClient() = default;
+  // `scope` is the worker whose policies hold its redirects, as they held
+  // its first URL, `url`.
+  ImportedScriptClient(ExecutionContext& scope, const GURL& url)
+      : scope_(&scope) {
+    redirect_checks_.request_context =
+        ContentSecurityPolicy::RequestContext::kScript;
+    redirect_checks_.url_before_redirects = url;
+    redirect_checks_.parser_disposition = ParserDisposition::kNotParserInserted;
+  }
   ImportedScriptClient(const ImportedScriptClient&) = delete;
   ImportedScriptClient& operator=(const ImportedScriptClient&) = delete;
   ~ImportedScriptClient() override = default;
@@ -678,6 +690,11 @@ class ImportedScriptClient final : public PageRequests::Client {
     net_error_ = net_error;
     ended_ = true;
   }
+  bool AllowsRedirect(const GURL& new_url) override {
+    ExecutionContext* const scope = scope_.Get();
+    return !scope || ::mitto::AllowsRedirect(*scope, redirect_checks_, new_url,
+                                             /*unused_preload=*/false);
+  }
 
   // The script, once its response has ended with all of its body.
   std::optional<ImportedScript> Take() {
@@ -689,6 +706,8 @@ class ImportedScriptClient final : public PageRequests::Client {
   }
 
  private:
+  const cppgc::WeakPersistent<ExecutionContext> scope_;
+  FetchRedirectChecks redirect_checks_;
   ImportedScript script_;
   std::string body_;
   int net_error_ = 0;
@@ -763,7 +782,7 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   request.referrer_policy = ToPageReferrerPolicy(scope_->GetReferrerPolicy());
   request.priority = kHighestPriority;
   request.incremental = kIncremental;
-  ImportedScriptClient client;
+  ImportedScriptClient client(*scope_, url);
   requests_->StartSynchronous(std::move(request), client, base::TimeDelta(),
                               kImportedScriptInitiatorType);
   return client.Take();

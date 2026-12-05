@@ -75,6 +75,11 @@ struct RequestCSPOptions {
   ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
   ContentSecurityPolicy::ReportingDisposition reporting =
       ContentSecurityPolicy::ReportingDisposition::kReport;
+  // For a redirect, as Blink's ResourceLoader::WillFollowRedirect() checks
+  // one: the URL that the request started at, and kFollowedRedirect.
+  RAW_PTR_EXCLUSION const GURL* url_before_redirects = nullptr;
+  ContentSecurityPolicy::RedirectStatus redirect_status =
+      ContentSecurityPolicy::RedirectStatus::kNoRedirect;
 };
 
 class ExecutionContext : public cppgc::GarbageCollectedMixin {

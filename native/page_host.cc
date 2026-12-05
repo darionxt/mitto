@@ -1499,6 +1499,14 @@ class PageHost::Request final : public RequestClient {
   int coop_ignored() const { return coop_ignored_; }
 
   void set_job(base::WeakPtr<RunningRequest> job) { job_ = std::move(job); }
+  // Whether the Page has a redirect of it to answer, which this takes.
+  bool TakeHeldRedirect() { return std::exchange(holds_redirect_, false); }
+  // Follows the redirect that the Page let go.
+  void LetRedirectGo() {
+    if (job_) {
+      job_->FollowRedirect();
+    }
+  }
   // Lets the job go on without this Request, if it is still running, held to
   // the same checks, and still counting among the keepalive requests in
   // flight until it ends.
@@ -1656,6 +1664,19 @@ class PageHost::Request final : public RequestClient {
       host_->OnResponseStarted(*this, std::move(event));
     }
   }
+  // The Page checks each redirect of its own request against its
+  // Content-Security-Policies before the request follows it, as Blink's
+  // ResourceLoader::WillFollowRedirect() does while the network service
+  // waits for the renderer. A navigation's redirects are Chrome's browser's
+  // to check.
+  bool HoldsRedirect(const GURL& new_url) override {
+    if (is_navigation()) {
+      return false;
+    }
+    holds_redirect_ = true;
+    host_->SendRedirect(number_, new_url);
+    return true;
+  }
   net::IOBuffer* read_buffer() override { return buffer_.get(); }
   int read_size() const override { return static_cast<int>(credit_); }
   void OnBodyRead(size_t size) override {
@@ -1746,6 +1767,8 @@ class PageHost::Request final : public RequestClient {
   std::optional<NavigationPost> navigation_post_;
   std::optional<NavigationPost> first_navigation_post_;
   bool keeps_document_ = false;
+  // Whether the job holds a redirect for the Page to answer.
+  bool holds_redirect_ = false;
   bool drains_for_fallback_ = false;
   std::optional<Sniffing> sniffing_;
   // The state of its context's ORB, as its URLLoaderFactory keeps it, which
@@ -2523,6 +2546,32 @@ void PageHost::SendDeferredRequests(const std::set<uint64_t>* ids) {
   for (const uint64_t number : numbers) {
     SendDeferredRequest(number);
   }
+}
+
+void PageHost::SendRedirect(uint64_t number, const GURL& new_url) {
+  PageRedirect redirect;
+  redirect.number = number;
+  redirect.new_url = new_url.spec();
+  channel_->Send(EncodeRedirect(redirect));
+}
+
+void PageHost::OnFollowRedirect(uint64_t number) {
+  const auto found = requests_.find(number);
+  if (found == requests_.end()) {
+    // The request may have ended since the Page took its redirect, by its
+    // timer or as its context went.
+    if (number > last_request_number_) {
+      Refuse(base::StrCat({"a follow of request ", base::NumberToString(number),
+                           "'s redirect, which the Page has not asked for"}));
+    }
+    return;
+  }
+  if (!found->second->TakeHeldRedirect()) {
+    Refuse(base::StrCat({"a follow of request ", base::NumberToString(number),
+                         "'s redirect, when none waits"}));
+    return;
+  }
+  found->second->LetRedirectGo();
 }
 
 void PageHost::OnCancel(uint64_t number) {
@@ -5882,6 +5931,9 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kSendDeferredRequest:
       OnSendDeferredRequest(frame->deferred_to_send);
       return;
+    case PageMessage::kFollowRedirect:
+      OnFollowRedirect(frame->redirect_followed);
+      return;
     case PageMessage::kRequestBodyPart:
       OnRequestBodyPart(frame->request_body_part);
       return;
@@ -6002,6 +6054,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
     case PageMessage::kRestore:
+    case PageMessage::kRedirect:
       // ReadFrameFromPage() refuses these.
       NOTREACHED();
   }

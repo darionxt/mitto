@@ -220,7 +220,9 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kDocumentEvicted)) ||
          type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
          type == static_cast<uint32_t>(PageMessage::kPermissionsPolicy) ||
-         type == static_cast<uint32_t>(PageMessage::kIsolation);
+         type == static_cast<uint32_t>(PageMessage::kIsolation) ||
+         (type >= static_cast<uint32_t>(PageMessage::kRedirect) &&
+          type <= static_cast<uint32_t>(PageMessage::kFollowRedirect));
 }
 
 // The frame of a message that names `document`, which comes first.
@@ -2435,6 +2437,16 @@ std::string EncodeIsolation(const PageIsolation& isolation) {
                     std::string_view(values.data(), values.size())}));
 }
 
+std::string EncodeRedirect(const PageRedirect& redirect) {
+  return EncodeFrame(PageMessage::kRedirect,
+                     base::StrCat({EncodeUint64(redirect.number),
+                                   std::string_view(redirect.new_url)}));
+}
+
+std::string EncodeFollowRedirect(uint64_t number) {
+  return EncodeFrame(PageMessage::kFollowRedirect, EncodeUint64(number));
+}
+
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy) {
   MessageWriter writer;
   writer.U64(policy.navigation);
@@ -3094,6 +3106,13 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.deferred_to_send = DecodeUint64(payload);
       return frame;
+    case PageMessage::kFollowRedirect:
+      if (payload.size() != 8) {
+        return base::unexpected(
+            WrongSize("follow of a redirect", payload.size()));
+      }
+      frame.redirect_followed = DecodeUint64(payload);
+      return frame;
     case PageMessage::kKnownGap:
       if (!IsText(payload)) {
         return base::unexpected("a Known Gap that is not UTF-8");
@@ -3415,6 +3434,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
     case PageMessage::kRestore:
+    case PageMessage::kRedirect:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -3610,6 +3630,13 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       }
       frame.restore = DecodeUint64(payload);
       return frame;
+    case PageMessage::kRedirect:
+      if (payload.size() <= 8 || !IsText(payload.substr(8))) {
+        return base::unexpected("a redirect that names no URL in UTF-8");
+      }
+      frame.redirect.number = DecodeUint64(payload);
+      frame.redirect.new_url = payload.substr(8);
+      return frame;
     case PageMessage::kStorageEntries: {
       base::expected<PageStorageEntries, std::string> entries =
           ReadStorageEntries(payload);
@@ -3646,6 +3673,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kLoaded:
     case PageMessage::kCancel:
     case PageMessage::kSendDeferredRequest:
+    case PageMessage::kFollowRedirect:
     case PageMessage::kKnownGap:
     case PageMessage::kCookieStoreGet:
     case PageMessage::kCookieStoreSet:

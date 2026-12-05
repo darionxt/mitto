@@ -40,7 +40,8 @@ def png(width: int, height: int) -> bytes:
 class Route:
     """What the server answers for one path. With `hold`, it answers only once that is set. With `read_hold`, it reads the
     first 64 KiB of a request's body, and the rest only once that is set. With `bodies`, each request takes the next of
-    them, in the order the requests came, and `body` once none is left."""
+    them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
+    whole."""
 
     body: bytes = b""
     status: int = 200
@@ -48,6 +49,7 @@ class Route:
     hold: threading.Event | None = None
     read_hold: threading.Event | None = None
     bodies: list[bytes] = field(default_factory=list[bytes])
+    written: threading.Event | None = None
 
 
 class RecordingServer:
@@ -81,6 +83,8 @@ class RecordingServer:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                if route.written is not None:
+                    route.written.set()
 
             def do_POST(self) -> None:
                 # The body is read before the answer, which is as for a GET.

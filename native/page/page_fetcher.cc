@@ -9,9 +9,11 @@
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
 #include "base/task/sequenced_task_runner.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 namespace {
@@ -174,6 +176,13 @@ class PageFetcher::Request final : public PageRequests::Client,
   // The fetcher has stopped it: the Session hears nothing more of it from its
   // client.
   void Stop() { stopped_ = true; }
+  // What its redirects are held to, and the context whose fetcher started
+  // it, whose policies hold them.
+  void set_redirect_checks(FetchRedirectChecks checks,
+                           ExecutionContext* context) {
+    redirect_checks_ = std::move(checks);
+    context_ = context;
+  }
 
   // PageRequests::Client:
   void OnResponseStarted(const PageResponseStarted& response) override {
@@ -198,6 +207,12 @@ class PageFetcher::Request final : public PageRequests::Client,
   }
   void OnUploadProgress(uint64_t position, uint64_t size) override {
     CallClient([&] { client_->OnUploadProgress(position, size); });
+  }
+  bool AllowsRedirect(const GURL& new_url) override {
+    ExecutionContext* const context = context_.Get();
+    return !context ||
+           ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                   client_->IsUnusedPreload());
   }
 
   // FetchController:
@@ -265,6 +280,8 @@ class PageFetcher::Request final : public PageRequests::Client,
   const bool deferred_;
   size_t keepalive_bytes_ = 0;
   uint64_t number_ = 0;
+  FetchRedirectChecks redirect_checks_;
+  cppgc::WeakPersistent<ExecutionContext> context_;
   bool stopped_ = false;
   // Whether a call to the client runs, under which it may be cancelled, and
   // whether it was.
@@ -332,8 +349,10 @@ PageRequestKind KindOf(const FetchRequestData& data) {
 
 }  // namespace
 
-PageFetcher::PageFetcher(PageRequests& requests, Kind kind)
-    : requests_(requests), kind_(kind) {}
+PageFetcher::PageFetcher(PageRequests& requests,
+                         Kind kind,
+                         ExecutionContext& context)
+    : requests_(requests), kind_(kind), context_(&context) {}
 
 PageFetcher::~PageFetcher() {
   Stop();
@@ -539,6 +558,8 @@ void PageFetcher::Fetch(FetchRequestData data,
   const bool over_quota =
       counts_as_keepalive && data.body &&
       kKeepaliveInflightBytesQuota - keepalive_bytes_ < body_size;
+  // What its redirects are held to, before its URL goes to the request.
+  started.set_redirect_checks(RedirectChecksOf(data), context_.Get());
   std::optional<PageRequest> page_request = ToPageRequest(data);
   // A request that the context's policies refused ends as Blink's
   // ResourceForBlockedRequest() makes it end, cancelled, before anything goes,
@@ -573,7 +594,12 @@ namespace {
 // What the Page's requests tell of a synchronous one, for the DOM's client.
 class SynchronousClient final : public PageRequests::Client {
  public:
-  explicit SynchronousClient(FetchClient& client) : client_(client) {}
+  SynchronousClient(FetchClient& client,
+                    FetchRedirectChecks redirect_checks,
+                    ExecutionContext* context)
+      : client_(client),
+        redirect_checks_(std::move(redirect_checks)),
+        context_(context) {}
 
   // The final URL of a response that came whole.
   const std::optional<std::string>& finished_url() const {
@@ -593,9 +619,17 @@ class SynchronousClient final : public PageRequests::Client {
     }
     client_->OnResponseEnded(net_error);
   }
+  bool AllowsRedirect(const GURL& new_url) override {
+    ExecutionContext* const context = context_.Get();
+    return !context ||
+           ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                   client_->IsUnusedPreload());
+  }
 
  private:
   const raw_ref<FetchClient> client_;
+  const FetchRedirectChecks redirect_checks_;
+  const cppgc::WeakPersistent<ExecutionContext> context_;
   std::optional<std::string> response_url_;
   std::optional<std::string> finished_url_;
 };
@@ -606,6 +640,8 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
                                      base::TimeDelta timeout,
                                      FetchClient& client) {
   std::u16string initiator_type = std::move(data.initiator_type);
+  // What its redirects are held to, before its URL goes to the request.
+  FetchRedirectChecks redirect_checks = RedirectChecksOf(data);
   std::optional<PageRequest> page_request = ToPageRequest(data);
   if (data.blocked) {
     if (page_request && !data.no_resource_timing) {
@@ -620,7 +656,8 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
     return;
   }
   page_request->synchronous = true;
-  SynchronousClient page_client(client);
+  SynchronousClient page_client(client, std::move(redirect_checks),
+                                context_.Get());
   requests_->StartSynchronous(*std::move(page_request), page_client, timeout,
                               std::move(initiator_type));
   if (page_client.finished_url()) {

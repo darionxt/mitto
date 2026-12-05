@@ -370,6 +370,12 @@ void ScriptRunner::OnUploadProgress(PageUploadProgress progress) {
                          base::Unretained(requests_.get()), progress));
 }
 
+void ScriptRunner::OnRedirect(PageRedirect redirect) {
+  RunTask(base::BindOnce(&PageRequests::OnRedirect,
+                         base::Unretained(requests_.get()),
+                         std::move(redirect)));
+}
+
 void ScriptRunner::OnIsolation(PageIsolation isolation) {
   RunTask(base::BindOnce(&PageRequests::OnIsolation,
                          base::Unretained(requests_.get()), isolation));

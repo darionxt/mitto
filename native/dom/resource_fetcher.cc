@@ -236,6 +236,7 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     }
     resource_->ResponseReceived(head, std::move(mime_type));
   }
+  bool IsUnusedPreload() const override { return resource_->IsUnusedPreload(); }
   void OnResponseBody(std::string bytes) override {
     resource_->AppendData(bytes);
     // A resource's body is taken as it comes.
@@ -682,6 +683,10 @@ void ResourceFetcher::StartLoad(Resource& resource,
   request.render_blocking = params.render_blocking;
   request.initiator_type = params.initiator_name;
   request.no_resource_timing = params.from_origin_dirty_style_sheet;
+  // What its redirects are held to, as its first URL was.
+  request.csp_nonce = params.nonce;
+  request.csp_integrity = params.integrity;
+  request.csp_parser_disposition = params.parser_disposition;
   // A fetch of a type that blocks the load event holds it back, unless it is
   // a link preload or nothing lets it go.
   if (IsLoadEventBlockingResourceType(params.type) && params.load_blocking &&
