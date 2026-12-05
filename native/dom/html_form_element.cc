@@ -27,8 +27,12 @@
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/functional/bind.h"
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_form_element.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
@@ -38,6 +42,9 @@
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/form_data_event.h"
+#include "mitto/dom/form_submission.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_controls_collection.h"
 #include "mitto/dom/html_image_element.h"
@@ -45,9 +52,13 @@
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/submit_event.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/window.h"
+#include "url/url_constants.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -143,6 +154,7 @@ void HTMLFormElement::Trace(cppgc::Visitor* visitor) const {
   image_elements_.Trace(visitor);
   past_name_elements_.Trace(visitor);
   radio_buttons_.Trace(visitor);
+  visitor->Trace(last_submission_window_);
 }
 
 std::u16string HTMLFormElement::Method() const {
@@ -511,12 +523,13 @@ void HTMLFormElement::Reset() {
   is_in_reset_function_ = false;
 }
 
-FormData* HTMLFormElement::ConstructEntryList(
-    HTMLFormControlElement* submitter) {
+FormData* HTMLFormElement::ConstructEntryList(HTMLFormControlElement* submitter,
+                                              std::string_view encoding) {
   if (is_constructing_entry_list_) {
     return nullptr;
   }
   FormData* const form_data = FormData::Create();
+  form_data->SetEncoding(std::string(encoding));
   const base::AutoReset<bool> entry_list_scope(&is_constructing_entry_list_,
                                                true);
   if (submitter) {
@@ -543,6 +556,230 @@ FormData* HTMLFormElement::ConstructEntryList(
     submitter->SetActivatedSubmit(false);
   }
   return form_data;
+}
+
+namespace {
+
+// KURL::ElidedString(): a URL longer than 1024 characters keeps its first
+// 511 and its last 510, with "..." between them.
+std::string ElidedUrl(std::string_view spec) {
+  if (spec.size() <= 1024) {
+    return std::string(spec);
+  }
+  return base::StrCat(
+      {spec.substr(0, 511), "...", spec.substr(spec.size() - 510)});
+}
+
+}  // namespace
+
+void HTMLFormElement::SubmitFromJavaScript() {
+  ScheduleFormSubmission(/*event=*/nullptr, /*submitter=*/nullptr);
+}
+
+void HTMLFormElement::RequestSubmit(HTMLElement* submitter,
+                                    bindings::ExceptionState& exception_state) {
+  HTMLFormControlElement* control = nullptr;
+  if (submitter) {
+    if (submitter->IsFormControlElement()) {
+      control = static_cast<HTMLFormControlElement*>(submitter);
+    }
+    if (!control || !control->CanBeSuccessfulSubmitButton()) {
+      exception_state.ThrowTypeError(
+          "The specified element is not a submit button.");
+      return;
+    }
+    if (control->Form() != this) {
+      exception_state.ThrowDOMException(
+          "NotFoundError",
+          "The specified element is not owned by this form element.");
+      return;
+    }
+  }
+  PrepareForSubmission(/*event=*/nullptr, control);
+}
+
+bool HTMLFormElement::ValidateInteractively() {
+  std::vector<cppgc::Persistent<ListedElement>> unhandled_invalid_controls;
+  return CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls) ==
+         0;
+}
+
+void HTMLFormElement::PrepareForSubmission(const Event* event,
+                                           HTMLFormControlElement* submitter) {
+  Document& document = GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window || window->LostFrame() || is_submitting_ ||
+      in_user_js_submit_event_) {
+    return;
+  }
+  if (!IsConnected()) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "Form submission canceled because the form is not connected");
+    return;
+  }
+  if (document.IsSandboxed(SandboxFlags::kForms)) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat(
+            {"Blocked form submission to '",
+             base::UTF16ToUTF8(FormSubmission::Attributes::Of(*this).action),
+             "' because the form's frame is sandboxed and the "
+             "'allow-forms' permission is not set."}));
+    return;
+  }
+
+  const cppgc::Persistent<HTMLFormElement> self(this);
+  const cppgc::Persistent<HTMLFormControlElement> submit_button(submitter);
+  bool should_submit = false;
+  {
+    const base::AutoReset<bool> submit_event_handler_scope(
+        &in_user_js_submit_event_, true);
+    const bool skip_validation =
+        FindAttribute(u"novalidate") ||
+        (submitter && submitter->FindAttribute(u"formnovalidate"));
+    // Interactive validation must be done before dispatching the submit
+    // event.
+    if (skip_validation || ValidateInteractively()) {
+      bindings::SubmitEventInit init;
+      init.bubbles = true;
+      init.cancelable = true;
+      init.submitter = submitter;
+      init.composed = submitter && ShadowRootReferenceTargetEnabled();
+      SubmitEvent* const submit_event = SubmitEvent::Create(u"submit", init);
+      submit_event->SetTrusted(true);
+      should_submit = DispatchEvent(submit_event);
+    }
+  }
+  if (!should_submit) {
+    return;
+  }
+  // If this form already made a request to navigate another frame which is
+  // still pending, then we should cancel that one.
+  if (Window* const last = last_submission_window_.Get()) {
+    last->CancelFormSubmission(last_submission_);
+  }
+  last_submission_window_ = nullptr;
+  last_submission_ = 0;
+  ScheduleFormSubmission(event, submit_button.Get());
+}
+
+void HTMLFormElement::SubmitDialog(const FormSubmission& form_submission) {
+  for (Element* ancestor = ParentElement(); ancestor;
+       ancestor = ancestor->ParentElement()) {
+    if (ancestor->HasHTMLTagName(u"dialog")) {
+      static_cast<HTMLDialogElement*>(ancestor)->Close(
+          form_submission.Result());
+      return;
+    }
+  }
+}
+
+void HTMLFormElement::ScheduleFormSubmission(
+    const Event* event,
+    HTMLFormControlElement* submitter) {
+  Document& document = GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window || window->LostFrame()) {
+    return;
+  }
+  if (!IsConnected()) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "Form submission canceled because the form is not connected");
+    return;
+  }
+  if (is_constructing_entry_list_) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "Form submission canceled because the form is constructing entry "
+        "list");
+    return;
+  }
+  if (is_submitting_) {
+    return;
+  }
+  const cppgc::Persistent<HTMLFormElement> self(this);
+  const base::AutoReset<bool> submit_scope(&is_submitting_, true);
+
+  if (event && !submitter) {
+    // In a case of implicit submission without a submit button, 'submit'
+    // event handler might add a submit button. We search for a submit
+    // button again.
+    for (ListedElement* const listed_element : ListedElements().ToVector()) {
+      HTMLElement& element = listed_element->ToHTMLElement();
+      if (element.IsFormControlElement() &&
+          static_cast<HTMLFormControlElement&>(element)
+              .IsSuccessfulSubmitButton()) {
+        submitter = static_cast<HTMLFormControlElement*>(&element);
+        break;
+      }
+    }
+  }
+
+  const cppgc::Persistent<FormSubmission> form_submission(
+      FormSubmission::Create(*this, event, submitter));
+  if (!form_submission) {
+    return;
+  }
+  // 'formdata' event handlers might disconnect the form.
+  if (!IsConnected()) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "Form submission canceled because the form is not connected");
+    return;
+  }
+  if (form_submission->Method() == FormSubmission::SubmitMethod::kDialog) {
+    SubmitDialog(*form_submission);
+    return;
+  }
+  const GURL& action = form_submission->Action();
+  if (action.is_empty()) {
+    return;
+  }
+  if (document.IsSandboxed(SandboxFlags::kForms)) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Blocked form submission to '",
+                      ElidedUrl(action.possibly_invalid_spec()),
+                      "' because the form's frame is sandboxed and the "
+                      "'allow-forms' permission is not set."}));
+    return;
+  }
+  const bool is_javascript = action.SchemeIs(url::kJavaScriptScheme);
+  // For javascript URLs we need to do the CSP check for 'form-action' here.
+  // All other schemes are checked in the browser.
+  if (is_javascript &&
+      !document.GetContentSecurityPolicy()->AllowFormAction(action)) {
+    return;
+  }
+  Window* const target_window = form_submission->TargetWindow();
+  if (!target_window) {
+    return;
+  }
+  if (is_javascript) {
+    // For javascript urls, don't post a task to execute the form submission
+    // because we already get another task posted for it in
+    // Document::ProcessJavascriptUrl.
+    form_submission->Navigate();
+    return;
+  }
+  if (Frame* const target_frame = target_window->GetFrame();
+      target_frame && !target_frame->IsNavigationAllowed()) {
+    return;
+  }
+  Document& target_document = target_window->GetDocument();
+  // Cancel parsing if the form submission is targeted at this frame.
+  if (target_window == window) {
+    target_document.CancelParsing();
+  }
+  // Cancel pending javascript url navigations for the target frame. This new
+  // form submission should take precedence over them.
+  target_document.CancelPendingJavaScriptUrls();
+  last_submission_window_ = target_window;
+  last_submission_ = target_window->ScheduleFormSubmission(
+      base::BindOnce(&FormSubmission::Navigate,
+                     cppgc::Persistent<FormSubmission>(form_submission.Get())));
 }
 
 int HTMLFormElement::CheckInvalidControlsAndCollectUnhandled(

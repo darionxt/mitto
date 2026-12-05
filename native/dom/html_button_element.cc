@@ -38,6 +38,7 @@
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -110,6 +111,8 @@ bool HTMLButtonElement::HandleFormActivation(HTMLFormElement& form,
           "Buttons with an explicit type=submit will always submit a form, so "
           "command or commandfor attributes will be ignored.");
     }
+    const cppgc::Persistent<HTMLButtonElement> self(this);
+    form.PrepareForSubmission(&event, this);
     event.SetDefaultHandled();
     return true;
   }

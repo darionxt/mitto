@@ -2,19 +2,38 @@
 
 #include <stdint.h>
 
+#include <algorithm>
 #include <array>
 
 #include "base/rand_util.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
+#include "mitto/encoding/text_encoding_registry.h"
 
 namespace mitto::form_data_encoder {
 namespace {
 
-// FormDataEncoder's Mode.
-enum class Mode {
-  kNormalizeCRLF,
-  kDoNotNormalizeCRLF,
-};
+void AppendPercentEncoded(std::string& buffer, unsigned char c) {
+  static constexpr std::string_view kHexChars = "0123456789ABCDEF";
+  buffer += '%';
+  buffer += kHexChars[c / 16];
+  buffer += kHexChars[c % 16];
+}
+
+// A line break of `string` as CR LF, a lone CR or LF included.
+void AppendNormalized(std::string& buffer, std::string_view string) {
+  const size_t length = string.length();
+  for (size_t i = 0; i < length; ++i) {
+    const char c = string[i];
+    if (c == '\n' ||
+        (c == '\r' && (i + 1 >= length || string[i + 1] != '\n'))) {
+      buffer += "\r\n";
+    } else if (c != '\r') {
+      buffer += c;
+    }
+  }
+}
 
 // A string as a quoted value, its quotes and line breaks escaped.
 void AppendQuotedString(std::string& buffer,
@@ -47,6 +66,69 @@ void AppendQuotedString(std::string& buffer,
 }
 
 }  // namespace
+
+std::string EncodingFromAcceptCharset(std::u16string_view accept_charset,
+                                      std::string_view fallback_encoding) {
+  std::u16string normalized(accept_charset);
+  std::replace(normalized.begin(), normalized.end(), u',', u' ');
+  for (const std::u16string_view name :
+       base::SplitStringPiece(normalized, u" ", base::KEEP_WHITESPACE,
+                              base::SPLIT_WANT_NONEMPTY)) {
+    std::string encoding = CanonicalTextEncodingName(name);
+    if (!encoding.empty()) {
+      return encoding;
+    }
+  }
+  return std::string(fallback_encoding);
+}
+
+void AddKeyValuePairAsFormData(std::string& buffer,
+                               std::string_view key,
+                               std::string_view value,
+                               EncodingType encoding_type,
+                               Mode mode) {
+  if (encoding_type == EncodingType::kTextPlain) {
+    AppendNormalized(buffer, key);
+    buffer += '=';
+    AppendNormalized(buffer, value);
+    buffer += "\r\n";
+    return;
+  }
+  if (!buffer.empty()) {
+    buffer += '&';
+  }
+  EncodeStringAsFormData(buffer, key, mode);
+  buffer += '=';
+  EncodeStringAsFormData(buffer, value, mode);
+}
+
+void EncodeStringAsFormData(std::string& buffer,
+                            std::string_view string,
+                            Mode mode) {
+  // Same safe characters as Netscape for compatibility.
+  static constexpr std::string_view kSafeCharacters = "-._*";
+
+  // http://www.w3.org/TR/html4/interact/forms.html#h-17.13.4.1
+  const size_t length = string.length();
+  for (size_t i = 0; i < length; ++i) {
+    const unsigned char c = string[i];
+    if (base::IsAsciiAlphaNumeric(c) ||
+        (c != '\0' && kSafeCharacters.find(c) != std::string_view::npos)) {
+      buffer += static_cast<char>(c);
+    } else if (c == ' ') {
+      buffer += '+';
+    } else if (mode == Mode::kNormalizeCRLF) {
+      if (c == '\n' ||
+          (c == '\r' && (i + 1 >= length || string[i + 1] != '\n'))) {
+        buffer += "%0D%0A";
+      } else if (c != '\r') {
+        AppendPercentEncoded(buffer, c);
+      }
+    } else {
+      AppendPercentEncoded(buffer, c);
+    }
+  }
+}
 
 std::string GenerateUniqueBoundaryString() {
   // Twice as likely an 'A' or a 'B', as Blink's map has them twice.

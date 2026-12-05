@@ -1662,6 +1662,14 @@ bool ContentSecurityPolicy::AllowObjectFromSource(const GURL& url) {
       /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
 }
 
+bool ContentSecurityPolicy::AllowFormAction(const GURL& url) {
+  return AllowFromSource(
+      CSPDirectiveName::kFormAction, url, url, RedirectStatus::kNoRedirect,
+      ReportingDisposition::kReport, CheckHeaderType::kCheckAll,
+      std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
 bool ContentSecurityPolicy::AllowImageFromSource(
     const GURL& url,
     const GURL& url_before_redirects,

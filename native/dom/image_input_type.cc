@@ -25,7 +25,9 @@
 #include "base/strings/strcat.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -60,7 +62,18 @@ void ImageInputType::HandleDOMActivateEvent(Event& event) {
   if (GetElement().IsDisabledFormControl() || !GetElement().Form()) {
     return;
   }
+  // The click's place, which Blink takes as a mouse event's offsetX and
+  // offsetY, is 0,0 here, as a Page lays nothing out (roadmap, M9), and a
+  // script's click() has none.
+  const cppgc::Persistent<HTMLInputElement> element(&GetElement());
+  // Event handlers can run.
+  element->Form()->PrepareForSubmission(&event, element.Get());
   event.SetDefaultHandled();
+}
+
+std::optional<std::u16string> ImageInputType::ResultForDialogSubmit() const {
+  // The click's place, "x,y".
+  return u"0,0";
 }
 
 bool ImageInputType::CanBeSuccessfulSubmitButton() const {

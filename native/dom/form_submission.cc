@@ -1,0 +1,360 @@
+/*
+ * Copyright (C) 2010 Google Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are
+ * met:
+ *
+ *     * Redistributions of source code must retain the above copyright
+ * notice, this list of conditions and the following disclaimer.
+ *     * Redistributions in binary form must reproduce the above
+ * copyright notice, this list of conditions and the following disclaimer
+ * in the documentation and/or other materials provided with the
+ * distribution.
+ *     * Neither the name of Google Inc. nor the names of its
+ * contributors may be used to endorse or promote products derived from
+ * this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "mitto/dom/form_submission.h"
+
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/form_data_encoder.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/frame_navigation.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/window.h"
+#include "mitto/encoding/text_encoding_registry.h"
+#include "url/url_constants.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+namespace {
+
+// Document::BaseTarget(): the target of the first base element that has one,
+// in tree order.
+const std::u16string* BaseTarget(const Document& document) {
+  for (const Node* node = document.FirstChild(); node;
+       node = node->NextInTree(&document)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    const auto* const element = static_cast<const Element*>(node);
+    if (element->HasHTMLTagName(u"base")) {
+      if (const std::u16string* target = element->FindAttribute(u"target")) {
+        return target;
+      }
+    }
+  }
+  return nullptr;
+}
+
+// FrameLoadRequest::CleanNavigationTarget(): a target that may hold markup
+// left open is a new window's.
+std::u16string CleanNavigationTarget(std::u16string target) {
+  if (target.find_first_of(u"\n\r\t") != std::u16string::npos &&
+      target.find(u'<') != std::u16string::npos) {
+    return u"_blank";
+  }
+  return target;
+}
+
+// HTMLFormElement::HasRel().
+bool HasRel(const HTMLFormElement& form, std::u16string_view token) {
+  const std::u16string* const rel = form.FindAttribute(u"rel");
+  if (!rel) {
+    return false;
+  }
+  for (const std::u16string_view relation :
+       base::SplitStringPiece(*rel, u" \t\n\f\r", base::KEEP_WHITESPACE,
+                              base::SPLIT_WANT_NONEMPTY)) {
+    if (base::EqualsCaseInsensitiveASCII(relation, token)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+// static
+FormSubmission::Attributes FormSubmission::Attributes::Of(
+    const HTMLFormElement& form) {
+  Attributes attributes;
+  if (const std::u16string* const action = form.FindAttribute(u"action")) {
+    attributes.ParseAction(*action);
+  }
+  if (const std::u16string* const target = form.FindAttribute(u"target")) {
+    attributes.target = *target;
+  }
+  if (const std::u16string* const method = form.FindAttribute(u"method")) {
+    attributes.UpdateMethodType(*method);
+  }
+  if (const std::u16string* const type = form.FindAttribute(u"enctype")) {
+    attributes.UpdateEncodingType(*type);
+  }
+  if (const std::u16string* const charset =
+          form.FindAttribute(u"accept-charset")) {
+    attributes.accept_charset = *charset;
+  }
+  return attributes;
+}
+
+void FormSubmission::Attributes::ParseAction(std::u16string_view value) {
+  action = std::u16string(StripHTMLSpaces(value));
+}
+
+void FormSubmission::Attributes::UpdateEncodingType(std::u16string_view type) {
+  encoding_type = std::u16string(ParseFormEncodingType(type));
+}
+
+void FormSubmission::Attributes::UpdateMethodType(std::u16string_view type) {
+  const std::u16string_view parsed = ParseFormMethod(type);
+  method = parsed == u"post"     ? SubmitMethod::kPost
+           : parsed == u"dialog" ? SubmitMethod::kDialog
+                                 : SubmitMethod::kGet;
+}
+
+FormSubmission::FormSubmission(std::optional<std::u16string> result)
+    : method_(SubmitMethod::kDialog), result_(std::move(result)) {}
+
+FormSubmission::FormSubmission(SubmitMethod method,
+                               GURL action,
+                               Element* source_element,
+                               Window* target_window,
+                               FrameLoadType load_type,
+                               Window* origin_window,
+                               bool no_referrer)
+    : method_(method),
+      action_(std::move(action)),
+      source_element_(source_element),
+      target_window_(target_window),
+      load_type_(load_type),
+      origin_window_(origin_window),
+      no_referrer_(no_referrer) {}
+
+FormSubmission::~FormSubmission() = default;
+
+// static
+FormSubmission* FormSubmission::Create(HTMLFormElement& form,
+                                       const Event* event,
+                                       Element* submitter) {
+  const Attributes attributes = Attributes::Of(form);
+  Attributes copied_attributes = attributes;
+
+  // The submit button's override of the form's attributes.
+  HTMLFormControlElement* submit_button = nullptr;
+  if (submitter && submitter->IsHTMLElement() &&
+      static_cast<HTMLElement*>(submitter)->IsFormControlElement()) {
+    submit_button = static_cast<HTMLFormControlElement*>(submitter);
+  }
+  if (submit_button) {
+    if (const std::u16string* const value =
+            submit_button->FindAttribute(u"formaction")) {
+      copied_attributes.ParseAction(*value);
+    }
+    if (const std::u16string* const value =
+            submit_button->FindAttribute(u"formenctype")) {
+      copied_attributes.UpdateEncodingType(*value);
+    }
+    if (const std::u16string* const value =
+            submit_button->FindAttribute(u"formmethod")) {
+      copied_attributes.UpdateMethodType(*value);
+    }
+    if (const std::u16string* const value =
+            submit_button->FindAttribute(u"formtarget")) {
+      copied_attributes.target = *value;
+    }
+  }
+
+  if (copied_attributes.method == SubmitMethod::kDialog) {
+    return bindings::MakeGarbageCollected<FormSubmission>(
+        submit_button ? submit_button->ResultForDialogSubmit()
+                      : std::optional<std::u16string>(std::u16string()));
+  }
+
+  Document& document = form.GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window) {
+    return nullptr;
+  }
+  GURL action_url =
+      document.CompleteUrl(copied_attributes.action.empty()
+                               ? std::u16string_view(document.UrlForBinding())
+                               : std::u16string_view(copied_attributes.action));
+  // The document's upgrade-insecure-requests, which would make an http:
+  // action https:, is not a Page's: a Known Gap of #503.
+
+  const bool is_mailto_form = action_url.SchemeIs(url::kMailToScheme);
+  bool is_multi_part_form = false;
+  std::u16string encoding_type = copied_attributes.encoding_type;
+  if (copied_attributes.method == SubmitMethod::kPost) {
+    is_multi_part_form = copied_attributes.IsMultiPartForm();
+    if (is_multi_part_form && is_mailto_form) {
+      encoding_type = u"application/x-www-form-urlencoded";
+      is_multi_part_form = false;
+    }
+  }
+  const std::string named_encoding =
+      is_mailto_form
+          ? std::string(kUtf8EncodingName)
+          : form_data_encoder::EncodingFromAcceptCharset(
+                copied_attributes.accept_charset, document.Encoding());
+  // EncodingForFormSubmission(): UTF-8 for UTF-16.
+  const std::string data_encoding(ClosestByteBasedEquivalent(named_encoding));
+  FormData* const dom_form_data =
+      form.ConstructEntryList(submit_button, data_encoding);
+  if (!dom_form_data) {
+    return nullptr;
+  }
+
+  // A GET submission's entries are its action's query, as the form's own
+  // method decides how they are written, as Blink's does. A POST
+  // submission's body comes with POST through the Session (#281).
+  if (copied_attributes.method != SubmitMethod::kPost &&
+      !action_url.SchemeIs(url::kJavaScriptScheme)) {
+    const std::string query = dom_form_data->EncodeFormData(
+        attributes.method != SubmitMethod::kGet &&
+                encoding_type == u"text/plain"
+            ? form_data_encoder::EncodingType::kTextPlain
+            : form_data_encoder::EncodingType::kFormUrlEncoded);
+    // KURL::SetQuery(): without tabs and line breaks, which a text/plain
+    // body has, and without a leading question mark.
+    std::string cleaned;
+    for (const char c : query) {
+      if (c != '\t' && c != '\n' && c != '\r') {
+        cleaned += c;
+      }
+    }
+    std::string_view query_without_mark(cleaned);
+    if (query_without_mark.starts_with('?')) {
+      query_without_mark.remove_prefix(1);
+    }
+    GURL::Replacements replacements;
+    replacements.SetQueryStr(query_without_mark);
+    action_url = action_url.ReplaceComponents(replacements);
+  }
+
+  FrameLoadRequest frame_request;
+  frame_request.url = action_url;
+  frame_request.reason = copied_attributes.method == SubmitMethod::kPost
+                             ? ClientNavigationReason::kFormSubmissionPost
+                             : ClientNavigationReason::kFormSubmissionGet;
+  frame_request.source_element = submit_button
+                                     ? static_cast<Element*>(submit_button)
+                                     : static_cast<Element*>(&form);
+  frame_request.origin_window = window;
+  const bool no_referrer = HasRel(form, u"noreferrer");
+  if (no_referrer) {
+    frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  }
+  // GetEffectiveTarget(): the target, else, or for an empty one, the
+  // document's base target.
+  std::u16string target_or_base_target;
+  if (!copied_attributes.target.empty()) {
+    target_or_base_target = copied_attributes.target;
+  } else if (const std::u16string* const base = BaseTarget(document)) {
+    target_or_base_target = *base;
+  }
+  target_or_base_target =
+      CleanNavigationTarget(std::move(target_or_base_target));
+
+  // FindOrCreateFrameForNavigation(): any name of no frame, _blank among
+  // them, opens a new window, which Chrome's pop-up blocker refuses to a
+  // submission that the user did not start, and then nothing navigates. The
+  // Page program's own window has no frame, and names itself alone.
+  Window* target_window = window;
+  if (Frame* const frame = window->GetFrame()) {
+    Frame* const found =
+        FindFrameForNavigation(*frame, target_or_base_target, action_url);
+    target_window = found ? found->DomWindow() : nullptr;
+  } else if (!target_or_base_target.empty() &&
+             !base::EqualsCaseInsensitiveASCII(target_or_base_target,
+                                               u"_self") &&
+             !base::EqualsCaseInsensitiveASCII(target_or_base_target,
+                                               u"_top") &&
+             !base::EqualsCaseInsensitiveASCII(target_or_base_target,
+                                               u"_parent")) {
+    target_window = nullptr;
+  }
+
+  // Apply replacement now, before any async steps, as the result may change.
+  FrameLoadType load_type = FrameLoadType::kStandard;
+  if (target_window && NavigationShouldReplaceCurrentHistoryEntry(
+                           *target_window, frame_request)) {
+    load_type = FrameLoadType::kReplaceCurrentItem;
+  }
+
+  return bindings::MakeGarbageCollected<FormSubmission>(
+      copied_attributes.method, std::move(action_url),
+      frame_request.source_element, target_window, load_type, window,
+      no_referrer);
+}
+
+void FormSubmission::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(source_element_);
+  visitor->Trace(target_window_);
+  visitor->Trace(origin_window_);
+}
+
+void FormSubmission::Navigate() {
+  Window* const target_window = target_window_.Get();
+  Window* const origin_window = origin_window_.Get();
+  if (!target_window || !origin_window || target_window->LostFrame()) {
+    return;
+  }
+  // A POST submission's body comes with POST through the Session (#281).
+  if (method_ == SubmitMethod::kPost &&
+      !action_.SchemeIs(url::kJavaScriptScheme)) {
+    return;
+  }
+  if (!action_.SchemeIs(url::kJavaScriptScheme) &&
+      !FormSubmissionNavigationAllowed(*origin_window, action_,
+                                       source_element_.Get())) {
+    return;
+  }
+  FrameLoadRequest frame_request;
+  frame_request.url = action_;
+  frame_request.reason = method_ == SubmitMethod::kPost
+                             ? ClientNavigationReason::kFormSubmissionPost
+                             : ClientNavigationReason::kFormSubmissionGet;
+  frame_request.source_element = source_element_.Get();
+  frame_request.origin_window = origin_window;
+  if (no_referrer_) {
+    frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  }
+  mitto::Navigate(*target_window, frame_request, load_type_);
+}
+
+bool FormSubmissionNavigationAllowed(Window& origin_window,
+                                     const GURL& url,
+                                     Element* source_element) {
+  return true;
+}
+
+}  // namespace mitto

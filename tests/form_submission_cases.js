@@ -1,0 +1,446 @@
+// A form's submission, which tests/test_page_form_submission.py runs in a Page that a Session opened and compares with
+// what Chrome 157 gave for the same script on the same markup, in tests/data/form_submission_cases.json: submit(),
+// requestSubmit() and submit buttons, the submit event, interactive validation, the submit button's overrides, the
+// entry list's encodings, dialog submissions, javascript: actions, planned navigations, targets, sandboxes and
+// form-action. Each submission goes into a frame, whose URL the case reads without its origin, as the server's port
+// differs. Its value is the record as JSON, each case's value or error by name.
+
+(async () => {
+  const show = (value) => {
+    if (value === null) return "null";
+    if (value === undefined) return "undefined";
+    if (Array.isArray(value)) return "[" + value.map(show).join(",") + "]";
+    if (typeof value === "object" || typeof value === "function") {
+      return Object.prototype.toString.call(value) + (value.id ? "#" + value.id : "");
+    }
+    return typeof value + ":" + String(value);
+  };
+  const cases = {};
+  const run = async (name, f) => {
+    try {
+      cases[name] = show(await f());
+    } catch (e) {
+      cases[name] = "threw " + e.name + ": " + e.message;
+    }
+  };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // A frame named `name` in the document, at about:blank.
+  const frame = (name) => {
+    const iframe = document.createElement("iframe");
+    iframe.name = name;
+    document.body.append(iframe);
+    return iframe;
+  };
+  // Where the frame is once its next load has come, its URL without its origin, or "none" if none comes in time.
+  const landed = (iframe, ms = 2000) =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("none"), ms);
+      iframe.addEventListener("load", () => {
+        clearTimeout(timer);
+        resolve(iframe.contentWindow.location.href.replace(/^[^/]*\/\/[^/]*/, ""));
+      }, {once: true});
+    });
+  // A container of `markup` in the document, removed with the frames that `f` made once `f` has settled.
+  const holding = async (markup, f) => {
+    const div = document.createElement("div");
+    div.innerHTML = markup;
+    document.body.append(div);
+    const $ = (id) => div.querySelector("#" + id);
+    try {
+      return await f($, div);
+    } finally {
+      div.remove();
+    }
+  };
+  const named = (node) => (node === null ? "null" : node === undefined ? "undefined" : node.id || node.nodeName);
+  const watchSubmit = (form, events) =>
+    form.addEventListener("submit", (e) => {
+      events.push("submit(" + [named(e.submitter), e.isTrusted, e.bubbles, e.cancelable, e.composed,
+        e.constructor.name].join(",") + ")");
+    });
+
+  // Submit buttons, submit() and requestSubmit().
+  await run("a submit button's click", () =>
+    holding("<form id=f target=s1 action=/a><input name=a value='b c'><input name=n value=''>" +
+      "<button id=b name=btn value=v>b</button><input type=submit id=i name=inp value=w></form>", async ($) => {
+      const iframe = frame("s1");
+      const events = [];
+      watchSubmit($("f"), events);
+      const first = landed(iframe);
+      $("b").click();
+      const byButton = await first;
+      const second = landed(iframe);
+      $("i").click();
+      const byInput = await second;
+      iframe.remove();
+      return [events.join(" "), byButton, byInput].join(" | ");
+    }));
+  await run("an image button's click", () =>
+    holding("<form id=f target=s2 action=/a><input name=a value=1><input type=image id=i name=img>" +
+      "<input type=image id=j></form>", async ($) => {
+      const iframe = frame("s2");
+      let next = landed(iframe);
+      $("i").click();
+      const withName = await next;
+      next = landed(iframe);
+      $("j").click();
+      const withoutName = await next;
+      iframe.remove();
+      return [withName, withoutName].join(" | ");
+    }));
+  await run("submit() fires no submit event and validates nothing", () =>
+    holding("<form id=f target=s3 action=/a><input name=a required></form>", async ($) => {
+      const iframe = frame("s3");
+      const events = [];
+      watchSubmit($("f"), events);
+      $("f").querySelector("input").addEventListener("invalid", () => events.push("invalid"));
+      const next = landed(iframe);
+      $("f").submit();
+      const where = await next;
+      iframe.remove();
+      return [events.join(" ") || "none", where].join(" | ");
+    }));
+  await run("requestSubmit()", () =>
+    holding("<form id=f target=s4 action=/a><input name=a value=1><button id=b name=btn value=v>b</button>" +
+      "<button id=r type=reset>r</button></form><form id=g><button id=o>o</button></form><div id=d></div>",
+      async ($) => {
+        const iframe = frame("s4");
+        const events = [];
+        watchSubmit($("f"), events);
+        const errors = [];
+        for (const submitter of ["r", "o", "d"]) {
+          try {
+            $("f").requestSubmit($(submitter));
+          } catch (e) {
+            errors.push(e.name + ": " + e.message);
+          }
+        }
+        let next = landed(iframe);
+        $("f").requestSubmit();
+        const without = await next;
+        next = landed(iframe);
+        $("f").requestSubmit($("b"));
+        const withButton = await next;
+        iframe.remove();
+        return [errors.join(" / "), events.join(" "), without, withButton].join(" | ");
+      }));
+  await run("a submit event that a listener cancels", () =>
+    holding("<form id=f target=s5 action=/a><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s5");
+      $("f").addEventListener("submit", (e) => e.preventDefault(), {once: true});
+      let next = landed(iframe, 500);
+      $("f").requestSubmit();
+      const canceled = await next;
+      next = landed(iframe);
+      $("f").requestSubmit();
+      const after = await next;
+      iframe.remove();
+      return [canceled, after].join(" | ");
+    }));
+  await run("disabled and outside submit buttons", () =>
+    holding("<form id=f target=s6 action=/a><button id=b disabled>b</button></form>" +
+      "<button id=o form=f name=o value=1>o</button>", async ($) => {
+      const iframe = frame("s6");
+      let next = landed(iframe, 500);
+      $("b").click();
+      const disabled = await next;
+      next = landed(iframe);
+      $("o").click();
+      const outside = await next;
+      iframe.remove();
+      return [disabled, outside].join(" | ");
+    }));
+
+  // Interactive validation.
+  await run("interactive validation as a form submits", () =>
+    holding("<form id=f target=s7 action=/a><input id=a name=a required><input id=b name=b required></form>",
+      async ($) => {
+        const iframe = frame("s7");
+        const events = [];
+        watchSubmit($("f"), events);
+        for (const id of ["a", "b"]) $(id).addEventListener("invalid", (e) => events.push("invalid:" + id + ":" +
+          e.cancelable));
+        let next = landed(iframe, 500);
+        $("f").requestSubmit();
+        const invalid = await next;
+        $("f").noValidate = true;
+        next = landed(iframe);
+        $("f").requestSubmit();
+        const novalidate = await next;
+        iframe.remove();
+        return [events.join(" "), invalid, novalidate].join(" | ");
+      }));
+  await run("formnovalidate", () =>
+    holding("<form id=f target=s8 action=/a><input name=a required><button id=b formnovalidate>b</button>" +
+      "<button id=c>c</button></form>", async ($) => {
+      const iframe = frame("s8");
+      let next = landed(iframe, 500);
+      $("c").click();
+      const blocked = await next;
+      next = landed(iframe);
+      $("b").click();
+      const passed = await next;
+      iframe.remove();
+      return [blocked, passed].join(" | ");
+    }));
+
+  // The submit button's overrides and the attributes.
+  await run("formaction, formmethod, formtarget and formenctype", () =>
+    holding("<form id=f target=s9 action=/a method=post><input name=a value='x y'>" +
+      "<button id=b formaction=/other formmethod=GET formtarget=s10>b</button>" +
+      "<button id=c formmethod=get formenctype=text/plain formaction=/plain>c</button></form>", async ($) => {
+      const first = frame("s9");
+      const second = frame("s10");
+      let next = landed(second);
+      $("b").click();
+      const overridden = await next;
+      next = landed(first);
+      $("c").click();
+      const plain = await next;
+      first.remove();
+      second.remove();
+      return [overridden, plain].join(" | ");
+    }));
+  await run("an action with a query and a fragment, and none", () =>
+    holding("<form id=f target=s11 action='/q?x=1#frag'><input name=a value=1></form>" +
+      "<form id=g target=s11><input name=b value=2></form>", async ($) => {
+      const iframe = frame("s11");
+      let next = landed(iframe);
+      $("f").submit();
+      const query = await next;
+      next = landed(iframe);
+      $("g").submit();
+      const none = await next;
+      iframe.remove();
+      return [query, none.replace(/^\/[^?]*/, "<page>")].join(" | ");
+    }));
+  await run("an empty entry list and a text/plain query", () =>
+    holding("<form id=e target=s22 action=/empty></form><form id=t target=s22 action=/plain method=post " +
+      "enctype=text/plain><input name='?q' value='a\tb'><button id=b formmethod=get>b</button></form>", async ($) => {
+      const iframe = frame("s22");
+      let next = landed(iframe);
+      $("e").submit();
+      const empty = await next;
+      next = landed(iframe);
+      $("b").click();
+      const plain = await next;
+      iframe.remove();
+      return [empty, plain].join(" | ");
+    }));
+  await run("the entry list's encodings", () =>
+    holding("<form id=w target=s12 action=/e accept-charset='bogus windows-1252'><input name=t></form>" +
+      "<form id=u target=s12 action=/e accept-charset=utf-16><input name=t></form>" +
+      "<form id=k target=s12 action=/e accept-charset=shift_jis><input name=t></form>", async ($) => {
+      const iframe = frame("s12");
+      const results = [];
+      for (const id of ["w", "u", "k"]) {
+        $(id).querySelector("input").value = "中é &+=\n\r\n%";
+        const next = landed(iframe);
+        $(id).submit();
+        results.push(await next);
+      }
+      iframe.remove();
+      return results.join(" | ");
+    }));
+
+  // Dialogs and javascript: actions.
+  await run("dialog submissions", () =>
+    holding("<dialog id=d open><form id=f method=dialog><button id=v value=ok>v</button>" +
+      "<button id=n>n</button><input type=image id=i></form></dialog>", async ($) => {
+      const results = [];
+      for (const id of ["v", "n", "i"]) {
+        $("d").show();
+        $(id).click();
+        results.push(id + ":" + $("d").open + ":" + JSON.stringify($("d").returnValue));
+      }
+      $("d").show();
+      $("f").submit();
+      results.push("submit:" + $("d").open + ":" + JSON.stringify($("d").returnValue));
+      return results.join(" ");
+    }));
+  await run("a dialog submission outside a dialog", () =>
+    holding("<form id=f method=dialog><button id=b value=x>b</button></form>", async ($) => {
+      $("b").click();
+      return "fine";
+    }));
+  await run("a javascript: action", () =>
+    holding("<form id=f target=s13 action='javascript:parent.formRan = (parent.formRan || 0) + 1'></form>" +
+      "<form id=g target=s13 method=post action='javascript:parent.formRan = (parent.formRan || 0) + 10'></form>",
+      async ($) => {
+        const iframe = frame("s13");
+        window.formRan = 0;
+        $("f").submit();
+        await wait(300);
+        const get = window.formRan;
+        $("g").submit();
+        await wait(300);
+        iframe.remove();
+        return [get, window.formRan].join(" ");
+      }));
+
+  // Planned navigations.
+  await run("a second submission replaces the first", () =>
+    holding("<form id=f target=s14 action=/one><input name=a value=1></form>" +
+      "<form id=g target=s14 action=/two><input name=b value=2></form>", async ($) => {
+      const iframe = frame("s14");
+      let loads = 0;
+      iframe.addEventListener("load", () => ++loads);
+      const next = landed(iframe);
+      $("f").submit();
+      $("g").submit();
+      const where = await next;
+      await wait(300);
+      iframe.remove();
+      return [where, loads].join(" | ");
+    }));
+  await run("a form that submits twice in a row", () =>
+    holding("<form id=f target=s15 action=/twice><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s15");
+      let loads = 0;
+      iframe.addEventListener("load", () => ++loads);
+      const next = landed(iframe);
+      $("f").querySelector("input").value = "1";
+      $("f").requestSubmit();
+      $("f").querySelector("input").value = "2";
+      $("f").requestSubmit();
+      const where = await next;
+      await wait(300);
+      iframe.remove();
+      return [where, loads].join(" | ");
+    }));
+  await run("a submission takes the place of a frame's javascript: URL", () =>
+    holding("<form id=f target=s16 action=/after><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s16");
+      window.jsUrlRan = false;
+      iframe.src = "javascript:parent.jsUrlRan = true, 'x'";
+      const next = landed(iframe);
+      $("f").submit();
+      const where = await next;
+      await wait(200);
+      iframe.remove();
+      return [where, window.jsUrlRan].join(" | ");
+    }));
+  await run("a form removed in its formdata event", () =>
+    holding("<form id=f target=s17 action=/gone><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s17");
+      const form = $("f");
+      form.addEventListener("formdata", () => form.remove(), {once: true});
+      const next = landed(iframe, 500);
+      form.submit();
+      const where = await next;
+      iframe.remove();
+      return where;
+    }));
+  await run("a submission inside the formdata event", () =>
+    holding("<form id=f target=s18 action=/inner><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s18");
+      const form = $("f");
+      let inner = "";
+      form.addEventListener("formdata", () => {
+        form.submit();
+        inner = "submitted";
+      }, {once: true});
+      const next = landed(iframe);
+      form.submit();
+      const where = await next;
+      iframe.remove();
+      return [inner, where].join(" | ");
+    }));
+  await run("a form outside the document", () => {
+    const form = document.createElement("form");
+    form.target = "s19";
+    form.action = "/out";
+    const iframe = frame("s19");
+    const events = [];
+    watchSubmit(form, events);
+    const next = landed(iframe, 500);
+    form.submit();
+    form.requestSubmit();
+    return next.then((where) => {
+      iframe.remove();
+      return [events.join(" ") || "none", where].join(" | ");
+    });
+  });
+
+  // Targets, rel, sandboxes and form-action.
+  await run("a base element's target", () =>
+    holding("<base target=s20><form id=f action=/based><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s20");
+      const next = landed(iframe);
+      $("f").submit();
+      const where = await next;
+      iframe.remove();
+      return where;
+    }));
+  await run("a target that names no frame", () =>
+    holding("<form id=f target=nowhere action=/x></form>", async ($) => {
+      const before = window.length;
+      $("f").submit();
+      await wait(300);
+      return [before, window.length].join(" ");
+    }));
+  await run("a form in a frame without allow-forms", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.sandbox = "allow-same-origin";
+    iframe.srcdoc = "<form action=/sandboxed><input name=a value=1></form>";
+    const loaded = landed(iframe);
+    document.body.append(iframe);
+    await loaded;
+    const doc = iframe.contentDocument;
+    const events = [];
+    doc.forms[0].addEventListener("submit", () => events.push("submit"));
+    doc.forms[0].requestSubmit();
+    doc.forms[0].submit();
+    const next = landed(iframe, 500);
+    const where = await next;
+    iframe.remove();
+    return [events.join(" ") || "none", where].join(" | ");
+  });
+  await run("form-action and a javascript: action", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.srcdoc = "<meta http-equiv=Content-Security-Policy content=\"form-action 'none'\">" +
+      "<form action='javascript:parent.blockedRan = true'></form>";
+    const loaded = landed(iframe);
+    document.body.append(iframe);
+    await loaded;
+    window.blockedRan = false;
+    const doc = iframe.contentDocument;
+    const violations = [];
+    doc.addEventListener("securitypolicyviolation", (e) => violations.push(e.violatedDirective + ":" +
+      e.blockedURI));
+    doc.forms[0].submit();
+    await wait(300);
+    iframe.remove();
+    return [window.blockedRan, violations.join(" ")].join(" | ");
+  });
+  await run("a submission's navigate event in its own frame", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.srcdoc = "<form action=/navigated><input name=a value=1><button id=b>b</button></form>";
+    const loaded = landed(iframe);
+    document.body.append(iframe);
+    await loaded;
+    const doc = iframe.contentDocument;
+    const events = [];
+    iframe.contentWindow.navigation.addEventListener("navigate", (e) => {
+      events.push([named(e.sourceElement), e.navigationType, e.formData === null, e.hashChange,
+        e.destination.url.replace(/^[^/]*\/\/[^/]*/, "")].join(","));
+    });
+    const next = landed(iframe);
+    doc.getElementById("b").click();
+    const where = await next;
+    iframe.remove();
+    return [events.join(" "), where].join(" | ");
+  });
+
+  // POST, which navigates nowhere in a Page yet but still fires its events.
+  await run("a POST submission's events", () =>
+    holding("<form id=f method=post target=s21 action=/posted><input name=a value=1></form>", async ($) => {
+      const events = [];
+      watchSubmit($("f"), events);
+      $("f").addEventListener("formdata", () => events.push("formdata"));
+      $("f").requestSubmit();
+      return events.join(" ");
+    }));
+
+  return JSON.stringify(cases);
+})()

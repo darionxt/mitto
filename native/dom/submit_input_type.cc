@@ -33,8 +33,10 @@
 
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/platform_locale.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -58,6 +60,9 @@ void SubmitInputType::HandleDOMActivateEvent(Event& event) {
   if (GetElement().IsDisabledFormControl() || !GetElement().Form()) {
     return;
   }
+  const cppgc::Persistent<HTMLInputElement> element(&GetElement());
+  // Event handlers can run.
+  element->Form()->PrepareForSubmission(&event, element.Get());
   event.SetDefaultHandled();
 }
 

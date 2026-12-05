@@ -33,6 +33,8 @@
 #include "mitto/dom/hash_change_event.h"
 #include "mitto/dom/history.h"
 #include "mitto/dom/history_item.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
@@ -152,6 +154,21 @@ bool IsOfAnotherProcess(const Window* origin_window, const Window& window) {
          !IsInSameProcess(origin_window->Process(), window.Process());
 }
 
+// FrameLoadRequest::Form(): the form that `element` is, or the form owner of
+// the form control that it is, or null.
+const HTMLFormElement* FormOf(const Element* element) {
+  if (!element || !element->IsHTMLElement()) {
+    return nullptr;
+  }
+  if (element->HasHTMLTagName(u"form")) {
+    return static_cast<const HTMLFormElement*>(element);
+  }
+  const auto* const html = static_cast<const HTMLElement*>(element);
+  return html->IsFormControlElement()
+             ? static_cast<const HTMLFormControlElement*>(html)->Form()
+             : nullptr;
+}
+
 // LocalFrame::NavigationShouldReplaceCurrentHistoryEntry(): a navigation to
 // the document's own URL, and one that a script starts while the document
 // loads without the user's activation, but for a link and window.open(),
@@ -168,6 +185,11 @@ bool ShouldReplaceCurrentEntry(Window& window,
   if (request.url == GURL(document.UrlForBinding()) &&
       !IsOfAnotherOrigin(request.origin_window, window)) {
     return true;
+  }
+  // Form submissions targeting another window should not replace.
+  if (FormOf(request.source_element) && request.origin_window &&
+      request.origin_window != &window) {
+    return false;
   }
   return !document.LoadEventFinished() &&
          request.reason != ClientNavigationReason::kNone &&
@@ -517,11 +539,18 @@ void Navigate(Window& window,
   if (!CanProceedWithNavigation(window)) {
     return;
   }
-  if (type == FrameLoadType::kStandard && !request.force_history_push &&
-      ShouldReplaceCurrentEntry(window, request)) {
+  if (type == FrameLoadType::kStandard &&
+      NavigationShouldReplaceCurrentHistoryEntry(window, request)) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
   StartNavigation(window, request, type);
+}
+
+bool NavigationShouldReplaceCurrentHistoryEntry(
+    Window& window,
+    const FrameLoadRequest& request) {
+  return !request.force_history_push &&
+         ShouldReplaceCurrentEntry(window, request);
 }
 
 void StartNavigation(Window& window,
@@ -722,6 +751,9 @@ void StartNavigation(Window& window,
       !origin_window.HasContext()) {
     return;
   }
+  // CancelProvisionalLoaderForNewNavigation(): a form submission planned for
+  // the frame does not take precedence over this navigation.
+  window.CancelFormSubmission();
   NavigationRequest navigation;
   navigation.url = url;
   navigation.reload = type == FrameLoadType::kReload;

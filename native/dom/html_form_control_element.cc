@@ -105,6 +105,12 @@ bool HTMLFormControlElement::IsSuccessfulSubmitButton() const {
   return CanBeSuccessfulSubmitButton() && !IsDisabledFormControl();
 }
 
+std::optional<std::u16string> HTMLFormControlElement::ResultForDialogSubmit()
+    const {
+  const std::u16string* const value = FindAttribute(u"value");
+  return value ? std::optional<std::u16string>(*value) : std::nullopt;
+}
+
 Element* HTMLFormControlElement::PopoverTargetElement() const {
   return GetElementAttribute(u"popovertarget");
 }

@@ -2611,8 +2611,12 @@ void Document::Open() {
       !PageDismissalEventBeingDispatched()) {
     navigation->StopAllLoaders(/*reopens=*/true);
   }
-  // The javascript: URLs that wait run no more.
+  // The javascript: URLs that wait run no more, nor a form submission planned
+  // for the frame.
   CancelPendingJavaScriptUrls();
+  if (window_ && window_->GetFrame()) {
+    window_->CancelFormSubmission();
+  }
   // Every listener of the document's nodes and its window goes, then a
   // script-created parser loads the document anew.
   RemoveAllEventListenersRecursively();

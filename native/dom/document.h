@@ -888,6 +888,9 @@ class Document : public Node {
   bool HasPendingJavaScriptUrls() const {
     return !pending_javascript_urls_.empty();
   }
+  // CancelPendingJavaScriptUrls(): the list goes, with its task, as a form's
+  // submission to the frame cancels it too.
+  void CancelPendingJavaScriptUrls();
   // Blink's IsFrameSet(): an HTML document whose body is a frameset.
   bool IsFrameSet() const;
   // The load of the window's frame's element that a fragment navigation of
@@ -1258,8 +1261,6 @@ class Document : public Node {
   // The task that the list waits for, if any, and the last task's number.
   bool javascript_url_task_posted_ = false;
   uint64_t javascript_url_task_ = 0;
-  // CancelPendingJavaScriptUrls(): the list goes, with its task.
-  void CancelPendingJavaScriptUrls();
   // The HTML Standard's counters of dynamic markup insertion.
   int ignore_destructive_write_count_ = 0;
   int ignore_opens_during_unload_count_ = 0;

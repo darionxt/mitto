@@ -54,6 +54,9 @@ enum class ClientNavigationReason {
   kReload,
   kMetaTagRefresh,
   kHttpHeaderRefresh,
+  // A form's submission (form_submission.h).
+  kFormSubmissionGet,
+  kFormSubmissionPost,
 };
 
 // What Blink's FrameLoadRequest holds of a navigation that a document starts,
@@ -84,6 +87,14 @@ struct FrameLoadRequest {
 void Navigate(Window& window,
               const FrameLoadRequest& request,
               FrameLoadType type);
+
+// LocalFrame::NavigationShouldReplaceCurrentHistoryEntry() for a navigation
+// of the kStandard type: whether it replaces the current entry, which a form
+// submission decides as it is planned, as Blink's FormSubmission::Create()
+// does.
+bool NavigationShouldReplaceCurrentHistoryEntry(
+    Window& window,
+    const FrameLoadRequest& request);
 
 // FrameLoader::StartNavigation(): commits a navigation within the document,
 // runs a javascript: URL from a task, or has the Session start a navigation

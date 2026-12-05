@@ -32,6 +32,7 @@
 #ifndef MITTO_DOM_HTML_FORM_CONTROL_ELEMENT_H_
 #define MITTO_DOM_HTML_FORM_CONTROL_ELEMENT_H_
 
+#include <optional>
 #include <string>
 
 #include "base/memory/raw_ptr_exclusion.h"
@@ -81,6 +82,9 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual void SetActivatedSubmit(bool flag);
   // Blink's IsSuccessfulSubmitButton(): one that is not disabled.
   bool IsSuccessfulSubmitButton() const;
+  // Blink's ResultForDialogSubmit(): what a dialog submission by it gives its
+  // dialog, its value attribute, or none.
+  virtual std::optional<std::u16string> ResultForDialogSubmit() const;
 
   // PopoverTargetAttributes' popoverTargetElement, which element reflection
   // gives.

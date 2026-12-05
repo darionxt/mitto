@@ -257,6 +257,10 @@ class ContentSecurityPolicy final
       CheckHeaderType check_header_type = CheckHeaderType::kCheckAll);
   bool AllowWorkerContextFromSource(const GURL& url);
   bool AllowObjectFromSource(const GURL& url);
+  // AllowFormAction(): the same of form-action, which a form's submission to
+  // a javascript: URL asks in the document, as Blink's renderer asks it; the
+  // browser asks it of every other URL.
+  bool AllowFormAction(const GURL& url);
   // AllowImageFromSource(): the same of img-src.
   bool AllowImageFromSource(
       const GURL& url,

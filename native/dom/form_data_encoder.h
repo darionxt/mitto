@@ -1,7 +1,10 @@
-// The pieces of a multipart/form-data body, as Blink's FormDataEncoder writes
-// them: a boundary of 16 random characters after "----WebKitFormBoundary",
-// and the header of each part, with its name and file name quoted and their
-// quotes and line breaks percent-encoded.
+// How a form's entry list and a FormData become bytes, as Blink's
+// FormDataEncoder writes them: the encoding that a form's accept-charset
+// names; an application/x-www-form-urlencoded or text/plain name and value
+// already in that encoding; and the pieces of a multipart/form-data body, a
+// boundary of 16 random characters after "----WebKitFormBoundary", and the
+// header of each part, with its name and file name quoted and their quotes and
+// line breaks percent-encoded.
 //
 // Upstream: third_party/blink/renderer/platform/network/form_data_encoder.cc
 
@@ -12,6 +15,40 @@
 #include <string_view>
 
 namespace mitto::form_data_encoder {
+
+// FormDataEncoder's Mode: whether a line break becomes CR LF.
+enum class Mode {
+  kNormalizeCRLF,
+  kDoNotNormalizeCRLF,
+};
+
+// EncodedFormData::EncodingType of a body that is not multipart.
+enum class EncodingType {
+  kFormUrlEncoded,
+  kTextPlain,
+};
+
+// EncodingFromAcceptCharset(): the canonical name of the first encoding that
+// a label of `accept_charset`, split at spaces and commas, names, or else
+// `fallback_encoding`.
+std::string EncodingFromAcceptCharset(std::u16string_view accept_charset,
+                                      std::string_view fallback_encoding);
+
+// AddKeyValuePairAsFormData(): `key` and `value`, in the form's encoding
+// already, appended to `buffer` as a text/plain line, or as a pair of an
+// application/x-www-form-urlencoded body, after an ampersand if `buffer` holds
+// one already.
+void AddKeyValuePairAsFormData(std::string& buffer,
+                               std::string_view key,
+                               std::string_view value,
+                               EncodingType encoding_type,
+                               Mode mode = Mode::kNormalizeCRLF);
+// EncodeStringAsFormData(): `string` escaped as an
+// application/x-www-form-urlencoded name or value: letters, digits and "-._*"
+// as they are, a space as "+", and each other byte as "%XX".
+void EncodeStringAsFormData(std::string& buffer,
+                            std::string_view string,
+                            Mode mode);
 
 std::string GenerateUniqueBoundaryString();
 

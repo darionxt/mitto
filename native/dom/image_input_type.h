@@ -38,6 +38,9 @@
 #ifndef MITTO_DOM_IMAGE_INPUT_TYPE_H_
 #define MITTO_DOM_IMAGE_INPUT_TYPE_H_
 
+#include <optional>
+#include <string>
+
 #include "mitto/dom/base_button_input_type.h"
 
 namespace mitto {
@@ -50,6 +53,7 @@ class ImageInputType final : public BaseButtonInputType {
   bool IsAutoDirectionalityFormAssociated() const override;
   // Never a candidate for constraint validation.
   bool SupportsValidation() const override;
+  std::optional<std::u16string> ResultForDialogSubmit() const override;
   // As the submitter, the x and y of where its click was, as name.x and
   // name.y, or x and y without a name. Blink keeps where an activation's
   // click was, which a Page's input does not give it, so they are 0, as

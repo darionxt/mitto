@@ -1,0 +1,32 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "a submit button's click": "string:submit(b,true,true,true,true,SubmitEvent) submit(i,true,true,true,true,SubmitEvent) | /a?a=b+c&n=&btn=v | /a?a=b+c&n=&inp=w",
+  "an image button's click": "string:/a?a=1&img.x=0&img.y=0 | /a?a=1&x=0&y=0",
+  "submit() fires no submit event and validates nothing": "string:none | /a?a=",
+  "requestSubmit()": "string:TypeError: Failed to execute 'requestSubmit' on 'HTMLFormElement': The specified element is not a submit button. / NotFoundError: Failed to execute 'requestSubmit' on 'HTMLFormElement': The specified element is not owned by this form element. / TypeError: Failed to execute 'requestSubmit' on 'HTMLFormElement': The specified element is not a submit button. | submit(null,true,true,true,false,SubmitEvent) submit(b,true,true,true,true,SubmitEvent) | /a?a=1 | /a?a=1&btn=v",
+  "a submit event that a listener cancels": "string:none | /a?a=1",
+  "disabled and outside submit buttons": "string:none | /a?o=1",
+  "interactive validation as a form submits": "string:invalid:a:true invalid:b:true submit(null,true,true,true,false,SubmitEvent) | none | /a?a=&b=",
+  "formnovalidate": "string:none | /a?a=",
+  "formaction, formmethod, formtarget and formenctype": "string:/other?a=x+y | /plain?a=x%20y",
+  "an action with a query and a fragment, and none": "string:/q?a=1#frag | <page>?b=2",
+  "an empty entry list and a text/plain query": "string:/empty? | /plain?q=ab",
+  "the entry list's encodings": "string:/e?t=%26%2320013%3B%E9+%26%2B%3D%25 | /e?t=%E4%B8%AD%C3%A9+%26%2B%3D%25 | /e?t=%92%86%26%23233%3B+%26%2B%3D%25",
+  "dialog submissions": "string:v:false:\"ok\" n:false:\"ok\" i:false:\"0,0\" submit:false:\"\"",
+  "a dialog submission outside a dialog": "string:fine",
+  "a javascript: action": "string:1 11",
+  "a second submission replaces the first": "string:/two?b=2 | 1",
+  "a form that submits twice in a row": "string:/twice?a=2 | 1",
+  "a submission takes the place of a frame's javascript: URL": "string:/after?a=1 | false",
+  "a form removed in its formdata event": "string:none",
+  "a submission inside the formdata event": "string:submitted | /inner?a=1",
+  "a form outside the document": "string:none | none",
+  "a base element's target": "string:/based?a=1",
+  "a target that names no frame": "string:0 0",
+  "a form in a frame without allow-forms": "string:none | none",
+  "form-action and a javascript: action": "string:false | form-action:javascript",
+  "a submission's navigate event in its own frame": "string:b,replace,true,false,/navigated?a=1 | /navigated?a=1",
+  "a POST submission's events": "string:submit(null,true,true,true,false,SubmitEvent) formdata"
+ }
+}

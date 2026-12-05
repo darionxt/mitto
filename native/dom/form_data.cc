@@ -14,6 +14,8 @@
 #include "mitto/dom/form_data_encoder.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/encoding/text_codec.h"
+#include "mitto/encoding/text_encoding_registry.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 #include "v8/include/v8-isolate.h"
 
@@ -157,7 +159,8 @@ FormData* FormData::Create(const std::optional<HTMLFormElement*>& form,
   }
   // 1.2. and 1.3. The form's entry list, or an error while it constructs
   // one.
-  FormData* const form_data = (*form)->ConstructEntryList(control);
+  FormData* const form_data =
+      (*form)->ConstructEntryList(control, kUtf8EncodingName);
   if (!form_data) {
     exception_state.ThrowDOMException("InvalidStateError",
                                       "The form is constructing entry list.");
@@ -291,6 +294,30 @@ void FormData::SetEntry(Entry* entry) {
   entries_.EraseIf([&name, entry](Entry* other) {
     return other != entry && other->name() == name;
   });
+}
+
+std::u16string FormData::EncodingName() const {
+  return base::UTF8ToUTF16(encoding_);
+}
+
+std::string FormData::Encode(std::u16string_view text) const {
+  return NewTextCodec(encoding_)->Encode(text,
+                                         UnencodableHandling::kXmlCharRef);
+}
+
+std::string FormData::EncodeFormData(
+    form_data_encoder::EncodingType type) const {
+  std::string encoded_data;
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    const Entry& entry = *entries_[i];
+    form_data_encoder::AddKeyValuePairAsFormData(
+        encoded_data, Encode(entry.name()),
+        entry.IsFile()
+            ? Encode(ReplaceUnmatchedSurrogates(entry.file()->Name()))
+            : Encode(entry.value()),
+        type);
+  }
+  return encoded_data;
 }
 
 FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
