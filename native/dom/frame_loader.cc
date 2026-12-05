@@ -839,12 +839,6 @@ void StartNavigation(Window& window,
   if (!window.GetNavigationClient() || !window.HasContext()) {
     return;
   }
-  // Whether the top-level document has yet to stop loading as the Session
-  // hears of it, which aborting it stops for good, so that a navigation that
-  // the browser drops has it stop, though one that it started before, which
-  // this one or a later one cancelled, went to the Session.
-  const bool load_waits =
-      (!frame || !frame->Parent()) && !document.HasStoppedLoading();
   // RenderFrameImpl::BeginNavigation(): beforeunload, at the document and at
   // its frames', which lets it go on, then the document stops loading, as
   // CancelProvisionalLoaderForNewNavigation() aborts it, and the browser hears
@@ -909,9 +903,8 @@ void StartNavigation(Window& window,
   // HTTP or HTTPS one, and no about: URL has a check. A refused form's
   // submission goes nowhere, as the browser drops it: the frame's ongoing
   // Navigation API navigation stays ongoing until something else aborts it,
-  // as Blink's DidDropNavigation() leaves it, and a top-level document that
-  // had yet to stop loading, as one whose parse the submission's planning
-  // cancelled before its load event has, has stopped loading.
+  // as Blink's DidDropNavigation() leaves it, and the frame hears that the
+  // navigation was dropped.
   if (!url.SchemeIsHTTPOrHTTPS() && !url.SchemeIs(url::kAboutScheme)) {
     if (const Window* const parent = ParentWindowOf(window)) {
       navigation.parent_content_security_policies =
@@ -922,9 +915,8 @@ void StartNavigation(Window& window,
         navigation.parent_content_security_policies.value_or(
             std::vector<network::ContentSecurityPolicy>()));
     if (result == NavigationCspResult::kAborted) {
-      if (load_waits && window.GetNavigationClient() == client) {
-        document.SetStoppedLoading();
-        client->DidStopLoadingForDroppedNavigation();
+      if (window.GetNavigationClient() == client) {
+        client->DidDropNavigation();
       }
       return;
     }

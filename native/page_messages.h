@@ -1561,11 +1561,13 @@ struct FrameFromPage {
   uint64_t upload_progress_taken = 0;
   // kSameDocumentNavigation: the document's new URL.
   std::string same_document_url;
-  // kAboutBlankNavigation: the document that started it, what it is, and the
+  // kAboutBlankNavigation: the document that started it, what it is, how
+  // many of the initiator's policies, the first, its document takes, and the
   // URL of a blob: one.
   uint64_t about_blank_initiator = kNoDocument;
   PageLocalNavigationKind local_navigation_kind =
       PageLocalNavigationKind::kAboutBlank;
+  uint32_t local_navigation_policy_count = 0;
   std::string local_navigation_url;
   // kDocumentOpened: the document that opened it.
   uint64_t opener = kNoDocument;
@@ -1767,10 +1769,12 @@ std::string EncodeDocumentStored(uint64_t document);
 std::string EncodeRestore(uint64_t number);
 std::string EncodeDocumentRestored(uint64_t document);
 std::string EncodeDocumentEvicted(uint64_t document);
-// `url` is a blob: one's, for a kind that names it, and empty for another.
+// `policy_count` is how many of the initiator's policies the document takes,
+// and `url` a blob: one's, for a kind that names it, and empty for another.
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
                                        PageLocalNavigationKind kind,
+                                       uint32_t policy_count,
                                        std::string_view url = {});
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener);
 std::string EncodeStorageBind(uint64_t document, const PageStorageBind& bind);

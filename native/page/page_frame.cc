@@ -1568,13 +1568,17 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     // and the srcdoc of its parent, once it has heard that a data: URL or an
     // about:blank that waited ends.
     if (navigation.committed.source == PageDocumentSource::kAboutBlank) {
-      runner_->send().Run(
-          EncodeAboutBlankNavigation(window_->DocumentId(), request.initiator,
-                                     PageLocalNavigationKind::kAboutBlank));
+      runner_->send().Run(EncodeAboutBlankNavigation(
+          window_->DocumentId(), request.initiator,
+          PageLocalNavigationKind::kAboutBlank,
+          base::checked_cast<uint32_t>(
+              navigation.content_security_policies.size())));
     } else {
       runner_->send().Run(EncodeAboutBlankNavigation(
           window_->DocumentId(), parent_->window_->DocumentId(),
-          PageLocalNavigationKind::kSrcdoc));
+          PageLocalNavigationKind::kSrcdoc,
+          base::checked_cast<uint32_t>(
+              navigation.content_security_policies.size())));
     }
     navigation_began_at_ask_ = Top().traversal_asks_;
     CommitWithoutNetworkSoon(std::move(navigation));
@@ -1679,11 +1683,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   page_request.user_activation = request.user_activation;
   page_request.reload = request.reload;
   // What the Session holds the navigation to its initiator's form-action
-  // with, and where a violation that it finds says it began.
+  // with, and where a violation that it finds says it began, but for a
+  // script whose name or source URL is longer than a URL may be, which goes
+  // with no source location so that the request fits in a frame beside its
+  // URL and referrer, a Known Gap.
   page_request.form_submission = request.form_submission;
-  page_request.source_url = request.source_location.url;
-  page_request.source_line = request.source_location.line;
-  page_request.source_column = request.source_location.column;
+  if (request.source_location.url.size() <= url::kMaxURLChars) {
+    page_request.source_url = request.source_location.url;
+    page_request.source_line = request.source_location.line;
+    page_request.source_column = request.source_location.column;
+  }
   page_request.referrer_policy = ToPageReferrerPolicy(request.referrer_policy);
   if (request.names_referrer && request.initiator_referrer.is_empty()) {
     page_request.referrer_policy = PageReferrerPolicy::kNoReferrer;
@@ -1732,9 +1741,11 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
   // gives a local URL's document the initiator's as the navigation starts,
   // and the navigation's start is now; the URL waits for that task, which
   // decodes it only if no newer navigation took its place.
-  runner_->send().Run(
-      EncodeAboutBlankNavigation(window_->DocumentId(), request.initiator,
-                                 PageLocalNavigationKind::kDataUrl));
+  runner_->send().Run(EncodeAboutBlankNavigation(
+      window_->DocumentId(), request.initiator,
+      PageLocalNavigationKind::kDataUrl,
+      base::checked_cast<uint32_t>(
+          request.initiator_content_security_policies.size())));
   provisional_request_ = request;
   ++provisional_request_serial_;
   navigation_began_at_ask_ = Top().traversal_asks_;
@@ -1773,7 +1784,10 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
       !url_origin.IsSameOriginWith(request.initiator_origin)) {
     runner_->send().Run(EncodeAboutBlankNavigation(
         window_->DocumentId(), request.initiator,
-        PageLocalNavigationKind::kBlobUrlNotFound, request.url.spec()));
+        PageLocalNavigationKind::kBlobUrlNotFound,
+        base::checked_cast<uint32_t>(
+            request.initiator_content_security_policies.size()),
+        request.url.spec()));
     // The navigation fails with ERR_FILE_NOT_FOUND, which leaves the
     // top-level frame its document, and a frame commits its error page in a
     // later task, as Chrome's browser commits one for a frame's navigation
@@ -1788,7 +1802,10 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   blob_navigation_document_ = window_->DocumentId();
   runner_->send().Run(EncodeAboutBlankNavigation(
       blob_navigation_document_, request.initiator,
-      PageLocalNavigationKind::kBlobUrl, request.url.spec()));
+      PageLocalNavigationKind::kBlobUrl,
+      base::checked_cast<uint32_t>(
+          request.initiator_content_security_policies.size()),
+      request.url.spec()));
   provisional_request_ = request;
   ++provisional_request_serial_;
   navigation_began_at_ask_ = Top().traversal_asks_;
@@ -1939,7 +1956,8 @@ void PageFrame::EndLocalNavigation(PageLocalNavigationKind kind) {
   // forgotten the document.
   runner_->sender()->SendFromContext(
       window_->DocumentId(),
-      EncodeAboutBlankNavigation(window_->DocumentId(), kNoDocument, kind));
+      EncodeAboutBlankNavigation(window_->DocumentId(), kNoDocument, kind,
+                                 /*policy_count=*/0));
 }
 
 void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
@@ -2034,10 +2052,25 @@ void PageFrame::DidOpenDocument(const Window& opener) {
       EncodeDocumentOpened(window_->DocumentId(), opener.DocumentId()));
 }
 
-void PageFrame::DidStopLoadingForDroppedNavigation() {
+void PageFrame::DidDropNavigation() {
+  // FrameLoader::DidDropNavigation() and DidFinishNavigation(): the top-level
+  // document that a navigation's start aborted before its load event, as
+  // CancelProvisionalLoaderForNewNavigation() does, or whose parse a form's
+  // submission's planning cancelled, has stopped loading for good, as Chrome's
+  // browser hears DidStopLoading(), which the Session hears of as of the
+  // document's load, unless it heard that before. One that still loads, as
+  // one whose traversal, which Chrome's browser drives and drops, went to the
+  // network, loads on to its load event.
   if (parent_ || !window_ || !window_->HasDocument()) {
     return;
   }
+  Document& document = window_->GetDocument();
+  if (document.HasStoppedLoading() ||
+      document.GetLoadEventProgress() ==
+          Document::LoadEventProgress::kLoadEventNotRun) {
+    return;
+  }
+  document.SetStoppedLoading();
   runner_->requests().SendLoaded(window_->DocumentId());
 }
 
@@ -3542,6 +3575,11 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                         std::move(traversed_entry), traversed_index,
                         /*repeats_request=*/true);
     return;
+  }
+  // The browser drops one that ends with ERR_ABORTED, one that a policy
+  // refused, a 204, a 205 or a download, as it tells the frame.
+  if (net_error == kNetErrorAborted) {
+    DidDropNavigation();
   }
   LetParentCheckCompleted();
 }

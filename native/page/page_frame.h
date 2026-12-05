@@ -153,7 +153,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void DidOpenDocument(const Window& opener) override;
   void DidAddContentSecurityPolicy(const Window& window,
                                    std::string_view content) override;
-  void DidStopLoadingForDroppedNavigation() override;
+  void DidDropNavigation() override;
   bool HasProvisionalNavigation() const override;
   void CancelClientNavigation() override;
   void StopAllLoaders(bool reopens) override;

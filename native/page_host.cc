@@ -2273,9 +2273,6 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     channel_->Send(EncodeResponseEnded(ended));
     if (top_level) {
       PushNavigated(asked.url, 0, net_error);
-      if (net_error == net::ERR_ABORTED) {
-        PushStoppedLoadingOnDrop(context_id);
-      }
     }
     return;
   }
@@ -3544,9 +3541,6 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     if (request.is_top_level_navigation()) {
       PushNavigated(request.first_url().possibly_invalid_spec(), 0,
                     net_error == net::OK ? net::ERR_FAILED : net_error);
-      if (net_error == net::ERR_ABORTED) {
-        PushStoppedLoadingOnDrop(request.context());
-      }
     }
     if (channel_) {
       PageResponseEnded ended;
@@ -5070,6 +5064,7 @@ void PageHost::OnDocumentEvicted(uint64_t document) {
 void PageHost::OnAboutBlankNavigation(uint64_t document,
                                       uint64_t initiator_id,
                                       PageLocalNavigationKind kind,
+                                      uint32_t policy_count,
                                       const std::string& url_spec) {
   // The browser's NavigationRequest takes the initiator's origin and policy
   // container as the navigation begins, so the about:blank, data: or blob:
@@ -5163,7 +5158,16 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
   started.cookie_url = CookieUrlOf(initiator->second);
-  started.policies = initiator->second.policy_container->data;
+  // The policies that the Page took of the initiator as the navigation
+  // started, before its navigate event and beforeunload, whose listeners may
+  // have added a meta element's since: the first that the Session holds, of
+  // a list that only grows, all of them at most, as one past what a message
+  // carries never got here (322).
+  const std::vector<network::ContentSecurityPolicy>& policies =
+      initiator->second.policy_container->data;
+  started.policies.assign(
+      policies.begin(),
+      policies.begin() + std::min<size_t>(policy_count, policies.size()));
   // IsDocumentToCommitAnonymous(), as the navigation starts.
   const Context& frame = contexts_.at(document);
   started.credentialless =
@@ -5553,20 +5557,6 @@ void PageHost::PushNavigated(std::string url,
   navigated.url = std::move(url);
   navigated.restored = restored;
   Push(std::move(navigated));
-}
-
-void PageHost::PushStoppedLoadingOnDrop(uint64_t id) {
-  Context* top = FindContext(id);
-  while (top && top->parent != kNoDocument) {
-    top = FindContext(top->parent);
-  }
-  if (!top || top->is_worker || top->stopped_loading) {
-    return;
-  }
-  top->stopped_loading = true;
-  PageEvent event;
-  event.type = MITTO_PAGE_EVENT_LOADED;
-  Push(std::move(event));
 }
 
 // static
@@ -6086,7 +6076,6 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       if (context->parent != kNoDocument) {
         return;
       }
-      FindContext(frame->document)->stopped_loading = true;
       PageEvent event;
       event.type = MITTO_PAGE_EVENT_LOADED;
       Push(std::move(event));
@@ -6152,6 +6141,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kAboutBlankNavigation:
       OnAboutBlankNavigation(frame->document, frame->about_blank_initiator,
                              frame->local_navigation_kind,
+                             frame->local_navigation_policy_count,
                              frame->local_navigation_url);
       return;
     case PageMessage::kDocumentOpened:

@@ -227,7 +227,7 @@ _FAKE_PAGE_OF_A_BLOB_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
         pass
     """
 )
-_BLOB_START = 'send(72, struct.pack("<QQB", 2, 2, 3) + b"{url}")'
+_BLOB_START = 'send(72, struct.pack("<QQBI", 2, 2, 3, 0) + b"{url}")'
 _BLOB_COMMIT = 'send(70, struct.pack("<QBBQQQ", 3, 6, 0, 0, 2, 2) + b"{url}")'
 
 # A frame with an embedder policy, under a top-level document with none, and a frame under it whose document, of `source`,
@@ -244,7 +244,7 @@ _FAKE_PAGE_OF_A_BLOCKED_DOCUMENT = _FAKE_PAGE_HELPERS + textwrap.dedent(
     wait_for_end(1)
     send(70, struct.pack("<QBBQQ", 4, 1, 0, 2, 1))
     send(70, struct.pack("<QBBQ", 5, 0, 0, 4))
-    send(72, struct.pack("<QQB", 5, {initiator}, {kind}))
+    send(72, struct.pack("<QQBI", 5, {initiator}, {kind}, 0))
     send(70, struct.pack("<QBBQQQ", 6, {source}, 0, 4, {initiator}, 5) + b"{url}")
     while channel.recv(65536):
         pass
@@ -692,7 +692,7 @@ _ATTRIBUTES = 'send(250, struct.pack("<QB", {document}, {attributes}))'
 _NAVIGATE = 'send(8, request(2, 1, 11, "{frame}", target=3))'
 _COMMIT = 'wait_for_end(1); send(70, struct.pack("<QBBQQ", 4, 1, {flags}, 2, 1))'
 _UNDER = 'send(70, struct.pack("<QBBQ", 5, 0, 0, 4))'
-_ABOUT_BLANK = 'send(72, struct.pack("<QQB", 3, 2, 0))'
+_ABOUT_BLANK = 'send(72, struct.pack("<QQBI", 3, 2, 0, 0))'
 _BLANK_COMMIT = 'send(70, struct.pack("<QBBQQQ", 4, 2, {flags}, 2, 2, 3))'
 _CREDENTIALLESS = (
     "the library refused a message from the Page: a document that is not credentialless under a credentialless one"

@@ -464,10 +464,6 @@ class PageHost final : public PageChannel::Delegate {
     // keeps its frame's document's container, and a worker has none here.
     scoped_refptr<PolicyContainer> policy_container =
         base::MakeRefCounted<PolicyContainer>();
-    // Whether the caller has heard that the top-level document stopped
-    // loading: its load event ran, or Chrome's browser dropped a navigation
-    // that started before that, which stopped it for good.
-    bool stopped_loading = false;
   };
 
   // What a document's cookie calls are made for, as its frame's
@@ -533,10 +529,11 @@ class PageHost final : public PageChannel::Delegate {
   // A navigation within document `document` that gave it the URL `url`.
   void OnSameDocumentNavigation(uint64_t document, const std::string& url);
   // A navigation of document `document`'s frame to about:blank that document
-  // `initiator` started.
+  // `initiator` started, which took the first `policy_count` of its policies.
   void OnAboutBlankNavigation(uint64_t document,
                               uint64_t initiator,
                               PageLocalNavigationKind kind,
+                              uint32_t policy_count,
                               const std::string& url);
   // Document `opener` of another window opened document `document`.
   void OnDocumentOpened(uint64_t document, uint64_t opener);
@@ -571,15 +568,6 @@ class PageHost final : public PageChannel::Delegate {
                      int32_t status,
                      int32_t net_error,
                      bool restored = false);
-  // FrameLoader::DidDropNavigation(): once Chrome's browser has dropped a
-  // top-level navigation that context `id` started, ending it with
-  // ERR_ABORTED before a response, the top-level document has stopped
-  // loading, as the browser hears DidStopLoading(), and pushes
-  // MITTO_PAGE_EVENT_LOADED, unless the caller heard that before: the
-  // navigation's start aborted the document's loading, as Blink's
-  // CancelProvisionalLoaderForNewNavigation() does, so its load event that
-  // had not run never will.
-  void PushStoppedLoadingOnDrop(uint64_t id);
   // Context `id`, a stored document's included, or null.
   Context* FindContext(uint64_t id);
   // Context `id`, or null after refusing a message of `type` that names a

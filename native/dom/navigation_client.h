@@ -142,11 +142,8 @@ class NavigationClient {
   virtual void DidAddContentSecurityPolicy(const Window& window,
                                            std::string_view content) = 0;
   // FrameLoader::DidDropNavigation(): Chrome's browser dropped a navigation
-  // of the window's top-level frame that started while the document had yet
-  // to stop loading, before its load event, so the frame has stopped loading
-  // for good, as the browser hears DidStopLoading(), which the Session hears
-  // of as of the document's load.
-  virtual void DidStopLoadingForDroppedNavigation() = 0;
+  // that the window's frame started, which ends with no document.
+  virtual void DidDropNavigation() = 0;
 
   // FrameLoader::HasProvisionalNavigation(): a navigation that a document
   // started waits for its response, which a traversal, which Chrome's browser

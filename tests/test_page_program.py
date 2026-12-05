@@ -838,13 +838,14 @@ def _request(
     priority: int = 0,
     referrer: str = "",
     expected_public_keys: tuple[bytes, ...] = (),
+    source_url: str = "",
     source_location: tuple[int, int] = (0, 0),
 ) -> bytes:
     """The payload of a Request of the navigation's document: its number, Kind, flags, mode (same-origin, `mode`, or the
     kind's own), credentials mode, referrer policy and priority, the kind's own incremental, the default cache and
     redirect modes, no target, its URL, method, lines and referrer, the public keys that its integrity metadata expects,
-    each after its size, no form submission, a source location of no URL at `source_location`'s line and column, and its
-    body, if it has one."""
+    each after its size, no form submission, a source location of `source_url` at `source_location`'s line and column,
+    and its body, if it has one."""
     has_body = b"\x00" if body is None else b"\x01" + body
     keys = bytes([len(expected_public_keys)]) + b"".join(bytes([len(key)]) + key for key in expected_public_keys)
     return (
@@ -857,7 +858,7 @@ def _request(
         + _sized(referrer.encode())
         + keys
         + b"\x00"
-        + _sized(b"")
+        + _sized(source_url.encode())
         + struct.pack("<II", *source_location)
         + has_body
     )
@@ -2583,6 +2584,95 @@ def test_a_document_starts_a_navigation_that_its_session_makes_and_whose_respons
     assert session.evaluate("[document.URL, document.title]", call=2) == (
         False,
         '["http://www.example.test/next","Next"]',
+    )
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(("past", "kept"), [(0, True), (1, False)])
+def test_a_navigation_whose_script_name_is_longer_than_a_url_goes_with_no_source_location(
+    session: _Session, past: int, kept: bool
+) -> None:
+    session.start()
+    _loaded(session)
+
+    # The script's name, from its sourceURL comment, is as long as a URL may be, 2 MiB, or one byte longer, which the
+    # navigation leaves out, with its line and column, so that its request fits in a frame, and the Page goes on.
+    size = 2 * 1024 * 1024 + past
+    script = f"eval(\"location.href = '/next'; 'set'\\n//# sourceURL=\" + 'a'.repeat({size}))"
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    assert session.receive() == (
+        _REQUEST,
+        _request(
+            1,
+            _NAVIGATION_KIND,
+            "http://www.example.test/next",
+            source_url="a" * size if kept else "",
+            source_location=(1, 15) if kept else (0, 0),
+        ),
+    )
+    assert session.evaluated() == (1, False, '"set"')
+    assert session.evaluate("document.URL", call=2) == (False, f'"{_DOCUMENT_URL}"')
+    assert session.close() == 0
+
+
+def _types_until_evaluated(session: _Session, call: int) -> list[int]:
+    """Return the types of the messages that come before the result of `call`, which this takes too."""
+    types: list[int] = []
+    while (message := session.receive())[0] != _EVALUATED:
+        types.append(message[0])
+    assert struct.unpack("<Q", message[1][:8]) == (call,)
+    return types
+
+
+def test_a_navigation_that_the_library_drops_while_the_document_loads_has_it_stop_loading_once(
+    session: _Session,
+) -> None:
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+    _body(session, 0, b"<link rel=icon href='data:,'><p>parsing")
+    assert session.receive()[0] == _CREDIT
+
+    # The navigation's start aborts the document, which parses still, so its load event never fires, and the library
+    # ends the navigation with ERR_ABORTED, as it does one that a policy refuses: the document has stopped loading.
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, '"set"')
+    _end(session, 1, _ERR_ABORTED)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    # A form's submission that the Page refuses itself, of a blob: URL, goes nowhere, with no second Loaded.
+    script = (
+        "const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';"
+        " m.content = \"form-action 'self'\"; document.head.append(m);"
+        " const f = document.createElement('form'); f.method = 'GET';"
+        " f.action = URL.createObjectURL(new Blob(['b'], {type: 'text/html'})); document.body.append(f); f.submit();"
+        " new Promise(r => setTimeout(() => r([document.readyState, document.URL]), 200))"
+    )
+    session.send(_EVALUATE, struct.pack("<Q", 2) + script.encode())
+    assert _LOADED not in _types_until_evaluated(session, 2)
+    assert _nothing_comes(session)
+    assert session.evaluate("document.querySelector('p').textContent", call=3) == (False, '"parsing"')
+    assert session.close() == 0
+
+
+def test_a_navigation_that_the_library_drops_after_document_open_has_the_document_stop_loading(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session)
+
+    # document.open() has the document load anew, and the navigation's start aborts it, so its load event never
+    # fires: once the library drops the navigation, the document has stopped loading again.
+    script = b"document.open(); document.write('<p>opened'); location.href = '/next'; 'set'"
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    while session.receive()[0] != _REQUEST:
+        pass
+    assert session.evaluated() == (1, False, '"set"')
+    _end(session, 1, _ERR_ABORTED)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    assert session.evaluate("[document.readyState, document.querySelector('p').textContent]", call=2) == (
+        False,
+        '["complete","opened"]',
     )
     assert session.close() == 0
 
