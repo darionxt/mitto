@@ -2606,6 +2606,23 @@ bool PageFrame::HasProvisionalNavigation() const {
           pending_local_url_answer_ != nullptr);
 }
 
+void PageFrame::CancelClientNavigation() {
+  if (!window_ || !HasProvisionalNavigation()) {
+    return;
+  }
+  // The navigateerror listeners may take the frame away, or start another
+  // navigation of it.
+  const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+  {
+    const v8::Context::Scope context_scope(context());
+    window_->Navigation()->InformAboutCanceledNavigation();
+  }
+  if (!self || detaching_ || Traverses()) {
+    return;
+  }
+  CancelProvisionalNavigation();
+}
+
 bool PageFrame::Traverses() const {
   return traversal_item_.has_value() ||
          (pending_local_navigation_ &&
@@ -2700,6 +2717,10 @@ void PageFrame::StopAllLoaders(bool reopens) {
   // traversal, which Chrome's browser drives, goes on.
   if (!Traverses()) {
     CancelProvisionalNavigation();
+  }
+  // The navigation that a form's submission planned does not start.
+  if (window_) {
+    window_->CancelFormSubmission();
   }
   // DidFinishNavigation(): the parent checks at once whether it has loaded.
   LetParentCheckCompleted();

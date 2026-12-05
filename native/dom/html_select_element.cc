@@ -314,6 +314,7 @@ void HTMLSelectElement::ResetImpl() {
     option.SetDirty(false);
   }
   ResetToDefaultSelection();
+  ClearUserHasEditedTheField();
 }
 
 void HTMLSelectElement::DidCloneAttributes() {

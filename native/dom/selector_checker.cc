@@ -767,6 +767,10 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return state::IsValid(element);
     case Pseudo::kInvalid:
       return state::IsInvalid(element);
+    case Pseudo::kUserInvalid:
+      return state::IsUserInvalid(element);
+    case Pseudo::kUserValid:
+      return state::IsUserValid(element);
     case Pseudo::kInRange:
       return state::IsInRange(element);
     case Pseudo::kOutOfRange:

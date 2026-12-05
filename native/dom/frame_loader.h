@@ -22,6 +22,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
@@ -54,6 +55,9 @@ enum class ClientNavigationReason {
   kReload,
   kMetaTagRefresh,
   kHttpHeaderRefresh,
+  // A form's submission (form_submission.h).
+  kFormSubmissionGet,
+  kFormSubmissionPost,
 };
 
 // What Blink's FrameLoadRequest holds of a navigation that a document starts,
@@ -77,6 +81,9 @@ struct FrameLoadRequest {
   // The initiator's outgoing referrer, taken with its policy as the navigation
   // started, for one that starts again.
   std::optional<GURL> referrer;
+  // Where a form's submission began (CaptureSourceLocation()), which a
+  // violation of the initiator's form-action names.
+  network::SourceLocation source_location;
 };
 
 // LocalFrame::Navigate(): drops a navigation past the rate limit, makes a
@@ -84,6 +91,14 @@ struct FrameLoadRequest {
 void Navigate(Window& window,
               const FrameLoadRequest& request,
               FrameLoadType type);
+
+// LocalFrame::NavigationShouldReplaceCurrentHistoryEntry() for a navigation
+// of the kStandard type: whether it replaces the current entry, which a form
+// submission decides as it is planned, as Blink's FormSubmission::Create()
+// does.
+bool NavigationShouldReplaceCurrentHistoryEntry(
+    Window& window,
+    const FrameLoadRequest& request);
 
 // FrameLoader::StartNavigation(): commits a navigation within the document,
 // runs a javascript: URL from a task, or has the Session start a navigation

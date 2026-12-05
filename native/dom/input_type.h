@@ -183,6 +183,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // Whether the element is interactive content, as Blink's
   // IsInteractiveContent() says: every type's but hidden's.
   virtual bool IsInteractiveContent() const;
+  // What a dialog submission by the element gives its dialog: its value
+  // attribute, or none, as Blink's ResultForDialogSubmit() gives it.
+  virtual std::optional<std::u16string> ResultForDialogSubmit() const;
   virtual bool SupportsPlaceholder() const;
   virtual bool SupportsReadOnly() const;
   // Whether the selection API applies: a text field's of the types text,

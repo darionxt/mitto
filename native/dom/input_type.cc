@@ -235,6 +235,11 @@ bool InputType::IsInteractiveContent() const {
   return true;
 }
 
+std::optional<std::u16string> InputType::ResultForDialogSubmit() const {
+  const std::u16string* const value = GetElement().FindAttribute(u"value");
+  return value ? std::optional<std::u16string>(*value) : std::nullopt;
+}
+
 bool InputType::IsAutoDirectionalityFormAssociated() const {
   return false;
 }

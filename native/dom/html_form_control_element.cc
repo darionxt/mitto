@@ -55,6 +55,21 @@ Element* HTMLFormControlElement::FormOwner() const {
   return Form();
 }
 
+bool HTMLFormControlElement::IsFormControlElementWithState() const {
+  return HasHTMLTagName(u"input") || HasHTMLTagName(u"select") ||
+         HasHTMLTagName(u"textarea");
+}
+
+bool HTMLFormControlElement::MatchesUserInvalidPseudo() const {
+  return force_user_valid_ && IsFormControlElementWithState() &&
+         MatchesValidityPseudoClasses() && !IsValidElement();
+}
+
+bool HTMLFormControlElement::MatchesUserValidPseudo() const {
+  return force_user_valid_ && IsFormControlElementWithState() &&
+         MatchesValidityPseudoClasses() && IsValidElement();
+}
+
 bool HTMLFormControlElement::MatchesValidityPseudoClasses() const {
   return WillValidate();
 }
@@ -103,6 +118,12 @@ bool HTMLFormControlElement::CanBeSuccessfulSubmitButton() const {
 
 bool HTMLFormControlElement::IsSuccessfulSubmitButton() const {
   return CanBeSuccessfulSubmitButton() && !IsDisabledFormControl();
+}
+
+std::optional<std::u16string> HTMLFormControlElement::ResultForDialogSubmit()
+    const {
+  const std::u16string* const value = FindAttribute(u"value");
+  return value ? std::optional<std::u16string>(*value) : std::nullopt;
 }
 
 Element* HTMLFormControlElement::PopoverTargetElement() const {

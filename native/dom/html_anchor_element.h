@@ -114,8 +114,13 @@ void SendLinkPings(const Element& link,
 bool LinkDownloads(const Element& link, const Window& window, const GURL& url);
 // The frame that `target` names navigates to `url`, with the link's rel, as
 // FindOrCreateFrameForNavigation() finds it. A new window, which only the
-// user's activation opens, does not open.
-void FollowLink(Element& link, const GURL& url, std::u16string target);
+// user's activation opens, does not open, nor does the new tab or window that
+// the modifier keys or the button of `event`, the click, ask for
+// (navigation_policy.h).
+void FollowLink(Element& link,
+                const GURL& url,
+                std::u16string target,
+                const Event& event);
 
 class HTMLAnchorElement final : public HTMLAnchorElementBase {
  public:

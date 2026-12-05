@@ -50,6 +50,8 @@ bool IsPlaceholderShown(const Element& element);
 // (listed_element.h). An element may be neither.
 bool IsValid(const Element& element);
 bool IsInvalid(const Element& element);
+bool IsUserInvalid(const Element& element);
+bool IsUserValid(const Element& element);
 // :in-range and :out-of-range. An element may be neither.
 bool IsInRange(const Element& element);
 bool IsOutOfRange(const Element& element);

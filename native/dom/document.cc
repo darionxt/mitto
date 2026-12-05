@@ -2611,8 +2611,12 @@ void Document::Open() {
       !PageDismissalEventBeingDispatched()) {
     navigation->StopAllLoaders(/*reopens=*/true);
   }
-  // The javascript: URLs that wait run no more.
+  // The javascript: URLs that wait run no more, nor a form submission planned
+  // for the frame.
   CancelPendingJavaScriptUrls();
+  if (window_ && window_->GetFrame()) {
+    window_->CancelFormSubmission();
+  }
   // Every listener of the document's nodes and its window goes, then a
   // script-created parser loads the document anew.
   RemoveAllEventListenersRecursively();
@@ -2634,9 +2638,10 @@ std::optional<uint64_t> Document::AddPendingJavaScriptUrl(
   return ++javascript_url_task_;
 }
 
-std::vector<std::u16string> Document::TakePendingJavaScriptUrls(uint64_t task) {
+std::optional<std::vector<std::u16string>> Document::TakePendingJavaScriptUrls(
+    uint64_t task) {
   if (!javascript_url_task_posted_ || task != javascript_url_task_) {
-    return {};
+    return std::nullopt;
   }
   javascript_url_task_posted_ = false;
   return std::exchange(pending_javascript_urls_, {});

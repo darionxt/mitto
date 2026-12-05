@@ -33,7 +33,10 @@
 #include "mitto/dom/hash_change_event.h"
 #include "mitto/dom/history.h"
 #include "mitto/dom/history_item.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
@@ -43,6 +46,7 @@
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "url/origin.h"
@@ -152,6 +156,21 @@ bool IsOfAnotherProcess(const Window* origin_window, const Window& window) {
          !IsInSameProcess(origin_window->Process(), window.Process());
 }
 
+// FrameLoadRequest::Form(): the form that `element` is, or the form owner of
+// the form control that it is, or null.
+const HTMLFormElement* FormOf(const Element* element) {
+  if (!element || !element->IsHTMLElement()) {
+    return nullptr;
+  }
+  if (element->HasHTMLTagName(u"form")) {
+    return static_cast<const HTMLFormElement*>(element);
+  }
+  const auto* const html = static_cast<const HTMLElement*>(element);
+  return html->IsFormControlElement()
+             ? static_cast<const HTMLFormControlElement*>(html)->Form()
+             : nullptr;
+}
+
 // LocalFrame::NavigationShouldReplaceCurrentHistoryEntry(): a navigation to
 // the document's own URL, and one that a script starts while the document
 // loads without the user's activation, but for a link and window.open(),
@@ -164,10 +183,17 @@ bool ShouldReplaceCurrentEntry(Window& window,
   if (IsOfAnotherProcess(request.origin_window, window)) {
     return false;
   }
-  // Not for a document of another origin, which would tell the URL by it.
+  // ShouldReplaceForSameUrlNavigation(): forms push even to the same URL,
+  // and a document of another origin would tell the URL by it.
   if (request.url == GURL(document.UrlForBinding()) &&
+      !FormOf(request.source_element) &&
       !IsOfAnotherOrigin(request.origin_window, window)) {
     return true;
+  }
+  // Form submissions targeting another window should not replace.
+  if (FormOf(request.source_element) && request.origin_window &&
+      request.origin_window != &window) {
+    return false;
   }
   return !document.LoadEventFinished() &&
          request.reason != ClientNavigationReason::kNone &&
@@ -391,10 +417,15 @@ void ExecuteJavaScriptUrl(Document& document, std::u16string source) {
   if (!value) {
     return;
   }
+  // If a navigation begins during the javascript: url's execution, ignore
+  // the return value of the script. Otherwise, replacing the document with a
+  // string result would cancel the navigation. A form submission that the
+  // script planned counts, as Blink's IsFormSubmissionPending() does.
   Frame* const frame = window.GetFrame();
   if (frame && window.HasDocument() && &window.GetDocument() == &document &&
-      !(navigation && !had_navigation &&
-        navigation->HasProvisionalNavigation())) {
+      !(!had_navigation &&
+        ((navigation && navigation->HasProvisionalNavigation()) ||
+         window.IsFormSubmissionPending()))) {
     frame->CommitJavaScriptUrlResult(*std::move(value));
   }
 }
@@ -407,15 +438,21 @@ void ExecuteJavaScriptUrls(const cppgc::WeakPersistent<Document>& document,
   if (!document) {
     return;
   }
-  // A task that a cancel left behind finds nothing, as Blink cancels it, and
-  // none runs once the document is no longer its frame's, as Blink's loop
-  // stops once the document has lost its frame.
+  // A task that a cancel left behind does nothing, as Blink cancels it, not
+  // even the document's check of whether it has loaded, and none runs once
+  // the document is no longer its frame's, as Blink's loop stops once the
+  // document has lost its frame.
+  std::optional<std::vector<std::u16string>> sources =
+      document->TakePendingJavaScriptUrls(task);
+  if (!sources) {
+    return;
+  }
   const auto current = [&document] {
     Window* const window = document->DefaultView();
     return window && window->GetFrame() && window->HasDocument() &&
            &window->GetDocument() == document.Get();
   };
-  for (std::u16string& source : document->TakePendingJavaScriptUrls(task)) {
+  for (std::u16string& source : *sources) {
     if (!current()) {
       return;
     }
@@ -517,11 +554,18 @@ void Navigate(Window& window,
   if (!CanProceedWithNavigation(window)) {
     return;
   }
-  if (type == FrameLoadType::kStandard && !request.force_history_push &&
-      ShouldReplaceCurrentEntry(window, request)) {
+  if (type == FrameLoadType::kStandard &&
+      NavigationShouldReplaceCurrentHistoryEntry(window, request)) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
   StartNavigation(window, request, type);
+}
+
+bool NavigationShouldReplaceCurrentHistoryEntry(
+    Window& window,
+    const FrameLoadRequest& request) {
+  return !request.force_history_push &&
+         ShouldReplaceCurrentEntry(window, request);
 }
 
 void StartNavigation(Window& window,
@@ -670,6 +714,17 @@ void StartNavigation(Window& window,
                                               .GetContentSecurityPolicy()
                                               ->GetParsedPolicies();
   }
+  // A form's submission, whose initiator's form-action Chrome's browser
+  // checks with the policies that the navigation started with.
+  const bool is_form_submission =
+      request.reason == ClientNavigationReason::kFormSubmissionGet ||
+      request.reason == ClientNavigationReason::kFormSubmissionPost;
+  std::vector<network::ContentSecurityPolicy> form_action_policies;
+  if (is_form_submission && !url.SchemeIs(url::kAboutScheme)) {
+    form_action_policies = origin_window.GetDocument()
+                               .GetContentSecurityPolicy()
+                               ->GetParsedPolicies();
+  }
   // The navigate event, which may cancel the navigation, or intercept it,
   // which makes it one within the document, committed already. It fires only
   // where the window that starts the navigation can reach the frame's, as
@@ -722,6 +777,9 @@ void StartNavigation(Window& window,
       !origin_window.HasContext()) {
     return;
   }
+  // CancelProvisionalLoaderForNewNavigation(): a form submission planned for
+  // the frame does not take precedence over this navigation.
+  window.CancelFormSubmission();
   NavigationRequest navigation;
   navigation.url = url;
   navigation.reload = type == FrameLoadType::kReload;
@@ -755,6 +813,37 @@ void StartNavigation(Window& window,
       origin_window.IsolatedByDocumentPolicy();
   navigation.blob_url_resolved = url.SchemeIsBlob();
   navigation.blob_url_entry = std::move(blob_url_entry);
+  // NavigationRequest::CheckContentSecurityPolicy(): Chrome's browser checks a
+  // form's submission against its initiator's form-action before anything
+  // goes to the network, here where the Session would start it, and ends a
+  // refused one with ERR_ABORTED and no error page, which aborts the frame's
+  // ongoing Navigation API navigation once the initiator has heard of the
+  // violation. A redirect's hops are #503's, which may move this check into
+  // the library with them.
+  if (!form_action_policies.empty() &&
+      !origin_window.GetDocument()
+           .GetContentSecurityPolicy()
+           ->AllowFormActionNavigation(form_action_policies, url,
+                                       request.source_location)) {
+    // Only the refused navigation aborts, as the browser ends that one: a
+    // navigation that a violation listener starts meanwhile goes on.
+    PostTaskInContext(
+        &window, TaskType::kNetworking,
+        base::BindOnce(
+            [](const cppgc::WeakPersistent<Window>& window,
+               const cppgc::WeakPersistent<NavigateEvent>& refused) {
+              if (window && window->HasContext() && window->GetFrame() &&
+                  refused &&
+                  window->Navigation()->OngoingNavigateEvent() ==
+                      refused.Get()) {
+                window->Navigation()->InformAboutCanceledNavigation();
+              }
+            },
+            cppgc::WeakPersistent<Window>(&window),
+            cppgc::WeakPersistent<NavigateEvent>(
+                window.Navigation()->OngoingNavigateEvent())));
+    return;
+  }
   client->BeginNavigation(navigation);
 }
 

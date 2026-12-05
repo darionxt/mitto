@@ -37,6 +37,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
@@ -55,6 +56,7 @@
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/navigation_policy.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
@@ -319,9 +321,23 @@ bool LinkDownloads(const Element& link, const Window& window, const GURL& url) {
                : origin.IsSameOriginWith(url)));
 }
 
-void FollowLink(Element& link, const GURL& url, std::u16string target) {
+void FollowLink(Element& link,
+                const GURL& url,
+                std::u16string target,
+                const Event& event) {
   Window* const window = link.GetDocument().DefaultView();
   if (!window) {
+    return;
+  }
+  // A GetNavigationPolicy() value other than kNavigationPolicyCurrentTab
+  // indicates that a user event modified the navigation policy (e.g., a
+  // ctrl-click). Let the user's action override any target attribute: the
+  // link's own frame asks the browser for a new tab or window, which Chrome's
+  // pop-up blocker refuses without the user's activation, so nothing
+  // navigates.
+  if (NavigationPolicyForFrame(NavigationPolicyFromEvent(&event, *window),
+                               !event.IsTrusted(),
+                               *window) != NavigationPolicy::kCurrentTab) {
     return;
   }
   // FrameLoadRequest::CleanNavigationTarget(): a target that may hold markup
@@ -392,7 +408,13 @@ void HTMLAnchorElementBase::HandleClick(Event& event) {
   const std::u16string* const attribute = FindAttribute(u"target");
   const bool named = attribute && !attribute->empty();
   const std::u16string* const base = named ? nullptr : BaseTarget(document);
-  FollowLink(*this, url, named ? *attribute : base ? *base : std::u16string());
+  std::u16string target;
+  if (named) {
+    target = *attribute;
+  } else if (base) {
+    target = *base;
+  }
+  FollowLink(*this, url, std::move(target), event);
 }
 
 // static
