@@ -87,7 +87,8 @@
    "https://\\ud800.com/": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': The string provided cannot be parsed as a serialized URL.",
    "PAGE": "tuple, the page's, of its site",
    "ORIGIN/x": "tuple, the page's, of its site",
-   "//example.com/share": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': The string provided cannot be parsed as a serialized URL."
+   "//example.com/share": "threw TypeError TypeError: Failed to execute 'from' on 'Origin': The string provided cannot be parsed as a serialized URL.",
+   "blob://http:80/x": "opaque"
   },
   "tuple comparisons": {
    "https://example.com/a": "SSs.ss.........................SS...",
@@ -276,6 +277,21 @@
    "in the page": "opaque",
    "in the page, twice the same": "false",
    "in the page, a URL object of it twice the same": "false"
+  },
+  "null blob URLs of a data: frame": {
+   "its own": true,
+   "twice the same": true,
+   "revoked by its credentialless frame, its own": false,
+   "revoked by its credentialless frame, twice the same": false,
+   "revoked by its credentialless frame, opaque": true,
+   "its URL in the page": "opaque",
+   "its URL in the page, twice the same": "true"
+  },
+  "null blob URLs of a sandboxed frame": {
+   "its own": true,
+   "twice the same": true,
+   "its URL in the page": "opaque",
+   "its URL in the page, twice the same": "false"
   }
  }
 }

@@ -4,7 +4,7 @@ tests/origin_cases.js runs in a Page at an HTTP origin, with frames of its own o
 of another site and sandboxed, and gives what Origin gives: new opaque origins, the origins of strings that parse as
 URLs and the errors of those that do not, how tuple origins compare for the same origin and the same site, and the
 origins of links, URL objects, windows, a worker's global scope, message events of messages and of event streams, and
-a worker's blob:null URL, or the TypeError of what gives none. tests/data/origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same script, with
+blob:null URLs of a worker and of opaque frames, or the TypeError of what gives none. tests/data/origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same script, with
 the page's URL as PAGE and its origin as ORIGIN.
 """
 
@@ -42,30 +42,44 @@ def page_program(native_library: Any) -> None:
 def page_url() -> Iterator[str]:
     """The URL of an empty page on 127.0.0.1, with the port of a second such server as its query.
 
-    Each server gives an empty document for any path but two: /stream, an event stream of one event that any origin may
-    read, and /redirect?to=URL, a redirect to URL.
+    Each server gives an empty document for any path but these: /stream, an event stream of one event that any origin
+    may read, /redirect?to=URL, a redirect to URL, /report?r=TEXT, which keeps TEXT, /reports, what it kept as a JSON
+    list, and /reset, which forgets it.
     """
+    reports: list[str] = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self) -> None:
-            if self.path.startswith("/redirect?to="):
+            if self.path.startswith("/report?r="):
+                reports.append(urllib.parse.unquote(self.path.split("=", 1)[1]))
+                self._send(b"", "text/plain")
+            elif self.path == "/reports":
+                self._send(json.dumps(reports).encode(), "application/json")
+            elif self.path == "/reset":
+                reports.clear()
+                self._send(b"", "text/plain")
+            elif self.path.startswith("/redirect?to="):
                 self.send_response(302)
                 self.send_header("Location", urllib.parse.unquote(self.path.split("=", 1)[1]))
                 self.send_header("Content-Length", "0")
                 self.end_headers()
-                return
-            if self.path.startswith("/stream"):
-                body = _EVENT_STREAM
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.send_header("Cache-Control", "no-store")
+            elif self.path.startswith("/stream"):
+                self._send(
+                    _EVENT_STREAM,
+                    "text/event-stream",
+                    ("Access-Control-Allow-Origin", "*"),
+                    ("Cache-Control", "no-store"),
+                )
             else:
-                body = b"<!doctype html><title>t</title><body>"
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html")
+                self._send(b"<!doctype html><title>t</title><body>", "text/html")
+
+        def _send(self, body: bytes, content_type: str, *headers: tuple[str, str]) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            for name, value in headers:
+                self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

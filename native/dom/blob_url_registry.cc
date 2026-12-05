@@ -71,6 +71,11 @@ void BlobUrlRegistry::Revoke(const GURL& url,
     ++found->second.revokes_from_other_partitions;
     if (url::Origin::Create(url).opaque()) {
       found->second.origin = url::Origin();
+      // RemoveFromNullOriginMapIfNecessary() takes it from the map of the
+      // revoking context's thread, which is the maker's, the one thread on
+      // which the URL is of the revoker's origin: no thread finds it any more.
+      found->second.thread = base::PlatformThreadRef();
+      found->second.process.reset();
     }
     return;
   }

@@ -35,11 +35,12 @@ class PublicUrlManager {
   static std::u16string RegisterUrl(ExecutionContext& context,
                                     scoped_refptr<BlobDataHandle> blob);
   // SecurityOrigin::Create() of `url` on the current thread, whose context is
-  // `current`, null for none: a blob:null URL's origin is that of the context
-  // that made it, while it is registered, only on that context's renderer
-  // thread, as Blink's BlobURLNullOriginMap is the thread's, the worker's own
-  // or the main thread of a window's process; a new opaque origin elsewhere,
-  // as for any URL of no origin.
+  // `current`, null for none: a blob: URL's is its path's, parsed as a URL, and
+  // a blob:null URL's origin is that of the context that made it, while it is
+  // registered, only on that context's renderer thread, as Blink's
+  // BlobURLNullOriginMap is the thread's, the worker's own or the main thread
+  // of a window's process; a new opaque origin elsewhere, as for any URL of no
+  // origin.
   static url::Origin OriginOf(const GURL& url, const ExecutionContext* current);
   // Revokes `url` if it is a blob: URL without a fragment that a context of
   // `context`'s origin and storage key made, as Blink's Revoke() and the

@@ -10,6 +10,7 @@
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -39,10 +40,35 @@ std::u16string PublicUrlManager::RegisterUrl(
                         context.StorageKey(), context_id, std::move(process)));
 }
 
+namespace {
+
+// SecurityOrigin::Create()'s origin of `url` without the BlobURLNullOriginMap:
+// a blob: URL's is that of its inner URL, its path alone parsed as a URL, as
+// ExtractInnerURL() takes it, where url::Origin::Create() parses all that
+// follows the scheme, so that "blob://http:80/x" would be http://0.0.0.80's;
+// opaque for one whose inner URL is itself a blob: or a filesystem: URL.
+url::Origin TupleOrOpaqueOriginOf(const GURL& url) {
+  if (!url.SchemeIs(url::kBlobScheme)) {
+    return url::Origin::Create(url);
+  }
+  const ResolvedURL inner(base::UTF8ToUTF16(url.path()));
+  if (!inner.IsValid()) {
+    return url::Origin();
+  }
+  const GURL inner_url(inner.GetString());
+  if (inner_url.SchemeIs(url::kBlobScheme) ||
+      inner_url.SchemeIs(url::kFileSystemScheme)) {
+    return url::Origin();
+  }
+  return url::Origin::Create(inner_url);
+}
+
+}  // namespace
+
 // static
 url::Origin PublicUrlManager::OriginOf(const GURL& url,
                                        const ExecutionContext* current) {
-  url::Origin origin = url::Origin::Create(url);
+  url::Origin origin = TupleOrOpaqueOriginOf(url);
   if (!origin.opaque() || !url.SchemeIs(url::kBlobScheme)) {
     return origin;
   }

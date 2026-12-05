@@ -1,9 +1,10 @@
 // What a page gets of the Origin interface: new opaque origins, the origins of strings that parse as URLs and of those
 // that do not, of other Origins, of the objects that Origin.from() reads (links, URL objects, windows, a worker's global
-// scope, message events of messages, of server-sent events and of scripts, a blob:null URL of a worker), and how each
-// compares with others for the same origin and the same site. The page is at /app/page?PORT, where PORT is a second
-// server's, of another origin but the same site; /blank is an empty document of either, /stream an event stream of one
-// event that any origin may read, and /redirect?to=URL redirects to URL. No origin is ever shown as text, since an Origin has none in Chrome 157.
+// scope, message events of messages, of server-sent events and of scripts, blob:null URLs of a worker and of frames),
+// and how each compares with others for the same origin and the same site. The page is at /app/page?PORT, where PORT is
+// a second server's, of another origin but the same site; /blank is an empty document of either, /stream an event
+// stream of one event that any origin may read, /redirect?to=URL redirects to URL, /report?r=TEXT keeps TEXT, which
+// /reports gives as a JSON list, and /reset forgets what it kept. No origin is ever shown as text, since an Origin has none in Chrome 157.
 // The value is a promise for a record of sections, which tests/data/origin_cases.json holds as Chrome gave it.
 (async () => {
   const SAME_SITE = `http://127.0.0.1:${location.search.slice(1)}`;
@@ -87,7 +88,7 @@
     'blob:foo://host/path', 'foo://host/path', 'foo:bar', 'mailto:a@b.c', 'urn:x', 'view-source:https://a.com/',
     '', ' https://example.com ', 'not a url', 'https://', 'http://[::', '/relative', 'https://exa mple.com/',
     'https://a.com:99999/', 'http://%41.com/', 'https://\u{d800}.com/', location.href, `${location.origin}/x`,
-    '//example.com/share',
+    '//example.com/share', 'blob://http:80/x',
   ];
   record.strings = {};
   // Keyed by the URL with JSON's escapes, for the lone surrogate.
@@ -297,5 +298,57 @@
     }),
   };
   nullBlobWorker.terminate();
+
+  // blob:null URLs of the page's opaque frames, which report by requests to the page's server: a data: URL's document,
+  // which Chrome keeps in the page's process, and a sandboxed one, which it gives a process of its own. A frame's URL
+  // is of the frame's origin in the page only from the page's process. The data: document's credentialless frame, of
+  // its origin in another partition, revokes one of the document's URLs, which leaves the blob but takes its origin.
+  const opaqueFrameScript = (credentialless) => `
+    const report = (name, value) => fetch(${JSON.stringify(location.origin)} + '/report?r=' +
+      encodeURIComponent(JSON.stringify([name, value])), {mode: 'no-cors'});
+    const same = (a, b) => Origin.from(a).isSameOrigin(Origin.from(b));
+    (async () => {
+      const kept = URL.createObjectURL(new Blob(['k']));
+      await report('its own', same(kept, window));
+      await report('twice the same', same(kept, kept));
+      if (${credentialless}) {
+        const child = document.createElement('iframe');
+        child.credentialless = true;
+        child.srcdoc = '<body>c';
+        await new Promise((resolve) => { child.onload = resolve; document.body.append(child); });
+        const revoked = URL.createObjectURL(new Blob(['v']));
+        child.contentWindow.URL.revokeObjectURL(revoked);
+        await report('revoked by its credentialless frame, its own', same(revoked, window));
+        await report('revoked by its credentialless frame, twice the same', same(revoked, revoked));
+        await report('revoked by its credentialless frame, opaque', Origin.from(revoked).opaque);
+      }
+      await report('url', kept);
+      await report('done', 1);
+    })()`;
+  const opaqueFrame = async (name, attributes) => {
+    await fetch('/reset');
+    const element = document.createElement('iframe');
+    for (const [attribute, value] of Object.entries(attributes)) element.setAttribute(attribute, value);
+    document.body.append(element);
+    let reports = [];
+    for (let i = 0; i < 100 && !reports.some(([key]) => key === 'done'); i++) {
+      await settle(50);
+      reports = (await fetch('/reports').then((response) => response.json())).map((report) => JSON.parse(report));
+    }
+    const section = {};
+    for (const [key, value] of reports) {
+      if (key === 'url') {
+        section['its URL in the page'] = of(value);
+        section['its URL in the page, twice the same'] = run(() => Origin.from(value).isSameOrigin(Origin.from(value)));
+      } else if (key !== 'done') {
+        section[key] = value;
+      }
+    }
+    record[`null blob URLs of a ${name}`] = section;
+    element.remove();
+  };
+  const frameDocument = (credentialless) => `<body><script>${opaqueFrameScript(credentialless)}<\/script>`;
+  await opaqueFrame('data: frame', {src: `data:text/html,${encodeURIComponent(frameDocument(true))}`});
+  await opaqueFrame('sandboxed frame', {sandbox: 'allow-scripts', srcdoc: frameDocument(false)});
   return record;
 })()
