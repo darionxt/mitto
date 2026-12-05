@@ -11,6 +11,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/location.h"
+#include "base/memory/ref_counted_memory.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
@@ -2959,13 +2960,15 @@ Document* PageFrame::CommitNavigation(
   // which the document's loader keeps, and its entry with it, for a reload to
   // send again, as SetHistoryItemStateForCommit() has it, if the Session says
   // that the last hop was a POST: a 303 made it a GET.
-  std::optional<std::string> post_body;
+  scoped_refptr<const base::RefCountedString> post_body;
   std::string post_content_type;
-  if (current_->posted()) {
-    post_body = traversal ? traversal_target->form_data
-                          : provisional_request_.post_body;
-    post_content_type = traversal ? traversal_target->form_content_type
-                                  : provisional_request_.post_content_type;
+  if (current_->posted() && traversal) {
+    post_body = traversal_target->form_data;
+    post_content_type = traversal_target->form_content_type;
+  } else if (current_->posted() && provisional_request_.post_body) {
+    post_body = base::MakeRefCounted<base::RefCountedString>(
+        *provisional_request_.post_body);
+    post_content_type = provisional_request_.post_content_type;
   }
   if (traversal) {
     traversed_item_sequence_number = traversal_target->item_sequence_number;

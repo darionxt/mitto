@@ -24,6 +24,8 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted_memory.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
 #include "mitto/bindings/trusted_string.h"
@@ -919,13 +921,13 @@ class Document : public Node {
   // (SetHistoryItemStateForCommit()), and which pushState(), replaceState()
   // and an intercepted navigation end, as they make the method GET. Chrome's
   // back/forward cache keeps no document whose method is not GET.
-  const std::optional<std::string>& LoaderPostBody() const {
+  const scoped_refptr<const base::RefCountedString>& LoaderPostBody() const {
     return loader_post_body_;
   }
   const std::string& LoaderPostContentType() const {
     return loader_post_content_type_;
   }
-  void SetLoaderPost(std::optional<std::string> body,
+  void SetLoaderPost(scoped_refptr<const base::RefCountedString> body,
                      std::string content_type) {
     loader_post_body_ = std::move(body);
     loader_post_content_type_ = std::move(content_type);
@@ -1208,7 +1210,7 @@ class Document : public Node {
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
   bool loader_has_history_item_ = true;
-  std::optional<std::string> loader_post_body_;
+  scoped_refptr<const base::RefCountedString> loader_post_body_;
   std::string loader_post_content_type_;
   bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;

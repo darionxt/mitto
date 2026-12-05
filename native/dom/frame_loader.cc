@@ -857,7 +857,7 @@ FrameLoadRequest ResourceRequestForReload(Window& window) {
   request.reason = ClientNavigationReason::kReload;
   if (const HistoryItem* const item = window.CurrentHistoryItem();
       item && item->form_data) {
-    request.post_body = item->form_data;
+    request.post_body = item->form_data->as_string();
     request.post_content_type = item->form_content_type;
   }
   return request;
@@ -930,7 +930,7 @@ void UpdateForSameDocumentNavigation(
   // replaceState() and an intercepted navigation make the document's method
   // GET, and a fragment's navigation or a traversal keeps its POST.
   if (navigation_type != SameDocumentNavigationType::kFragment) {
-    document.SetLoaderPost(std::nullopt, std::string());
+    document.SetLoaderPost(nullptr, std::string());
   }
   HistoryItem item;
   if (type == FrameLoadType::kBackForward && history_item) {

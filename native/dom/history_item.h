@@ -17,6 +17,8 @@
 #include <optional>
 #include <string>
 
+#include "base/memory/ref_counted_memory.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
@@ -82,8 +84,10 @@ struct HistoryItem {
   bool protect_url_in_navigation_api = false;
   // The form's POST that its document's loader holds as the entry commits,
   // which a reload of the entry sends again: its body and its Content-Type,
-  // as Blink's form_data_ and form_content_type_. None for a GET.
-  std::optional<std::string> form_data;
+  // as Blink's form_data_ and form_content_type_. None for a GET. Entries
+  // share the body, as Blink's share their EncodedFormData, so a fragment's
+  // entries after a POST keep one copy of it.
+  scoped_refptr<const base::RefCountedString> form_data;
   std::string form_content_type;
 };
 
