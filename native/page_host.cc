@@ -5134,13 +5134,28 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       top_level ? PageRequestKind::kNavigation : record.kind;
   const bool repeats_post = record.post && !traversal.same_document_entry;
   const auto with_body = options_.requests_with_body.find(kind);
-  const PageRequestTemplate& navigation =
+  const auto without_body = options_.requests.find(kind);
+  const PageRequestTemplate* const navigation =
       repeats_post && with_body != options_.requests_with_body.end()
-          ? with_body->second
-          : options_.requests.at(kind);
-  RequestOptions options = navigation.options;
+          ? &with_body->second
+      : without_body != options_.requests.end() ? &without_body->second
+                                                : nullptr;
+  // A frame's POST leaves a record of its Kind where the options give only
+  // its template with a body, and one to its entry that goes as a GET, after
+  // a 303, has none: it fails as OnRequest() fails such a request.
+  if (!navigation) {
+    PageResponseEnded ended;
+    ended.number = traversal.number;
+    ended.net_error = net::ERR_NOT_IMPLEMENTED;
+    channel_->Send(EncodeResponseEnded(ended));
+    if (top_level) {
+      PushNavigated(traversal.url, 0, net::ERR_NOT_IMPLEMENTED);
+    }
+    return;
+  }
+  RequestOptions options = navigation->options;
   *options.fetch = record.fetch;
-  net::HttpRequestHeaders headers = navigation.headers;
+  net::HttpRequestHeaders headers = navigation->headers;
   std::optional<std::vector<char>> body;
   if (repeats_post) {
     options.method = "POST";

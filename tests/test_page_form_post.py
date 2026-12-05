@@ -14,7 +14,7 @@ import http.server
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -191,6 +191,64 @@ def test_a_post_too_large_for_a_message_goes_nowhere(served: Served) -> None:
     paths = [request["path"] for request in served.requests if request["method"] == "POST"]
     assert "/large" not in paths
     assert "/small" in paths
+
+
+def test_a_traversal_to_a_frame_s_entry_whose_kind_has_no_template_fails(
+    served: Served, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A frame's POST that a 303 made a GET leaves a record of the Kind iframe, which a Page whose options give that
+    Kind's template only with a body has none for: a traversal to its entry fails as a request of no template does, and
+    the frame shows an error page, where the library would end the process."""
+    _library()
+    open_page = _native.Session.open_page
+
+    def without_iframe(
+        self: _native.Session,
+        start: _native.PageStart,
+        *,
+        url: str | None = None,
+        requests: Mapping[str, _native.PageRequestTemplate] | None = None,
+    ) -> _native.NativePage:
+        kept = {kind: template for kind, template in (requests or {}).items() if kind != "iframe"}
+        return open_page(self, start, url=url, requests=kept)
+
+    monkeypatch.setattr(_native.Session, "open_page", without_iframe)
+    script = """(async () => {
+      const iframe = document.createElement("iframe");
+      iframe.name = "t";
+      document.body.append(iframe);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const loaded = () => new Promise((resolve) => iframe.addEventListener("load", resolve, {once: true}));
+      const submit = async (action) => {
+        const div = document.createElement("div");
+        div.innerHTML = `<form method=post target=t action="${action}"><input name=a value=1></form>`;
+        document.body.append(div);
+        const load = loaded();
+        div.querySelector("form").submit();
+        await load;
+        div.remove();
+        return iframe.contentDocument.title;
+      };
+      const first = await submit("/redirect?303");
+      const second = await submit("/second");
+      const back = loaded();
+      history.back();
+      await back;
+      return JSON.stringify([first, second, iframe.contentDocument ? iframe.contentDocument.title : null]);
+    })()"""
+    with (
+        mitto.Session(cache="memory") as session,
+        session._open_page(served.url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        before = len(served.requests)
+        result = json.loads(page.evaluate(script, timeout=_TIMEOUT_SECONDS))
+    assert result == ["GET /after303", "POST /second", None]
+    requests = [
+        (request["method"], request["path"])
+        for request in served.requests[before:]
+        if request["path"] != "/favicon.ico"
+    ]
+    assert requests == [("POST", "/redirect?303"), ("GET", "/after303"), ("POST", "/second")]
 
 
 # What Chrome for Testing 157.0.8103.79 gave as a tab went back to a top-level form POST's document, whose script had
