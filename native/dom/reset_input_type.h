@@ -45,6 +45,7 @@ class ResetInputType final : public BaseButtonInputType {
 
   // InputType: never a candidate for constraint validation.
   bool SupportsValidation() const override;
+  void HandleDOMActivateEvent(Event& event) override;
 };
 
 }  // namespace mitto

@@ -31,6 +31,7 @@
 
 #include "mitto/dom/base_checkable_input_type.h"
 
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
 
 namespace mitto {
@@ -40,6 +41,14 @@ BaseCheckableInputType::BaseCheckableInputType(Type type,
     : InputType(type, element) {}
 
 BaseCheckableInputType::~BaseCheckableInputType() = default;
+
+void BaseCheckableInputType::AppendToFormData(FormData& form_data) const {
+  if (GetElement().Checked()) {
+    const std::u16string* const name = GetElement().FindAttribute(u"name");
+    form_data.AppendFromElement(name ? *name : std::u16string(),
+                                GetElement().Value());
+  }
+}
 
 InputType::ValueMode BaseCheckableInputType::GetValueMode() const {
   return ValueMode::kDefaultOn;

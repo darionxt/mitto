@@ -43,6 +43,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_opt_group_element.h"
@@ -289,6 +290,26 @@ void HTMLSelectElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* new_value) {
   HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
   ParseAttribute(name, new_value);
+}
+
+void HTMLSelectElement::AppendToFormData(FormData& form_data) {
+  const std::u16string* const name = FindAttribute(u"name");
+  if (!name || name->empty()) {
+    return;
+  }
+  for (HTMLOptionElement& option : GetOptionList()) {
+    if (option.Selected() && !option.IsDisabledFormControl()) {
+      form_data.AppendFromElement(*name, option.Value());
+    }
+  }
+}
+
+void HTMLSelectElement::ResetImpl() {
+  for (HTMLOptionElement& option : GetOptionList()) {
+    option.SetSelectedState(option.FindAttribute(u"selected") != nullptr);
+    option.SetDirty(false);
+  }
+  ResetToDefaultSelection();
 }
 
 void HTMLSelectElement::DidCloneAttributes() {

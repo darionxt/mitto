@@ -52,6 +52,8 @@
 
 namespace mitto {
 
+class FormData;
+
 class Element;
 class HTMLCollection;
 class HTMLHRElement;
@@ -131,6 +133,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // message of that.
   bool ValueMissing() const override;
   std::u16string ValidationMessage() const override;
+  // Its name with the value of each selected option that is not disabled,
+  // as Blink's AppendToFormData() gives them.
+  void AppendToFormData(FormData& form_data) override;
   // The selected index setter's work for the options collection's indexed
   // setter too, as Blink's SetOption().
   void SetOption(uint32_t index,
@@ -197,6 +202,10 @@ class HTMLSelectElement final : public HTMLFormControlElement {
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
   void DidCloneAttributes() override;
+  // HTMLFormControlElement: each option's selected attribute as its
+  // selectedness, none dirty, then the select's reset of its selection, as
+  // Blink's ResetImpl().
+  void ResetImpl() override;
 
  private:
   friend class MenuListSelectType;

@@ -111,11 +111,11 @@ class TreeScopeMove {
 // observes that attribute. A move with moveBefore() that the definition has
 // no connectedMoveCallback for queues disconnectedCallback and then
 // connectedCallback. A form-associated custom element's ElementInternals
-// queues formAssociatedCallback and formDisabledCallback.
+// queues formAssociatedCallback and formDisabledCallback, and its form's
+// reset() formResetCallback.
 //
-// formResetCallback comes with a form's reset, and formStateRestoreCallback
-// with the restoration of a form's state, which the Runtime does not have
-// yet (runtime.md).
+// formStateRestoreCallback comes with the restoration of a form's state,
+// which the Runtime does not have yet (runtime.md).
 void EnqueueConnectedCallback(Element& element);
 void EnqueueConnectedMoveCallback(Element& element);
 void EnqueueDisconnectedCallback(Element& element);
@@ -130,6 +130,7 @@ void EnqueueAttributeChangedCallback(
 void EnqueueFormAssociatedCallback(Element& element,
                                    HTMLFormElement* nullable_form);
 void EnqueueFormDisabledCallback(Element& element, bool is_disabled);
+void EnqueueFormResetCallback(Element& element);
 
 // V8HTMLConstructor::HtmlConstructor(): the HTMLElement() call of the
 // constructor of an element of `wrapper_type_info`'s interface, which takes

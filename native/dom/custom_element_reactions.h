@@ -52,6 +52,7 @@ class CustomElementReaction final
     kAttributeChanged,
     kFormAssociated,
     kFormDisabled,
+    kFormReset,
   };
 
   static CustomElementReaction* CreateUpgrade(

@@ -111,6 +111,7 @@ class CustomElementDefinition final
   bool HasAttributeChangedCallback(const QualifiedName& name) const;
   bool HasFormAssociatedCallback() const;
   bool HasFormDisabledCallback() const;
+  bool HasFormResetCallback() const;
   bool DisableShadow() const { return disable_shadow_; }
   bool DisableInternals() const { return disable_internals_; }
   bool IsFormAssociated() const { return form_associated_; }
@@ -149,6 +150,7 @@ class CustomElementDefinition final
   void EnqueueFormAssociatedCallback(Element& element,
                                      HTMLFormElement* nullable_form);
   void EnqueueFormDisabledCallback(Element& element, bool is_disabled);
+  void EnqueueFormResetCallback(Element& element);
 
   void RunConnectedCallback(Element& element);
   void RunDisconnectedCallback(Element& element);
@@ -164,6 +166,7 @@ class CustomElementDefinition final
   void RunFormAssociatedCallback(Element& element,
                                  HTMLFormElement* nullable_form);
   void RunFormDisabledCallback(Element& element, bool is_disabled);
+  void RunFormResetCallback(Element& element);
 
  private:
   // Runs the constructor for an upgrade of `element`, and returns whether it

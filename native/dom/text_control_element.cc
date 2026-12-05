@@ -33,12 +33,15 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/opaque_range.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
@@ -261,6 +264,63 @@ uint32_t TextControlElement::SelectionEnd() const {
     return 0;
   }
   return cached_selection_end_;
+}
+
+namespace {
+
+DirectionForFormDataScope* g_direction_for_form_data_scope = nullptr;
+
+}  // namespace
+
+DirectionForFormDataScope::DirectionForFormDataScope()
+    : previous_(g_direction_for_form_data_scope) {
+  g_direction_for_form_data_scope = this;
+}
+
+DirectionForFormDataScope::~DirectionForFormDataScope() {
+  g_direction_for_form_data_scope = previous_;
+}
+
+// static
+DirectionForFormDataScope* DirectionForFormDataScope::Current() {
+  return g_direction_for_form_data_scope;
+}
+
+bool DirectionForFormDataScope::IsRightToLeft(const Element& element) {
+  const auto [found, inserted] = directions_.try_emplace(&element, false);
+  if (inserted) {
+    found->second = pseudo_class_state::IsRightToLeft(element);
+  }
+  return found->second;
+}
+
+std::u16string TextControlElement::DirectionForFormData() const {
+  for (const Element* element = this; element;
+       element = element->ParentElement()) {
+    if (!element->IsHTMLElement()) {
+      continue;
+    }
+    const std::u16string* const dir = element->FindAttribute(u"dir");
+    if (!dir) {
+      if (HasHTMLTagName(u"input") &&
+          static_cast<const HTMLInputElement*>(this)->Type() == u"tel") {
+        break;
+      }
+      continue;
+    }
+    if (base::EqualsCaseInsensitiveASCII(*dir, u"rtl") ||
+        base::EqualsCaseInsensitiveASCII(*dir, u"ltr")) {
+      return *dir;
+    }
+    if (base::EqualsCaseInsensitiveASCII(*dir, u"auto")) {
+      DirectionForFormDataScope* const scope =
+          DirectionForFormDataScope::Current();
+      const bool rtl = scope ? scope->IsRightToLeft(*element)
+                             : pseudo_class_state::IsRightToLeft(*element);
+      return rtl ? u"rtl" : u"ltr";
+    }
+  }
+  return u"ltr";
 }
 
 std::u16string TextControlElement::SelectionDirection() const {

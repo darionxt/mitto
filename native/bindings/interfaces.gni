@@ -711,6 +711,10 @@ mitto_bindings_interfaces = [
     made_by_known_gaps = true
   },
   {
+    name = "FormDataEvent"
+    file = "form_data_event"
+  },
+  {
     name = "Geolocation"
     file = "geolocation"
   },
@@ -993,6 +997,7 @@ mitto_bindings_interfaces = [
       "named getter",
       "checkValidity",
       "reportValidity",
+      "reset",
     ]
   },
   {

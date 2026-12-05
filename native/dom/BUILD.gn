@@ -280,6 +280,8 @@ source_set("dom") {
     "form_control_attributes.h",
     "form_data.cc",
     "form_data.h",
+    "form_data_event.cc",
+    "form_data_event.h",
     "form_data_bytes_consumer.cc",
     "form_data_bytes_consumer.h",
     "form_data_encoder.cc",

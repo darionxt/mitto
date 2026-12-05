@@ -16,14 +16,18 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/raw_ref.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/text_control_element.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
@@ -31,10 +35,41 @@
 namespace mitto {
 
 class FileList;
+class FormData;
 class HTMLDataListElement;
 class HTMLFormElement;
+class HTMLInputElement;
 class InputType;
 class OpaqueRange;
+
+// While a form resets its controls, the radio button of each name of its
+// groups that the reset has checked last, so that the next one it checks
+// unchecks that one alone, as Blink's RadioButtonGroup knows its checked
+// button, rather than looking at the whole group again. A form's reset()
+// makes one (html_form_element.h).
+class RadioButtonResetScope final {
+ public:
+  explicit RadioButtonResetScope(const HTMLFormElement& form);
+  RadioButtonResetScope(const RadioButtonResetScope&) = delete;
+  RadioButtonResetScope& operator=(const RadioButtonResetScope&) = delete;
+  ~RadioButtonResetScope();
+
+  // The innermost, or null.
+  static RadioButtonResetScope* Current();
+
+  // The scope's form, whose groups the radio buttons are in.
+  const HTMLFormElement& Form() const { return *form_; }
+  // The radio button of `name` that the reset checked last, kept while the
+  // scope lasts, as the form holds it.
+  cppgc::Persistent<HTMLInputElement>& CheckedButton(std::u16string_view name);
+
+ private:
+  // A scope lives on the stack, inside the one before it.
+  RAW_PTR_EXCLUSION RadioButtonResetScope* const previous_;
+  const raw_ref<const HTMLFormElement> form_;
+  std::map<std::u16string, cppgc::Persistent<HTMLInputElement>, std::less<>>
+      checked_;
+};
 
 class HTMLInputElement final : public TextControlElement {
  public:
@@ -146,13 +181,26 @@ class HTMLInputElement final : public TextControlElement {
   uint32_t Height() const;
   void SetHeight(uint32_t height);
 
-  // Node:
+  // Node: its type's activation (InputType::HandleDOMActivateEvent()), as
+  // Blink's RunActivationBehavior() runs it for a click no listener canceled.
   bool HasActivationBehavior() const override;
   EventDispatchHandlingState* LegacyPreActivationBehavior(
       Event& event) override;
   void RunActivationBehaviorBeforeDOMActivate(
       Event& event,
       EventDispatchHandlingState* state) override;
+  void RunActivationBehavior(Event& event,
+                             EventDispatchHandlingState* state) override;
+  // Without CleanUpActivationBehavior, Blink runs the type's activation as
+  // the default handler of its DOMActivate instead.
+  void DefaultEventHandler(Event& event) override;
+
+  // ListedElement's and HTMLFormControlElement's: its type's entries, for a
+  // type that has any, and whether it is a submit button and the submitter.
+  void AppendToFormData(FormData& form_data) override;
+  bool CanBeSuccessfulSubmitButton() const override;
+  bool IsActivatedSubmit() const override;
+  void SetActivatedSubmit(bool flag) override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
   // Element:
@@ -252,6 +300,10 @@ class HTMLInputElement final : public TextControlElement {
   Node* CloneWithoutChildren(Document& document) const override;
   // ListedElement: a candidate only of a type that supports validation.
   bool RecalcWillValidate() const override;
+  // HTMLFormControlElement: Blink's ResetImpl(): the value attribute as its
+  // own value, or no files, neither dirty, and the checked attribute as its
+  // checkedness, not dirty.
+  void ResetImpl() override;
 
  private:
   friend class HTMLFormElement;
@@ -310,6 +362,7 @@ class HTMLInputElement final : public TextControlElement {
   bool is_checked_ = false;
   bool dirty_checkedness_ = false;
   bool is_indeterminate_ = false;
+  bool is_activated_submit_ = false;
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;

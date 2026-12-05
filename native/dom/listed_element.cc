@@ -150,6 +150,8 @@ bool ListedElement::IsElementInternals() const {
   return false;
 }
 
+void ListedElement::AppendToFormData(FormData& form_data) {}
+
 void ListedElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(form_attribute_target_observer_);
   visitor->Trace(form_);

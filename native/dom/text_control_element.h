@@ -40,10 +40,12 @@
 
 #include <stdint.h>
 
+#include <map>
 #include <optional>
 #include <string>
 
 #include "base/auto_reset.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "v8/include/cppgc/visitor.h"
@@ -69,6 +71,33 @@ enum class TextControlSetValueSelection {
   kDoNotSet,
 };
 
+// While it lasts, DirectionForFormData() keeps the directionality of each
+// element with dir=auto that it looks at, as Blink keeps an element's
+// directionality, so that an entry list finds that of a shared ancestor once
+// rather than for each control under it. A form constructing its entry list
+// makes one.
+class DirectionForFormDataScope final {
+ public:
+  DirectionForFormDataScope();
+  DirectionForFormDataScope(const DirectionForFormDataScope&) = delete;
+  DirectionForFormDataScope& operator=(const DirectionForFormDataScope&) =
+      delete;
+  ~DirectionForFormDataScope();
+
+  // The innermost, or null.
+  static DirectionForFormDataScope* Current();
+
+  // Whether `element` is right-to-left, found once while the scope lasts.
+  bool IsRightToLeft(const Element& element);
+
+ private:
+  // A scope lives on the stack, inside the one before it.
+  RAW_PTR_EXCLUSION DirectionForFormDataScope* const previous_;
+  // The elements are looked up by identity alone, while the entry list,
+  // which runs no script, holds them in their tree.
+  std::map<const Element*, bool> directions_;
+};
+
 class TextControlElement : public HTMLFormControlElement {
  public:
   ~TextControlElement() override;
@@ -84,6 +113,12 @@ class TextControlElement : public HTMLFormControlElement {
   uint32_t SelectionStart() const;
   uint32_t SelectionEnd() const;
   std::u16string SelectionDirection() const;
+
+  // The entry of its dirname attribute, as Blink's DirectionForFormData()
+  // finds it: the dir attribute of it or its nearest HTML ancestor with an
+  // ltr or rtl one, as written, or the directionality of one with auto, or
+  // "ltr"; a telephone input looks no further than itself.
+  std::u16string DirectionForFormData() const;
   void SetSelectionStart(uint32_t start);
   void SetSelectionEnd(uint32_t end);
   void SetSelectionDirection(const std::u16string& direction);

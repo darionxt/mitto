@@ -1639,6 +1639,10 @@ void Node::DispatchSimulatedClick() {
   EventDispatcher::DispatchSimulatedClick(*this);
 }
 
+void Node::HandleLocalEvents(Event& event) {
+  FireEventListeners(&event);
+}
+
 void Node::DefaultEventHandler(Event& event) {
   if (event.Target() != this || event.Type() != u"click") {
     return;

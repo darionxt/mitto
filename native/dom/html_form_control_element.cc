@@ -23,8 +23,12 @@
 
 #include "mitto/dom/html_form_control_element.h"
 
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/qualified_name.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -78,6 +82,22 @@ void HTMLFormControlElement::AttributeChanged(const QualifiedName& name,
     FormAttributeChanged();
   }
 }
+
+bool CleanUpActivationBehaviorEnabled() {
+  return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->features()
+      .IsEnabled(bindings::RuntimeFeature::kCleanUpActivationBehavior);
+}
+
+bool HTMLFormControlElement::CanBeSuccessfulSubmitButton() const {
+  return false;
+}
+
+bool HTMLFormControlElement::IsActivatedSubmit() const {
+  return false;
+}
+
+void HTMLFormControlElement::SetActivatedSubmit(bool flag) {}
 
 const HTMLElement& HTMLFormControlElement::ToHTMLElement() const {
   return *this;

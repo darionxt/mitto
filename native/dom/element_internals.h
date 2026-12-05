@@ -15,9 +15,9 @@
 // setFormValue() gives, and the flags and the message of its validity that
 // setValidity() gives, with willValidate, checkValidity() and the rest. Each
 // of those members throws NotSupportedError for any other target. Its value
-// goes into its form's entry list, its form's reset runs formResetCallback,
-// and a form's state comes back with formStateRestoreCallback, as forms do
-// those (runtime.md).
+// goes into its form's entry list, its form's reset runs formResetCallback
+// (html_form_element.h), and a form's state would come back with
+// formStateRestoreCallback, which the Runtime does not restore (runtime.md).
 //
 // Upstream: third_party/blink/renderer/core/html/custom/element_internals.cc
 
@@ -163,6 +163,9 @@ class ElementInternals final : public bindings::ScriptWrappable,
   const HTMLElement& ToHTMLElement() const override;
   bool IsEnumeratable() const override;
   bool IsElementInternals() const override;
+  // Its value, as Blink's AppendToFormData() gives it: a string or a File
+  // with the target's name, which it needs, or the entries of a FormData.
+  void AppendToFormData(FormData& form_data) override;
   bool CustomError() const override;
   bool HasBadInput() const override;
   bool PatternMismatch() const override;

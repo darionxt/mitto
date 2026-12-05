@@ -30,8 +30,14 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_button_element.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/window.h"
 
 namespace mitto {
 
@@ -75,6 +81,104 @@ const bindings::WrapperTypeInfo* HTMLButtonElement::GetWrapperTypeInfo() const {
 
 bool HTMLButtonElement::HasActivationBehavior() const {
   return true;
+}
+
+bool HTMLButtonElement::HandleButtonActivation(Event& event) {
+  HTMLFormElement* const form = Form();
+  if (!form || IsDisabledFormControl()) {
+    return false;
+  }
+  const bool has_command_attr =
+      FindAttribute(u"commandfor") || FindAttribute(u"command");
+  const std::u16string* const type_attr = FindAttribute(u"type");
+  Window* const window = GetDocument().DefaultView();
+  const std::u16string type = Type();
+  if (has_command_attr && type == u"button" &&
+      !(type_attr && base::EqualsCaseInsensitiveASCII(*type_attr, u"button"))) {
+    if (window) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "Buttons associated with forms that include command or commandfor "
+          "attributes are ambiguous, and require a type=button attribute. No "
+          "action will be taken.");
+    }
+    return true;
+  }
+  if (type == u"submit") {
+    if (has_command_attr && type_attr &&
+        base::EqualsCaseInsensitiveASCII(*type_attr, u"submit") && window) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "Buttons with an explicit type=submit will always submit a form, so "
+          "command or commandfor attributes will be ignored.");
+    }
+    event.SetDefaultHandled();
+    return true;
+  }
+  if (type == u"reset") {
+    form->Reset();
+    event.SetDefaultHandled();
+    if (has_command_attr && window) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "Buttons with an explicit type=reset will always reset a form, so "
+          "command or commandfor attributes will be ignored.");
+    }
+    return true;
+  }
+  return false;
+}
+
+void HTMLButtonElement::RunActivationBehavior(
+    Event& event,
+    EventDispatchHandlingState* state) {
+  if (CleanUpActivationBehaviorEnabled()) {
+    if (event.DefaultPrevented() || event.DefaultHandled()) {
+      return;
+    }
+    if (HandleButtonActivation(event)) {
+      return;
+    }
+  }
+  HTMLFormControlElement::RunActivationBehavior(event, state);
+}
+
+void HTMLButtonElement::DefaultEventHandler(Event& event) {
+  if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate" &&
+      HandleButtonActivation(event)) {
+    return;
+  }
+  HTMLFormControlElement::DefaultEventHandler(event);
+}
+
+const HTMLSelectElement* HTMLButtonElement::OwnerSelect() const {
+  const Element* const parent = ParentElement();
+  if (parent && parent->HasHTMLTagName(u"select") &&
+      parent->FirstElementChild() == this &&
+      static_cast<const HTMLSelectElement*>(parent)->UsesMenuList()) {
+    return static_cast<const HTMLSelectElement*>(parent);
+  }
+  return nullptr;
+}
+
+bool HTMLButtonElement::IsActivatedSubmit() const {
+  return is_activated_submit_;
+}
+
+void HTMLButtonElement::SetActivatedSubmit(bool flag) {
+  is_activated_submit_ = flag;
+}
+
+bool HTMLButtonElement::CanBeSuccessfulSubmitButton() const {
+  return Type() == u"submit" && !OwnerSelect();
+}
+
+void HTMLButtonElement::AppendToFormData(FormData& form_data) {
+  const std::u16string* const name = FindAttribute(u"name");
+  if (Type() == u"submit" && name && !name->empty() && is_activated_submit_) {
+    const std::u16string* const value = FindAttribute(u"value");
+    form_data.AppendFromElement(*name, value ? *value : std::u16string());
+  }
 }
 
 int32_t HTMLButtonElement::DefaultTabIndex() const {

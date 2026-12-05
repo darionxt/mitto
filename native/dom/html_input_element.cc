@@ -591,9 +591,40 @@ void HTMLInputElement::UpdateType() {
   }
 }
 
+namespace {
+
+RadioButtonResetScope* g_radio_button_reset_scope = nullptr;
+
+}  // namespace
+
+RadioButtonResetScope::RadioButtonResetScope(const HTMLFormElement& form)
+    : previous_(g_radio_button_reset_scope), form_(form) {
+  g_radio_button_reset_scope = this;
+}
+
+RadioButtonResetScope::~RadioButtonResetScope() {
+  g_radio_button_reset_scope = previous_;
+}
+
+// static
+RadioButtonResetScope* RadioButtonResetScope::Current() {
+  return g_radio_button_reset_scope;
+}
+
+cppgc::Persistent<HTMLInputElement>& RadioButtonResetScope::CheckedButton(
+    std::u16string_view name) {
+  auto found = checked_.find(name);
+  if (found == checked_.end()) {
+    found = checked_.emplace(std::u16string(name), nullptr).first;
+  }
+  return found->second;
+}
+
 bool HTMLInputElement::Checked() const {
+  // The checked attribute of no namespace, as Blink's ParseAttribute() takes
+  // it.
   if (!dirty_checkedness_) {
-    return HasAttribute(u"checked");
+    return FindAttribute(u"checked") != nullptr;
   }
   return is_checked_;
 }
@@ -614,6 +645,26 @@ void HTMLInputElement::SetChecked(bool checked) {
 }
 
 void HTMLInputElement::UncheckOthersOfRadioButtonGroup() {
+  // In a reset of its form, the button of its name that the reset checked
+  // last is the only one checked, once the reset has looked at the group.
+  RadioButtonResetScope* const reset = RadioButtonResetScope::Current();
+  const std::optional<std::u16string_view> name = NameOf(*this);
+  if (reset && name && !name->empty() &&
+      static_cast<const Element*>(Form()) == &reset->Form()) {
+    cppgc::Persistent<HTMLInputElement>& checked = reset->CheckedButton(*name);
+    // A reset can take a button out of the group, as an output's reset
+    // takes out the form inside it, so the one it checked last counts only
+    // while it is still a peer.
+    if (checked && checked->GetCheckableType() == CheckableType::kRadio &&
+        checked->Form() == Form() && NameOf(*checked) == name) {
+      if (checked.Get() != this && checked->Checked()) {
+        checked->SetChecked(false);
+      }
+      checked = this;
+      return;
+    }
+    checked = this;
+  }
   for (HTMLInputElement* other : RadioButtonGroup()) {
     if (other != this && other->Checked()) {
       other->SetChecked(false);
@@ -916,6 +967,61 @@ EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
       return nullptr;
   }
   NOTREACHED();
+}
+
+void HTMLInputElement::RunActivationBehavior(
+    Event& event,
+    EventDispatchHandlingState* state) {
+  if (!CleanUpActivationBehaviorEnabled()) {
+    return;
+  }
+  if (event.DefaultPrevented() || event.DefaultHandled()) {
+    return;
+  }
+  input_type_->HandleDOMActivateEvent(event);
+  if (event.DefaultHandled()) {
+    return;
+  }
+  TextControlElement::RunActivationBehavior(event, state);
+}
+
+void HTMLInputElement::DefaultEventHandler(Event& event) {
+  if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate") {
+    input_type_->HandleDOMActivateEvent(event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+  TextControlElement::DefaultEventHandler(event);
+}
+
+void HTMLInputElement::AppendToFormData(FormData& form_data) {
+  if (input_type_->IsFormDataAppendable()) {
+    input_type_->AppendToFormData(form_data);
+  }
+}
+
+bool HTMLInputElement::IsActivatedSubmit() const {
+  return is_activated_submit_;
+}
+
+void HTMLInputElement::SetActivatedSubmit(bool flag) {
+  is_activated_submit_ = flag;
+}
+
+bool HTMLInputElement::CanBeSuccessfulSubmitButton() const {
+  return input_type_->CanBeSuccessfulSubmitButton();
+}
+
+void HTMLInputElement::ResetImpl() {
+  if (input_type_->GetValueMode() == InputType::ValueMode::kValue) {
+    const std::u16string* const value = FindAttribute(u"value");
+    SetNonDirtyValue(value ? *value : std::u16string());
+  } else if (input_type_->GetValueMode() == InputType::ValueMode::kFilename) {
+    SetNonDirtyValue(std::u16string());
+  }
+  SetChecked(FindAttribute(u"checked") != nullptr);
+  dirty_checkedness_ = false;
 }
 
 void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(

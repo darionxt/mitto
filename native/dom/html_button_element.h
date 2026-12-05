@@ -38,6 +38,9 @@
 
 namespace mitto {
 
+class FormData;
+class HTMLSelectElement;
+
 class HTMLButtonElement final : public HTMLFormControlElement {
  public:
   static HTMLButtonElement* Create(Document& document);
@@ -49,8 +52,20 @@ class HTMLButtonElement final : public HTMLFormControlElement {
 
   int32_t DefaultTabIndex() const override;
 
-  // Node's: activation behaviour, as Blink's button has.
+  // Node's: activation behaviour, as Blink's button has, which Blink runs
+  // as RunActivationBehavior() with CleanUpActivationBehavior, and as its
+  // DOMActivate's default handler without it.
   bool HasActivationBehavior() const override;
+  void RunActivationBehavior(Event& event,
+                             EventDispatchHandlingState* state) override;
+  void DefaultEventHandler(Event& event) override;
+
+  // ListedElement's and HTMLFormControlElement's: a submit button, but a
+  // select's own button, with its name and value as the submitter.
+  void AppendToFormData(FormData& form_data) override;
+  bool CanBeSuccessfulSubmitButton() const override;
+  bool IsActivatedSubmit() const override;
+  void SetActivatedSubmit(bool flag) override;
 
   // The members of the interface beyond its reflected attributes.
   //
@@ -92,8 +107,19 @@ class HTMLButtonElement final : public HTMLFormControlElement {
   // Blink's CanBeCommandInvoker(): not a submit button of a form, one with a
   // form owner and a type attribute that makes it submit.
   bool CanBeCommandInvoker() const;
+  // Blink's OwnerSelect(): the select whose button it is, its first element
+  // child in menu-list mode.
+  const HTMLSelectElement* OwnerSelect() const;
+  // Blink's HandleButtonActivation() for a button of a form that is not
+  // disabled, with Blink's console warnings: a submit button takes the event
+  // as handled, as Blink's does once it has prepared the submission, which
+  // comes with submission (runtime.md); a reset button resets the form; and
+  // one whose command or commandfor attribute left it no type does nothing.
+  // Its command comes later. Returns whether it handled the event.
+  bool HandleButtonActivation(Event& event);
 
   bool command_seen_ = false;
+  bool is_activated_submit_ = false;
 };
 
 }  // namespace mitto

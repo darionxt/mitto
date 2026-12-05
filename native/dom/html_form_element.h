@@ -27,7 +27,9 @@
 // element of an ID or name, or a RadioNodeList of the name for more than one,
 // or the element that last had the name while it stays associated, as
 // Blink's past names map keeps it. Its images, those whose form owner it is,
-// count for its named getter. Submission, reset and validation come later.
+// count for its named getter. reset() resets its controls, and it constructs
+// its entry list for `new FormData(form)`, with its formdata event.
+// Submission comes later.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_element.cc
 
@@ -53,6 +55,8 @@
 
 namespace mitto {
 
+class FormData;
+class HTMLFormControlElement;
 class HTMLFormControlsCollection;
 class HTMLImageElement;
 class HTMLInputElement;
@@ -151,13 +155,27 @@ class HTMLFormElement final : public HTMLElement {
   // layout that a Page has none of (roadmap, M9).
   bool CheckValidity();
   bool ReportValidity();
+
+  // reset(), as Blink's: a reset event that bubbles and that a listener may
+  // cancel, then each form control's reset and each form-associated custom
+  // element's formResetCallback, in tree order, for a form of a document
+  // with a window and not in a reset already.
+  void Reset();
+  // The HTML Standard's constructing the entry list, as Blink's
+  // ConstructEntryList(): the entries of each of its listed elements that is
+  // not disabled, in tree order, `submitter` the activated submit button for
+  // it, then the formdata event with them; or null while it constructs one.
+  FormData* ConstructEntryList(HTMLFormControlElement* submitter);
   // Blink's IsValidElement(), for :valid and :invalid: none of its listed
   // elements is an invalid candidate.
   bool IsValidElement() const;
 
   // Node: the elements that the parser associated with it lose it if it
-  // leaves their tree.
+  // leaves their tree. The submit and reset events of a form inside it stop
+  // here but in their capturing phase, so that no listener of it sees them,
+  // as Blink's HandleLocalEvents() has it.
   void RemovedFrom(Node& insertion_point) override;
+  void HandleLocalEvents(Event& event) override;
 
  private:
   // Fires the invalid events of CheckValidity(), adds the elements whose
@@ -200,6 +218,8 @@ class HTMLFormElement final : public HTMLElement {
   bool has_elements_associated_by_parser_ = false;
   bool has_elements_associated_by_form_attribute_ = false;
   bool did_finish_parsing_children_ = false;
+  bool is_in_reset_function_ = false;
+  bool is_constructing_entry_list_ = false;
 };
 
 // The root of the tree that `node` is in, as Blink's

@@ -39,6 +39,11 @@
 
 namespace mitto {
 
+// Whether CleanUpActivationBehavior is on, as it is in Chrome 157, under
+// which Blink runs a control's activation as its activation behaviour, and
+// otherwise as the default handler of its DOMActivate.
+bool CleanUpActivationBehaviorEnabled();
+
 class HTMLFormControlElement : public HTMLElement, public ListedElement {
  public:
   ~HTMLFormControlElement() override;
@@ -61,6 +66,18 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   // candidate's, and a fieldset's.
   virtual bool MatchesValidityPseudoClasses() const;
 
+  // The HTML Standard's reset algorithm, which its form's reset() runs, as
+  // Blink's Reset() runs its subclass's ResetImpl(): nothing, but for a
+  // control with a value or a state to go back to.
+  void Reset() { ResetImpl(); }
+
+  // A submit button, as Blink's CanBeSuccessfulSubmitButton() says, which
+  // `new FormData(form, submitter)` takes, and whether it is the submitter
+  // of the entry list that its form constructs now.
+  virtual bool CanBeSuccessfulSubmitButton() const;
+  virtual bool IsActivatedSubmit() const;
+  virtual void SetActivatedSubmit(bool flag);
+
   // Node: disabled as ListedElement says.
   bool IsDisabledFormControl() const override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -74,6 +91,8 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
 
  protected:
   HTMLFormControlElement(Document& document, const std::u16string& local_name);
+
+  virtual void ResetImpl() {}
 };
 
 }  // namespace mitto

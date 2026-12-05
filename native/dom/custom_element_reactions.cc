@@ -184,6 +184,9 @@ void CustomElementReaction::Invoke(Element& element) {
     case Kind::kFormDisabled:
       definition.RunFormDisabledCallback(element, is_disabled_);
       return;
+    case Kind::kFormReset:
+      definition.RunFormResetCallback(element);
+      return;
   }
 }
 

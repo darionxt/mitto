@@ -69,6 +69,15 @@ void HTMLOutputElement::ReplaceAllWithText(const std::u16string& text) {
   }
 }
 
+void HTMLOutputElement::ResetImpl() {
+  const std::u16string default_value = DefaultValue();
+  if (default_value == Value()) {
+    return;
+  }
+  ReplaceAllWithText(default_value);
+  is_default_value_mode_ = true;
+}
+
 std::u16string HTMLOutputElement::Value() const {
   return DescendantTextContent();
 }

@@ -33,6 +33,7 @@
 #include "mitto/bindings/v8_html_text_area_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/platform_locale.h"
 #include "mitto/dom/text.h"
@@ -260,6 +261,22 @@ int32_t HTMLTextAreaElement::DefaultTabIndex() const {
 
 bool HTMLTextAreaElement::IsLabelable() const {
   return true;
+}
+
+void HTMLTextAreaElement::AppendToFormData(FormData& form_data) {
+  const std::u16string* const name = FindAttribute(u"name");
+  if (!name || name->empty()) {
+    return;
+  }
+  form_data.AppendFromElement(*name, Value());
+  if (const std::u16string* const dirname = FindAttribute(u"dirname")) {
+    form_data.AppendFromElement(*dirname, DirectionForFormData());
+  }
+}
+
+void HTMLTextAreaElement::ResetImpl() {
+  SetNonDirtyValue(DefaultValue(),
+                   TextControlSetValueSelection::kSetSelectionToEnd);
 }
 
 Node* HTMLTextAreaElement::CloneWithoutChildren(Document& document) const {

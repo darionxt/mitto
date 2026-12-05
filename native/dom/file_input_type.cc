@@ -23,8 +23,10 @@
 
 #include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/blob_data.h"
 #include "mitto/dom/file.h"
 #include "mitto/dom/file_list.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/platform_locale.h"
 
@@ -37,6 +39,23 @@ FileInputType::FileInputType(HTMLInputElement& element)
 void FileInputType::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(file_list_);
   InputType::Trace(visitor);
+}
+
+void FileInputType::AppendToFormData(FormData& form_data) const {
+  const std::u16string* const attribute = GetElement().FindAttribute(u"name");
+  const std::u16string name = attribute ? *attribute : std::u16string();
+  if (!file_list_ || file_list_->Length() == 0) {
+    // Blink's File of an empty path, which its blob gives the type of a
+    // file of no known type.
+    form_data.AppendFromElement(
+        name, File::Create(std::u16string(), std::u16string(), std::nullopt,
+                           BlobDataHandle::Create(std::string(),
+                                                  "application/octet-stream")));
+    return;
+  }
+  for (uint32_t i = 0; i < file_list_->Length(); ++i) {
+    form_data.AppendFromElement(name, file_list_->Item(i));
+  }
 }
 
 FileList* FileInputType::Files() {

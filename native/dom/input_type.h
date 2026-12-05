@@ -57,7 +57,9 @@
 
 namespace mitto {
 
+class Event;
 class FileList;
+class FormData;
 class HTMLInputElement;
 enum class TextControlSetValueSelection;
 
@@ -161,6 +163,20 @@ class InputType : public cppgc::GarbageCollected<InputType> {
 
   // Whether the dir attribute's auto reads the element's value.
   virtual bool IsAutoDirectionalityFormAssociated() const;
+
+  // The element's entries of its form's entry list (html_form_element.h), as
+  // Blink's types give them: whether it has any, which needs a name but for
+  // an image button; the name and the value, and the dirname attribute's
+  // entry, or what the type gives instead.
+  virtual bool IsFormDataAppendable() const;
+  virtual void AppendToFormData(FormData& form_data) const;
+  // Whether it is a submit button, a submit or an image button, which an
+  // entry list may take as its submitter.
+  virtual bool CanBeSuccessfulSubmitButton() const;
+  // Blink's HandleDOMActivateEvent(), which the element's activation
+  // behaviour runs: a reset button resets its form owner, and marks the event
+  // handled. Submit and image buttons submit, which comes with submission.
+  virtual void HandleDOMActivateEvent(Event& event);
   virtual bool SupportsPlaceholder() const;
   virtual bool SupportsReadOnly() const;
   // Whether the selection API applies: a text field's of the types text,
