@@ -14,6 +14,10 @@ const bindings::WrapperTypeInfo* HTMLMediaElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLMediaElement::kWrapperTypeInfo;
 }
 
+bool HTMLMediaElement::IsInteractiveContent() const {
+  return FindAttribute(u"controls");
+}
+
 std::u16string HTMLMediaElement::Preload() const {
   const std::u16string* value = FindAttribute(u"preload");
   if (value && base::EqualsCaseInsensitiveASCII(*value, u"none")) {

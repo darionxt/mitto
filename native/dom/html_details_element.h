@@ -32,6 +32,8 @@ class HTMLDetailsElement final : public HTMLElement {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
+  // HTMLElement's: details are interactive content.
+  bool IsInteractiveContent() const override;
 
   // Whether it has the open attribute.
   bool IsOpen() const;

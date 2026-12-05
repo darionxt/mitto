@@ -24,6 +24,9 @@ class HTMLMediaElement : public HTMLElement {
   std::u16string Preload() const;
   void SetPreload(const std::u16string& value);
 
+  // HTMLElement's: interactive content with a controls attribute.
+  bool IsInteractiveContent() const override;
+
  protected:
   HTMLMediaElement(Document& document, const std::u16string& local_name);
 };

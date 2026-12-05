@@ -21,9 +21,9 @@
 // Boston, MA 02110-1301, USA.
 //
 // The button element, as Blink's HTMLButtonElement: a labelable form control
-// with its type, its form attributes and its command attributes. It has
-// activation behaviour, as Blink's has, though it submits and resets no form
-// yet, so that a click inside it leaves a summary alone.
+// with its type, its form attributes, its command attributes and its popover
+// target. Its activation resets its form, runs its command or shows or hides
+// its popover target, as Blink's does, though it submits no form yet.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_button_element.cc
 
@@ -39,6 +39,7 @@
 namespace mitto {
 
 class FormData;
+class HTMLFormElement;
 class HTMLSelectElement;
 
 class HTMLButtonElement final : public HTMLFormControlElement {
@@ -81,17 +82,22 @@ class HTMLButtonElement final : public HTMLFormControlElement {
   void SetFormEnctype(const std::u16string& enctype);
   std::u16string FormMethod() const;
   void SetFormMethod(const std::u16string& method);
-  // CommandInvokerElement's: as Blink's HTMLElement::command(), the command
-  // attribute's keyword in lower case, or its value if it starts with "--",
-  // of a button that can invoke commands, else ""; and the commandfor
-  // element, which element reflection gives.
-  std::u16string Command() const;
+  // CommandInvokerElement's: command, which HTMLElement::Command() gives,
+  // and the commandfor element, which element reflection gives.
   void SetCommand(const std::u16string& command);
   Element* CommandForElement() const;
   void SetCommandForElement(Element* element);
 
-  // HTMLElement:
+  // HTMLElement's: a button is labelable, interactive content, and can invoke
+  // commands, unless it is a submit button of a form, one with a form owner
+  // and a type attribute that makes it submit, as Blink's
+  // CanBeCommandInvoker() says.
   bool IsLabelable() const override;
+  bool IsInteractiveContent() const override;
+  bool CanBeCommandInvoker() const override;
+
+  // HTMLFormControlElement's: a button can show or hide a popover.
+  bool SupportsPopoverTriggering() const override;
 
   // Element:
   void AttributeChanged(const QualifiedName& name,
@@ -104,19 +110,18 @@ class HTMLButtonElement final : public HTMLFormControlElement {
   bool RecalcWillValidate() const override;
 
  private:
-  // Blink's CanBeCommandInvoker(): not a submit button of a form, one with a
-  // form owner and a type attribute that makes it submit.
-  bool CanBeCommandInvoker() const;
   // Blink's OwnerSelect(): the select whose button it is, its first element
   // child in menu-list mode.
   const HTMLSelectElement* OwnerSelect() const;
-  // Blink's HandleButtonActivation() for a button of a form that is not
-  // disabled, with Blink's console warnings: a submit button takes the event
-  // as handled, as Blink's does once it has prepared the submission, which
-  // comes with submission (runtime.md); a reset button resets the form; and
-  // one whose command or commandfor attribute left it no type does nothing.
-  // Its command comes later. Returns whether it handled the event.
+  // Blink's HandleButtonActivation(): what an enabled button of a form does
+  // for its form, else its command. Returns whether it did either.
   bool HandleButtonActivation(Event& event);
+  // The form's part of it, with Blink's console warnings: a submit button
+  // takes the event as handled, as Blink's does once it has prepared the
+  // submission, which comes with submission (runtime.md); a reset button
+  // resets the form; and one whose command or commandfor attribute left it no
+  // type does nothing. Returns whether it handled the event.
+  bool HandleFormActivation(HTMLFormElement& form, Event& event);
 
   bool command_seen_ = false;
   bool is_activated_submit_ = false;

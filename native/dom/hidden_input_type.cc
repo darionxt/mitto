@@ -63,6 +63,10 @@ bool HiddenInputType::IsAutoDirectionalityFormAssociated() const {
   return true;
 }
 
+bool HiddenInputType::IsInteractiveContent() const {
+  return false;
+}
+
 bool HiddenInputType::SupportsValidation() const {
   return false;
 }

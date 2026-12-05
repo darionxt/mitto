@@ -40,8 +40,13 @@ class EventDispatcher final {
   static DispatchEventResult DispatchEvent(Node& node, Event& event);
   // Dispatches the click that the HTML Standard's click() fires at `node`:
   // a PointerEvent that bubbles and that its listeners can cancel, which no
-  // person started, and nothing at a node already in the middle of one.
-  static void DispatchSimulatedClick(Node& node);
+  // person started, and nothing at a disabled form control or a node already
+  // in the middle of one. For a non-null `underlying_event`, it is the click
+  // that the user agent fires for that event, as a label does at its control,
+  // as Blink's SimulatedClickCreationScope::kFromUserAgent makes it: it takes
+  // that event's modifier keys, buttons, place, pointer, time stamp and trust.
+  static void DispatchSimulatedClick(Node& node,
+                                     Event* underlying_event = nullptr);
 
   EventDispatcher(const EventDispatcher&) = delete;
   EventDispatcher& operator=(const EventDispatcher&) = delete;

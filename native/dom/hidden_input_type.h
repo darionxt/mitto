@@ -55,6 +55,7 @@ class HiddenInputType final : public InputType {
   bool SupportsValidation() const override;
   // One named _charset_, in any case, gives the entry list's encoding.
   void AppendToFormData(FormData& form_data) const override;
+  bool IsInteractiveContent() const override;
 };
 
 }  // namespace mitto

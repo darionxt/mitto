@@ -102,6 +102,10 @@ HTMLImageElement::HTMLImageElement(Document& document)
 
 HTMLImageElement::~HTMLImageElement() = default;
 
+bool HTMLImageElement::IsInteractiveContent() const {
+  return FindAttribute(u"usemap");
+}
+
 const bindings::WrapperTypeInfo* HTMLImageElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLImageElement::kWrapperTypeInfo;
 }

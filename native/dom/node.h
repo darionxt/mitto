@@ -340,8 +340,11 @@ class Node : public EventTarget {
   // submit and reset events there.
   virtual void HandleLocalEvents(Event& event);
   // Fires the click of the HTML Standard's click(), as Blink's
-  // DispatchSimulatedClick() does for a script.
+  // DispatchSimulatedClick() does for a script, and the click that the user
+  // agent fires for `underlying_event`, as a label does at its control
+  // (event_dispatcher.h).
   void DispatchSimulatedClick();
+  void DispatchSimulatedClick(Event& underlying_event);
 
   // The registrations of the MutationObservers that observe the node
   // (mutation_observer.h), null until the first.

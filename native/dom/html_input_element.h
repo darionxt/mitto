@@ -195,6 +195,11 @@ class HTMLInputElement final : public TextControlElement {
   // the default handler of its DOMActivate instead.
   void DefaultEventHandler(Event& event) override;
 
+  // HTMLElement's and HTMLFormControlElement's, as its type says: whether it
+  // is interactive content, and whether it can show or hide a popover.
+  bool IsInteractiveContent() const override;
+  bool SupportsPopoverTriggering() const override;
+
   // ListedElement's and HTMLFormControlElement's: its type's entries, for a
   // type that has any, and whether it is a submit button and the submitter.
   void AppendToFormData(FormData& form_data) override;

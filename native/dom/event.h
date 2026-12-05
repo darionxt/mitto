@@ -75,6 +75,7 @@ class Event : public bindings::ScriptWrappable {
   // The time that timeStamp counts, which is when the event was made unless
   // this says otherwise, as Blink's Event takes a platform time stamp.
   void SetPlatformTimeStamp(base::TimeTicks time) { created_ = time; }
+  base::TimeTicks PlatformTimeStamp() const { return created_; }
   void InitEvent(const std::u16string& type, bool bubbles, bool cancelable);
   EventTarget* SrcElement() const { return Target(); }
   bool LegacyReturnValue() const { return !canceled_; }

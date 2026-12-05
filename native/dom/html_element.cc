@@ -15,6 +15,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
+#include "mitto/dom/command_event.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_registry.h"
@@ -1189,6 +1190,189 @@ const HTMLElement* HTMLElement::TopLayerElementPopoverAncestor(
   return FindTopmostPopoverAncestor(top_layer_element,
                                     /*new_popovers_invoker=*/nullptr,
                                     /*is_popover=*/false);
+}
+
+void HTMLElement::InvokePopover(Element& invoker) {
+  CHECK(IsPopover());
+  if (!PopoverOpen()) {
+    ShowPopoverInternal(&invoker, /*exception_state=*/nullptr);
+  } else {
+    popover_data_->set_invoker(&invoker);
+  }
+}
+
+// Commands.
+
+// static
+CommandEventType HTMLElement::GetCommandEventType(
+    const std::u16string& action) {
+  if (action.empty()) {
+    return CommandEventType::kNone;
+  }
+  if (action.starts_with(u"--")) {
+    return CommandEventType::kCustom;
+  }
+  static constexpr struct {
+    std::u16string_view keyword;
+    CommandEventType type;
+  } kCommands[] = {
+      {u"toggle-popover", CommandEventType::kTogglePopover},
+      {u"show-popover", CommandEventType::kShowPopover},
+      {u"hide-popover", CommandEventType::kHidePopover},
+      {u"close", CommandEventType::kClose},
+      {u"show-modal", CommandEventType::kShowModal},
+      {u"request-close", CommandEventType::kRequestClose},
+  };
+  for (const auto& command : kCommands) {
+    if (base::EqualsCaseInsensitiveASCII(action, command.keyword)) {
+      return command.type;
+    }
+  }
+  return CommandEventType::kNone;
+}
+
+bool HTMLElement::CanBeCommandInvoker() const {
+  return false;
+}
+
+std::u16string HTMLElement::Command() const {
+  if (!CanBeCommandInvoker()) {
+    return std::u16string();
+  }
+  const std::u16string* const action = FindAttribute(u"command");
+  if (!action) {
+    return std::u16string();
+  }
+  switch (GetCommandEventType(*action)) {
+    case CommandEventType::kNone:
+      return std::u16string();
+    case CommandEventType::kCustom:
+      return *action;
+    default:
+      return base::ToLowerASCII(*action);
+  }
+}
+
+Element* HTMLElement::ResolvedCommandForElement() const {
+  // IsInTreeScope(): in a document or a shadow tree.
+  if ((!IsConnected() && !IsInShadowTree()) || IsDisabledFormControl() ||
+      !CanBeCommandInvoker()) {
+    return nullptr;
+  }
+  // GetElementAttributeResolvingReferenceTarget().
+  Element* const element = GetElementAttribute(u"commandfor");
+  return element ? element->GetShadowReferenceTargetOrSelf() : nullptr;
+}
+
+bool HTMLElement::HandleCommandForActivation() {
+  if (!CanBeCommandInvoker()) {
+    return false;
+  }
+  // Buttons with a commandfor dispatch a CommandEvent at the target of the
+  // invoker, and run its HandleCommandInternal() to perform default logic.
+  const cppgc::Persistent<Element> command_target(ResolvedCommandForElement());
+  if (!command_target) {
+    return false;
+  }
+  const std::u16string action = Command();
+  if (action.empty()) {
+    return false;
+  }
+  const CommandEventType command_event_type = GetCommandEventType(action);
+  // Element's IsValidBuiltinCommand() takes none of the commands that Chrome
+  // 157 enables.
+  HTMLElement* const html_target =
+      command_target->IsHTMLElement()
+          ? static_cast<HTMLElement*>(command_target.Get())
+          : nullptr;
+  const bool is_valid_builtin =
+      html_target &&
+      html_target->IsValidBuiltinCommand(*this, command_event_type);
+  if (!is_valid_builtin && command_event_type != CommandEventType::kCustom) {
+    return false;
+  }
+  // commandfor and popovertarget shouldn't be combined, so warn. This comes
+  // after the early returns above, which are the cases where no command runs
+  // and popovertarget is therefore honored, not ignored.
+  if (FindAttribute(u"popovertarget")) {
+    if (Window* const window = GetDocument().DefaultView()) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "popovertarget is ignored on elements with commandfor.");
+    }
+  }
+  bindings::CommandEventInit init;
+  init.cancelable = true;
+  // ShadowRootReferenceTarget makes it composed.
+  init.composed = true;
+  init.command = action;
+  init.source = this;
+  CommandEvent* const command_event = CommandEvent::Create(u"command", init);
+  command_event->SetTrusted(true);
+  command_target->DispatchEvent(command_event);
+  if (!command_event->DefaultPrevented() &&
+      command_event_type != CommandEventType::kCustom) {
+    // The target was an HTML element when the command was valid, and an
+    // element stays of its namespace.
+    html_target->HandleCommandInternal(*this, command_event_type);
+  }
+  return true;
+}
+
+bool HTMLElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                        CommandEventType command) {
+  // IsValidBuiltinPopoverCommand().
+  return command == CommandEventType::kTogglePopover ||
+         command == CommandEventType::kHidePopover ||
+         command == CommandEventType::kShowPopover;
+}
+
+bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
+                                        CommandEventType command) {
+  if (!IsValidBuiltinCommand(invoker, command)) {
+    return false;
+  }
+  if (PopoverType() == PopoverValueType::kNone) {
+    return false;
+  }
+  const cppgc::Persistent<HTMLElement> self(this);
+  Document& document = GetDocument();
+  // Blink's light dismiss, focus and the top layer, which come first or go
+  // with it in Chrome, are not a Page's yet (roadmap, M9).
+  const bool can_show =
+      IsPopoverReady(PopoverTriggerAction::kShow, /*exception_state=*/nullptr,
+                     /*include_event_handler_text=*/true, &document) &&
+      (command == CommandEventType::kTogglePopover ||
+       command == CommandEventType::kShowPopover);
+  const bool can_hide =
+      IsPopoverReady(PopoverTriggerAction::kHide, /*exception_state=*/nullptr,
+                     /*include_event_handler_text=*/true, &document) &&
+      (command == CommandEventType::kTogglePopover ||
+       command == CommandEventType::kHidePopover);
+  if (can_hide) {
+    HidePopoverInternal(
+        &invoker,
+        HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
+        /*exception_state=*/nullptr);
+    return true;
+  }
+  if (can_show) {
+    InvokePopover(invoker);
+    return true;
+  }
+  if (command == CommandEventType::kShowPopover && PopoverOpen()) {
+    // A show-popover command invoker "upgrades" to a command invoker.
+    popover_data_->set_invoker(&invoker);
+    return true;
+  }
+  // The fullscreen commands that follow in Blink are behind
+  // HTMLCommandActionsV2.
+  return false;
+}
+
+bool HTMLElement::IsInteractiveContent() const {
+  // HTMLEmbedElement's and HTMLIFrameElement's.
+  return HasHTMLTagName(u"embed") || HasHTMLTagName(u"iframe");
 }
 
 Node::InsertionNotificationRequest HTMLElement::InsertedInto(

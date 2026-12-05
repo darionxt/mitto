@@ -23,8 +23,9 @@
 // fieldset, input, output, select and textarea, each a listed element with
 // its form owner (listed_element.h), which the form attribute of the bindings
 // gives, disabled as ListedElement says, and the form owner whose scope an
-// event handler content attribute runs in. Their own behaviour is in their
-// classes; validation comes later.
+// event handler content attribute runs in, and a button's or an input's
+// popover target, which its activation shows or hides. Their own behaviour is
+// in their classes.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element.cc
 
@@ -33,6 +34,7 @@
 
 #include <string>
 
+#include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/visitor.h"
@@ -77,6 +79,24 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual bool CanBeSuccessfulSubmitButton() const;
   virtual bool IsActivatedSubmit() const;
   virtual void SetActivatedSubmit(bool flag);
+  // Blink's IsSuccessfulSubmitButton(): one that is not disabled.
+  bool IsSuccessfulSubmitButton() const;
+
+  // PopoverTargetAttributes' popoverTargetElement, which element reflection
+  // gives.
+  Element* PopoverTargetElement() const;
+  void SetPopoverTargetElement(Element* element);
+  // Whether it can show or hide a popover, as Blink's
+  // SupportsPopoverTriggering() says: a button, and an input of a button
+  // type.
+  virtual bool SupportsPopoverTriggering() const;
+
+  // Node's: Blink's popover invoker activation, which runs as its activation
+  // behaviour with CleanUpActivationBehavior, unless the click was canceled
+  // or handled, and as its DOMActivate's default handler without it.
+  void RunActivationBehavior(Event& event,
+                             EventDispatchHandlingState* state) override;
+  void DefaultEventHandler(Event& event) override;
 
   // Node: disabled as ListedElement says.
   bool IsDisabledFormControl() const override;
@@ -93,6 +113,28 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   HTMLFormControlElement(Document& document, const std::u16string& local_name);
 
   virtual void ResetImpl() {}
+
+ private:
+  // The popover target and what the popovertargetaction attribute asks of
+  // it, as Blink's PopoverTargetElement keeps them, the command that does it.
+  struct PopoverTarget {
+    // On the stack, as each one is.
+    RAW_PTR_EXCLUSION HTMLElement* popover = nullptr;
+    CommandEventType action = CommandEventType::kNone;
+  };
+
+  // Blink's IsValidPopoverTrigger(): an enabled control in a tree that can
+  // show or hide a popover, but not a submit button of a form.
+  bool IsValidPopoverTrigger() const;
+  // Blink's popoverTargetElement(): the popover that popovertarget names, or
+  // its shadow root's reference target, with the command of
+  // popovertargetaction, toggle-popover unless it says show or hide, for a
+  // valid trigger, else none.
+  PopoverTarget GetPopoverTarget() const;
+  // Blink's HandlePopoverTriggering(): runs that command on the popover, as
+  // a command of the popover's own does but with no CommandEvent, unless the
+  // click came from inside the popover, inside this control.
+  void HandlePopoverTriggering(Event& event);
 };
 
 }  // namespace mitto

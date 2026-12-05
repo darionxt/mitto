@@ -1639,6 +1639,10 @@ void Node::DispatchSimulatedClick() {
   EventDispatcher::DispatchSimulatedClick(*this);
 }
 
+void Node::DispatchSimulatedClick(Event& underlying_event) {
+  EventDispatcher::DispatchSimulatedClick(*this, &underlying_event);
+}
+
 void Node::HandleLocalEvents(Event& event) {
   FireEventListeners(&event);
 }

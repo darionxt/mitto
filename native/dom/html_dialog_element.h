@@ -50,6 +50,26 @@ class HTMLDialogElement final : public HTMLElement {
   void RequestClose(const std::optional<std::u16string>& return_value,
                     bindings::ExceptionState& exception_state);
 
+  // What showModal(), close() and requestClose() do for `invoker`, the
+  // element whose command runs them, or null, which their beforetoggle and
+  // toggle events take as their source, as Blink's showModal(), close() and
+  // RequestCloseInternal() take it. ShowModalInternal() throws nothing for a
+  // null `exception_state`.
+  void ShowModalInternal(Element* invoker,
+                         bindings::ExceptionState* exception_state);
+  void CloseInternal(const std::optional<std::u16string>& return_value,
+                     Element* invoker);
+  void RequestCloseInternal(const std::optional<std::u16string>& return_value,
+                            Element* invoker);
+
+  // HTMLElement's: the dialog commands, show-modal, close and request-close,
+  // as Blink's, with its console messages for those that do nothing. A
+  // command's return value is its button's value attribute.
+  bool IsValidBuiltinCommand(HTMLElement& invoker,
+                             CommandEventType command) override;
+  bool HandleCommandInternal(HTMLElement& invoker,
+                             CommandEventType command) override;
+
   // Whether it has the open attribute.
   bool IsOpen() const;
   // Whether showModal() opened it, which :modal matches, until close() or a
@@ -76,7 +96,7 @@ class HTMLDialogElement final : public HTMLElement {
   // left its document. Otherwise queues toggle as Blink does: in a task of
   // the DOM manipulation task source that replaces the one still to fire and
   // keeps its old state.
-  bool DispatchToggleEvents(bool opening, bool as_modal);
+  bool DispatchToggleEvents(bool opening, Element* source, bool as_modal);
   void DispatchPendingToggleEvent();
   // close fires at the next animation frame, before its callbacks, and only
   // for a document that has a window.
@@ -95,6 +115,8 @@ class HTMLDialogElement final : public HTMLElement {
 
   std::u16string return_value_;
   std::optional<std::u16string> request_close_return_value_;
+  // The invoker of the requestClose() that its close watcher runs.
+  cppgc::Member<Element> request_close_source_element_;
   bool is_modal_ = false;
   // close() runs, so that removing the open attribute does nothing else.
   bool is_closing_ = false;

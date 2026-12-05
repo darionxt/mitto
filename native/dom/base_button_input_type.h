@@ -53,6 +53,7 @@ class BaseButtonInputType : public InputType {
   bool IsAutoDirectionalityFormAssociated() const override;
   // None: a submit or an image button gives its entries as the submitter.
   void AppendToFormData(FormData& form_data) const override;
+  bool SupportsPopoverTriggering() const override;
 
  protected:
   BaseButtonInputType(Type type, HTMLInputElement& element);

@@ -53,6 +53,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_navigation.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
@@ -113,6 +114,11 @@ int32_t HTMLAnchorElementBase::DefaultTabIndex() const {
   return 0;
 }
 
+bool HTMLAnchorElementBase::IsInteractiveContent() const {
+  // IsLink().
+  return FindAttribute(u"href");
+}
+
 bool HTMLAnchorElementBase::HasActivationBehavior() const {
   return FindAttribute(u"href");
 }
@@ -120,16 +126,31 @@ bool HTMLAnchorElementBase::HasActivationBehavior() const {
 void HTMLAnchorElementBase::RunActivationBehaviorBeforeDOMActivate(
     Event& event,
     EventDispatchHandlingState* state) {
+  if (!CleanUpActivationBehaviorEnabled()) {
+    return;
+  }
   if (event.DefaultPrevented() || event.DefaultHandled()) {
     return;
   }
+  if (IsLinkClick(event)) {
+    HandleClick(event);
+  }
+}
+
+void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
+  if (!CleanUpActivationBehaviorEnabled() && IsLinkClick(event)) {
+    HandleClick(event);
+    return;
+  }
+  HTMLElement::DefaultEventHandler(event);
+}
+
+bool HTMLAnchorElementBase::IsLinkClick(const Event& event) const {
   // AnchorElementUtils::IsLinkClick() and IsLiveLink(): a click of a mouse
   // event at a link. Its button is the left one, as click() gives: a Known
   // Gap for a page's own MouseEvent of another button.
-  if (event.Type() == u"click" && event.IsMouseEvent() &&
-      FindAttribute(u"href")) {
-    HandleClick(event);
-  }
+  return event.Type() == u"click" && event.IsMouseEvent() &&
+         FindAttribute(u"href");
 }
 
 namespace {

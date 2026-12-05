@@ -67,16 +67,21 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
     return EnsureTokenList(u"rel", DOMTokenList::SupportedTokens::kRel);
   }
 
-  // HTMLElement's: a link with href is draggable by default, and focusable.
+  // HTMLElement's: a link with href is draggable by default, focusable, and
+  // interactive content.
   bool Draggable() const override;
   int32_t DefaultTabIndex() const override;
+  bool IsInteractiveContent() const override;
   // Node's: a link has activation behaviour, as Blink's has for one with
   // href, which a click that nothing canceled or handled runs before
-  // DOMActivate: it follows the link.
+  // DOMActivate: it follows the link. Without CleanUpActivationBehavior,
+  // Blink follows it from the default handler of a click that reaches it
+  // instead, whatever the click's activation target is.
   bool HasActivationBehavior() const override;
   void RunActivationBehaviorBeforeDOMActivate(
       Event& event,
       EventDispatchHandlingState* state) override;
+  void DefaultEventHandler(Event& event) override;
 
  protected:
   HTMLAnchorElementBase(Document& document, const std::u16string& local_name);
@@ -88,6 +93,8 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
   ResolvedURL Url() const override;
   void SetUrl(const ResolvedURL& url) override;
   std::u16string Input() const override;
+  // Whether `event` follows the link: a click of a mouse event at a link.
+  bool IsLinkClick(const Event& event) const;
   // HandleClick(): pings what the ping attribute names, and follows the link
   // that a click activated.
   void HandleClick(Event& event);

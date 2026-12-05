@@ -94,6 +94,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   void Trace(cppgc::Visitor* visitor) const override;
   int32_t DefaultTabIndex() const override;
   bool IsLabelable() const override;
+  bool IsInteractiveContent() const override;
 
   // The members of the interface beyond its reflected attributes.
   std::u16string IDLExposedAutofillValue() const;
