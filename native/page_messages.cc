@@ -955,8 +955,11 @@ bool IsFormContentType(std::string_view type) {
 // Why a navigation's request that has a method, header lines or a body is not
 // a form's submission as Blink's FormSubmission makes it: a POST of the
 // top-level frame or of an iframe, of a body of bytes, whose only line is the
-// Content-Type of a form's. The navigations of an object's and an embed's
-// frame take none.
+// Content-Type of a form's, or a reload's of one with no line, which a
+// document that a javascript: URL or XSLT put in the POST's place sends, as
+// DocumentLoader::CreateWebNavigationParamsToCloneDocument() keeps the
+// method and body but not the Content-Type. The navigations of an object's
+// and an embed's frame take none.
 std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
   if (request.kind != PageRequestKind::kNavigation &&
       request.kind != PageRequestKind::kIframe) {
@@ -968,9 +971,10 @@ std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
                      IsFormContentType(headers.substr(
                          kContentTypeLinePrefix.size(),
                          headers.size() - kContentTypeLinePrefix.size() - 1));
-  if (request.method != "POST" || !request.body || !typed) {
+  if (request.method != "POST" || !request.body ||
+      !(typed || (request.reload && headers.empty()))) {
     return "a navigation that is not a POST of a body whose only line is a "
-           "form's Content-Type";
+           "form's Content-Type, or a reload's with none";
   }
   return std::nullopt;
 }

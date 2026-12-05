@@ -435,15 +435,22 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             "navigation-with-a-method",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=3)})",
             "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
-            "a form's Content-Type",
+            "a form's Content-Type, or a reload's with none",
             id="navigation-with-a-method",
         ),
         pytest.param(
             "navigation-post-of-no-form-s-type",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', lines='Content-Type: application/json\n', kind=11, body=b'{}')})",
             "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
-            "a form's Content-Type",
+            "a form's Content-Type, or a reload's with none",
             id="navigation-post-of-no-form-s-type",
+        ),
+        pytest.param(
+            "navigation-post-of-no-type-that-does-not-reload",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=3, body=b'a=1')})",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
+            "a form's Content-Type, or a reload's with none",
+            id="navigation-post-of-no-type-that-does-not-reload",
         ),
         pytest.param(
             "object-frame-with-a-method",

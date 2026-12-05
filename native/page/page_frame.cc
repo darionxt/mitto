@@ -654,6 +654,11 @@ void PageFrame::CommitReplacement(std::u16string source,
   const HistoryItem* const old_item = window_->CurrentHistoryItem();
   const std::optional<HistoryItem> old_history_item =
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
+  // The form's POST that the document's loader keeps, which the clone keeps
+  // as its http_method_ and http_body_, but not its http_content_type_, so a
+  // reload of the result sends the body again without a Content-Type.
+  const scoped_refptr<const base::RefCountedString> post_body =
+      old_document->LoaderPostBody();
   PageDocumentCommitted committed;
   committed.source = PageDocumentSource::kReplacement;
   committed.reason = reason;
@@ -824,6 +829,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->InitContentSecurityPolicies(
       old_document->GetContentSecurityPolicy()->GetParsedPolicies());
   document->SetHttpStatusCode(old_document->HttpStatusCode());
+  document->SetLoaderPost(post_body, std::string());
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
@@ -860,6 +866,7 @@ void PageFrame::CommitReplacement(std::u16string source,
                              HistoryNavigationType::kDifferentDocument);
   item.protect_url_in_navigation_api =
       old_history_item && old_history_item->protect_url_in_navigation_api;
+  item.form_data = post_body;
   if (parent_) {
     // The frame's entry takes the result, with the record of the document
     // that it replaces where it had one, which the Session gave the result
