@@ -1055,6 +1055,12 @@ def test_an_enforce_range_integer_and_an_item_of_a_sequence_convert_as_blinks_do
     assert types.argument_type(milliseconds, "a") == "uint64_t"
     converted = "\n".join(types.from_v8(milliseconds, "info[0]", "ms", Site(fail="return;", argument_index=0), "a"))
     assert 'FromV8IntegerEnforceRange(isolate, info[0], "unsigned long long", exception_state, &ms)' in converted
+    # A nullable one converts null and undefined to null, as WebTransportOptions' stream counts do.
+    count = IdlType(TypeKind.INTEGER, "unsigned short", nullable=True, extended_attributes=_extended("EnforceRange"))
+    assert types.argument_type(count, "a") == "std::optional<uint16_t>"
+    nullable = "\n".join(types.from_v8(count, "info[0]", "n", Site(fail="return;", argument_index=0), "a"))
+    assert "if (!info[0]->IsNullOrUndefined()) {" in nullable
+    assert 'FromV8IntegerEnforceRange(isolate, info[0], "unsigned short", exception_state, &n_value)' in nullable
     # An item has NativeValue()'s message, as AbortSignal.any([{}]) throws in Chrome.
     items = "\n".join(types.from_v8(signals, "info[0]", "list", Site(fail="return;", argument_index=0), "a"))
     assert 'ExceptionMessages::FailedToConvertJSValue("AbortSignal")' in items

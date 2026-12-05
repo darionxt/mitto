@@ -44,6 +44,10 @@ class ResolvedURL {
   std::u16string QueryWithLeadingQuestionMark() const;
   // "#" and the fragment, or "" for none.
   std::u16string FragmentIdentifierWithLeadingNumberSign() const;
+  // Whether it has a fragment, an empty one too, as "foo.com/bar#" has.
+  bool HasFragmentIdentifier() const { return parsed_.ref.is_valid(); }
+  // The fragment, empty for an empty one or none.
+  std::u16string FragmentIdentifier() const;
   bool IsStandard() const;
   bool IsHierarchical() const;
   bool CanSetHostOrPort() const { return IsHierarchical(); }

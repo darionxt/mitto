@@ -6278,6 +6278,254 @@
    "start": "/p",
    "wait_ms": 6000,
    "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-connect-none": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'none'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('ws-other', () => refused(() => new WebSocket(WB('/ws'))));\nawait step('wss-other', () => refused(() => new WebSocket('wss://' + B_ + '/ws')));\nawait step('http-to-ws', () => refused(() => new WebSocket('http://' + B_ + '/ws?q=1')));\nawait step('https-to-wss', () => refused(() => new WebSocket('https://' + B_ + '/ws')));\nawait step('relative', () => refused(() => new WebSocket('/ws')));\nawait step('userinfo', () => refused(() => new WebSocket('ws://u:p@' + B_ + '/ws')));\nawait step('invalid', () => refused(() => new WebSocket('ws://[')));\nawait step('scheme', () => refused(() => new WebSocket('ftp://' + B_ + '/ws')));\nawait step('fragment', () => refused(() => new WebSocket(WB('/ws#frag'))));\nawait step('empty-fragment', () => refused(() => new WebSocket(WB('/ws#'))));\nawait step('bad-protocol', () => refused(() => new WebSocket(WB('/ws'), 'a b')));\nawait step('duplicate-protocols', () => refused(() => new WebSocket(WB('/ws'), ['x', 'x'])));\nawait step('undefined-protocols', () => refused(() => new WebSocket(WB('/ws'), undefined)));\nawait step('null-protocols', () => refused(() => new WebSocket(WB('/ws'), null)));\nawait step('throwing-protocols', () => refused(() => new WebSocket(WB('/ws'), {toString() { throw new RangeError('no'); }})));\nawait step('bad-iterator', () => refused(() => new WebSocket(WB('/ws'), {[Symbol.iterator]: 1})));\nawait step('no-url', () => refused(() => new WebSocket()));\nawait step('as-function', () => refused(() => WebSocket(WB('/ws'))));\nawait step('onerror', () => new Promise(resolve => {\n  const s = new WebSocket(WB('/ws'));\n  const got = [];\n  s.onerror = e => got.push('onerror ' + s.readyState);\n  s.addEventListener('error', () => got.push('listener'));\n  got.push('sync ' + s.readyState);\n  Promise.resolve().then(() => got.push('microtask'));\n  setTimeout(() => resolve(got), 300);\n}));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-connect-none-meta": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [],
+     "body": "<!DOCTYPE html>\n<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"connect-src 'none'\">\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('ws-other', () => refused(() => new WebSocket(WB('/ws'))));\nawait step('wss-other', () => refused(() => new WebSocket('wss://' + B_ + '/ws')));\nawait step('http-to-ws', () => refused(() => new WebSocket('http://' + B_ + '/ws?q=1')));\nawait step('https-to-wss', () => refused(() => new WebSocket('https://' + B_ + '/ws')));\nawait step('relative', () => refused(() => new WebSocket('/ws')));\nawait step('userinfo', () => refused(() => new WebSocket('ws://u:p@' + B_ + '/ws')));\nawait step('invalid', () => refused(() => new WebSocket('ws://[')));\nawait step('scheme', () => refused(() => new WebSocket('ftp://' + B_ + '/ws')));\nawait step('fragment', () => refused(() => new WebSocket(WB('/ws#frag'))));\nawait step('empty-fragment', () => refused(() => new WebSocket(WB('/ws#'))));\nawait step('bad-protocol', () => refused(() => new WebSocket(WB('/ws'), 'a b')));\nawait step('duplicate-protocols', () => refused(() => new WebSocket(WB('/ws'), ['x', 'x'])));\nawait step('undefined-protocols', () => refused(() => new WebSocket(WB('/ws'), undefined)));\nawait step('null-protocols', () => refused(() => new WebSocket(WB('/ws'), null)));\nawait step('throwing-protocols', () => refused(() => new WebSocket(WB('/ws'), {toString() { throw new RangeError('no'); }})));\nawait step('bad-iterator', () => refused(() => new WebSocket(WB('/ws'), {[Symbol.iterator]: 1})));\nawait step('no-url', () => refused(() => new WebSocket()));\nawait step('as-function', () => refused(() => WebSocket(WB('/ws'))));\nawait step('onerror', () => new Promise(resolve => {\n  const s = new WebSocket(WB('/ws'));\n  const got = [];\n  s.onerror = e => got.push('onerror ' + s.readyState);\n  s.addEventListener('error', () => got.push('listener'));\n  got.push('sync ' + s.readyState);\n  Promise.resolve().then(() => got.push('microtask'));\n  setTimeout(() => resolve(got), 300);\n}));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-connect-self": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'self'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('self', () => allowed(() => new WebSocket(WA('/ws-open'))));\nawait step('other', () => refused(() => new WebSocket(WB('/ws'))));\nawait step('self-bad-protocol', () => allowed(() => new WebSocket(WA('/ws-open'), 'a b')));\nawait step('self-empty-protocol', () => allowed(() => new WebSocket(WA('/ws-open'), [''])));\nawait step('self-encoded-protocol', () => allowed(() => new WebSocket(WA('/ws-open'), ['é\\\\\\u0001'])));\nawait step('self-duplicate-protocols', () => allowed(() => new WebSocket(WA('/ws-open'), ['x', 'y', 'x'])));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-no-policy": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('allowed', () => allowed(() => new WebSocket(WB('/ws-open'))));\nawait step('http', () => allowed(() => new WebSocket('http://' + B_ + '/ws-open?q')));\nawait step('invalid', () => allowed(() => new WebSocket('ws://[')));\nawait step('scheme', () => allowed(() => new WebSocket('data:,x')));\nawait step('fragment', () => allowed(() => new WebSocket(WB('/ws-open#x'))));\nawait step('bad-protocol', () => allowed(() => new WebSocket(WB('/ws-open'), 'a,b')));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-report-only": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy-Report-Only",
+       "connect-src 'none'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('reported', () => allowed(() => new WebSocket(WB('/ws-open'))));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-default-src": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "default-src 'self' 'unsafe-inline'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('self', () => allowed(() => new WebSocket(WA('/ws-open'))));\nawait step('other', () => refused(() => new WebSocket(WB('/ws'))));\nawait step('self-bad-protocol', () => allowed(() => new WebSocket(WA('/ws-open'), 'a b')));\nawait step('self-empty-protocol', () => allowed(() => new WebSocket(WA('/ws-open'), [''])));\nawait step('self-encoded-protocol', () => allowed(() => new WebSocket(WA('/ws-open'), ['é\\\\\\u0001'])));\nawait step('self-duplicate-protocols', () => allowed(() => new WebSocket(WA('/ws-open'), ['x', 'y', 'x'])));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "websocket-worker": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('worker', () => new Promise(resolve => { const w = new Worker('/wsw.js'); const got = []; w.onmessage = e => { if (e.data === 'end') resolve(got); else got.push(e.data); }; w.onerror = () => resolve('error'); setTimeout(() => resolve(got), 3000); }));\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    },
+    "/wsw.js": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/javascript"
+      ],
+      [
+       "Content-Security-Policy",
+       "connect-src 'none'"
+      ]
+     ],
+     "body": "\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nself.addEventListener('securitypolicyviolation', e => postMessage(['event', sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition, sub(e.sourceFile), e.lineNumber, e.columnNumber]));\n(async () => {\n  const s = new WebSocket('ws://' + B_ + '/ws');\n  postMessage(['sync', sub(s.url), s.readyState]);\n  s.onerror = e => postMessage(['error', s.readyState, e.isTrusted]);\n  s.onclose = () => postMessage(['close']);\n  try { new WebSocket('ws://['); } catch (e) { postMessage(['invalid', e.name + ': ' + sub(e.message)]); }\n  await new Promise(r => setTimeout(r, 300));\n  postMessage('end');\n})();\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "webtransport-connect-none": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'none'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('other', () => refusedTransport(() => new WebTransport(TB('/wt'))));\nawait step('self', () => refusedTransport(() => new WebTransport(TA('/wt'))));\nawait step('hashes', () => refusedTransport(() => new WebTransport(TB('/wt'), {serverCertificateHashes: [{algorithm: 'sha-256', value: new Uint8Array(32)}]})));\nawait step('invalid', () => refusedTransport(() => new WebTransport('https://[')));\nawait step('relative', () => refusedTransport(() => new WebTransport('/wt')));\nawait step('scheme', () => refusedTransport(() => new WebTransport('http://' + B_ + '/wt')));\nawait step('fragment', () => refusedTransport(() => new WebTransport(TB('/wt#frag'))));\nawait step('empty-protocol', () => refusedTransport(() => new WebTransport(TB('/wt'), {protocols: ['']})));\nawait step('long-protocol', () => refusedTransport(() => new WebTransport(TB('/wt'), {protocols: ['p'.repeat(512)]})));\nawait step('duplicate-protocols', () => refusedTransport(() => new WebTransport(TB('/wt'), {protocols: ['a', 'a']})));\nawait step('reserved-header', () => refusedTransport(() => new WebTransport(TB('/wt'), {headers: {'WT-Available-Protocols': 'x'}})));\nawait step('bad-header', () => refusedTransport(() => new WebTransport(TB('/wt'), {headers: {'a b': 'x'}})));\nawait step('forbidden-header', () => refusedTransport(() => new WebTransport(TB('/wt'), {headers: {'Cookie': 'x'}})));\nawait step('unread', () => { new WebTransport(TB('/wt-unread')); return 'made'; });\nawait step('error', () => {\n  const e = new WebTransportError();\n  const f = new WebTransportError({streamErrorCode: 300.7, message: 'm'});\n  return [[e.name, e.message, e.source, e.streamErrorCode, e.code], [f.name, f.message, f.source, f.streamErrorCode]];\n});\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "webtransport-connect-self": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'self'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('self', () => { const t = new WebTransport(TA('/wt-open')); return [t.constructor.name, typeof t.close]; });\nawait step('other', () => refusedTransport(() => new WebTransport(TB('/wt'))));\nawait step('self-duplicate-protocols', () => { try { new WebTransport(TA('/wt-open'), {protocols: ['a', 'a']}); return 'made'; } catch (e) { return 'threw ' + said(e); } });\nawait step('self-reserved-header', () => { try { new WebTransport(TA('/wt-open'), {headers: [['wt-available-protocols', 'x']]}); return 'made'; } catch (e) { return 'threw ' + said(e); } });\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "webtransport-unhandled": {
+   "pages": {
+    "/favicon.ico": {
+     "headers": [
+      [
+       "Content-Type",
+       "image/svg+xml"
+      ]
+     ],
+     "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "connect-src 'none'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\n// A socket that its policy refuses: what the constructor gave, and the events it fired.\nfunction refused(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  const got = [];\n  for (const type of ['open', 'error', 'close', 'message']) {\n    s.addEventListener(type, e => got.push([type, s.readyState, e.isTrusted, e.bubbles, e.cancelable,\n                                            e.constructor.name, e.target === s]));\n  }\n  const sync = [sub(s.url), s.readyState, s.protocol, s.extensions, s.bufferedAmount];\n  return new Promise(resolve => setTimeout(() => resolve([sync, got]), 300));\n}\n// A socket that its policy allows: only what the constructor gave, as the Page connects nothing.\nfunction allowed(make) {\n  let s;\n  try { s = make(); } catch (e) { return 'threw ' + said(e); }\n  return [sub(s.url), s.readyState];\n}\nconst WB = path => 'ws://' + B_ + path;\nconst WA = path => 'ws://' + A_ + path;\nasync function errorOf(promise) {\n  try { await promise; return 'fulfilled'; } catch (e) {\n    return [e.name, sub(e.message), e.source, e.streamErrorCode, e instanceof DOMException, e.code,\n            e.constructor.name, typeof e.stack];\n  }\n}\n// A transport that its policy refuses: both promises, and whether they are the same each time.\nasync function refusedTransport(make) {\n  let t;\n  try { t = make(); } catch (e) { return 'threw ' + said(e); }\n  const ready = t.ready, closed = t.closed;\n  let readyError, closedError;\n  ready.catch(e => { readyError = e; });\n  closed.catch(e => { closedError = e; });\n  const r = [await errorOf(ready), await errorOf(closed), t.ready === ready, t.closed === closed];\n  r.push(readyError === closedError);\n  return r;\n}\nconst TB = path => 'https://' + B_ + path;\nconst TA = path => 'https://' + A_ + path;\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nawait step('ready-unhandled', () => { const t = new WebTransport(TB('/wt')); t.ready; return 'read'; });\nawait tick(500);\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 6000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
   }
  },
  "record": {
@@ -8403,6 +8651,1479 @@
      "GET",
      "/p"
     ]
+   ]
+  },
+  "websocket-connect-none": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "ws://{A}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      67,
+      44,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      63,
+      44,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      68,
+      44,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      73,
+      48,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      74,
+      55,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      75,
+      55,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      76,
+      50,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      82,
+      13,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws?q=1",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      65,
+      46,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "wss://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      64,
+      45,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "wss://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      66,
+      48,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "ws-other": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "wss-other": [
+      [
+       "wss://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "http-to-ws": [
+      [
+       "ws://{B}/ws?q=1",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "https-to-wss": [
+      [
+       "wss://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "relative": [
+      [
+       "ws://{A}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "userinfo": [
+      [
+       "ws://u:p@{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "invalid": "threw SyntaxError: Failed to construct 'WebSocket': The URL 'ws://[' is invalid.",
+     "scheme": "threw SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'ftp' is not allowed.",
+     "fragment": "threw SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier ('frag'). Fragment identifiers are not allowed in WebSocket URLs.",
+     "empty-fragment": "threw SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier (''). Fragment identifiers are not allowed in WebSocket URLs.",
+     "bad-protocol": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "duplicate-protocols": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "undefined-protocols": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "null-protocols": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "throwing-protocols": "threw RangeError: no",
+     "bad-iterator": "threw TypeError: Failed to construct 'WebSocket': @@iterator must be a callable.",
+     "no-url": "threw TypeError: Failed to construct 'WebSocket': 1 argument required, but only 0 present.",
+     "as-function": "threw TypeError: Failed to construct 'WebSocket': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+     "onerror": [
+      "sync 3",
+      "microtask",
+      "onerror 3",
+      "listener"
+     ]
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'wss://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws?q=1' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'wss://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{A}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://u:p@{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "websocket-connect-none-meta": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "ws://{A}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      67,
+      44,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      63,
+      44,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      68,
+      44,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      73,
+      48,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      74,
+      55,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      75,
+      55,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      76,
+      50,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      82,
+      13,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "ws://{B}/ws?q=1",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      65,
+      46,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "wss://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      64,
+      45,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "wss://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      66,
+      48,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "ws-other": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "wss-other": [
+      [
+       "wss://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "http-to-ws": [
+      [
+       "ws://{B}/ws?q=1",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "https-to-wss": [
+      [
+       "wss://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "relative": [
+      [
+       "ws://{A}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "userinfo": [
+      [
+       "ws://u:p@{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "invalid": "threw SyntaxError: Failed to construct 'WebSocket': The URL 'ws://[' is invalid.",
+     "scheme": "threw SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'ftp' is not allowed.",
+     "fragment": "threw SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier ('frag'). Fragment identifiers are not allowed in WebSocket URLs.",
+     "empty-fragment": "threw SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier (''). Fragment identifiers are not allowed in WebSocket URLs.",
+     "bad-protocol": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "duplicate-protocols": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "undefined-protocols": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "null-protocols": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "throwing-protocols": "threw RangeError: no",
+     "bad-iterator": "threw TypeError: Failed to construct 'WebSocket': @@iterator must be a callable.",
+     "no-url": "threw TypeError: Failed to construct 'WebSocket': 1 argument required, but only 0 present.",
+     "as-function": "threw TypeError: Failed to construct 'WebSocket': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+     "onerror": [
+      "sync 3",
+      "microtask",
+      "onerror 3",
+      "listener"
+     ]
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'wss://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws?q=1' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'wss://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{A}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://u:p@{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "websocket-connect-self": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      64,
+      41,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "self": [
+      "ws://{A}/ws-open",
+      0
+     ],
+     "other": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "self-bad-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a b' is invalid.",
+     "self-empty-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol '' is invalid.",
+     "self-encoded-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol '\\u00E9\\\\\\u0001' is invalid.",
+     "self-duplicate-protocols": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol 'x' is duplicated."
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "websocket-no-policy": {
+   "value": {
+    "done": true,
+    "events": [],
+    "r": {
+     "allowed": [
+      "ws://{B}/ws-open",
+      0
+     ],
+     "http": [
+      "ws://{B}/ws-open?q",
+      0
+     ],
+     "invalid": "threw SyntaxError: Failed to construct 'WebSocket': The URL 'ws://[' is invalid.",
+     "scheme": "threw SyntaxError: Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. 'data' is not allowed.",
+     "fragment": "threw SyntaxError: Failed to construct 'WebSocket': The URL contains a fragment identifier ('x'). Fragment identifiers are not allowed in WebSocket URLs.",
+     "bad-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a,b' is invalid."
+    }
+   },
+   "console": [],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "websocket-report-only": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "ws://{B}/ws-open",
+      "connect-src",
+      "connect-src",
+      "report",
+      "http://{A}/p",
+      63,
+      44,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "reported": [
+      "ws://{B}/ws-open",
+      0
+     ]
+    }
+   },
+   "console": [
+    [
+     "info",
+     "Connecting to 'ws://{B}/ws-open' violates the following Content Security Policy directive: \"connect-src 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "websocket-default-src": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "ws://{B}/ws",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      64,
+      41,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "self": [
+      "ws://{A}/ws-open",
+      0
+     ],
+     "other": [
+      [
+       "ws://{B}/ws",
+       3,
+       "",
+       "",
+       0
+      ],
+      [
+       [
+        "error",
+        3,
+        true,
+        false,
+        false,
+        "Event",
+        true
+       ]
+      ]
+     ],
+     "self-bad-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol 'a b' is invalid.",
+     "self-empty-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol '' is invalid.",
+     "self-encoded-protocol": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol '\\u00E9\\\\\\u0001' is invalid.",
+     "self-duplicate-protocols": "threw SyntaxError: Failed to construct 'WebSocket': The subprotocol 'x' is duplicated."
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"default-src 'self' 'unsafe-inline'\". Note that 'connect-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "websocket-worker": {
+   "value": {
+    "done": true,
+    "events": [],
+    "r": {
+     "worker": [
+      [
+       "sync",
+       "ws://{B}/ws",
+       3
+      ],
+      [
+       "invalid",
+       "SyntaxError: Failed to construct 'WebSocket': The URL 'ws://[' is invalid."
+      ],
+      [
+       "event",
+       "ws://{B}/ws",
+       "connect-src",
+       "connect-src",
+       "enforce",
+       "http://{A}/wsw.js",
+       6,
+       13
+      ],
+      [
+       "error",
+       3,
+       true
+      ]
+     ]
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'ws://{B}/ws' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/wsw.js"
+    ]
+   ],
+   "uncaught": []
+  },
+  "webtransport-connect-none": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "https://{A}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      64,
+      49,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      63,
+      50,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      65,
+      51,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      70,
+      59,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      71,
+      58,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      72,
+      64,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      73,
+      60,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      74,
+      55,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      75,
+      61,
+      "",
+      200,
+      "#document"
+     ],
+     [
+      "https://{B}/wt-unread",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      76,
+      30,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "other": [
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      true,
+      true,
+      true
+     ],
+     "self": [
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{A}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{A}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      true,
+      true,
+      true
+     ],
+     "hashes": [
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      true,
+      true,
+      true
+     ],
+     "invalid": "threw SyntaxError: Failed to construct 'WebTransport': The URL 'https://[' is invalid.",
+     "relative": "threw SyntaxError: Failed to construct 'WebTransport': The URL '/wt' is invalid.",
+     "scheme": "threw SyntaxError: Failed to construct 'WebTransport': The URL's scheme must be 'https'. 'http' is not allowed.",
+     "fragment": "threw SyntaxError: Failed to construct 'WebTransport': The URL contains a fragment identifier ('#frag'). Fragment identifiers are not allowed in WebTransport URLs.",
+     "empty-protocol": "threw SyntaxError: Failed to construct 'WebTransport': Protocol name cannot be empty.",
+     "long-protocol": "threw SyntaxError: Failed to construct 'WebTransport': Protocol name is longer than 512 bytes.",
+     "duplicate-protocols": "threw SyntaxError: Failed to construct 'WebTransport': Duplicate protocols are not allowed.",
+     "reserved-header": "threw TypeError: Failed to construct 'WebTransport': The 'wt-available-protocols' header cannot be set.",
+     "bad-header": "threw TypeError: Failed to construct 'WebTransport': Invalid name",
+     "forbidden-header": [
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      true,
+      true,
+      true
+     ],
+     "unread": "made",
+     "error": [
+      [
+       "WebTransportError",
+       "",
+       "stream",
+       null,
+       0
+      ],
+      [
+       "WebTransportError",
+       "m",
+       "stream",
+       255
+      ]
+     ]
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{A}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Connecting to 'https://{B}/wt-unread' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "webtransport-connect-self": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      64,
+      50,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "self": [
+      "WebTransport",
+      "function"
+     ],
+     "other": [
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      [
+       "WebTransportError",
+       "Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy",
+       "session",
+       null,
+       true,
+       0,
+       "WebTransportError",
+       "string"
+      ],
+      true,
+      true,
+      true
+     ],
+     "self-duplicate-protocols": "threw SyntaxError: Failed to construct 'WebTransport': Duplicate protocols are not allowed.",
+     "self-reserved-header": "threw TypeError: Failed to construct 'WebTransport': The 'wt-available-protocols' header cannot be set."
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'self'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": []
+  },
+  "webtransport-unhandled": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "https://{B}/wt",
+      "connect-src",
+      "connect-src",
+      "enforce",
+      "http://{A}/p",
+      63,
+      49,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "r": {
+     "ready-unhandled": "read"
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Connecting to 'https://{B}/wt' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked."
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ]
+   ],
+   "uncaught": [
+    "Uncaught (in promise) WebTransportError: Refused to connect to 'https://{B}/wt' because it violates the document's Content Security Policy"
    ]
   }
  }
