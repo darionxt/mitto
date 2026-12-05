@@ -27,9 +27,12 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_svg_fe_image_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event_path.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "url/gurl.h"
+#include "url/url_util.h"
 
 namespace mitto {
 namespace {
@@ -41,16 +44,15 @@ bool IsHrefAttribute(const QualifiedName& name) {
           *name.namespace_uri == html_names::kXlinkNamespace);
 }
 
-// SVGURIReference::HrefString(): href over the deprecated xlink:href, empty
-// for neither.
-std::u16string HrefString(const Element& element) {
+// SVGURIReference::HrefString(): href over the deprecated xlink:href, and
+// nothing for neither, as Blink's null string, which is not an empty one.
+std::optional<std::u16string> HrefString(const Element& element) {
   if (std::optional<std::u16string> href =
           element.GetAttributeNS(std::nullopt, u"href")) {
-    return *href;
+    return href;
   }
-  return element
-      .GetAttributeNS(std::u16string(html_names::kXlinkNamespace), u"href")
-      .value_or(u"");
+  return element.GetAttributeNS(std::u16string(html_names::kXlinkNamespace),
+                                u"href");
 }
 
 // SVGURLReferenceResolver::IsLocal(): a URL that starts with '#', or that
@@ -66,6 +68,25 @@ bool IsLocalReference(const std::u16string& href, const Document& document) {
 
 }  // namespace
 
+// SVGElementReferenceObserver: an element of the ID that the href names came
+// or went, so the element builds its resource again.
+class SVGFEImageTargetObserver final : public IdTargetObserver {
+ public:
+  SVGFEImageTargetObserver(SVGFEImageElement& element, const std::u16string& id)
+      : IdTargetObserver(EventPath::TreeScopeRootOf(element), id),
+        element_(&element) {}
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    IdTargetObserver::Trace(visitor);
+    visitor->Trace(element_);
+  }
+
+  void IdTargetChanged() override { element_->BuildPendingResource(); }
+
+ private:
+  cppgc::Member<SVGFEImageElement> element_;
+};
+
 // static
 SVGFEImageElement* SVGFEImageElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<SVGFEImageElement>(document);
@@ -80,6 +101,7 @@ const bindings::WrapperTypeInfo* SVGFEImageElement::GetWrapperTypeInfo() const {
 
 void SVGFEImageElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(cached_image_);
+  visitor->Trace(target_id_observer_);
   SVGFilterPrimitiveStandardAttributes::Trace(visitor);
 }
 
@@ -93,7 +115,7 @@ Node::InsertionNotificationRequest SVGFEImageElement::InsertedInto(
 void SVGFEImageElement::RemovedFrom(Node& insertion_point) {
   SVGFilterPrimitiveStandardAttributes::RemovedFrom(insertion_point);
   if (insertion_point.IsConnected()) {
-    ClearImageResource();
+    ClearResourceReferences();
   }
 }
 
@@ -104,28 +126,63 @@ void SVGFEImageElement::SvgAttributeChanged(const QualifiedName& name) {
 }
 
 void SVGFEImageElement::BuildPendingResource() {
-  ClearImageResource();
+  ClearResourceReferences();
   if (!IsConnected()) {
     return;
   }
-  // A href that names an element of the document draws that element, which
-  // Blink observes for its drawing alone, and loads nothing.
-  if (!IsLocalReference(HrefString(*this), GetDocument())) {
-    FetchImageResource();
+  // Blink completes no URL from a null string, so the fetch that it starts
+  // for no href fails before it asks for anything.
+  const std::optional<std::u16string> href = HrefString(*this);
+  if (!href) {
+    return;
   }
+  // A href that names an element of the document draws that element, which
+  // Blink observes for its drawing, and loads nothing.
+  if (IsLocalReference(*href, GetDocument())) {
+    ObserveTarget(*href);
+    return;
+  }
+  FetchImageResource(*href);
 }
 
-void SVGFEImageElement::FetchImageResource() {
+void SVGFEImageElement::ObserveTarget(const std::u16string& href) {
+  // SVGURIReference::ObserveTarget(): the ID is the fragment of the URL, its
+  // escapes decoded, and a change of its element builds the resource again,
+  // which loads if the URL names another document by then. Blink finds the
+  // element to draw it, which a Page does not.
+  const GURL url = GetDocument().CompleteUrl(href);
+  if (!url.has_ref()) {
+    return;
+  }
+  const std::u16string id(
+      url::UrlEscapeDecoder(url.ref(), url::DecodeUrlMode::kUtf8OrIsomorphic)
+          .view());
+  if (id.empty()) {
+    return;
+  }
+  target_id_observer_ =
+      bindings::MakeGarbageCollected<SVGFEImageTargetObserver>(*this, id);
+}
+
+void SVGFEImageElement::FetchImageResource(const std::u16string& href) {
   // ImageResourceContent::Fetch(): an image, as an img's is, with the
   // element's local name as its initiator. A document of no window fetches
   // nothing, as Blink's documents of no frame do not.
   FetchParameters params;
-  params.url = GetDocument().CompleteUrl(HrefString(*this));
+  params.url = GetDocument().CompleteUrl(href);
   params.type = ResourceType::kImage;
   params.initiator_name = LocalName();
   cached_image_ = GetDocument().Fetcher().RequestResource(params);
   if (cached_image_) {
     cached_image_->AddClient(this);
+  }
+}
+
+void SVGFEImageElement::ClearResourceReferences() {
+  ClearImageResource();
+  if (target_id_observer_) {
+    target_id_observer_->Unregister();
+    target_id_observer_ = nullptr;
   }
 }
 

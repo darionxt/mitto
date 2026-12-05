@@ -22,11 +22,15 @@
 // href names as Blink's does, once it is in a document of a window, wherever
 // it is there: a request of an image, mode no-cors, which holds the document's
 // load event back while it loads, and whose entry of the Performance Timeline
-// says "other", as Blink's filter makes of the local name it gives. A href
-// that names an element of its own document loads nothing, and leaving the
-// document lets the load go, as Blink cancels a load that nothing uses any
-// more. Blink draws the image into a filter and fires no event at the element
-// for it; a Page draws nothing.
+// says "other", as Blink's filter makes of the local name it gives. With
+// neither href nor xlink:href it loads nothing, whatever the base URL, but an
+// empty href names the base URL. A href that names an element of its own
+// document loads nothing, though its element observes that ID as Blink's
+// does, and loads once an element of it comes or goes while the URL names
+// another document, as after history.pushState(). Leaving the document lets
+// the load go, as Blink cancels a load that nothing uses any more. Blink draws
+// the image into a filter and fires no event at the element for it; a Page
+// draws nothing.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_fe_image_element.h
 // Upstream: third_party/blink/renderer/core/svg/svg_fe_image_element.cc
@@ -35,12 +39,17 @@
 #ifndef MITTO_DOM_SVG_FE_IMAGE_ELEMENT_H_
 #define MITTO_DOM_SVG_FE_IMAGE_ELEMENT_H_
 
+#include <optional>
+#include <string>
+
 #include "mitto/dom/resource.h"
 #include "mitto/dom/svg_elements.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class IdTargetObserver;
 
 class SVGFEImageElement final : public SVGFilterPrimitiveStandardAttributes,
                                 public ResourceClient {
@@ -66,13 +75,18 @@ class SVGFEImageElement final : public SVGFilterPrimitiveStandardAttributes,
   void SvgAttributeChanged(const QualifiedName& name) override;
 
  private:
-  // Blink's BuildPendingResource(), FetchImageResource() and
-  // ClearImageResource().
+  friend class SVGFEImageTargetObserver;
+
+  // Blink's BuildPendingResource(), ObserveTarget(), FetchImageResource(),
+  // ClearResourceReferences() and ClearImageResource().
   void BuildPendingResource();
-  void FetchImageResource();
+  void ObserveTarget(const std::u16string& href);
+  void FetchImageResource(const std::u16string& href);
+  void ClearResourceReferences();
   void ClearImageResource();
 
   cppgc::Member<Resource> cached_image_;
+  cppgc::Member<IdTargetObserver> target_id_observer_;
 };
 
 }  // namespace mitto

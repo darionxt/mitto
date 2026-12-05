@@ -69,6 +69,13 @@ def _images(server: _Server, *names: str) -> None:
         server.image(f"/{name}.png", _png(1, 1))
 
 
+def _wait_for_count(server: _Server, path: str, count: int) -> bool:
+    with server.requested:
+        return server.requested.wait_for(
+            lambda: sum(requested == path for requested, _ in server.requests) >= count, _TIMEOUT_SECONDS
+        )
+
+
 def _run(page: Page, script: str) -> Any:
     return page.evaluate(f"(() => {{ {_MAKE} {script} }})()", timeout=_TIMEOUT_SECONDS)
 
@@ -151,6 +158,8 @@ def test_an_fe_image_loads_once_it_is_in_a_document_of_a_window_unless_its_href_
             filter.append(fe('last.png'));
             """,
         )
+        # Requests come on more than one connection, in any order.
+        assert server.wait_for_path("/first.png")
         assert server.wait_for_path("/last.png")
         before = _without_favicon(server.paths())
         # Going into the document loads what it names, whichever document it came from.
@@ -166,8 +175,81 @@ def test_an_fe_image_loads_once_it_is_in_a_document_of_a_window_unless_its_href_
         for path in ("/detached.png", "/parsed.png", "/?q", "/body.png"):
             assert server.wait_for_path(path)
 
-    # Requests come on more than one connection, in any order.
     assert sorted(before) == ["/", "/first.png", "/last.png"]
+
+
+def test_an_fe_image_with_no_href_loads_nothing_whatever_the_base_url_but_an_empty_href_names_it(
+    session: mitto.Session, server: _Server
+) -> None:
+    _images(server, "removed", "removed_xlink", "last")
+    server.image("/base/", _png(1, 1))
+    url = server.page("/", "<base href='/base/'>" + _FILTER.format(""))
+
+    with _open_page(session, url) as page:
+        _run(
+            page,
+            """
+            const xlink = 'http://www.w3.org/1999/xlink';
+            filter.append(fe(null));
+            window.removed = fe('/removed.png');
+            filter.append(removed);
+            window.removedXlink = fe(null);
+            removedXlink.setAttributeNS(xlink, 'xlink:href', '/removed_xlink.png');
+            filter.append(removedXlink);
+            """,
+        )
+        assert server.wait_for_path("/removed.png")
+        assert server.wait_for_path("/removed_xlink.png")
+        _run(
+            page,
+            """
+            removed.removeAttribute('href');
+            removedXlink.removeAttributeNS('http://www.w3.org/1999/xlink', 'href');
+            filter.append(fe('/last.png'));
+            """,
+        )
+        assert server.wait_for_path("/last.png")
+        before = _without_favicon(server.paths())
+        # Blink's null string completes to no URL, where an empty one completes to the base URL.
+        _run(page, "filter.append(fe(''));")
+        assert server.wait_for_path("/base/")
+
+    assert sorted(before) == ["/", "/last.png", "/removed.png", "/removed_xlink.png"]
+
+
+def test_an_fe_image_that_names_an_element_of_the_document_loads_when_that_element_changes_after_the_url_moved(
+    session: mitto.Session, server: _Server
+) -> None:
+    _images(server, "first")
+    url = server.page("/page", _FILTER.format(""))
+
+    with _open_page(session, url) as page:
+        _run(
+            page,
+            """
+            window.add = id => {
+              const shape = document.createElementNS(svg, 'rect');
+              shape.id = id;
+              document.querySelector('svg').append(shape);
+              return shape;
+            };
+            // While the URL is the document's, an element of the ID that comes changes nothing.
+            filter.append(fe('#early'));
+            filter.append(fe('page#moved'));
+            add('early');
+            filter.append(fe('page#alone'));
+            // The document's URL moves on, so its old one names another document, which a change of an element of
+            // the ID loads, as Blink builds the resource again then.
+            history.pushState(null, '', '/elsewhere');
+            filter.append(fe('/first.png'));
+            """,
+        )
+        assert server.wait_for_path("/first.png")
+        before = _without_favicon(server.paths())
+        _run(page, "add('moved');")
+        assert _wait_for_count(server, "/page", 2)
+
+    assert sorted(before) == ["/first.png", "/page"]
 
 
 def test_an_fe_image_takes_href_over_xlink_href_and_loads_again_as_it_changes(
@@ -231,11 +313,11 @@ def test_an_fe_image_fires_no_event_its_entry_says_other_and_one_url_loads_once(
             filter.append(again);
             again.remove();
             filter.append(again);
-            await new Promise(resolve => setTimeout(resolve, 500));
-            const types = performance.getEntriesByType('resource')
-                .filter(entry => entry.name.endsWith('.png'))
-                .map(entry => [new URL(entry.name).pathname, entry.initiatorType])
-                .sort();
+            const entries = () => performance.getEntriesByType('resource').filter(entry => entry.name.endsWith('.png'));
+            for (let tries = 0; entries().length < 5 && tries < 200; tries++) {{
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }}
+            const types = entries().map(entry => [new URL(entry.name).pathname, entry.initiatorType]).sort();
             return {{events, types}};
             }})()""",
             timeout=_TIMEOUT_SECONDS,
