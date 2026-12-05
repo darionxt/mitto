@@ -402,6 +402,7 @@
       "priority": "HIGHEST",
       "priority_incremental": true,
       "headers": [
+        "Cache-Control: max-age=0",
         "device-memory: <machine>",
         "sec-ch-device-memory: <machine>",
         "dpr: <machine>",
@@ -427,12 +428,26 @@
         "sec-ch-prefers-reduced-motion: <machine>",
         "sec-ch-prefers-reduced-transparency: <machine>",
         "Upgrade-Insecure-Requests: 1",
+        "Content-Type: <content-type>",
         "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "Origin: <origin>",
         "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
         "Sec-Fetch-Site: same-origin",
         "Sec-Fetch-Mode: navigate",
         "Sec-Fetch-Dest: iframe"
-      ]
+      ],
+      "body": {
+        "lines": [
+          "Cache-Control",
+          "Content-Type"
+        ],
+        "content_types": {
+          "text": "text/plain",
+          "form": "application/x-www-form-urlencoded",
+          "json": "application/json",
+          "multipart": "multipart/form-data; boundary=<boundary>"
+        }
+      }
     },
     "favicon": {
       "credentials_mode": "include",

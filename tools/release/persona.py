@@ -128,6 +128,14 @@ _SUBRESOURCE_CONTENT_TYPES = {
     "multipart": f"multipart/form-data; boundary={_BOUNDARY_PLACEHOLDER}",
 }
 
+# What a form gives a navigation's body, a top-level one or a frame's.
+_NAVIGATION_CONTENT_TYPES = {
+    "text": "text/plain",
+    "form": "application/x-www-form-urlencoded",
+    "json": "application/json",
+    "multipart": f"multipart/form-data; boundary={_BOUNDARY_PLACEHOLDER}",
+}
+
 # A navigation sends its hints in an order of its own, and so does a frame's, which the browser makes the same way. A
 # subresource has its lines in the order they go with no hint, and then the hints, because the native core works out where
 # each goes. Blink's subresources share one map of lines, so a kind with no Recording Case of its own with every hint takes
@@ -136,15 +144,7 @@ _KINDS = {
     "navigation": _KindSource(
         credentials_mode="include",
         lines="client_hints_form",
-        body=_BodySource(
-            "navigation_form_urlencoded",
-            {
-                "text": "text/plain",
-                "form": "application/x-www-form-urlencoded",
-                "json": "application/json",
-                "multipart": f"multipart/form-data; boundary={_BOUNDARY_PLACEHOLDER}",
-            },
-        ),
+        body=_BodySource("navigation_form_urlencoded", _NAVIGATION_CONTENT_TYPES),
     ),
     "fetch": _KindSource(
         credentials_mode="same-origin",
@@ -174,11 +174,13 @@ _KINDS = {
         body=_BodySource("beacon_text", {**_SUBRESOURCE_CONTENT_TYPES, "json": "text/plain;charset=UTF-8"}),
         own="beacon_blob",
     ),
+    # A frame's navigation takes a form's body as a top-level one does, which a script submits with no activation.
     "iframe": _KindSource(
         credentials_mode="include",
-        lines="frame_same_origin",
+        lines="iframe_form_urlencoded",
         hints="client_hints_navigation",
         hints_in_navigation_order=True,
+        body=_BodySource("iframe_form_urlencoded", _NAVIGATION_CONTENT_TYPES),
         own="frame_same_origin",
     ),
     "favicon": _KindSource(credentials_mode="include", lines="favicon", hints="client_hints_image"),
@@ -237,6 +239,10 @@ _RECORDED_CONTENT_TYPES = {
     "navigation_form_multipart": ("navigation", "multipart"),
     "navigation_form_text": ("navigation", "text"),
     "navigation_form_cross_site": ("navigation", "form"),
+    "iframe_form_urlencoded": ("iframe", "form"),
+    "iframe_form_multipart": ("iframe", "multipart"),
+    "iframe_form_text": ("iframe", "text"),
+    "iframe_form_cross_site": ("iframe", "form"),
     "fetch_post_text_same_origin": ("fetch", "text"),
     "fetch_post_text_cross_site": ("fetch", "text"),
     "fetch_post_json_same_origin": ("fetch", "json"),
@@ -354,7 +360,11 @@ class _Requests:
 def _kind_data(found: _Requests, kind: str, source: _KindSource) -> dict[str, Json]:
     lines = [line for line in found.lines(source.lines) if _name(line) not in source.from_load_flags]
     if source.hints is not None and source.hints_in_navigation_order:
-        lines = _in_navigation_order(lines, found.lines(source.hints), source.hints)
+        with_a_body: frozenset[str] = frozenset()
+        if source.body is not None:
+            own_names = {_name(line) for line in found.lines(source.own or kind)}
+            with_a_body = frozenset(_name(line) for line in found.lines(source.body.case)) - own_names
+        lines = _in_navigation_order(lines, found.lines(source.hints), source.hints, with_a_body)
     elif source.hints is not None:
         lines = _with_hints(lines, found.lines(source.hints), source.hints)
     own_case = source.own or kind
@@ -395,25 +405,30 @@ def _with_hints(lines: list[str], hinted: list[str], case: str) -> list[str]:
     return [*lines[:at], *(hinted[number] for number in places), *lines[at:]]
 
 
-def _in_navigation_order(lines: list[str], hinted: list[str], case: str) -> list[str]:
+def _in_navigation_order(
+    lines: list[str], hinted: list[str], case: str, with_a_body: frozenset[str] = frozenset()
+) -> list[str]:
     """Return the lines with the hints of a navigation's case where every hint goes, each in the place it has there.
 
     Fetch Metadata that only the navigation has, such as Sec-Fetch-User, stays out: the native core sets those lines from
-    what the request is.
+    what the request is. The lines that only a body adds, `with_a_body`, may be missing from a navigation's case that has
+    no body: each goes right after the line that it follows among `lines`.
 
     Raises:
         PersonaDataError: A line of `lines` is not in the navigation's case, or not in the order it has there.
     """
     own = {_name(line): line for line in lines}
-    if not own.keys() <= {_name(line) for line in hinted}:
-        raise PersonaDataError(
-            f"{case} lacks a line of the kind: {sorted(own.keys() - {_name(line) for line in hinted})}"
-        )
+    missing = own.keys() - {_name(line) for line in hinted}
+    if not missing <= with_a_body:
+        raise PersonaDataError(f"{case} lacks a line of the kind: {sorted(missing - with_a_body)}")
     merged = [
         own.get(_name(line), line)
         for line in hinted
         if _name(line) in own or not _name(line).startswith(_FETCH_METADATA_PREFIX)
     ]
+    for number, line in enumerate(lines):
+        if _name(line) in missing:
+            merged.insert(merged.index(lines[number - 1]) + 1 if number else 0, line)
     if [line for line in merged if _name(line) in own] != lines:
         raise PersonaDataError(f"{case} has the lines of the kind in another order")
     return merged

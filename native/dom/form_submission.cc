@@ -35,7 +35,7 @@
 #include <utility>
 
 #include "base/containers/span.h"
-#include "base/strings/string_split.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -89,22 +89,6 @@ std::u16string CleanNavigationTarget(std::u16string target) {
   return target;
 }
 
-// HTMLFormElement::HasRel().
-bool HasRel(const HTMLFormElement& form, std::u16string_view token) {
-  const std::u16string* const rel = form.FindAttribute(u"rel");
-  if (!rel) {
-    return false;
-  }
-  for (const std::u16string_view relation :
-       base::SplitStringPiece(*rel, u" \t\n\f\r", base::KEEP_WHITESPACE,
-                              base::SPLIT_WANT_NONEMPTY)) {
-    if (base::EqualsCaseInsensitiveASCII(relation, token)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace
 
 // static
@@ -154,18 +138,20 @@ FormSubmission::FormSubmission(SubmitMethod method,
                                Window* target_window,
                                FrameLoadType load_type,
                                Window* origin_window,
-                               bool no_referrer,
                                NavigationPolicy navigation_policy,
-                               network::SourceLocation source_location)
+                               network::SourceLocation source_location,
+                               std::optional<std::string> post_body,
+                               std::string post_content_type)
     : method_(method),
       action_(std::move(action)),
       source_element_(source_element),
       target_window_(target_window),
       load_type_(load_type),
       origin_window_(origin_window),
-      no_referrer_(no_referrer),
       navigation_policy_(navigation_policy),
-      source_location_(std::move(source_location)) {}
+      source_location_(std::move(source_location)),
+      post_body_(std::move(post_body)),
+      post_content_type_(std::move(post_content_type)) {}
 
 FormSubmission::~FormSubmission() = default;
 
@@ -173,8 +159,7 @@ FormSubmission::~FormSubmission() = default;
 FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                                        const Event* event,
                                        Element* submitter) {
-  const Attributes attributes = Attributes::Of(form);
-  Attributes copied_attributes = attributes;
+  Attributes copied_attributes = Attributes::Of(form);
 
   // The submit button's override of the form's attributes.
   HTMLFormControlElement* submit_button = nullptr;
@@ -248,15 +233,40 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   if (!origin_window) {
     return nullptr;
   }
+  // The form's own method as its formdata listeners left it, which decides
+  // how the entries are written, as Blink's Create() reads the form's
+  // attributes_, which ParseAttribute() keeps, after the entry list, while
+  // the submission's method is the one that it copied before.
+  const SubmitMethod form_method = Attributes::Of(form).method;
+
+  // A POST submission's body, as Blink's Create() makes it: a multipart one
+  // with its boundary, or the entries written as the form's own method and
+  // enctype say, and its Content-Type. A mailto: action's would go in its URL
+  // (AppendMailtoPostFormDataToURL()), where a Page navigates no more than to
+  // any other URL that is not HTTP, HTTPS or blob:.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
+  if (copied_attributes.method == SubmitMethod::kPost) {
+    if (is_multi_part_form) {
+      FormData::MultipartBody body = dom_form_data->EncodeMultiPartFormData();
+      post_content_type = base::StrCat(
+          {base::UTF16ToUTF8(encoding_type), "; boundary=", body.boundary});
+      post_body = std::move(body.bytes);
+    } else {
+      post_body = dom_form_data->EncodeFormData(
+          form_method != SubmitMethod::kGet && encoding_type == u"text/plain"
+              ? form_data_encoder::EncodingType::kTextPlain
+              : form_data_encoder::EncodingType::kFormUrlEncoded);
+      post_content_type = base::UTF16ToUTF8(encoding_type);
+    }
+  }
 
   // A GET submission's entries are its action's query, as the form's own
-  // method decides how they are written, as Blink's does. A POST
-  // submission's body comes with POST through the Session (#281).
+  // method decides how they are written, as Blink's does.
   if (copied_attributes.method != SubmitMethod::kPost &&
       !action_url.SchemeIs(url::kJavaScriptScheme)) {
     const std::string query = dom_form_data->EncodeFormData(
-        attributes.method != SubmitMethod::kGet &&
-                encoding_type == u"text/plain"
+        form_method != SubmitMethod::kGet && encoding_type == u"text/plain"
             ? form_data_encoder::EncodingType::kTextPlain
             : form_data_encoder::EncodingType::kFormUrlEncoded);
     // EncodedFormData::FlattenToString(): the bytes as Latin-1, which
@@ -302,10 +312,11 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                                      ? static_cast<Element*>(submit_button)
                                      : static_cast<Element*>(&form);
   frame_request.origin_window = origin_window;
-  const bool no_referrer = HasRel(form, u"noreferrer");
-  if (no_referrer) {
-    frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
-  }
+  // A `rel` of noreferrer leaves the navigation's referrer as the document's
+  // policy makes it, Referer and Origin both: Blink's Create() calls
+  // SetNoReferrer() on the FrameLoadRequest that finds the target, and
+  // Navigate() makes a new one from the ResourceRequest that it kept, so
+  // Chrome 157 sends them. Its noopener finds a frame as any target does.
   // GetEffectiveTarget(): the target, else, or for an empty one, the
   // document's base target.
   std::u16string target_or_base_target;
@@ -350,8 +361,9 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   return bindings::MakeGarbageCollected<FormSubmission>(
       copied_attributes.method, std::move(action_url),
       frame_request.source_element, target_window, load_type, origin_window,
-      no_referrer, navigation_policy,
-      ContentSecurityPolicy::CaptureSourceLocation(*origin_window));
+      navigation_policy,
+      ContentSecurityPolicy::CaptureSourceLocation(*origin_window),
+      std::move(post_body), std::move(post_content_type));
 }
 
 void FormSubmission::Trace(cppgc::Visitor* visitor) const {
@@ -374,10 +386,9 @@ void FormSubmission::Navigate() {
                              : ClientNavigationReason::kFormSubmissionGet;
   frame_request.source_element = source_element_.Get();
   frame_request.origin_window = origin_window;
-  if (no_referrer_) {
-    frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
-  }
   frame_request.source_location = source_location_;
+  frame_request.post_body = post_body_;
+  frame_request.post_content_type = post_content_type_;
   mitto::Navigate(*target_window, frame_request, load_type_);
 }
 

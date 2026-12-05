@@ -47,6 +47,8 @@ _COOKIE = "mitto=1"
 DOCUMENTS_START_PATH = "/case/documents-start"
 _DOCUMENT_DONE_PATH = "/case/documents-done"
 DOCUMENTS_FRAMES_PATH = "/case/documents-frames"
+# The page whose script submits the forms that POST into frames, before the forms that a person clicks.
+IFRAME_FORMS_PATH = "/case/iframe-forms"
 DOCUMENT_PATH = "/case/document"
 # What the document's own script asks for last, three seconds after its load event, once it has asked for all else.
 DOCUMENT_LAST_PATH = "/case/favicon-not-asked"
@@ -273,6 +275,11 @@ _URLENCODED_QUERY = "name=mitto&a+b%26c=d+e%26f%2Bg"
 _FORM_GET = Case("navigation_form_get", f"{_CASE_PREFIX}navigation-form-get?{_URLENCODED_QUERY}")
 _FORM_TEXT = _case("navigation_form_text")
 _FORM_CROSS_SITE = _case("navigation_form_cross_site")
+# Forms that POST into frames, which a script submits with no user activation, as a Page does.
+_IFRAME_FORM_URLENCODED = _case("iframe_form_urlencoded")
+_IFRAME_FORM_MULTIPART = _case("iframe_form_multipart")
+_IFRAME_FORM_TEXT = _case("iframe_form_text")
+_IFRAME_FORM_CROSS_SITE = _case("iframe_form_cross_site")
 # The first visit to its page has no cookie, and the traversal back does.
 _HISTORY_BACK = _case("navigation_history_back", carries="cookie")
 
@@ -453,6 +460,10 @@ DOCUMENT_CASES = (
     _FAVICON,
     _PREFETCH,
     _PREFETCH_CROSS_SITE,
+    _IFRAME_FORM_URLENCODED,
+    _IFRAME_FORM_MULTIPART,
+    _IFRAME_FORM_TEXT,
+    _IFRAME_FORM_CROSS_SITE,
     _FORM_GET,
     _FORM_TEXT,
     _FORM_CROSS_SITE,
@@ -677,6 +688,24 @@ _CLIENT_HINTS_FIRST_SCRIPT = """
 
 _SHOW_NEXT_ON_LOAD = """
   addEventListener("load", showNext);
+"""
+
+_IFRAME_FORM_TARGETS = ("urlencoded", "multipart", "text", "cross_site")
+
+# Each form POSTs into its frame, one after another, as the page's script submits it, and the next goes once the frame
+# has loaded what it posted.
+_IFRAME_FORMS_SCRIPT = """
+  addEventListener("load", () => {
+    (async () => {
+      for (const form of document.forms) {
+        const frame = document.getElementsByName(form.target)[0];
+        const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, {once: true}));
+        form.requestSubmit();
+        await loaded;
+      }
+      showNext();
+    })().catch(report);
+  });
 """
 
 _FILL_FILE_INPUT = """
@@ -1287,7 +1316,7 @@ def _document_page(cross_site: str) -> Response:
 <img src="{_DOCUMENT_IMAGE.path}" alt="">
 <link rel="stylesheet" href="{_DOCUMENT_STYLE_BODY.path}">
 <script src="{_DOCUMENT_SCRIPT_DEFERRED.path}" defer></script>
-{_link(DOCUMENTS_FORMS_PATH)}
+{_link(IFRAME_FORMS_PATH)}
 <script>{_PAGE_SCRIPT}{_document_script_source(cross_site)}</script>
 </body>
 </html>
@@ -1446,6 +1475,23 @@ def _document_responses(
         _FORM_GET.path: _page(_form(_FORM_TEXT.path, enctype="text/plain")),
         _FORM_TEXT.path: _page(_form(cross_site + _FORM_CROSS_SITE.path)),
         _FORM_CROSS_SITE.path: _link_page(page + _HISTORY_BACK.path),
+        IFRAME_FORMS_PATH: _page(
+            *(f'<iframe name="{name}"></iframe>' for name in _IFRAME_FORM_TARGETS),
+            f'<form method="post" action="{_IFRAME_FORM_URLENCODED.path}" target="urlencoded">{_URLENCODED_FIELDS}'
+            "</form>",
+            f'<form method="post" action="{_IFRAME_FORM_MULTIPART.path}" target="multipart" '
+            f'enctype="multipart/form-data">{_MULTIPART_FIELDS}</form>',
+            f'<form method="post" action="{_IFRAME_FORM_TEXT.path}" target="text" enctype="text/plain">'
+            f"{_URLENCODED_FIELDS}</form>",
+            f'<form method="post" action="{cross_site + _IFRAME_FORM_CROSS_SITE.path}" target="cross_site">'
+            f"{_URLENCODED_FIELDS}</form>",
+            _link(DOCUMENTS_FORMS_PATH),
+            script=_FILL_FILE_INPUT + _IFRAME_FORMS_SCRIPT,
+        ),
+        _IFRAME_FORM_URLENCODED.path: frame,
+        _IFRAME_FORM_MULTIPART.path: frame,
+        _IFRAME_FORM_TEXT.path: frame,
+        _IFRAME_FORM_CROSS_SITE.path: frame,
         _HISTORY_BACK.path: _page(_link(_HISTORY_NEXT_PATH), script=_HISTORY_BACK_SCRIPT),
         _HISTORY_NEXT_PATH: _page(script=_HISTORY_NEXT_SCRIPT),
         HISTORY_COOKIE_SET_PATH: _case_response(

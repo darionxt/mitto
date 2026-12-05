@@ -169,11 +169,13 @@ bool IsFetchMetadataHeader(std::string_view name) {
                           base::CompareCase::INSENSITIVE_ASCII);
 }
 
-// content::Referrer::SanitizeOriginForRequest() under the default policy.
+// content::Referrer::SanitizeOriginForRequest(): the origin that a referrer
+// of `initiator` under `policy` leaves, opaque where it leaves none.
 url::Origin SanitizeOriginForRequest(const GURL& url,
-                                     const url::Origin& initiator) {
+                                     const url::Origin& initiator,
+                                     net::ReferrerPolicy policy) {
   return url::Origin::Create(net::URLRequestJob::ComputeReferrerForPolicy(
-      kDefaultReferrerPolicy, initiator.GetURL(), url));
+      policy, initiator.GetURL(), url));
 }
 
 }  // namespace
@@ -298,12 +300,18 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   if (!IsFixed(net::HttpRequestHeaders::kOrigin)) {
     std::optional<std::string> origin;
     if (params_.mode == RequestMode::kNavigate) {
-      // AddAdditionalRequestHeaders() in NavigationRequest. A navigation that
-      // the browser started has an opaque origin.
+      // AddAdditionalRequestHeaders() in NavigationRequest, under the
+      // navigation's referrer policy: a form's POST from a document of
+      // no-referrer sends `null`. A navigation that the browser started has
+      // an opaque origin.
       if (NeedsHTTPOrigin(request.method())) {
-        origin = initiator_
-                     ? SanitizeOriginForRequest(url, *initiator_).Serialize()
-                     : url::Origin().Serialize();
+        origin =
+            initiator_
+                ? SanitizeOriginForRequest(
+                      url, *initiator_,
+                      params_.referrer_policy.value_or(kDefaultReferrerPolicy))
+                      .Serialize()
+                : url::Origin().Serialize();
       }
     } else {
       // CorsURLLoader::MaybeSetOriginHeader() writes over Blink's line where

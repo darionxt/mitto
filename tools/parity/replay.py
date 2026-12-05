@@ -31,6 +31,7 @@ from tools.capture import (
     HTTP1,
     HTTP2,
     HTTP3,
+    IFRAME_FORMS_PATH,
     PLAIN_HTTP,
     PROXIED_HTTP1,
     PROXIED_HTTP2,
@@ -427,6 +428,19 @@ def _document_replays() -> dict[str, Replay]:
             RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
         ),
         "navigation_form_get": Replay(RequestKind.NAVIGATION, page=DOCUMENTS_FORMS_PATH),
+        # The page's script submits these forms into frames, one after another, with no user activation, as a Page's
+        # does, and the one into the other site's frame last.
+        **dict.fromkeys(
+            ("iframe_form_urlencoded", "iframe_form_multipart", "iframe_form_text", "iframe_form_cross_site"),
+            Replay(
+                RequestKind.IFRAME,
+                _POST,
+                page=IFRAME_FORMS_PATH,
+                through_page=True,
+                until=_PATHS["iframe_form_cross_site"],
+                settles=True,
+            ),
+        ),
         "navigation_form_text": Replay(
             RequestKind.NAVIGATION,
             _POST,

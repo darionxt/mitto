@@ -865,12 +865,14 @@ def _timing(
     redirect_count: int = 0,
     ends: tuple[int, int, int] = (0, 0, 0),
     padding: int = 0,
+    *,
+    posted: int = 0,
 ) -> bytes:
     """The Performance Timeline's part of a response: //net's ten times of its last hop, its six flags (socket reused,
-    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque), the bytes that had come, its redirects,
-    and when its first hop started, its last redirect ended and the navigation restarted for Critical-CH. Then an opaque
-    response's padding."""
-    return struct.pack("<10q6BqI3qq", *times, *flags, received_bytes, redirect_count, *ends, padding)
+    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque) and whether its last hop was a POST, the
+    bytes that had come, its redirects, and when its first hop started, its last redirect ended and the navigation
+    restarted for Critical-CH. Then an opaque response's padding."""
+    return struct.pack("<10q7BqI3qq", *times, *flags, posted, received_bytes, redirect_count, *ends, padding)
 
 
 def _respond(
@@ -2101,6 +2103,27 @@ def test_a_page_refuses_a_response_both_cors_and_opaque(session: _Session) -> No
     _respond(session, 0, _DOCUMENT_URL, "text/html", cors=True, timing=_timing(flags=(0, 0, 0, 0, 0, 1)))
 
     assert session.refusal() == "a response whose timing //net cannot give"
+
+
+def test_a_document_whose_last_hop_was_a_post_loads(session: _Session) -> None:
+    # No form's POST began the navigation, so its entry keeps no body to send again, and the document loads as any
+    # other.
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html", timing=_timing(posted=1))
+    _body(session, 0, b"<p>posted</p>")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    assert session.evaluate("document.body.innerHTML") == (False, '"<p>posted</p>"')
+
+
+def test_a_page_refuses_a_response_whose_post_flag_is_not_a_flag(session: _Session) -> None:
+    session.start()
+
+    _respond(session, 0, _DOCUMENT_URL, "text/html", timing=_timing(posted=2))
+
+    assert session.refusal() == "a response that does not hold what it says"
 
 
 def test_a_document_of_a_session_runs_in_a_context_of_its_own_and_ends_waiting_calls(session: _Session) -> None:
