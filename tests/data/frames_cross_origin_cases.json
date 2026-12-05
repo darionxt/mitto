@@ -762,6 +762,14 @@
   }
  },
  "uncaught": [
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"OTHER\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"SAME_SITE\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"data\". Protocols must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"OTHER\" from accessing a frame with origin \"ORIGIN\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"SAME_SITE\" from accessing a frame with origin \"ORIGIN\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"null\" from accessing a frame with origin \"ORIGIN\".  The frame requesting access has a protocol of \"data\", the frame being accessed has a protocol of \"http\". Protocols must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"ORIGIN\".  The frame requesting access is sandboxed and lacks the \"allow-same-origin\" flag.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"null\".  The frame being accessed is sandboxed and lacks the \"allow-same-origin\" flag.",
   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"OTHER\". Protocols, domains, and ports must match.",
   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"SAME_SITE\". Protocols, domains, and ports must match.",
   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"data\". Protocols must match.",

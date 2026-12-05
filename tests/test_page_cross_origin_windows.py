@@ -5,7 +5,7 @@ site, of its own URL but sandboxed, and of a data: URL, and gives what the page 
 frame reaches of the page's: the members of Web IDL's [CrossOrigin], the SecurityError for any other property, the
 functions, keys and descriptors of such a window, and its children, also once its frame has gone or navigated, or where
 they are named as its properties. tests/frames_cross_origin_uncaught.js reads such windows both ways where no script
-catches the SecurityError, which a console reports.
+catches the SecurityError, also in a promise that rejects with no handler, which a console reports.
 tests/data/frames_cross_origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same scripts:
 the record, and the console's lines for the uncaught errors, sorted, with the page's origin as ORIGIN, the other site's
 as OTHER and the other origin of its site as SAME_SITE.
@@ -37,7 +37,7 @@ _NAMED = (
 )
 _UNCAUGHT_CASES = (_TESTS / "frames_cross_origin_uncaught.js").read_text()
 _UNCAUGHT = b'<!doctype html><title>child</title><script src="/uncaught.js"></script>'
-_UNCAUGHT_SCRIPT = b"setTimeout(() => { parent.document; }, 100);\n"
+_UNCAUGHT_SCRIPT = b"setTimeout(() => { parent.document; }, 100);\nsetTimeout(async () => { parent.name; }, 150);\n"
 _AS_CHROME = json.loads((_TESTS / "data" / "frames_cross_origin_cases.json").read_text())
 # The frames of other origins, with the origin each has in its own messages.
 _KINDS = {"site": "OTHER", "origin": "SAME_SITE", "sandboxed": "null", "data": "null"}
@@ -138,8 +138,9 @@ def test_windows_of_other_origins_are_chrome_s(page_url: str) -> None:
 
 @pytest.mark.usefixtures("page_program")
 def test_a_console_reports_a_refused_read_as_chrome_s(page_url: str) -> None:
-    # The unsanitized message of each SecurityError, as Blink's DOMException keeps it: of the frames' URLs where a
-    # sandbox is in the way, a frame in another process than its caller's having only its origin, "null" when sandboxed.
+    # The unsanitized message of each SecurityError, as Blink's DOMException keeps it, also for a rejection: of the
+    # frames' URLs where a sandbox is in the way, a frame in another process than its caller's having only its origin,
+    # "null" when sandboxed.
     page, second = page_url.split("/")[2].split(":")[1], page_url.split("?")[1]
     origins = {
         f"http://localhost:{page}": "OTHER",
