@@ -1961,6 +1961,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Origin"
+    file = "origin"
+  },
+  {
     name = "PageRevealEvent"
     file = "page_reveal_event"
     made_by_known_gaps = true

@@ -25,7 +25,9 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/synchronization/lock.h"
 #include "base/thread_annotations.h"
+#include "base/threading/platform_thread.h"
 #include "mitto/dom/blob_data.h"
+#include "mitto/dom/remote_window.h"
 #include "url/origin.h"
 
 class GURL;
@@ -43,13 +45,15 @@ class BlobUrlRegistry {
   ~BlobUrlRegistry();
 
   // A new URL for `blob`, which context `context_id` of `origin` and
-  // `storage_key` made: blob:, the origin serialized, or "null" for an opaque
-  // one, "/" and a new UUID, as the browser's BlobURLStoreImpl makes one. Null
-  // for `blob` registers a URL that names nothing, as a MediaSource's does.
+  // `storage_key` made on the current thread, in the process `process` for a
+  // window's: blob:, the origin serialized, or "null" for an opaque one, "/"
+  // and a new UUID, as the browser's BlobURLStoreImpl makes one. Null for
+  // `blob` registers a URL that names nothing, as a MediaSource's does.
   std::string Register(scoped_refptr<BlobDataHandle> blob,
                        const url::Origin& origin,
                        std::string storage_key,
-                       uint64_t context_id);
+                       uint64_t context_id,
+                       std::optional<RendererProcess> process);
   // Revokes `url`, a blob: URL without a fragment, if a context of `origin`
   // and `storage_key` made it, as BlobUrlRegistry::RemoveUrlMapping() holds
   // it to the storage key. One of `origin` and another storage key counts in
@@ -80,6 +84,13 @@ class BlobUrlRegistry {
     url::Origin origin;
     std::string storage_key;
     uint64_t context_id = 0;
+    // The renderer thread of the context that made it, which alone takes a
+    // blob:null URL's origin for that context's, as Blink's
+    // BlobURLNullOriginMap is the thread's: the thread, and for a window's the
+    // process that Chrome has its document in, whose main thread runs each of
+    // its windows.
+    base::PlatformThreadRef thread;
+    std::optional<RendererProcess> process;
     // How many revokes of its origin from another partition it has had, each
     // of which Blink's revokeObjectURL() drops from the memory cache, though
     // the browser keeps the blob.

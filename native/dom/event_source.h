@@ -53,6 +53,7 @@
 #include "mitto/dom/event_source_parser.h"
 #include "mitto/dom/event_target.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -148,7 +149,9 @@ class EventSource final : public EventTarget, public EventSourceParser::Client {
   State state_ = kConnecting;
   uint64_t reconnect_delay_ = kDefaultReconnectDelay;
   std::unique_ptr<EventSourceParser> parser_;
-  // The serialized origin of the last response's URL, its events' origin.
+  // The origin of the last response's URL, its events' origin, as
+  // SecurityOrigin::Create() gives it, and serialized.
+  url::Origin event_stream_security_origin_;
   std::u16string event_stream_origin_;
   // Whether a request runs, as Blink's loader_ is set, and what it can be
   // told, once it has started.

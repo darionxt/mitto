@@ -36,7 +36,8 @@ BlobUrlRegistry::~BlobUrlRegistry() = default;
 std::string BlobUrlRegistry::Register(scoped_refptr<BlobDataHandle> blob,
                                       const url::Origin& origin,
                                       std::string storage_key,
-                                      uint64_t context_id) {
+                                      uint64_t context_id,
+                                      std::optional<RendererProcess> process) {
   const std::string url =
       base::StrCat({"blob:", origin.Serialize(), "/",
                     base::Uuid::GenerateRandomV4().AsLowercaseString()});
@@ -45,6 +46,8 @@ std::string BlobUrlRegistry::Register(scoped_refptr<BlobDataHandle> blob,
   entry.origin = origin;
   entry.storage_key = std::move(storage_key);
   entry.context_id = context_id;
+  entry.thread = base::PlatformThread::CurrentRef();
+  entry.process = std::move(process);
   base::AutoLock lock(lock_);
   entries_[url] = std::move(entry);
   urls_of_context_[context_id].insert(url);
@@ -68,6 +71,11 @@ void BlobUrlRegistry::Revoke(const GURL& url,
     ++found->second.revokes_from_other_partitions;
     if (url::Origin::Create(url).opaque()) {
       found->second.origin = url::Origin();
+      // RemoveFromNullOriginMapIfNecessary() takes it from the map of the
+      // revoking context's thread, which is the maker's, the one thread on
+      // which the URL is of the revoker's origin: no thread finds it any more.
+      found->second.thread = base::PlatformThreadRef();
+      found->second.process.reset();
     }
     return;
   }

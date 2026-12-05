@@ -116,6 +116,7 @@ void BroadcastChannel::OnMessage(SerializedScriptValue message,
                 /*source=*/nullptr, std::vector<MessagePort*>(),
                 /*user_activation=*/nullptr)
           : MessageEvent::CreateError(context->Origin());
+  event->SetSenderOrigin(context->GetSecurityOrigin());
   DispatchEvent(event);
 }
 
