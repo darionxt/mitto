@@ -260,20 +260,8 @@ class ContentSecurityPolicy final
   bool AllowObjectFromSource(const GURL& url);
   // AllowFormAction(): the same of form-action, which a form's submission to
   // a javascript: URL asks in the document, as Blink's renderer asks it; the
-  // browser asks it of every other URL, as AllowFormActionNavigation() does.
+  // browser asks it of every other URL (navigation_csp.h).
   bool AllowFormAction(const GURL& url);
-  // NavigationRequest::CheckContentSecurityPolicy()'s form-action, as Chrome's
-  // browser checks the navigation of a form's submission to `url` before its
-  // request: `policies`, the initiator's as the submission began, report-only
-  // ones first and then enforced ones, each violation reported to this
-  // document, the initiator's, as LocalFrameMojoHandler takes the browser's
-  // (ReportBrowserViolation()), with `source_location` where the submission
-  // began, which the browser keeps only for a script of this document's
-  // origin. Whether the enforced ones allow it. Its redirects are #503's.
-  bool AllowFormActionNavigation(
-      const std::vector<network::ContentSecurityPolicy>& policies,
-      const GURL& url,
-      const network::SourceLocation& source_location);
   // LocalFrameMojoHandler::ReportContentSecurityPolicyViolation(): a
   // violation that Chrome's browser found, the console's line as the network
   // service wrote it, and the securitypolicyviolation event.

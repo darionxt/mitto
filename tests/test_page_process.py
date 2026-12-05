@@ -258,13 +258,13 @@ def _fetch_request(
 
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
-    their count and each one's size and bytes."""
+    their count and each one's size and bytes. No form submission and no source location follow them."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
         f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
-        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} "
+        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) "
         f"+ {b'\x00' if body is None else b'\x01' + body!r}"
     )
 
@@ -746,46 +746,46 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "data-url-of-an-about-blank-navigation",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 0))"
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 0, 0))"
             f"\nsend(70, struct.pack('<QBBQQQ', 3, 5, 0, 1, 1, 2) + b'data:,a')",
             "the library refused a message from the Page: a data: URL's document whose navigation did not start",
             id="data-url-of-an-about-blank-navigation",
         ),
         pytest.param(
             "about-blank-of-a-data-url-navigation",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 1))"
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 1, 0))"
             "\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 1, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-of-a-data-url-navigation",
         ),
         pytest.param(
             "about-blank-whose-navigation-ended",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 0))"
-            "\nsend(72, struct.pack('<QQB', 2, 0, 2))\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 1, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 0, 0))"
+            "\nsend(72, struct.pack('<QQBI', 2, 0, 2, 0))\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 1, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-whose-navigation-ended",
         ),
         pytest.param(
             "local-navigation-of-no-kind",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 6))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 7, 0))",
             "the library refused a message from the Page: a local navigation of no kind",
             id="local-navigation-of-no-kind",
         ),
         pytest.param(
             "blob-url-navigation-of-no-url",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 3))",
-            "the library refused a message from the Page: a about:blank navigation of 9 bytes",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 3, 0))",
+            "the library refused a message from the Page: a about:blank navigation of 13 bytes",
             id="blob-url-navigation-of-no-url",
         ),
         pytest.param(
             "download-that-names-a-url",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 0, 4) + b'blob:x')",
-            "the library refused a message from the Page: a about:blank navigation of 15 bytes",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 0, 4, 0) + b'blob:x')",
+            "the library refused a message from the Page: a about:blank navigation of 19 bytes",
             id="download-that-names-a-url",
         ),
         pytest.param(
             "about-blank-of-no-initiator",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 9, 0))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 9, 0, 0))",
             "the library refused a message from the Page: an about:blank whose initiator is not one of the Page's"
             " documents",
             id="about-blank-of-no-initiator",
@@ -798,7 +798,7 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "about-blank-of-another-initiator",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 0))"
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 0, 0))"
             "\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 2, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-of-another-initiator",
