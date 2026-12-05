@@ -2787,6 +2787,7 @@ void PageFrame::CancelProvisionalNavigation() {
       runner_->requests().Cancel(provisional_->number());
     }
     provisional_.reset();
+    provisional_request_.post_body.reset();
   }
   traversal_item_.reset();
   traversal_index_.reset();
@@ -2965,10 +2966,15 @@ Document* PageFrame::CommitNavigation(
   if (current_->posted() && traversal) {
     post_body = traversal_target->form_data;
     post_content_type = traversal_target->form_content_type;
-  } else if (current_->posted() && provisional_request_.post_body) {
+  } else if (current_->posted() && !opening && provisional_request_.post_body) {
     post_body = base::MakeRefCounted<base::RefCountedString>(
-        *provisional_request_.post_body);
+        *std::move(provisional_request_.post_body));
     post_content_type = provisional_request_.post_content_type;
+  }
+  // The request keeps no body past its commit: the entry holds it, or a 303
+  // ended it.
+  if (!opening) {
+    provisional_request_.post_body.reset();
   }
   if (traversal) {
     traversed_item_sequence_number = traversal_target->item_sequence_number;
@@ -3498,6 +3504,9 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
     traversal_record_.reset();
     traversal_index_.reset();
     EndRestore();
+    // Nor a body, which neither the frame's document nor an error page takes:
+    // the Session keeps the record of what failed.
+    provisional_request_.post_body.reset();
   }
   // The loader is on the stack below this, so it goes from a later task.
   base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
