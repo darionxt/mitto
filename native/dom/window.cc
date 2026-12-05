@@ -30,6 +30,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/document_named_properties.h"
+#include "mitto/dom/dom_exception.h"
 #include "mitto/dom/dom_file_system.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetch_later.h"
@@ -52,6 +53,7 @@
 #include "mitto/dom/performance.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/request.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/scheduler.h"
 #include "mitto/dom/screen.h"
 #include "mitto/dom/script_values.h"
@@ -135,6 +137,126 @@ bool Window::AccessCheckCallback(v8::Local<v8::Context> accessing_context,
 
 bool Window::CanAccess(const Window& accessing, const Window& target) {
   return accessing.AgentCluster() == target.AgentCluster();
+}
+
+// static
+void Window::FailedAccessCheckFor(v8::Isolate* isolate,
+                                  v8::Local<v8::Object> holder) {
+  const Window* const target = bindings::V8Window::ToWrappable(isolate, holder);
+  // Throwing nothing could let a caller through, so a holder of no window
+  // crashes, as in Blink.
+  CHECK(target);
+  const Window* const accessing = From(isolate, isolate->GetCurrentContext());
+  // IsSameWindowAgentFactory(), which Blink asks of a target in the caller's
+  // process: a Page's windows have one WindowAgentFactory, so only a window
+  // that has lost its frame, such as that of a function kept from a removed
+  // frame, is restricted. A window without its document yet, whose process
+  // its origin tells, gets no message whatever the policy.
+  const CrossDocumentAccessPolicy cross_document_access =
+      !accessing || (accessing->frame_ && target->frame_) ||
+              !accessing->HasDocument() || !target->HasDocument() ||
+              !IsInSameProcess(accessing->Process(), target->Process())
+          ? CrossDocumentAccessPolicy::kAllowed
+          : CrossDocumentAccessPolicy::kDisallowed;
+  std::u16string message = target->SanitizedCrossDomainAccessErrorMessage(
+      accessing, cross_document_access);
+  if (message.empty()) {
+    // DOMException's default for a SecurityError.
+    message =
+        u"An attempt was made to break through the security policy of the "
+        u"user agent.";
+  }
+  DOMException::Throw(
+      isolate, u"SecurityError", message,
+      target->CrossDomainAccessErrorMessage(accessing, cross_document_access));
+}
+
+std::u16string Window::SanitizedCrossDomainAccessErrorMessage(
+    const Window* accessing,
+    CrossDocumentAccessPolicy cross_document_access) const {
+  if (!accessing || !accessing->HasDocument() || !frame_) {
+    return std::u16string();
+  }
+  if (cross_document_access == CrossDocumentAccessPolicy::kDisallowed) {
+    return base::StrCat({u"Blocked a restricted frame with origin \"",
+                         accessing->Origin(),
+                         u"\" from accessing another frame."});
+  }
+  return base::StrCat({u"Blocked a frame with origin \"", accessing->Origin(),
+                       u"\" from accessing a cross-origin frame."});
+}
+
+std::u16string Window::CrossDomainAccessErrorMessage(
+    const Window* accessing,
+    CrossDocumentAccessPolicy cross_document_access) const {
+  if (!accessing || !accessing->HasDocument() || !frame_ || !HasDocument()) {
+    return std::u16string();
+  }
+  const std::u16string message = base::StrCat(
+      {u"Blocked a frame with origin \"", accessing->Origin(),
+       u"\" from accessing a frame with origin \"", Origin(), u"\". "});
+  // Where a sandbox makes an origin opaque, the origins of the frames' URLs,
+  // as one of them is "null". A frame in another process than the caller's
+  // has only its origin there, as Blink's RemoteDOMWindow has the origin that
+  // its frame replicates, which is "null" for a sandboxed one. A read that a
+  // script catches builds this too, so the URLs are parsed no more than once,
+  // where Blink's KURL is parsed already: a data: URL holds its whole
+  // document.
+  const bool target_in_process =
+      IsInSameProcess(accessing->Process(), Process());
+  const bool target_sandboxed =
+      GetDocument().IsSandboxed(SandboxFlags::kOrigin);
+  const bool accessing_sandboxed =
+      accessing->GetDocument().IsSandboxed(SandboxFlags::kOrigin);
+  if (target_sandboxed || accessing_sandboxed) {
+    const std::u16string sandbox_message = base::StrCat(
+        {u"Sandbox access violation: Blocked a frame at \"",
+         accessing->GetDocument().UrlOrigin(),
+         u"\" from accessing a frame at \"",
+         target_in_process ? GetDocument().UrlOrigin()
+                           : base::UTF8ToUTF16(GetSecurityOrigin().Serialize()),
+         u"\".  "});
+    if (target_sandboxed && accessing_sandboxed) {
+      return base::StrCat({sandbox_message,
+                           u"Both frames are sandboxed and lack the "
+                           u"\"allow-same-origin\" flag."});
+    }
+    if (target_sandboxed) {
+      return base::StrCat({sandbox_message,
+                           u"The frame being accessed is sandboxed and lacks "
+                           u"the \"allow-same-origin\" flag."});
+    }
+    return base::StrCat({sandbox_message,
+                         u"The frame requesting access is sandboxed and lacks "
+                         u"the \"allow-same-origin\" flag."});
+  }
+  // The URLs' schemes, which say more than an opaque origin's, as for a
+  // data: URL.
+  const url::Origin accessing_origin = accessing->GetSecurityOrigin();
+  const url::Origin target_origin = GetSecurityOrigin();
+  if (accessing_origin.scheme() != target_origin.scheme()) {
+    const std::u16string target_scheme =
+        target_in_process ? std::u16string(GetDocument().UrlScheme())
+                          : base::UTF8ToUTF16(target_origin.scheme());
+    return base::StrCat({message,
+                         u" The frame requesting access has a protocol of \"",
+                         accessing->GetDocument().UrlScheme(),
+                         u"\", the frame being accessed has a protocol of \"",
+                         target_scheme, u"\". Protocols must match."});
+  }
+  if (cross_document_access == CrossDocumentAccessPolicy::kDisallowed) {
+    return base::StrCat(
+        {message, u"The document-access policy denied access."});
+  }
+  // Without document.domain (#286), an origin that may reach the other's is
+  // the same, and the agent clusters differ.
+  if (accessing_origin.IsSameOriginWith(target_origin)) {
+    return base::StrCat(
+        {message,
+         u"The frames are same-origin but belong to different agent clusters, "
+         u"possibly due to conflicting Document Isolation Policies."});
+  }
+  return base::StrCat({message, u"Protocols, domains, and ports must match."});
 }
 
 Window::Window() = default;

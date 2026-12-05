@@ -110,6 +110,24 @@ v8::Local<v8::ObjectTemplate> PerIsolateData::NamespaceTemplate(
   return namespace_template;
 }
 
+v8::Local<v8::FunctionTemplate> PerIsolateData::FindCrossOriginFunctionTemplate(
+    v8::Isolate* isolate,
+    const void* key) const {
+  const auto found = cross_origin_function_templates_.find(key);
+  if (found == cross_origin_function_templates_.end()) {
+    return v8::Local<v8::FunctionTemplate>();
+  }
+  return found->second.Get(isolate);
+}
+
+void PerIsolateData::AddCrossOriginFunctionTemplate(
+    v8::Isolate* isolate,
+    const void* key,
+    v8::Local<v8::FunctionTemplate> function_template) {
+  cross_origin_function_templates_.emplace(
+      key, v8::Eternal<v8::FunctionTemplate>(isolate, function_template));
+}
+
 v8::Local<v8::FunctionTemplate> PerIsolateData::FactoryFunctionTemplate(
     v8::Isolate* isolate,
     const ExposedConstructInfo& construct) {

@@ -2627,7 +2627,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGFEImageElement"
     file = "svg_fe_image_element"
-    header = "svg_elements"
     implemented = [
       "href",
       "result",

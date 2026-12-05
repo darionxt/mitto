@@ -1,7 +1,7 @@
 // What window.postMessage() gives between a page and its frames: who sent a message, from which origin, whom it is for, and
 // what it carries. The page is at /app/page?PORT, where PORT is a second server's, of another origin but the same site; a
-// frame's document of /child?... does what its query says. A frame of another origin calls its own postMessage() on its
-// parent's window, since a Page's windows of another origin give no property yet.
+// frame's document of /child?... does what its query says, and calls its own postMessage() on its parent's window, which a
+// frame of another origin may.
 // The value is a promise for a record of sections, which tests/data/frames_messages_cases.json holds as Chrome gave it.
 (async () => {
   const OTHER = `http://localhost:${location.port}`;
