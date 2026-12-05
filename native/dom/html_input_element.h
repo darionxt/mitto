@@ -199,6 +199,8 @@ class HTMLInputElement final : public TextControlElement {
   // is interactive content, and whether it can show or hide a popover.
   bool IsInteractiveContent() const override;
   bool SupportsPopoverTriggering() const override;
+  // HTMLFormControlElement's, as its type gives it.
+  std::optional<std::u16string> ResultForDialogSubmit() const override;
 
   // ListedElement's and HTMLFormControlElement's: its type's entries, for a
   // type that has any, and whether it is a submit button and the submitter.

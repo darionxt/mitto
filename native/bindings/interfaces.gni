@@ -996,6 +996,8 @@ mitto_bindings_interfaces = [
       "length",
       "indexed getter",
       "named getter",
+      "submit",
+      "requestSubmit",
       "checkValidity",
       "reportValidity",
       "reset",
@@ -3284,6 +3286,17 @@ mitto_bindings_interfaces = [
     file = "style_media"
     made_by_known_gaps = true
     implemented = [ "type" ]
+  },
+  {
+    name = "SubmitEvent"
+    file = "submit_event"
+
+    # agentInvoked and respondWith() are DeclarativeWebMCP's, which is off.
+    # isTrusted is Event's, which each event's instance holds.
+    implemented = [
+      "submitter",
+      "isTrusted",
+    ]
   },
   {
     name = "TaskController"

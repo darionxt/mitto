@@ -1003,6 +1003,10 @@ bool HTMLInputElement::SupportsPopoverTriggering() const {
   return input_type_->SupportsPopoverTriggering();
 }
 
+std::optional<std::u16string> HTMLInputElement::ResultForDialogSubmit() const {
+  return input_type_->ResultForDialogSubmit();
+}
+
 void HTMLInputElement::AppendToFormData(FormData& form_data) {
   if (input_type_->IsFormDataAppendable()) {
     input_type_->AppendToFormData(form_data);
@@ -1030,6 +1034,7 @@ void HTMLInputElement::ResetImpl() {
   }
   SetChecked(FindAttribute(u"checked") != nullptr);
   dirty_checkedness_ = false;
+  ClearUserHasEditedTheField();
 }
 
 void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(

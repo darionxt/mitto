@@ -61,8 +61,10 @@
 #include "mitto/dom/trusted_type_policy_factory.h"
 #include "mitto/dom/viewport.h"
 #include "mitto/dom/visual_viewport.h"
+#include "mitto/dom/window_tasks.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -382,6 +384,27 @@ mitto::Location* Window::Location() {
     location_ = Location::Create(this);
   }
   return location_.Get();
+}
+
+uint64_t Window::ScheduleFormSubmission(WindowTasks* tasks,
+                                        base::OnceClosure navigate) {
+  const uint64_t number = ++last_form_submission_;
+  planned_form_submission_ = number;
+  if (tasks) {
+    tasks->PostTask(
+        TaskType::kDOMManipulation,
+        base::BindOnce(
+            [](const cppgc::WeakPersistent<Window>& window, uint64_t number,
+               base::OnceClosure navigate) {
+              if (!window || window->planned_form_submission_ != number) {
+                return;
+              }
+              window->planned_form_submission_ = 0;
+              std::move(navigate).Run();
+            },
+            cppgc::WeakPersistent<Window>(this), number, std::move(navigate)));
+  }
+  return number;
 }
 
 void Window::SetCurrentHistoryItem(const HistoryItem& item) {

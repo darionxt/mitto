@@ -14,10 +14,13 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/form_data_encoder.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -125,13 +128,25 @@ class FormData final : public bindings::ScriptWrappable {
                          const std::u16string& value);
   void AppendFromElement(const std::u16string& name, File* file);
   void AppendFromElement(const std::u16string& name, int value);
-  // The name of the encoding of the entry list: UTF-8.
-  std::u16string EncodingName() const { return u"UTF-8"; }
+  // The canonical name of the entry list's encoding, which a form's
+  // submission chooses and _charset_ gives, UTF-8 for `new FormData()`.
+  std::u16string EncodingName() const;
+  void SetEncoding(std::string encoding) { encoding_ = std::move(encoding); }
+  // Blink's Encode(): `text` in that encoding, with an XML character
+  // reference for each character that it lacks.
+  std::string Encode(std::u16string_view text) const;
+  // Blink's EncodeFormData(): the entries as an
+  // application/x-www-form-urlencoded or text/plain body, a file entry as its
+  // file's name.
+  std::string EncodeFormData(form_data_encoder::EncodingType type) const;
 
   size_t size() const { return entries_.size(); }
   const Entry* EntryAt(size_t index) const { return entries_[index]; }
 
-  // The entries as a multipart/form-data body, with a new boundary.
+  // The entries as a multipart/form-data body, with a new boundary, their
+  // names, strings and file names in the encoding, which a form's
+  // submission gives the FormData of its formdata event, and UTF-8 for any
+  // other.
   MultipartBody EncodeMultiPartFormData() const;
 
  private:
@@ -142,6 +157,7 @@ class FormData final : public bindings::ScriptWrappable {
   void SetEntry(Entry* entry);
 
   HeapVector<Entry> entries_;
+  std::string encoding_ = "UTF-8";
 };
 
 }  // namespace mitto

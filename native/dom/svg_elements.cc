@@ -393,7 +393,7 @@ void SVGAElement::DefaultEventHandler(Event& event) {
           u"new") {
     target = u"_blank";
   }
-  FollowLink(*this, url, std::move(target));
+  FollowLink(*this, url, std::move(target), event);
 }
 
 // static

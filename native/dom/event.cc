@@ -11,6 +11,7 @@
 #include "mitto/bindings/v8_event_target.h"
 #include "mitto/bindings/v8_interest_event.h"
 #include "mitto/bindings/v8_toggle_event.h"
+#include "mitto/bindings/v8_submit_event.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
@@ -47,15 +48,13 @@ bool Event::ShapesPathByRelatedTarget() const {
 }
 
 EventTarget* Event::ReferenceSource() const {
+  // The source of an event of an interface that has no class, whose own
+  // classes override this.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const char* const name =
-      GetWrapperTypeInfo() == &bindings::V8SubmitEvent::kWrapperTypeInfo
-          ? "submitter"
-          : "source";
   return bindings::ToWrappableOf<EventTarget>(
       isolate, bindings::V8EventTarget::kWrapperTypeInfo,
       bindings::EventOfInterfaceAttribute(isolate, const_cast<Event&>(*this),
-                                          name));
+                                          "source"));
 }
 
 EventTarget* Event::RelatedTarget() const {

@@ -281,6 +281,7 @@ void HTMLTextAreaElement::AppendToFormData(FormData& form_data) {
 void HTMLTextAreaElement::ResetImpl() {
   SetNonDirtyValue(DefaultValue(),
                    TextControlSetValueSelection::kSetSelectionToEnd);
+  ClearUserHasEditedTheField();
 }
 
 Node* HTMLTextAreaElement::CloneWithoutChildren(Document& document) const {

@@ -1232,8 +1232,16 @@ void ContentSecurityPolicy::ReportViolation(
   // CaptureSourceLocation(): the running script's place, or else where the
   // inline content is, or for a violation of none, such as a URL's, where a
   // window's document's parser is, as ExecutionContextCSPDelegate's
-  // GetSourceLocation() gives it.
-  if (!SetSourceLocation(init)) {
+  // GetSourceLocation() gives it. A violation that the browser found names
+  // the place that it took.
+  if (const network::SourceLocation* const location =
+          violation.browser_location) {
+    if (location->line > 0) {
+      init.source_file = SourceFileOf(GURL(location->url));
+      init.line_number = location->line;
+      init.column_number = location->column;
+    }
+  } else if (!SetSourceLocation(init)) {
     if (violation.location) {
       if (violation.location->line > 0) {
         init.source_file = SourceFileOf(GURL(violation.location->url));
@@ -1660,6 +1668,139 @@ bool ContentSecurityPolicy::AllowObjectFromSource(const GURL& url) {
       ReportingDisposition::kReport, CheckHeaderType::kCheckAll,
       std::u16string_view(),
       /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
+bool ContentSecurityPolicy::AllowFormAction(const GURL& url) {
+  return AllowFromSource(
+      CSPDirectiveName::kFormAction, url, url, RedirectStatus::kNoRedirect,
+      ReportingDisposition::kReport, CheckHeaderType::kCheckAll,
+      std::u16string_view(),
+      /*integrity_metadata=*/nullptr, ParserDisposition::kParserInserted);
+}
+
+namespace {
+
+// RenderFrameHostCSPContext: the initiator's frame, to which the browser
+// reports what its checks find.
+class InitiatorCSPContext final : public network::CSPContext {
+ public:
+  InitiatorCSPContext(ContentSecurityPolicy& policy, url::Origin origin)
+      : policy_(&policy), origin_(std::move(origin)) {}
+
+  void ReportContentSecurityPolicyViolation(
+      network::CSPViolation violation) override {
+    policy_->ReportBrowserViolation(violation);
+  }
+
+  // RenderFrameHostCSPContext::SanitizeDataForUseInCspViolation(): a frame's
+  // URL and a source location of another origin than the frame's show their
+  // origin alone, at no line.
+  void SanitizeDataForUseInCspViolation(
+      CSPDirectiveName directive,
+      GURL* blocked_url,
+      network::SourceLocation* source_location) const override {
+    const GURL source_location_url(source_location->url);
+    if ((directive == CSPDirectiveName::kFrameSrc ||
+         directive == CSPDirectiveName::kFencedFrameSrc) &&
+        !origin_.IsSameOriginWith(*blocked_url)) {
+      *blocked_url = blocked_url->DeprecatedGetOriginAsURL();
+    }
+    if (!origin_.IsSameOriginWith(source_location_url)) {
+      source_location->url =
+          source_location_url.DeprecatedGetOriginAsURL().spec();
+      source_location->line = 0;
+      source_location->column = 0;
+    }
+  }
+
+ private:
+  // On the stack only, as the garbage collector scans it.
+  RAW_PTR_EXCLUSION ContentSecurityPolicy* const policy_;
+  const url::Origin origin_;
+};
+
+}  // namespace
+
+bool ContentSecurityPolicy::AllowFormActionNavigation(
+    const std::vector<network::ContentSecurityPolicy>& policies,
+    const GURL& url,
+    const network::SourceLocation& source_location) {
+  // Report-only policies first, then the enforced ones, which block it, as
+  // Fetch's main fetch has it.
+  InitiatorCSPContext context(
+      *this, delegate_ ? delegate_->GetSecurityOrigin() : url::Origin());
+  context.IsAllowedByCsp(
+      policies, CSPDirectiveName::kFormAction, url, url,
+      /*has_followed_redirect=*/false, source_location,
+      network::CSPContext::CheckCSPDisposition::kCheckReportOnlyCsp);
+  return static_cast<bool>(context.IsAllowedByCsp(
+      policies, CSPDirectiveName::kFormAction, url, url,
+      /*has_followed_redirect=*/false, source_location,
+      network::CSPContext::CheckCSPDisposition::kCheckEnforcedCsp));
+}
+
+void ContentSecurityPolicy::ReportBrowserViolation(
+    const network::CSPViolation& violation) {
+  if (!delegate_) {
+    return;
+  }
+  delegate_->AddConsoleMessage(ConsoleLevel::kError, violation.console_message);
+  network::ContentSecurityPolicy policy;
+  policy.header.header_value = violation.header;
+  policy.header.type = violation.type;
+  const std::u16string directive =
+      base::UTF8ToUTF16(violation.effective_directive);
+  // The effective directive's type, as far as StripURLForUseInReport() asks.
+  CSPDirectiveName type = CSPDirectiveName::kUnknown;
+  for (const CSPDirectiveName candidate :
+       {CSPDirectiveName::kFrameSrc, CSPDirectiveName::kFencedFrameSrc,
+        CSPDirectiveName::kObjectSrc}) {
+    if (network::ToString(candidate) == violation.effective_directive) {
+      type = candidate;
+    }
+  }
+  const std::u16string blocked_uri = StripURLForUseInReport(
+      delegate_->GetSecurityOrigin(), violation.blocked_url, type);
+  Violation report;
+  report.directive = directive;
+  report.blocked_uri = blocked_uri;
+  report.log_to_console = false;
+  report.browser_location = &violation.source_location;
+  ReportViolation(policy, report);
+}
+
+// static
+network::SourceLocation ContentSecurityPolicy::CaptureSourceLocation(
+    const Window& window) {
+  network::SourceLocation location;
+  bindings::SecurityPolicyViolationEventInit init;
+  if (SetSourceLocation(init)) {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    const v8::HandleScope scope(isolate);
+    const v8::Local<v8::StackTrace> trace =
+        v8::StackTrace::CurrentStackTrace(isolate, 1);
+    const v8::Local<v8::StackFrame> frame = trace->GetFrame(isolate, 0);
+    std::u16string script_url;
+    const v8::Local<v8::String> name = frame->GetScriptNameOrSourceURL();
+    if (!name.IsEmpty()) {
+      script_url.resize(name->Length());
+      name->WriteV2(isolate, 0, name->Length(),
+                    reinterpret_cast<uint16_t*>(script_url.data()));
+    }
+    location.url = base::UTF16ToUTF8(script_url);
+    location.line = static_cast<uint32_t>(std::max(frame->GetLineNumber(), 0));
+    location.column = static_cast<uint32_t>(std::max(frame->GetColumn(), 0));
+    return location;
+  }
+  if (const Document* const document = window.Document()) {
+    if (const std::optional<MarkupPosition> position =
+            document->ParsingLinePosition()) {
+      location.url = base::UTF16ToUTF8(document->UrlForBinding());
+      location.line = static_cast<uint32_t>(position->line + 1);
+      location.column = static_cast<uint32_t>(position->column + 1);
+    }
+  }
+  return location;
 }
 
 bool ContentSecurityPolicy::AllowImageFromSource(

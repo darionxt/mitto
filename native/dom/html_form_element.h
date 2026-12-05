@@ -27,9 +27,10 @@
 // element of an ID or name, or a RadioNodeList of the name for more than one,
 // or the element that last had the name while it stays associated, as
 // Blink's past names map keeps it. Its images, those whose form owner it is,
-// count for its named getter. reset() resets its controls, and it constructs
-// its entry list for `new FormData(form)`, with its formdata event.
-// Submission comes later.
+// count for its named getter. reset() resets its controls, it constructs
+// its entry list for `new FormData(form)` and its submission, with its
+// formdata event, and it submits, as its submit buttons, submit() and
+// requestSubmit() ask (form_submission.h).
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_element.cc
 
@@ -55,13 +56,16 @@
 
 namespace mitto {
 
+class Event;
 class FormData;
+class FormSubmission;
 class HTMLFormControlElement;
 class HTMLFormControlsCollection;
 class HTMLImageElement;
 class HTMLInputElement;
 class ListedElement;
 class NodeList;
+class Window;
 
 class HTMLFormElement final : public HTMLElement {
  public:
@@ -163,9 +167,26 @@ class HTMLFormElement final : public HTMLElement {
   void Reset();
   // The HTML Standard's constructing the entry list, as Blink's
   // ConstructEntryList(): the entries of each of its listed elements that is
-  // not disabled, in tree order, `submitter` the activated submit button for
-  // it, then the formdata event with them; or null while it constructs one.
-  FormData* ConstructEntryList(HTMLFormControlElement* submitter);
+  // not disabled, in tree order, in `encoding`, a canonical name, with
+  // `submitter` the activated submit button for it, then the formdata event
+  // with them; or null while it constructs one.
+  FormData* ConstructEntryList(HTMLFormControlElement* submitter,
+                               std::string_view encoding);
+
+  // submit(), Blink's submitFromJavaScript(): the submission at once, with
+  // neither validation nor submit event.
+  void SubmitFromJavaScript();
+  // requestSubmit(), with Blink's errors for a submitter that is not a
+  // submit button or not this form's: as a submit button would.
+  void RequestSubmit(HTMLElement* submitter,
+                     bindings::ExceptionState& exception_state);
+  // Blink's PrepareForSubmission(), which a submit button's activation runs
+  // for `event`: unless a frame's sandbox withholds forms, the interactive
+  // validation that novalidate and formnovalidate skip, then a submit event,
+  // which a listener may cancel, at the form, then the submission, which
+  // cancels the one that the form planned last if it still waits.
+  void PrepareForSubmission(const Event* event,
+                            HTMLFormControlElement* submitter);
   // Blink's IsValidElement(), for :valid and :invalid: none of its listed
   // elements is an invalid candidate.
   bool IsValidElement() const;
@@ -178,6 +199,22 @@ class HTMLFormElement final : public HTMLElement {
   void HandleLocalEvents(Event& event) override;
 
  private:
+  // Blink's ValidateInteractively(): whether none of its submittable
+  // elements is an invalid candidate, after the invalid events. Blink's
+  // focus of the first that can take focus, its bubble, and its console
+  // errors for the others need the focus and the layout that a Page has none
+  // of (roadmap, M9).
+  bool ValidateInteractively();
+  // Blink's ScheduleFormSubmission(): the form's submission by `submitter`
+  // for `event`, if the form is connected and neither constructs its entry
+  // list nor submits already. A dialog submission closes the form's dialog; a
+  // javascript: one, which form-action may refuse, navigates at once; any
+  // other is planned for its target's frame, whose parse stops if the form
+  // targets its own, and whose javascript: URLs that wait run no more.
+  void ScheduleFormSubmission(const Event* event,
+                              HTMLFormControlElement* submitter);
+  void SubmitDialog(const FormSubmission& form_submission);
+
   // Fires the invalid events of CheckValidity(), adds the elements whose
   // event no listener canceled to `unhandled_invalid_controls`, if given, and
   // returns how many were invalid.
@@ -220,6 +257,12 @@ class HTMLFormElement final : public HTMLElement {
   bool did_finish_parsing_children_ = false;
   bool is_in_reset_function_ = false;
   bool is_constructing_entry_list_ = false;
+  bool is_submitting_ = false;
+  bool in_user_js_submit_event_ = false;
+  // The submission that it planned last, which a new submission cancels if
+  // it is still the one that its window plans.
+  cppgc::WeakMember<Window> last_submission_window_;
+  uint64_t last_submission_ = 0;
 };
 
 // The root of the tree that `node` is in, as Blink's

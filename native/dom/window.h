@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "build/build_config.h"
@@ -359,6 +360,24 @@ class Window final : public WindowProperties, public ExecutionContext {
   // but for one that the back/forward cache keeps. The standalone program's
   // window, which never has a frame, has not.
   bool LostFrame() const { return lost_frame_ && !IsInBackForwardCache(); }
+
+  // Frame::ScheduleFormSubmission(): the form submission planned for the
+  // window's frame, which runs `navigate` from a task of the DOM manipulation
+  // task source of `tasks`, the target's or, for a target of another process,
+  // the form's, unless a newer one or CancelFormSubmission() has canceled it.
+  // Returns its number, for CancelFormSubmission(number), which cancels it
+  // only while it is the one planned.
+  uint64_t ScheduleFormSubmission(WindowTasks* tasks,
+                                  base::OnceClosure navigate);
+  void CancelFormSubmission() { planned_form_submission_ = 0; }
+  // Frame::IsFormSubmissionPending(): a form's submission has planned the
+  // navigation of the window's frame, which has not started yet.
+  bool IsFormSubmissionPending() const { return planned_form_submission_ != 0; }
+  void CancelFormSubmission(uint64_t number) {
+    if (planned_form_submission_ == number) {
+      planned_form_submission_ = 0;
+    }
+  }
   // What drops the window's document from the back/forward cache that keeps
   // it, which the Page sets while the cache does: once a script tries to run
   // in its context, as Blink's LocalFrame::EvictFromBackForwardCache() does
@@ -493,6 +512,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   std::unique_ptr<HistoryItem> current_history_item_;
   raw_ptr<mitto::Frame> frame_ = nullptr;
   bool lost_frame_ = false;
+  // The form submission planned now, 0 for none, and the last one numbered.
+  uint64_t planned_form_submission_ = 0;
+  uint64_t last_form_submission_ = 0;
   base::RepeatingClosure back_forward_cache_eviction_;
   // The name of the Page program's own window, which has no frame to keep it.
   std::u16string frameless_name_;
