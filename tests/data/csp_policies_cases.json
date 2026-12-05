@@ -635,6 +635,10 @@
     [
      "log",
      "srcdoc data attr=[] prop=[abc]"
+    ],
+    [
+     "info",
+     "Loading the image 'http://{A}/favicon.ico' violates the following Content Security Policy directive: \"img-src 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
     ]
    ]
   },
@@ -647,6 +651,10 @@
     [
      "log",
      "blank data attr=[] prop=[abc]"
+    ],
+    [
+     "info",
+     "Loading the image 'http://{A}/favicon.ico' violates the following Content Security Policy directive: \"img-src 'none'\". The policy is report-only, so the violation has been logged but no further action has been taken."
     ]
    ]
   },

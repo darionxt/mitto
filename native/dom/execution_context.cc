@@ -276,6 +276,92 @@ bool ExecutionContext::IsWindow() const {
   return false;
 }
 
+namespace {
+
+// MemoryCache::RemoveFragmentIdentifierIfNeeded(): an HTTP URL without its
+// fragment, which a request's policies see, and any other URL as it is.
+GURL RemoveFragmentIdentifierIfNeeded(const GURL& url) {
+  if (!url.has_ref() || !url.SchemeIsHTTPOrHTTPS()) {
+    return url;
+  }
+  GURL::Replacements no_fragment;
+  no_fragment.ClearRef();
+  return url.ReplaceComponents(no_fragment);
+}
+
+// CheckCSPForRequestInternal() of the policies of `check_header_type`.
+bool CheckCSPForRequestInternal(
+    ContentSecurityPolicy& csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options,
+    ContentSecurityPolicy::CheckHeaderType check_header_type) {
+  const GURL checked = RemoveFragmentIdentifierIfNeeded(url);
+  // Both of one type, so that the request's metadata is not copied.
+  const IntegrityMetadataSet none;
+  return csp.AllowRequest(
+      request_context, checked, options.nonce,
+      options.integrity_metadata ? *options.integrity_metadata : none,
+      options.parser_disposition, checked,
+      ContentSecurityPolicy::RedirectStatus::kNoRedirect, options.reporting,
+      check_header_type);
+}
+
+}  // namespace
+
+void ExecutionContext::CheckCSPForRequest(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  CheckCSPForRequest(GetContentSecurityPolicy(), request_context, url, options);
+}
+
+bool ExecutionContext::AllowedByEnforcedCSP(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  return AllowedByEnforcedCSP(GetContentSecurityPolicy(), request_context, url,
+                              options);
+}
+
+bool ExecutionContext::AllowedByCSPForRequest(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+  CheckCSPForRequest(csp, request_context, url, options);
+  return AllowedByEnforcedCSP(csp, request_context, url, options);
+}
+
+// static
+void ExecutionContext::CheckCSPForRequest(
+    ContentSecurityPolicy* csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  // A context without policies asks nothing, and copies no URL.
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return;
+  }
+  CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckReportOnly);
+}
+
+// static
+bool ExecutionContext::AllowedByEnforcedCSP(
+    ContentSecurityPolicy* csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return true;
+  }
+  return CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
+}
+
 bool ExecutionContext::BlocksCredentialedSubresource(const GURL& url) const {
   return HasUserInfo(url) &&
          IsBlockedCredentialedSubresource(url, UserInfoOf(GURL(Url())),
@@ -585,8 +671,51 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     return resolver->GetPromise();
   }
   const GURL& url = request->url();
+  // FetchLoaderBase::Start(): "should fetching |request| be blocked as content
+  // security returns blocked", a network error, which the console tells,
+  // before anything else holds the request.
+  if (ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+      csp &&
+      !csp->AllowConnectToSource(
+          url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+    AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Fetch API cannot load ", ElidedUrl(url),
+                      ". Refused to connect because it violates the "
+                      "document's Content Security Policy."}));
+    std::ignore = resolver->Reject(
+        context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
+                     isolate, "Failed to fetch")));
+    return resolver->GetPromise();
+  }
   // A request that the document refuses as it freezes fails from a task, which
   // waits for the document to come back.
+  // A request that its scheme and mode let reach the ResourceFetcher, as
+  // below, is held to the report-only policies again there, before
+  // FrameFetchContext refuses it and says so in the console: a data: URL's, a
+  // blob: URL's that the context may read or that goes as no-cors and follows
+  // redirects, and an HTTP one that is of the context's origin or goes in a
+  // mode that may leave it.
+  if (IsWindow() && !request->keepalive() &&
+      static_cast<Window*>(this)->GetDocument().FreezingInProgress()) {
+    const bool cross_origin = !GetSecurityOrigin().IsSameOriginWith(url);
+    const bool may_leave_origin =
+        request->mode() != FetchMode::kSameOrigin &&
+        (request->mode() != FetchMode::kNoCors ||
+         request->redirect_mode() == FetchRedirectMode::kFollow);
+    const bool reaches_fetcher =
+        url.SchemeIs(url::kDataScheme) ||
+        (url.SchemeIs(url::kBlobScheme)
+             ? BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(
+                   GetSecurityOrigin()) ||
+                   (request->mode() == FetchMode::kNoCors &&
+                    request->redirect_mode() == FetchRedirectMode::kFollow)
+             : url.SchemeIsHTTPOrHTTPS() &&
+                   (!cross_origin || may_leave_origin));
+    if (reaches_fetcher) {
+      CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    }
+  }
   if (IsWindow() && !request->keepalive() &&
       static_cast<Window*>(this)->GetDocument().RefusesRequestWhileFreezing(
           url)) {
@@ -647,6 +776,9 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
                                                 upload_body, stream);
     loader->SetModes(request->redirect_mode(), request->integrity(),
                      request->url());
+    // ResourceFetcher holds a data: or blob: URL's fetch to the report-only
+    // policies again too, before it answers it.
+    CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
     if (Resource* const preload = MatchFetchPreload(*request)) {
       PreloadedFetch::Start(*preload, std::move(loader), *this);
       return resolver->GetPromise();
@@ -752,6 +884,12 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
       signal, upload_body, upload_body ? body->Stream() : nullptr);
   loader->SetModes(request->redirect_mode(), request->integrity(),
                    request->url());
+  // Its ResourceFetcher holds it to the report-only policies again before
+  // anything else, a preload's match too; the enforced ones have let it go.
+  // A URL of a scheme that the Fetch API does not support never reaches it.
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+  }
   if (Resource* const preload = MatchFetchPreload(*request)) {
     PreloadedFetch::Start(*preload, std::move(loader), *this);
     return resolver->GetPromise();

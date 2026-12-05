@@ -187,6 +187,26 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
       "gesture. See https://www.chromestatus.com/feature/5851021045661696.");
 }
 
+namespace {
+
+// SecurityOrigin::CanDisplay() of what `origin` may show: no URL of the local
+// scheme or of one that Chrome's renderer isolates, and no blob: or
+// filesystem: URL of another origin.
+bool IsDisplayable(const url::Origin& origin, const GURL& url) {
+  // The local scheme, and those that Chrome's renderer isolates.
+  static constexpr auto kSchemes = std::to_array<std::string_view>(
+      {"chrome", "chrome-distiller", "chrome-error", "chrome-native",
+       "chrome-search", "devtools", "file", "googlechrome", "view-source"});
+  const bool inner = url.SchemeIsBlob() || url.SchemeIsFileSystem();
+  const url::Origin url_origin = url.SchemeIsBlob()
+                                     ? BlobUrlRegistry::Get().OriginOf(url)
+                                     : url::Origin::Create(url);
+  return inner ? url_origin.IsSameOriginWith(origin)
+               : !std::ranges::contains(kSchemes, url.scheme());
+}
+
+}  // namespace
+
 bool CanDisplay(Window& window, const GURL& url) {
   if (url.SchemeIs("google-chrome")) {
     window.AddConsoleMessage(
@@ -195,22 +215,17 @@ bool CanDisplay(Window& window, const GURL& url) {
                       url.scheme(), "' from web contexts."}));
     return false;
   }
-  // The local scheme, and those that Chrome's renderer isolates.
-  static constexpr auto kSchemes = std::to_array<std::string_view>(
-      {"chrome", "chrome-distiller", "chrome-error", "chrome-native",
-       "chrome-search", "devtools", "file", "googlechrome", "view-source"});
-  const bool inner = url.SchemeIsBlob() || url.SchemeIsFileSystem();
-  const url::Origin origin = url.SchemeIsBlob()
-                                 ? BlobUrlRegistry::Get().OriginOf(url)
-                                 : url::Origin::Create(url);
-  if (inner ? origin.IsSameOriginWith(window.GetSecurityOrigin())
-            : !std::ranges::contains(kSchemes, url.scheme())) {
+  if (IsDisplayable(window.GetSecurityOrigin(), url)) {
     return true;
   }
   window.AddConsoleMessage(
       ConsoleLevel::kError,
       base::StrCat({"Not allowed to load local resource: ", ElidedUrl(url)}));
   return false;
+}
+
+bool CanDisplaySubresource(const url::Origin& origin, const GURL& url) {
+  return url.SchemeIs("google-chrome") || IsDisplayable(origin, url);
 }
 
 std::u16string JavascriptUrlSource(const GURL& url) {

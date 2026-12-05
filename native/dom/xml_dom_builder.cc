@@ -18,6 +18,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_style_element.h"
@@ -355,6 +356,8 @@ void XmlDomBuilder::StartElement(
       // where the reader is, though its sheet blocks nothing, as this parser
       // does not wait for style sheets.
       static_cast<HTMLStyleElement&>(created).SetCreatedByXmlParser();
+    } else if (created.HasHTMLTagName(u"link")) {
+      static_cast<HTMLLinkElement&>(created).SetCreatedByXmlParser();
     }
   };
 
@@ -482,6 +485,8 @@ Element* XmlDomBuilder::EndElement() {
     static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
   } else if (element->HasHTMLTagName(u"style")) {
     static_cast<HTMLStyleElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"link")) {
+    static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
   }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.

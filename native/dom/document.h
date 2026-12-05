@@ -974,6 +974,9 @@ class Document : public Node {
   // in which no request but a keepalive one starts, as the console then says
   // of the one for `url`.
   bool RefusesRequestWhileFreezing(const GURL& url);
+  // Whether RefusesRequestWhileFreezing() refuses a request, which it then
+  // tells the console.
+  bool FreezingInProgress() const { return freezing_in_progress_ && window_; }
   // LocalFrame::DidResume()'s resume at the document, once the page thaws.
   void DispatchResumeEvent();
   // The page shows again, with visibilitychange at the document, as Page's

@@ -1,0 +1,174 @@
+"""Tests of Content-Security-Policy at the requests that a Page starts, on two local servers.
+
+Each case is a page whose policies, from header lines or a meta element, enforced or report-only, hold its requests as
+they start to connect-src, script-src, style-src, img-src, worker-src and their fallbacks child-src, script-src and
+default-src, object-src, and every fetch directive at once for a prefetch, or a page with none, the regression guard. Its
+script starts requests to its own origin, {A}, and to another, {B}: fetch(), a keepalive fetch(), an XMLHttpRequest, a
+synchronous one, an EventSource, sendBeacon() and a JSON module's import(); script elements of the parser and of a
+script, with nonces, a hash of their integrity metadata and 'strict-dynamic', a module script and an import(); style
+sheets, an @import and images of the parser and of a script, a data: image and an icon; workers of a URL, of a blob: URL
+and of a module, and a worker whose own policy holds its fetch() and importScripts(); a prefetch; an object; an image
+that the preload scanner finds while the parser waits; and the default favicon and an icon link's under a report-only
+img-src, and an icon link whose relations name a touch icon too, in each order, each recorded in a profile of its own, as
+Chrome's favicon service asks once for an origin. The expected values in tests/data/csp_requests_cases.json, which
+holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
+what each request came to, the fields of each securitypolicyviolation event, the page's console lines, and the methods
+and paths that each origin was asked for, so that a request that a policy refuses never reaches a server.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import http.server
+import json
+import re
+import threading
+import time
+from collections.abc import Generator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
+
+_TIMEOUT_SECONDS = 120
+# How long a case may go on saying more once it has found what Chrome did.
+_SETTLE_SECONDS = 0.5
+_DATA: dict[str, Any] = json.loads(
+    (Path(__file__).parent / "data" / "csp_requests_cases.json").read_text(encoding="utf-8")
+)
+_CASES: dict[str, Any] = _DATA["cases"]
+_AS_CHROME: dict[str, Any] = _DATA["record"]
+# A blob: URL's UUID, which differs on each run.
+_BLOB = re.compile(r"blob:http://\{A\}/[0-9a-f-]{36}")
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        assert isinstance(self.server, _Server)
+        path = self.path.split("?")[0]
+        if self.command == "GET":
+            self.server.hit("GET", path)
+        page = self.server.case["pages"].get(path)
+        if page is None:
+            self.send_error(404)
+            return
+        data = self.server.substitute(page.get("body", "")).encode("utf-8")
+        self.send_response(page.get("status", 200))
+        for name, value in page.get("headers", []):
+            self.send_header(name, self.server.substitute(value))
+        if not any(name.lower() == "content-type" for name, _ in page.get("headers", [])):
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if page.get("hold_ms"):
+            self.wfile.flush()
+            time.sleep(page["hold_ms"] / 1000)
+        self.wfile.write(data)
+
+    def do_POST(self) -> None:
+        assert isinstance(self.server, _Server)
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.hit("POST", self.path.split("?")[0])
+        self.do_GET()
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+class _Server(QuietServer):
+    """Serves a case's pages, with {A} and {B} in their bodies and header lines named by the two origins.
+
+    `hits` gathers, for both servers, which origin was asked for which method and path.
+    """
+
+    def __init__(
+        self, case: dict[str, Any], origins: dict[str, str], label: str, hits: set[tuple[str, str, str]]
+    ) -> None:
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.case = case
+        self.origins = origins
+        self.label = label
+        self.hits = hits
+        self.lock = threading.Lock()
+
+    def hit(self, method: str, path: str) -> None:
+        with self.lock:
+            self.hits.add((self.label, method, path))
+
+    def substitute(self, text: str) -> str:
+        for placeholder, origin in self.origins.items():
+            text = text.replace(placeholder, origin)
+        return text
+
+
+@pytest.fixture
+def page_program(native_library: Any) -> None:
+    """Skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+
+
+@contextlib.contextmanager
+def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str], set[tuple[str, str, str]]]]:
+    """Open the page of `case` on {A}, beside {B}, and give its Page, the two origins and what they were asked for."""
+    origins: dict[str, str] = {}
+    hits: set[tuple[str, str, str]] = set()
+    servers = [_Server(case, origins, "{A}", hits), _Server(case, origins, "{B}", hits)]
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    origins["{A}"] = f"127.0.0.1:{servers[0].server_port}"
+    origins["{B}"] = f"localhost:{servers[1].server_port}"
+    try:
+        with (
+            mitto.Session() as session,
+            session._open_page(  # pyright: ignore[reportPrivateUsage]
+                f"http://{origins['{A}']}{case['start']}", timeout=_TIMEOUT_SECONDS
+            ) as page,
+        ):
+            yield page, origins, hits
+    finally:
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+
+
+def _out_of(page: Any) -> Any:
+    """What the page's script wrote, or None before it has run."""
+    return json.loads(page.evaluate("JSON.stringify(window.out ?? null)", timeout=_TIMEOUT_SECONDS))
+
+
+def _as_recorded(text: str, origins: dict[str, str]) -> str:
+    for placeholder, origin in origins.items():
+        text = text.replace(origin, placeholder)
+    return _BLOB.sub("blob:http://{A}/{uuid}", text)
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("name", list(_CASES))
+def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
+    expected = _AS_CHROME[name]
+    events = len(expected["value"]["events"])
+    with _page_of(_CASES[name]) as (page, origins, hits):
+        # The case says when it is done; the violation events come later, from tasks.
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        found = _out_of(page)
+        while (found is None or not found.get("done") or len(found["events"]) < events) and (
+            time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+            found = _out_of(page)
+        time.sleep(_SETTLE_SECONDS)
+        settled = _out_of(page)
+        console = [[message.level, _as_recorded(message.text, origins)] for message in page.console_messages]
+        # The default favicon, which Chrome's favicon service asked for in the first case of its record alone, as it
+        # keeps it for the origin, is left out, but of the favicon cases, each recorded in a profile of its own.
+        asked = sorted([list(hit) for hit in hits if hit[2] != "/favicon.ico" or name.startswith("favicon-")])
+    assert settled == expected["value"]
+    assert console == expected["console"]
+    assert asked == expected["hits"]

@@ -211,10 +211,12 @@ void SendLinkAuditPing(Window& window,
   if (!IsValidHeaderValue(destination)) {
     return;
   }
-  // ResourceFetcher::PrepareRequest() asks FrameFetchContext::CanRequest()
-  // first, which blocks a URL with a user or a password, with an entry of its
-  // own.
-  if (window.BlocksCredentialedSubresource(ping_url)) {
+  // ResourceFetcher::PrepareRequest() holds it to the window's policies, and
+  // asks FrameFetchContext::CanRequest(), which blocks one that they refuse,
+  // and then a URL with a user or a password, each with an entry of its own.
+  if (!window.AllowedByCSPForRequest(
+          ContentSecurityPolicy::RequestContext::kPing, ping_url) ||
+      window.BlocksCredentialedSubresource(ping_url)) {
     window.AddBlockedResourceTiming(ping_url, u"ping",
                                     /*render_blocking=*/false);
     return;

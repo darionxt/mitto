@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace mitto {
 
@@ -31,6 +32,9 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url);
 // why: no file: URL, no blob: or filesystem: URL of another origin, none of
 // Chrome's own schemes, and none that starts Chrome.
 bool CanDisplay(Window& window, const GURL& url);
+// The same of a subresource of a fetch client of `origin`, which says
+// nothing: a direct-launch scheme holds navigations alone.
+bool CanDisplaySubresource(const url::Origin& origin, const GURL& url);
 
 // The script of the javascript: URL `url`: its text after the scheme, its
 // escapes decoded as UTF-8, or as Latin-1 where they are not UTF-8.

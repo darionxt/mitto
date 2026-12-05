@@ -490,6 +490,19 @@ FetchLaterResult* FetchLater(Window& window,
   // starts it: a cross-origin request of mode same-origin, and one of mode
   // no-cors that would not follow a redirect, end before anything goes, and
   // its result is never activated.
+  // FetchLoaderBase::Start() first: one that the window's policies refuse is a
+  // network error, which the console tells.
+  if (ContentSecurityPolicy* const csp = window.GetContentSecurityPolicy();
+      csp &&
+      !csp->AllowConnectToSource(
+          url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+    window.AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Fetch API cannot load ", ElidedUrl(url),
+                      ". Refused to connect because it violates the "
+                      "document's Content Security Policy."}));
+    return result;
+  }
   const bool cross_origin = !window.GetSecurityOrigin().IsSameOriginWith(url);
   if (cross_origin && request->mode() == FetchMode::kSameOrigin) {
     return result;

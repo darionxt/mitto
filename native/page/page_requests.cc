@@ -134,6 +134,13 @@ PageRequests::Timed PageRequests::TimedFor(const PageRequest& request,
   return timed;
 }
 
+void PageRequests::AddBlockedResourceTiming(const PageRequest& request,
+                                            bool render_blocking,
+                                            std::u16string initiator_type) {
+  Timed timed = TimedFor(request, render_blocking, std::move(initiator_type));
+  AddResourceTiming(timed, timed.start_time, /*ended=*/nullptr);
+}
+
 uint64_t PageRequests::Start(PageRequest request,
                              Client& client,
                              bool render_blocking,

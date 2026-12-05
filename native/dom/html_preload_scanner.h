@@ -85,6 +85,9 @@ struct PreloadRequest {
   // RenderBlockingBehavior::kBlocking.
   bool render_blocking = false;
   IntegrityMetadataSet integrity;
+  // Its element's nonce, which the document's policies take for its fetch,
+  // as of a script that the parser inserted.
+  std::u16string nonce;
   bool from_insertion_scanner = false;
   // Its initiator's name, as InitiatorFor() gives it: the element's tag,
   // "image" for SVG's image, or "css" for an import.

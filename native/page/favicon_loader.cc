@@ -10,6 +10,7 @@
 #include "base/no_destructor.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_head_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -47,7 +48,8 @@ FetchedIcons& Fetched() {
 
 void FetchFrom(const cppgc::WeakPersistent<Window>& window,
                std::vector<GURL> candidates,
-               size_t index);
+               size_t index,
+               bool default_icon);
 
 // One download of an icon, which tries the next candidate if no image comes
 // of it, as FaviconHandler::OnDidDownloadFavicon() does.
@@ -55,10 +57,12 @@ class FaviconClient final : public FetchClient {
  public:
   FaviconClient(cppgc::WeakPersistent<Window> window,
                 std::vector<GURL> candidates,
-                size_t index)
+                size_t index,
+                bool default_icon)
       : window_(std::move(window)),
         candidates_(std::move(candidates)),
-        index_(index) {}
+        index_(index),
+        default_icon_(default_icon) {}
   FaviconClient(const FaviconClient&) = delete;
   FaviconClient& operator=(const FaviconClient&) = delete;
   ~FaviconClient() override = default;
@@ -89,13 +93,14 @@ class FaviconClient final : public FetchClient {
     if (net_error != kBlockedByClient) {
       Fetched().failures.insert(url);
     }
-    FetchFrom(window_, std::move(candidates_), index_ + 1);
+    FetchFrom(window_, std::move(candidates_), index_ + 1, default_icon_);
   }
 
  private:
   const cppgc::WeakPersistent<Window> window_;
   std::vector<GURL> candidates_;
   const size_t index_;
+  const bool default_icon_;
   raw_ptr<FetchController> controller_ = nullptr;
   std::string mime_type_;
   std::string body_;
@@ -103,7 +108,8 @@ class FaviconClient final : public FetchClient {
 
 void FetchFrom(const cppgc::WeakPersistent<Window>& window,
                std::vector<GURL> candidates,
-               size_t index) {
+               size_t index,
+               bool default_icon) {
   Window* const active = window.Get();
   Fetcher* const fetcher = active ? active->GetFetcher() : nullptr;
   if (!fetcher) {
@@ -118,6 +124,37 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
     }
     if (Fetched().failures.contains(url)) {
       continue;
+    }
+    // A default one that the window's img-src refuses is not asked for, as
+    // Blink's DefaultFaviconAllowedByCSP() leaves it out, saying nothing.
+    if (ContentSecurityPolicy* const csp = active->GetContentSecurityPolicy();
+        default_icon && csp &&
+        !csp->AllowImageFromSource(
+            candidates[index], candidates[index],
+            ContentSecurityPolicy::RedirectStatus::kNoRedirect,
+            ContentSecurityPolicy::ReportingDisposition::kSuppressReporting)) {
+      continue;
+    }
+    // Its download, MultiResolutionImageResourceFetcher's request of context
+    // FAVICON, goes through the window's ResourceFetcher, which holds it to
+    // the report-only policies, and then CanRequest() to the enforced ones,
+    // which refuse an icon link's that they refuse, with an entry of its own,
+    // as the next is tried. ImageDownloader reads a data: URL with no request,
+    // and a blob: URL's goes as any other.
+    if (!candidates[index].SchemeIs(url::kDataScheme)) {
+      active->CheckCSPForRequest(
+          ContentSecurityPolicy::RequestContext::kFavicon, candidates[index]);
+      // CanRequest() refuses one that the window may not show before it asks
+      // the enforced policies, which then report nothing of it.
+      if (CanDisplaySubresource(active->GetSecurityOrigin(),
+                                candidates[index]) &&
+          !active->AllowedByEnforcedCSP(
+              ContentSecurityPolicy::RequestContext::kFavicon,
+              candidates[index])) {
+        active->AddBlockedResourceTiming(candidates[index], kInitiatorType,
+                                         /*render_blocking=*/false);
+        continue;
+      }
     }
     if (!active->BlocksCredentialedSubresource(candidates[index])) {
       break;
@@ -141,13 +178,18 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
   request.url = url.spec();
   request.destination = FetchDestination::kFavicon;
   request.initiator_type = kInitiatorType;
-  fetcher->Fetch(std::move(request), std::make_unique<FaviconClient>(
-                                         window, std::move(candidates), index));
+  fetcher->Fetch(std::move(request),
+                 std::make_unique<FaviconClient>(window, std::move(candidates),
+                                                 index, default_icon));
 }
 
 }  // namespace
 
-std::vector<GURL> FaviconCandidates(const Document& document) {
+std::vector<GURL> FaviconCandidates(const Document& document,
+                                    bool* is_default) {
+  if (is_default) {
+    *is_default = false;
+  }
   std::vector<GURL> favicons;
   if (const HTMLHeadElement* head = document.Head()) {
     for (Node* child = head->FirstChild(); child;
@@ -193,6 +235,9 @@ std::vector<GURL> FaviconCandidates(const Document& document) {
       replacements.ClearUsername();
       replacements.ClearPassword();
       favicons.push_back(document_url.ReplaceComponents(replacements));
+      if (is_default) {
+        *is_default = true;
+      }
     }
   }
   return favicons;
@@ -203,8 +248,10 @@ void FetchFavicon(Document& document) {
   if (!window || &window->GetDocument() != &document) {
     return;
   }
-  FetchFrom(cppgc::WeakPersistent<Window>(window), FaviconCandidates(document),
-            0);
+  bool default_icon = false;
+  std::vector<GURL> candidates = FaviconCandidates(document, &default_icon);
+  FetchFrom(cppgc::WeakPersistent<Window>(window), std::move(candidates), 0,
+            default_icon);
 }
 
 }  // namespace mitto

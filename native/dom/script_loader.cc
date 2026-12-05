@@ -395,7 +395,11 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // the parser metadata, the module script credentials mode of step 22, the
   // referrer policy and the fetch priority.
   ScriptFetchOptions options;
-  options.nonce = element_->Nonce();
+  // GetNonceForElement(): none for a script that is not nonceable, as the
+  // inline check has it.
+  if (ContentSecurityPolicy::IsNonceableElement(*element_)) {
+    options.nonce = element_->Nonce();
+  }
   options.integrity_metadata = integrity;
   options.integrity_attribute = integrity_attribute;
   options.parser_state = parser_inserted_
@@ -486,6 +490,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
                                 potentially_render_blocking);
         params.integrity = std::move(integrity);
         params.charset = std::move(encoding);
+        // ScriptResource::Fetch(): the options' nonce and parser metadata,
+        // which the document's policies take.
+        params.nonce = options.nonce;
+        params.parser_disposition = options.parser_state;
         prepared_pending_script_ =
             ClassicPendingScript::Fetch(ScriptElement(), params, options);
         break;

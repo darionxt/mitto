@@ -66,6 +66,7 @@
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/header_rules.h"
 #include "url/origin.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -153,6 +154,38 @@ bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
   return false;
 }
 
+// What the ResourceFetcher of `window` asks before it fetches what XSLT and
+// the XML parser load: the window's report-only policies first, for an XSLT
+// style sheet, then
+// CanRequest(), which refuses a URL of another origin in mode same-origin and
+// one that the enforced policies refuse, with an entry of its own.
+bool CanRequestForXml(Window& window,
+                      const GURL& url,
+                      ContentSecurityPolicy::RequestContext request_context) {
+  // A RawResource's request has no context yet, as FetchSynchronously()
+  // names none, so no report-only policy holds it.
+  if (request_context != ContentSecurityPolicy::RequestContext::kSubresource) {
+    window.CheckCSPForRequest(request_context, url);
+  }
+  // A document that freezes refuses it first, with an entry of its own, as
+  // the ResourceFetcher does.
+  if (window.GetDocument().RefusesRequestWhileFreezing(url)) {
+    window.AddBlockedResourceTiming(url, u"xml", /*render_blocking=*/false);
+    return false;
+  }
+  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
+  // one before the Page refuses it for its origin.
+  const bool data_url = url.SchemeIs(url::kDataScheme);
+  if (!data_url && !CanRequestInModeSameOrigin(window, url)) {
+    return false;
+  }
+  if (!window.AllowedByEnforcedCSP(request_context, url)) {
+    window.AddBlockedResourceTiming(url, u"xml", /*render_blocking=*/false);
+    return false;
+  }
+  return !data_url || CanRequestInModeSameOrigin(window, url);
+}
+
 std::u16string DecodeXslStyleSheet(const FetchResponseHead& head,
                                    const std::string& body) {
   TextResourceDecoder decoder(TextResourceDecoderOptions(
@@ -188,7 +221,10 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
     Document& document,
     const GURL& url) {
   Window* const window = FetchingWindowOf(document);
-  if (!window || !url.is_valid() || !CanRequestInModeSameOrigin(*window, url)) {
+  // A request of context XSLT, which script-src holds.
+  if (!window || !url.is_valid() ||
+      !CanRequestForXml(*window, url,
+                        ContentSecurityPolicy::RequestContext::kXslt)) {
     return std::nullopt;
   }
   FetchRequestData request;
@@ -213,8 +249,11 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
 
 std::optional<std::string> FetchRawSynchronously(Document& document,
                                                  const GURL& url) {
+  // A RawResource's request of context SUBRESOURCE, which connect-src holds.
   Window* const window = FetchingWindowOf(document);
-  if (!window || !url.is_valid() || !CanRequestInModeSameOrigin(*window, url)) {
+  if (!window || !url.is_valid() ||
+      !CanRequestForXml(*window, url,
+                        ContentSecurityPolicy::RequestContext::kSubresource)) {
     return std::nullopt;
   }
   Collector collector;
@@ -233,12 +272,22 @@ std::optional<std::string> FetchXmlExternalResourceSynchronously(
   // which says that a URL of another origin is refused, but its fetcher fetches
   // nothing.
   Window* const context = ExecutionContextWindowOf(document);
-  if (!context || !url.is_valid() || IsDtdNeverAsked(url) ||
-      !CanRequestInModeSameOrigin(*context, url)) {
+  if (!context || !url.is_valid() || IsDtdNeverAsked(url)) {
     return std::nullopt;
   }
+  // The fetcher of a document that fetches holds it to its window's
+  // policies, as a RawResource's request of context SUBRESOURCE, which
+  // connect-src holds, and one of no frame refuses what is of another origin
+  // and fetches nothing.
   Window* const window = FetchingWindowOf(document);
   if (!window) {
+    CanRequestInModeSameOrigin(*context, url);
+    return std::nullopt;
+  }
+  // XMLDocumentParser's ShouldAllowExternalLoad() asks the origin first.
+  if (!CanRequestInModeSameOrigin(*window, url) ||
+      !CanRequestForXml(*window, url,
+                        ContentSecurityPolicy::RequestContext::kSubresource)) {
     return std::nullopt;
   }
   Collector collector;

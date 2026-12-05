@@ -256,6 +256,8 @@ void PreloadRequest::Start(Document& document) const {
   }
   params.render_blocking = render_blocking;
   params.initiator_name = initiator_name;
+  params.nonce = nonce;
+  params.parser_disposition = ParserDisposition::kParserInserted;
   document.Fetcher().RequestResource(params);
 }
 
@@ -501,14 +503,43 @@ class TokenPreloadScanner::StartTagScanner {
 
   bool GetMatched() const { return matched_; }
 
-  void ProcessAttributes(const std::vector<HtmlAttribute>& attributes) {
+  // `has_duplicate_attribute` says whether the tokenizer dropped an
+  // attribute of a name that the tag already had.
+  void ProcessAttributes(const std::vector<HtmlAttribute>& attributes,
+                         bool has_duplicate_attribute) {
     if (tag_.empty()) {
       return;
     }
     for (const HtmlAttribute& attribute : attributes) {
       ProcessAttribute(attribute.name, attribute.value);
     }
+    MaybeClearNonceForDanglingMarkup(attributes, has_duplicate_attribute);
     PostProcessAfterAttributes();
+  }
+
+  // Mirror the dangling-markup-injection mitigation in
+  // ContentSecurityPolicy::IsNonceableElement so the preload scanner cannot
+  // be tricked into authorizing a speculative fetch with a hijacked nonce.
+  // This is done as a separate pass after ProcessAttributes so we can skip
+  // the work entirely when no nonce is present.
+  // The tokenizer drops a repeated attribute, so its flag tells of one.
+  void MaybeClearNonceForDanglingMarkup(
+      const std::vector<HtmlAttribute>& attributes,
+      bool has_duplicate_attribute) {
+    if (nonce_.empty()) {
+      return;
+    }
+    if (has_duplicate_attribute) {
+      nonce_.clear();
+      return;
+    }
+    for (const HtmlAttribute& attribute : attributes) {
+      if (ContentSecurityPolicy::ContainsDanglingMarkupSignal(
+              attribute.name, attribute.value)) {
+        nonce_.clear();
+        return;
+      }
+    }
   }
 
   void HandlePictureSourceUrl(PictureData& picture_data) {
@@ -608,6 +639,7 @@ class TokenPreloadScanner::StartTagScanner {
         type == ResourceType::kFont) {
       request->integrity = integrity_;
     }
+    request->nonce = nonce_;
     request->from_insertion_scanner = scanner_type_ == ScannerType::kInsertion;
     return request;
   }
@@ -682,6 +714,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (!integrity_set_ && name == u"integrity") {
       integrity_set_ = true;
       integrity_ = ParseIntegrityAttribute(value, nullptr);
+    } else if (name == u"nonce") {
+      nonce_ = value;
     } else if (name == u"type") {
       type_attribute_value_ = value;
       type_attribute_set_ = true;
@@ -749,7 +783,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (name == u"rel") {
       const LinkRelAttribute rel(value);
       link_is_style_sheet_ = rel.is_style_sheet && !rel.is_alternate &&
-                             !rel.is_icon && !rel.is_dns_prefetch;
+                             !rel.is_icon && !rel.is_touch_icon &&
+                             !rel.is_dns_prefetch;
       link_is_preconnect_ = rel.is_preconnect;
       link_is_preload_ = rel.is_link_preload;
       link_is_modulepreload_ = rel.is_module_preload;
@@ -766,6 +801,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (!integrity_set_ && name == u"integrity") {
       integrity_set_ = true;
       integrity_ = ParseIntegrityAttribute(value, nullptr);
+    } else if (name == u"nonce") {
+      nonce_ = value;
     } else if (name == u"imagesrcset" && !srcset_attribute_value_) {
       srcset_attribute_value_ = value;
     } else if (name == u"imagesizes" && !source_size_set_) {
@@ -984,6 +1021,7 @@ class TokenPreloadScanner::StartTagScanner {
   bool referrer_policy_set_ = false;
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool integrity_set_ = false;
+  std::u16string nonce_;
   bool disabled_ = false;
   IntegrityMetadataSet integrity_;
   bool loading_set_ = false;
@@ -1153,7 +1191,8 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
       StartTagScanner scanner(tag, media_values_, features_,
                               device_pixel_ratio_, scanner_type_,
                               foreign_content);
-      scanner.ProcessAttributes(token.attributes);
+      scanner.ProcessAttributes(token.attributes,
+                                token.has_duplicate_attribute);
       if (in_picture_ && media_values_.viewport_width) {
         scanner.HandlePictureSourceUrl(picture_data_);
       }

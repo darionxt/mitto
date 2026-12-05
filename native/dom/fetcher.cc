@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/notreached.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -161,6 +162,52 @@ CrossOriginAttribute CrossOriginAttributeFromValue(
   return base::EqualsCaseInsensitiveASCII(*value, u"use-credentials")
              ? CrossOriginAttribute::kUseCredentials
              : CrossOriginAttribute::kAnonymous;
+}
+
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    const FetchRequestData& data) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  if (data.is_beacon) {
+    return RequestContext::kBeacon;
+  }
+  if (data.is_ping) {
+    return RequestContext::kPing;
+  }
+  return RequestContextOf(data.destination);
+}
+
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    FetchDestination destination) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  switch (destination) {
+    case FetchDestination::kEmpty:
+      return RequestContext::kFetch;
+    case FetchDestination::kScript:
+      return RequestContext::kScript;
+    case FetchDestination::kImage:
+      return RequestContext::kImage;
+    case FetchDestination::kJson:
+      return RequestContext::kJson;
+    case FetchDestination::kStyle:
+      return RequestContext::kStyle;
+    case FetchDestination::kFont:
+      return RequestContext::kFont;
+    case FetchDestination::kText:
+      return RequestContext::kText;
+    case FetchDestination::kWorker:
+      return RequestContext::kWorker;
+    case FetchDestination::kFavicon:
+      return RequestContext::kFavicon;
+    case FetchDestination::kPrefetch:
+      return RequestContext::kPrefetch;
+    case FetchDestination::kXhr:
+      return RequestContext::kXmlHttpRequest;
+    case FetchDestination::kXslt:
+      return RequestContext::kXslt;
+    case FetchDestination::kEventSource:
+      return RequestContext::kEventSource;
+  }
+  NOTREACHED();
 }
 
 FetchRequestData::FetchRequestData() = default;

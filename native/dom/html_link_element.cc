@@ -18,6 +18,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
@@ -135,8 +136,14 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
     } else if (link_type == u"alternate") {
       is_alternate = true;
     } else if (link_type == u"icon") {
-      // "shortcut icon" too, as "shortcut" is ignored.
+      // "shortcut icon" too, as "shortcut" is ignored. The last icon type
+      // that the relations name is the link's, as Blink keeps one.
       is_icon = true;
+      is_touch_icon = false;
+    } else if (link_type == u"apple-touch-icon" ||
+               link_type == u"apple-touch-icon-precomposed") {
+      is_touch_icon = true;
+      is_icon = false;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
     } else if (link_type == u"dns-prefetch") {
@@ -265,6 +272,33 @@ void HTMLLinkElement::Process(bool media_change) {
   if (GetDocument().StatePreservingAtomicMoveInProgress() ||
       (sheet_ && media_change)) {
     return;
+  }
+  // LinkStyle::Process(): an icon link of a URL, of any icon type, goes no
+  // further where it
+  // loads nothing, where its document has no execution context or may not
+  // show the URL, or where the
+  // window's img-src refuses the URL, which it reports, before it tells the
+  // browser of the page's icons and loads what its other relations ask for.
+  if (const LinkRelAttribute rel(AttributeOrEmpty(*this, u"rel"));
+      rel.is_icon || rel.is_touch_icon) {
+    const std::u16string_view href =
+        StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
+    const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
+    if (url.is_valid()) {
+      if (!ShouldLoadLink()) {
+        return;
+      }
+      Window* const window = GetDocument().ExecutionContextWindow();
+      if (!window || !CanDisplaySubresource(window->GetSecurityOrigin(), url)) {
+        return;
+      }
+      if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
+          csp &&
+          !csp->AllowImageFromSource(
+              url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+        return;
+      }
+    }
   }
   // LinkLoader::LoadLink(), unless the link has a sheet: what it preloaded
   // before goes.
@@ -424,8 +458,10 @@ bool HTMLLinkElement::LoadStylesheetIfNeeded() {
     params.charset = document.Encoding();
   }
   loading_ = true;
-  // LinkLoader: the element's local name.
+  // LinkLoader: the element's local name, and its nonce, which the
+  // document's policies take.
   params.initiator_name = u"link";
+  params.nonce = Nonce();
   Resource* const resource = document.Fetcher().RequestResource(params);
   if (!resource) {
     // A fetch that never starts fails at once.
@@ -695,6 +731,12 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   params.charset = document.Encoding();
   params.is_link_preload = true;
   params.initiator_name = u"link";
+  // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
+  // which 'strict-dynamic' takes for a script.
+  params.nonce = Nonce();
+  params.parser_disposition = created_by_parser_ || created_by_xml_parser_
+                                  ? ParserDisposition::kParserInserted
+                                  : ParserDisposition::kNotParserInserted;
   return document.Fetcher().RequestResource(params);
 }
 

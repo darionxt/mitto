@@ -231,6 +231,18 @@ void WorkerGlobalScope::ImportScripts(
           base::StrCat({"The URL '", base::UTF16ToUTF8(url), "' is invalid."}));
       return;
     }
+    // One that the worker's policies refuse fails to load, as one that the
+    // network refuses, before any script is fetched.
+    if (ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+        csp && !csp->AllowScriptFromSource(
+                   complete, std::u16string_view(), IntegrityMetadataSet(),
+                   ParserDisposition::kNotParserInserted, complete,
+                   ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+      exception_state.ThrowDOMException(
+          "NetworkError", base::StrCat({"The script at '", ElidedUrl(complete),
+                                        "' failed to load."}));
+      return;
+    }
     resolved.push_back(std::move(complete));
   }
   v8::Isolate* const isolate = exception_state.GetIsolate();
