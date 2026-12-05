@@ -854,6 +854,7 @@
    "replace on an object": "threw TypeError TypeError : Illegal invocation",
    "href setter on an object": "threw TypeError TypeError : Illegal invocation",
    "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
    "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
@@ -955,6 +956,7 @@
    "replace on an object": "threw TypeError TypeError : Illegal invocation",
    "href setter on an object": "threw TypeError TypeError : Illegal invocation",
    "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
    "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
@@ -1056,6 +1058,7 @@
    "replace on an object": "threw TypeError TypeError : Illegal invocation",
    "href setter on an object": "threw TypeError TypeError : Illegal invocation",
    "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
    "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
@@ -1157,6 +1160,7 @@
    "replace on an object": "threw TypeError TypeError : Illegal invocation",
    "href setter on an object": "threw TypeError TypeError : Illegal invocation",
    "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
    "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
    "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
@@ -1225,6 +1229,12 @@
     "step": "undefined",
     "arrived": [
      "at OTHER/echo#page's%20replace%20on%20it"
+    ]
+   },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
     ]
    },
    "href = on an object of it": {
@@ -1309,6 +1319,12 @@
      "at OTHER/echo#page's%20replace%20on%20it"
     ]
    },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
+    ]
+   },
    "href = on an object of it": {
     "step": "undefined",
     "arrived": [
@@ -1391,6 +1407,12 @@
      "at OTHER/echo#page's%20replace%20on%20it"
     ]
    },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
+    ]
+   },
    "href = on an object of it": {
     "step": "undefined",
     "arrived": [
@@ -1471,6 +1493,12 @@
     "step": "undefined",
     "arrived": [
      "at OTHER/echo#page's%20replace%20on%20it"
+    ]
+   },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
     ]
    },
    "href = on an object of it": {
