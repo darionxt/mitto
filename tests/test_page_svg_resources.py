@@ -941,15 +941,18 @@ def test_a_use_element_takes_a_load_of_its_url_that_an_unused_preload_of_an_imag
     assert _without_favicon(server.paths()).count("/sprite.svg") == 2
 
 
+@pytest.mark.parametrize("cache_control", ["no-store", "no-cache"])
 @pytest.mark.parametrize(
     ("between", "requests"),
     [("", 1), ("root.append(use('between', 'sprite.svg#a')); await until(() => heard.between.length);", 3)],
     ids=["images-alone", "use-between"],
 )
-def test_an_image_of_a_no_store_url_loads_again_once_a_use_element_asked_for_the_url_after_it(
-    session: mitto.Session, server: _Server, between: str, requests: int
+def test_an_image_loads_again_once_a_use_element_asked_for_its_url_after_it(
+    session: mitto.Session, server: _Server, cache_control: str, between: str, requests: int
 ) -> None:
-    _svg_documents(server, "sprite")
+    server.routes["/sprite.svg"] = _Route(
+        _SVG_DOCUMENT, 200, [("Content-Type", _SVG), ("Cache-Control", cache_control)]
+    )
     url = server.page("/", _ROOT)
 
     with _open_page(session, url) as page:
@@ -969,9 +972,9 @@ def test_an_image_of_a_no_store_url_loads_again_once_a_use_element_asked_for_the
             """,
         )
 
-    # kReuseNoStoreImageOnSameSrcReassignment reuses an image of a no-store response while it is the last resource that
+    # Blink reuses an image without cache validation, even of a no-store response, while it is the last resource that
     # the document asked for at its URL, which an SVG document is once a use element asked for it, though the memory
-    # cache keeps the two apart.
+    # cache keeps the two apart; the cache's rules then send the image's request again.
     assert _without_favicon(server.paths()).count("/sprite.svg") == requests
 
 

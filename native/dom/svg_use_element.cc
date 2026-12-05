@@ -271,24 +271,28 @@ void SVGUseElement::QueuePendingEvent(bool is_error) {
   }
   const uint64_t event = ++last_event_;
   pending_event_ = event;
-  // SvgUseNestedResourceDocumentsDelayLoad: Blink holds the document's load
-  // event back until it builds the instance tree, at the next update of the
-  // rendering, after the event's task; a Page builds none, so the task holds
-  // it, whether or not the event fires.
-  document.IncrementLoadEventDelayCount();
-  tasks->PostTask(
-      TaskType::kDOMManipulation,
-      base::BindOnce(
-          [](const cppgc::Persistent<SVGUseElement>& element,
-             const cppgc::WeakPersistent<Document>& document, uint64_t event,
-             bool is_error) {
-            element->DispatchPendingEvent(event, is_error);
-            if (document) {
-              document->DecrementLoadEventDelayCount();
-            }
-          },
-          cppgc::Persistent<SVGUseElement>(this),
-          cppgc::WeakPersistent<Document>(&document), event, is_error));
+  // With SvgUseNestedResourceDocumentsDelayLoad, Blink holds the document's
+  // load event back until it builds the instance tree, at the next update of
+  // the rendering, after the event's task; a Page builds none, so the task
+  // holds it, whether or not the event fires.
+  const bool delays_load = IsStableFeatureEnabled(
+      bindings::RuntimeFeature::kSvgUseNestedResourceDocumentsDelayLoad);
+  if (delays_load) {
+    document.IncrementLoadEventDelayCount();
+  }
+  tasks->PostTask(TaskType::kDOMManipulation,
+                  base::BindOnce(
+                      [](const cppgc::Persistent<SVGUseElement>& element,
+                         const cppgc::WeakPersistent<Document>& document,
+                         uint64_t event, bool is_error, bool delays_load) {
+                        element->DispatchPendingEvent(event, is_error);
+                        if (delays_load && document) {
+                          document->DecrementLoadEventDelayCount();
+                        }
+                      },
+                      cppgc::Persistent<SVGUseElement>(this),
+                      cppgc::WeakPersistent<Document>(&document), event,
+                      is_error, delays_load));
 }
 
 void SVGUseElement::DispatchPendingEvent(uint64_t event, bool is_error) {

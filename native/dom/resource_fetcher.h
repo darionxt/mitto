@@ -167,9 +167,10 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // Whether Blink's DetermineRevalidationPolicy() uses `existing` for
   // `params`.
   bool CanUse(const Resource& existing, const FetchParameters& params) const;
-  // The resource that the document asked for last at `url`, its fragment
-  // aside, of any type, Blink's cached_resources_map_ entry of the URL.
-  const Resource* LastAsked(const GURL& url) const;
+  // Whether `resource` is the one that the document asked for last at its
+  // URL, its fragment aside, of any type, Blink's cached_resources_map_ entry
+  // of the URL.
+  bool IsLastAsked(const Resource& resource) const;
   // Whether `resource` is of a blob: URL that a context has revoked, which a
   // later request does not take, unless it is an unused preload.
   static bool IsRevokedBlob(const Resource& resource);

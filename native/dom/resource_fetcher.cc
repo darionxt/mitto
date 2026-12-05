@@ -481,17 +481,23 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
   return resource;
 }
 
-const Resource* ResourceFetcher::LastAsked(const GURL& url) const {
-  const GURL key = WithoutFragment(url);
-  const Resource* last = nullptr;
+bool ResourceFetcher::IsLastAsked(const Resource& resource) const {
+  // Only a resource asked for since can take its place, so the URLs of the
+  // others need no look.
+  std::optional<GURL> key;
   for (size_t i = 0; i < resources_.size(); ++i) {
-    const Resource* const resource = resources_[i];
-    if (WithoutFragment(resource->Url()) == key &&
-        (!last || resource->LastAsked() > last->LastAsked())) {
-      last = resource;
+    const Resource* const other = resources_[i];
+    if (other->LastAsked() <= resource.LastAsked()) {
+      continue;
+    }
+    if (!key) {
+      key = WithoutFragment(resource.Url());
+    }
+    if (WithoutFragment(other->Url()) == *key) {
+      return false;
     }
   }
-  return last;
+  return true;
 }
 
 bool ResourceFetcher::CanUse(const Resource& existing,
@@ -551,15 +557,13 @@ bool ResourceFetcher::CanUse(const Resource& existing,
       !(existing.IsUnusedPreload() && existing.IsLinkPreload())) {
     return false;
   }
-  // Images are reused without cache validation, and with no-store while the
-  // document has asked for nothing else at the URL since, as
-  // kReuseNoStoreImageOnSameSrcReassignment has it: Blink's
-  // cached_resources_map_ keeps the last resource of each URL, of any type, an
-  // SVG document too, which the memory cache keeps apart.
-  if (existing.GetType() == ResourceType::kImage &&
-      (&existing == LastAsked(existing.Url()) ||
-       !CacheControlContainsNoStore(
-           HeaderField(existing.Response().headers, "cache-control")))) {
+  // An image is reused without cache validation, even with no-store, as
+  // kReuseNoStoreImageOnSameSrcReassignment has it, while the document has
+  // asked for nothing else at its URL since: Blink's cached_resources_map_
+  // keeps the last resource of each URL, of any type, an SVG document's too,
+  // which the memory cache keeps apart. The cache's rules decide for any
+  // other, which the Session's cache answers.
+  if (existing.GetType() == ResourceType::kImage && IsLastAsked(existing)) {
     return true;
   }
   // An unused preload is the one a request matches, as MatchPreload() takes
