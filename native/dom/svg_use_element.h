@@ -1,0 +1,113 @@
+/*
+ * Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+ * <zimmermann@kde.org>
+ * Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Library General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Library General Public License for more details.
+ *
+ * You should have received a copy of the GNU Library General Public License
+ * along with this library; see the file COPYING.LIB.  If not, write to
+ * the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301, USA.
+ */
+
+// The DOM's SVGUseElement: SVG's use, which fetches the other document that
+// its href names as Blink's does: when its href or xlink:href is set, in a
+// document or out of one, when it is copied, and when it moves to another
+// document, while its document is a window's active one, for a URL that names
+// no element of that document, with or without a fragment. The request is an
+// image's in mode same-origin, whose entry of the Performance Timeline says
+// "other", and which the page keeps loading whatever comes of the element,
+// with the document's load event waiting for it. Once the document has come,
+// or failed, the element fires load or error from a task of the DOM
+// manipulation task source if it is in a document by then, which the
+// document's load event waits for too. Blink parses the document and clones
+// the element that the URL names into the element's shadow tree, its instance
+// tree, whose elements load what they name in turn; a Page builds none.
+//
+// Upstream: third_party/blink/renderer/core/svg/svg_use_element.h
+// Upstream: third_party/blink/renderer/core/svg/svg_use_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_resource_document_content.cc
+
+#ifndef MITTO_DOM_SVG_USE_ELEMENT_H_
+#define MITTO_DOM_SVG_USE_ELEMENT_H_
+
+#include <stdint.h>
+
+#include "mitto/dom/resource.h"
+#include "mitto/dom/svg_elements.h"
+#include "url/gurl.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class SVGUseElement final : public SVGGraphicsElement, public ResourceClient {
+ public:
+  static SVGUseElement* Create(Document& document);
+
+  explicit SVGUseElement(Document& document);
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // The members of the interface.
+  SVGAnimatedLength* X();
+  SVGAnimatedLength* Y();
+  SVGAnimatedLength* Width();
+  SVGAnimatedLength* Height();
+
+  // ResourceClient's: Blink's ResourceNotifyFinished(), which queues the
+  // element's event.
+  void NotifyFinished(Resource& resource) override;
+
+  // SVGElement's: whether the other document has come, or failed, as an svg
+  // that holds the element asks before its own load event.
+  bool HaveLoadedRequiredResources() override;
+
+ protected:
+  // SVGElement's: a change of href or xlink:href fetches again.
+  void SvgAttributeChanged(const QualifiedName& name) override;
+  // Whether the URL names another document than the element's own.
+  bool IsStructurallyExternal() const override;
+  // Element::CloneAttributesFrom() sets each attribute of a copy, so a copy
+  // fetches as it would for its href being set.
+  void DidCloneAttributes() override;
+  // Node's: the new document fetches, if it may.
+  void DidMoveToNewDocument(Document& old_document) override;
+
+ private:
+  // Blink's UpdateTargetReference() and UpdateDocumentContent().
+  void UpdateTargetReference();
+  void UpdateDocumentContent(Resource* document_content);
+  // SVGResourceDocumentContent::NotifyObserver() from a task, for content
+  // that had ended when the element began to observe it.
+  void QueueNotification(Resource& document_content);
+  // Blink's PostCancellableTask() of QueueOrDispatchPendingEvent(), and the
+  // event of the task that `event` numbers, unless the URL changed since.
+  void QueuePendingEvent(bool is_error);
+  void DispatchPendingEvent(uint64_t event, bool is_error);
+
+  // The URL that the href gives, and whether it starts with '#'.
+  GURL element_url_;
+  bool element_url_is_local_ = true;
+  // The fetch of the other document, Blink's SVGResourceDocumentContent, and
+  // whether the element waits to hear of its end.
+  cppgc::Member<Resource> document_content_;
+  bool notification_pending_ = false;
+  // The number of the event that a task will fire, 0 for none.
+  uint64_t pending_event_ = 0;
+  uint64_t last_event_ = 0;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_SVG_USE_ELEMENT_H_

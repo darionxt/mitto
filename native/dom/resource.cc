@@ -23,6 +23,13 @@ bool IgnoresHttpStatusErrors(ResourceType type) {
   return type == ResourceType::kImage || type == ResourceType::kRaw;
 }
 
+// SVGDocumentResource's MimeTypeAllowed(), of the MIME type essence that the
+// Content-Type line of the response names, in lower case.
+bool IsSvgDocumentMimeType(const std::string& mime_type) {
+  return mime_type == "image/svg+xml" || mime_type == "text/xml" ||
+         mime_type == "application/xml" || mime_type == "application/xhtml+xml";
+}
+
 bool HasMetadata(const std::vector<IntegrityMetadata>& set,
                  const IntegrityMetadata& metadata) {
   return std::ranges::any_of(set, [&metadata](const IntegrityMetadata& item) {
@@ -85,7 +92,11 @@ void Resource::RemoveClient(ResourceClient* client) {
     removed = true;
     return true;
   });
-  if (removed && !HasClients() && IsLoading() && cancel_load_) {
+  // An SVG document's resource has no clients in Blink, only the observers of
+  // its content, which the page's SVGDocumentResourceTracker keeps, so nothing
+  // cancels its load.
+  if (removed && !HasClients() && IsLoading() && cancel_load_ &&
+      type_ != ResourceType::kSVGDocument) {
     if (ResourceFetcher* const fetcher = fetcher_.Get()) {
       fetcher->ScheduleCancel(*this);
     }
@@ -173,6 +184,22 @@ void Resource::Finish(int net_error) {
     image_ = ReadImageHeader(body_, mime_type_);
     status_ = image_ ? ResourceStatus::kCached : ResourceStatus::kDecodeError;
     // The Page decodes no pixels, so nothing reads the body again.
+    body_.clear();
+    body_.shrink_to_fit();
+  } else if (type_ == ResourceType::kSVGDocument) {
+    // SVGDocumentResource::Finish(), as CSSResourceIntegrityEnforcement has
+    // it: an SVG document whose body fails its checks fails as a load error,
+    // and then, in UpdateContent(), as a decode error unless its response
+    // names an XML type and its body has something, which Blink then parses,
+    // whatever it holds. The Page builds no instance tree of it, so nothing
+    // reads the body.
+    if (!passed_integrity_checks_) {
+      status_ = ResourceStatus::kLoadError;
+    } else {
+      status_ = IsSvgDocumentMimeType(mime_type_) && !body_.empty()
+                    ? ResourceStatus::kCached
+                    : ResourceStatus::kDecodeError;
+    }
     body_.clear();
     body_.shrink_to_fit();
   } else {

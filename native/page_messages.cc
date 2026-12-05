@@ -1045,11 +1045,20 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
         return "a request in a mode that its kind never has";
       }
       return std::nullopt;
+    // An image goes in mode no-cors, or cors with crossorigin, and the other
+    // document that SVG's use element names in mode same-origin, as an
+    // image's request.
+    case PageRequestKind::kImage:
+      if (!is_default_mode && mode != PageRequestMode::kNoCors &&
+          mode != PageRequestMode::kCors &&
+          mode != PageRequestMode::kSameOrigin) {
+        return "a request in a mode that its kind never has";
+      }
+      return std::nullopt;
     // A font that a link preloads without crossorigin goes in mode no-cors,
     // where @font-face's goes in cors.
     case PageRequestKind::kFont:
     case PageRequestKind::kScript:
-    case PageRequestKind::kImage:
     case PageRequestKind::kStyle:
     case PageRequestKind::kBeacon:
     case PageRequestKind::kFavicon:

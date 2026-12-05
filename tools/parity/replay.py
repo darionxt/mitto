@@ -237,7 +237,7 @@ def _document_replays() -> dict[str, Replay]:
         # An feImage asks for its image as an img does, from the Page's document. A use element's other document is an
         # image asked for in mode same-origin, which a caller can say, until a Page's use element asks for it too.
         "svg_fe_image": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
-        "svg_use": Replay(RequestKind.IMAGE, page=start, mode="same-origin"),
+        "svg_use": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
         "xhr_get": Replay(RequestKind.XHR, page=start),
         "xhr_get_cross_site": Replay(RequestKind.XHR, host=CROSS_SITE_HOST, page=start),
         "xhr_post_text": Replay(RequestKind.XHR, _POST, body=_TEXT, page=start),

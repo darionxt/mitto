@@ -70,6 +70,7 @@ bool IsSupportedType(ResourceType type, std::u16string_view mime_type) {
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
     case ResourceType::kXSLStyleSheet:
+    case ResourceType::kSVGDocument:
       return true;
   }
 }

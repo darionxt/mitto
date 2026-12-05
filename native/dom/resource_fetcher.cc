@@ -21,6 +21,7 @@
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
 #include "mitto/url_user_info.h"
@@ -53,6 +54,7 @@ FetchPriority TypeToPriority(ResourceType type) {
     case ResourceType::kXSLStyleSheet:
       return FetchPriority::kHigh;
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
       return FetchPriority::kLow;
     case ResourceType::kLinkPrefetch:
       return FetchPriority::kVeryLow;
@@ -94,6 +96,8 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   using RequestContext = ContentSecurityPolicy::RequestContext;
   switch (params.type) {
     case ResourceType::kImage:
+    // SVGResourceDocumentContent::Fetch() sets an image's.
+    case ResourceType::kSVGDocument:
       return RequestContext::kImage;
     case ResourceType::kCSSStyleSheet:
       return RequestContext::kStyle;
@@ -150,6 +154,7 @@ std::string_view CacheKeyOf(const GURL& url) {
 FetchDestination DestinationOf(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
       return FetchDestination::kImage;
     case ResourceType::kCSSStyleSheet:
       return FetchDestination::kStyle;
@@ -167,11 +172,13 @@ FetchDestination DestinationOf(ResourceType type) {
 }
 
 // The mode and credentials mode of a request of `type`'s Request Kind that
-// names none: @font-face's for a font, fetch()'s for a raw request, and the
-// kind's own for an XSLT style sheet, which only goes in mode same-origin.
+// names none: @font-face's for a font, fetch()'s for a raw request, the
+// kind's own for an XSLT style sheet, which only goes in mode same-origin,
+// and an image's for an SVG document, whose mode same-origin goes with it.
 std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kScript:
     case ResourceType::kLinkPrefetch:
@@ -192,6 +199,7 @@ bool IsLoadEventBlockingResourceType(ResourceType type) {
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kFont:
     case ResourceType::kXSLStyleSheet:
+    case ResourceType::kSVGDocument:
       return true;
     case ResourceType::kScript:
     case ResourceType::kRaw:
@@ -541,23 +549,36 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                        ? ContentSecurityPolicy::ReportingDisposition::kReport
                        : ContentSecurityPolicy::ReportingDisposition::
                              kSuppressReporting};
+  // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL without
+  // its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded() leaves
+  // it, which their console messages show, though the entry of a request that
+  // they block keeps it.
+  const GURL checked_url = WithoutFragment(params.url);
   // A prefetch has no request context yet, as LinkPrefetchResource::Fetch()
   // names none, so no report-only policy holds it.
   if (params.type != ResourceType::kLinkPrefetch) {
-    window->CheckCSPForRequest(request_context, params.url, csp_options);
+    window->CheckCSPForRequest(request_context, checked_url, csp_options);
   }
   // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
-  // for a preload: the enforced policies' refusal, and a URL with a user or a
-  // password, with ResourceForBlockedRequest(), and its entry.
+  // for a preload, with ResourceForBlockedRequest(), and its entry: a request
+  // in mode same-origin of another origin, but for a data: URL, the enforced
+  // policies' refusal, a use element's data: URL, as RemoveDataUrlInSvgUse
+  // has it, both of those with Chrome's console error of an access check, and
+  // a URL with a user or a password.
   // CanRequest() refuses a URL that the document may not show before it asks
   // the enforced policies, as SecurityOrigin::CanDisplay() refuses it, whose
   // direct-launch scheme holds navigations alone, so the policies report
   // nothing of one, which goes on as before.
+  const bool data_url = params.url.SchemeIs(url::kDataScheme);
   const bool displayable =
       CanDisplaySubresource(window->GetSecurityOrigin(), params.url);
   if (document->RefusesRequestWhileFreezing(params.url) ||
-      (displayable && !window->AllowedByEnforcedCSP(request_context, params.url,
-                                                    csp_options)) ||
+      (params.mode == FetchMode::kSameOrigin && !data_url &&
+       !CanRequestInModeSameOrigin(*window, checked_url)) ||
+      (displayable && !window->AllowedByEnforcedCSP(
+                          request_context, checked_url, csp_options)) ||
+      (data_url && params.initiator_name == u"use" &&
+       !CanRequestInModeSameOrigin(*window, checked_url)) ||
       window->BlocksCredentialedSubresource(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
         params.type, params.url, params.mode, params.credentials);

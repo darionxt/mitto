@@ -980,21 +980,6 @@ class SVGTitleElement final : public SVGElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class SVGUseElement final : public SVGGraphicsElement {
- public:
-  static SVGUseElement* Create(Document& document);
-
-  explicit SVGUseElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // The members of the interface.
-  SVGAnimatedLength* X();
-  SVGAnimatedLength* Y();
-  SVGAnimatedLength* Width();
-  SVGAnimatedLength* Height();
-};
-
 class SVGViewElement final : public SVGElement {
  public:
   static SVGViewElement* Create(Document& document);

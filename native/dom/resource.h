@@ -5,6 +5,7 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.h
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
@@ -48,6 +49,9 @@ enum class ResourceType {
   // An XSLT style sheet that an xml-stylesheet processing instruction asks
   // for, of the Request Kind xslt.
   kXSLStyleSheet,
+  // The other document that an SVG use element names, an image's request in
+  // mode same-origin.
+  kSVGDocument,
 };
 
 // Blink's ResourceStatus.
