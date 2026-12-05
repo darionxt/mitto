@@ -112,8 +112,10 @@ void StartNavigation(Window& window,
                      FrameLoadType type);
 
 // FrameLoader::ResourceRequestForReload(): what location.reload() and
-// history.go(0) start: the document's URL, with the form's POST that its
-// current entry keeps, as HistoryItem::GenerateResourceRequest() gives it.
+// history.go(0) start: the document's URL, or the form's POST that its
+// current entry keeps, at the entry's URL, as
+// HistoryItem::GenerateResourceRequest() gives it, which a document.open()
+// from another window, which gives the document that window's URL, leaves.
 // navigation.reload() starts a GET.
 FrameLoadRequest ResourceRequestForReload(Window& window);
 

@@ -857,6 +857,7 @@ FrameLoadRequest ResourceRequestForReload(Window& window) {
   request.reason = ClientNavigationReason::kReload;
   if (const HistoryItem* const item = window.CurrentHistoryItem();
       item && item->form_data) {
+    request.url = item->url;
     request.post_body = item->form_data->as_string();
     request.post_content_type = item->form_content_type;
   }
