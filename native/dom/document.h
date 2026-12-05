@@ -155,6 +155,14 @@ class Document : public Node {
   std::u16string UrlForBinding() const { return url_; }
   // The same, borrowed, for a caller that may not need a copy.
   const std::u16string& url() const { return url_; }
+  // The scheme of the document's URL, read without parsing the rest, which
+  // for a data: URL is its whole document.
+  std::u16string_view UrlScheme() const;
+  // The origin of the document's URL, serialized, which a sandbox's message
+  // gives in place of the document's opaque one: worked out once for each
+  // URL, as Blink's KURL is parsed once, since a script may refuse itself
+  // reads of other windows in a loop, and a URL may hold a whole document.
+  const std::u16string& UrlOrigin() const;
   std::u16string CompatMode() const;
   // The name of the document's encoding, which charset and inputEncoding give
   // too.
@@ -1174,6 +1182,8 @@ class Document : public Node {
   bool keeps_origin_of_earlier_url_ = false;
   // The first opaque origin that its URL gave, which it keeps.
   mutable std::optional<url::Origin> opaque_origin_;
+  // UrlOrigin(), until the URL changes.
+  mutable std::optional<std::u16string> url_origin_;
   std::u16string content_type_;
   std::optional<std::u16string> xml_encoding_;
   std::optional<std::u16string> xml_version_;

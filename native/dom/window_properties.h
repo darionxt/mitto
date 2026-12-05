@@ -25,8 +25,21 @@ class WindowProperties : public EventTarget {
   // item, and otherwise the images, forms, embeds and objects of that name
   // and the elements of that ID, one as itself and more as a collection.
   // Empty for none. A child frame of the name comes first, as Blink's
-  // FrameTree::ScopedChild() finds it.
+  // FrameTree::ScopedChild() finds it (ChildFrameNamed()).
   v8::Local<v8::Value> AnonymousNamedGetter(const std::u16string& name);
+
+  // What a caller of another origin gets of the named getter, through the
+  // cross-origin interceptors (cross_origin_properties.h): the child frame of
+  // the name alone, unless its document is of another origin than this
+  // window's and the name is not its element's name attribute, or empty.
+  // Blink's AnonymousNamedGetter() gives such a caller no more, as it asks
+  // BindingSecurity::ShouldAllowAccessTo() before the document's elements,
+  // which also refuses a caller that reaches the getter itself once
+  // document.domain has parted their windows. Without document.domain
+  // (#286), a caller that reaches it itself may access the window, so that
+  // the getter, which a page calls for each name that its window lacks,
+  // asks nothing.
+  v8::Local<v8::Value> ChildFrameNamed(const std::u16string& name);
 
  protected:
   WindowProperties();
