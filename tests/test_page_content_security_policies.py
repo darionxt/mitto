@@ -3,8 +3,10 @@
 Each case is a page whose response's header lines, meta elements, frames or workers give it policies, most of which the
 parser finds something wrong in, and the consoles of its documents and workers say what as each takes them. The expected
 values in tests/data/csp_policies_cases.json are what headless Chrome for Testing 157.0.8103.79 gave for the same pages,
-the same twice, without DevTools' copies of a worker's messages on its page and what the favicon's request gave. The
-nonce cases log what a data: frame under a local document of a page with a policy reads of its script's nonce.
+the same twice, without DevTools' copies of a worker's messages on its page and what the favicon's request gave, but for
+the report of its download that a report-only policy makes, which the two report-only nonce cases hold, each recorded
+again in a profile of its own, as Chrome's favicon service asks once for an origin. The nonce cases log what a data:
+frame under a local document of a page with a policy reads of its script's nonce.
 """
 
 from __future__ import annotations
