@@ -12,6 +12,7 @@ what a Page does.
 import dataclasses
 import http.server
 import json
+import socket
 import threading
 import time
 from collections.abc import Iterator, Mapping
@@ -22,6 +23,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._errors import PageEndedError
 from mitto._page import Page, PageNavigation
 from tests.local_server import QuietServer
 
@@ -300,6 +302,49 @@ def test_a_traversal_to_a_frame_s_error_page_after_a_303_repeats_the_post_from_t
         if request["path"] != "/favicon.ico"
     ]
     assert requests == [("POST", "/redirect?303-fails"), ("GET", "/after-error")]
+
+
+def test_the_records_of_committed_posts_let_their_bodies_go(served: Served) -> None:
+    """Each body of a form's POST that the library holds counts as one of the Page's 2700 requests at once, a document's
+    record's too, until the record goes, as the session history and the bound on records let old ones go. A frame that
+    commits 150 POSTs leaves room for 2,560 requests that the server never answers, and 200 more reach the bound."""
+    _library()
+    commits = """(async () => {
+      const iframe = document.createElement("iframe");
+      iframe.name = "m";
+      document.body.append(iframe);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const form = document.createElement("form");
+      form.method = "post";
+      form.target = "m";
+      form.innerHTML = "<input name=a value=1>";
+      document.body.append(form);
+      for (let i = 0; i < 150; i++) {
+        form.action = `/committed-${i}`;
+        const loaded = new Promise((resolve) => iframe.addEventListener("load", resolve, {once: true}));
+        form.submit();
+        await loaded;
+      }
+      return iframe.contentDocument.title;
+    })()"""
+    with (
+        socket.create_server(("127.0.0.1", 0), backlog=64) as held,
+        mitto.Session(cache="memory") as session,
+        session._open_page(served.url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        held_url = f"http://127.0.0.1:{held.getsockname()[1]}/held"
+
+        def fetches(count: int) -> str:
+            return f"""(async () => {{
+              for (let i = 0; i < {count}; i++) fetch("{held_url}?" + i, {{mode: "no-cors"}}).catch(() => {{}});
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+              return "{count}";
+            }})()"""
+
+        assert page.evaluate(commits, timeout=_TIMEOUT_SECONDS) == "POST /committed-149"
+        assert page.evaluate(fetches(2560), timeout=_TIMEOUT_SECONDS) == "2560"
+        with pytest.raises(PageEndedError, match="more than 2700 requests at once"):
+            page.evaluate(fetches(200), timeout=_TIMEOUT_SECONDS)
 
 
 # What Chrome for Testing 157.0.8103.79 gave as a tab went back to a top-level form POST's document, whose script had

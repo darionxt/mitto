@@ -201,9 +201,9 @@ _FAKE_PAGE_OF_TOO_MANY_DEFERRED_BYTES = _FAKE_PAGE_HELPERS + textwrap.dedent(
     """
 )
 
-# A form's POST of the top-level document, whose response comes whole but which the Page makes no document of, then
-# requests that the server at {held} never answers, one more than the Page may have at once beside the POST.
-_FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS = _FAKE_PAGE_HELPERS + textwrap.dedent(
+# A fake Page's start, its top-level document, whose call it waits for, and form_post(), a form's POST of that document
+# as Request 8, of `number` to `url`.
+_FORM_POST = textwrap.dedent(
     """\
     def form_post(number, url):
         return (
@@ -224,14 +224,47 @@ _FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS = _FAKE_PAGE_HELPERS + textwrap.dedent(
         if message_type == 4:
             call = struct.unpack_from("<Q", payload)[0]
             break
-    send(8, form_post(1, "{post}"))
-    wait_for_end(1)
-    for number in range(2, 2702):
-        send(8, request(2, number, 2, "{held}"))
-    send(5, struct.pack("<QB", call, 0) + b"1")
-    while channel.recv(65536):
-        pass
     """
+)
+
+# A form's POST whose response comes whole but which the Page makes no document of, then requests that the server at
+# {held} never answers, one more than the Page may have at once beside the POST.
+_FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS = (
+    _FAKE_PAGE_HELPERS
+    + _FORM_POST
+    + textwrap.dedent(
+        """\
+        send(8, form_post(1, "{post}"))
+        wait_for_end(1)
+        for number in range(2, 2702):
+            send(8, request(2, number, 2, "{held}"))
+        send(5, struct.pack("<QB", call, 0) + b"1")
+        while channel.recv(65536):
+            pass
+        """
+    )
+)
+
+# Forms' POSTs, a hundred at a time, each of whose responses comes whole, but which the Page makes no document of, more
+# than it may have requests at once.
+_FAKE_PAGE_OF_POSTS_THAT_IT_PILES_UP = (
+    _FAKE_PAGE_HELPERS
+    + _FORM_POST
+    + textwrap.dedent(
+        """\
+        for first in range(1, 3001, 100):
+            for number in range(first, first + 100):
+                send(8, form_post(number, "{post}"))
+            ended = set()
+            while len(ended) < 100:
+                message_type, payload = receive()
+                if message_type == 15:
+                    ended.add(struct.unpack_from("<Q", payload)[0])
+        send(5, struct.pack("<QB", call, 0) + b"1")
+        while channel.recv(65536):
+            pass
+        """
+    )
 )
 
 # A frame's about:blank, of the top-level document's HTTP origin, that says a navigation within it gave it an HTTP URL of
@@ -674,6 +707,17 @@ def test_a_post_whose_document_the_page_has_not_made_counts_among_its_requests(t
 
     assert printed == "the library refused a message from the Page: more than 2700 requests at once"
     assert [path for path, _ in top.posted] == ["/post"]
+
+
+def test_a_page_that_piles_up_posts_whose_documents_it_has_not_made_is_refused(tmp_path: Path, top: _Server) -> None:
+    # A hundred POSTs at once count no more than 200 with their bodies, so the Page reaches the bound with the bodies of
+    # those whose responses came whole.
+    program = _FAKE_PAGE_OF_POSTS_THAT_IT_PILES_UP.format(python=sys.executable, post=top.url("/post"))
+
+    printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert printed == "the library refused a message from the Page: more than 2700 requests at once"
+    assert 2500 <= len(top.posted) <= 2700
 
 
 @pytest.mark.parametrize(
