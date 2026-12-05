@@ -6,6 +6,7 @@ frame reaches of the page's: the members of Web IDL's [CrossOrigin], the Securit
 functions, keys and descriptors of such a window, and its children, also once its frame has gone or navigated, or where
 they are named as its properties. tests/frames_cross_origin_uncaught.js reads such windows both ways where no script
 catches the SecurityError, also in a promise that rejects with no handler, which a console reports.
+tests/frames_cross_origin_cost.js times refused reads by and of a frame whose data: URL holds a large document.
 tests/data/frames_cross_origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same scripts:
 the record, and the console's lines for the uncaught errors, sorted, with the page's origin as ORIGIN, the other site's
 as OTHER and the other origin of its site as SAME_SITE.
@@ -36,6 +37,7 @@ _NAMED = (
     b'<iframe name="then"></iframe><iframe name="document"></iframe>'
 )
 _UNCAUGHT_CASES = (_TESTS / "frames_cross_origin_uncaught.js").read_text()
+_COST_CASES = (_TESTS / "frames_cross_origin_cost.js").read_text()
 _UNCAUGHT = b'<!doctype html><title>child</title><script src="/uncaught.js"></script>'
 _UNCAUGHT_SCRIPT = b"setTimeout(() => { parent.document; }, 100);\nsetTimeout(async () => { parent.name; }, 150);\n"
 _AS_CHROME = json.loads((_TESTS / "data" / "frames_cross_origin_cases.json").read_text())
@@ -162,3 +164,15 @@ def test_a_console_reports_a_refused_read_as_chrome_s(page_url: str) -> None:
         uncaught = sorted(as_recorded(text) for text in opened.uncaught_errors)
 
     assert uncaught == expected
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_refusal_reads_a_data_url_no_further_than_its_scheme(page_url: str) -> None:
+    # Each refusal builds the message that a console would show, of the frames' URLs, which Chrome holds parsed: Chrome
+    # 157 took as long for 2,000 refused reads by and of a frame whose data: URL held a mebibyte as for a short one, 2 to
+    # 17 ms each, where reading such a URL anew for each refusal takes seconds.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_COST_CASES, timeout=_TIMEOUT_SECONDS)
+
+    for reader in ("frame", "page"):
+        assert record["long"][reader] < 5 * record["short"][reader] + 50, (reader, record)

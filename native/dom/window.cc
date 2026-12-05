@@ -66,6 +66,8 @@
 #include "mitto/dom/window_tasks.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/third_party/mozilla/url_parse.h"
+#include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -75,6 +77,30 @@
 #include "v8/include/v8-promise.h"
 
 namespace mitto {
+
+namespace {
+
+// The scheme of a document's URL, read without parsing the rest, which for a
+// data: URL is its whole document.
+std::u16string_view SchemeOf(std::u16string_view url) {
+  url::Component scheme;
+  if (!url::ExtractScheme(url, &scheme)) {
+    return std::u16string_view();
+  }
+  return url.substr(static_cast<size_t>(scheme.begin),
+                    static_cast<size_t>(scheme.len));
+}
+
+// The origin of a document's URL, serialized: "null" for a data: URL, whatever
+// document it holds, which is then not parsed.
+std::u16string OriginOfUrl(std::u16string_view url) {
+  if (SchemeOf(url) == url::kDataScheme16) {
+    return u"null";
+  }
+  return base::UTF8ToUTF16(url::Origin::Create(GURL(url)).Serialize());
+}
+
+}  // namespace
 
 // static
 Window* Window::Create() {
@@ -179,11 +205,13 @@ std::u16string Window::CrossDomainAccessErrorMessage(
   // Where a sandbox makes an origin opaque, the origins of the frames' URLs,
   // as one of them is "null". A frame in another process than the caller's
   // has only its origin there, as Blink's RemoteDOMWindow has the origin that
-  // its frame replicates, which is "null" for a sandboxed one.
-  const GURL accessing_url(accessing->Url());
-  const GURL target_url = IsInSameProcess(accessing->Process(), Process())
-                              ? GURL(Url())
-                              : GURL(GetSecurityOrigin().Serialize());
+  // its frame replicates, which is "null" for a sandboxed one. The URLs are
+  // read in place and parsed no further than the message needs, as a read
+  // that a script catches builds it too, and a data: URL holds its whole
+  // document, where Blink's KURL is parsed already.
+  const std::u16string& accessing_url = accessing->GetDocument().url();
+  const bool target_in_process =
+      IsInSameProcess(accessing->Process(), Process());
   const bool target_sandboxed =
       GetDocument().IsSandboxed(SandboxFlags::kOrigin);
   const bool accessing_sandboxed =
@@ -191,9 +219,9 @@ std::u16string Window::CrossDomainAccessErrorMessage(
   if (target_sandboxed || accessing_sandboxed) {
     const std::u16string sandbox_message = base::StrCat(
         {u"Sandbox access violation: Blocked a frame at \"",
-         base::UTF8ToUTF16(url::Origin::Create(accessing_url).Serialize()),
-         u"\" from accessing a frame at \"",
-         base::UTF8ToUTF16(url::Origin::Create(target_url).Serialize()),
+         OriginOfUrl(accessing_url), u"\" from accessing a frame at \"",
+         target_in_process ? OriginOfUrl(GetDocument().url())
+                           : base::UTF8ToUTF16(GetSecurityOrigin().Serialize()),
          u"\".  "});
     if (target_sandboxed && accessing_sandboxed) {
       return base::StrCat({sandbox_message,
@@ -214,11 +242,14 @@ std::u16string Window::CrossDomainAccessErrorMessage(
   const url::Origin accessing_origin = accessing->GetSecurityOrigin();
   const url::Origin target_origin = GetSecurityOrigin();
   if (accessing_origin.scheme() != target_origin.scheme()) {
-    return base::StrCat(
-        {message, u" The frame requesting access has a protocol of \"",
-         base::UTF8ToUTF16(accessing_url.scheme()),
-         u"\", the frame being accessed has a protocol of \"",
-         base::UTF8ToUTF16(target_url.scheme()), u"\". Protocols must match."});
+    const std::u16string target_scheme =
+        target_in_process ? std::u16string(SchemeOf(GetDocument().url()))
+                          : base::UTF8ToUTF16(target_origin.scheme());
+    return base::StrCat({message,
+                         u" The frame requesting access has a protocol of \"",
+                         SchemeOf(accessing_url),
+                         u"\", the frame being accessed has a protocol of \"",
+                         target_scheme, u"\". Protocols must match."});
   }
   // Without document.domain (#286), an origin that may reach the other's is
   // the same, and the agent clusters differ.
