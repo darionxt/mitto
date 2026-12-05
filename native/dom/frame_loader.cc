@@ -223,12 +223,14 @@ void MaybeEnqueueHashChange(Window& window,
   }
 }
 
-// FrameLoader::ShouldPerformFragmentNavigation(): not of a frameset, which a
-// link in a frame of it loads again.
+// FrameLoader::ShouldPerformFragmentNavigation(): a GET, not a form's POST,
+// and not of a frameset, which a link in a frame of it loads again.
 bool ShouldPerformFragmentNavigation(const Document& document,
+                                     const FrameLoadRequest& request,
                                      const GURL& url,
                                      FrameLoadType type) {
-  return type != FrameLoadType::kReload && url.has_ref() &&
+  return !request.post_body && type != FrameLoadType::kReload &&
+         url.has_ref() &&
          EqualIgnoringFragment(url, GURL(document.UrlForBinding())) &&
          !document.IsFrameSet();
 }
@@ -342,7 +344,7 @@ void CommitFragmentFromBrowser(cppgc::WeakPersistent<Document> document,
     return;
   }
   request.origin_window = origin_window.Get();
-  if (ShouldPerformFragmentNavigation(*document, request.url, type)) {
+  if (ShouldPerformFragmentNavigation(*document, request, request.url, type)) {
     CommitSameDocumentNavigation(window, request, type, /*from_browser=*/true);
   } else if (origin_window && origin_window->HasContext()) {
     StartNavigation(window, request, type);
@@ -626,7 +628,7 @@ void StartNavigation(Window& window,
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
-  if (ShouldPerformFragmentNavigation(document, url, type)) {
+  if (ShouldPerformFragmentNavigation(document, request, url, type)) {
     if (!IsOfAnotherProcess(request.origin_window, window)) {
       CommitSameDocumentNavigation(window, request, type,
                                    /*from_browser=*/false);
@@ -715,10 +717,16 @@ void StartNavigation(Window& window,
                                               ->GetParsedPolicies();
   }
   // A form's submission, whose initiator's form-action Chrome's browser
-  // checks with the policies that the navigation started with.
+  // checks with the policies that the navigation started with, and a reload
+  // that sends a form's POST again, which DetermineNavigationType() makes
+  // kWebNavigationTypeFormResubmittedReload, so RenderFrameImpl's
+  // BeginNavigation() says it is a form's submission too, of the document
+  // that reloads, as LocalFrame::Reload() makes it the initiator.
   const bool is_form_submission =
       request.reason == ClientNavigationReason::kFormSubmissionGet ||
-      request.reason == ClientNavigationReason::kFormSubmissionPost;
+      request.reason == ClientNavigationReason::kFormSubmissionPost ||
+      (request.reason == ClientNavigationReason::kReload &&
+       request.post_body.has_value());
   std::vector<network::ContentSecurityPolicy> form_action_policies;
   if (is_form_submission && !url.SchemeIs(url::kAboutScheme)) {
     form_action_policies = origin_window.GetDocument()
@@ -813,13 +821,15 @@ void StartNavigation(Window& window,
       origin_window.IsolatedByDocumentPolicy();
   navigation.blob_url_resolved = url.SchemeIsBlob();
   navigation.blob_url_entry = std::move(blob_url_entry);
+  navigation.post_body = request.post_body;
+  navigation.post_content_type = request.post_content_type;
   // NavigationRequest::CheckContentSecurityPolicy(): Chrome's browser checks a
-  // form's submission against its initiator's form-action before anything
-  // goes to the network, here where the Session would start it, and ends a
-  // refused one with ERR_ABORTED and no error page, which aborts the frame's
-  // ongoing Navigation API navigation once the initiator has heard of the
-  // violation. A redirect's hops are #503's, which may move this check into
-  // the library with them.
+  // form's submission, or a reload of its POST, against its initiator's
+  // form-action before anything goes to the network, here where the Session
+  // would start it, and ends a refused one with ERR_ABORTED and no error page,
+  // which aborts the frame's ongoing Navigation API navigation once the
+  // initiator has heard of the violation. A redirect's hops are #503's, which
+  // may move this check into the library with them.
   if (!form_action_policies.empty() &&
       !origin_window.GetDocument()
            .GetContentSecurityPolicy()
@@ -845,6 +855,19 @@ void StartNavigation(Window& window,
     return;
   }
   client->BeginNavigation(navigation);
+}
+
+FrameLoadRequest ResourceRequestForReload(Window& window) {
+  FrameLoadRequest request;
+  request.url = GURL(window.GetDocument().UrlForBinding());
+  request.reason = ClientNavigationReason::kReload;
+  if (const HistoryItem* const item = window.CurrentHistoryItem();
+      item && item->form_data) {
+    request.url = item->url;
+    request.post_body = item->form_data->as_string();
+    request.post_content_type = item->form_content_type;
+  }
+  return request;
 }
 
 bool CanProceedWithNavigation(Window& window) {
@@ -910,6 +933,12 @@ void UpdateForSameDocumentNavigation(
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
+  // As Blink's is_history_api_or_app_history_navigation: pushState(),
+  // replaceState() and an intercepted navigation make the document's method
+  // GET, and a fragment's navigation or a traversal keeps its POST.
+  if (navigation_type != SameDocumentNavigationType::kFragment) {
+    document.SetLoaderPost(nullptr, std::string());
+  }
   HistoryItem item;
   if (type == FrameLoadType::kBackForward && history_item) {
     item = *history_item;
@@ -938,6 +967,10 @@ void UpdateForSameDocumentNavigation(
     // committed, which a meta element's later policy does not change.
     item.protect_url_in_navigation_api = document.ProtectsUrlInNavigationApi();
   }
+  // SetHistoryItemStateForCommit(): the entry, a traversal's too, takes the
+  // document's POST, if it has one.
+  item.form_data = document.LoaderPostBody();
+  item.form_content_type = document.LoaderPostContentType();
   window.SetCurrentHistoryItem(item);
   // SetHistoryItemStateForCommit(): the loader has the entry now, even the
   // initial about:blank's, which a reload then reloads.

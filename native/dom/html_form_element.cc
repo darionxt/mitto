@@ -789,12 +789,6 @@ void HTMLFormElement::ScheduleFormSubmission(
     form_submission->Navigate();
     return;
   }
-  // A POST submission's body comes with POST through the Session (#281): it
-  // navigates nowhere, and leaves the target frame, its parse and its
-  // navigations as they are, a Known Gap.
-  if (form_submission->Method() == FormSubmission::SubmitMethod::kPost) {
-    return;
-  }
   // The form's frame's scheduler, for a target of another process, whose
   // frame is a remote one here.
   WindowTasks* tasks = current_window->GetTasks();

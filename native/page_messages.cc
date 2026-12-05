@@ -262,6 +262,7 @@ constexpr std::string_view kPingToLinePrefix = "Ping-To: ";
 // event's ID, which the network service sends among the lines that CORS takes
 // no notice of.
 constexpr std::string_view kLastEventIdLinePrefix = "Last-Event-ID: ";
+constexpr std::string_view kContentTypeLinePrefix = "Content-Type: ";
 
 // The flags of a request, which take every bit of their byte: a new flag needs
 // a byte of its own. 1 was a fetch of mode same-origin, which the mode says
@@ -308,7 +309,7 @@ int64_t DecodeInt64(std::string_view bytes) {
 constexpr uint32_t kMostRedirects = 20;
 
 // The fixed part of a response's payload, before its URL.
-constexpr size_t kResponseStartedFixedSize = 166;
+constexpr size_t kResponseStartedFixedSize = 167;
 
 // The times of a PageLoadTiming, in the order they travel.
 std::array<int64_t PageLoadTiming::*, 10> LoadTimingTimes() {
@@ -936,6 +937,50 @@ std::optional<std::string> CheckPing(const PageRequest& request) {
   return std::nullopt;
 }
 
+// Whether `type` is a Content-Type that FormSubmission::Create() gives a
+// POST: its form's encoding type, which ParseFormEncodingType() makes one of
+// three, and for a multipart body its boundary, as
+// GenerateUniqueBoundaryString() makes it.
+bool IsFormContentType(std::string_view type) {
+  if (type == "application/x-www-form-urlencoded" || type == "text/plain") {
+    return true;
+  }
+  constexpr std::string_view kMultipartPrefix =
+      "multipart/form-data; boundary=----WebKitFormBoundary";
+  constexpr size_t kBoundaryRandomSize = 16;
+  return type.size() == kMultipartPrefix.size() + kBoundaryRandomSize &&
+         type.starts_with(kMultipartPrefix) &&
+         std::ranges::all_of(type.substr(kMultipartPrefix.size()),
+                             base::IsAsciiAlphaNumeric<char>);
+}
+
+// Why a navigation's request that has a method, header lines or a body is not
+// a form's submission as Blink's FormSubmission makes it: a POST of the
+// top-level frame or of an iframe, of a body of bytes, whose only line is the
+// Content-Type of a form's, or a reload's of one with no line, which a
+// document that a javascript: URL or XSLT put in the POST's place sends, as
+// DocumentLoader::CreateWebNavigationParamsToCloneDocument() keeps the
+// method and body but not the Content-Type. The navigations of an object's
+// and an embed's frame take none.
+std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
+  if (request.kind != PageRequestKind::kNavigation &&
+      request.kind != PageRequestKind::kIframe) {
+    return "a navigation with a method, header lines or a body";
+  }
+  const std::string_view headers = request.headers;
+  const bool typed = headers.starts_with(kContentTypeLinePrefix) &&
+                     headers.ends_with('\n') &&
+                     IsFormContentType(headers.substr(
+                         kContentTypeLinePrefix.size(),
+                         headers.size() - kContentTypeLinePrefix.size() - 1));
+  if (request.method != "POST" || !request.body ||
+      !(typed || (request.reload && headers.empty()))) {
+    return "a navigation that is not a POST of a body whose only line is a "
+           "form's Content-Type, or a reload's with none";
+  }
+  return std::nullopt;
+}
+
 // Why an EventSource's request is not what EventSource::Connect() makes: a GET
 // with no body whose only line, if any, says the last event's ID.
 std::optional<std::string> CheckEventSource(const PageRequest& request) {
@@ -1146,10 +1191,14 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
       request.kind != PageRequestKind::kEventSource;
   if (fetched_by_an_element &&
       (request.method != "GET" || !request.headers.empty() || request.body)) {
-    return base::unexpected(
-        navigates ? "a navigation with a method, header lines or a body"
-                  : "a request of an element's kind with a method, header "
-                    "lines or a body");
+    if (!navigates) {
+      return base::unexpected(
+          "a request of an element's kind with a method, header lines or a "
+          "body");
+    }
+    if (std::optional<std::string> why = CheckFormSubmission(request)) {
+      return base::unexpected(*why);
+    }
   }
   if (std::optional<std::string> why = CheckRequestModes(request)) {
     return base::unexpected(*why);
@@ -1889,12 +1938,13 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   const uint8_t cross_origin_redirect = static_cast<uint8_t>(bytes[119]);
   const uint8_t restarted = static_cast<uint8_t>(bytes[120]);
   const uint8_t opaque = static_cast<uint8_t>(bytes[121]);
-  response.received_bytes = DecodeInt64(bytes.substr(122, 8));
-  response.redirect_count = DecodeUint32(bytes.substr(130, 4));
-  response.first_request_start = DecodeInt64(bytes.substr(134, 8));
-  response.last_redirect_end = DecodeInt64(bytes.substr(142, 8));
-  response.critical_ch_restart = DecodeInt64(bytes.substr(150, 8));
-  response.padding = DecodeInt64(bytes.substr(158, 8));
+  const uint8_t posted = static_cast<uint8_t>(bytes[122]);
+  response.received_bytes = DecodeInt64(bytes.substr(123, 8));
+  response.redirect_count = DecodeUint32(bytes.substr(131, 4));
+  response.first_request_start = DecodeInt64(bytes.substr(135, 8));
+  response.last_redirect_end = DecodeInt64(bytes.substr(143, 8));
+  response.critical_ch_restart = DecodeInt64(bytes.substr(151, 8));
+  response.padding = DecodeInt64(bytes.substr(159, 8));
   bytes.remove_prefix(kResponseStartedFixedSize);
   if (!times_valid || socket_reused > 1 || timing_allow_passed > 1 ||
       validated > 1 || cross_origin_redirect > 1 || restarted > 1 ||
@@ -1926,7 +1976,7 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   std::string_view referrer;
   std::string_view sniffed_mime_type;
   if (response.status < 0 || redirected > 1 || cors > 1 || spdy > 1 ||
-      alpn > 1 || !IsConnection(response.connection) ||
+      alpn > 1 || posted > 1 || !IsConnection(response.connection) ||
       !TakeSized(bytes, url) || !TakeSized(bytes, status_text) ||
       !TakeSized(bytes, connection_info) ||
       !TakeSized(bytes, alpn_negotiated_protocol) ||
@@ -1953,6 +2003,7 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   response.connection_info = std::string(connection_info);
   response.alpn_negotiated_protocol = std::string(alpn_negotiated_protocol);
   response.referrer = std::string(referrer);
+  response.posted = posted == 1;
   response.sniffed_mime_type = std::string(sniffed_mime_type);
   response.headers = std::string(bytes);
   return response;
@@ -2455,13 +2506,14 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
   for (int64_t PageLoadTiming::* time : LoadTimingTimes()) {
     timing += EncodeInt64(response.timing.*time);
   }
-  const std::array<char, 6> flags = {
+  const std::array<char, 7> flags = {
       response.timing.socket_reused ? '\1' : '\0',
       response.timing_allow_passed ? '\1' : '\0',
       response.validated ? '\1' : '\0',
       response.cross_origin_redirect ? '\1' : '\0',
       response.restarted_for_critical_ch ? '\1' : '\0',
-      response.opaque ? '\1' : '\0'};
+      response.opaque ? '\1' : '\0',
+      response.posted ? '\1' : '\0'};
   return EncodeFrame(
       PageMessage::kResponseStarted,
       base::StrCat(
