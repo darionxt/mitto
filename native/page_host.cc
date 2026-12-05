@@ -1066,8 +1066,10 @@ class PageHost::ResponseChecks {
     // NavigationRequest::WillRedirectRequest(): a frame's navigation that a
     // redirect takes to the URL of two of the frame's ancestors' documents,
     // but for the fragment, is canceled there, as IsSelfReferentialURL() has
-    // it, and the frame keeps its document.
+    // it, and the frame keeps its document. A POST, which a 307 or a 308
+    // keeps, may go there.
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
+        event.new_method != "POST" &&
         std::ranges::count_if(checks_.frame_ancestor_urls,
                               [to = GURL(event.new_url)](const GURL& url) {
                                 return url.EqualsIgnoringRef(to);

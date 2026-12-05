@@ -1548,8 +1548,9 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
   // of the frame's ancestors' documents, but for the fragment, ends before
   // its request, and the frame keeps its document, so that a document that
-  // embeds its own URL is in itself once and no more.
-  if (IsSelfReferential(request.url)) {
+  // embeds its own URL is in itself once and no more. A POST may, as some
+  // sites build their frames by POSTs to one URL.
+  if (!request.post_body && IsSelfReferential(request.url)) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
     return;

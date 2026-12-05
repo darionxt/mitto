@@ -935,10 +935,27 @@ std::optional<std::string> CheckPing(const PageRequest& request) {
   return std::nullopt;
 }
 
+// Whether `type` is a Content-Type that FormSubmission::Create() gives a
+// POST: its form's encoding type, which ParseFormEncodingType() makes one of
+// three, and for a multipart body its boundary, as
+// GenerateUniqueBoundaryString() makes it.
+bool IsFormContentType(std::string_view type) {
+  if (type == "application/x-www-form-urlencoded" || type == "text/plain") {
+    return true;
+  }
+  constexpr std::string_view kMultipartPrefix =
+      "multipart/form-data; boundary=----WebKitFormBoundary";
+  constexpr size_t kBoundaryRandomSize = 16;
+  return type.size() == kMultipartPrefix.size() + kBoundaryRandomSize &&
+         type.starts_with(kMultipartPrefix) &&
+         std::ranges::all_of(type.substr(kMultipartPrefix.size()),
+                             base::IsAsciiAlphaNumeric<char>);
+}
+
 // Why a navigation's request that has a method, header lines or a body is not
 // a form's submission as Blink's FormSubmission makes it: a POST of the
-// top-level frame or of an iframe, of a body of bytes, whose only line, if
-// any, is its Content-Type. The navigations of an object's and an embed's
+// top-level frame or of an iframe, of a body of bytes, whose only line is the
+// Content-Type of a form's. The navigations of an object's and an embed's
 // frame take none.
 std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
   if (request.kind != PageRequestKind::kNavigation &&
@@ -948,12 +965,12 @@ std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
   const std::string_view headers = request.headers;
   const bool typed = headers.starts_with(kContentTypeLinePrefix) &&
                      headers.ends_with('\n') &&
-                     headers.size() > kContentTypeLinePrefix.size() + 1 &&
-                     headers.find('\n') == headers.size() - 1;
-  if (request.method != "POST" || !request.body ||
-      (!headers.empty() && !typed)) {
-    return "a navigation that is not a POST of a body whose only line, if "
-           "any, is its Content-Type";
+                     IsFormContentType(headers.substr(
+                         kContentTypeLinePrefix.size(),
+                         headers.size() - kContentTypeLinePrefix.size() - 1));
+  if (request.method != "POST" || !request.body || !typed) {
+    return "a navigation that is not a POST of a body whose only line is a "
+           "form's Content-Type";
   }
   return std::nullopt;
 }

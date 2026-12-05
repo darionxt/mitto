@@ -251,8 +251,10 @@ def _fetch_request(
     target: int = 0,
     referrer: str = "",
     keys: bytes = b"\x00",
+    body: bytes | None = None,
 ) -> str:
-    """The Python expression of a Request's payload, with no body, from `document`, which a fake Page program sends.
+    """The Python expression of a Request's payload, with `body` or none, from `document`, which a fake Page program
+    sends.
 
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
@@ -262,7 +264,8 @@ def _fetch_request(
         f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
-        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + b'\\x00'"
+        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} "
+        f"+ {b'\x00' if body is None else b'\x01' + body!r}"
     )
 
 
@@ -431,9 +434,16 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         pytest.param(
             "navigation-with-a-method",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=3)})",
-            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line, if "
-            "any, is its Content-Type",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
+            "a form's Content-Type",
             id="navigation-with-a-method",
+        ),
+        pytest.param(
+            "navigation-post-of-no-form-s-type",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', lines='Content-Type: application/json\n', kind=11, body=b'{}')})",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
+            "a form's Content-Type",
+            id="navigation-post-of-no-form-s-type",
         ),
         pytest.param(
             "object-frame-with-a-method",

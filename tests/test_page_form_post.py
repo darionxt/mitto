@@ -158,7 +158,8 @@ def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None
 
 
 def test_a_post_too_large_for_a_message_goes_nowhere(served: Served) -> None:
-    """A body that leaves its request no room in a frame of 16 MiB is a Known Gap: the frame keeps its document."""
+    """A body that leaves its request no room in a frame of 16 MiB is a Known Gap: the frame keeps its document, and
+    its navigation that waited stops as the submission is planned, as Chrome's does."""
     _library()
     script = """(async () => {
       const iframe = document.createElement("iframe");
@@ -170,8 +171,9 @@ def test_a_post_too_large_for_a_message_goes_nowhere(served: Served) -> None:
       document.body.append(div);
       const [large, small] = div.querySelectorAll("form");
       large.elements.a.value = "x".repeat(16 * 1024 * 1024);
+      iframe.contentWindow.location.href = "/waiting-large";
       large.submit();
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
       const before = iframe.contentDocument.URL;
       const loaded = new Promise((resolve) => iframe.addEventListener("load", resolve, {once: true}));
       small.submit();

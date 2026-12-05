@@ -405,6 +405,29 @@
     iframe.remove();
     return value;
   });
+  // A frame whose parent and grandparent are both at /page: Chrome's browser cancels a GET of /page there, as the
+  // frame would embed its own URL a third time, and lets a form's POST to it go.
+  for (const method of ["get", "post"]) {
+    await run(`${method}_under_two_documents_at_its_url`, async () => {
+      const child = await frame("self-" + method, "/page#child");
+      const doc = child.contentDocument;
+      const grandchild = doc.createElement("iframe");
+      grandchild.name = "in";
+      doc.body.append(grandchild);
+      const loaded = landed(grandchild);
+      if (method === "get") {
+        grandchild.src = "/page";
+      } else {
+        const div = doc.createElement("div");
+        div.innerHTML = "<form method=post action=/page target=in><input name=a value=1></form>";
+        doc.body.append(div);
+        div.querySelector("form").submit();
+      }
+      const value = {loaded: await loaded, ...state(grandchild)};
+      child.remove();
+      return value;
+    });
+  }
   // Last, as Chrome's POST into an object's frame makes an entry in the session history, which a Page's does not.
   await run("post_into_an_object_s_frame", async () => {
     const div = document.createElement("div");
