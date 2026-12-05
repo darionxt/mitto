@@ -69,8 +69,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         data = self.server.substitute(page.get("body", "")).encode("utf-8")
-        if page.get("after_paths"):
-            self.server.wait_for_paths(page["after_paths"])
+        # A gate that times out fails the case, which then has a hit that no record has, and answers nothing.
+        if page.get("after_paths") and not self.server.wait_for_paths(page["after_paths"]):
+            self.server.hit("GATE-TIMEOUT", path)
+            self.send_error(504)
+            return
         if page.get("hold_head_ms"):
             time.sleep(page["hold_head_ms"] / 1000)
         self.send_response(page.get("status", 200))
@@ -122,9 +125,11 @@ class _Server(QuietServer):
             self.hits.add((self.label, method, path))
             self.seen.notify_all()
 
-    def wait_for_paths(self, paths: list[str]) -> None:
+    def wait_for_paths(self, paths: list[str]) -> bool:
         with self.seen:
-            self.seen.wait_for(lambda: all((self.label, "GET", path) in self.hits for path in paths), _GATE_SECONDS)
+            return self.seen.wait_for(
+                lambda: all((self.label, "GET", path) in self.hits for path in paths), _GATE_SECONDS
+            )
 
     def substitute(self, text: str) -> str:
         for placeholder, origin in self.origins.items():
@@ -191,6 +196,9 @@ def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
         ):
             time.sleep(0.05)
             found = _out_of(page)
+        # A request may reach a server after the page is done, such as a keepalive request's next hop.
+        while not {tuple(hit) for hit in expected["hits"]} <= hits.copy() and time.monotonic() < deadline:
+            time.sleep(0.05)
         time.sleep(_SETTLE_SECONDS)
         settled = _out_of(page)
         console = [[message.level, _as_recorded(message.text, origins)] for message in page.console_messages]
