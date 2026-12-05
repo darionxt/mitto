@@ -151,6 +151,20 @@
       "#s",
     ),
   );
+  // A text/plain POST form whose formdata listener makes its method GET: the submission stays the POST it began as.
+  await run("text_plain_post_that_a_formdata_listener_makes_a_get", async () => {
+    const f = form(
+      `<form method=post action=/text-get target=b enctype=text/plain><input name=a value="x y"><input name=b value="&"></form>`,
+    );
+    f.addEventListener("formdata", () => {
+      f.method = "get";
+    });
+    const loaded = landed(b);
+    f.submit();
+    const value = {loaded: await loaded, ...state(b)};
+    f.parentNode.remove();
+    return value;
+  });
   await run("multipart_fields", () =>
     post(
       b,
@@ -471,6 +485,19 @@
     const loaded = landed(iframe);
     iframe.contentWindow.location.reload();
     const value = {url, loaded: await loaded, ...state(iframe)};
+    iframe.remove();
+    return value;
+  });
+  // A reload after a javascript: URL's result replaced a POST's document.
+  await run("reload_after_a_javascript_url_replaces_a_post_s_document", async () => {
+    const iframe = await frame("js");
+    await post(iframe, `<form method=post action="/replaced" target=js><input name=a value=1></form>`);
+    const replaced = landed(iframe);
+    iframe.contentWindow.location.href = "javascript:'<title>replaced</title>'";
+    const first = {loaded: await replaced, ...state(iframe)};
+    const loaded = landed(iframe);
+    iframe.contentWindow.location.reload();
+    const value = {first, loaded: await loaded, ...state(iframe)};
     iframe.remove();
     return value;
   });
