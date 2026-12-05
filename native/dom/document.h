@@ -153,6 +153,9 @@ class Document : public Node {
   std::u16string UrlForBinding() const { return url_; }
   // The same, borrowed, for a caller that may not need a copy.
   const std::u16string& url() const { return url_; }
+  // The scheme of the document's URL, read without parsing the rest, which
+  // for a data: URL is its whole document.
+  std::u16string_view UrlScheme() const;
   // The origin of the document's URL, serialized, which a sandbox's message
   // gives in place of the document's opaque one: worked out once for each
   // URL, as Blink's KURL is parsed once, since a script may refuse itself

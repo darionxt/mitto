@@ -174,11 +174,12 @@ def test_a_console_reports_a_refused_read_as_chrome_s(page_url: str) -> None:
 @pytest.mark.usefixtures("page_program")
 def test_a_refusal_costs_no_more_where_a_url_is_long(page_url: str) -> None:
     # Each refusal builds the message that a console would show, of the frames' URLs, which Chrome holds parsed: Chrome
-    # 157 took as long for 2,000 refused reads by and of a frame whose URL was a mebibyte long, a data: URL's document
-    # or a sandboxed frame's fragment, as for a short one, where reading such a URL anew for each refusal takes seconds.
+    # 157 took as long for 2,000 refused reads by and of a frame whose URL was a mebibyte long, a data: URL's document,
+    # sandboxed or not, or a sandboxed frame's fragment, as for a short one, where reading such a URL anew for each
+    # refusal takes seconds.
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_COST_CASES, timeout=_TIMEOUT_SECONDS)
 
-    for kind in ("long", "sandboxed"):
+    for kind in ("long", "sandboxed", "sandboxed data"):
         for reader in ("frame", "page"):
             assert record[kind][reader] < 5 * record["short"][reader] + 50, (kind, reader, record)

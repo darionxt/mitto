@@ -66,7 +66,6 @@
 #include "mitto/dom/window_tasks.h"
 #include "url/gurl.h"
 #include "url/origin.h"
-#include "url/third_party/mozilla/url_parse.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -76,21 +75,6 @@
 #include "v8/include/v8-promise.h"
 
 namespace mitto {
-
-namespace {
-
-// The scheme of a document's URL, read without parsing the rest, which for a
-// data: URL is its whole document.
-std::u16string_view SchemeOf(std::u16string_view url) {
-  url::Component scheme;
-  if (!url::ExtractScheme(url, &scheme)) {
-    return std::u16string_view();
-  }
-  return url.substr(static_cast<size_t>(scheme.begin),
-                    static_cast<size_t>(scheme.len));
-}
-
-}  // namespace
 
 // static
 Window* Window::Create() {
@@ -166,10 +150,12 @@ void Window::FailedAccessCheckFor(v8::Isolate* isolate,
   // IsSameWindowAgentFactory(), which Blink asks of a target in the caller's
   // process: a Page's windows have one WindowAgentFactory, so only a window
   // that has lost its frame, such as that of a function kept from a removed
-  // frame, is restricted.
+  // frame, is restricted. A window without its document yet, whose process
+  // its origin tells, gets no message whatever the policy.
   const CrossDocumentAccessPolicy cross_document_access =
-      !accessing || !IsInSameProcess(accessing->Process(), target->Process()) ||
-              (accessing->frame_ && target->frame_)
+      !accessing || (accessing->frame_ && target->frame_) ||
+              !accessing->HasDocument() || !target->HasDocument() ||
+              !IsInSameProcess(accessing->Process(), target->Process())
           ? CrossDocumentAccessPolicy::kAllowed
           : CrossDocumentAccessPolicy::kDisallowed;
   std::u16string message = target->SanitizedCrossDomainAccessErrorMessage(
@@ -250,11 +236,11 @@ std::u16string Window::CrossDomainAccessErrorMessage(
   const url::Origin target_origin = GetSecurityOrigin();
   if (accessing_origin.scheme() != target_origin.scheme()) {
     const std::u16string target_scheme =
-        target_in_process ? std::u16string(SchemeOf(GetDocument().url()))
+        target_in_process ? std::u16string(GetDocument().UrlScheme())
                           : base::UTF8ToUTF16(target_origin.scheme());
     return base::StrCat({message,
                          u" The frame requesting access has a protocol of \"",
-                         SchemeOf(accessing->GetDocument().url()),
+                         accessing->GetDocument().UrlScheme(),
                          u"\", the frame being accessed has a protocol of \"",
                          target_scheme, u"\". Protocols must match."});
   }

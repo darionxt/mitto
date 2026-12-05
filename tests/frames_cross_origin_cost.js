@@ -1,8 +1,8 @@
 // What refused reads cost a frame whose URL is a mebibyte long, against one whose URL is short: each frame reads its
 // parent's document 2,000 times, catching each SecurityError, and the page then reads the frame's alike; the times in
 // milliseconds. Each refusal builds the message that a console would show, of the frames' URLs, which Chrome holds
-// parsed: a data: URL that holds a long document, and a sandboxed frame's URL of the page's origin with a long
-// fragment, which the message gives the origin of. The page is at /app/page?PORT, as for
+// parsed: a data: URL that holds a long document, also sandboxed, and a sandboxed frame's URL of the page's origin with
+// a long fragment, of which a sandbox's message gives the origin. The page is at /app/page?PORT, as for
 // tests/frames_cross_origin_cases.js, whose server answers /echo?QUERY with QUERY, decoded.
 (async () => {
   const READS = 2000;
@@ -23,6 +23,10 @@ parent.postMessage(performance.now() - start, '*');
     sandboxed: (element) => {
       element.sandbox = 'allow-scripts';
       element.src = `/echo?${encodeURIComponent(frameScript)}#${LONG}`;
+    },
+    'sandboxed data': (element) => {
+      element.sandbox = 'allow-scripts';
+      element.src = 'data:text/html,' + encodeURIComponent(`${frameScript}<!--${LONG}-->`);
     },
   };
   const record = {};

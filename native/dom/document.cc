@@ -95,7 +95,9 @@
 #include "third_party/icu/source/i18n/unicode/gregocal.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/third_party/mozilla/url_parse.h"
 #include "url/url_canon.h"
+#include "url/url_constants.h"
 #include "url/url_util.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -1866,10 +1868,23 @@ void Document::SetUrl(std::u16string url) {
   UpdateBaseUrl();
 }
 
+std::u16string_view Document::UrlScheme() const {
+  url::Component scheme;
+  if (!url::ExtractScheme(url_, &scheme)) {
+    return std::u16string_view();
+  }
+  return std::u16string_view(url_).substr(static_cast<size_t>(scheme.begin),
+                                          static_cast<size_t>(scheme.len));
+}
+
 const std::u16string& Document::UrlOrigin() const {
   if (!url_origin_) {
+    // A data: URL's origin is opaque whatever document it holds, which is
+    // then not parsed.
     url_origin_ =
-        base::UTF8ToUTF16(url::Origin::Create(GURL(url_)).Serialize());
+        UrlScheme() == url::kDataScheme16
+            ? u"null"
+            : base::UTF8ToUTF16(url::Origin::Create(GURL(url_)).Serialize());
   }
   return *url_origin_;
 }
