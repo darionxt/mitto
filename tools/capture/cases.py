@@ -65,6 +65,7 @@ _CSS = "text/css; charset=utf-8"
 _WOFF2 = "font/woff2"
 _JSON = "application/json"
 _XML = "application/xml; charset=utf-8"
+_SVG = "image/svg+xml"
 _EVENT_STREAM = "text/event-stream"
 # One event with an ID, which a reconnection says, and a short time to wait before reconnecting, after which the
 # stream ends.
@@ -184,6 +185,10 @@ _MODULE_JSON = _case("module_json")
 # Chrome 155 has no text modules: its import() of one rejects before any request.
 _MODULE_TEXT_REFUSED_PATH = "/case/module-text-refused"
 _MODULE_TEXT = _case("module_text", refused_path=_MODULE_TEXT_REFUSED_PATH)
+# What SVG elements of the first page load: the image of an feImage, in a filter that a shape uses, and the other
+# document that a use element names, which Chrome asks for in mode same-origin. The page's load event waits for both.
+_SVG_FE_IMAGE = _case("svg_fe_image")
+_SVG_USE = _case("svg_use")
 _XHR_GET = _case("xhr_get")
 _XHR_GET_CROSS_SITE = _case("xhr_get_cross_site")
 _XHR_POST_TEXT = _case("xhr_post_text")
@@ -394,6 +399,8 @@ DOCUMENT_CASES = (
     _MODULE_CROSS_SITE,
     _MODULE_JSON,
     _MODULE_TEXT,
+    _SVG_FE_IMAGE,
+    _SVG_USE,
     _XHR_GET,
     _XHR_GET_CROSS_SITE,
     _XHR_POST_TEXT,
@@ -1086,6 +1093,8 @@ def _xsl(body: str) -> bytes:
 _XSLT_IMPORT_SOURCE = _xsl('<xsl:template match="/"><p>Imported.</p></xsl:template>')
 _XSLT_INCLUDE_SOURCE = _xsl('<xsl:template name="included"/>')
 _XSLT_DOCUMENT_SOURCE = b"<document>Read.</document>\n"
+# The other document of the use element, which holds the element that the fragment of its URL names.
+_SVG_USE_SOURCE = b'<svg xmlns="http://www.w3.org/2000/svg"><rect id="mitto" width="1" height="1"/></svg>\n'
 # The frame's XML document, whose style sheet makes an HTML document of it, whose script tells the page.
 _XSLT_FRAME_SOURCE = f"""<?xml version="1.0"?>
 <?xml-stylesheet type="text/xsl" href="{_XSLT_PROCESSING_INSTRUCTION.path}"?>
@@ -1239,6 +1248,11 @@ def _documents_start_page(same_site: str, cross_site: str) -> Response:
         '<p class="mitto-cross-site">Text in a web font of another site.</p>',
         f'<script type="module" src="{_MODULE.path}"></script>',
         f'<script type="module" src="{cross_site}{_MODULE_CROSS_SITE.path}"></script>',
+        '<svg width="1" height="1">'
+        f'<filter id="mitto-filter"><feImage href="{_SVG_FE_IMAGE.path}"/></filter>'
+        '<rect width="1" height="1" filter="url(#mitto-filter)"/>'
+        f'<use href="{_SVG_USE.path}#mitto"/>'
+        "</svg>",
         f"<script>const urls = {json.dumps(urls)};</script>",
         script=_DOCUMENTS_START_SCRIPT,
     )
@@ -1331,6 +1345,8 @@ def _document_responses(
         _MODULE_JSON.path: _case_response(_JSON, b"{}\n"),
         _MODULE_TEXT.path: text,
         _MODULE_TEXT_REFUSED_PATH: text,
+        _SVG_FE_IMAGE.path: image,
+        _SVG_USE.path: _case_response(_SVG, _SVG_USE_SOURCE),
         _XHR_GET.path: text,
         _XHR_GET_CROSS_SITE.path: text,
         _XHR_POST_TEXT.path: text,
