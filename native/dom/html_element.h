@@ -25,6 +25,19 @@ class HTMLFormElement;
 class ListedElement;
 class NodeList;
 
+// The command that a command attribute names, as Blink's CommandEventType, of
+// those that Chrome 157 enables (HTMLElement::GetCommandEventType()).
+enum class CommandEventType {
+  kNone,
+  kCustom,
+  kTogglePopover,
+  kShowPopover,
+  kHidePopover,
+  kClose,
+  kShowModal,
+  kRequestClose,
+};
+
 class HTMLElement : public Element {
  public:
   static HTMLElement* Create(Document& document,
@@ -117,6 +130,56 @@ class HTMLElement : public Element {
   // dialog that shows, is nested in, whose stack keeps its popovers open.
   static const HTMLElement* TopLayerElementPopoverAncestor(
       Element& top_layer_element);
+  // Blink's InvokePopover(): shows the popover for `invoker`, or makes
+  // `invoker` the element that showed it if it shows already. A Page has no
+  // interest invokers, which need hover and focus (roadmap, M9), so a
+  // command's invoker always takes over, as it does in Blink.
+  void InvokePopover(Element& invoker);
+
+  // Commands, as Blink's HTMLElement has them.
+  //
+  // Blink's GetCommandEventType(): what a command attribute's value names, in
+  // any case: a popover or dialog command, or a custom command, which starts
+  // with "--". Chrome 157 enables no other: the commands of details, select,
+  // input, media and fullscreen are behind HTMLCommandActionsV2, a test
+  // feature, and the scroll and overscroll commands behind experimental
+  // features, so their keywords name nothing.
+  static CommandEventType GetCommandEventType(const std::u16string& action);
+  // Whether it can invoke commands, as Blink's CanBeCommandInvoker() says:
+  // none but a button, of the elements that Chrome 157 enables.
+  virtual bool CanBeCommandInvoker() const;
+  // CommandInvokerElement's command, as Blink's command(): the command
+  // attribute's keyword in lower case, or its value if it is custom, of an
+  // element that can invoke commands, else "".
+  std::u16string Command() const;
+  // Blink's commandForElement(), which a command's activation reads, unlike
+  // the element reflection of the bindings: the element that commandfor
+  // names, or the one that its shadow root's reference target names, of an
+  // element in a tree that is enabled and can invoke commands, else null.
+  Element* ResolvedCommandForElement() const;
+  // Blink's HandleCommandForActivation(): for a command that its target
+  // takes, a trusted CommandEvent at the target, composed, whose source is
+  // this element, then the target's built-in command, unless the event was
+  // canceled or the command is custom. Returns whether a command ran.
+  bool HandleCommandForActivation();
+  // Blink's IsValidBuiltinCommand() and HandleCommandInternal(): the popover
+  // commands, for a popover, which show and hide it with their beforetoggle
+  // and toggle events, whose source is the invoker. A dialog adds its own.
+  // HandleCommandInternal() returns whether the command did anything.
+  virtual bool IsValidBuiltinCommand(HTMLElement& invoker,
+                                     CommandEventType command);
+  virtual bool HandleCommandInternal(HTMLElement& invoker,
+                                     CommandEventType command);
+
+  // Whether ShadowRootReferenceTarget is on, as it is in Chrome 157, which
+  // makes the events that a command's invoker causes composed.
+  static bool ShadowRootReferenceTargetEnabled();
+
+  // Whether it is interactive content, as Blink's IsInteractiveContent()
+  // says, a click inside which leaves a label's control alone: an embed and
+  // an iframe, which have no class of their own here, and the classes that
+  // say so.
+  virtual bool IsInteractiveContent() const;
 
   // Element's: the summary of its parent details, its first summary child,
   // is focusable, as Blink's HTMLSummaryElement is.

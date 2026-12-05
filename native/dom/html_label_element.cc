@@ -23,11 +23,20 @@
 
 #include "mitto/dom/html_label_element.h"
 
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_label_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/event_path.h"
+#include "mitto/dom/event_target.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/shadow_root.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -95,6 +104,89 @@ HTMLElement* HTMLLabelElement::FormForBinding() const {
     return control->ToListedElementOrNull()->RetargetedForm();
   }
   return nullptr;
+}
+
+bool HTMLLabelElement::IsInteractiveContent() const {
+  return true;
+}
+
+bool HTMLLabelElement::IsInInteractiveContent(const Event& event) const {
+  const EventPath& path = *event.GetEventPath();
+  for (size_t i = 0; i < path.size(); ++i) {
+    const Node& node = path.at(i).GetNode();
+    if (&node == this) {
+      return false;
+    }
+    if (node.IsElementNode() &&
+        static_cast<const Element&>(node).IsHTMLElement() &&
+        static_cast<const HTMLElement&>(node).IsInteractiveContent()) {
+      return true;
+    }
+  }
+  // Blink's NOTREACHED(): a label's default handler runs for a path it is on.
+  return false;
+}
+
+bool HTMLLabelElement::IsInInteractiveContent(const Node* node) const {
+  if (!node || !IsShadowIncludingInclusiveAncestorOf(*node)) {
+    return false;
+  }
+  while (node && node != this) {
+    if (node->IsElementNode() &&
+        static_cast<const Element*>(node)->IsHTMLElement() &&
+        static_cast<const HTMLElement*>(node)->IsInteractiveContent()) {
+      return true;
+    }
+    node = node->ParentOrShadowHostNode();
+  }
+  return false;
+}
+
+void HTMLLabelElement::DefaultEventHandler(Event& event) {
+  DefaultEventHandlerInternal(event);
+  HTMLElement::DefaultEventHandler(event);
+}
+
+void HTMLLabelElement::DefaultEventHandlerInternal(Event& event) {
+  if (event.Type() != u"click" || processing_click_) {
+    return;
+  }
+  const cppgc::Persistent<HTMLElement> element(Control());
+  // If we can't find a control or if the control received the click event,
+  // then there's no need for us to do anything.
+  if (!element) {
+    return;
+  }
+  // RawTarget(): the click's own target, which the event has again once its
+  // listeners have run.
+  EventTarget* const raw_target = event.Target();
+  if (Node* const target_node = raw_target ? raw_target->ToNode() : nullptr) {
+    if (element->IsShadowIncludingInclusiveAncestorOf(*target_node)) {
+      return;
+    }
+    const bool check_before_handler =
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+            ->features()
+            .IsEnabled(bindings::RuntimeFeature::
+                           kLabelInteractiveContentCheckBeforeHandler);
+    if (check_before_handler ? IsInInteractiveContent(event)
+                             : IsInInteractiveContent(target_node)) {
+      return;
+    }
+  }
+  const cppgc::Persistent<HTMLLabelElement> self(this);
+  processing_click_ = true;
+  // Click the corresponding control.
+  element->DispatchSimulatedClick(event);
+  processing_click_ = false;
+  event.SetDefaultHandled();
+}
+
+bool HTMLLabelElement::HasActivationBehavior() const {
+  if (!CleanUpActivationBehaviorEnabled()) {
+    return true;
+  }
+  return Control();
 }
 
 }  // namespace mitto

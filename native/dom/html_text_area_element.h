@@ -83,6 +83,7 @@ class HTMLTextAreaElement final : public TextControlElement {
   int32_t DefaultTabIndex() const override;
   // HTMLElement:
   bool IsLabelable() const override;
+  bool IsInteractiveContent() const override;
   // ListedElement: required, mutable and empty, and the message of that.
   // tooLong and tooShort come only from a user's edit, as for an input.
   bool ValueMissing() const override;

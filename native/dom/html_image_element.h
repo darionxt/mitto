@@ -59,8 +59,10 @@ class HTMLImageElement final : public HTMLElement {
   // The current request's URL: "" until it is available or broken.
   std::u16string CurrentSrc() const;
   v8::Local<v8::Promise> Decode(bindings::ExceptionState& exception_state);
-  // HTMLElement's: an image is draggable unless its attribute says "false".
+  // HTMLElement's: an image is draggable unless its attribute says "false",
+  // and interactive content with a usemap attribute.
   bool Draggable() const override;
+  bool IsInteractiveContent() const override;
   // Its ID is a named item of its document only while it has a name.
   NamedItemType GetNamedItemType() const override;
 

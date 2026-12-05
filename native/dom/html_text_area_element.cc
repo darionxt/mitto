@@ -259,6 +259,10 @@ int32_t HTMLTextAreaElement::DefaultTabIndex() const {
   return 0;
 }
 
+bool HTMLTextAreaElement::IsInteractiveContent() const {
+  return true;
+}
+
 bool HTMLTextAreaElement::IsLabelable() const {
   return true;
 }

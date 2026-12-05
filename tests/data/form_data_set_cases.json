@@ -19,6 +19,7 @@
   "disabled controls": "string:\"b\"=\"\" \"g\"=\"\"",
   "form attribute order": "string:\"a\"=\"1\" \"b\"=\"2\" \"c\"=\"3\"",
   "the formdata event": "string:FormDataEvent,true,true,false,false,true,1 | InvalidStateError:Failed to construct 'FormData': The form is constructing entry list. | document || \"a\"=\"1\" \"added\"=\"2\" || true || \"a\"=\"1\" \"added\"=\"2\"",
+  "a submitter moved to another form by a formdata listener": "string:\"n\"=\"v\" | \"x\"=\"y\" \"n\"=\"v\" | \"x\"=\"y\"",
   "the FormDataEvent constructor": "string:custom,true,true,false,TypeError,TypeError",
   "form-associated custom element values": "string:\"s\"=\"str�\" \"f\"=File(\"z.txt\",\"\",1) \"k1\"=\"v1\" \"k2\"=File(\"q.txt\",\"\",1)",
   "reset of each control": "string:d,true,true,5,7,#112233,2024-01-01,0,dt,1,x,od,od,changed",

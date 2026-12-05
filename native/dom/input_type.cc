@@ -227,6 +227,14 @@ bool InputType::CanBeSuccessfulSubmitButton() const {
 
 void InputType::HandleDOMActivateEvent(Event& event) {}
 
+bool InputType::SupportsPopoverTriggering() const {
+  return false;
+}
+
+bool InputType::IsInteractiveContent() const {
+  return true;
+}
+
 bool InputType::IsAutoDirectionalityFormAssociated() const {
   return false;
 }

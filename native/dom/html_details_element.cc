@@ -28,6 +28,10 @@ const bindings::WrapperTypeInfo* HTMLDetailsElement::GetWrapperTypeInfo()
   return &bindings::V8HTMLDetailsElement::kWrapperTypeInfo;
 }
 
+bool HTMLDetailsElement::IsInteractiveContent() const {
+  return true;
+}
+
 void HTMLDetailsElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(pending_toggle_event_);

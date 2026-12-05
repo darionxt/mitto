@@ -42,6 +42,10 @@ BaseButtonInputType::~BaseButtonInputType() = default;
 
 void BaseButtonInputType::AppendToFormData(FormData& form_data) const {}
 
+bool BaseButtonInputType::SupportsPopoverTriggering() const {
+  return true;
+}
+
 bool BaseButtonInputType::IsAutoDirectionalityFormAssociated() const {
   return true;
 }

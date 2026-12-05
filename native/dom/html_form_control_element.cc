@@ -23,11 +23,19 @@
 
 #include "mitto/dom/html_form_control_element.h"
 
+#include <string>
+
+#include "base/check.h"
+#include "base/strings/string_util.h"
+
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/event_target.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/qualified_name.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -91,6 +99,107 @@ bool CleanUpActivationBehaviorEnabled() {
 
 bool HTMLFormControlElement::CanBeSuccessfulSubmitButton() const {
   return false;
+}
+
+bool HTMLFormControlElement::IsSuccessfulSubmitButton() const {
+  return CanBeSuccessfulSubmitButton() && !IsDisabledFormControl();
+}
+
+Element* HTMLFormControlElement::PopoverTargetElement() const {
+  return GetElementAttribute(u"popovertarget");
+}
+
+void HTMLFormControlElement::SetPopoverTargetElement(Element* element) {
+  SetElementAttribute(u"popovertarget", element);
+}
+
+bool HTMLFormControlElement::SupportsPopoverTriggering() const {
+  return false;
+}
+
+bool HTMLFormControlElement::IsValidPopoverTrigger() const {
+  // IsInTreeScope(): in a document or a shadow tree.
+  if ((!IsConnected() && !IsInShadowTree()) || !SupportsPopoverTriggering() ||
+      IsDisabledFormControl()) {
+    return false;
+  }
+  return !(Form() && IsSuccessfulSubmitButton());
+}
+
+HTMLFormControlElement::PopoverTarget HTMLFormControlElement::GetPopoverTarget()
+    const {
+  if (!IsValidPopoverTrigger()) {
+    return PopoverTarget();
+  }
+  // GetElementAttributeResolvingReferenceTarget().
+  Element* target_element = GetElementAttribute(u"popovertarget");
+  if (target_element) {
+    target_element = target_element->GetShadowReferenceTargetOrSelf();
+  }
+  if (!target_element || !target_element->IsHTMLElement() ||
+      !static_cast<HTMLElement*>(target_element)->IsPopover()) {
+    return PopoverTarget();
+  }
+  // The default action is "toggle".
+  CommandEventType action = CommandEventType::kTogglePopover;
+  if (const std::u16string* const value =
+          FindAttribute(u"popovertargetaction")) {
+    const std::u16string lower = base::ToLowerASCII(*value);
+    if (lower == u"show") {
+      action = CommandEventType::kShowPopover;
+    } else if (lower == u"hide") {
+      action = CommandEventType::kHidePopover;
+    }
+  }
+  return PopoverTarget{.popover = static_cast<HTMLElement*>(target_element),
+                       .action = action};
+}
+
+void HTMLFormControlElement::HandlePopoverTriggering(Event& event) {
+  // Buttons that aren't form participants might be invoker buttons or popover
+  // buttons.
+  if (!IsValidPopoverTrigger()) {
+    return;
+  }
+  const PopoverTarget target = GetPopoverTarget();
+  if (!target.popover) {
+    return;
+  }
+  const cppgc::Persistent<HTMLElement> popover(target.popover);
+  // RawTarget(): the click's own target, which the event has again once its
+  // listeners have run.
+  EventTarget* const raw_target = event.Target();
+  if (Node* const target_node = raw_target ? raw_target->ToNode() : nullptr) {
+    // IsShadowIncludingAncestorOf().
+    if (popover.Get() != this &&
+        IsShadowIncludingInclusiveAncestorOf(*popover) &&
+        popover->IsShadowIncludingInclusiveAncestorOf(*target_node)) {
+      return;
+    }
+  }
+  // A popovertarget invokes its popover as a command of the popover's own
+  // would, sans the CommandEvent, and popovertargetaction maps to one of the
+  // popover commands alone, so that it cannot be something like show-modal.
+  CHECK(popover->IsValidBuiltinCommand(*this, target.action));
+  popover->HandleCommandInternal(*this, target.action);
+}
+
+void HTMLFormControlElement::RunActivationBehavior(
+    Event& event,
+    EventDispatchHandlingState* state) {
+  if (CleanUpActivationBehaviorEnabled() && !event.DefaultPrevented() &&
+      !event.DefaultHandled()) {
+    HandlePopoverTriggering(event);
+  }
+  HTMLElement::RunActivationBehavior(event, state);
+}
+
+void HTMLFormControlElement::DefaultEventHandler(Event& event) {
+  HTMLElement::DefaultEventHandler(event);
+  if (!CleanUpActivationBehaviorEnabled() && !event.DefaultHandled() &&
+      event.Type() == u"DOMActivate") {
+    HandlePopoverTriggering(event);
+  }
 }
 
 bool HTMLFormControlElement::IsActivatedSubmit() const {

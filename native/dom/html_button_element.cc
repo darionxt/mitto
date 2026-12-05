@@ -56,13 +56,6 @@ std::optional<std::u16string_view> ButtonType(const std::u16string* value) {
   return std::nullopt;
 }
 
-// The keywords of Blink's GetCommandEventType() that Chrome enables: the
-// popover and dialog commands. Those of HTMLCommandActionsV2 and
-// OverscrollAreas are behind flags that Chrome Releases leave off.
-constexpr std::u16string_view kCommandKeywords[] = {
-    u"toggle-popover", u"show-popover", u"hide-popover",
-    u"close",          u"show-modal",   u"request-close"};
-
 }  // namespace
 
 // static
@@ -85,9 +78,14 @@ bool HTMLButtonElement::HasActivationBehavior() const {
 
 bool HTMLButtonElement::HandleButtonActivation(Event& event) {
   HTMLFormElement* const form = Form();
-  if (!form || IsDisabledFormControl()) {
-    return false;
+  if (form && !IsDisabledFormControl() && HandleFormActivation(*form, event)) {
+    return true;
   }
+  return HandleCommandForActivation();
+}
+
+bool HTMLButtonElement::HandleFormActivation(HTMLFormElement& form,
+                                             Event& event) {
   const bool has_command_attr =
       FindAttribute(u"commandfor") || FindAttribute(u"command");
   const std::u16string* const type_attr = FindAttribute(u"type");
@@ -116,7 +114,7 @@ bool HTMLButtonElement::HandleButtonActivation(Event& event) {
     return true;
   }
   if (type == u"reset") {
-    form->Reset();
+    form.Reset();
     event.SetDefaultHandled();
     if (has_command_attr && window) {
       window->AddConsoleMessage(
@@ -229,25 +227,6 @@ bool HTMLButtonElement::CanBeCommandInvoker() const {
   return !(Form() && FindAttribute(u"type") && Type() == u"submit");
 }
 
-std::u16string HTMLButtonElement::Command() const {
-  if (!CanBeCommandInvoker()) {
-    return std::u16string();
-  }
-  const std::u16string* const action = FindAttribute(u"command");
-  if (!action || action->empty()) {
-    return std::u16string();
-  }
-  if (action->starts_with(u"--")) {
-    return *action;
-  }
-  for (const std::u16string_view keyword : kCommandKeywords) {
-    if (base::EqualsCaseInsensitiveASCII(*action, keyword)) {
-      return std::u16string(keyword);
-    }
-  }
-  return std::u16string();
-}
-
 void HTMLButtonElement::SetCommand(const std::u16string& command) {
   SetAttributeWithoutValidation(u"command", command);
 }
@@ -285,6 +264,14 @@ void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
 }
 
 bool HTMLButtonElement::IsLabelable() const {
+  return true;
+}
+
+bool HTMLButtonElement::IsInteractiveContent() const {
+  return true;
+}
+
+bool HTMLButtonElement::SupportsPopoverTriggering() const {
   return true;
 }
 

@@ -177,6 +177,12 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // behaviour runs: a reset button resets its form owner, and marks the event
   // handled. Submit and image buttons submit, which comes with submission.
   virtual void HandleDOMActivateEvent(Event& event);
+  // Whether the element can show or hide a popover, as Blink's
+  // SupportsPopoverTriggering() says: a button type's.
+  virtual bool SupportsPopoverTriggering() const;
+  // Whether the element is interactive content, as Blink's
+  // IsInteractiveContent() says: every type's but hidden's.
+  virtual bool IsInteractiveContent() const;
   virtual bool SupportsPlaceholder() const;
   virtual bool SupportsReadOnly() const;
   // Whether the selection API applies: a text field's of the types text,
