@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 
@@ -513,8 +514,8 @@ def test_the_window_load_event_waits_for_a_use_elements_document_after_its_load_
     try:
         with _open_page(session, url) as page:
             result = page.evaluate(
-                "[order, performance.getEntriesByType('resource')"
-                ".filter(entry => entry.name.includes('/gone.svg')).every(entry => entry.responseEnd <= loadTime)]",
+                "[order, performance.getEntriesByType('resource').filter(entry => entry.name.includes('/gone.svg'))"
+                ".map(entry => entry.responseEnd <= loadTime)]",
                 timeout=_TIMEOUT_SECONDS,
             )
     finally:
@@ -524,7 +525,7 @@ def test_the_window_load_event_waits_for_a_use_elements_document_after_its_load_
 
     # Blink holds the load event back while the document loads, even for an element that left, which fires nothing, and
     # until the instance tree of one that fired its own load is built.
-    assert result == [["slow load", "window load"], True]
+    assert result == [["slow load", "window load"], [True]]
 
 
 def test_a_use_element_fires_load_or_error_from_a_task_as_chrome_does_for_each_answer(
@@ -662,9 +663,18 @@ def test_a_use_element_fetches_in_or_out_of_a_document_while_its_document_is_a_w
             return heard;
             """,
         )
-        assert server.wait_for_path("/adopted.svg")
-        # One that loaded out of the document fires nothing once it comes in.
-        second = _use(page, "root.append(detached); root.append(adoptee); await sleep(300); return heard;")
+        # One that loaded out of the document fires nothing once it comes in, which it does once its entry is there.
+        second = _use(
+            page,
+            """
+            const ended = path => performance.getEntriesByType('resource').some(entry => entry.name.includes(path));
+            await until(() => ended('/detached.svg') && ended('/adopted.svg'));
+            root.append(detached);
+            root.append(adoptee);
+            await sleep(300);
+            return heard;
+            """,
+        )
 
     assert first == {
         "detached": [],
@@ -687,6 +697,84 @@ def test_a_use_element_fetches_in_or_out_of_a_document_while_its_document_is_a_w
         "/original.svg",
         "/original.svg",
     ]
+
+
+def test_a_use_element_that_is_copied_or_parsed_fetches_its_xlink_href_if_it_comes_before_its_href(
+    session: mitto.Session, server: _Server
+) -> None:
+    names = ("imported", "imported-last", "copied", "parsed", "parsed-last")
+    _svg_documents(server, *names)
+    url = server.page("/", _ROOT)
+
+    with _open_page(session, url) as page:
+        _use(
+            page,
+            """
+            const inert = document.implementation.createHTMLDocument('');
+            const both = (owner, first, last) => {
+              const element = owner.createElementNS(svg, 'use');
+              for (const [namespace, name, value] of [first, last]) element.setAttributeNS(namespace, name, value);
+              return element;
+            };
+            const xlinkHref = name => [xlink, 'xlink:href', `/${name}.svg#a`];
+            const local = [null, 'href', '#root'];
+            document.importNode(both(inert, xlinkHref('imported'), local));
+            document.importNode(both(inert, local, xlinkHref('imported-last')));
+            // An element that comes into the document with both asks for nothing, as href is its href by then, but its
+            // copy asks.
+            document.adoptNode(both(inert, xlinkHref('copied'), local)).cloneNode();
+            document.createElement('div').innerHTML =
+                '<svg><use xlink:href="/parsed.svg#a" href="#root"/><use href="#root" xlink:href="/parsed-last.svg#a"/></svg>';
+            """,
+        )
+        assert server.wait_for_path("/parsed.svg")
+        _use(page, "await sleep(300);")
+
+    # Blink's copy and parser tell the element of each attribute in turn, and its href is xlink:href's until href's turn
+    # comes, so one whose xlink:href comes first fetches it, and then lets it go for the element that href names.
+    assert sorted(path for path in _without_favicon(server.paths()) if path != "/") == [
+        "/copied.svg",
+        "/imported.svg",
+        "/parsed.svg",
+    ]
+
+
+def test_a_use_element_of_an_opaque_origin_loads_a_blob_url_of_its_own_and_one_of_a_local_file_fails(
+    session: mitto.Session, server: _Server
+) -> None:
+    # The sandboxed frame reports what its element heard by a request, as a Page does not let it reach its parent yet.
+    url = server.page(
+        "/",
+        _ROOT + "<iframe sandbox='allow-scripts' srcdoc=\"<svg width=1 height=1></svg><script>"
+        "const blob = new Blob(['&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot;>&lt;rect id=&quot;a&quot;/>&lt;/svg>'],"
+        " {type: 'image/svg+xml'});"
+        "const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');"
+        "for (const type of ['load', 'error']) use.addEventListener(type, () =>"
+        " fetch('/heard?' + encodeURIComponent(JSON.stringify([self.origin, type])), {mode: 'no-cors'}));"
+        "use.setAttribute('href', URL.createObjectURL(blob) + '#a');"
+        "document.querySelector('svg').append(use);"
+        '</script>"></iframe>',
+    )
+
+    with _open_page(session, url) as page:
+        heard = _use(
+            page,
+            "root.append(use('file', 'file:///tmp/x.svg#a')); await until(() => heard.file.length); return heard.file;",
+        )
+        with server.requested:
+            assert server.requested.wait_for(
+                lambda: any(path.startswith("/heard?") for path, _ in server.requests), _TIMEOUT_SECONDS
+            )
+        _use(page, "await sleep(300);")
+        refused = [message.text for message in page.console_messages if message.text.startswith("Unsafe attempt")]
+
+    # SecurityOrigin::CanRequest() lets an opaque origin request a blob:null URL that it made, and CanRequest() refuses a
+    # URL that the document may not show before it asks the request's mode.
+    assert [unquote(path.removeprefix("/heard?")) for path in server.paths() if path.startswith("/heard?")] == [
+        '["null","load"]'
+    ]
+    assert heard == [_ERROR]
+    assert refused == []
 
 
 def test_a_use_element_takes_href_over_xlink_href_and_each_change_fetches_again(

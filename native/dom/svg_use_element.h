@@ -42,6 +42,9 @@
 
 #include <stdint.h>
 
+#include <optional>
+#include <string>
+
 #include "mitto/dom/resource.h"
 #include "mitto/dom/svg_elements.h"
 #include "url/gurl.h"
@@ -85,8 +88,9 @@ class SVGUseElement final : public SVGGraphicsElement, public ResourceClient {
   void DidMoveToNewDocument(Document& old_document) override;
 
  private:
-  // Blink's UpdateTargetReference() and UpdateDocumentContent().
-  void UpdateTargetReference();
+  // Blink's UpdateTargetReference(), for what HrefString() gives, and
+  // UpdateDocumentContent().
+  void UpdateTargetReference(const std::optional<std::u16string>& href);
   void UpdateDocumentContent(Resource* document_content);
   // SVGResourceDocumentContent::NotifyObserver() from a task, for content
   // that had ended when the element began to observe it.

@@ -561,7 +561,8 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   }
   // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
   // for a preload, with ResourceForBlockedRequest(), and its entry: a request
-  // in mode same-origin of another origin, but for a data: URL, the enforced
+  // in mode same-origin of another origin, but for a data: URL and one that
+  // the document may not show, which CanRequest() refuses first, the enforced
   // policies' refusal, a use element's data: URL, as RemoveDataUrlInSvgUse
   // has it, both of those with Chrome's console error of an access check, and
   // a URL with a user or a password.
@@ -573,7 +574,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   const bool displayable =
       CanDisplaySubresource(window->GetSecurityOrigin(), params.url);
   if (document->RefusesRequestWhileFreezing(params.url) ||
-      (params.mode == FetchMode::kSameOrigin && !data_url &&
+      (params.mode == FetchMode::kSameOrigin && !data_url && displayable &&
        !CanRequestInModeSameOrigin(*window, checked_url)) ||
       (displayable && !window->AllowedByEnforcedCSP(
                           request_context, checked_url, csp_options)) ||

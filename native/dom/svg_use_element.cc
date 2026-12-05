@@ -105,27 +105,35 @@ bool SVGUseElement::HaveLoadedRequiredResources() {
 
 void SVGUseElement::SvgAttributeChanged(const QualifiedName& name) {
   if (IsSVGURIReferenceAttribute(name)) {
-    UpdateTargetReference();
+    UpdateTargetReference(SVGHrefString(*this));
   }
 }
 
 void SVGUseElement::DidCloneAttributes() {
   SVGGraphicsElement::DidCloneAttributes();
+  // Element::CloneAttributesFrom() tells the copy of each attribute in turn,
+  // and SVGAnimatedHref takes xlink:href until href's turn has come, so a
+  // copy whose xlink:href comes first fetches it, even if href names an
+  // element of the document.
+  std::optional<std::u16string> href;
+  std::optional<std::u16string> xlink_href;
   for (const Attribute& attribute : attributes()) {
-    if (IsSVGURIReferenceAttribute(attribute.name)) {
-      UpdateTargetReference();
+    if (!IsSVGURIReferenceAttribute(attribute.name)) {
+      continue;
     }
+    (attribute.name.namespace_uri ? xlink_href : href) = attribute.value;
+    UpdateTargetReference(href ? href : xlink_href);
   }
 }
 
 void SVGUseElement::DidMoveToNewDocument(Document& old_document) {
   SVGGraphicsElement::DidMoveToNewDocument(old_document);
-  UpdateTargetReference();
+  UpdateTargetReference(SVGHrefString(*this));
 }
 
-void SVGUseElement::UpdateTargetReference() {
+void SVGUseElement::UpdateTargetReference(
+    const std::optional<std::u16string>& href) {
   // No href is Blink's null string, which completes to no URL.
-  const std::optional<std::u16string> href = SVGHrefString(*this);
   Document& document = GetDocument();
   element_url_ = href ? document.CompleteUrl(*href) : GURL();
   element_url_is_local_ = href && !href->empty() && href->front() == u'#';
