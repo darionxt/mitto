@@ -2,7 +2,8 @@
 // read, the SecurityError for every other property, the functions it gets for those members, the keys and descriptors
 // of such a window, its indexed and named children, and what a frame of another origin reaches of its parent. The page
 // is at /app/page?PORT, where PORT is a second server's, of another origin but the same site; a frame of /child has
-// tests/frames_cross_origin_child.js, with a child frame named `inner`.
+// tests/frames_cross_origin_child.js, with a child frame named `inner`, and one of /named has child frames named
+// `location`, `close`, `then` and `document`, in that order.
 // The value is a promise for a record of sections, which tests/data/frames_cross_origin_cases.json holds as Chrome gave
 // it, with the page's origin as ORIGIN, the other site's as OTHER and the other origin of its site as SAME_SITE.
 (async () => {
@@ -246,6 +247,25 @@
       return results;
     });
   }
+
+  // A frame of another site whose children are named as properties of a window: a [CrossOrigin] member stands before a
+  // child of its name, and a child before the fallback's `then` and in place of a property that the page may not reach.
+  await section('named children', async () => {
+    const element = await add((element) => { element.src = `${OTHER}/named`; });
+    const w = element.contentWindow;
+    windows.set(w, 'frame');
+    const children = Array.from({length: w.length}, (_, index) => w[index]);
+    children.forEach((child, index) => windows.set(child, `child ${index}`));
+    const results = {length: children.length};
+    for (const key of ['location', 'close', 'then', 'document']) {
+      results[key] = attempt(() => w[key]);
+      results[`${key} descriptor`] = attempt(() => describe(w, key));
+    }
+    children.forEach((child) => windows.delete(child));
+    element.remove();
+    windows.delete(w);
+    return results;
+  });
 
   // A frame's window as its frame navigates from the page's origin to another site and back: the same WindowProxy,
   // and a function taken across origins keeps working.

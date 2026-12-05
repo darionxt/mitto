@@ -158,6 +158,15 @@ void SetAccessorDescriptor(const v8::PropertyCallbackInfo<v8::Value>& info,
   }
 }
 
+bool IsWithheld(const CrossOriginProperties& properties, std::string_view key) {
+  for (const char* const name : properties.withheld) {
+    if (key == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
 template <typename T>
 v8::Intercepted Refuse(const v8::PropertyCallbackInfo<T>& info) {
   PropertiesOf(info).failed_access_check(info.GetIsolate(), info.Holder());
@@ -193,6 +202,9 @@ v8::Intercepted NamedGetter(v8::Local<v8::Name> name,
         info.GetReturnValue().Set(function);
       }
       return v8::Intercepted::kYes;
+    }
+    if (IsWithheld(properties, key)) {
+      return Refuse(info);
     }
     // A window's document-tree child navigable target name property set.
     if (properties.named_getter) {
@@ -276,6 +288,9 @@ v8::Intercepted NamedDescriptor(
         SetDataDescriptor(info, function, /*enumerable=*/false);
       }
       return v8::Intercepted::kYes;
+    }
+    if (IsWithheld(properties, key)) {
+      return Refuse(info);
     }
     if (properties.named_getter) {
       const v8::Local<v8::Value> child = properties.named_getter(

@@ -244,6 +244,11 @@ _CURRENT_REALM = ["const ReceiverRealmScope current_realm(isolate);"]
 # Location. A Location checks no caller of its own yet, so Window alone.
 _CROSS_ORIGIN_INTERFACES = frozenset({"Window"})
 
+# The [CrossOrigin] attributes that a caller of another origin does not reach yet, which kCrossOriginProperties names
+# so that they throw for it rather than give a child frame of the name: a window's location, as a Location checks no
+# caller of its own yet.
+_WITHHELD_ACROSS_ORIGINS = frozenset({("Window", "location")})
+
 
 def condition_test(condition: Condition, where: str) -> str | None:
     """The C++ test of whether a Page installs a construct, or None if it never does.
@@ -487,6 +492,8 @@ class _InterfaceWriter:
         self.implemented_of = implemented_of
         self.constructs: list[ExposedConstruct] = []
         self.known_gap_rows: list[str] = []
+        # Each property's index in known_gap_rows, as member_row() numbers a new row each time it is called.
+        self.known_gap_indexes: dict[Property, int] = {}
         # The callback that installs each property of the instance template, a getter's for an attribute, by name.
         self.instance_callbacks: dict[str, tuple[str, Property]] = {}
         # kCrossOriginAttributeTable, kCrossOriginOperationTable and kCrossOriginProperties, after kKnownGapMembers.
@@ -674,12 +681,15 @@ class _InterfaceWriter:
 
     def _known_gap_index(self, property_: Property) -> int:
         """The index of a property's MemberInfo in this file's table of them, kKnownGapMembers."""
+        if property_ in self.known_gap_indexes:
+            return self.known_gap_indexes[property_]
         row = member_row(self.interface, property_, self.context)
         if row is None:
             raise UnhandledError(f"{self.where(property_.name)}: a Known Gap without a member")
         if row not in self.known_gap_rows:
             self.known_gap_rows.append(row)
-        return self.known_gap_rows.index(row)
+        self.known_gap_indexes[property_] = self.known_gap_rows.index(row)
+        return self.known_gap_indexes[property_]
 
     def _known_gap_data(self, property_: Property) -> str:
         """The data of a property's Known Gap callbacks: its MemberInfo, in this file's table of them."""
@@ -2104,8 +2114,7 @@ class _InterfaceWriter:
         """Whether [CrossOrigin] lets a caller of another origin call an attribute's getter or an operation."""
         if isinstance(member, OperationGroup):
             return any("CrossOrigin" in overload.extended_attributes for overload in member.overloads)
-        if self.interface.name == "Window" and member.name == "location":
-            # A Location checks no caller of its own yet, so a window gives its own to callers of its origin alone.
+        if (self.interface.name, member.name) in _WITHHELD_ACROSS_ORIGINS:
             return False
         values = member.extended_attributes.values_of("CrossOrigin")
         return "CrossOrigin" in member.extended_attributes and (not values or "Getter" in values)
@@ -2153,11 +2162,16 @@ class _InterfaceWriter:
         """Writes kCrossOriginProperties, which the access check's interceptors read, as bind_gen's
         make_cross_origin_property_callbacks_and_install_node() writes its tables: the attributes with [CrossOrigin]
         in the order of the interface, each with its getter's callback and the one that a read calls, the operations
-        by name, and a window's children, which its indexed and named getters give."""
+        by name, and a window's children, which its indexed and named getters give. The names of attributes withheld
+        across origins (_WITHHELD_ACROSS_ORIGINS) go in a table of their own, which bind_gen has no need of."""
         interface = self.interface
         attributes: list[str] = []
+        withheld: list[str] = []
         for attribute in interface.attributes:
-            if "CrossOrigin" not in attribute.extended_attributes or not self._is_reached_across_origins(attribute):
+            if "CrossOrigin" not in attribute.extended_attributes:
+                continue
+            if (interface.name, attribute.name) in _WITHHELD_ACROSS_ORIGINS:
+                withheld.append(f'    "{attribute.name}",')
                 continue
             where = f"attribute {self.where(attribute.name)}"
             if "Setter" in attribute.extended_attributes.values_of("CrossOrigin"):
@@ -2200,6 +2214,7 @@ class _InterfaceWriter:
         for entry, table, rows in (
             ("CrossOriginAttributeTableEntry", "kCrossOriginAttributeTable", attributes),
             ("CrossOriginOperationTableEntry", "kCrossOriginOperationTable", operations),
+            ("const char* const", "kCrossOriginWithheldNames", withheld),
         ):
             if rows:
                 tables += [f"constexpr {entry} {table}[] = {{", *rows, "};", ""]

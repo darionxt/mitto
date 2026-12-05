@@ -68,6 +68,11 @@ struct CrossOriginProperties {
   RAW_PTR_EXCLUSION const WrapperTypeInfo* wrapper_type_info;
   RAW_PTR_EXCLUSION base::span<const CrossOriginAttributeTableEntry> attributes;
   RAW_PTR_EXCLUSION base::span<const CrossOriginOperationTableEntry> operations;
+  // The names of [CrossOrigin] members that the bindings do not give a caller
+  // of another origin yet, which throw for it whatever the window holds, as no
+  // child of that name is reached across origins in their place: a window's
+  // "location", until a Location checks its callers.
+  RAW_PTR_EXCLUSION base::span<const char* const> withheld;
   // BindingSecurity::FailedAccessCheckFor(): throws the SecurityError of the
   // current context's caller for `holder`.
   void (*failed_access_check)(v8::Isolate* isolate,

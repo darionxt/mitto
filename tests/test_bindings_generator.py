@@ -2160,17 +2160,18 @@ def test_a_node_wrap_in_own_context_member_wraps_its_node_in_the_realm_of_its_ro
 
 def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_it() -> None:
     # bind_gen's cross_origin_check: [CrossOrigin] leaves an operation's receiver and an attribute's getter's unchecked,
-    # and a static member has no receiver to check. A window's location stays checked while a Location checks nothing.
+    # and a static member has no receiver to check. A window's location stays checked while a Location checks nothing,
+    # and so does the getter of an attribute that another origin may only set.
     both = ExtendedAttributes((("CrossOrigin", ("Getter", "Setter")),))
     getter = ExtendedAttributes((("CrossOrigin", ("Getter",)),))
     setter = ExtendedAttributes((("CrossOrigin", ("Setter",)),))
+    location = _interface(name="Location", attributes=(Attribute("href", BOOLEAN, False, False, setter, ALWAYS),))
     window = _interface(
         name="Window",
         extended_attributes=_extended("Global"),
         attributes=(
             _attribute("closed", "CrossOrigin"),
             Attribute("getter", BOOLEAN, True, False, getter, ALWAYS),
-            Attribute("href", BOOLEAN, True, False, setter, ALWAYS),
             Attribute("location", BOOLEAN, True, False, both, ALWAYS),
             _attribute("name"),
             Attribute("first", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS),
@@ -2179,21 +2180,32 @@ def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_i
             _operation("close", "CrossOrigin"),
             _operation("stop"),
         ),
-        exposed_constructs=("Window",),
-        exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
+        exposed_constructs=("Window", "Location"),
+        exposed=(
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+            ExposedConstruct("Location", "interface", "Location", ALWAYS),
+        ),
     )
-    definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
+    definitions = Definitions({"Location": location, "Window": window}, {}, {}, {}, frozenset())
 
-    source = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])["v8_window.cc"]
+    written = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Location", "mitto/dom/location.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+    source = written["v8_window.cc"]
 
-    installs = " ".join(source.split("void InstallInterfaceTemplate")[1].split()).split(";")
-
-    def check_of(name: str) -> str:
+    def check_of(name: str, file: str = "v8_window.cc") -> str:
+        installs = " ".join(written[file].split("void InstallInterfaceTemplate")[1].split()).split(";")
         install = next(line for line in installs if f'"{name}", kInterfaceName' in line)
         return install[install.index("CrossOriginCheck::") :].rstrip(")")
 
     unchecked = {name: check_of(name) for name in ("closed", "getter", "first", "close")}
-    checked = {name: check_of(name) for name in ("href", "location", "name", "stop")}
+    checked = {name: check_of(name) for name in ("location", "name", "stop")}
+    checked["href"] = check_of("href", "v8_location.cc")
     assert set(unchecked.values()) == {"CrossOriginCheck::kDoNotCheck"}
     assert set(checked.values()) == {"CrossOriginCheck::kCheck"}
     assert (
@@ -2233,7 +2245,8 @@ def _cross_origin_window(*attributes: Attribute) -> Interface:
 def test_a_window_gives_another_origin_its_cross_origin_members_from_bind_gens_tables() -> None:
     # bind_gen's make_cross_origin_property_callbacks_and_install_node(): the attributes that another origin may read,
     # in the interface's order, with their getters' callbacks and the "...CrossOrigin" one that a read calls, and the
-    # operations by name, a Known Gap's with its member. A window's location stays out while a Location checks nothing.
+    # operations by name, a Known Gap's with its member. A window's location stays out while a Location checks nothing,
+    # and is withheld, so that a child frame of its name does not stand in for it.
     both = ExtendedAttributes((("CrossOrigin", ("Getter", "Setter")),))
     window = _cross_origin_window(
         _attribute("closed", "CrossOrigin"),
@@ -2251,6 +2264,10 @@ def test_a_window_gives_another_origin_its_cross_origin_members_from_bind_gens_t
     tables = tables[: tables.index("void InstallInterfaceTemplate")]
     blur = re.search(r"&kKnownGapMembers\[(\d+)\]", tables)
     assert blur is not None
+    # The Known Gap's member that its own install names, which the table of Known Gaps holds once.
+    install = next(line for line in source.splitlines() if 'signature, "blur", kInterfaceName' in line)
+    assert f"kKnownGapMembers[{blur.group(1)}])" in install
+    assert source.count('{"blur", &V8Window::kWrapperTypeInfo') == 1
     assert tables == "\n".join(
         [
             "constexpr CrossOriginAttributeTableEntry kCrossOriginAttributeTable[] = {",
@@ -2264,10 +2281,15 @@ def test_a_window_gives_another_origin_its_cross_origin_members_from_bind_gens_t
             '    {"postMessage", PostMessageOperationCallback, 1, nullptr},',
             "};",
             "",
+            "constexpr const char* const kCrossOriginWithheldNames[] = {",
+            '    "location",',
+            "};",
+            "",
             "constexpr CrossOriginProperties kCrossOriginProperties = {",
             "    &V8Window::kWrapperTypeInfo,",
             "    kCrossOriginAttributeTable,",
             "    kCrossOriginOperationTable,",
+            "    kCrossOriginWithheldNames,",
             "    &mitto::Window::FailedAccessCheckFor,",
             "    nullptr,",
             "    nullptr,",
@@ -2301,12 +2323,13 @@ def test_a_window_with_no_cross_origin_member_has_empty_tables() -> None:
     assert "kCrossOriginAttributeTable" not in source
     assert (
         "constexpr CrossOriginProperties kCrossOriginProperties = {\n    &V8Window::kWrapperTypeInfo,\n    {},\n    {},\n"
-        in (source)
+        "    {},\n" in source
     )
 
 
-def test_an_attribute_that_another_origin_may_set_is_not_written_yet() -> None:
-    setter = ExtendedAttributes((("CrossOrigin", ("Getter", "Setter")),))
+@pytest.mark.parametrize("values", [("Getter", "Setter"), ("Setter",)])
+def test_an_attribute_that_another_origin_may_set_is_not_written_yet(values: tuple[str, ...]) -> None:
+    setter = ExtendedAttributes((("CrossOrigin", values),))
     window = _cross_origin_window(Attribute("href", BOOLEAN, False, False, setter, ALWAYS))
     definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
 

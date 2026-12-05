@@ -177,9 +177,13 @@ std::u16string Window::CrossDomainAccessErrorMessage(
       {u"Blocked a frame with origin \"", accessing->Origin(),
        u"\" from accessing a frame with origin \"", Origin(), u"\". "});
   // Where a sandbox makes an origin opaque, the origins of the frames' URLs,
-  // as one of them is "null".
+  // as one of them is "null". A frame in another process than the caller's
+  // has only its origin there, as Blink's RemoteDOMWindow has the origin that
+  // its frame replicates, which is "null" for a sandboxed one.
   const GURL accessing_url(accessing->Url());
-  const GURL target_url(Url());
+  const GURL target_url = IsInSameProcess(accessing->Process(), Process())
+                              ? GURL(Url())
+                              : GURL(GetSecurityOrigin().Serialize());
   const bool target_sandboxed =
       GetDocument().IsSandboxed(SandboxFlags::kOrigin);
   const bool accessing_sandboxed =
