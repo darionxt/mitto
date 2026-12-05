@@ -18629,6 +18629,391 @@
    "start": "/p",
    "wait_ms": 12000,
    "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "navigation-form-action-drop-blob-after-network": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/y": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "y"
+    },
+    "/f": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/html"
+      ]
+     ],
+     "body": "<!DOCTYPE html><p>f</p>"
+    },
+    "/rb/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/y": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/y"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/f": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/f"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/y": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/y"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/f": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/f"
+      ]
+     ],
+     "body": ""
+    },
+    "/r2/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/rb/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/p": {
+     "headers": [
+      [
+       "Content-Security-Policy",
+       "form-action 'self'"
+      ]
+     ],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], order: [], r: {}};\nconst describe = (e, where) => [where,\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target.nodeName || String(e.target)];\nfunction listen(win, where) {\n  win.addEventListener('securitypolicyviolation', e => {\n    out.events.push(describe(e, where));\n    out.order.push(where + ' violation ' + e.effectiveDirective);\n  }, true);\n  if (win.navigation) {\n    win.navigation.addEventListener('navigate', e => out.order.push(where + ' navigate ' + sub(e.destination.url)));\n    win.navigation.addEventListener('navigateerror', e => out.order.push(where + ' navigateerror ' + e.error.name));\n    win.navigation.addEventListener('navigatesuccess', () => out.order.push(where + ' navigatesuccess'));\n  }\n}\nlisten(window, 'top');\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nconst B = path => 'http://' + B_ + path;\nfunction element(el, ms = 3000) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); }, {once: true});\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); }, {once: true});\n  });\n}\n// What a frame shows: its document's URL where its origin lets the page read it, as for an allowed document of the\n// page's origin, and nothing for another origin's or Chrome's error page.\nfunction shows(f) {\n  try { const d = f.contentDocument; return d ? 'doc ' + sub(d.URL) : 'no access'; } catch (e) { return said(e); }\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nasync function frame(url, parent = document, ms = 3000) {\n  const f = parent.createElement('iframe');\n  const loaded = element(f, ms);\n  f.src = url;\n  parent.body.append(f);\n  const how = await loaded;\n  return how + ' ' + shows(f);\n}\nfunction addMeta(content) {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = content;\n  document.head.append(m);\n}\n// A form's GET submission to `action` in `target`.\nfunction sendForm(action, target) {\n  const form = document.createElement('form');\n  form.method = 'GET';\n  form.action = action;\n  form.target = target;\n  document.body.append(form);\n  form.submit();\n}\n// The same, and what the page heard within `wait` ms, in order: a refused navigation's navigate event stays open in\n// Chrome until a later navigation, stop() or the frame's removal aborts it, so a step's navigateerror is its previous\n// step's.\nasync function submit(action, target, win, wait = 1500) {\n  const from = out.order.length;\n  sendForm(action, target);\n  await tick(wait);\n  return out.order.slice(from).join(', ') || 'nothing';\n}\n// A submission in frame `f`, and what the frame shows once it has loaded.\nasync function frameForm(f, action) {\n  const p = element(f, 8000);\n  sendForm(action, f.name);\n  return (await p) + ' ' + shows(f);\n}\nasync function targetFrame() {\n  const f = document.createElement('iframe');\n  f.name = 'target';\n  const loaded = element(f);\n  f.src = '/f';\n  document.body.append(f);\n  await loaded;\n  return f;\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\naddEventListener('load', () => out.order.push('load'));\nawait step('top-network', () => { const from = out.order.length; location.href = '/slow'; return out.order.slice(from).join(', ') || 'nothing'; });\nawait step('top-blob', () => submit(URL.createObjectURL(new Blob(['<p>b</p>'], {type: 'text/html'})), '_self', window));\nawait step('ready', () => document.readyState);\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    },
+    "/slow": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/html"
+      ]
+     ],
+     "body": "<p>slow</p>",
+     "hold_head_ms": 6000
+    }
+   },
+   "start": "/p",
+   "wait_ms": 12000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
+  },
+  "navigation-policy-noncharacter": {
+   "pages": {
+    "/x": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "x"
+    },
+    "/b": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "ok"
+    },
+    "/y": {
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "y"
+    },
+    "/f": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/html"
+      ]
+     ],
+     "body": "<!DOCTYPE html><p>f</p>"
+    },
+    "/rb/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/y": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/y"
+      ]
+     ],
+     "body": ""
+    },
+    "/rb/f": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{B}/f"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/b": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/b"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/y": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/y"
+      ]
+     ],
+     "body": ""
+    },
+    "/ra/f": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/f"
+      ]
+     ],
+     "body": ""
+    },
+    "/r2/x": {
+     "status": 302,
+     "headers": [
+      [
+       "Access-Control-Allow-Origin",
+       "*"
+      ],
+      [
+       "Location",
+       "http://{A}/rb/x"
+      ]
+     ],
+     "body": ""
+    },
+    "/p": {
+     "headers": [],
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], order: [], r: {}};\nconst describe = (e, where) => [where,\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target.nodeName || String(e.target)];\nfunction listen(win, where) {\n  win.addEventListener('securitypolicyviolation', e => {\n    out.events.push(describe(e, where));\n    out.order.push(where + ' violation ' + e.effectiveDirective);\n  }, true);\n  if (win.navigation) {\n    win.navigation.addEventListener('navigate', e => out.order.push(where + ' navigate ' + sub(e.destination.url)));\n    win.navigation.addEventListener('navigateerror', e => out.order.push(where + ' navigateerror ' + e.error.name));\n    win.navigation.addEventListener('navigatesuccess', () => out.order.push(where + ' navigatesuccess'));\n  }\n}\nlisten(window, 'top');\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nconst B = path => 'http://' + B_ + path;\nfunction element(el, ms = 3000) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); }, {once: true});\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); }, {once: true});\n  });\n}\n// What a frame shows: its document's URL where its origin lets the page read it, as for an allowed document of the\n// page's origin, and nothing for another origin's or Chrome's error page.\nfunction shows(f) {\n  try { const d = f.contentDocument; return d ? 'doc ' + sub(d.URL) : 'no access'; } catch (e) { return said(e); }\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nasync function frame(url, parent = document, ms = 3000) {\n  const f = parent.createElement('iframe');\n  const loaded = element(f, ms);\n  f.src = url;\n  parent.body.append(f);\n  const how = await loaded;\n  return how + ' ' + shows(f);\n}\nfunction addMeta(content) {\n  const m = document.createElement('meta');\n  m.httpEquiv = 'Content-Security-Policy';\n  m.content = content;\n  document.head.append(m);\n}\n// A form's GET submission to `action` in `target`.\nfunction sendForm(action, target) {\n  const form = document.createElement('form');\n  form.method = 'GET';\n  form.action = action;\n  form.target = target;\n  document.body.append(form);\n  form.submit();\n}\n// The same, and what the page heard within `wait` ms, in order: a refused navigation's navigate event stays open in\n// Chrome until a later navigation, stop() or the frame's removal aborts it, so a step's navigateerror is its previous\n// step's.\nasync function submit(action, target, win, wait = 1500) {\n  const from = out.order.length;\n  sendForm(action, target);\n  await tick(wait);\n  return out.order.slice(from).join(', ') || 'nothing';\n}\n// A submission in frame `f`, and what the frame shows once it has loaded.\nasync function frameForm(f, action) {\n  const p = element(f, 8000);\n  sendForm(action, f.name);\n  return (await p) + ' ' + shows(f);\n}\nasync function targetFrame() {\n  const f = document.createElement('iframe');\n  f.name = 'target';\n  const loaded = element(f);\n  f.src = '/f';\n  document.body.append(f);\n  await loaded;\n  return f;\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nconst policies = [];\naddEventListener('securitypolicyviolation', e => policies.push(e.originalPolicy), true);\naddMeta(\"x\\uFFFF; frame-src 'self'\");\nawait step('frame-self-first', () => frame('/f'));\nawait step('frame-away', () => frame(B('/f')));\nawait step('original-policy', () => policies.map(p => [...p].map(c => c.codePointAt(0) > 0x7e ? 'U+' + c.codePointAt(0).toString(16).toUpperCase() : c).join('')).join(' | ') || 'none');\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+    }
+   },
+   "start": "/p",
+   "wait_ms": 12000,
+   "eval": "new Promise(r => { const f = () => window.out && out.done ? r(JSON.stringify(out)) : setTimeout(f, 50); f(); })"
   }
  },
  "record": {
@@ -25925,6 +26310,115 @@
      "{B}",
      "GET",
      "/x"
+    ]
+   ],
+   "uncaught": []
+  },
+  "navigation-form-action-drop-blob-after-network": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "top",
+      "blob",
+      "form-action",
+      "form-action",
+      "enforce",
+      "http://{A}/p",
+      63,
+      8,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "order": [
+     "top navigate http://{A}/slow",
+     "top navigateerror AbortError",
+     "top navigate blob:http://{A}/{uuid}?",
+     "top violation form-action"
+    ],
+    "r": {
+     "top-network": "top navigate http://{A}/slow",
+     "top-blob": "top navigateerror AbortError, top navigate blob:http://{A}/{uuid}?, top violation form-action",
+     "ready": "complete"
+    }
+   },
+   "console": [
+    [
+     "error",
+     "Sending form data to 'blob:http://{A}/{uuid}?' violates the following Content Security Policy directive: \"form-action 'self'\". The request has been blocked.\n"
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/p"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/slow"
+    ]
+   ],
+   "uncaught": []
+  },
+  "navigation-policy-noncharacter": {
+   "value": {
+    "done": true,
+    "events": [
+     [
+      "top",
+      "http://{B}",
+      "frame-src",
+      "frame-src",
+      "enforce",
+      "http://{A}/p",
+      46,
+      15,
+      "",
+      200,
+      "#document"
+     ]
+    ],
+    "order": [
+     "top violation frame-src"
+    ],
+    "r": {
+     "frame-self-first": "load doc http://{A}/f",
+     "frame-away": "load no access",
+     "original-policy": "xU+FFFF; frame-src 'self'"
+    }
+   },
+   "console": [
+    [
+     "error",
+     "The Content-Security-Policy directive name 'x￿' contains one or more invalid characters. Only ASCII alphanumeric characters or dashes '-' are allowed in directive names."
+    ],
+    [
+     "error",
+     "The Content-Security-Policy directive name 'x￿' contains one or more invalid characters. Only ASCII alphanumeric characters or dashes '-' are allowed in directive names."
+    ],
+    [
+     "error",
+     "The Content-Security-Policy directive name 'x￿' contains one or more invalid characters. Only ASCII alphanumeric characters or dashes '-' are allowed in directive names."
+    ],
+    [
+     "error",
+     "Framing 'http://{B}/' violates the following Content Security Policy directive: \"frame-src 'self'\". The request has been blocked.\n"
+    ]
+   ],
+   "hits": [
+    [
+     "{A}",
+     "GET",
+     "/f"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/p"
     ]
    ],
    "uncaught": []

@@ -878,11 +878,12 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
-  // Whether the document has stopped loading as Chrome's browser hears of
-  // it, as Blink's frame stops loading: as its load event starts, or as
-  // window.stop() or a navigation that aborts it stops it first, though a
-  // planned form submission's cancelled parse has it load still. A parser
-  // that starts, as document.open() makes one, has it load anew.
+  // Whether the Session has heard that the document stopped loading, as
+  // Chrome's browser hears DidStopLoading(): from its load event, which has
+  // started, from window.stop() before it, or from a navigation that the
+  // browser dropped, while a parse that a planned form submission or a
+  // navigation's start cancelled leaves it loading. A parser that starts, as
+  // document.open() makes one, has it load anew.
   bool HasStoppedLoading() const { return stopped_loading_; }
   void SetStoppedLoading() { stopped_loading_ = true; }
   // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:

@@ -23,8 +23,10 @@ server answers only once the page has stopped, is followed. Navigation cases hol
 child-src, as they start and at each redirect, from header lines, report-only, a meta element that a script adds before
 or while one waits on its redirect, an object's and an embed's, and frames under a srcdoc and an initial about:blank;
 srcdoc frames that a script appends just before and just after it adds a meta element's form-action, whose forms'
-submissions their policies as their navigations started hold;
-forms' submissions to form-action, of the top-level frame and of a frame, whose navigate event stays open; a blob: or
+submissions their policies as their navigations started hold; a meta element's policy whose ignored directive name
+holds a noncharacter, which a frame's violation names whole; forms' submissions to form-action, of the top-level frame
+and of a frame, whose navigate event stays open, and of the top-level frame while the page parses, after a navigation
+to the network that the submission cancels too; a blob: or
 data: URL's, which the Page holds itself, with both directives at once; a mailto: URL's, of a form and of a frame, and
 frames of a revoked blob: URL and of a data: URL that does not parse, which have no response to check again; keepalive requests, sendBeacon() and
 fetchLater(), whose redirects Chrome's browser holds to connect-src; and the same frames, forms and keepalive requests
@@ -258,13 +260,19 @@ def test_a_socket_that_its_policy_allows_reports_its_connection_as_a_known_gap(n
 @pytest.mark.usefixtures("page_program")
 @pytest.mark.parametrize(
     "name",
-    ["navigation-form-action-drop-start", "navigation-form-action-drop-redirect", "navigation-form-action-drop-blob"],
+    [
+        "navigation-form-action-drop-start",
+        "navigation-form-action-drop-redirect",
+        "navigation-form-action-drop-blob",
+        "navigation-form-action-drop-blob-after-network",
+    ],
 )
 def test_a_submission_that_form_action_drops_ends_the_wait_for_the_page_s_load(name: str) -> None:
     # The page's script submits a form to the top-level frame while the page parses, which aborts its document, whose
     # load event then never fires, and form-action refuses the navigation, as it starts or at its redirect in the
-    # library, or as the Page checks a blob: URL itself. Chrome's browser hears that the page stopped loading once it
-    # drops the navigation, and so does the caller: opening the Page returns well before its timeout.
+    # library, or as the Page checks a blob: URL itself, after a navigation to the network that it cancels in one case.
+    # Chrome's browser hears that the page stopped loading once it drops the navigation, and so does the caller:
+    # opening the Page returns well before its timeout.
     with _page_of(_CASES[name], timeout=_DROP_SECONDS) as (page, _, _):
         deadline = time.monotonic() + _TIMEOUT_SECONDS
         found = _out_of(page)

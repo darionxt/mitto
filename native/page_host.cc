@@ -3178,9 +3178,11 @@ NavigationCspDocument PageHost::NavigationCspDocumentOf(uint64_t id) const {
 
 void PageHost::SendViolations(std::vector<NavigationCspViolation> violations) {
   // A string of the violation that is not UTF-8, such as a header value's,
-  // reaches Blink as none, as mojo's String::FromUtf8() makes it.
+  // reaches Blink as none, as mojo's String::FromUtf8() makes it, which takes
+  // a noncharacter as any other character.
   const auto text = [](std::string& value) {
-    return base::IsStringUTF8(value) ? std::move(value) : std::string();
+    return base::IsStringUTF8AllowingNoncharacters(value) ? std::move(value)
+                                                          : std::string();
   };
   for (NavigationCspViolation& found : violations) {
     // A document that has gone, or that the back/forward cache keeps, hears

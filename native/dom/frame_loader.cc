@@ -839,9 +839,10 @@ void StartNavigation(Window& window,
   if (!window.GetNavigationClient() || !window.HasContext()) {
     return;
   }
-  // Whether the top-level document has yet to stop loading, which aborting
-  // it stops for good, as the browser hears once it has the navigation, or
-  // drops it.
+  // Whether the top-level document has yet to stop loading as the Session
+  // hears of it, which aborting it stops for good, so that a navigation that
+  // the browser drops has it stop, though one that it started before, which
+  // this one or a later one cancelled, went to the Session.
   const bool load_waits =
       (!frame || !frame->Parent()) && !document.HasStoppedLoading();
   // RenderFrameImpl::BeginNavigation(): beforeunload, at the document and at
@@ -859,7 +860,6 @@ void StartNavigation(Window& window,
   // Aborting the document fires its readystatechange, whose listener may do
   // the same.
   document.Abort();
-  document.SetStoppedLoading();
   if (window.GetNavigationClient() != client || !window.HasContext() ||
       !origin_window.HasContext()) {
     return;
@@ -923,6 +923,7 @@ void StartNavigation(Window& window,
             std::vector<network::ContentSecurityPolicy>()));
     if (result == NavigationCspResult::kAborted) {
       if (load_waits && window.GetNavigationClient() == client) {
+        document.SetStoppedLoading();
         client->DidStopLoadingForDroppedNavigation();
       }
       return;
