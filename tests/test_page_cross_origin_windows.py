@@ -6,7 +6,7 @@ frame reaches of the page's: the members of Web IDL's [CrossOrigin], the Securit
 functions, keys and descriptors of such a window, and its children, also once its frame has gone or navigated, or where
 they are named as its properties. tests/frames_cross_origin_uncaught.js reads such windows both ways where no script
 catches the SecurityError, also in a promise that rejects with no handler, which a console reports.
-tests/frames_cross_origin_cost.js times refused reads by and of a frame whose data: URL holds a large document.
+tests/frames_cross_origin_cost.js times refused reads by and of frames whose URLs are long.
 tests/data/frames_cross_origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same scripts:
 the record, and the console's lines for the uncaught errors, sorted, with the page's origin as ORIGIN, the other site's
 as OTHER and the other origin of its site as SAME_SITE.
@@ -17,6 +17,7 @@ import http.server
 import json
 import threading
 import time
+import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -91,8 +92,9 @@ def page_program(native_library: Any) -> None:
 @pytest.fixture
 def page_url() -> Iterator[str]:
     """The URL of an empty page on 127.0.0.1, whose server answers /child with a document of a frame named `inner` and
-    tests/frames_cross_origin_child.js, /named with one of frames named as a window's properties, and /uncaught with one
-    whose script reads its parent's document, with the port of a second such server as its query."""
+    tests/frames_cross_origin_child.js, /named with one of frames named as a window's properties, /uncaught with one
+    whose script reads its parent's document, and /echo?QUERY with QUERY, decoded, with the port of a second such server
+    as its query."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -109,6 +111,8 @@ def page_url() -> Iterator[str]:
                 body, content_type = _UNCAUGHT_SCRIPT, "text/javascript"
             elif self.path.startswith("/uncaught"):
                 body = _UNCAUGHT
+            elif self.path.startswith("/echo?"):
+                body = urllib.parse.unquote_to_bytes(self.path.removeprefix("/echo?"))
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -166,13 +170,15 @@ def test_a_console_reports_a_refused_read_as_chrome_s(page_url: str) -> None:
     assert uncaught == expected
 
 
+@pytest.mark.alone
 @pytest.mark.usefixtures("page_program")
-def test_a_refusal_reads_a_data_url_no_further_than_its_scheme(page_url: str) -> None:
+def test_a_refusal_costs_no_more_where_a_url_is_long(page_url: str) -> None:
     # Each refusal builds the message that a console would show, of the frames' URLs, which Chrome holds parsed: Chrome
-    # 157 took as long for 2,000 refused reads by and of a frame whose data: URL held a mebibyte as for a short one, 2 to
-    # 17 ms each, where reading such a URL anew for each refusal takes seconds.
+    # 157 took as long for 2,000 refused reads by and of a frame whose URL was a mebibyte long, a data: URL's document
+    # or a sandboxed frame's fragment, as for a short one, where reading such a URL anew for each refusal takes seconds.
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_COST_CASES, timeout=_TIMEOUT_SECONDS)
 
-    for reader in ("frame", "page"):
-        assert record["long"][reader] < 5 * record["short"][reader] + 50, (reader, record)
+    for kind in ("long", "sandboxed"):
+        for reader in ("frame", "page"):
+            assert record[kind][reader] < 5 * record["short"][reader] + 50, (kind, reader, record)

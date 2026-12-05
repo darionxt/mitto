@@ -2307,6 +2307,40 @@ def test_a_window_gives_another_origin_its_cross_origin_members_from_bind_gens_t
     assert "LocationAttributeGetCallbackCrossOrigin" not in source
 
 
+def test_a_cross_origin_operation_with_overloads_left_out_has_its_member() -> None:
+    # The overloads that no "x/N" names go to the Known Gap's callback, which reads the member's table entry, so the
+    # function that another origin gets has it too, as the operation's install does.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    cross_origin = _extended("CrossOrigin")
+    overloads = tuple(
+        Operation(
+            "postMessage",
+            tuple(Argument(f"argument{index}", string, False, False, None) for index in range(count)),
+            UNDEFINED,
+            False,
+            cross_origin,
+            ALWAYS,
+        )
+        for count in (1, 2)
+    )
+    window = _interface(
+        name="Window",
+        extended_attributes=_extended("Global"),
+        operation_groups=(OperationGroup("postMessage", overloads, False, 1, cross_origin, ALWAYS),),
+        exposed_constructs=("Window",),
+        exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
+    )
+    definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
+    implemented = ImplementedInterface("Window", "mitto/dom/window.h", implemented=("postMessage/1",))
+
+    source = write_bindings(definitions, [], [implemented])["v8_window.cc"]
+
+    row = re.search(r'\{"postMessage", PostMessageOperationCallback, 1, &kKnownGapMembers\[(\d+)\]\}', source)
+    assert row is not None
+    install = next(line for line in source.splitlines() if 'signature, "postMessage", kInterfaceName' in line)
+    assert f"kKnownGapMembers[{row.group(1)}])" in install
+
+
 def test_a_window_with_no_cross_origin_member_has_empty_tables() -> None:
     # C++ has no array of no entries.
     window = _interface(

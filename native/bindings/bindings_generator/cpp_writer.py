@@ -691,6 +691,11 @@ class _InterfaceWriter:
         self.known_gap_indexes[property_] = self.known_gap_rows.index(row)
         return self.known_gap_indexes[property_]
 
+    def _reads_its_member(self, group: OperationGroup, callback: str) -> bool:
+        """Whether an operation's callback reads its member's table entry, as a Known Gap's does, and so does one whose
+        overloads that no "x/N" names go to the Known Gap's callback."""
+        return callback.startswith("&KnownGap") or bool(self.implemented.overload_counts(group.name))
+
     def _known_gap_data(self, property_: Property) -> str:
         """The data of a property's Known Gap callbacks: its MemberInfo, in this file's table of them."""
         return f"DataOfMember(isolate, kKnownGapMembers[{self._known_gap_index(property_)}])"
@@ -2086,11 +2091,9 @@ class _InterfaceWriter:
                 self.instance_callbacks[member.name] = (callback, property_)
             install = "InstallOperationOnObject" if on_objects else "InstallOperation"
             first = "isolate, context" if on_objects else "isolate"
-            data = f", {self._known_gap_data(property_)}" if callback.startswith("&KnownGap") else ""
+            data = f", {self._known_gap_data(property_)}" if self._reads_its_member(member, callback) else ""
             if counts := self.implemented.overload_counts(member.name):
-                # The Known Gap's callback, which a call with more arguments goes to, reads the member's table entry,
-                # and the listing says which overloads the class has.
-                data = f", {self._known_gap_data(property_)}"
+                # The listing says which overloads the class has.
                 key = (self.interface.name, property_.target, property_.name)
                 taken = ", ".join(str(count) for count in sorted(counts))
                 self.context.marks[key] += f", but with {taken} argument{'s' if counts != frozenset({1}) else ''}"
@@ -2188,7 +2191,7 @@ class _InterfaceWriter:
             callback, property_ = self.instance_callbacks[group.name]
             known_gap = (
                 f"&kKnownGapMembers[{self._known_gap_index(property_)}]"
-                if callback.startswith("&KnownGap")
+                if self._reads_its_member(group, callback)
                 else "nullptr"
             )
             operations.append(f'    {{"{group.name}", {callback}, {property_.length}, {known_gap}}},')

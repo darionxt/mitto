@@ -121,8 +121,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // script of the current context gets for a property of the window that
   // `holder`, its global proxy, wraps, as the cross-origin interceptors throw
   // it (cross_origin_properties.h) and V8 through the isolate's failed access
-  // check callback. A Page's windows have one WindowAgentFactory, so it is
-  // never the error of a "restricted" frame.
+  // check callback. A Page's windows have one WindowAgentFactory, so it is the
+  // error of a "restricted" frame only where a window in the caller's process,
+  // or the caller, has lost its frame.
   static void FailedAccessCheckFor(v8::Isolate* isolate,
                                    v8::Local<v8::Object> holder);
 
@@ -187,15 +188,22 @@ class Window final : public WindowProperties, public ExecutionContext {
   // of another origin than that document, as [CheckSecurity=ReturnValue]
   // checks it.
   Element* FrameElement() const;
+  // DOMWindow::CrossDocumentAccessPolicy: whether the two windows' frames are
+  // of one WindowAgentFactory, which the messages below tell a "restricted"
+  // frame by.
+  enum class CrossDocumentAccessPolicy { kAllowed, kDisallowed };
   // DOMWindow::SanitizedCrossDomainAccessErrorMessage(): the message of the
   // SecurityError that a script of `accessing` gets for the window, which
   // names its own origin alone, or an empty one for a window that has lost its
   // frame, which gets DOMException's default.
   std::u16string SanitizedCrossDomainAccessErrorMessage(
-      const Window* accessing) const;
+      const Window* accessing,
+      CrossDocumentAccessPolicy cross_document_access) const;
   // DOMWindow::CrossDomainAccessErrorMessage(): what the console says of that
   // error, which names both origins and why one may not reach the other.
-  std::u16string CrossDomainAccessErrorMessage(const Window* accessing) const;
+  std::u16string CrossDomainAccessErrorMessage(
+      const Window* accessing,
+      CrossDocumentAccessPolicy cross_document_access) const;
   // DOMWindow::closed(): whether the window has lost its frame, as one whose
   // frame went or whose document a navigation replaced. The Page program's own
   // window, which has no frame, is open.

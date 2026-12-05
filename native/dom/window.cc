@@ -67,7 +67,6 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/third_party/mozilla/url_parse.h"
-#include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -89,15 +88,6 @@ std::u16string_view SchemeOf(std::u16string_view url) {
   }
   return url.substr(static_cast<size_t>(scheme.begin),
                     static_cast<size_t>(scheme.len));
-}
-
-// The origin of a document's URL, serialized: "null" for a data: URL, whatever
-// document it holds, which is then not parsed.
-std::u16string OriginOfUrl(std::u16string_view url) {
-  if (SchemeOf(url) == url::kDataScheme16) {
-    return u"null";
-  }
-  return base::UTF8ToUTF16(url::Origin::Create(GURL(url)).Serialize());
 }
 
 }  // namespace
@@ -173,29 +163,46 @@ void Window::FailedAccessCheckFor(v8::Isolate* isolate,
   // crashes, as in Blink.
   CHECK(target);
   const Window* const accessing = From(isolate, isolate->GetCurrentContext());
-  std::u16string message =
-      target->SanitizedCrossDomainAccessErrorMessage(accessing);
+  // IsSameWindowAgentFactory(), which Blink asks of a target in the caller's
+  // process: a Page's windows have one WindowAgentFactory, so only a window
+  // that has lost its frame, such as that of a function kept from a removed
+  // frame, is restricted.
+  const CrossDocumentAccessPolicy cross_document_access =
+      !accessing || !IsInSameProcess(accessing->Process(), target->Process()) ||
+              (accessing->frame_ && target->frame_)
+          ? CrossDocumentAccessPolicy::kAllowed
+          : CrossDocumentAccessPolicy::kDisallowed;
+  std::u16string message = target->SanitizedCrossDomainAccessErrorMessage(
+      accessing, cross_document_access);
   if (message.empty()) {
     // DOMException's default for a SecurityError.
     message =
         u"An attempt was made to break through the security policy of the "
         u"user agent.";
   }
-  DOMException::Throw(isolate, u"SecurityError", message,
-                      target->CrossDomainAccessErrorMessage(accessing));
+  DOMException::Throw(
+      isolate, u"SecurityError", message,
+      target->CrossDomainAccessErrorMessage(accessing, cross_document_access));
 }
 
 std::u16string Window::SanitizedCrossDomainAccessErrorMessage(
-    const Window* accessing) const {
+    const Window* accessing,
+    CrossDocumentAccessPolicy cross_document_access) const {
   if (!accessing || !accessing->HasDocument() || !frame_) {
     return std::u16string();
+  }
+  if (cross_document_access == CrossDocumentAccessPolicy::kDisallowed) {
+    return base::StrCat({u"Blocked a restricted frame with origin \"",
+                         accessing->Origin(),
+                         u"\" from accessing another frame."});
   }
   return base::StrCat({u"Blocked a frame with origin \"", accessing->Origin(),
                        u"\" from accessing a cross-origin frame."});
 }
 
 std::u16string Window::CrossDomainAccessErrorMessage(
-    const Window* accessing) const {
+    const Window* accessing,
+    CrossDocumentAccessPolicy cross_document_access) const {
   if (!accessing || !accessing->HasDocument() || !frame_ || !HasDocument()) {
     return std::u16string();
   }
@@ -205,11 +212,10 @@ std::u16string Window::CrossDomainAccessErrorMessage(
   // Where a sandbox makes an origin opaque, the origins of the frames' URLs,
   // as one of them is "null". A frame in another process than the caller's
   // has only its origin there, as Blink's RemoteDOMWindow has the origin that
-  // its frame replicates, which is "null" for a sandboxed one. The URLs are
-  // read in place and parsed no further than the message needs, as a read
-  // that a script catches builds it too, and a data: URL holds its whole
-  // document, where Blink's KURL is parsed already.
-  const std::u16string& accessing_url = accessing->GetDocument().url();
+  // its frame replicates, which is "null" for a sandboxed one. A read that a
+  // script catches builds this too, so the URLs are parsed no more than once,
+  // where Blink's KURL is parsed already: a data: URL holds its whole
+  // document.
   const bool target_in_process =
       IsInSameProcess(accessing->Process(), Process());
   const bool target_sandboxed =
@@ -219,8 +225,9 @@ std::u16string Window::CrossDomainAccessErrorMessage(
   if (target_sandboxed || accessing_sandboxed) {
     const std::u16string sandbox_message = base::StrCat(
         {u"Sandbox access violation: Blocked a frame at \"",
-         OriginOfUrl(accessing_url), u"\" from accessing a frame at \"",
-         target_in_process ? OriginOfUrl(GetDocument().url())
+         accessing->GetDocument().UrlOrigin(),
+         u"\" from accessing a frame at \"",
+         target_in_process ? GetDocument().UrlOrigin()
                            : base::UTF8ToUTF16(GetSecurityOrigin().Serialize()),
          u"\".  "});
     if (target_sandboxed && accessing_sandboxed) {
@@ -247,9 +254,13 @@ std::u16string Window::CrossDomainAccessErrorMessage(
                           : base::UTF8ToUTF16(target_origin.scheme());
     return base::StrCat({message,
                          u" The frame requesting access has a protocol of \"",
-                         SchemeOf(accessing_url),
+                         SchemeOf(accessing->GetDocument().url()),
                          u"\", the frame being accessed has a protocol of \"",
                          target_scheme, u"\". Protocols must match."});
+  }
+  if (cross_document_access == CrossDocumentAccessPolicy::kDisallowed) {
+    return base::StrCat(
+        {message, u"The document-access policy denied access."});
   }
   // Without document.domain (#286), an origin that may reach the other's is
   // the same, and the agent clusters differ.

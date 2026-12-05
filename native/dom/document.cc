@@ -1862,7 +1862,16 @@ std::u16string Document::NodeName() const {
 
 void Document::SetUrl(std::u16string url) {
   url_ = std::move(url);
+  url_origin_.reset();
   UpdateBaseUrl();
+}
+
+const std::u16string& Document::UrlOrigin() const {
+  if (!url_origin_) {
+    url_origin_ =
+        base::UTF8ToUTF16(url::Origin::Create(GURL(url_)).Serialize());
+  }
+  return *url_origin_;
 }
 
 void Document::SetUrlKeepingOrigin(std::u16string url) {

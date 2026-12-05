@@ -267,6 +267,22 @@
     return results;
   });
 
+  // A function kept from a removed frame of the page's origin, which reads each kind of frame's document: Blink's
+  // "restricted" frame, whose window has lost its frame, for a window in its process.
+  await section('detached caller', async () => {
+    const holder = await add((element) => { element.src = '/blank'; });
+    const read = holder.contentWindow.Function('w', 'return w.document;');
+    const elements = {};
+    for (const [kind, configure] of Object.entries(KINDS)) elements[kind] = await add(configure);
+    holder.remove();
+    const results = {};
+    for (const [kind, element] of Object.entries(elements)) {
+      results[kind] = attempt(() => read(element.contentWindow));
+      element.remove();
+    }
+    return results;
+  });
+
   // A frame's window as its frame navigates from the page's origin to another site and back: the same WindowProxy,
   // and a function taken across origins keeps working.
   await section('navigates', async () => {
