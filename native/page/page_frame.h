@@ -163,6 +163,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // subtree's.
   void StopFetching();
   void StopFetchingSubtree();
+  // FrameLoader::StopAllLoaders() with abort_client, as the frame goes: the
+  // ongoing navigate event of each window of the subtree in the frame's
+  // process aborts, its frames' first, such as one of a navigation that
+  // Chrome's browser dropped, which stays ongoing until then.
+  void InformSubtreeAboutCanceledNavigation();
 
   // What a loader of the frame calls.
   //

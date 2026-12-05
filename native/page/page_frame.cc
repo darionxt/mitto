@@ -1203,6 +1203,12 @@ void PageFrame::Detach() {
   // then, and this returns once the events have.
   if (!detaching_) {
     detaching_ = true;
+    // Whose navigateerror listeners may take the frame away.
+    const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+    InformSubtreeAboutCanceledNavigation();
+    if (!self || going_) {
+      return;
+    }
     StopLoaderAndNavigations();
     // DocumentLoader::StopLoading(): the document's fetches fail while the
     // window's context still runs, keepalive ones too, as in Chrome, where a
@@ -1262,6 +1268,29 @@ void PageFrame::StopFetchingSubtree() {
     }
   }
   StopFetching();
+}
+
+void PageFrame::InformSubtreeAboutCanceledNavigation() {
+  if (!window_ || !window_->HasDocument() ||
+      window_->GetDocument().PageDismissalEventBeingDispatched()) {
+    return;
+  }
+  const RendererProcess process = window_->Process();
+  std::vector<base::WeakPtr<PageFrame>> children;
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    if (child->window_ && IsInSameProcess(child->window_->Process(), process)) {
+      children.push_back(child->weak_factory_.GetWeakPtr());
+    }
+  }
+  for (const base::WeakPtr<PageFrame>& child : children) {
+    if (child) {
+      child->InformSubtreeAboutCanceledNavigation();
+    }
+  }
+  if (window_ && window_->HasDocument()) {
+    const v8::Context::Scope context_scope(context());
+    window_->Navigation()->InformAboutCanceledNavigation();
+  }
 }
 
 void PageFrame::StopFetching() {
@@ -1425,11 +1454,13 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     // about:blank that waits, whatever its URL. One to a URL of a scheme that
     // the Page loads nothing of leaves the frame its document, which the
     // navigation aborted, so the parent, whose load event it may have held
-    // back, checks again.
+    // back, checks again, unless the parent's frame-src refused it, which
+    // commits an error page below.
     CancelLocalNavigation();
     if (!request.url.IsAboutSrcdoc() && !request.url.IsAboutBlank() &&
         !request.url.SchemeIs(url::kDataScheme) &&
-        !request.url.SchemeIsBlob() && !request.url.SchemeIsHTTPOrHTTPS()) {
+        !request.url.SchemeIsBlob() && !request.url.SchemeIsHTTPOrHTTPS() &&
+        !request.blocked_by_csp) {
       CancelProvisionalNavigation();
       CheckParentLoadSoon();
       return;
@@ -1534,11 +1565,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
       return;
     }
     // The Session takes what the about:blank inherits of its initiator now,
-    // once it has heard that a data: URL or an about:blank that waited ends.
+    // and the srcdoc of its parent, once it has heard that a data: URL or an
+    // about:blank that waited ends.
     if (navigation.committed.source == PageDocumentSource::kAboutBlank) {
       runner_->send().Run(
           EncodeAboutBlankNavigation(window_->DocumentId(), request.initiator,
                                      PageLocalNavigationKind::kAboutBlank));
+    } else {
+      runner_->send().Run(EncodeAboutBlankNavigation(
+          window_->DocumentId(), parent_->window_->DocumentId(),
+          PageLocalNavigationKind::kSrcdoc));
     }
     navigation_began_at_ask_ = Top().traversal_asks_;
     CommitWithoutNetworkSoon(std::move(navigation));
@@ -1559,9 +1595,9 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   if (TraversalWaits()) {
     return;
   }
-  // NavigationRequest::CheckContentSecurityPolicy(): a frame's data: or blob:
-  // URL that its parent's frame-src refused ends with ERR_BLOCKED_BY_CSP, and
-  // the frame commits an error page.
+  // NavigationRequest::CheckContentSecurityPolicy(): a frame's navigation to
+  // a URL that is neither HTTP nor HTTPS that its parent's frame-src refused
+  // ends with ERR_BLOCKED_BY_CSP, and the frame commits an error page.
   if (request.blocked_by_csp) {
     StopLoaderAndNavigations();
     CommitLocalErrorPageSoon(request, PendingSandboxFlags(),
@@ -1818,11 +1854,23 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
       return;
     }
   }
-  // No document for one that would be a download, as for a response: no
-  // document of the URL commits, so the Session forgets what it took of the
-  // initiator.
-  if (!IsSupportedMimeType(data->mime_type) ||
-      MustDownloadMimeType(data->mime_type)) {
+  // NavigationRequest::OnResponseStarted(): a response that would be a
+  // download is no document, and one that would be is held to the embedder
+  // policy, then to the parent's frame-src, which a download is too.
+  const bool download = !IsSupportedMimeType(data->mime_type) ||
+                        MustDownloadMimeType(data->mime_type);
+  if ((!download &&
+       IsBlockedByEmbedderPolicy(request.initiator_embedder_policy_isolates,
+                                 provisional_credentialless_)) ||
+      !AllowsLocalNavigationResponse(*window_, request)) {
+    EndLocalNavigation();
+    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+    forget_request();
+    return;
+  }
+  // No document for a download, as for a response: no document of the URL
+  // commits, so the Session forgets what it took of the initiator.
+  if (download) {
     EndLocalNavigation(answer->blob ? PageLocalNavigationKind::kDownloaded
                                     : PageLocalNavigationKind::kEnded);
     forget_request();
@@ -1831,13 +1879,6 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     traversal_item_.reset();
     traversal_record_.reset();
     LetParentCheckCompleted();
-    return;
-  }
-  if (IsBlockedByEmbedderPolicy(request.initiator_embedder_policy_isolates,
-                                provisional_credentialless_)) {
-    EndLocalNavigation();
-    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
-    forget_request();
     return;
   }
   // The Blob's bytes, which only a document that commits needs.
@@ -2003,7 +2044,8 @@ void PageFrame::DidStopLoadingForDroppedNavigation() {
 void PageFrame::DidAddContentSecurityPolicy(const Window& window,
                                             std::string_view content) {
   // PolicyContainerHost::AddContentSecurityPolicies(), as the Session keeps
-  // each document's policies. A document that it never loaded has none there.
+  // each document's policies. A document that it never loaded has none there,
+  // and one past what a message carries never gets there, a Known Gap.
   const uint64_t document = window.DocumentId();
   if (document == kNoDocument || content.size() > kMaxPayloadSize - 8) {
     return;
@@ -2718,6 +2760,7 @@ void PageFrame::StopAllLoaders(bool reopens) {
       return;
     }
     if (!reopens && load_waits && !parent_) {
+      window_->GetDocument().SetStoppedLoading();
       runner_->requests().SendLoaded(window_->DocumentId());
     }
     if (!self || detaching_ || !window_) {
@@ -2806,10 +2849,12 @@ void PageFrame::CancelLocalNavigation() {
   if (!pending_local_navigation_) {
     return;
   }
-  // An about:blank that the Session took its initiator's state for ends with
-  // no document.
+  // An about:blank or a srcdoc that the Session took its initiator's or its
+  // parent's state for ends with no document.
   if (pending_local_navigation_->committed.source ==
-      PageDocumentSource::kAboutBlank) {
+          PageDocumentSource::kAboutBlank ||
+      pending_local_navigation_->committed.source ==
+          PageDocumentSource::kSrcdoc) {
     EndLocalNavigation();
   }
   pending_local_navigation_.reset();

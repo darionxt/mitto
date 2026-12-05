@@ -84,10 +84,15 @@ struct NavigationRequest {
   // Where it started, as Blink's FrameLoadRequest captured it, which a
   // violation that Chrome's browser finds of it names.
   network::SourceLocation source_location;
-  // A frame's navigation to a data: or blob: URL that its parent's frame-src
-  // refused as it started, which Chrome's browser ends with
-  // ERR_BLOCKED_BY_CSP: the frame commits an error page.
+  // A frame's navigation to a URL that is neither HTTP nor HTTPS nor about:
+  // that its parent's frame-src refused as it started, which Chrome's browser
+  // ends with ERR_BLOCKED_BY_CSP: the frame commits an error page.
   bool blocked_by_csp = false;
+  // The parent's policies as the navigation started, which Chrome's browser
+  // holds its response to too (PolicyContainerBuilder::ParentPolicies()), for
+  // a frame's navigation to a data: or blob: URL that the Page answers.
+  std::optional<std::vector<network::ContentSecurityPolicy>>
+      parent_content_security_policies;
 };
 
 struct HistoryItem;
@@ -137,10 +142,10 @@ class NavigationClient {
   virtual void DidAddContentSecurityPolicy(const Window& window,
                                            std::string_view content) = 0;
   // FrameLoader::DidDropNavigation(): Chrome's browser dropped a navigation
-  // of the window's top-level frame whose start aborted the document's
-  // loading before its load event, so the frame has stopped loading for
-  // good, as the browser hears DidStopLoading(), which the Session hears of
-  // as of the document's load.
+  // of the window's top-level frame that started while the document had yet
+  // to stop loading, before its load event, so the frame has stopped loading
+  // for good, as the browser hears DidStopLoading(), which the Session hears
+  // of as of the document's load.
   virtual void DidStopLoadingForDroppedNavigation() = 0;
 
   // FrameLoader::HasProvisionalNavigation(): a navigation that a document

@@ -878,6 +878,13 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
+  // Whether the document has stopped loading as Chrome's browser hears of
+  // it, as Blink's frame stops loading: as its load event starts, or as
+  // window.stop() or a navigation that aborts it stops it first, though a
+  // planned form submission's cancelled parse has it load still. A parser
+  // that starts, as document.open() makes one, has it load anew.
+  bool HasStoppedLoading() const { return stopped_loading_; }
+  void SetStoppedLoading() { stopped_loading_ = true; }
   // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:
   // URLs that wait for the task that runs them, which document.open() and
   // CancelParsing() cancel, with that task. Adding returns the number of the
@@ -1259,6 +1266,7 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  bool stopped_loading_ = true;
   std::vector<std::u16string> pending_javascript_urls_;
   // The task that the list waits for, if any, and the last task's number.
   bool javascript_url_task_posted_ = false;

@@ -2143,6 +2143,7 @@ DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,
   if (load_event_progress_ != LoadEventProgress::kLoadEventInProgress &&
       !PageDismissalEventBeingDispatched()) {
     load_event_progress_ = LoadEventProgress::kLoadEventNotRun;
+    stopped_loading_ = false;
   }
   return *parser;
 }
@@ -2439,6 +2440,7 @@ bool Document::AllDescendantsAreComplete() const {
 
 void Document::DispatchLoadEventAndFinalize() {
   load_event_progress_ = LoadEventProgress::kLoadEventInProgress;
+  stopped_loading_ = true;
   // The parser goes, in case the load event's listeners write.
   DetachParser();
   if (run_before_load_event_) {

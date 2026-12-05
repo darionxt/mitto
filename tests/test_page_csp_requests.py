@@ -22,8 +22,11 @@ module worker, held to its creator's; and a keepalive fetch() that window.stop()
 server answers only once the page has stopped, is followed. Navigation cases hold frames' navigations to frame-src and
 child-src, as they start and at each redirect, from header lines, report-only, a meta element that a script adds before
 or while one waits on its redirect, an object's and an embed's, and frames under a srcdoc and an initial about:blank;
+srcdoc frames that a script appends just before and just after it adds a meta element's form-action, whose forms'
+submissions their policies as their navigations started hold;
 forms' submissions to form-action, of the top-level frame and of a frame, whose navigate event stays open; a blob: or
-data: URL's, which the Page holds itself, with both directives at once; keepalive requests, sendBeacon() and
+data: URL's, which the Page holds itself, with both directives at once; a mailto: URL's, of a form and of a frame, and
+frames of a revoked blob: URL and of a data: URL that does not parse, which have no response to check again; keepalive requests, sendBeacon() and
 fetchLater(), whose redirects Chrome's browser holds to connect-src; and the same frames, forms and keepalive requests
 with no policy, the guard. The expected values in tests/data/csp_requests_cases.json, which holds each case's pages
 too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice: what each request came

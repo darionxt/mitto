@@ -498,9 +498,10 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   // A request has to fit in one frame, so a body that leaves it no room, of
   // nearly 16 MiB, fails as a request that cannot be sent does: a Known Gap.
   // Beside its URL, method, header lines, referrer, public keys and body, the
-  // frame holds 51 bytes: the document's ID, the number, nine bytes of kind,
+  // frame holds 64 bytes: the document's ID, the number, nine bytes of kind,
   // flags, modes, policy, priority and the cache and redirect modes, the
-  // target, four sizes, the count of keys and the byte that says whether a
+  // target, four sizes, the count of keys, the form byte, the size of an
+  // empty source URL, its line and column, and the byte that says whether a
   // body follows.
   std::vector<std::string> keys = ToExpectedPublicKeys(data);
   size_t keys_size = 0;
@@ -511,7 +512,7 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   const bool has_referrer =
       data.referrer != kClientReferrer && data.referrer != kNoReferrer;
   const size_t size =
-      51 + data.url.size() + data.method.size() + data.headers.size() +
+      64 + data.url.size() + data.method.size() + data.headers.size() +
       (has_referrer ? data.referrer.size() : 0) + keys_size + body_size;
   if (size > kMaxPayloadSize) {
     return std::nullopt;

@@ -228,13 +228,14 @@ enum class PageMessage : uint32_t {
   kSameDocumentNavigation = 71,
   // To the Session: the ID of a frame's document, the ID of the document that
   // has started a navigation of the frame to about:blank or to a data: URL,
-  // which commits without the network from a later task, and a byte for which
+  // or of the parent of a frame whose srcdoc it navigates to, which commits
+  // without the network from a later task, and a byte for which
   // (PageLocalNavigationKind). The about:blank takes the origin, embedder
-  // policy and cookie URL that its initiator has now, and the data: URL's
-  // document the embedder policy, as the browser's NavigationRequest holds
-  // them from its start, whether or not the initiator is still there when it
-  // commits. Kind 2, with no initiator, says that the one that waited ended
-  // with no document.
+  // policy and cookie URL that its initiator has now, the data: URL's
+  // document the embedder policy, and the srcdoc the parent's policies, as
+  // the browser's NavigationRequest holds them from its start, whether or not
+  // the initiator is still there when it commits. Kind 2, with no initiator,
+  // says that the one that waited ended with no document.
   kAboutBlankNavigation = 72,
   // To the Session: the ID of a document, and the ID of the document of
   // another window, of its origin, that has opened it with document.open(),
@@ -1059,6 +1060,11 @@ enum class PageLocalNavigationKind : uint8_t {
   // Chrome's browser fails with ERR_FILE_NOT_FOUND, and the frame keeps its
   // document. Its URL follows.
   kBlobUrlNotFound = 5,
+  // An iframe's srcdoc, which commits as a document of source 3. Its
+  // initiator is the frame's parent's document, whose policies it takes as
+  // they are now, as the browser's NavigationPolicyContainerBuilder keeps
+  // its parent's from its start.
+  kSrcdoc = 6,
 };
 
 // Whether a navigation of type 72 of `kind` ended, and so names no initiator.

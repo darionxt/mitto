@@ -333,9 +333,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kPolicyAdded:
           CHECK(base::IsStringUTF8AllowingNoncharacters(frame->policy_added));
-          CHECK_EQ(mitto::EncodePolicyAdded(frame->document, frame->policy_added)
-                       .substr(mitto::kFrameHeaderSize),
-                   payload);
+          CHECK_EQ(
+              mitto::EncodePolicyAdded(frame->document, frame->policy_added)
+                  .substr(mitto::kFrameHeaderSize),
+              payload);
           break;
         case mitto::PageMessage::kFrameAttributes:
           CHECK_EQ(mitto::EncodeFrameAttributes(

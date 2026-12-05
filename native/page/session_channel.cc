@@ -258,10 +258,9 @@ class SessionLink final : public PageChannel::Delegate
           return;
         }
         if (!sender_->Named(frame->violation.document)) {
-          Refuse(base::StrCat(
-              {"a violation for document ",
-               base::NumberToString(frame->violation.document),
-               ", which the Page never named"}));
+          Refuse(base::StrCat({"a violation for document ",
+                               base::NumberToString(frame->violation.document),
+                               ", which the Page never named"}));
           return;
         }
         // In order with the responses, before the end of the navigation that

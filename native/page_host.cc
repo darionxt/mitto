@@ -1081,8 +1081,7 @@ class PageHost::ResponseChecks {
     // Then CheckContentSecurityPolicy() of the URL that the redirect goes
     // to: form-action and frame-src, whose violations are reported with the
     // URL that the navigation started at.
-    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
-        checks_.navigation_csp) {
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED && checks_.navigation_csp) {
       NavigationCspCheck csp = CheckNavigationCsp(
           *checks_.navigation_csp, GURL(event.new_url), first_url_,
           /*has_followed_redirect=*/true, /*is_response_check=*/false);
@@ -1574,30 +1573,31 @@ class PageHost::Request final : public RequestClient {
       // keeps to its context's state, as a keepalive request's
       // URLLoaderFactory is a clone of its frame's.
       const bool orb = checks().no_cors && !is_navigation();
-      job_->Detach(base::BindRepeating(
-          [](ResponseChecks* checks,
-             const std::shared_ptr<network::orb::PerFactoryState>& state,
-             bool orb, const KeepaliveShare*, const RequestEvent& event) {
-            if (const int net_error = checks->Check(event);
-                net_error != net::OK) {
-              return net_error;
-            }
-            if (orb && event.type == MITTO_EVENT_RESPONSE_STARTED) {
-              const scoped_refptr<net::HttpResponseHeaders> headers =
-                  OrbHeadersOf(event);
-              network::orb::ResponseAnalyzer analyzer(*state);
-              if (analyzer.Init(GURL(event.url), checks->document_origin(),
-                                /*no_cors=*/true,
-                                checks->checks().empty_destination, *headers,
-                                network::orb::ContentLengthOf(*headers)) ==
-                  network::orb::ResponseAnalyzer::Decision::kBlock) {
-                return static_cast<int>(net::ERR_BLOCKED_BY_ORB);
-              }
-            }
-            return static_cast<int>(net::OK);
-          },
-          base::Owned(DetachedChecks()), orb_state_, orb,
-          base::Owned(std::move(keepalive_share_))),
+      job_->Detach(
+          base::BindRepeating(
+              [](ResponseChecks* checks,
+                 const std::shared_ptr<network::orb::PerFactoryState>& state,
+                 bool orb, const KeepaliveShare*, const RequestEvent& event) {
+                if (const int net_error = checks->Check(event);
+                    net_error != net::OK) {
+                  return net_error;
+                }
+                if (orb && event.type == MITTO_EVENT_RESPONSE_STARTED) {
+                  const scoped_refptr<net::HttpResponseHeaders> headers =
+                      OrbHeadersOf(event);
+                  network::orb::ResponseAnalyzer analyzer(*state);
+                  if (analyzer.Init(
+                          GURL(event.url), checks->document_origin(),
+                          /*no_cors=*/true, checks->checks().empty_destination,
+                          *headers, network::orb::ContentLengthOf(*headers)) ==
+                      network::orb::ResponseAnalyzer::Decision::kBlock) {
+                    return static_cast<int>(net::ERR_BLOCKED_BY_ORB);
+                  }
+                }
+                return static_cast<int>(net::OK);
+              },
+              base::Owned(DetachedChecks()), orb_state_, orb,
+              base::Owned(std::move(keepalive_share_))),
           response_checks_.follow_error());
       if (body_channel_ && !end_written_) {
         base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -2154,8 +2154,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // submission, the form-action of the document that started it, with where
   // the navigation began. Any other navigation has no check.
   std::optional<NavigationCsp> navigation_csp;
-  if (is_navigation &&
-      (frame_parent != kNoDocument || asked.form_submission)) {
+  if (is_navigation && (frame_parent != kNoDocument || asked.form_submission)) {
     navigation_csp.emplace();
     if (frame_parent != kNoDocument) {
       navigation_csp->parent = NavigationCspDocumentOf(frame_parent);
@@ -3304,8 +3303,8 @@ bool PageHost::StartResponse(Request& request,
       return false;
     }
     frame->second.console_errors = std::move(ancestors_check.document_errors);
-    network::AddContentSecurityPolicyFromHeaders(
-        event.headers, GURL(event.url), frame->second.policies);
+    network::AddContentSecurityPolicyFromHeaders(event.headers, GURL(event.url),
+                                                 frame->second.policies);
     frame->second.url = GURL(event.url);
     frame->second.fetch = request.navigation_fetch();
     frame->second.referrer = event.referrer;
@@ -4524,8 +4523,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.credentialless = parent.credentialless;
         // NavigationPolicyContainerBuilder: a frame's initial about:blank
         // takes a copy of its parent's policies.
-        context.policy_container =
-            base::MakeRefCounted<PolicyContainer>(parent.policy_container->data);
+        context.policy_container = base::MakeRefCounted<PolicyContainer>(
+            parent.policy_container->data);
       }
       context.url = GURL(url::kAboutBlankURL);
       break;
@@ -4709,14 +4708,23 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutBlankURL);
       } else if (committed.source == PageDocumentSource::kSrcdoc) {
-        // A srcdoc's are its parent's.
+        // A srcdoc's are its parent's, its policies as they were when its
+        // navigation started.
+        const auto started = about_blank_navigations_.find(committed.replaces);
+        if (started == about_blank_navigations_.end() ||
+            started->second.kind != PageLocalNavigationKind::kSrcdoc ||
+            started->second.initiator != committed.parent) {
+          Refuse("a srcdoc whose navigation did not start");
+          return;
+        }
         const Context& parent = contexts_.at(committed.parent);
         context.origin = parent.origin;
         context.coep = parent.coep;
         context.dip = parent.dip;
         context.cookie_url = CookieUrlOf(parent);
-        context.policy_container =
-            base::MakeRefCounted<PolicyContainer>(parent.policy_container->data);
+        context.policy_container = base::MakeRefCounted<PolicyContainer>(
+            std::move(started->second.policies));
+        about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutSrcdocURL);
       } else if (committed.source == PageDocumentSource::kErrorPage) {
         // NavigationRequest::GetOriginToCommit(): an error page's origin is
@@ -5091,6 +5099,12 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
     Refuse("an about:blank whose initiator is not one of the Page's documents");
     return;
   }
+  // A srcdoc takes its parent's policies, whichever document started it.
+  if (kind == PageLocalNavigationKind::kSrcdoc &&
+      contexts_.at(document).parent != initiator_id) {
+    Refuse("a srcdoc whose policies are not its frame's parent's");
+    return;
+  }
   const GURL url(url_spec);
   if (LocalNavigationNamesUrl(kind) &&
       (!url.is_valid() || !url.SchemeIsBlob())) {
@@ -5425,9 +5439,9 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // with no place that it began.
   NavigationCsp navigation_csp;
   navigation_csp.parent = NavigationCspDocumentOf(parent);
-  NavigationCspCheck start = CheckNavigationCsp(
-      navigation_csp, url, url, /*has_followed_redirect=*/false,
-      /*is_response_check=*/false);
+  NavigationCspCheck start = CheckNavigationCsp(navigation_csp, url, url,
+                                                /*has_followed_redirect=*/false,
+                                                /*is_response_check=*/false);
   SendViolations(std::move(start.violations));
   error_page_console_.erase(document);
   failed_frame_navigations_.erase(document);

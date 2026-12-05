@@ -86,26 +86,25 @@ bool IsAllowedByCspDirective(const NavigationCspDocument& document,
 
 // NavigationRequest::CheckCSPDirectives(): form-action, then frame-src,
 // whose end takes the place of form-action's.
-NavigationCspResult CheckCspDirectives(const NavigationCsp& csp,
-                       std::vector<NavigationCspViolation>& violations,
-                       const GURL& url,
-                       const GURL& url_before_redirects,
-                       bool has_followed_redirect,
-                       bool is_response_check,
-                       CSPContext::CheckCSPDisposition disposition) {
+NavigationCspResult CheckCspDirectives(
+    const NavigationCsp& csp,
+    std::vector<NavigationCspViolation>& violations,
+    const GURL& url,
+    const GURL& url_before_redirects,
+    bool has_followed_redirect,
+    bool is_response_check,
+    CSPContext::CheckCSPDisposition disposition) {
   NavigationCspResult result = NavigationCspResult::kAllowed;
   if (csp.initiator && !is_response_check &&
-      !IsAllowedByCspDirective(*csp.initiator, violations,
-                               CSPDirectiveName::kFormAction, csp, url,
-                               url_before_redirects, has_followed_redirect,
-                               disposition)) {
+      !IsAllowedByCspDirective(
+          *csp.initiator, violations, CSPDirectiveName::kFormAction, csp, url,
+          url_before_redirects, has_followed_redirect, disposition)) {
     result = NavigationCspResult::kAborted;
   }
   if (csp.parent &&
-      !IsAllowedByCspDirective(*csp.parent, violations,
-                               CSPDirectiveName::kFrameSrc, csp, url,
-                               url_before_redirects, has_followed_redirect,
-                               disposition)) {
+      !IsAllowedByCspDirective(
+          *csp.parent, violations, CSPDirectiveName::kFrameSrc, csp, url,
+          url_before_redirects, has_followed_redirect, disposition)) {
     result = NavigationCspResult::kBlocked;
   }
   return result;
@@ -116,8 +115,7 @@ NavigationCspResult CheckCspDirectives(const NavigationCsp& csp,
 NavigationCspDocument::NavigationCspDocument() = default;
 NavigationCspDocument::NavigationCspDocument(const NavigationCspDocument&) =
     default;
-NavigationCspDocument::NavigationCspDocument(NavigationCspDocument&&) =
-    default;
+NavigationCspDocument::NavigationCspDocument(NavigationCspDocument&&) = default;
 NavigationCspDocument& NavigationCspDocument::operator=(
     const NavigationCspDocument&) = default;
 NavigationCspDocument& NavigationCspDocument::operator=(
@@ -157,9 +155,9 @@ NavigationCspCheck CheckNavigationCsp(const NavigationCsp& csp,
   // NavigationRequest::CheckContentSecurityPolicy(): the report-only
   // policies, which allow what they report, then the enforced ones. No about:
   // URL comes here, as none does there.
-  CheckCspDirectives(
-      csp, check.violations, url, url_before_redirects, has_followed_redirect,
-      is_response_check, CSPContext::CheckCSPDisposition::kCheckReportOnlyCsp);
+  CheckCspDirectives(csp, check.violations, url, url_before_redirects,
+                     has_followed_redirect, is_response_check,
+                     CSPContext::CheckCSPDisposition::kCheckReportOnlyCsp);
   check.result = CheckCspDirectives(
       csp, check.violations, url, url_before_redirects, has_followed_redirect,
       is_response_check, CSPContext::CheckCSPDisposition::kCheckEnforcedCsp);

@@ -1211,10 +1211,9 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
       request.method != "HEAD" && request.method != "POST") {
     return base::unexpected("a request of mode no-cors with another method");
   }
-  if (!navigates &&
-      (request.user_activation || request.reload || request.form_submission ||
-       !request.source_url.empty() || request.source_line != 0 ||
-       request.source_column != 0)) {
+  if (!navigates && (request.user_activation || request.reload ||
+                     request.form_submission || !request.source_url.empty() ||
+                     request.source_line != 0 || request.source_column != 0)) {
     return base::unexpected(
         "a request that is not a navigation with a navigation's flags");
   }
@@ -2425,8 +2424,8 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
            EncodeExpectedPublicKeys(request.expected_public_keys),
            std::string_view(&form_submission, 1),
            EncodeSized(request.source_url), EncodeUint32(request.source_line),
-           EncodeUint32(request.source_column),
-           std::string_view(&has_body, 1), request.body.value_or("")}));
+           EncodeUint32(request.source_column), std::string_view(&has_body, 1),
+           request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {
@@ -2471,16 +2470,15 @@ std::string EncodeViolation(const PageViolation& violation) {
   const char report_only = violation.report_only ? 1 : 0;
   return EncodeFrame(
       PageMessage::kViolation,
-      base::StrCat({EncodeUint64(violation.document),
-                    std::string_view(&report_only, 1),
-                    EncodeSized(violation.directive),
-                    EncodeSized(violation.effective_directive),
-                    EncodeSized(violation.console_message),
-                    EncodeSized(violation.blocked_url),
-                    EncodeSized(violation.header),
-                    EncodeSized(violation.source_url),
-                    EncodeUint32(violation.source_line),
-                    EncodeUint32(violation.source_column)}));
+      base::StrCat(
+          {EncodeUint64(violation.document), std::string_view(&report_only, 1),
+           EncodeSized(violation.directive),
+           EncodeSized(violation.effective_directive),
+           EncodeSized(violation.console_message),
+           EncodeSized(violation.blocked_url), EncodeSized(violation.header),
+           EncodeSized(violation.source_url),
+           EncodeUint32(violation.source_line),
+           EncodeUint32(violation.source_column)}));
 }
 
 bool ViolationFits(const PageViolation& violation) {
@@ -3296,8 +3294,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.about_blank_initiator = DecodeUint64(payload.substr(0, 8));
       const uint8_t kind = static_cast<uint8_t>(payload[8]);
-      if (kind >
-          static_cast<uint8_t>(PageLocalNavigationKind::kBlobUrlNotFound)) {
+      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kSrcdoc)) {
         return base::unexpected("a local navigation of no kind");
       }
       frame.local_navigation_kind = static_cast<PageLocalNavigationKind>(kind);

@@ -256,13 +256,13 @@ def _fetch_request(
 
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
-    their count and each one's size and bytes."""
+    their count and each one's size and bytes. No form submission and no source location follow them."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
         f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
-        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + b'\\x00'"
+        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) + b'\\x00'"
     )
 
 
@@ -743,7 +743,7 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "local-navigation-of-no-kind",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 6))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 7))",
             "the library refused a message from the Page: a local navigation of no kind",
             id="local-navigation-of-no-kind",
         ),
