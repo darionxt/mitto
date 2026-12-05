@@ -162,6 +162,16 @@ std::u16string ResolvedURL::FragmentIdentifierWithLeadingNumberSign() const {
   return u"#" + Component(parsed_.ref);
 }
 
+std::u16string ResolvedURL::FragmentIdentifier() const {
+  // Empty but present refs ("foo.com/bar#") should result in the empty
+  // string, which ComponentStringView will produce. Nonexistent refs
+  // should be the null string.
+  if (!parsed_.ref.is_valid()) {
+    return std::u16string();
+  }
+  return Component(parsed_.ref);
+}
+
 bool ResolvedURL::IsStandard() const {
   if (is_null_ || parsed_.scheme.is_empty()) {
     return false;

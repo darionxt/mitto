@@ -11,6 +11,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -208,8 +209,15 @@ class PerIsolateData {
   bool FirstReachOfKnownGap(uint16_t number);
   // Reports a Known Gap, once for each document.
   void ReportKnownGap(uint16_t number, std::string_view name);
+  // Reports a Known Gap inside a member's behaviour, which has no number of
+  // the generator's, by the name the listing gives the member, such as
+  // "new WebSocket", once for each document.
+  void ReportKnownGapOfBehaviour(std::string_view name);
   // Forgets the Known Gaps reported, for a new document.
-  void StartDocument() { reported_known_gaps_.clear(); }
+  void StartDocument() {
+    reported_known_gaps_.clear();
+    reported_behaviour_gaps_.clear();
+  }
 
   // The private symbol under which an object keeps what the setter of the
   // Known Gap of `number` stored, or the object its getter gave.
@@ -258,6 +266,7 @@ class PerIsolateData {
   KnownGapReporter known_gap_reporter_;
   ConsoleWarningReporter console_warning_reporter_;
   std::vector<bool> reported_known_gaps_;
+  std::set<std::string, std::less<>> reported_behaviour_gaps_;
   std::vector<v8::Eternal<v8::Private>> known_gap_privates_;
   ObjectHooks object_hooks_;
   std::vector<DictionaryContext> dictionary_contexts_;

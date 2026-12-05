@@ -152,6 +152,12 @@ void PerIsolateData::ReportKnownGap(uint16_t number, std::string_view name) {
   }
 }
 
+void PerIsolateData::ReportKnownGapOfBehaviour(std::string_view name) {
+  if (reported_behaviour_gaps_.emplace(name).second && known_gap_reporter_) {
+    known_gap_reporter_.Run(name);
+  }
+}
+
 v8::Local<v8::Private> PerIsolateData::KnownGapPrivate(v8::Isolate* isolate,
                                                        uint16_t number) {
   if (known_gap_privates_.size() <= number) {

@@ -89,12 +89,10 @@ def _is_byte_span(idl_type: IdlType) -> bool:
 
 
 def _is_enforce_range(idl_type: IdlType) -> bool:
-    """Whether the type is an [EnforceRange] integer, which converts with Web IDL's range checks."""
-    return (
-        idl_type.kind is TypeKind.INTEGER
-        and not idl_type.nullable
-        and [key for key, _ in idl_type.extended_attributes.entries] == ["EnforceRange"]
-    )
+    """Whether the type is an [EnforceRange] integer, nullable or not, which converts with Web IDL's range checks."""
+    return idl_type.kind is TypeKind.INTEGER and [key for key, _ in idl_type.extended_attributes.entries] == [
+        "EnforceRange"
+    ]
 
 
 # The trusted types of Trusted Types that a union beside a string loses, each giving its data (reduce()).
@@ -767,6 +765,21 @@ class TypeMapper:
         cpp_type = self.value_type(idl_type, where)
         if kind is TypeKind.BOOLEAN:
             return [f"const bool {target} = {value}->BooleanValue(isolate);"]
+        if _is_enforce_range(idl_type) and idl_type.nullable:
+            # Web IDL: null and undefined convert to null, and anything else as the type does, with its range checks,
+            # as WebTransportOptions' anticipatedConcurrentIncomingUnidirectionalStreams does.
+            element = cpp_type.removeprefix("std::optional<").removesuffix(">")
+            return [
+                f"{cpp_type} {target};",
+                f"if (!{value}->IsNullOrUndefined()) {{",
+                f"  {element} {target}_value;",
+                f'  if (!FromV8IntegerEnforceRange(isolate, {value}, "{idl_type.name}", exception_state, '
+                f"&{target}_value)) {{",
+                f"    {site.fail}",
+                "  }",
+                f"  {target} = {target}_value;",
+                "}",
+            ]
         if _is_enforce_range(idl_type):
             # Web IDL's ConvertToInt() with [EnforceRange], as Blink's EnforceRange conversions do.
             return [

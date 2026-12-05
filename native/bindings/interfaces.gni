@@ -3444,6 +3444,31 @@ mitto_bindings_interfaces = [
     implemented = [ "setlike" ]
   },
   {
+    name = "WebSocket"
+    file = "websocket"
+
+    # The bindings run its event handler attributes. Its connection is a Known
+    # Gap that its constructor reports.
+    implemented = [
+      "url",
+      "readyState",
+    ]
+  },
+  {
+    name = "WebTransport"
+    file = "web_transport"
+
+    # Its connection is a Known Gap that its constructor reports.
+    implemented = [
+      "ready",
+      "closed",
+    ]
+  },
+  {
+    name = "WebTransportError"
+    file = "web_transport_error"
+  },
+  {
     name = "Window"
     file = "window"
     implemented = [

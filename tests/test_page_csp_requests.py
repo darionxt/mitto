@@ -10,10 +10,15 @@ sheets, an @import and images of the parser and of a script, a data: image and a
 and of a module, and a worker whose own policy holds its fetch() and importScripts(); a prefetch; an object; an image
 that the preload scanner finds while the parser waits; and the default favicon and an icon link's under a report-only
 img-src, and an icon link whose relations name a touch icon too, in each order, each recorded in a profile of its own, as
-Chrome's favicon service asks once for an origin. The expected values in tests/data/csp_requests_cases.json, which
+Chrome's favicon service asks once for an origin. Other cases make WebSockets and WebTransports, of a window and of a
+worker, whose constructors connect-src holds: what each constructor threw, a refused socket's url, readyState and events,
+a refused transport's two rejected promises, and a page's uncaught rejection of one. A socket or transport that its
+policy allows goes to /ws-open or /wt-open, which Chrome connects and the Page does not, a Known Gap, so what Chrome's
+connection said and asked for there is left out. The expected values in tests/data/csp_requests_cases.json, which
 holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
-what each request came to, the fields of each securitypolicyviolation event, the page's console lines, and the methods
-and paths that each origin was asked for, so that a request that a policy refuses never reaches a server.
+what each request came to, the fields of each securitypolicyviolation event, the page's console lines, its uncaught
+errors where a case has them, and the methods and paths that each origin was asked for, so that a request that a policy
+refuses never reaches a server.
 """
 
 from __future__ import annotations
@@ -169,6 +174,32 @@ def test_requests_hold_to_the_policy_as_chrome_s_do(name: str) -> None:
         # The default favicon, which Chrome's favicon service asked for in the first case of its record alone, as it
         # keeps it for the origin, is left out, but of the favicon cases, each recorded in a profile of its own.
         asked = sorted([list(hit) for hit in hits if hit[2] != "/favicon.ico" or name.startswith("favicon-")])
+        uncaught = [_as_recorded(error.split("\n", 1)[0], origins) for error in page.uncaught_errors]
     assert settled == expected["value"]
     assert console == expected["console"]
     assert asked == expected["hits"]
+    if "uncaught" in expected:
+        assert uncaught == expected["uncaught"]
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(
+    ("name", "reported"),
+    [
+        ("websocket-no-policy", ["new WebSocket"]),
+        ("websocket-connect-none", []),
+        ("webtransport-connect-self", ["new WebTransport"]),
+        ("webtransport-connect-none", []),
+    ],
+)
+def test_a_socket_that_its_policy_allows_reports_its_connection_as_a_known_gap(name: str, reported: list[str]) -> None:
+    # A socket or a transport that passes its constructor's checks connects nothing, which the Page reports once for its
+    # document; one that its policy refuses reports nothing, as it would not connect in Chrome either.
+    with _page_of(_CASES[name]) as (page, _, _):
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        found = _out_of(page)
+        while (found is None or not found.get("done")) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            found = _out_of(page)
+        gaps = [gap for gap in page.known_gaps if gap in ("new WebSocket", "new WebTransport")]
+    assert gaps == reported
