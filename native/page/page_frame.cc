@@ -1574,8 +1574,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // A form's POST goes nowhere, a Known Gap, into an object's or an embed's
   // frame, which the Session has no Baselines of, and with a body that leaves
   // its request no room in a frame, of nearly 16 MiB, which streaming would
-  // send without its size: Chrome sends both. The navigation that waits goes
-  // on.
+  // send without its size: Chrome sends both. The frame's navigation that
+  // waited stopped as the submission was planned, as Chrome's does.
   if (request.post_body) {
     const HTMLFrameOwnerElement* const owner = parent_ ? Owner() : nullptr;
     if (owner && (owner->OwnerType() == FrameOwnerElementType::kObject ||
@@ -2955,6 +2955,18 @@ Document* PageFrame::CommitNavigation(
   // scrollRestoration among it, at the URL its response came from.
   HistoryItem item;
   int64_t traversed_item_sequence_number = 0;
+  // The form's POST that the navigation sent, a traversal's from its entry,
+  // which the document's loader keeps, and its entry with it, for a reload to
+  // send again, as SetHistoryItemStateForCommit() has it, if the Session says
+  // that the last hop was a POST: a 303 made it a GET.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
+  if (current_->posted()) {
+    post_body = traversal ? traversal_target->form_data
+                          : provisional_request_.post_body;
+    post_content_type = traversal ? traversal_target->form_content_type
+                                  : provisional_request_.post_content_type;
+  }
   if (traversal) {
     traversed_item_sequence_number = traversal_target->item_sequence_number;
     // A redirect leaves nothing of the entry for the response: no state, and
@@ -2972,6 +2984,12 @@ Document* PageFrame::CommitNavigation(
         old_history_item ? &*old_history_item : nullptr, url, type,
         HistoryNavigationType::kDifferentDocument);
   }
+  if (!post_body) {
+    post_content_type.clear();
+  }
+  document.SetLoaderPost(post_body, post_content_type);
+  item.form_data = std::move(post_body);
+  item.form_content_type = std::move(post_content_type);
   Window& window = *document.DefaultView();
   if (parent_) {
     // A child frame's document has its frame's entry in the session history,
@@ -3195,15 +3213,17 @@ bool PageFrame::IgnoresLeavingDocument() {
 }
 
 bool PageFrame::MayStoreDocument(const Document& document) const {
-  // PopulateReasonsForMainDocument(): a response of status 200, to a GET,
-  // which each navigation of a Page is, and no unload listener, which the
-  // window has where the seed does not deprecate unload for its document.
-  // The sticky features that a Page has: a parser that was stopped while it
-  // parsed, WebOTP and the password store, and, for a no-store response, a
-  // script's request whose response said no-store too.
+  // PopulateReasonsForMainDocument(): a response of status 200, a document
+  // whose method is GET, as Chrome's last_http_method() is the method of its
+  // navigation's last hop until pushState() or replaceState() makes it GET,
+  // and no unload listener, which the window has where the seed does not
+  // deprecate unload for its document. The sticky features that a Page has:
+  // a parser that was stopped while it parsed, WebOTP and the password store,
+  // and, for a no-store response, a script's request whose response said
+  // no-store too.
   return current_ && window_ && current_->status() == 200 &&
-         !window_->HasEventListeners(u"unload") && !document.ParserAborted() &&
-         !window_->UsedBackForwardCacheBlocker() &&
+         !document.LoaderPostBody() && !window_->HasEventListeners(u"unload") &&
+         !document.ParserAborted() && !window_->UsedBackForwardCacheBlocker() &&
          !(current_->no_store() && window_->ReceivedNoStoreForScriptRequest());
 }
 

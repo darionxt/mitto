@@ -22,6 +22,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._page import Page, PageNavigation
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 300
@@ -189,3 +190,61 @@ def test_a_post_too_large_for_a_message_goes_nowhere(served: Served) -> None:
     paths = [request["path"] for request in served.requests if request["method"] == "POST"]
     assert "/large" not in paths
     assert "/small" in paths
+
+
+# What Chrome for Testing 157.0.8103.79 gave as a tab went back to a top-level form POST's document, whose script had
+# noted its pagehide and pageshow: [window.marker, sessionStorage.hide, sessionStorage.show, its navigation's type, its
+# title, its path], and the requests after the tab's start at /page. Its back/forward cache keeps no document whose
+# method is not GET, so the document comes again from the HTTP cache, with no request, but keeps one once pushState()
+# made its method GET.
+_TOP_LEVEL_POST_THEN_BACK = {
+    "plain": [None, "false,", None, "back_forward", "POST /top-plain", "/top-plain"],
+    "push_state": [1, "true,", "true,", "navigate", "POST /top-push_state", "/top-push_state?pushed"],
+}
+
+
+@pytest.mark.parametrize("kind", list(_TOP_LEVEL_POST_THEN_BACK))
+def test_a_top_level_post_s_document_is_kept_only_once_push_state_makes_its_method_get(
+    served: Served, kind: str
+) -> None:
+    _library()
+    at = f"/top-{kind}?pushed" if kind == "push_state" else f"/top-{kind}"
+    note = (
+        "window.marker = 1;"
+        " addEventListener('pagehide', e => { sessionStorage.hide = (sessionStorage.hide || '') + e.persisted + ','; });"
+        " addEventListener('pageshow', e => { sessionStorage.show = (sessionStorage.show || '') + e.persisted + ','; });"
+    )
+    if kind == "push_state":
+        note += f" history.pushState(null, '', '{at}');"
+    state = (
+        "JSON.stringify([window.marker ?? null, sessionStorage.hide ?? null, sessionStorage.show ?? null,"
+        " performance.getEntriesByType('navigation')[0].type, document.title, location.pathname + location.search])"
+    )
+
+    def next_document(page: Page) -> PageNavigation:
+        while (navigation := page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)).same_document:
+            pass
+        return navigation
+
+    with (
+        mitto.Session(cache="memory") as session,
+        session._open_page(served.url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        before = len(served.requests)
+        page.evaluate(
+            f"document.body.insertAdjacentHTML('beforeend', '<form method=post action=/top-{kind}>"
+            "<input name=a value=1></form>'); document.forms[document.forms.length - 1].submit(); 0"
+        )
+        assert next_document(page).url.endswith(f"/top-{kind}")
+        page.evaluate(note + f" location.href = '/next-{kind}'; 0")
+        assert next_document(page).url.endswith(f"/next-{kind}")
+        page.evaluate("history.back(); 0")
+        assert next_document(page).restored == (kind == "push_state")
+        page.evaluate("new Promise(r => setTimeout(r, 300))")
+        value = json.loads(page.evaluate(state))
+    assert value == _TOP_LEVEL_POST_THEN_BACK[kind]
+    requests = [request for request in served.requests[before:] if request["path"] != "/favicon.ico"]
+    assert [(request["method"], request["path"], request.get("body")) for request in requests] == [
+        ("POST", f"/top-{kind}", "a=1"),
+        ("GET", f"/next-{kind}", None),
+    ]

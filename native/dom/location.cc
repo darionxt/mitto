@@ -297,8 +297,9 @@ void Location::Replace(const std::u16string& url,
   SetLocation(url, exception_state, FrameLoadType::kReplaceCurrentItem);
 }
 
-// LocalFrame::Reload(): the document's URL again, validating what the cache
-// holds, with no rate limit, and nothing for a javascript: URL, nor for the
+// LocalFrame::Reload(): the document's URL again, with the form's POST that
+// its entry keeps, validating what the cache holds, with no rate limit, and
+// nothing for a javascript: URL, nor for the
 // initial about:blank that FrameLoader::Init() commits, whose DocumentLoader
 // has no HistoryItem, so that a lazy frame's deferred navigation goes on,
 // unless a navigation within it gave it one, which document.open() does not.
@@ -308,13 +309,10 @@ void Location::Reload() {
       !window_->GetDocument().LoaderHasHistoryItem()) {
     return;
   }
-  const GURL url(window_->GetDocument().UrlForBinding());
-  if (url.SchemeIs("javascript")) {
+  const FrameLoadRequest request = ResourceRequestForReload(*window_);
+  if (request.url.SchemeIs("javascript")) {
     return;
   }
-  FrameLoadRequest request;
-  request.url = url;
-  request.reason = ClientNavigationReason::kReload;
   StartNavigation(*window_, request, FrameLoadType::kReload);
 }
 

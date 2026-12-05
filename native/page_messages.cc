@@ -307,7 +307,7 @@ int64_t DecodeInt64(std::string_view bytes) {
 constexpr uint32_t kMostRedirects = 20;
 
 // The fixed part of a response's payload, before its URL.
-constexpr size_t kResponseStartedFixedSize = 166;
+constexpr size_t kResponseStartedFixedSize = 167;
 
 // The times of a PageLoadTiming, in the order they travel.
 std::array<int64_t PageLoadTiming::*, 10> LoadTimingTimes() {
@@ -1932,12 +1932,13 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   const uint8_t cross_origin_redirect = static_cast<uint8_t>(bytes[119]);
   const uint8_t restarted = static_cast<uint8_t>(bytes[120]);
   const uint8_t opaque = static_cast<uint8_t>(bytes[121]);
-  response.received_bytes = DecodeInt64(bytes.substr(122, 8));
-  response.redirect_count = DecodeUint32(bytes.substr(130, 4));
-  response.first_request_start = DecodeInt64(bytes.substr(134, 8));
-  response.last_redirect_end = DecodeInt64(bytes.substr(142, 8));
-  response.critical_ch_restart = DecodeInt64(bytes.substr(150, 8));
-  response.padding = DecodeInt64(bytes.substr(158, 8));
+  const uint8_t posted = static_cast<uint8_t>(bytes[122]);
+  response.received_bytes = DecodeInt64(bytes.substr(123, 8));
+  response.redirect_count = DecodeUint32(bytes.substr(131, 4));
+  response.first_request_start = DecodeInt64(bytes.substr(135, 8));
+  response.last_redirect_end = DecodeInt64(bytes.substr(143, 8));
+  response.critical_ch_restart = DecodeInt64(bytes.substr(151, 8));
+  response.padding = DecodeInt64(bytes.substr(159, 8));
   bytes.remove_prefix(kResponseStartedFixedSize);
   if (!times_valid || socket_reused > 1 || timing_allow_passed > 1 ||
       validated > 1 || cross_origin_redirect > 1 || restarted > 1 ||
@@ -1969,7 +1970,7 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   std::string_view referrer;
   std::string_view sniffed_mime_type;
   if (response.status < 0 || redirected > 1 || cors > 1 || spdy > 1 ||
-      alpn > 1 || !IsConnection(response.connection) ||
+      alpn > 1 || posted > 1 || !IsConnection(response.connection) ||
       !TakeSized(bytes, url) || !TakeSized(bytes, status_text) ||
       !TakeSized(bytes, connection_info) ||
       !TakeSized(bytes, alpn_negotiated_protocol) ||
@@ -1996,6 +1997,7 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   response.connection_info = std::string(connection_info);
   response.alpn_negotiated_protocol = std::string(alpn_negotiated_protocol);
   response.referrer = std::string(referrer);
+  response.posted = posted == 1;
   response.sniffed_mime_type = std::string(sniffed_mime_type);
   response.headers = std::string(bytes);
   return response;
@@ -2488,13 +2490,14 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
   for (int64_t PageLoadTiming::* time : LoadTimingTimes()) {
     timing += EncodeInt64(response.timing.*time);
   }
-  const std::array<char, 6> flags = {
+  const std::array<char, 7> flags = {
       response.timing.socket_reused ? '\1' : '\0',
       response.timing_allow_passed ? '\1' : '\0',
       response.validated ? '\1' : '\0',
       response.cross_origin_redirect ? '\1' : '\0',
       response.restarted_for_critical_ch ? '\1' : '\0',
-      response.opaque ? '\1' : '\0'};
+      response.opaque ? '\1' : '\0',
+      response.posted ? '\1' : '\0'};
   return EncodeFrame(
       PageMessage::kResponseStarted,
       base::StrCat(

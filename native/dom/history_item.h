@@ -80,6 +80,11 @@ struct HistoryItem {
   // Chrome's FrameNavigationEntry::protect_url_in_navigation_api() does for an
   // entry made under a referrer policy of no-referrer or origin.
   bool protect_url_in_navigation_api = false;
+  // The form's POST that its document's loader holds as the entry commits,
+  // which a reload of the entry sends again: its body and its Content-Type,
+  // as Blink's form_data_ and form_content_type_. None for a GET.
+  std::optional<std::string> form_data;
+  std::string form_content_type;
 };
 
 }  // namespace mitto

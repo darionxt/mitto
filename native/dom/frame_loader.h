@@ -111,6 +111,12 @@ void StartNavigation(Window& window,
                      const FrameLoadRequest& request,
                      FrameLoadType type);
 
+// FrameLoader::ResourceRequestForReload(): what location.reload() and
+// history.go(0) start: the document's URL, with the form's POST that its
+// current entry keeps, as HistoryItem::GenerateResourceRequest() gives it.
+// navigation.reload() starts a GET.
+FrameLoadRequest ResourceRequestForReload(Window& window);
+
 // NavigationRateLimiter::CanProceed() for the window's frame: whether one more
 // navigation, pushState(), replaceState() or history.go() may go, at most 200
 // in 10 seconds, with a warning in the console for the first past that.

@@ -851,6 +851,18 @@ void StartNavigation(Window& window,
   client->BeginNavigation(navigation);
 }
 
+FrameLoadRequest ResourceRequestForReload(Window& window) {
+  FrameLoadRequest request;
+  request.url = GURL(window.GetDocument().UrlForBinding());
+  request.reason = ClientNavigationReason::kReload;
+  if (const HistoryItem* const item = window.CurrentHistoryItem();
+      item && item->form_data) {
+    request.post_body = item->form_data;
+    request.post_content_type = item->form_content_type;
+  }
+  return request;
+}
+
 bool CanProceedWithNavigation(Window& window) {
   return RateLimiterOf(window).CanProceed(window);
 }
@@ -914,6 +926,12 @@ void UpdateForSameDocumentNavigation(
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
+  // As Blink's is_history_api_or_app_history_navigation: pushState(),
+  // replaceState() and an intercepted navigation make the document's method
+  // GET, and a fragment's navigation or a traversal keeps its POST.
+  if (navigation_type != SameDocumentNavigationType::kFragment) {
+    document.SetLoaderPost(std::nullopt, std::string());
+  }
   HistoryItem item;
   if (type == FrameLoadType::kBackForward && history_item) {
     item = *history_item;
@@ -942,6 +960,10 @@ void UpdateForSameDocumentNavigation(
     // committed, which a meta element's later policy does not change.
     item.protect_url_in_navigation_api = document.ProtectsUrlInNavigationApi();
   }
+  // SetHistoryItemStateForCommit(): the entry, a traversal's too, takes the
+  // document's POST, if it has one.
+  item.form_data = document.LoaderPostBody();
+  item.form_content_type = document.LoaderPostContentType();
   window.SetCurrentHistoryItem(item);
   // SetHistoryItemStateForCommit(): the loader has the entry now, even the
   // initial about:blank's, which a reload then reloads.

@@ -347,13 +347,14 @@
       return value;
     });
   }
-  for (const how of ["location", "navigation"]) {
+  for (const how of ["location", "navigation", "history"]) {
     await run(`reload_by_${how}`, async () => {
       const iframe = await frame("r-" + how);
       await post(iframe, `<form method=post action="/reload-${how}" target=r-${how}><input name=a value=1></form>`);
       const loaded = landed(iframe);
       if (how === "location") iframe.contentWindow.location.reload();
-      else iframe.contentWindow.navigation.reload();
+      else if (how === "navigation") iframe.contentWindow.navigation.reload();
+      else iframe.contentWindow.history.go(0);
       const value = {loaded: await loaded, ...state(iframe)};
       iframe.remove();
       return value;
@@ -405,6 +406,22 @@
     iframe.remove();
     return value;
   });
+  // A reload after a navigation within a POST's document: one to a fragment keeps the POST, and pushState() makes the
+  // document's method GET.
+  for (const how of ["fragment", "push_state"]) {
+    await run(`reload_after_a_${how}_in_a_post`, async () => {
+      const iframe = await frame("w-" + how);
+      await post(iframe, `<form method=post action="/within-${how}" target=w-${how}><input name=a value=1></form>`);
+      if (how === "fragment") iframe.contentWindow.location.hash = "x";
+      else iframe.contentWindow.history.pushState(null, "", `/within-${how}?pushed`);
+      await sleep(100);
+      const loaded = landed(iframe);
+      iframe.contentWindow.location.reload();
+      const value = {loaded: await loaded, ...state(iframe)};
+      iframe.remove();
+      return value;
+    });
+  }
   // A frame whose parent and grandparent are both at /page: Chrome's browser cancels a GET of /page there, as the
   // frame would embed its own URL a third time, and lets a form's POST to it go.
   for (const method of ["get", "post"]) {

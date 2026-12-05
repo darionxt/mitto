@@ -913,6 +913,23 @@ class Document : public Node {
   // does not.
   bool LoaderHasHistoryItem() const { return loader_has_history_item_; }
   void SetLoaderHasHistoryItem() { loader_has_history_item_ = true; }
+  // Blink's DocumentLoader's http_body_ and http_content_type_ while its
+  // http_method_ is POST: the form's POST that the document's navigation sent
+  // last, which each entry of the document takes for a reload to send again
+  // (SetHistoryItemStateForCommit()), and which pushState(), replaceState()
+  // and an intercepted navigation end, as they make the method GET. Chrome's
+  // back/forward cache keeps no document whose method is not GET.
+  const std::optional<std::string>& LoaderPostBody() const {
+    return loader_post_body_;
+  }
+  const std::string& LoaderPostContentType() const {
+    return loader_post_content_type_;
+  }
+  void SetLoaderPost(std::optional<std::string> body,
+                     std::string content_type) {
+    loader_post_body_ = std::move(body);
+    loader_post_content_type_ = std::move(content_type);
+  }
   // Blink's Document::SetTransformSource(): the tree that the document's
   // xml-stylesheet transform reads, its source as the parser received it,
   // which the parser leaves it at its end (document_xslt.h).
@@ -1191,6 +1208,8 @@ class Document : public Node {
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
   bool loader_has_history_item_ = true;
+  std::optional<std::string> loader_post_body_;
+  std::string loader_post_content_type_;
   bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;

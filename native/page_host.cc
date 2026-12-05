@@ -2315,6 +2315,20 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   if (asked.body) {
     body.emplace(asked.body->begin(), asked.body->end());
   }
+  // FrameLoader::ResourceRequestForReload(): a reload of a form's POST sends
+  // the entry's form data again, which keeps its identifier, as Blink's
+  // HistoryItem keeps the EncodedFormData, so the cache keys its response as
+  // it did the first one's.
+  if (asked.reload && is_navigation && body && asked.method == "POST") {
+    const auto record =
+        records_.find(top_level ? TopDocumentOf(context_id) : asked.target);
+    if (record != records_.end() && record->second.post &&
+        record->second.post->body == *body &&
+        headers.GetHeader(net::HttpRequestHeaders::kContentType) ==
+            record->second.post->content_type) {
+      options.upload_identifier = record->second.post->upload_identifier;
+    }
+  }
   // A fetch() whose body is a stream: a chunked upload, which //net makes
   // only over HTTP/2 or HTTP/3, as Chrome's ChunkedDataPipeUploadDataStream
   // allows no HTTP/1.1, of mode cors-with-forced-preflight, as Blink's
@@ -3182,6 +3196,7 @@ bool PageHost::StartResponse(Request& request,
     response.critical_ch_restart = Microseconds(event.critical_ch_restart);
     if (request.is_navigation()) {
       response.referrer = event.referrer;
+      response.posted = request.navigation_post().has_value();
     }
     // URLLoader::DidRead() gives the head the type that it sniffed, which
     // net::SniffMimeType() takes from its tables, or from the type before.

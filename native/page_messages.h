@@ -1147,6 +1147,13 @@ struct PageResponseStarted {
   // //net kept it through each redirect, which the document gives as
   // document.referrer: empty for none and for every other request.
   std::string referrer;
+  // For the navigation of a document, whether its last hop was a POST: a
+  // form's, which a 307 or a 308 keeps, or a traversal's that repeats one,
+  // as Chrome's browser keeps the method that the frame committed with
+  // last. Its back/forward cache keeps no document of a POST
+  // (kHTTPMethodNotGET), and the document's entry keeps the form's data for
+  // a reload to send again. False for every other request.
+  bool posted = false;
   // The MIME type that the network service sniffed from the start of the
   // body of a response that it held back, which its URLResponseHead gives
   // Blink as the response's, and which a document then takes in place of
