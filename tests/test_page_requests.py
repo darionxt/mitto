@@ -616,7 +616,7 @@ def test_fetch_later_throws_chromes_errors_and_holds_its_quota(session: mitto.Se
 # the origin of `url` from the QuotaExceededError of a 1 MiB body, fill(url, n) queues a deferred request of n bytes as
 # Blink counts them, fillers are seven origins of other sites to fill, frame(src) appends an iframe and waits for its load,
 # and ask(frame, script) runs a script in a frame of any origin and gives back its result, through the page's own
-# postMessage(), as a page reaches a window of another origin only so until #286.
+# postMessage().
 _FETCH_LATER_HELPERS = r"""
 const BIG = new Uint8Array(1 << 20);
 const fillers = [1, 2, 3, 4, 5, 6, 7].map((i) => `http://f${i}.localhost:${location.port}/fill`);
