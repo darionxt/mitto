@@ -25,11 +25,15 @@
 
 #include "mitto/dom/svg_use_element.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 
 #include "base/functional/bind.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_svg_use_element.h"
 #include "mitto/dom/document.h"
@@ -40,6 +44,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -54,7 +59,36 @@ Window* ActiveWindowOf(const Document& document) {
   return window;
 }
 
+// Whether `feature` is on for the Page, or on, its setting for stable, with
+// no isolate that has the bindings' data.
+bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
+}
+
 }  // namespace
+
+// Blink's IncrementLoadEventDelayCount.
+class SVGUseElement::LoadEventDelay {
+ public:
+  explicit LoadEventDelay(Document& document) : document_(&document) {
+    document.IncrementLoadEventDelayCount();
+  }
+
+  LoadEventDelay(const LoadEventDelay&) = delete;
+  LoadEventDelay& operator=(const LoadEventDelay&) = delete;
+
+  ~LoadEventDelay() {
+    if (Document* const document = document_.Get()) {
+      document->DecrementLoadEventDelayCount();
+    }
+  }
+
+ private:
+  cppgc::WeakPersistent<Document> document_;
+};
 
 // static
 SVGUseElement* SVGUseElement::Create(Document& document) {
@@ -63,6 +97,8 @@ SVGUseElement* SVGUseElement::Create(Document& document) {
 
 SVGUseElement::SVGUseElement(Document& document)
     : SVGGraphicsElement(document, u"use") {}
+
+SVGUseElement::~SVGUseElement() = default;
 
 const bindings::WrapperTypeInfo* SVGUseElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGUseElement::kWrapperTypeInfo;
@@ -143,11 +179,18 @@ void SVGUseElement::UpdateTargetReference(
     pending_event_ = 0;
     return;
   }
-  // AllowSvgUseToReferenceExternalDocumentRoot: a URL without a fragment
-  // names the root of the other document, which is fetched too. Blink's
-  // content never keeps the URL that it compares with this one, so each
-  // change fetches again, which the document's resource of the URL answers
-  // if the fetcher lets it.
+  // A URL without a fragment names the root of the other document, which is
+  // fetched too with AllowSvgUseToReferenceExternalDocumentRoot, and leaves
+  // the element as it was without.
+  if (!element_url_.has_ref() &&
+      !IsStableFeatureEnabled(
+          bindings::RuntimeFeature::
+              kAllowSvgUseToReferenceExternalDocumentRoot)) {
+    return;
+  }
+  // Blink's content never keeps the URL that it compares with this one, so
+  // each change fetches again, which the document's resource of the URL
+  // answers if the fetcher lets it.
   pending_event_ = 0;
   FetchParameters params;
   params.url = element_url_;
@@ -163,6 +206,7 @@ void SVGUseElement::UpdateDocumentContent(Resource* document_content) {
   }
   // The fetch that the element lets go goes on, which nothing cancels.
   notification_pending_ = false;
+  notification_delay_.reset();
   if (Resource* const previous = document_content_.Get()) {
     document_content_ = nullptr;
     previous->RemoveClient(this);
@@ -194,20 +238,15 @@ void SVGUseElement::QueueNotification(Resource& document_content) {
   }
   // The agent group's default task runner, which Blink's content posts to,
   // runs no frame's tasks; the frame's own default queue stands for it.
-  document.IncrementLoadEventDelayCount();
+  notification_delay_ = std::make_unique<LoadEventDelay>(document);
   tasks->PostTask(TaskType::kInternalDefault,
                   base::BindOnce(
                       [](const cppgc::Persistent<SVGUseElement>& element,
-                         const cppgc::Persistent<Resource>& content,
-                         const cppgc::WeakPersistent<Document>& document) {
+                         const cppgc::Persistent<Resource>& content) {
                         element->NotifyFinished(*content);
-                        if (document) {
-                          document->DecrementLoadEventDelayCount();
-                        }
                       },
                       cppgc::Persistent<SVGUseElement>(this),
-                      cppgc::Persistent<Resource>(&document_content),
-                      cppgc::WeakPersistent<Document>(&document)));
+                      cppgc::Persistent<Resource>(&document_content)));
 }
 
 void SVGUseElement::NotifyFinished(Resource& resource) {
@@ -216,10 +255,11 @@ void SVGUseElement::NotifyFinished(Resource& resource) {
     return;
   }
   notification_pending_ = false;
-  if (!IsConnected()) {
-    return;
+  if (IsConnected()) {
+    QueuePendingEvent(resource.ErrorOccurred());
   }
-  QueuePendingEvent(resource.ErrorOccurred());
+  // After the event's task holds the load event back.
+  notification_delay_.reset();
 }
 
 void SVGUseElement::QueuePendingEvent(bool is_error) {

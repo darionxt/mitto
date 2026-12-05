@@ -7,6 +7,9 @@ does was recorded from Chrome for Testing 157.0.8103.79. Each test needs a nativ
 it.
 """
 
+import base64
+import dataclasses
+import hashlib
 import threading
 import time
 from collections.abc import Iterator
@@ -936,6 +939,99 @@ def test_a_use_element_takes_a_load_of_its_url_that_an_unused_preload_of_an_imag
     # documents apart, so the second use element takes the first one's load.
     assert heard == {"first": ["load"], "second": ["load"]}
     assert _without_favicon(server.paths()).count("/sprite.svg") == 2
+
+
+@pytest.mark.parametrize(
+    ("between", "requests"),
+    [("", 1), ("root.append(use('between', 'sprite.svg#a')); await until(() => heard.between.length);", 3)],
+    ids=["images-alone", "use-between"],
+)
+def test_an_image_of_a_no_store_url_loads_again_once_a_use_element_asked_for_the_url_after_it(
+    session: mitto.Session, server: _Server, between: str, requests: int
+) -> None:
+    _svg_documents(server, "sprite")
+    url = server.page("/", _ROOT)
+
+    with _open_page(session, url) as page:
+        _use(
+            page,
+            f"""
+            if (document.readyState !== 'complete') await new Promise(resolve => addEventListener('load', resolve));
+            await sleep(0);
+            const load = image => new Promise(resolve => {{ image.onload = image.onerror = resolve; }});
+            const first = new Image();
+            first.src = 'sprite.svg';
+            await load(first);
+            {between}
+            const second = new Image();
+            second.src = 'sprite.svg';
+            await load(second);
+            """,
+        )
+
+    # kReuseNoStoreImageOnSameSrcReassignment reuses an image of a no-store response while it is the last resource that
+    # the document asked for at its URL, which an SVG document is once a use element asked for it, though the memory
+    # cache keeps the two apart.
+    assert _without_favicon(server.paths()).count("/sprite.svg") == requests
+
+
+_WRONG_DIGEST = ("Unencoded-Digest", f"sha-256=:{base64.b64encode(hashlib.sha256(b'x').digest()).decode()}:")
+
+
+@pytest.mark.parametrize(
+    ("disabled", "heard"),
+    [
+        (None, {"root": [_LOAD], "kept": [_LOAD], "data": [_ERROR], "digest": [_ERROR]}),
+        (
+            "AllowSvgUseToReferenceExternalDocumentRoot",
+            {"root": [], "kept": [_LOAD], "data": [_ERROR], "digest": [_ERROR]},
+        ),
+        ("RemoveDataUrlInSvgUse", {"root": [_LOAD], "kept": [_LOAD], "data": [_LOAD], "digest": [_ERROR]}),
+        ("CSSResourceIntegrityEnforcement", {"root": [_LOAD], "kept": [_LOAD], "data": [_ERROR], "digest": [_LOAD]}),
+    ],
+    ids=["stable", "no-document-root", "data-urls", "no-integrity-enforcement"],
+)
+def test_a_use_element_follows_the_runtime_enabled_features_of_its_page(
+    session: mitto.Session,
+    server: _Server,
+    monkeypatch: pytest.MonkeyPatch,
+    disabled: str | None,
+    heard: dict[str, list[list[object]]],
+) -> None:
+    to_option = _native.PageFeatures.to_option
+
+    def without(features: _native.PageFeatures) -> dict[str, object]:
+        turned_off = (*features.disable_blink_features, disabled) if disabled else features.disable_blink_features
+        return to_option(dataclasses.replace(features, disable_blink_features=turned_off))
+
+    monkeypatch.setattr(_native.PageFeatures, "to_option", without)
+    _svg_documents(server, "root", "kept", "other")
+    server.routes["/digest.svg"] = _Route(_SVG_DOCUMENT, 200, [("Content-Type", _SVG), _NO_STORE, _WRONG_DIGEST])
+    url = server.page("/", _ROOT)
+
+    with _open_page(session, url) as page:
+        result = _use(
+            page,
+            f"""
+            root.append(use('root', 'root.svg'), use('data', {_DATA!r}), use('digest', 'digest.svg#a'));
+            const kept = use('kept', 'kept.svg#a');
+            root.append(kept);
+            kept.setAttribute('href', 'other.svg');
+            await until(() => ['kept', 'data', 'digest'].every(name => heard[name].length));
+            await sleep(300);
+            return heard;
+            """,
+        )
+        refused = [message.text for message in page.console_messages if message.text.startswith("Unsafe attempt")]
+
+    # Without AllowSvgUseToReferenceExternalDocumentRoot a URL without a fragment fetches nothing and leaves the element
+    # with what it had; without RemoveDataUrlInSvgUse a data: URL loads; without CSSResourceIntegrityEnforcement a body
+    # that its Unencoded-Digest line does not match loads too.
+    assert result == heard
+    paths = _without_favicon(server.paths())
+    root_documents = disabled != "AllowSvgUseToReferenceExternalDocumentRoot"
+    assert ("/root.svg" in paths, "/other.svg" in paths) == (root_documents, root_documents)
+    assert refused == ([] if disabled == "RemoveDataUrlInSvgUse" else [_refused(_DATA, url)])
 
 
 # What a use element of the page's origin, one of another origin and one of a data: URL fire, in that order, what the

@@ -11,6 +11,9 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/data_url.h"
@@ -27,6 +30,7 @@
 #include "mitto/url_user_info.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -206,6 +210,15 @@ bool IsLoadEventBlockingResourceType(ResourceType type) {
     case ResourceType::kLinkPrefetch:
       return false;
   }
+}
+
+// Whether `feature` is on for the Page, or on, its setting for stable, with
+// no isolate that has the bindings' data.
+bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
 }
 
 }  // namespace
@@ -468,6 +481,19 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
   return resource;
 }
 
+const Resource* ResourceFetcher::LastAsked(const GURL& url) const {
+  const GURL key = WithoutFragment(url);
+  const Resource* last = nullptr;
+  for (size_t i = 0; i < resources_.size(); ++i) {
+    const Resource* const resource = resources_[i];
+    if (WithoutFragment(resource->Url()) == key &&
+        (!last || resource->LastAsked() > last->LastAsked())) {
+      last = resource;
+    }
+  }
+  return last;
+}
+
 bool ResourceFetcher::CanUse(const Resource& existing,
                              const FetchParameters& params) const {
   // MustRefetchDueToIntegrityMetadata(): a request with integrity metadata
@@ -525,9 +551,15 @@ bool ResourceFetcher::CanUse(const Resource& existing,
       !(existing.IsUnusedPreload() && existing.IsLinkPreload())) {
     return false;
   }
-  // Images are reused without cache validation, even with no-store, as
-  // kReuseNoStoreImageOnSameSrcReassignment has it.
-  if (existing.GetType() == ResourceType::kImage) {
+  // Images are reused without cache validation, and with no-store while the
+  // document has asked for nothing else at the URL since, as
+  // kReuseNoStoreImageOnSameSrcReassignment has it: Blink's
+  // cached_resources_map_ keeps the last resource of each URL, of any type, an
+  // SVG document too, which the memory cache keeps apart.
+  if (existing.GetType() == ResourceType::kImage &&
+      (&existing == LastAsked(existing.Url()) ||
+       !CacheControlContainsNoStore(
+           HeaderField(existing.Response().headers, "cache-control")))) {
     return true;
   }
   // An unused preload is the one a request matches, as MatchPreload() takes
@@ -593,6 +625,8 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
       (displayable && !window->AllowedByEnforcedCSP(
                           request_context, checked_url, csp_options)) ||
       (data_url && params.initiator_name == u"use" &&
+       IsStableFeatureEnabled(
+           bindings::RuntimeFeature::kRemoveDataUrlInSvgUse) &&
        !CanRequestInModeSameOrigin(*window, checked_url)) ||
       window->BlocksCredentialedSubresource(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
@@ -634,6 +668,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
       // the scanner's own request for a link, which it returns first.
       existing->SetIsLinkPreload(true);
     }
+    existing->SetLastAsked(++asks_);
     return existing;
   }
   Resource* const resource = bindings::MakeGarbageCollected<Resource>(
@@ -650,6 +685,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                                params.speculative_preload_type !=
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
+  resource->SetLastAsked(++asks_);
   resource->SetFetcher(this);
   // The memory cache let a revoked blob: URL's resources go, so a new one of
   // the URL, which a revoke from another partition lets load again, does not

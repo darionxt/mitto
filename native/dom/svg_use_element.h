@@ -42,6 +42,7 @@
 
 #include <stdint.h>
 
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -58,6 +59,7 @@ class SVGUseElement final : public SVGGraphicsElement, public ResourceClient {
   static SVGUseElement* Create(Document& document);
 
   explicit SVGUseElement(Document& document);
+  ~SVGUseElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
@@ -88,6 +90,8 @@ class SVGUseElement final : public SVGGraphicsElement, public ResourceClient {
   void DidMoveToNewDocument(Document& old_document) override;
 
  private:
+  class LoadEventDelay;
+
   // Blink's UpdateTargetReference(), for what HrefString() gives, and
   // UpdateDocumentContent().
   void UpdateTargetReference(const std::optional<std::u16string>& href);
@@ -107,6 +111,10 @@ class SVGUseElement final : public SVGGraphicsElement, public ResourceClient {
   // whether the element waits to hear of its end.
   cppgc::Member<Resource> document_content_;
   bool notification_pending_ = false;
+  // Holds the document's load event back while a task tells the element of
+  // content that had ended, as Blink's resource_load_event_delayer_ does per
+  // content, so content that the element lets go lets it go too.
+  std::unique_ptr<LoadEventDelay> notification_delay_;
   // The number of the event that a task will fire, 0 for none.
   uint64_t pending_event_ = 0;
   uint64_t last_event_ = 0;
