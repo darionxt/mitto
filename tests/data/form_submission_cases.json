@@ -37,6 +37,7 @@
   "a form that its formdata listener moves submits from its new document": "string:none /moved?a=1",
   "the formdata event's FormData writes a multipart body in the form's encoding": "string:Content-Disposition: form-data; name=\"n%e9\"%d%a%d%a%e9%92",
   "form-action refuses a GET submission": "string:submitted navigate:replace:/refused?a=1 violation:/refused?a=1,form-action,form-action,form-action 'none',enforce,0,,,0,0,about,/ navigateerror:AbortError | none",
+  "a navigation that a form-action violation's listener starts goes on": "string:navigate:/refused2?a=1:false violation navigateerror:AbortError navigate:/fallback:false | /fallback",
   "a script's modified clicks of a link and a submit button": "string:shiftKey:none,none,0 altKey:/linked,/clicked?,1 button:none,none,0 metaKey+altKey:/linked,/clicked?,1 ctrlKey+altKey:/linked,/clicked?,1 ctrlKey+shiftKey:none,none,0 none:/linked,/clicked?,1",
   ":user-valid and :user-invalid after a submission attempt": "string:before:r v s t n b q p / in invalid:true / requestSubmit:r! v+ s! t! n+ b q p / novalidate and submit():r! v+ s! t! n+ b q! p / clone:false,false / emptied:r! v! s! t! n+ b q! p / reset:r v s t n b q! p",
   "a POST submission's events": "string:submit(null,true,true,true,false,SubmitEvent) formdata"

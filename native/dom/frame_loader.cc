@@ -36,6 +36,7 @@
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
@@ -824,15 +825,23 @@ void StartNavigation(Window& window,
            .GetContentSecurityPolicy()
            ->AllowFormActionNavigation(form_action_policies, url,
                                        request.source_location)) {
+    // Only the refused navigation aborts, as the browser ends that one: a
+    // navigation that a violation listener starts meanwhile goes on.
     PostTaskInContext(
         &window, TaskType::kNetworking,
         base::BindOnce(
-            [](const cppgc::WeakPersistent<Window>& window) {
-              if (window && window->HasContext() && window->GetFrame()) {
+            [](const cppgc::WeakPersistent<Window>& window,
+               const cppgc::WeakPersistent<NavigateEvent>& refused) {
+              if (window && window->HasContext() && window->GetFrame() &&
+                  refused &&
+                  window->Navigation()->OngoingNavigateEvent() ==
+                      refused.Get()) {
                 window->Navigation()->InformAboutCanceledNavigation();
               }
             },
-            cppgc::WeakPersistent<Window>(&window)));
+            cppgc::WeakPersistent<Window>(&window),
+            cppgc::WeakPersistent<NavigateEvent>(
+                window.Navigation()->OngoingNavigateEvent())));
     return;
   }
   client->BeginNavigation(navigation);

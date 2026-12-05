@@ -605,6 +605,31 @@
     iframe.remove();
     return [events.join(" "), loads.join(" ") || "none"].join(" | ");
   });
+  await run("a navigation that a form-action violation's listener starts goes on", async () => {
+    const iframe = frame("s41");
+    const start = landed(iframe);
+    iframe.srcdoc = "<meta http-equiv=Content-Security-Policy content=\"form-action 'none'\">" +
+      "<form id=f action=/refused2><input name=a value=1></form>" +
+      "<script>function go() { document.getElementById('f').requestSubmit(); }<\/script>";
+    await start;
+    const win = iframe.contentWindow;
+    const path = (url) => String(url).replace(/^[^/]*\/\/[^/]*/, "");
+    const events = [];
+    win.navigation.addEventListener("navigate", (e) =>
+      events.push("navigate:" + path(e.destination.url) + ":" + e.signal.aborted));
+    win.navigation.addEventListener("navigateerror", (e) => events.push("navigateerror:" + e.error.name));
+    win.document.addEventListener("securitypolicyviolation", () => {
+      events.push("violation");
+      const result = win.navigation.navigate("/fallback");
+      result.committed.then(() => events.push("committed"), (e) => events.push("committed rejected:" + e.name));
+    });
+    const loads = [];
+    iframe.addEventListener("load", () => loads.push(path(iframe.contentWindow.location.href)));
+    win.go();
+    await wait(1000);
+    iframe.remove();
+    return [events.join(" "), loads.join(" ") || "none"].join(" | ");
+  });
   await run("a script's modified clicks of a link and a submit button", () =>
     holding("<a id=a target=s38 href=/linked>a</a><a id=j target=s38 href='javascript:top.jsRan.push(1)'>j</a>" +
       "<form id=f target=s39 action=/clicked><button id=b>b</button></form>", async ($) => {
