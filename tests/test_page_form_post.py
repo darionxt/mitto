@@ -47,11 +47,15 @@ class Served:
     requests: list[dict[str, Any]]
 
 
-def _cache_headers(path: str) -> list[tuple[str, str]]:
+def _path_headers(path: str) -> list[tuple[str, str]]:
     if "nostore" in path:
         return [("Cache-Control", "no-store")]
     if "maxage" in path:
         return [("Cache-Control", "max-age=3600")]
+    if "etag" in path:
+        return [("ETag", '"v"')]
+    if "form-action?none" in path:
+        return [("Content-Security-Policy", "form-action 'none'")]
     return []
 
 
@@ -86,7 +90,7 @@ def served() -> Iterator[Served]:
             if self.path.startswith("/page"):
                 self._answer(_PAGE, [])
             else:
-                self._answer(f"<title>GET {self.path}</title>".encode(), _cache_headers(self.path))
+                self._answer(f"<title>GET {self.path}</title>".encode(), _path_headers(self.path))
 
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
@@ -98,15 +102,18 @@ def served() -> Iterator[Served]:
                     "origin": self.headers.get("Origin"),
                     "referer": self.headers.get("Referer"),
                     "cache_control": self.headers.get("Cache-Control"),
+                    "if_none_match": self.headers.get("If-None-Match"),
                     "body": body.decode("latin-1"),
                 }
             )
-            if "303" in self.path:
+            if "303-fails" in self.path:
+                self._redirect(303, "http://127.0.0.1:1/after303")
+            elif "303" in self.path:
                 self._redirect(303, "/after303")
             elif "307" in self.path and "redirected" not in self.path:
                 self._redirect(307, self.path + "&redirected")
             else:
-                self._answer(f"<title>POST {self.path}</title>".encode(), _cache_headers(self.path))
+                self._answer(f"<title>POST {self.path}</title>".encode(), _path_headers(self.path))
 
         def log_message(self, format: str, *args: Any) -> None:
             pass
@@ -249,6 +256,50 @@ def test_a_traversal_to_a_frame_s_entry_whose_kind_has_no_template_fails(
         if request["path"] != "/favicon.ico"
     ]
     assert requests == [("POST", "/redirect?303"), ("GET", "/after303"), ("POST", "/second")]
+
+
+def test_a_traversal_to_a_frame_s_error_page_after_a_303_repeats_the_post_from_the_cache(served: Served) -> None:
+    """A frame's POST that a 303 sends on to a URL that fails puts its error page's entry at the URL that it started at
+    (Known Gap), whose record keeps the form's POST: a traversal to it repeats the POST from the cache alone, which has
+    no response of it, so nothing goes to the server, where a GET of the form's action would, which no hop made."""
+    _library()
+    script = """(async () => {
+      const iframe = document.createElement("iframe");
+      iframe.name = "e";
+      document.body.append(iframe);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const loaded = (ms = 3000) =>
+        new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(false), ms);
+          iframe.addEventListener("load", () => { clearTimeout(timer); resolve(true); }, {once: true});
+        });
+      const div = document.createElement("div");
+      div.innerHTML = `<form method=post target=e action="/redirect?303-fails"><input name=a value=1></form>`;
+      document.body.append(div);
+      let load = loaded();
+      div.querySelector("form").submit();
+      const failed = await load;
+      load = loaded();
+      iframe.src = "/after-error";
+      const next = await load;
+      load = loaded();
+      history.back();
+      const back = await load;
+      return JSON.stringify([failed, next, back]);
+    })()"""
+    with (
+        mitto.Session(cache="memory") as session,
+        session._open_page(served.url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        before = len(served.requests)
+        result = json.loads(page.evaluate(script, timeout=_TIMEOUT_SECONDS))
+    assert result == [True, True, True]
+    requests = [
+        (request["method"], request["path"])
+        for request in served.requests[before:]
+        if request["path"] != "/favicon.ico"
+    ]
+    assert requests == [("POST", "/redirect?303-fails"), ("GET", "/after-error")]
 
 
 # What Chrome for Testing 157.0.8103.79 gave as a tab went back to a top-level form POST's document, whose script had

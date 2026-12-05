@@ -9,6 +9,7 @@ local servers, on hosts of two sites, record what each request carried.
 import http.server
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import textwrap
@@ -195,6 +196,39 @@ _FAKE_PAGE_OF_TOO_MANY_DEFERRED_BYTES = _FAKE_PAGE_HELPERS + textwrap.dedent(
     send(220, struct.pack("<Q", 2))
     send(220, struct.pack("<Q", 1))
     send(5, struct.pack("<QB", call, 0) + b"0")
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A form's POST of the top-level document, whose response comes whole but which the Page makes no document of, then
+# requests that the server at {held} never answers, one more than the Page may have at once beside the POST.
+_FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    def form_post(number, url):
+        return (
+            struct.pack("<QQBB", 2, number, 3, 0)
+            + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, 0)
+            + sized(url.encode()) + sized(b"POST")
+            + sized(b"Content-Type: application/x-www-form-urlencoded\\n") + sized(b"")
+            + b"\\x00\\x01" + b"a=1"
+        )
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    send(8, form_post(1, "{post}"))
+    wait_for_end(1)
+    for number in range(2, 2702):
+        send(8, request(2, number, 2, "{held}"))
+    send(5, struct.pack("<QB", call, 0) + b"1")
     while channel.recv(65536):
         pass
     """
@@ -625,6 +659,21 @@ def test_a_deferred_request_past_what_the_session_holds_goes_nowhere(tmp_path: P
 
     assert printed == "posted"
     assert [path for path, _ in top.posted] == ["/later-first"]
+
+
+def test_a_post_whose_document_the_page_has_not_made_counts_among_its_requests(tmp_path: Path, top: _Server) -> None:
+    # The library holds a navigation's POST for the record of the document that the Page makes of its response, so the
+    # POST counts as one of the Page's requests until the Page makes it or lets it go, and the Page holds no more of
+    # their bodies at once than of the 2700 requests that Chrome's network service allows a renderer process.
+    with socket.create_server(("127.0.0.1", 0), backlog=64) as held:
+        program = _FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS.format(
+            python=sys.executable, post=top.url("/post"), held=f"http://127.0.0.1:{held.getsockname()[1]}/held"
+        )
+
+        printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert printed == "the library refused a message from the Page: more than 2700 requests at once"
+    assert [path for path, _ in top.posted] == ["/post"]
 
 
 @pytest.mark.parametrize(

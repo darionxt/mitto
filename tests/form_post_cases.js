@@ -501,6 +501,47 @@
     iframe.remove();
     return value;
   });
+  // A reload of a POST's document whose response has a validator, plainly and after a javascript: URL's result
+  // replaced the document, with each POST's If-None-Match from the server's record, which Chrome 157 sends with
+  // neither reload.
+  for (const how of ["plain", "replaced"]) {
+    await run(`reload_of_a_validated_post_${how}`, async () => {
+      const before = (await log()).length;
+      const iframe = await frame("v-" + how);
+      await post(
+        iframe,
+        `<form method=post action="/validated-${how}?etag" target=v-${how}><input name=a value=1></form>`,
+      );
+      if (how === "replaced") {
+        const replaced = landed(iframe);
+        iframe.contentWindow.location.href = "javascript:'<title>replaced</title>'";
+        await replaced;
+      }
+      const loaded = landed(iframe);
+      iframe.contentWindow.location.reload();
+      const value = {loaded: await loaded, ...state(iframe)};
+      value.validators = (await log())
+        .slice(before)
+        .filter((r) => r.method === "POST")
+        .map((r) => r.if_none_match ?? null);
+      iframe.remove();
+      return value;
+    });
+  }
+  // A reload of a POST's document whose policy's form-action is 'none': Chrome's browser checks a reload that sends
+  // the body again as a form's resubmission whose initiator is the document itself, so nothing goes, and the document
+  // hears of the violation.
+  await run("reload_of_a_post_s_document_whose_form_action_is_none", async () => {
+    const iframe = await frame("fa");
+    await post(iframe, `<form method=post action="/form-action?none" target=fa><input name=a value=1></form>`);
+    const violations = [];
+    iframe.contentDocument.addEventListener("securitypolicyviolation", (e) => violations.push(e.effectiveDirective));
+    const loaded = landed(iframe, 1000);
+    iframe.contentWindow.location.reload();
+    const value = {loaded: await loaded, violations, ...state(iframe)};
+    iframe.remove();
+    return value;
+  });
   // A frame whose parent and grandparent are both at /page: Chrome's browser cancels a GET of /page there, as the
   // frame would embed its own URL a third time, and lets a form's POST to it go.
   for (const method of ["get", "post"]) {
