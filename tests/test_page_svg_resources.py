@@ -228,6 +228,41 @@ def test_an_fe_image_with_no_href_asks_for_nothing_whatever_the_base_url_but_an_
     assert blocked == [["", "other", 0, 0]] * 3 + [["http://[::1/", "other", 0, 0]]
 
 
+def test_report_only_policies_hear_of_an_fe_image_with_no_url_or_one_that_is_not_valid(
+    session: mitto.Session, server: _Server
+) -> None:
+    _images(server, "last")
+    url = server.page(
+        "/",
+        "<script>window.violations = []; document.addEventListener('securitypolicyviolation', event =>"
+        " violations.push([event.blockedURI, event.violatedDirective, event.disposition]));</script>"
+        + _FILTER.format(""),
+        headers=[("Content-Security-Policy-Report-Only", "img-src 'none'")],
+    )
+
+    with _open_page(session, url) as page:
+        violations = _run(
+            page,
+            """
+            filter.append(fe(null));
+            filter.append(fe('http://[::1'));
+            filter.append(fe('/last.png'));
+            const heard = () => violations.filter(([blocked]) => !blocked.endsWith('/favicon.ico'));
+            return new Promise(resolve => {
+              const poll = () => (heard().length >= 3 ? resolve(heard()) : setTimeout(poll, 50));
+              poll();
+            });
+            """,
+        )
+
+    # Blink asks them before it blocks the request of no URL, or of one that is not valid, whose blocked URI is empty.
+    assert violations == [
+        ["", "img-src", "report"],
+        ["", "img-src", "report"],
+        [server.url("/last.png"), "img-src", "report"],
+    ]
+
+
 def test_an_fe_image_that_names_an_element_of_the_document_loads_when_that_element_changes_after_the_url_moved(
     session: mitto.Session, server: _Server
 ) -> None:

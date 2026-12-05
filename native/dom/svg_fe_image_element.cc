@@ -26,6 +26,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_svg_fe_image_element.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/html_names.h"
@@ -172,10 +173,14 @@ void SVGFEImageElement::FetchImageResource(
   params.initiator_name = LocalName();
   // ResourceFetcher::PrepareRequest() blocks a URL that is not valid, the
   // null one of no href too, with ResourceForBlockedRequest(): no request,
-  // but an entry, which the Page's fetcher leaves to its callers. It names
-  // the text that Blink's KURL keeps of a URL that does not resolve.
+  // but an entry, which the Page's fetcher leaves to its callers. It asks the
+  // report-only policies first, which report such a URL with no blocked URI,
+  // and the entry names the text that Blink's KURL keeps of a URL that does
+  // not resolve.
   if (!params.url.is_valid()) {
     if (Window* const window = GetDocument().DefaultView()) {
+      window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kImage,
+                                 params.url);
       window->AddBlockedResourceTiming(
           href ? GURL(GetDocument().UnresolvedUrlSpec(*href)) : GURL(),
           params.initiator_name, /*render_blocking=*/false);
