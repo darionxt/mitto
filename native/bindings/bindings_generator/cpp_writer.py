@@ -2202,7 +2202,7 @@ class _InterfaceWriter:
                         "// another origin reaches.",
                         "v8::Local<v8::Value> CrossOriginNamedGetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                         "                                            const std::u16string& name) {",
-                        "  return HolderOf(isolate, holder)->AnonymousNamedGetter(name);",
+                        "  return HolderOf(isolate, holder)->ChildFrameNamed(name);",
                         "}",
                     ]
                 )

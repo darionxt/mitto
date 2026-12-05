@@ -136,11 +136,7 @@ bool Window::AccessCheckCallback(v8::Local<v8::Context> accessing_context,
 }
 
 bool Window::CanAccess(const Window& accessing, const Window& target) {
-  // A window reaches itself without the keys of its agent cluster, which
-  // cost more than Blink's comparison of their IDs, as for each of the
-  // window's named properties.
-  return &accessing == &target ||
-         accessing.AgentCluster() == target.AgentCluster();
+  return accessing.AgentCluster() == target.AgentCluster();
 }
 
 // static
