@@ -523,6 +523,64 @@
     return [events.join(" "), where].join(" | ");
   });
 
+  await run("a submission to the document's own URL pushes", () =>
+    holding("<form id=f target=s32 action=/same><input name=a value=1></form>", async ($) => {
+      const iframe = frame("s32");
+      const first = landed(iframe);
+      $("f").requestSubmit();
+      await first;
+      await wait(100);
+      const types = [];
+      iframe.contentWindow.navigation.addEventListener("navigate", (e) => types.push(e.navigationType));
+      const second = landed(iframe);
+      $("f").requestSubmit();
+      const where = await second;
+      iframe.remove();
+      return [types.join(" "), where].join(" | ");
+    }));
+  await run("a text/plain GET query takes its bytes as Latin-1", () =>
+    holding("<form id=f target=s33 action=/latin method=post enctype=text/plain accept-charset=windows-1252>" +
+      "<input name=a value='é’'><button id=b formmethod=get>b</button></form>", async ($) => {
+      const iframe = frame("s33");
+      const next = landed(iframe);
+      $("b").click();
+      const where = await next;
+      iframe.remove();
+      return where;
+    }));
+  await run("a form that its formdata listener moves submits from its new document", async () => {
+    const one = frame("s34");
+    const two = frame("s35");
+    const ready = [landed(one), landed(two)];
+    one.srcdoc = "<form id=f action=/moved><input name=a value=1></form>";
+    two.srcdoc = "<p>two</p>";
+    await Promise.all(ready);
+    const form = one.contentDocument.getElementById("f");
+    form.addEventListener("formdata", () => two.contentDocument.body.append(form), {once: true});
+    const landings = [landed(one, 1000), landed(two, 1000)];
+    form.requestSubmit();
+    const where = await Promise.all(landings);
+    one.remove();
+    two.remove();
+    return where.join(" ");
+  });
+  await run("the formdata event's FormData writes a multipart body in the form's encoding", () =>
+    holding("<form id=f target=s36 action=/multi accept-charset=windows-1252><input name='né' value='é’'></form>",
+      async ($) => {
+        const iframe = frame("s36");
+        let body;
+        $("f").addEventListener("formdata", (e) => { body = new Response(e.formData).arrayBuffer(); });
+        const next = landed(iframe);
+        $("f").requestSubmit();
+        await next;
+        const bytes = Array.from(new Uint8Array(await body));
+        const text = String.fromCharCode(...bytes);
+        const part = text.slice(text.indexOf("Content-Disposition"), text.lastIndexOf("\r\n--"));
+        iframe.remove();
+        return Array.from(part, (c) => c.charCodeAt(0) < 0x80 && c >= " " ? c : "%" + c.charCodeAt(0).toString(16))
+          .join("");
+      }));
+
   // POST, which navigates nowhere in a Page yet but still fires its events.
   await run("a POST submission's events", () =>
     holding("<form id=f method=post target=s21 action=/posted><input name=a value=1></form>", async ($) => {

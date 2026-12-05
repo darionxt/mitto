@@ -326,7 +326,7 @@ FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
   for (size_t i = 0; i < entries_.size(); ++i) {
     const Entry& entry = *entries_[i];
     form_data_encoder::BeginMultiPartHeader(body.bytes, body.boundary,
-                                            base::UTF16ToUTF8(entry.name()));
+                                            Encode(entry.name()));
     if (File* const file = entry.file()) {
       // The relative path, if it has one, or else its name, unless append()
       // or set() took a file name.
@@ -337,8 +337,7 @@ FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
         name = *entry.filename();
       }
       // The header has filename="..." even for an empty name.
-      form_data_encoder::AddFilenameToMultiPartHeader(body.bytes,
-                                                      base::UTF16ToUTF8(name));
+      form_data_encoder::AddFilenameToMultiPartHeader(body.bytes, Encode(name));
       const std::string& type = file->GetBlobDataHandle()->GetType();
       form_data_encoder::AddContentTypeToMultiPartHeader(
           body.bytes, type.empty() ? "application/octet-stream" : type);
@@ -350,8 +349,7 @@ FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
       body.bytes.append(bytes.begin(), bytes.end());
       body.has_files = true;
     } else {
-      body.bytes +=
-          base::UTF16ToUTF8(NormalizeLineEndingsToCrLf(entry.value()));
+      body.bytes += Encode(NormalizeLineEndingsToCrLf(entry.value()));
     }
     body.bytes += "\r\n";
   }

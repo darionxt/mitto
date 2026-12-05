@@ -363,10 +363,12 @@ class Window final : public WindowProperties, public ExecutionContext {
 
   // Frame::ScheduleFormSubmission(): the form submission planned for the
   // window's frame, which runs `navigate` from a task of the DOM manipulation
-  // task source unless a newer one or CancelFormSubmission() has canceled
-  // it. Returns its number, for CancelFormSubmission(number), which cancels
-  // it only while it is the one planned.
-  uint64_t ScheduleFormSubmission(base::OnceClosure navigate);
+  // task source of `tasks`, the target's or, for a target of another process,
+  // the form's, unless a newer one or CancelFormSubmission() has canceled it.
+  // Returns its number, for CancelFormSubmission(number), which cancels it
+  // only while it is the one planned.
+  uint64_t ScheduleFormSubmission(WindowTasks* tasks,
+                                  base::OnceClosure navigate);
   void CancelFormSubmission() { planned_form_submission_ = 0; }
   // Frame::IsFormSubmissionPending(): a form's submission has planned the
   // navigation of the window's frame, which has not started yet.

@@ -36,10 +36,11 @@
 // that a task runs once the form has planned it (html_form_element.h).
 //
 // A POST submission's body comes with POST through the Session (#281): such a
-// submission fires its events and plans its navigation as Blink's, and then
-// navigates nowhere, a Known Gap. Chrome's browser checks the navigation to a
-// URL that is not javascript:, its redirects too, against the document's CSP
-// form-action, which a Page lets go, a Known Gap of #503.
+// submission fires its events as Blink's, and then navigates nowhere, and
+// leaves its target as it was, a Known Gap (html_form_element.h). Chrome's
+// browser checks the navigation to a URL that is not javascript:, its redirects
+// too, against the document's CSP form-action, which a Page lets go, a Known
+// Gap of #503.
 //
 // Upstream: third_party/blink/renderer/core/loader/form_submission.h
 // Upstream: third_party/blink/renderer/core/loader/form_submission.cc
@@ -116,8 +117,7 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   Window* TargetWindow() const { return target_window_.Get(); }
 
   // Blink's Navigate(): the navigation of the target's frame, unless that
-  // window has lost its frame since. A POST submission navigates nowhere but
-  // to a javascript: URL.
+  // window has lost its frame since.
   void Navigate();
 
  private:

@@ -143,7 +143,10 @@ class FormData final : public bindings::ScriptWrappable {
   size_t size() const { return entries_.size(); }
   const Entry* EntryAt(size_t index) const { return entries_[index]; }
 
-  // The entries as a multipart/form-data body, with a new boundary.
+  // The entries as a multipart/form-data body, with a new boundary, their
+  // names, strings and file names in the encoding, which a form's
+  // submission gives the FormData of its formdata event, and UTF-8 for any
+  // other.
   MultipartBody EncodeMultiPartFormData() const;
 
  private:

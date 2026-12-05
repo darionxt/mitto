@@ -181,8 +181,10 @@ bool ShouldReplaceCurrentEntry(Window& window,
   if (IsOfAnotherProcess(request.origin_window, window)) {
     return false;
   }
-  // Not for a document of another origin, which would tell the URL by it.
+  // ShouldReplaceForSameUrlNavigation(): forms push even to the same URL,
+  // and a document of another origin would tell the URL by it.
   if (request.url == GURL(document.UrlForBinding()) &&
+      !FormOf(request.source_element) &&
       !IsOfAnotherOrigin(request.origin_window, window)) {
     return true;
   }

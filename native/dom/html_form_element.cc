@@ -53,6 +53,7 @@
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/submit_event.h"
@@ -723,9 +724,16 @@ void HTMLFormElement::ScheduleFormSubmission(
   if (!form_submission) {
     return;
   }
-  // 'formdata' event handlers might disconnect the form.
+  // 'formdata' event handlers might disconnect the form, or move it into
+  // another document, whose window submits it from here on, as Blink reads
+  // GetDocument() again.
+  Document& current_document = GetDocument();
+  Window* const current_window = current_document.DefaultView();
+  if (!current_window || current_window->LostFrame()) {
+    return;
+  }
   if (!IsConnected()) {
-    window->AddConsoleMessage(
+    current_window->AddConsoleMessage(
         ConsoleLevel::kWarning,
         "Form submission canceled because the form is not connected");
     return;
@@ -738,8 +746,8 @@ void HTMLFormElement::ScheduleFormSubmission(
   if (action.is_empty()) {
     return;
   }
-  if (document.IsSandboxed(SandboxFlags::kForms)) {
-    window->AddConsoleMessage(
+  if (current_document.IsSandboxed(SandboxFlags::kForms)) {
+    current_window->AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Blocked form submission to '",
                       ElidedUrl(action.possibly_invalid_spec()),
@@ -751,9 +759,11 @@ void HTMLFormElement::ScheduleFormSubmission(
   // For javascript URLs we need to do the CSP check for 'form-action' here.
   // All other schemes are checked in the browser.
   if (is_javascript &&
-      !document.GetContentSecurityPolicy()->AllowFormAction(action)) {
+      !current_document.GetContentSecurityPolicy()->AllowFormAction(action)) {
     return;
   }
+  // Find the frame to navigate (if there's no target frame then the frame is
+  // gone).
   const cppgc::Persistent<Window> target_window(
       form_submission->TargetWindow());
   if (!target_window) {
@@ -766,30 +776,44 @@ void HTMLFormElement::ScheduleFormSubmission(
     form_submission->Navigate();
     return;
   }
-  if (Frame* const target_frame = target_window->GetFrame();
-      target_frame && !target_frame->IsNavigationAllowed()) {
+  // A POST submission's body comes with POST through the Session (#281): it
+  // navigates nowhere, and leaves the target frame, its parse and its
+  // navigations as they are, a Known Gap.
+  if (form_submission->Method() == FormSubmission::SubmitMethod::kPost) {
     return;
   }
-  Document& target_document = target_window->GetDocument();
-  // Cancel parsing if the form submission is targeted at this frame.
-  if (target_window.Get() == window) {
-    target_document.CancelParsing();
-  }
-  // Cancel pending javascript url navigations for the target frame. This new
-  // form submission should take precedence over them.
-  target_document.CancelPendingJavaScriptUrls();
-  // Cancel any pre-existing attempt to navigate the target frame which was
-  // already sent to the browser process so this form submission will take
-  // precedence over it.
-  if (NavigationClient* const client = target_window->GetNavigationClient()) {
-    client->CancelClientNavigation();
-  }
-  // Its navigateerror listeners may have taken the target's frame away.
-  if (target_window->LostFrame()) {
-    return;
+  // The form's frame's scheduler, for a target of another process, whose
+  // frame is a remote one here.
+  WindowTasks* tasks = current_window->GetTasks();
+  if (IsInSameProcess(current_window->Process(), target_window->Process())) {
+    if (Frame* const target_frame = target_window->GetFrame();
+        target_frame && !target_frame->IsNavigationAllowed()) {
+      return;
+    }
+    Document& target_document = target_window->GetDocument();
+    // Cancel parsing if the form submission is targeted at this frame.
+    if (target_window.Get() == current_window) {
+      target_document.CancelParsing();
+    }
+    // Cancel pending javascript url navigations for the target frame. This
+    // new form submission should take precedence over them.
+    target_document.CancelPendingJavaScriptUrls();
+    // Cancel any pre-existing attempt to navigate the target frame which was
+    // already sent to the browser process so this form submission will take
+    // precedence over it.
+    if (NavigationClient* const client = target_window->GetNavigationClient()) {
+      client->CancelClientNavigation();
+    }
+    // Its navigateerror listeners may have taken the target's frame away.
+    if (target_window->LostFrame()) {
+      return;
+    }
+    // Use the target frame's frame scheduler.
+    tasks = target_window->GetTasks();
   }
   last_submission_window_ = target_window.Get();
   last_submission_ = target_window->ScheduleFormSubmission(
+      tasks,
       base::BindOnce(&FormSubmission::Navigate,
                      cppgc::Persistent<FormSubmission>(form_submission.Get())));
 }

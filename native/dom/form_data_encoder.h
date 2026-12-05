@@ -56,11 +56,12 @@ std::string GenerateUniqueBoundaryString();
 void AddBoundaryToMultiPartHeader(std::string& buffer,
                                   std::string_view boundary,
                                   bool is_last_boundary = false);
-// A boundary, and a part's Content-Disposition with `name`, in UTF-8.
+// A boundary, and a part's Content-Disposition with `name`, in the FormData's
+// encoding already.
 void BeginMultiPartHeader(std::string& buffer,
                           std::string_view boundary,
                           std::string_view name);
-// The part's file name, in UTF-8.
+// The part's file name, in the FormData's encoding already.
 void AddFilenameToMultiPartHeader(std::string& buffer,
                                   std::string_view filename);
 void AddContentTypeToMultiPartHeader(std::string& buffer,

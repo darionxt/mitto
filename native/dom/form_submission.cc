@@ -34,8 +34,10 @@
 #include <string_view>
 #include <utility>
 
+#include "base/containers/span.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -48,6 +50,7 @@
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/window.h"
+#include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/visitor.h"
@@ -232,6 +235,13 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   if (!dom_form_data) {
     return nullptr;
   }
+  // Its formdata listeners may have moved the form into another document,
+  // whose window then submits it and whose frame looks for the target, as
+  // Blink reads form->GetDocument() again.
+  Window* const origin_window = form.GetDocument().DefaultView();
+  if (!origin_window) {
+    return nullptr;
+  }
 
   // A GET submission's entries are its action's query, as the form's own
   // method decides how they are written, as Blink's does. A POST
@@ -243,20 +253,27 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                 encoding_type == u"text/plain"
             ? form_data_encoder::EncodingType::kTextPlain
             : form_data_encoder::EncodingType::kFormUrlEncoded);
-    // KURL::SetQuery(): without tabs and line breaks, which a text/plain
-    // body has, and without a leading question mark.
-    std::string cleaned;
-    for (const char c : query) {
-      if (c != '\t' && c != '\n' && c != '\r') {
+    // EncodedFormData::FlattenToString(): the bytes as Latin-1, which
+    // KURL::SetQuery() writes in UTF-8, without tabs and line breaks, which a
+    // text/plain body has, and without a leading question mark.
+    bool saw_error = false;
+    const std::u16string flattened =
+        NewTextCodec(kWindows1252EncodingName)
+            ->Decode(base::as_byte_span(query), FlushBehavior::kDataEof,
+                     /*stop_on_error=*/false, saw_error);
+    std::u16string cleaned;
+    for (const char16_t c : flattened) {
+      if (c != u'\t' && c != u'\n' && c != u'\r') {
         cleaned += c;
       }
     }
-    std::string_view query_without_mark(cleaned);
-    if (query_without_mark.starts_with('?')) {
+    std::u16string_view query_without_mark(cleaned);
+    if (query_without_mark.starts_with(u'?')) {
       query_without_mark.remove_prefix(1);
     }
+    const std::string query_utf8 = base::UTF16ToUTF8(query_without_mark);
     GURL::Replacements replacements;
-    replacements.SetQueryStr(query_without_mark);
+    replacements.SetQueryStr(query_utf8);
     action_url = action_url.ReplaceComponents(replacements);
   }
 
@@ -268,7 +285,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   frame_request.source_element = submit_button
                                      ? static_cast<Element*>(submit_button)
                                      : static_cast<Element*>(&form);
-  frame_request.origin_window = window;
+  frame_request.origin_window = origin_window;
   const bool no_referrer = HasRel(form, u"noreferrer");
   if (no_referrer) {
     frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
@@ -288,8 +305,8 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   // them, opens a new window, which Chrome's pop-up blocker refuses to a
   // submission that the user did not start, and then nothing navigates. The
   // Page program's own window has no frame, and names itself alone.
-  Window* target_window = window;
-  if (Frame* const frame = window->GetFrame()) {
+  Window* target_window = origin_window;
+  if (Frame* const frame = origin_window->GetFrame()) {
     Frame* const found =
         FindFrameForNavigation(*frame, target_or_base_target, action_url);
     target_window = found ? found->DomWindow() : nullptr;
@@ -312,7 +329,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
 
   return bindings::MakeGarbageCollected<FormSubmission>(
       copied_attributes.method, std::move(action_url),
-      frame_request.source_element, target_window, load_type, window,
+      frame_request.source_element, target_window, load_type, origin_window,
       no_referrer);
 }
 
@@ -326,11 +343,6 @@ void FormSubmission::Navigate() {
   Window* const target_window = target_window_.Get();
   Window* const origin_window = origin_window_.Get();
   if (!target_window || !origin_window || target_window->LostFrame()) {
-    return;
-  }
-  // A POST submission's body comes with POST through the Session (#281).
-  if (method_ == SubmitMethod::kPost &&
-      !action_.SchemeIs(url::kJavaScriptScheme)) {
     return;
   }
   FrameLoadRequest frame_request;

@@ -386,10 +386,11 @@ mitto::Location* Window::Location() {
   return location_.Get();
 }
 
-uint64_t Window::ScheduleFormSubmission(base::OnceClosure navigate) {
+uint64_t Window::ScheduleFormSubmission(WindowTasks* tasks,
+                                        base::OnceClosure navigate) {
   const uint64_t number = ++last_form_submission_;
   planned_form_submission_ = number;
-  if (WindowTasks* const tasks = GetTasks()) {
+  if (tasks) {
     tasks->PostTask(
         TaskType::kDOMManipulation,
         base::BindOnce(
