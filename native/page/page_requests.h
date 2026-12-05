@@ -26,6 +26,7 @@
 #include "mitto/page/page_reporter.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -69,6 +70,12 @@ class PageRequests {
     // permissions policy, which the Session says just before the response
     // starts.
     virtual void OnPermissionsPolicy(PermissionsPolicyHeaders headers) {}
+    // A redirect to `new_url` that the Session would follow, which the client
+    // checks as Blink's ResourceLoader::WillFollowRedirect() does: true
+    // follows it, and false refuses it, which ends the request with
+    // net::ERR_ABORTED, as CancelForRedirectAccessCheckError() fails it.
+    // Not for a navigation.
+    virtual bool AllowsRedirect(const GURL& new_url);
 
    protected:
     virtual ~Client() = default;
@@ -229,6 +236,8 @@ class PageRequests {
   void OnIsolation(const PageIsolation& isolation);
   void OnRestore(uint64_t number);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
+  // Answers each redirect, as its client's AllowsRedirect() says.
+  void OnRedirect(const PageRedirect& redirect);
 
  private:
   // What the entry of a request of the Page's is made of: ResourceFetcher's
@@ -311,7 +320,8 @@ class PageRequests {
                             PageResponseBody,
                             PageResponseEnded,
                             PageCredit,
-                            PageUploadProgress>;
+                            PageUploadProgress,
+                            PageRedirect>;
   // Whether what the Session sends of request `number` waits: its window is
   // frozen, or something of it waits already.
   bool ShouldHold(uint64_t number) const;
@@ -328,6 +338,7 @@ class PageRequests {
   // Whose bytes were counted as it was held, if `held`.
   void ProcessResponseBody(PageResponseBody body, bool held);
   void ProcessResponseEnded(const PageResponseEnded& ended);
+  void ProcessRedirect(const PageRedirect& redirect);
   void ProcessRequestBodyCredit(const PageCredit& credit);
   void ProcessUploadProgress(const PageUploadProgress& progress);
 

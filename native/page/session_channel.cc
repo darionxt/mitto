@@ -227,6 +227,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kResponseEnded:
       case PageMessage::kRequestBodyCredit:
       case PageMessage::kUploadProgress:
+      case PageMessage::kRedirect:
         if (!started_) {
           Refuse("a response came before the start");
           return;
@@ -387,6 +388,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kLoaded:
       case PageMessage::kCancel:
       case PageMessage::kSendDeferredRequest:
+      case PageMessage::kFollowRedirect:
       case PageMessage::kKnownGap:
       case PageMessage::kCookieStoreGet:
       case PageMessage::kCookieStoreSet:
@@ -525,6 +527,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kUploadProgress:
         runner_->OnUploadProgress(frame.upload_progress);
+        return;
+      case PageMessage::kRedirect:
+        runner_->OnRedirect(std::move(frame.redirect));
         return;
       case PageMessage::kPermissionsPolicy:
         runner_->OnPermissionsPolicy(std::move(frame.permissions_policy));

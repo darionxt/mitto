@@ -318,6 +318,15 @@ enum class PageMessage : uint32_t {
   // before the response starts, as Chrome's browser gives the renderer the
   // document's agent cluster and policy container.
   kIsolation = 300,
+  // To the Page: a redirect of a request of the Page that the Session would
+  // follow, as PageRedirect says. The Page checks it as Blink's
+  // ResourceLoader::WillFollowRedirect() does, and answers each one, with
+  // kFollowRedirect, or kCancel to refuse it. None comes for a navigation, a
+  // deferred request, or a keepalive request whose document has gone.
+  kRedirect = 320,
+  // To the Session: the number of a request whose kRedirect the Page took and
+  // whose redirect it follows, a 64-bit number.
+  kFollowRedirect = 321,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -893,6 +902,14 @@ struct PageIsolation {
   PageEmbedderPolicy embedder_policy = PageEmbedderPolicy::kNone;
 };
 
+// A redirect of request `number` of the Page, to `new_url`, which the Session
+// holds until the Page answers. Its payload is the number, and the new URL in
+// UTF-8 as the rest.
+struct PageRedirect {
+  uint64_t number = 0;
+  std::string new_url;
+};
+
 // What the headers of the response of navigation `navigation` say of its
 // document's permissions policy, kNavigationRequest for the navigation that
 // opened the Page. Its payload is the number, and Feature-Policy's node and
@@ -1450,6 +1467,8 @@ struct FrameFromPage {
   uint64_t cancelled = 0;
   // kSendDeferredRequest.
   uint64_t deferred_to_send = 0;
+  // kFollowRedirect.
+  uint64_t redirect_followed = 0;
   // kCookieStoreGet.
   PageCookieStoreGet cookie_store_get;
   // kCookieStoreSet.
@@ -1559,6 +1578,8 @@ struct FrameFromSession {
   PageIsolation isolation;
   // kRestore: the number of the traversal request.
   uint64_t restore = 0;
+  // kRedirect.
+  PageRedirect redirect;
   // kPermissionsPolicy.
   PagePermissionsPolicy permissions_policy;
   // kStorageEntries.
@@ -1618,6 +1639,9 @@ std::string EncodeRequestBodyCredit(const PageCredit& credit);
 std::string EncodeUploadProgress(const PageUploadProgress& progress);
 std::string EncodeUploadProgressTaken(uint64_t number);
 std::string EncodeIsolation(const PageIsolation& isolation);
+// The URL fits in a frame.
+std::string EncodeRedirect(const PageRedirect& redirect);
+std::string EncodeFollowRedirect(uint64_t number);
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy);
 std::string EncodeGetCookies(uint64_t document, uint64_t question);
 // `line` is at most kMaxCookieLineSize bytes.

@@ -18,10 +18,11 @@
 #include "base/time/time.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/subresource_integrity.h"
-
-class GURL;
+#include "url/gurl.h"
 
 namespace mitto {
+
+class ExecutionContext;
 
 // The Fetch Standard's request destination: none for fetch(), image for an
 // img, and json, style and text for module scripts of those types.
@@ -248,7 +249,46 @@ struct FetchRequestData {
   // ResourceFetcher makes a resource that has failed of such a request: its
   // client hears that it started and ended, and nothing goes.
   bool blocked = false;
+  // What its redirects are held to beside its request context, as Blink's
+  // ResourceLoader::WillFollowRedirect() takes them from the request's
+  // options: its nonce, its integrity metadata and whether a parser inserted
+  // it.
+  std::u16string csp_nonce;
+  IntegrityMetadataSet csp_integrity;
+  ParserDisposition csp_parser_disposition = ParserDisposition::kParserInserted;
 };
+
+// What a redirect of a request is held to, which its fetcher keeps from its
+// start (FetchRequestData's).
+struct FetchRedirectChecks {
+  FetchRedirectChecks();
+  FetchRedirectChecks(FetchRedirectChecks&&);
+  FetchRedirectChecks& operator=(FetchRedirectChecks&&);
+  ~FetchRedirectChecks();
+
+  ContentSecurityPolicy::RequestContext request_context =
+      ContentSecurityPolicy::RequestContext::kSubresource;
+  // The URL that the request started at.
+  GURL url_before_redirects;
+  std::u16string nonce;
+  IntegrityMetadataSet integrity;
+  ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
+  // Whether its fetch client settings are a module worker's outside
+  // settings, whose policies are its creator's: the request of a module of
+  // the worker's top-level graph, of destination worker.
+  bool outside_settings = false;
+};
+FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
+
+// ResourceLoader::WillFollowRedirect(): whether the policies of `context`, or
+// of its outside settings, let a request of `checks` follow its redirect to
+// `new_url`: the report-only ones first, which report nothing for an unused
+// preload, then the enforced ones, as CanRequest() asks them with the
+// redirect's info.
+bool AllowsRedirect(ExecutionContext& context,
+                    const FetchRedirectChecks& checks,
+                    const GURL& new_url,
+                    bool unused_preload);
 
 // The request context of `data`, as Blink's ResourceRequest has it, which
 // names the fetch directive that holds it, and that of a request of
@@ -344,6 +384,9 @@ class FetchClient {
   // For an XMLHttpRequest with a body: `position` of its `size` bytes have
   // gone.
   virtual void OnUploadProgress(uint64_t position, uint64_t size) {}
+  // Whether it is a preload that nothing has used yet, as Blink's
+  // Resource::IsUnusedPreload() says, whose redirects report no violation.
+  virtual bool IsUnusedPreload() const;
 };
 
 class Fetcher {

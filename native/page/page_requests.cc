@@ -33,6 +33,10 @@
 
 namespace mitto {
 
+bool PageRequests::Client::AllowsRedirect(const GURL& new_url) {
+  return true;
+}
+
 namespace {
 
 // BackForwardCacheBufferLimitTracker's kDefaultMaxBufferedBodyBytesPerProcess.
@@ -270,6 +274,9 @@ enum class SynchronousWait { kArrived, kAborted, kTimedOut };
 
 // net::ERR_TIMED_OUT, which the Page program, with no //net, cannot name.
 constexpr int kTimedOut = -7;
+// net::ERR_BLOCKED_BY_CLIENT, what a redirect that an access check refuses
+// ends with, as ResourceError::CancelledDueToAccessCheckError().
+constexpr int kBlockedByClient = -20;
 
 // How often a wait that has both an end and a deadline looks at the first.
 constexpr base::TimeDelta kAbortCheckInterval = base::Milliseconds(10);
@@ -361,6 +368,10 @@ void PageRequests::StartSynchronous(
           break;
         case PageMessage::kUploadProgress:
           OnUploadProgress(frame.upload_progress);
+          break;
+        // A redirect waits for this thread's answer.
+        case PageMessage::kRedirect:
+          OnRedirect(frame.redirect);
           break;
         default:
           NOTREACHED();
@@ -618,6 +629,8 @@ void PageRequests::DeliverHeld(uint64_t number) {
       ProcessResponseEnded(*ended);
     } else if (auto* const upload = std::get_if<PageUploadProgress>(&message)) {
       ProcessUploadProgress(*upload);
+    } else if (auto* const redirect = std::get_if<PageRedirect>(&message)) {
+      ProcessRedirect(*redirect);
     } else {
       ProcessRequestBodyCredit(std::get<PageCredit>(message));
     }
@@ -923,6 +936,51 @@ void PageRequests::OnUploadProgress(const PageUploadProgress& progress) {
     return;
   }
   ProcessUploadProgress(progress);
+}
+
+void PageRequests::OnRedirect(const PageRedirect& redirect) {
+  Open* const open = Find(redirect.number, "a redirect");
+  if (!open) {
+    return;
+  }
+  if (open->navigation || open->started) {
+    refuse_.Run(base::StrCat({"a redirect of request ",
+                              base::NumberToString(redirect.number),
+                              ", which follows none"}));
+    return;
+  }
+  // A frozen window's waits with what else of the request waits, as Blink's
+  // loader defers it.
+  if (ShouldHold(redirect.number)) {
+    HoldMessage(redirect.number, redirect);
+    return;
+  }
+  ProcessRedirect(redirect);
+}
+
+void PageRequests::ProcessRedirect(const PageRedirect& redirect) {
+  const auto found = open_.find(redirect.number);
+  // A request that the Page has let go ends, from its cancel, without an
+  // answer.
+  if (found == open_.end() || !found->second.client) {
+    return;
+  }
+  Open& open = found->second;
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  const RequestContextScope context_scope(
+      isolate, open.timed ? &open.timed->context : nullptr);
+  Client* const client = open.client;
+  if (client->AllowsRedirect(GURL(redirect.new_url))) {
+    sender_->SendForRequest(redirect.number,
+                            EncodeFollowRedirect(redirect.number));
+    return;
+  }
+  // ResourceLoader::CancelForRedirectAccessCheckError(): the request fails
+  // now, as an access check fails it, and its entry comes as of now, as
+  // ResourceFetcher::HandleLoaderError() adds it.
+  Cancel(redirect.number);
+  client->OnResponseEnded(kBlockedByClient);
 }
 
 void PageRequests::ProcessUploadProgress(const PageUploadProgress& progress) {

@@ -14,6 +14,7 @@
 #include "base/time/time.h"
 #include "mitto/request_channel.h"
 #include "net/base/io_buffer.h"
+#include "url/gurl.h"
 
 namespace mitto {
 
@@ -42,6 +43,16 @@ class RequestClient {
   // such as net::ERR_FAILED, as Chrome's CORS check fails a request. Called
   // with the event of each.
   virtual int CheckResponse(const RequestEvent& event) = 0;
+
+  // Whether the client checks a redirect itself before the request follows
+  // it, as a Page checks a redirect of its own request against its
+  // Content-Security-Policies, as Blink's ResourceLoader::WillFollowRedirect()
+  // does. False, as for every client but a Page's request, lets the request
+  // go on at once. True holds the redirect, with the request's timers
+  // stopped, until RunningRequest::FollowRedirect() or the request's end.
+  // Called once CheckResponse() and OnResponseEvent() have had the redirect's
+  // event, with where it goes.
+  virtual bool HoldsRedirect(const GURL& new_url);
 
   // What the next read of the body goes into, and how many bytes it may take
   // at most. Nothing else touches the buffer during a read.
@@ -117,6 +128,9 @@ class RunningRequest {
   virtual void FailBody() = 0;
   // The client has taken what OnUploadProgress() last told.
   virtual void UploadProgressTaken() = 0;
+
+  // Follows the redirect that the client's HoldsRedirect() held.
+  virtual void FollowRedirect() = 0;
 
  protected:
   virtual ~RunningRequest() = default;

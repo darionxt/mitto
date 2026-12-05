@@ -336,6 +336,10 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   data.render_blocking =
       options_.render_blocking == RenderBlockingBehavior::kBlocking;
   data.blocked = blocked;
+  // What its redirects are held to, as its first URL was.
+  data.csp_nonce = options_.nonce;
+  data.csp_integrity = options_.integrity_metadata;
+  data.csp_parser_disposition = options_.parser_state;
   fetcher->Fetch(std::move(data), std::make_unique<FetchClient>(*this));
 }
 

@@ -7,6 +7,8 @@
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/execution_context.h"
+#include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -210,6 +212,54 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   NOTREACHED();
 }
 
+FetchRedirectChecks::FetchRedirectChecks() = default;
+FetchRedirectChecks::FetchRedirectChecks(FetchRedirectChecks&&) = default;
+FetchRedirectChecks& FetchRedirectChecks::operator=(FetchRedirectChecks&&) =
+    default;
+FetchRedirectChecks::~FetchRedirectChecks() = default;
+
+FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
+  FetchRedirectChecks checks;
+  checks.request_context = RequestContextOf(data);
+  checks.url_before_redirects = GURL(data.url);
+  checks.nonce = data.csp_nonce;
+  checks.integrity = data.csp_integrity;
+  checks.parser_disposition = data.csp_parser_disposition;
+  checks.outside_settings = data.destination == FetchDestination::kWorker;
+  return checks;
+}
+
+bool AllowsRedirect(ExecutionContext& context,
+                    const FetchRedirectChecks& checks,
+                    const GURL& new_url,
+                    bool unused_preload) {
+  // Don't send security violation reports for unused preloads.
+  const RequestCSPOptions options{
+      .nonce = checks.nonce,
+      .integrity_metadata = &checks.integrity,
+      .parser_disposition = checks.parser_disposition,
+      .reporting =
+          unused_preload
+              ? ContentSecurityPolicy::ReportingDisposition::kSuppressReporting
+              : ContentSecurityPolicy::ReportingDisposition::kReport,
+      .url_before_redirects = &checks.url_before_redirects,
+      .redirect_status =
+          ContentSecurityPolicy::RedirectStatus::kFollowedRedirect};
+  // A module worker's top-level graph is held to its creator's policies, the
+  // outside settings' (WorkerFetchContext of CreateOutsideSettingsFetcher()).
+  ContentSecurityPolicy* const csp =
+      checks.outside_settings && !context.IsWindow()
+          ? static_cast<WorkerGlobalScope&>(context)
+                .OutsideContentSecurityPolicy()
+          : context.GetContentSecurityPolicy();
+  // CanRequest() checks only enforced CSP, so check report-only here to
+  // ensure that violations are sent.
+  ExecutionContext::CheckCSPForRequest(csp, checks.request_context, new_url,
+                                       options);
+  return ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
+                                                new_url, options);
+}
+
 FetchRequestData::FetchRequestData() = default;
 FetchRequestData::FetchRequestData(FetchRequestData&&) = default;
 FetchRequestData& FetchRequestData::operator=(FetchRequestData&&) = default;
@@ -223,6 +273,10 @@ FetchResponseHead::~FetchResponseHead() = default;
 
 size_t FetchController::BodyRoom() const {
   return 0;
+}
+
+bool FetchClient::IsUnusedPreload() const {
+  return false;
 }
 
 bool FetchClient::EndsAsFrameGoes() const {
