@@ -1,6 +1,7 @@
 #include "mitto/page/page_frame.h"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -10,6 +11,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/location.h"
+#include "base/memory/ref_counted_memory.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
@@ -652,6 +654,11 @@ void PageFrame::CommitReplacement(std::u16string source,
   const HistoryItem* const old_item = window_->CurrentHistoryItem();
   const std::optional<HistoryItem> old_history_item =
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
+  // The form's POST that the document's loader keeps, which the clone keeps
+  // as its http_method_ and http_body_, but not its http_content_type_, so a
+  // reload of the result sends the body again without a Content-Type.
+  const scoped_refptr<const base::RefCountedString> post_body =
+      old_document->LoaderPostBody();
   PageDocumentCommitted committed;
   committed.source = PageDocumentSource::kReplacement;
   committed.reason = reason;
@@ -822,6 +829,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->InitContentSecurityPolicies(
       old_document->GetContentSecurityPolicy()->GetParsedPolicies());
   document->SetHttpStatusCode(old_document->HttpStatusCode());
+  document->SetLoaderPost(post_body, std::string());
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
   // cloned navigation's fallback base URL does.
   document->SetAboutBaseUrl(about_base_url);
@@ -858,6 +866,7 @@ void PageFrame::CommitReplacement(std::u16string source,
                              HistoryNavigationType::kDifferentDocument);
   item.protect_url_in_navigation_api =
       old_history_item && old_history_item->protect_url_in_navigation_api;
+  item.form_data = post_body;
   if (parent_) {
     // The frame's entry takes the result, with the record of the document
     // that it replaces where it had one, which the Session gave the result
@@ -1587,8 +1596,9 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
   // of the frame's ancestors' documents, but for the fragment, ends before
   // its request, and the frame keeps its document, so that a document that
-  // embeds its own URL is in itself once and no more.
-  if (IsSelfReferential(request.url)) {
+  // embeds its own URL is in itself once and no more. A POST may, as some
+  // sites build their frames by POSTs to one URL.
+  if (!request.post_body && IsSelfReferential(request.url)) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
     return;
@@ -1618,14 +1628,42 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     BeginBlobUrlNavigation(request);
     return;
   }
+  // A form's POST goes nowhere, a Known Gap, into an object's or an embed's
+  // frame, which the Session has no Baselines of, and with a body that leaves
+  // its request no room in a frame, of nearly 16 MiB, which streaming would
+  // send without its size: Chrome sends both. The frame's navigation that
+  // waited stopped as the submission was planned, as Chrome's does.
+  if (request.post_body) {
+    const HTMLFrameOwnerElement* const owner = parent_ ? Owner() : nullptr;
+    if (owner && (owner->OwnerType() == FrameOwnerElementType::kObject ||
+                  owner->OwnerType() == FrameOwnerElementType::kEmbed)) {
+      return;
+    }
+    const size_t referrer_size =
+        request.names_referrer ? request.initiator_referrer.spec().size() : 0;
+    // The source URL that the request names, as below.
+    const size_t source_url_size =
+        request.source_location.url.size() <= url::kMaxURLChars
+            ? request.source_location.url.size()
+            : 0;
+    if (kRequestOverhead + request.url.spec().size() + 4 +
+            std::string_view("Content-Type: \n").size() +
+            request.post_content_type.size() + referrer_size + source_url_size +
+            request.post_body->size() >
+        kMaxPayloadSize) {
+      return;
+    }
+  }
   const base::TimeTicks now = base::TimeTicks::Now();
   const SandboxFlags sandbox =
       parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
   // Navigator::Navigate(): a navigation the same as the one that waits, of
-  // the same initiator, origin, referrer and history handling, which started
-  // less than 3 seconds before while no script wrote a cookie, is dropped,
-  // and the one that waits goes on, unless the sandbox has changed since.
-  if (provisional_ && request.url == provisional_request_.url &&
+  // the same initiator, origin, referrer and history handling, both GETs,
+  // which started less than 3 seconds before while no script wrote a cookie,
+  // is dropped, and the one that waits goes on, unless the sandbox has
+  // changed since.
+  if (provisional_ && !request.post_body && !provisional_request_.post_body &&
+      request.url == provisional_request_.url &&
       sandbox == provisional_sandbox_ &&
       request.reload == provisional_request_.reload &&
       request.replace == provisional_request_.replace &&
@@ -1698,6 +1736,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     page_request.referrer_policy = PageReferrerPolicy::kNoReferrer;
   } else if (request.names_referrer) {
     page_request.referrer = request.initiator_referrer.spec();
+  }
+  // A form's POST, with its body and the Content-Type line that takes the
+  // place of the Persona's.
+  if (request.post_body) {
+    page_request.method = "POST";
+    if (!request.post_content_type.empty()) {
+      page_request.headers =
+          base::StrCat({"Content-Type: ", request.post_content_type, "\n"});
+    }
+    page_request.body = *request.post_body;
   }
   // DidChangeFramePolicy(): the browser takes the frame's sandbox as the
   // navigation starts, which decides whether its response may be a download
@@ -1774,14 +1822,17 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   // traversal, which a revoke after that leaves to the navigation, if the
   // initiator's origin made it. One that names none, or one of an opaque
   // origin, a blob:null URL, whose origin the Session cannot check (a Known
-  // Gap), fails as Chrome's BlobURLLoader fails a token of no Blob.
+  // Gap), fails as Chrome's BlobURLLoader fails a token of no Blob. So does a
+  // form's POST, which Chrome's fails with ERR_METHOD_NOT_SUPPORTED instead, a
+  // Known Gap.
   const std::optional<BlobUrlRegistry::Entry> entry =
       request.blob_url_resolved
           ? request.blob_url_entry
           : BlobUrlRegistry::Get().ResolveEntry(request.url);
   const url::Origin url_origin = url::Origin::Create(request.url);
   if (!entry || !entry->blob || url_origin.opaque() ||
-      !url_origin.IsSameOriginWith(request.initiator_origin)) {
+      !url_origin.IsSameOriginWith(request.initiator_origin) ||
+      request.post_body) {
     runner_->send().Run(EncodeAboutBlankNavigation(
         window_->DocumentId(), request.initiator,
         PageLocalNavigationKind::kBlobUrlNotFound,
@@ -2870,6 +2921,7 @@ void PageFrame::CancelProvisionalNavigation() {
       runner_->requests().Cancel(provisional_->number());
     }
     provisional_.reset();
+    provisional_request_.post_body.reset();
   }
   traversal_item_.reset();
   traversal_index_.reset();
@@ -3041,6 +3093,25 @@ Document* PageFrame::CommitNavigation(
   // scrollRestoration among it, at the URL its response came from.
   HistoryItem item;
   int64_t traversed_item_sequence_number = 0;
+  // The form's POST that the navigation sent, a traversal's from its entry,
+  // which the document's loader keeps, and its entry with it, for a reload to
+  // send again, as SetHistoryItemStateForCommit() has it, if the Session says
+  // that the last hop was a POST: a 303 made it a GET.
+  scoped_refptr<const base::RefCountedString> post_body;
+  std::string post_content_type;
+  if (current_->posted() && traversal) {
+    post_body = traversal_target->form_data;
+    post_content_type = traversal_target->form_content_type;
+  } else if (current_->posted() && !opening && provisional_request_.post_body) {
+    post_body = base::MakeRefCounted<base::RefCountedString>(
+        *std::move(provisional_request_.post_body));
+    post_content_type = provisional_request_.post_content_type;
+  }
+  // The request keeps no body past its commit: the entry holds it, or a 303
+  // ended it.
+  if (!opening) {
+    provisional_request_.post_body.reset();
+  }
   if (traversal) {
     traversed_item_sequence_number = traversal_target->item_sequence_number;
     // A redirect leaves nothing of the entry for the response: no state, and
@@ -3058,6 +3129,12 @@ Document* PageFrame::CommitNavigation(
         old_history_item ? &*old_history_item : nullptr, url, type,
         HistoryNavigationType::kDifferentDocument);
   }
+  if (!post_body) {
+    post_content_type.clear();
+  }
+  document.SetLoaderPost(post_body, post_content_type);
+  item.form_data = std::move(post_body);
+  item.form_content_type = std::move(post_content_type);
   Window& window = *document.DefaultView();
   if (parent_) {
     // A child frame's document has its frame's entry in the session history,
@@ -3281,15 +3358,17 @@ bool PageFrame::IgnoresLeavingDocument() {
 }
 
 bool PageFrame::MayStoreDocument(const Document& document) const {
-  // PopulateReasonsForMainDocument(): a response of status 200, to a GET,
-  // which each navigation of a Page is, and no unload listener, which the
-  // window has where the seed does not deprecate unload for its document.
-  // The sticky features that a Page has: a parser that was stopped while it
-  // parsed, WebOTP and the password store, and, for a no-store response, a
-  // script's request whose response said no-store too.
+  // PopulateReasonsForMainDocument(): a response of status 200, a document
+  // whose method is GET, as Chrome's last_http_method() is the method of its
+  // navigation's last hop until pushState() or replaceState() makes it GET,
+  // and no unload listener, which the window has where the seed does not
+  // deprecate unload for its document. The sticky features that a Page has:
+  // a parser that was stopped while it parsed, WebOTP and the password store,
+  // and, for a no-store response, a script's request whose response said
+  // no-store too.
   return current_ && window_ && current_->status() == 200 &&
-         !window_->HasEventListeners(u"unload") && !document.ParserAborted() &&
-         !window_->UsedBackForwardCacheBlocker() &&
+         !document.LoaderPostBody() && !window_->HasEventListeners(u"unload") &&
+         !document.ParserAborted() && !window_->UsedBackForwardCacheBlocker() &&
          !(current_->no_store() && window_->ReceivedNoStoreForScriptRequest());
 }
 
@@ -3561,6 +3640,9 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
     traversal_record_.reset();
     traversal_index_.reset();
     EndRestore();
+    // Nor a body, which neither the frame's document nor an error page takes:
+    // the Session keeps the record of what failed.
+    provisional_request_.post_body.reset();
   }
   // The loader is on the stack below this, so it goes from a later task.
   base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,

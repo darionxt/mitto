@@ -38,6 +38,10 @@ struct NavigationRequest {
   bool reload = false;
   // One that replaces the current entry of the session history.
   bool replace = false;
+  // A form's POST, as Blink's FormSubmission puts it in the request: its body
+  // and its Content-Type, none for an action of no body. None for a GET.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
   // The referrer policy of the document that starts it.
   FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
   // The document that starts it, its initiator, by its ID in the Page, and

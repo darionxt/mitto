@@ -150,10 +150,8 @@ void History::Go(int32_t delta, bindings::ExceptionState& exception_state) {
     if (!window_->GetDocument().LoaderHasHistoryItem()) {
       return;
     }
-    FrameLoadRequest request;
-    request.url = GURL(window_->GetDocument().UrlForBinding());
-    request.reason = ClientNavigationReason::kReload;
-    StartNavigation(*window_, request, FrameLoadType::kReload);
+    StartNavigation(*window_, ResourceRequestForReload(*window_),
+                    FrameLoadType::kReload);
     return;
   }
   NavigationClient* const client = window_->GetNavigationClient();

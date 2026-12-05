@@ -421,8 +421,10 @@ void EventSource::DidReceiveResponse(const FetchResponseHead& head) {
     GetExecutionContext()->DidReceiveNoStoreForScriptRequest();
   }
   current_url_ = GURL(head.url);
+  event_stream_security_origin_ =
+      PublicUrlManager::OriginOf(current_url_, GetExecutionContext());
   event_stream_origin_ =
-      base::UTF8ToUTF16(url::Origin::Create(current_url_).Serialize());
+      base::UTF8ToUTF16(event_stream_security_origin_.Serialize());
   const MimeTypeAndCharset content_type =
       GetMimeTypeAndCharset(HeaderField(head.headers, "content-type"));
   const std::string mime_type = FromUtf8(content_type.mime_type);
@@ -496,6 +498,9 @@ void EventSource::OnMessageEvent(const std::u16string& type,
                           bindings::ToV8String(isolate, data),
                           event_stream_origin_, last_event_id,
                           /*source=*/nullptr, /*ports=*/{});
+  // Blink's initMessageEvent() of the SecurityOrigin, which keeps it for
+  // Origin.from(), where a script's call of it with a string does not.
+  event->SetSenderOrigin(event_stream_security_origin_);
   event->SetTrusted(true);
   DispatchInOwnRealm(event);
 }

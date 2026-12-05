@@ -65,6 +65,10 @@ class DocumentLoader final : public PageRequests::Client,
   // RenderFrameHost keeps them of its last navigation.
   int32_t status() const { return status_; }
   bool no_store() const { return no_store_; }
+  // Whether the navigation's last hop was a POST, as the Session says, which
+  // the document's loader keeps the form's POST for, as Blink's DocumentLoader
+  // takes its http_method_ from the browser.
+  bool posted() const { return posted_; }
   void SetNumber(uint64_t number) { number_ = number; }
   // The navigation's start, as the frame took it when it began the
   // navigation, before the Session heard of it, as RenderFrameImpl takes the
@@ -163,6 +167,7 @@ class DocumentLoader final : public PageRequests::Client,
   bool redirected_ = false;
   int32_t status_ = 0;
   bool no_store_ = false;
+  bool posted_ = false;
   // Whether the document of the response is cross-origin isolated, which
   // its window's agent is, as Blink's agent cluster key from the browser
   // says, and whether by its page's agent cluster or its own document

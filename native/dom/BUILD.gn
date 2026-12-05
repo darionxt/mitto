@@ -622,6 +622,8 @@ source_set("dom") {
     "opaque_range.h",
     "option_list.cc",
     "option_list.h",
+    "origin.cc",
+    "origin.h",
     "page_dismissal_scope.cc",
     "page_dismissal_scope.h",
     "page_interfaces.cc",
