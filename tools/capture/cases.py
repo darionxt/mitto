@@ -47,6 +47,8 @@ _COOKIE = "mitto=1"
 DOCUMENTS_START_PATH = "/case/documents-start"
 _DOCUMENT_DONE_PATH = "/case/documents-done"
 DOCUMENTS_FRAMES_PATH = "/case/documents-frames"
+# The page whose script submits the forms that POST into frames, before the forms that a person clicks.
+IFRAME_FORMS_PATH = "/case/iframe-forms"
 DOCUMENT_PATH = "/case/document"
 # What the document's own script asks for last, three seconds after its load event, once it has asked for all else.
 DOCUMENT_LAST_PATH = "/case/favicon-not-asked"
@@ -269,7 +271,6 @@ _FORM_GET = Case("navigation_form_get", f"{_CASE_PREFIX}navigation-form-get?{_UR
 _FORM_TEXT = _case("navigation_form_text")
 _FORM_CROSS_SITE = _case("navigation_form_cross_site")
 # Forms that POST into frames, which a script submits with no user activation, as a Page does.
-_IFRAME_FORMS_PATH = f"{_CASE_PREFIX}iframe-forms"
 _IFRAME_FORM_URLENCODED = _case("iframe_form_urlencoded")
 _IFRAME_FORM_MULTIPART = _case("iframe_form_multipart")
 _IFRAME_FORM_TEXT = _case("iframe_form_text")
@@ -1301,7 +1302,7 @@ def _document_page(cross_site: str) -> Response:
 <img src="{_DOCUMENT_IMAGE.path}" alt="">
 <link rel="stylesheet" href="{_DOCUMENT_STYLE_BODY.path}">
 <script src="{_DOCUMENT_SCRIPT_DEFERRED.path}" defer></script>
-{_link(_IFRAME_FORMS_PATH)}
+{_link(IFRAME_FORMS_PATH)}
 <script>{_PAGE_SCRIPT}{_document_script_source(cross_site)}</script>
 </body>
 </html>
@@ -1458,7 +1459,7 @@ def _document_responses(
         _FORM_GET.path: _page(_form(_FORM_TEXT.path, enctype="text/plain")),
         _FORM_TEXT.path: _page(_form(cross_site + _FORM_CROSS_SITE.path)),
         _FORM_CROSS_SITE.path: _link_page(page + _HISTORY_BACK.path),
-        _IFRAME_FORMS_PATH: _page(
+        IFRAME_FORMS_PATH: _page(
             *(f'<iframe name="{name}"></iframe>' for name in _IFRAME_FORM_TARGETS),
             f'<form method="post" action="{_IFRAME_FORM_URLENCODED.path}" target="urlencoded">{_URLENCODED_FIELDS}'
             "</form>",

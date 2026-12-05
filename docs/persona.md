@@ -57,7 +57,7 @@ So a line for `Referer`, `Accept-Encoding`, `Accept-Language` or `priority` does
 
 ## What a body adds
 
-`data`, `json` and `files` make a body, and the native core hands it to `//net`, which adds `Content-Length`. `Content-Type` goes out with a body on a fetch or a navigation, and `Cache-Control: max-age=0` on a navigation only. Each has its place in `headers` in the file, from the Baselines. What the body is decides its `Content-Type`:
+`data`, `json` and `files` make a body, and the native core hands it to `//net`, which adds `Content-Length`. `Content-Type` goes out with a body on a fetch or a navigation, and `Cache-Control: max-age=0` on a navigation only, a frame's included. Each has its place in `headers` in the file, from the Baselines. What the body is decides its `Content-Type`:
 
 | Argument | The body | `Content-Type` of a fetch | `Content-Type` of a navigation |
 | --- | --- | --- | --- |
@@ -210,7 +210,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `xhr` | `xhr_post_text`, and `xhr_get` for the priority | `xhr_post_text` | `client_hints_fetch_post` |
 | `worker` | `worker` | None | None |
 | `beacon` | `beacon_text`, and `beacon_blob`, a body with no `Content-Type`, for the priority | `beacon_text`. A page writes JSON as text | `client_hints_fetch_post` |
-| `iframe` | `frame_same_origin` | None | `client_hints_navigation`, in a navigation's order, but `Sec-Fetch-User`, which a frame's navigation has not |
+| `iframe` | `iframe_form_urlencoded`, a form that POSTs into a frame, and `frame_same_origin` for `Sec-Fetch-Site` and the priority | `iframe_form_urlencoded`, whose lines a top-level form's body adds in the same places, in each Chrome Release | `client_hints_navigation`, in a navigation's order, but `Sec-Fetch-User`, which a frame's navigation has not, with a body's lines, which that case lacks, each right after the line it follows in the kind's own |
 | `object` | `frame_object` | None | `client_hints_navigation`, as `iframe` |
 | `embed` | `frame_embed` | None | `client_hints_navigation`, as `iframe` |
 | `favicon` | `favicon` | None | `client_hints_image` |
