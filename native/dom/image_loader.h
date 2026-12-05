@@ -1,13 +1,15 @@
-// The loader of an img's or an SVG image's image, as Blink's ImageLoader runs
-// the HTML Standard's "update the image data": the URL it chose, a microtask
-// before the fetch unless the image is in the list of available images, the
-// document's load event held back meanwhile, load or error from a task once
-// the fetch ends, complete, and decode()'s promises. An SVG image fires its
-// events as Blink's SVGImageLoader does.
+// The loader of an img's, an SVG image's or an image input's image, as Blink's
+// ImageLoader runs the HTML Standard's "update the image data": the URL it
+// chose, a microtask before the fetch unless the image is in the list of
+// available images, the document's load event held back meanwhile, load or
+// error from a task once the fetch ends, complete, and decode()'s promises. An
+// SVG image fires its events as Blink's SVGImageLoader does, and an image
+// input tells its type of the image's end as Blink's HTMLImageLoader does.
 //
 // Upstream: third_party/blink/renderer/core/loader/image_loader.h
 // Upstream: third_party/blink/renderer/core/loader/image_loader.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_image_loader.cc
+// Upstream: third_party/blink/renderer/core/html/html_image_loader.cc
 
 #ifndef MITTO_DOM_IMAGE_LOADER_H_
 #define MITTO_DOM_IMAGE_LOADER_H_
@@ -36,6 +38,7 @@ class ExceptionState;
 class Document;
 class Element;
 class HTMLImageElement;
+class HTMLInputElement;
 class SVGImageElement;
 class Window;
 
@@ -57,6 +60,7 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
 
   explicit ImageLoader(HTMLImageElement& element);
   explicit ImageLoader(SVGImageElement& element);
+  explicit ImageLoader(HTMLInputElement& element);
   ImageLoader(const ImageLoader&) = delete;
   ImageLoader& operator=(const ImageLoader&) = delete;
   ~ImageLoader();
@@ -108,6 +112,13 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
     kSync,
   };
 
+  // The element whose image it loads.
+  enum class ElementKind {
+    kImg,
+    kSvgImage,
+    kInput,
+  };
+
   // Blink's LazyImageLoadState.
   enum class LazyImageLoadState {
     kNone,
@@ -149,6 +160,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool HasLazyLoadingAttribute() const;
   void DispatchLoadEvent();
   void DispatchErrorEvent();
+  // HTMLImageLoader::NoImageResourceToLoad(): an image input with no image to
+  // load shows its alt text, which an input always has.
+  void NoImageResourceToLoad();
   // LazyImageHelper::StartMonitoring(): a Page has no layout, so each lazy
   // image comes near the viewport at the next rendering opportunity, as the
   // owner chose.
@@ -163,8 +177,7 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   class ScopedKeepAliveUpdate;
 
   cppgc::Member<Element> element_;
-  // Whether the element is an SVG image, and not an img.
-  const bool svg_image_;
+  const ElementKind kind_;
   cppgc::Persistent<Element> keep_alive_;
   // The window whose context going lets the element go.
   cppgc::WeakMember<Window> keep_alive_window_;

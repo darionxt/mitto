@@ -17,6 +17,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
@@ -132,12 +133,13 @@ std::vector<size_t> TreeOrderKey(const Node& node, ChildPlaces& places) {
 // The elements of `elements` that are still connected to `document`, each
 // once, in flat tree order, held while a script that one's update runs may
 // remove another.
-std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
-    const WeakHeapVector<HTMLPlugInElement>& elements,
+template <typename ElementType>
+std::vector<cppgc::Persistent<ElementType>> InTreeOrder(
+    const WeakHeapVector<ElementType>& elements,
     const Document& document) {
   // Each once, before any is placed.
-  std::vector<HTMLPlugInElement*> unique = elements.ToVector();
-  std::erase_if(unique, [&document](const HTMLPlugInElement* element) {
+  std::vector<ElementType*> unique = elements.ToVector();
+  std::erase_if(unique, [&document](const ElementType* element) {
     return !element || !element->IsConnected() ||
            &element->GetDocument() != &document;
   });
@@ -145,19 +147,18 @@ std::vector<cppgc::Persistent<HTMLPlugInElement>> InTreeOrder(
   unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
   // One, which has no order to take.
   if (unique.size() == 1) {
-    return {cppgc::Persistent<HTMLPlugInElement>(unique.front())};
+    return {cppgc::Persistent<ElementType>(unique.front())};
   }
   ChildPlaces places;
-  std::vector<
-      std::pair<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>>
+  std::vector<std::pair<std::vector<size_t>, cppgc::Persistent<ElementType>>>
       keyed;
   keyed.reserve(unique.size());
-  for (HTMLPlugInElement* const element : unique) {
+  for (ElementType* const element : unique) {
     keyed.emplace_back(TreeOrderKey(*element, places), element);
   }
   std::ranges::sort(keyed, {},
                     [](const auto& item) -> const auto& { return item.first; });
-  std::vector<cppgc::Persistent<HTMLPlugInElement>> items;
+  std::vector<cppgc::Persistent<ElementType>> items;
   items.reserve(keyed.size());
   for (auto& [key, element] : keyed) {
     items.push_back(std::move(element));
@@ -369,9 +370,14 @@ bool HTMLPlugInElement::UsesFallbackContent() const {
 }
 
 bool HTMLPlugInElement::LayoutObjectIsNeeded() const {
+  return IsInLaidOutFlatTree(*this);
+}
+
+// static
+bool HTMLPlugInElement::IsInLaidOutFlatTree(const Element& element) {
   // Only an element of the flat tree, which a host's child that no slot takes
   // is not, under ancestors that lay out their children, is laid out.
-  for (const Node* ancestor = FlatTreeParent(); ancestor;
+  for (const Node* ancestor = element.FlatTreeParent(); ancestor;
        ancestor = ancestor->FlatTreeParent()) {
     if (ancestor->IsDocumentNode()) {
       return true;
@@ -541,6 +547,7 @@ void PluginUpdates::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   awaiting_subtree_attach_.Trace(visitor);
   awaiting_attach_.Trace(visitor);
+  awaiting_image_input_attach_.Trace(visitor);
   awaiting_layout_.Trace(visitor);
   part_update_set_.Trace(visitor);
 }
@@ -563,6 +570,11 @@ void PluginUpdates::UnblockLoadEventAfterLayoutTreeUpdate() {
 
 void PluginUpdates::ScheduleAttach(HTMLPlugInElement& element) {
   awaiting_attach_.push_back(&element);
+  RequestLayoutUpdate();
+}
+
+void PluginUpdates::ScheduleImageInputAttach(HTMLInputElement& element) {
+  awaiting_image_input_attach_.push_back(&element);
   RequestLayoutUpdate();
 }
 
@@ -608,9 +620,9 @@ void PluginUpdates::ScheduleSubtreeAttach(Node& root) {
 }
 
 void PluginUpdates::CollectSubtreeAttaches() {
-  // The object and embed elements of each root's flat tree, which the
-  // reattach takes: those of its shadow trees and those that its slots take,
-  // at their places now.
+  // The object, embed and image button elements of each root's flat tree,
+  // which the reattach takes: those of its shadow trees and those that its
+  // slots take, at their places now.
   const std::vector<Node*> roots = awaiting_subtree_attach_.ToVector();
   awaiting_subtree_attach_.clear();
   NodeVector pending;
@@ -632,6 +644,12 @@ void PluginUpdates::CollectSubtreeAttaches() {
       if (element->HasHTMLTagName(u"object") ||
           element->HasHTMLTagName(u"embed")) {
         awaiting_attach_.push_back(static_cast<HTMLPlugInElement*>(element));
+      } else if (element->HasHTMLTagName(u"input")) {
+        auto* const input = static_cast<HTMLInputElement*>(element);
+        if (input->IsImageButton()) {
+          input->attach_requested_ = true;
+          awaiting_image_input_attach_.push_back(input);
+        }
       } else if (element->HasHTMLTagName(u"slot")) {
         for (Node* const assigned :
              static_cast<HTMLSlotElement*>(element)->AssignedNodes()) {
@@ -647,8 +665,26 @@ void PluginUpdates::UpdateLayoutTree() {
   const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
       InTreeOrder(awaiting_attach_, *document_);
   awaiting_attach_.clear();
+  // An image button that asked here, and has not moved to another document
+  // or been taken by an update since.
+  awaiting_image_input_attach_.EraseIf([this](HTMLInputElement* input) {
+    return !input || !input->attach_requested_ ||
+           &input->GetDocument() != document_;
+  });
+  for (HTMLInputElement* const input :
+       awaiting_image_input_attach_.ToVector()) {
+    if (input) {
+      input->attach_requested_ = false;
+    }
+  }
+  const std::vector<cppgc::Persistent<HTMLInputElement>> inputs =
+      InTreeOrder(awaiting_image_input_attach_, *document_);
+  awaiting_image_input_attach_.clear();
   for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
     element->AttachLayoutTree();
+  }
+  for (const cppgc::Persistent<HTMLInputElement>& input : inputs) {
+    input->AttachLayoutTree();
   }
   UnblockLoadEventAfterLayoutTreeUpdate();
 }
