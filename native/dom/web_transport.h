@@ -54,11 +54,16 @@ class WebTransport final : public bindings::ScriptWrappable {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface.
+  // The members of the interface. Each gives none once the transport's
+  // execution context has gone, as Blink's ScriptPromiseProperty::Promise()
+  // gives an empty promise then, which a page reads as undefined.
   v8::Local<v8::Promise> Ready();
   v8::Local<v8::Promise> Closed();
 
  private:
+  // Whether its execution context has gone, as Blink's
+  // ExecutionContextLifecycleObserver::GetExecutionContext() is null then.
+  bool HasContextGone(v8::Isolate* isolate);
   // WebTransport::Init(), up to the connection.
   void Init(const std::u16string& url_for_diagnostics,
             const bindings::WebTransportOptions& options,

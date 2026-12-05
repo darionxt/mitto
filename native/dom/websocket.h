@@ -66,6 +66,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Event;
 class ExecutionContext;
 
 class WebSocket final : public EventTarget {
@@ -102,9 +103,10 @@ class WebSocket final : public EventTarget {
   void Connect(const std::u16string& url,
                const std::vector<std::u16string>& protocols,
                bindings::ExceptionState& exception_state);
-  // The error event of a socket that connect-src refused, from a task of the
-  // WebSocket task source, as DOMWebSocket's EventQueue dispatches it.
-  void DispatchErrorEvent();
+  // The error event of a socket that connect-src refused, made as it
+  // refused it, from a task of the WebSocket task source, as DOMWebSocket's
+  // EventQueue dispatches it.
+  void DispatchErrorEvent(Event* event);
 
   const cppgc::WeakMember<ExecutionContext> context_;
   GURL url_;

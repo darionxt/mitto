@@ -236,12 +236,19 @@ void WebSocket::Connect(const std::u16string& url,
     // DOMWebSocket's kAsyncError: delay the event dispatch until after the
     // current task, so that a page can listen for it, from a task that keeps
     // the socket until then.
+    // The event is made now, with this time stamp, as DOMWebSocket makes it
+    // before its EventQueue holds it.
+    bindings::EventInit init;
+    Event* const event = Event::Create(u"error", init);
+    event->SetTrusted(true);
     PostTaskInContext(execution_context, TaskType::kWebSocket,
                       base::BindOnce(
-                          [](cppgc::Persistent<WebSocket> websocket) {
-                            websocket->DispatchErrorEvent();
+                          [](cppgc::Persistent<WebSocket> websocket,
+                             cppgc::Persistent<Event> event) {
+                            websocket->DispatchErrorEvent(event.Get());
                           },
-                          cppgc::Persistent<WebSocket>(this)));
+                          cppgc::Persistent<WebSocket>(this),
+                          cppgc::Persistent<Event>(event)));
     return;
   }
 
@@ -276,10 +283,7 @@ void WebSocket::Connect(const std::u16string& url,
       ->ReportKnownGapOfBehaviour("new WebSocket");
 }
 
-void WebSocket::DispatchErrorEvent() {
-  bindings::EventInit init;
-  Event* const event = Event::Create(u"error", init);
-  event->SetTrusted(true);
+void WebSocket::DispatchErrorEvent(Event* event) {
   // In the socket's relevant realm, where the event gets its wrapper before
   // any listener of another realm runs, which would make it in its own.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();

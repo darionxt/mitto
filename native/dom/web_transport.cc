@@ -185,8 +185,20 @@ void WebTransport::Init(const std::u16string& url_for_diagnostics,
   }
 }
 
+bool WebTransport::HasContextGone(v8::Isolate* isolate) {
+  if (!context_) {
+    return true;
+  }
+  v8::Local<v8::Context> context;
+  return !ToV8(isolate)->GetCreationContext(isolate).ToLocal(&context) ||
+         bindings::IsContextGone(isolate, context);
+}
+
 v8::Local<v8::Promise> WebTransport::Ready() {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (HasContextGone(isolate)) {
+    return v8::Local<v8::Promise>();
+  }
   if (!ready_) {
     ready_ = bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(
         isolate);
@@ -201,6 +213,9 @@ v8::Local<v8::Promise> WebTransport::Ready() {
 
 v8::Local<v8::Promise> WebTransport::Closed() {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (HasContextGone(isolate)) {
+    return v8::Local<v8::Promise>();
+  }
   if (!closed_) {
     closed_ = bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(
         isolate);
