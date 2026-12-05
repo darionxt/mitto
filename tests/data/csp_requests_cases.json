@@ -13780,7 +13780,7 @@
     },
     "/p": {
      "headers": [],
-     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url, keepalive = true) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status + ' ' + sub(r.url) + ' ' + r.redirected, said));\n  if (keepalive) {\n    await step(prefix + 'fetch-keepalive',\n               () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  }\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status + ' ' + sub(x.responseURL));\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  if (keepalive) {\n    await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  }\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nconst keep = fetch('/rbh/x', {keepalive: true}).then(r => 'ok ' + r.status, said);\nconst plain = fetch('/rbh/b').then(r => 'ok ' + r.status, said);\nawait tick(400);\nwindow.stop();\nawait step('keepalive-after-stop', () => keep);\nawait step('plain-after-stop', () => plain);\nawait tick(2500);\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
+     "body": "<!DOCTYPE html>\n<html><head>\n<script nonce=\"abc\">\nconst A_ = '{A}', B_ = '{B}', PA = '{' + 'A}', PB = '{' + 'B}';\nconst sub = s => String(s).split(A_).join(PA).split(B_).join(PB);\nwindow.out = {done: false, events: [], r: {}};\nwindow.addEventListener('securitypolicyviolation', e => out.events.push([\n  sub(e.blockedURI), e.violatedDirective, e.effectiveDirective, e.disposition,\n  sub(e.sourceFile), e.lineNumber, e.columnNumber, e.sample, e.statusCode,\n  e.target === document ? '#document' : e.target.nodeName || String(e.target)]), true);\nfor (const type of ['load', 'error']) document.addEventListener(type, e => { const t = e.target; if (t && t.id) out.r[t.id] = type; }, true);\nconst tick = (ms = 60) => new Promise(r => setTimeout(r, ms));\nconst said = (e) => e.name + ': ' + sub(e.message);\nfunction element(el, ms = 1500) {\n  return new Promise(resolve => {\n    const t = setTimeout(() => resolve('none'), ms);\n    el.addEventListener('load', () => { clearTimeout(t); resolve('load'); });\n    el.addEventListener('error', () => { clearTimeout(t); resolve('error'); });\n  });\n}\nasync function step(name, run) {\n  try { out.r[name] = await run(); } catch (e) { out.r[name] = 'threw ' + said(e); }\n  await tick();\n}\nconst B = path => 'http://' + B_ + path;\nasync function connectSteps(prefix, url, keepalive = true) {\n  await step(prefix + 'fetch', () => fetch(url('/x')).then(r => 'ok ' + r.status + ' ' + sub(r.url) + ' ' + r.redirected, said));\n  if (keepalive) {\n    await step(prefix + 'fetch-keepalive',\n               () => fetch(url('/x'), {keepalive: true}).then(r => 'ok ' + r.status, said));\n  }\n  await step(prefix + 'xhr', () => new Promise(resolve => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'));\n    x.onload = () => resolve('load ' + x.status + ' ' + sub(x.responseURL));\n    x.onerror = () => resolve('error ' + x.readyState + ' ' + x.status);\n    x.send();\n  }));\n  await step(prefix + 'xhr-sync', () => {\n    const x = new XMLHttpRequest();\n    x.open('GET', url('/x'), false);\n    try { x.send(); return 'ok ' + x.status; } catch (e) { return said(e); }\n  });\n  await step(prefix + 'eventsource', () => new Promise(resolve => {\n    const es = new EventSource(url('/es'));\n    es.onopen = () => { es.close(); resolve('open'); };\n    es.onerror = () => { const s = es.readyState; es.close(); resolve('error ' + s); };\n  }));\n  if (keepalive) {\n    await step(prefix + 'beacon', () => String(navigator.sendBeacon(url('/b'), 'x')));\n  }\n}\n</script>\n</head>\n<body>\n<script nonce=\"abc\">\n(async () => {\n\nconst keep = fetch('/rbh/x', {keepalive: true}).then(r => 'ok ' + r.status, said);\nconst plain = fetch('/rbh/b').then(r => 'ok ' + r.status, said);\nawait fetch('/arrived');\nwindow.stop();\nawait step('keepalive-after-stop', () => keep);\nawait step('plain-after-stop', () => plain);\nawait fetch('/stopped');\nawait tick(1000);\n\nawait tick(300);\nout.events.sort();\nout.done = true;\n})();\n</script>\n</body></html>\n"
     },
     "/rbh/x": {
      "status": 302,
@@ -13795,7 +13795,9 @@
       ]
      ],
      "body": "",
-     "hold_head_ms": 2000
+     "after_paths": [
+      "/stopped"
+     ]
     },
     "/rbh/b": {
      "status": 302,
@@ -13810,7 +13812,31 @@
       ]
      ],
      "body": "",
-     "hold_head_ms": 2000
+     "after_paths": [
+      "/stopped"
+     ]
+    },
+    "/arrived": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": "",
+     "after_paths": [
+      "/rbh/x",
+      "/rbh/b"
+     ]
+    },
+    "/stopped": {
+     "headers": [
+      [
+       "Content-Type",
+       "text/plain"
+      ]
+     ],
+     "body": ""
     }
    },
    "start": "/p",
@@ -19058,6 +19084,11 @@
     [
      "{A}",
      "GET",
+     "/arrived"
+    ],
+    [
+     "{A}",
+     "GET",
      "/p"
     ],
     [
@@ -19069,6 +19100,11 @@
      "{A}",
      "GET",
      "/rbh/x"
+    ],
+    [
+     "{A}",
+     "GET",
+     "/stopped"
     ],
     [
      "{B}",
