@@ -55,7 +55,7 @@ bool HasSignature(const MemberInfo& member) {
 }
 
 // No interface of a table has a [CrossOrigin] member, so a static one alone
-// goes unchecked.
+// goes unchecked, its getter and setter both.
 CrossOriginCheck CheckOf(const MemberInfo& member) {
   return member.target == MemberTarget::kInterface
              ? CrossOriginCheck::kDoNotCheck
@@ -158,7 +158,7 @@ void InstallOnTemplates(v8::Isolate* isolate,
                          member.owner->interface_name, &KnownGapAttributeGetter,
                          SetterOf(member), AttributesOf(member),
                          v8::SideEffectType::kHasNoSideEffect, CheckOf(member),
-                         DataOfMember(isolate, member));
+                         CheckOf(member), DataOfMember(isolate, member));
         break;
       case MemberKind::kOperation:
         InstallOperation(isolate, target, signature, member.name,
@@ -394,7 +394,7 @@ void InstallContextPropertiesFromTable(v8::Local<v8::Context> context,
             isolate, context, target, member_signature, member.name,
             info.interface_name, &KnownGapAttributeGetter, SetterOf(member),
             AttributesOf(member), v8::SideEffectType::kHasNoSideEffect,
-            CheckOf(member), DataOfMember(isolate, member));
+            CheckOf(member), CheckOf(member), DataOfMember(isolate, member));
         break;
       case MemberKind::kOperation:
         InstallOperationOnObject(

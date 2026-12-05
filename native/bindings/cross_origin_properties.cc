@@ -4,6 +4,7 @@
 #include <string_view>
 #include <tuple>
 
+#include "base/check.h"
 #include "base/compiler_specific.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/interface_table.h"
@@ -158,15 +159,6 @@ void SetAccessorDescriptor(const v8::PropertyCallbackInfo<v8::Value>& info,
   }
 }
 
-bool IsWithheld(const CrossOriginProperties& properties, std::string_view key) {
-  for (const char* const name : properties.withheld) {
-    if (key == name) {
-      return true;
-    }
-  }
-  return false;
-}
-
 template <typename T>
 v8::Intercepted Refuse(const v8::PropertyCallbackInfo<T>& info) {
   PropertiesOf(info).failed_access_check(info.GetIsolate(), info.Holder());
@@ -202,9 +194,6 @@ v8::Intercepted NamedGetter(v8::Local<v8::Name> name,
         info.GetReturnValue().Set(function);
       }
       return v8::Intercepted::kYes;
-    }
-    if (IsWithheld(properties, key)) {
-      return Refuse(info);
     }
     // A window's document-tree child navigable target name property set.
     if (properties.named_getter) {
@@ -288,9 +277,6 @@ v8::Intercepted NamedDescriptor(
         SetDataDescriptor(info, function, /*enumerable=*/false);
       }
       return v8::Intercepted::kYes;
-    }
-    if (IsWithheld(properties, key)) {
-      return Refuse(info);
     }
     if (properties.named_getter) {
       const v8::Local<v8::Value> child = properties.named_getter(
@@ -450,7 +436,19 @@ void InstallCrossOriginProperties(
       v8::IndexedPropertyHandlerConfiguration(
           &IndexedGetter, &IndexedSetter, /*query=*/nullptr, &IndexedDeleter,
           &IndexedEnumerator, &IndexedDefiner, &IndexedDescriptor, data,
-          v8::PropertyHandlerFlags::kNone));
+          v8::PropertyHandlerFlags::kNone),
+      data);
+}
+
+void ReportFailedAccessCheck(v8::Isolate* isolate,
+                             v8::Local<v8::Object> holder,
+                             v8::Local<v8::Value> data) {
+  // Throwing nothing could let a caller through, so an access check of no
+  // interface's crashes, as Blink's FindWindow() does.
+  CHECK(data->IsExternal());
+  static_cast<const CrossOriginProperties*>(
+      data.As<v8::External>()->Value(kCrossOriginPropertiesTag))
+      ->failed_access_check(isolate, holder);
 }
 
 }  // namespace mitto::bindings
