@@ -159,8 +159,7 @@ FormSubmission::~FormSubmission() = default;
 FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                                        const Event* event,
                                        Element* submitter) {
-  const Attributes attributes = Attributes::Of(form);
-  Attributes copied_attributes = attributes;
+  Attributes copied_attributes = Attributes::Of(form);
 
   // The submit button's override of the form's attributes.
   HTMLFormControlElement* submit_button = nullptr;
@@ -234,6 +233,11 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   if (!origin_window) {
     return nullptr;
   }
+  // The form's own method as its formdata listeners left it, which decides
+  // how the entries are written, as Blink's Create() reads the form's
+  // attributes_, which ParseAttribute() keeps, after the entry list, while
+  // the submission's method is the one that it copied before.
+  const SubmitMethod form_method = Attributes::Of(form).method;
 
   // A POST submission's body, as Blink's Create() makes it: a multipart one
   // with its boundary, or the entries written as the form's own method and
@@ -250,8 +254,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
       post_body = std::move(body.bytes);
     } else {
       post_body = dom_form_data->EncodeFormData(
-          attributes.method != SubmitMethod::kGet &&
-                  encoding_type == u"text/plain"
+          form_method != SubmitMethod::kGet && encoding_type == u"text/plain"
               ? form_data_encoder::EncodingType::kTextPlain
               : form_data_encoder::EncodingType::kFormUrlEncoded);
       post_content_type = base::UTF16ToUTF8(encoding_type);
@@ -263,8 +266,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   if (copied_attributes.method != SubmitMethod::kPost &&
       !action_url.SchemeIs(url::kJavaScriptScheme)) {
     const std::string query = dom_form_data->EncodeFormData(
-        attributes.method != SubmitMethod::kGet &&
-                encoding_type == u"text/plain"
+        form_method != SubmitMethod::kGet && encoding_type == u"text/plain"
             ? form_data_encoder::EncodingType::kTextPlain
             : form_data_encoder::EncodingType::kFormUrlEncoded);
     // EncodedFormData::FlattenToString(): the bytes as Latin-1, which
