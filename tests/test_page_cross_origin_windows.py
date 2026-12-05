@@ -7,12 +7,14 @@ functions, keys and descriptors of such a window, and its children, also once it
 they are named as its properties. tests/frames_cross_origin_uncaught.js reads such windows both ways where no script
 catches the SecurityError, also in a promise that rejects with no handler, which a console reports.
 tests/frames_cross_origin_cost.js times refused reads by and of frames whose URLs are long.
+tests/frames_cross_origin_location.js gives what the page reaches of such a window's Location: `href`'s setter and
+replace(), the SecurityError for any other property, its functions, keys and descriptors, and the navigations that it
+starts, also through a Location kept while its frame navigates or after its frame has gone.
 tests/data/frames_cross_origin_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same scripts:
-the record, and the console's lines for the uncaught errors, sorted, with the page's origin as ORIGIN, the other site's
-as OTHER and the other origin of its site as SAME_SITE.
+the record, the Location's, and the console's lines for the uncaught errors, sorted, with the page's origin as ORIGIN,
+the other site's as OTHER and the other origin of its site as SAME_SITE.
 """
 
-import copy
 import http.server
 import json
 import threading
@@ -20,7 +22,7 @@ import time
 import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -39,45 +41,10 @@ _NAMED = (
 )
 _UNCAUGHT_CASES = (_TESTS / "frames_cross_origin_uncaught.js").read_text()
 _COST_CASES = (_TESTS / "frames_cross_origin_cost.js").read_text()
+_LOCATION_CASES = (_TESTS / "frames_cross_origin_location.js").read_text()
 _UNCAUGHT = b'<!doctype html><title>child</title><script src="/uncaught.js"></script>'
 _UNCAUGHT_SCRIPT = b"setTimeout(() => { parent.document; }, 100);\nsetTimeout(async () => { parent.name; }, 150);\n"
 _AS_CHROME = json.loads((_TESTS / "data" / "frames_cross_origin_cases.json").read_text())
-# The frames of other origins, with the origin each has in its own messages.
-_KINDS = {"site": "OTHER", "origin": "SAME_SITE", "sandboxed": "null", "data": "null"}
-
-
-def _until_location_checks(record: dict[str, Any]) -> dict[str, Any]:
-    """What a Page gives where Chrome gives a window's Location: a Location checks no caller of its own yet (#286), so
-    a window of another origin keeps `location` from a caller of another origin, which gets a SecurityError for it and
-    no `location` among its keys, as for any member without [CrossOrigin]."""
-    record = copy.deepcopy(record)
-
-    def blocked(origin: str) -> str:
-        return (
-            "threw DOMException SecurityError 18: Failed to read a named property 'location' from 'Window': Blocked a"
-            f' frame with origin "{origin}" from accessing a cross-origin frame.'
-        )
-
-    def without_location(keys: str) -> str:
-        return keys.replace(",location,", ",")
-
-    for kind, own_origin in _KINDS.items():
-        record[f"{kind} reads"]["location"] = blocked("ORIGIN")
-        record[f"{kind} reads"]["location.href"] = blocked("ORIGIN")
-        record[f"{kind} descriptors"]["location"] = blocked("ORIGIN")
-        record[f"{kind} functions"]["location setter"] = blocked("ORIGIN")
-        for name in ("ownKeys", "getOwnPropertyNames"):
-            record[f"{kind} object"][name] = without_location(record[f"{kind} object"][name])
-        record[f"{kind} removed"]["ownKeys"] = without_location(record[f"{kind} removed"]["ownKeys"])
-        for told in record[f"{kind} of its parent"]:
-            if isinstance(told, dict):
-                answer = cast(dict[str, str], told)
-                answer["location"] = blocked(own_origin)
-                answer["ownKeys"] = without_location(answer["ownKeys"])
-    # Nor does a child frame named `location` stand in for it.
-    record["named children"]["location"] = blocked("ORIGIN")
-    record["named children"]["location descriptor"] = blocked("ORIGIN")
-    return record
 
 
 @pytest.fixture
@@ -136,7 +103,18 @@ def test_windows_of_other_origins_are_chrome_s(page_url: str) -> None:
     with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
 
-    expected = _until_location_checks(_AS_CHROME["record"])
+    expected = _AS_CHROME["record"]
+    assert set(record) == set(expected)
+    for section, value in expected.items():
+        assert record[section] == value, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_locations_of_other_origins_are_chrome_s(page_url: str) -> None:
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_LOCATION_CASES, timeout=_TIMEOUT_SECONDS)
+
+    expected = _AS_CHROME["location"]
     assert set(record) == set(expected)
     for section, value in expected.items():
         assert record[section] == value, section

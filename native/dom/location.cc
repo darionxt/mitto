@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "base/check.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -32,6 +33,34 @@ bindings::ScriptWrappable* Location::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   return bindings::MakeForKnownGap<Location>(
       info, bindings::V8Location::kWrapperTypeInfo, nullptr);
+}
+
+// static
+bool Location::AccessCheckCallback(v8::Local<v8::Context> accessing_context,
+                                   v8::Local<v8::Object> accessed_object,
+                                   v8::Local<v8::Value> data) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const Location* const location =
+      bindings::V8Location::ToWrappable(isolate, accessed_object);
+  // A Known Gap's Location of no window has nothing of a window to keep.
+  if (location && !location->window_) {
+    return true;
+  }
+  const Window* const accessing = Window::From(isolate, accessing_context);
+  const Window* const accessed = location ? location->window_.Get() : nullptr;
+  return accessing && accessing->HasDocument() && accessed &&
+         accessed->HasDocument() && Window::CanAccess(*accessing, *accessed);
+}
+
+// static
+void Location::FailedAccessCheckFor(v8::Isolate* isolate,
+                                    v8::Local<v8::Object> holder) {
+  const Location* const location =
+      bindings::V8Location::ToWrappable(isolate, holder);
+  // Throwing nothing could let a caller through, so a holder of no window's
+  // Location crashes, as in Blink.
+  CHECK(location && location->window_);
+  Window::FailedAccessCheckFor(isolate, *location->window_);
 }
 
 Location::Location(Window* window) : window_(window) {}

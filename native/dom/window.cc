@@ -146,6 +146,11 @@ void Window::FailedAccessCheckFor(v8::Isolate* isolate,
   // Throwing nothing could let a caller through, so a holder of no window
   // crashes, as in Blink.
   CHECK(target);
+  FailedAccessCheckFor(isolate, *target);
+}
+
+// static
+void Window::FailedAccessCheckFor(v8::Isolate* isolate, const Window& target) {
   const Window* const accessing = From(isolate, isolate->GetCurrentContext());
   // IsSameWindowAgentFactory(), which Blink asks of a target in the caller's
   // process: a Page's windows have one WindowAgentFactory, so only a window
@@ -153,12 +158,12 @@ void Window::FailedAccessCheckFor(v8::Isolate* isolate,
   // frame, is restricted. A window without its document yet, whose process
   // its origin tells, gets no message whatever the policy.
   const CrossDocumentAccessPolicy cross_document_access =
-      !accessing || (accessing->frame_ && target->frame_) ||
-              !accessing->HasDocument() || !target->HasDocument() ||
-              !IsInSameProcess(accessing->Process(), target->Process())
+      !accessing || (accessing->frame_ && target.frame_) ||
+              !accessing->HasDocument() || !target.HasDocument() ||
+              !IsInSameProcess(accessing->Process(), target.Process())
           ? CrossDocumentAccessPolicy::kAllowed
           : CrossDocumentAccessPolicy::kDisallowed;
-  std::u16string message = target->SanitizedCrossDomainAccessErrorMessage(
+  std::u16string message = target.SanitizedCrossDomainAccessErrorMessage(
       accessing, cross_document_access);
   if (message.empty()) {
     // DOMException's default for a SecurityError.
@@ -168,7 +173,7 @@ void Window::FailedAccessCheckFor(v8::Isolate* isolate,
   }
   DOMException::Throw(
       isolate, u"SecurityError", message,
-      target->CrossDomainAccessErrorMessage(accessing, cross_document_access));
+      target.CrossDomainAccessErrorMessage(accessing, cross_document_access));
 }
 
 std::u16string Window::SanitizedCrossDomainAccessErrorMessage(

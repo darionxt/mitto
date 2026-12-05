@@ -8,6 +8,7 @@
 #include "base/no_destructor.h"
 #include "base/system/sys_info.h"
 #include "base/time/time.h"
+#include "mitto/bindings/cross_origin_properties.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -18,7 +19,6 @@
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/time_clamper.h"
 #include "mitto/dom/trusted_script.h"
-#include "mitto/dom/window.h"
 #include "mitto/page/wasm_response_extensions.h"
 #include "v8/include/v8-array-buffer.h"
 #include "v8/include/v8-context.h"
@@ -128,7 +128,7 @@ bool WasmCustomDescriptorsEnabled(v8::Local<v8::Context> context) {
 void FailedAccessCheck(v8::Local<v8::Object> holder,
                        v8::AccessType type,
                        v8::Local<v8::Value> data) {
-  Window::FailedAccessCheckFor(v8::Isolate::GetCurrent(), holder);
+  bindings::ReportFailedAccessCheck(v8::Isolate::GetCurrent(), holder, data);
 }
 
 // IsDOMExceptionWrapper(): Error.isError() is true for a DOMException.
