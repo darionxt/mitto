@@ -88,9 +88,11 @@ class HTMLDialogElement final : public HTMLElement {
   enum class ClosedByState { kAny, kCloseRequest, kNone };
 
   ClosedByState ClosedByStateOf() const;
-  // Blink's IsOpenAndActive(): open, connected and in a document that has a
-  // window, as only such a document of a Page is fully active.
+  // Blink's IsOpenAndActive(): open, connected and in an active document.
   bool IsOpenAndActive() const;
+  // Document::IsActive(): a document of a window whose context the Page still
+  // runs, which one that its frame left is not, as popovers have it.
+  bool IsDocumentActive() const;
   // Fires beforetoggle, cancelable when opening, and returns false if that
   // was canceled or, when opening, the dialog opened meanwhile or a modal one
   // left its document. Otherwise queues toggle as Blink does: in a task of
@@ -115,8 +117,9 @@ class HTMLDialogElement final : public HTMLElement {
 
   std::u16string return_value_;
   std::optional<std::u16string> request_close_return_value_;
-  // The invoker of the requestClose() that its close watcher runs.
-  cppgc::Member<Element> request_close_source_element_;
+  // The invoker of the requestClose() that its close watcher runs, weak as in
+  // Blink, so that a request that a listener canceled keeps nothing alive.
+  cppgc::WeakMember<Element> request_close_source_element_;
   bool is_modal_ = false;
   // close() runs, so that removing the open attribute does nothing else.
   bool is_closing_ = false;

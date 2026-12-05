@@ -115,6 +115,37 @@
         pointerType: "pen", isPrimary: true, detail: 3, clientX: 1, shiftKey: true, buttons: 35}));
       return [made, $("c").checked].join(" | ");
     }));
+  run("a label's click at a fractional and negative place", () =>
+    holding("<label id=l for=c>text</label><input type=checkbox id=c>", ($) => {
+      let made = "";
+      $("c").addEventListener("click", (e) => {
+        made = [e.clientX, e.clientY, e.screenX, e.screenY].join(",");
+      });
+      $("l").dispatchEvent(new MouseEvent("click", {bubbles: true, clientX: 7.75, clientY: 2.5, screenX: -0.5,
+        screenY: -3.25}));
+      return made;
+    }));
+  run("a label's click with accessors on Object.prototype", () =>
+    holding("<label id=l for=c>text</label><input type=checkbox id=c>", ($) => {
+      const event = new MouseEvent("click", {bubbles: true, ctrlKey: true, clientX: 5});
+      const made = [];
+      $("c").addEventListener("click", (e) => {
+        made.push([e.ctrlKey, e.shiftKey, e.pointerId, JSON.stringify(e.pointerType), e.buttons, e.clientX,
+          e.screenY].join(","));
+      });
+      let sets = 0;
+      const names = ["ctrlKey", "shiftKey", "pointerId", "pointerType", "buttons", "clientX", "screenY"];
+      for (const name of names) {
+        Object.defineProperty(Object.prototype, name, {configurable: true, get: () => 99, set: () => ++sets});
+      }
+      try {
+        $("l").dispatchEvent(event);
+        $("l").click();
+      } finally {
+        for (const name of names) delete Object.prototype[name];
+      }
+      return [made.join(" "), sets].join(" | ");
+    }));
   run("the control's click has the label's click's time stamp", () =>
     holding("<label id=l for=c>text</label><input type=checkbox id=c>", ($) => {
       const stamps = [];

@@ -5,6 +5,7 @@
 // files of their own.
 //
 // Upstream: third_party/blink/renderer/core/html/html_tag_names.json5
+// Upstream: third_party/blink/renderer/core/html/html_login_element.cc
 
 #ifndef MITTO_DOM_HTML_ELEMENTS_H_
 #define MITTO_DOM_HTML_ELEMENTS_H_
@@ -488,6 +489,9 @@ class HTMLLoginElement final : public HTMLElement {
   explicit HTMLLoginElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // HTMLElement's: interactive content, as Blink's says.
+  bool IsInteractiveContent() const override;
 };
 
 class HTMLMenuBarElement final : public HTMLElement {

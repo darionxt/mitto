@@ -68,10 +68,12 @@ class HTMLLabelElement final : public HTMLElement {
   void DefaultEventHandler(Event& event) override;
 
  private:
-  // Blink's IsInInteractiveContent() with
-  // LabelInteractiveContentCheckBeforeHandler: whether interactive content
-  // comes before the label on the click's path.
+  // Blink's IsInInteractiveContent(): with
+  // LabelInteractiveContentCheckBeforeHandler, on as in Chrome 157, whether
+  // interactive content comes before the label on the click's path; without
+  // it, whether `node` is in interactive content inside the label now.
   bool IsInInteractiveContent(const Event& event) const;
+  bool IsInInteractiveContent(const Node* node) const;
   void DefaultEventHandlerInternal(Event& event);
 
   // Whether its click at the element it labels is being dispatched, which

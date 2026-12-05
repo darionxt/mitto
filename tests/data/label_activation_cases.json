@@ -7,6 +7,8 @@
   "a click on the control inside its label clicks it once": "string:1 1 true",
   "a label's MouseEvent click passes on its keys and place": "string:PointerEvent,false,0,true,true,true,true,3,4,5,6,0,4,-1,\"\",false,window | true",
   "a label's PointerEvent click passes on its pointer": "string:PointerEvent,false,3,false,true,false,false,0,0,1,0,0,3,7,\"pen\",true,window | true",
+  "a label's click at a fractional and negative place": "string:7,2,-1,-4",
+  "a label's click with accessors on Object.prototype": "string:true,false,-1,\"\",0,5,0 false,false,-1,\"\",0,0,0 | 0",
   "the control's click has the label's click's time stamp": "string:2 true true",
   "a label's click that does not bubble": "string:1 1",
   "clicks of other kinds at a label": "number:0",

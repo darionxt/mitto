@@ -171,6 +171,10 @@ class HTMLElement : public Element {
   virtual bool HandleCommandInternal(HTMLElement& invoker,
                                      CommandEventType command);
 
+  // Whether ShadowRootReferenceTarget is on, as it is in Chrome 157, which
+  // makes the events that a command's invoker causes composed.
+  static bool ShadowRootReferenceTargetEnabled();
+
   // Whether it is interactive content, as Blink's IsInteractiveContent()
   // says, a click inside which leaves a label's control alone: an embed and
   // an iframe, which have no class of their own here, and the classes that

@@ -42,7 +42,12 @@ bool HTMLDialogElement::IsOpen() const {
 }
 
 bool HTMLDialogElement::IsOpenAndActive() const {
-  return IsOpen() && IsConnected() && GetDocument().DefaultView();
+  return IsOpen() && IsConnected() && IsDocumentActive();
+}
+
+bool HTMLDialogElement::IsDocumentActive() const {
+  const Window* const window = GetDocument().DefaultView();
+  return window && window->HasContext();
 }
 
 HTMLDialogElement::ClosedByState HTMLDialogElement::ClosedByStateOf() const {
@@ -131,7 +136,7 @@ void HTMLDialogElement::ShowModalInternal(
         "opened as a modal dialog.");
     return;
   }
-  if (!GetDocument().DefaultView()) {
+  if (!IsDocumentActive()) {
     throw_error(
         "Invalid for dialogs within documents that are not fully active.");
     return;
@@ -347,7 +352,8 @@ bool HTMLDialogElement::DispatchToggleEvents(bool opening,
   ToggleEvent* const before_event = ToggleEvent::CreateTrusted(
       u"beforetoggle", old_state, new_state, /*cancelable=*/opening, source);
   // ShadowRootReferenceTarget makes a source's events composed.
-  before_event->SetComposed(source != nullptr);
+  const bool composed = source && ShadowRootReferenceTargetEnabled();
+  before_event->SetComposed(composed);
   if (!DispatchEvent(before_event)) {
     return false;
   }
@@ -360,7 +366,7 @@ bool HTMLDialogElement::DispatchToggleEvents(bool opening,
   }
   pending_toggle_event_ = ToggleEvent::CreateTrusted(
       u"toggle", old_state, new_state, /*cancelable=*/false, source);
-  pending_toggle_event_->SetComposed(source != nullptr);
+  pending_toggle_event_->SetComposed(composed);
   const uint64_t task = ++toggle_task_;
   WindowTasks* const tasks = GetDocument().GetTasks();
   if (!tasks) {

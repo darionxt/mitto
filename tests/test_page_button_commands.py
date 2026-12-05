@@ -6,8 +6,10 @@ tests/data/button_command_cases.json: command and commandForElement, the Command
 commands that Chrome does not enable, buttons of forms, shadow trees and reference targets, the popover and dialog
 commands, popoverTargetElement and the activation of a button's or an input's popover target. Chrome for Testing gave
 the same record with --disable-blink-features=CleanUpActivationBehavior, under which Blink runs these activations as a
-DOMActivate's default handlers, so the Page runs the cases in both ways. The toggle events that a task fires, and a
-dialog's close event, are tested in a Page that a Session opened. docs/runtime.md, "Forms", says what a Page does.
+DOMActivate's default handlers, so the Page runs the cases in both ways. The composition of a command's events without
+ShadowRootReferenceTarget is tested apart, and so are, in a Page that a Session opened, the toggle events that a task
+fires, a dialog's close events, and dialog commands in a removed frame. docs/runtime.md, "Forms", says what a Page
+does.
 """
 
 import http.server
@@ -64,6 +66,54 @@ def test_a_button_command_case_gives_what_chrome_gives(cases: dict[str, str], na
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+def _run_program(script: str, *flags: str) -> str:
+    """Return what `script` gave in the Page program on an empty page, or skip if the environment names none."""
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    result = subprocess.run(
+        [program, *flags, "--html=<!DOCTYPE html><body>", "-"],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    return result.stdout
+
+
+# A command inside a shadow tree and the toggle events of the dialog that a command shows there: composed with
+# ShadowRootReferenceTarget, as Chrome 157 has it, and not without it. What Chrome for Testing 157.0.8103.79 gave for
+# this script, twice with each, the second time with --disable-blink-features=ShadowRootReferenceTarget.
+_COMPOSED = """(() => {
+  document.body.innerHTML = "<div id=host></div>";
+  const root = document.getElementById("host").attachShadow({ mode: "open" });
+  root.innerHTML = "<button id=b commandfor=t command=--x></button><div id=t></div>" +
+    "<button id=s commandfor=d command=show-modal></button><dialog id=d></dialog>";
+  const seen = [];
+  const outside = (e) => seen.push("document:" + e.type + ":" + e.composed);
+  for (const type of ["command", "beforetoggle"]) document.addEventListener(type, outside, { capture: true });
+  root.getElementById("t").addEventListener("command", (e) => seen.push("target:" + e.composed));
+  root.getElementById("d").addEventListener("beforetoggle", (e) => seen.push("dialog:" + e.composed + ":" + e.source.id));
+  root.getElementById("b").click();
+  root.getElementById("s").click();
+  for (const type of ["command", "beforetoggle"]) document.removeEventListener(type, outside, { capture: true });
+  document.body.textContent = "";
+  return JSON.stringify(seen);
+})()"""
+
+_COMPOSED_IN_CHROME: dict[tuple[str, ...], list[str]] = {
+    (): ["target:true", "dialog:true:s"],
+    ("--disable-blink-features=ShadowRootReferenceTarget",): ["target:false", "dialog:false:s"],
+}
+
+
+@pytest.mark.parametrize("flags", list(_COMPOSED_IN_CHROME))
+def test_the_events_of_a_command_are_composed_with_reference_targets(flags: tuple[str, ...]) -> None:
+    assert json.loads(_run_program(_COMPOSED, *flags)) == _COMPOSED_IN_CHROME[flags]
 
 
 # The toggle events of a popover command, a popover target and the dialog commands, which a task fires, and a dialog's
@@ -127,6 +177,58 @@ _TOGGLE_EVENTS_IN_CHROME = {
 }
 
 
+# Dialog commands whose command listener removed the dialog's frame, and a script's calls on a dialog of a removed
+# frame: what Chrome for Testing 157.0.8103.79 gave for this script, twice. close and request-close find the dialog in
+# a document that is not active, and leave it open; show-modal opens nothing; showModal() throws; close() closes it.
+_REMOVED_FRAME = """(() => {
+  const made = (markup) => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const doc = frame.contentDocument;
+    doc.body.innerHTML = markup;
+    return [frame, (id) => doc.getElementById(id)];
+  };
+  const markup = "<button id=s commandfor=d command=show-modal></button>" +
+    "<button id=c commandfor=d command=close value=v></button>" +
+    "<button id=r commandfor=d command=request-close value=w></button><dialog id=d></dialog>";
+  const results = {};
+  for (const [name, id, opened] of [["close", "c", true], ["request-close", "r", true], ["show-modal", "s", false]]) {
+    const [frame, $] = made(markup);
+    if (opened) $("d").showModal();
+    const events = [];
+    for (const type of ["beforetoggle", "cancel"]) $("d").addEventListener(type, () => events.push(type));
+    $("d").addEventListener("command", () => frame.remove(), { once: true });
+    $(id).click();
+    results[name] = [$("d").open, JSON.stringify($("d").returnValue), events.join(" ")].join(",");
+  }
+  const [frame, $] = made("<dialog id=d></dialog><dialog id=e></dialog><dialog id=f></dialog>");
+  $("e").show();
+  $("f").show();
+  frame.remove();
+  let thrown = "none";
+  try {
+    $("d").showModal();
+  } catch (e) {
+    thrown = e.name + ": " + e.message;
+  }
+  $("e").requestClose("x");
+  $("f").close("y");
+  results.scripts = [thrown, $("d").open, $("e").open, $("f").open, $("f").returnValue].join(",");
+  document.body.textContent = "";
+  return JSON.stringify(results);
+})()"""
+
+_REMOVED_FRAME_IN_CHROME = {
+    "close": 'true,"",',
+    "request-close": 'true,"",',
+    "show-modal": 'false,"",',
+    "scripts": (
+        "InvalidStateError: Failed to execute 'showModal' on 'HTMLDialogElement': Invalid for dialogs within documents "
+        "that are not fully active.,false,true,false,y"
+    ),
+}
+
+
 @pytest.fixture
 def page_url() -> Iterator[str]:
     """Serve an empty document at 127.0.0.1, and return its URL."""
@@ -165,3 +267,17 @@ def test_the_toggle_events_of_commands_name_their_invokers(native_library: Any, 
         result = page.evaluate(_TOGGLE_EVENTS, timeout=_TIMEOUT_SECONDS)
 
     assert json.loads(result) == _TOGGLE_EVENTS_IN_CHROME
+
+
+def test_dialog_commands_in_a_removed_frame_do_nothing(native_library: Any, page_url: str) -> None:
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_REMOVED_FRAME, timeout=_TIMEOUT_SECONDS)
+
+    assert json.loads(result) == _REMOVED_FRAME_IN_CHROME

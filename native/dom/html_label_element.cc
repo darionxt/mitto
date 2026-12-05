@@ -23,6 +23,9 @@
 
 #include "mitto/dom/html_label_element.h"
 
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_label_element.h"
 #include "mitto/dom/document.h"
@@ -33,6 +36,7 @@
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -123,6 +127,21 @@ bool HTMLLabelElement::IsInInteractiveContent(const Event& event) const {
   return false;
 }
 
+bool HTMLLabelElement::IsInInteractiveContent(const Node* node) const {
+  if (!node || !IsShadowIncludingInclusiveAncestorOf(*node)) {
+    return false;
+  }
+  while (node && node != this) {
+    if (node->IsElementNode() &&
+        static_cast<const Element*>(node)->IsHTMLElement() &&
+        static_cast<const HTMLElement*>(node)->IsInteractiveContent()) {
+      return true;
+    }
+    node = node->ParentOrShadowHostNode();
+  }
+  return false;
+}
+
 void HTMLLabelElement::DefaultEventHandler(Event& event) {
   DefaultEventHandlerInternal(event);
   HTMLElement::DefaultEventHandler(event);
@@ -142,8 +161,16 @@ void HTMLLabelElement::DefaultEventHandlerInternal(Event& event) {
   // listeners have run.
   EventTarget* const raw_target = event.Target();
   if (Node* const target_node = raw_target ? raw_target->ToNode() : nullptr) {
-    if (element->IsShadowIncludingInclusiveAncestorOf(*target_node) ||
-        IsInInteractiveContent(event)) {
+    if (element->IsShadowIncludingInclusiveAncestorOf(*target_node)) {
+      return;
+    }
+    const bool check_before_handler =
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+            ->features()
+            .IsEnabled(bindings::RuntimeFeature::
+                           kLabelInteractiveContentCheckBeforeHandler);
+    if (check_before_handler ? IsInInteractiveContent(event)
+                             : IsInInteractiveContent(target_node)) {
       return;
     }
   }

@@ -1,6 +1,7 @@
 #include "mitto/dom/event_dispatcher.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include "base/check.h"
@@ -106,8 +107,11 @@ Event* CreateSimulatedClick(Node& node, Event* underlying_event) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
   // The attributes that PointerEvent's constructor would set from this
-  // PointerEventInit, which are its own Known Gaps, read as what it set.
-  const v8::Local<v8::Object> dictionary = v8::Object::New(isolate);
+  // PointerEventInit, which are its own Known Gaps, read as what it set. Its
+  // prototype is null, so that no page's Object.prototype takes part, as none
+  // does in Blink's initializer.
+  const v8::Local<v8::Object> dictionary =
+      v8::Object::New(isolate, v8::Null(isolate), nullptr, nullptr, 0);
   const auto set = [&](const char* name, v8::Local<v8::Value> value) {
     return dictionary
         ->Set(context, v8::String::NewFromUtf8(isolate, name).ToLocalChecked(),
@@ -149,10 +153,15 @@ Event* CreateSimulatedClick(Node& node, Event* underlying_event) {
     }
     if (IsEventOf(*underlying_event,
                   bindings::V8MouseEvent::kWrapperTypeInfo)) {
-      // kRealOrIndistinguishable: the underlying event's client place too.
+      // kRealOrIndistinguishable: the underlying event's client place too,
+      // as Blink's MouseEvent getters give them, rounded down.
       for (const char* const name :
            {"screenX", "screenY", "clientX", "clientY"}) {
-        if (!copy(*underlying_event, name)) {
+        const v8::Local<v8::Value> value = bindings::EventOfInterfaceAttribute(
+            isolate, *underlying_event, name);
+        const double number =
+            value->IsNumber() ? value.As<v8::Number>()->Value() : 0;
+        if (!set(name, v8::Number::New(isolate, std::floor(number)))) {
           return event;
         }
       }

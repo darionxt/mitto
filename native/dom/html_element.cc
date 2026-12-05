@@ -12,6 +12,9 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
@@ -1303,8 +1306,7 @@ bool HTMLElement::HandleCommandForActivation() {
   }
   bindings::CommandEventInit init;
   init.cancelable = true;
-  // ShadowRootReferenceTarget makes it composed.
-  init.composed = true;
+  init.composed = ShadowRootReferenceTargetEnabled();
   init.command = action;
   init.source = this;
   CommandEvent* const command_event = CommandEvent::Create(u"command", init);
@@ -1368,6 +1370,13 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
   // The fullscreen commands that follow in Blink are behind
   // HTMLCommandActionsV2.
   return false;
+}
+
+// static
+bool HTMLElement::ShadowRootReferenceTargetEnabled() {
+  return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->features()
+      .IsEnabled(bindings::RuntimeFeature::kShadowRootReferenceTarget);
 }
 
 bool HTMLElement::IsInteractiveContent() const {

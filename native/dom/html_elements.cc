@@ -756,6 +756,10 @@ const bindings::WrapperTypeInfo* HTMLLoginElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLLoginElement::kWrapperTypeInfo;
 }
 
+bool HTMLLoginElement::IsInteractiveContent() const {
+  return true;
+}
+
 // static
 HTMLMenuBarElement* HTMLMenuBarElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLMenuBarElement>(document);
