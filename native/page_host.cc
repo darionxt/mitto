@@ -1,6 +1,7 @@
 #include "mitto/page_host.h"
 
 #include <algorithm>
+#include <atomic>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -144,6 +145,17 @@ bool CanChangeToUrlForHistoryApi(const GURL& url,
 // this, the oldest go. The session history holds 50 entries, each with a
 // record for each of its frames, and the Page releases what none holds.
 constexpr size_t kMaxNavigationRecords = 100;
+
+// FormSubmission's GenerateFormDataIdentifier(): a new identifier for a form's
+// POST, from a count that starts at the time, so that one is unlikely to meet
+// one that an earlier run left in a cache on disk, and that each Page of the
+// process shares, as each of a renderer's frames does.
+// Upstream: third_party/blink/renderer/core/loader/form_submission.cc
+int64_t GenerateFormDataIdentifier() {
+  static std::atomic<int64_t> next_identifier{
+      (base::Time::Now() - base::Time::UnixEpoch()).InMicroseconds()};
+  return ++next_identifier;
+}
 
 // How many documents the Page's back/forward cache keeps, as Chrome's
 // BackForwardCacheImpl's "cache_size" says.
@@ -1054,8 +1066,10 @@ class PageHost::ResponseChecks {
     // NavigationRequest::WillRedirectRequest(): a frame's navigation that a
     // redirect takes to the URL of two of the frame's ancestors' documents,
     // but for the fragment, is canceled there, as IsSelfReferentialURL() has
-    // it, and the frame keeps its document.
+    // it, and the frame keeps its document. A POST, which a 307 or a 308
+    // keeps, may go there.
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
+        event.new_method != "POST" &&
         std::ranges::count_if(checks_.frame_ancestor_urls,
                               [to = GURL(event.new_url)](const GURL& url) {
                                 return url.EqualsIgnoringRef(to);
@@ -1284,6 +1298,20 @@ class PageHost::Request final : public RequestClient {
   void set_navigation_fetch(const FetchParams& fetch) {
     navigation_fetch_ = fetch;
   }
+  // A form's POST that a navigation's last hop sent, which a redirect that
+  // turns it into a GET, as a 303 does, ends.
+  const std::optional<NavigationPost>& navigation_post() const {
+    return navigation_post_;
+  }
+  // The POST that the navigation's first hop sent, the same that a 307 or a
+  // 308 sends again, which the record of a frame's error page, at the URL that
+  // the navigation started at, keeps after a redirect that ended it.
+  const std::optional<NavigationPost>& first_navigation_post() const {
+    return navigation_post_ ? navigation_post_ : first_navigation_post_;
+  }
+  void set_navigation_post(NavigationPost post) {
+    navigation_post_ = std::move(post);
+  }
 
   // A navigation's response that Chrome's network service holds back while
   // it sniffs the MIME type from the start of the body, as URLLoader does.
@@ -1449,6 +1477,14 @@ class PageHost::Request final : public RequestClient {
       timing_tainted_ = true;
     }
     ++redirect_count_;
+    // Only a frame's navigation keeps the first hop's POST past it, for the
+    // record of its error page; the top-level frame's lets it go.
+    if (event.new_method != "POST" && navigation_post_) {
+      if (is_navigation() && !is_top_level_navigation()) {
+        first_navigation_post_ = std::move(navigation_post_);
+      }
+      navigation_post_.reset();
+    }
     cross_origin_redirect_ =
         cross_origin_redirect_ || !url::IsSameOriginWith(from, to);
     last_redirect_end_ = event.load_timing.receive_headers_end;
@@ -1728,6 +1764,8 @@ class PageHost::Request final : public RequestClient {
   const uint64_t number_;
   const GURL first_url_;
   FetchParams navigation_fetch_;
+  std::optional<NavigationPost> navigation_post_;
+  std::optional<NavigationPost> first_navigation_post_;
   bool keeps_document_ = false;
   // Whether the job holds a redirect for the Page to answer.
   bool holds_redirect_ = false;
@@ -1957,6 +1995,18 @@ void PageHost::StartRequest(uint64_t number,
   }
   if (checks.is_navigation && options.fetch) {
     request->set_navigation_fetch(*options.fetch);
+  }
+  // A form's POST, whose response the cache keeps by a new identifier, or a
+  // traversal's to its entry, which takes it again.
+  if (checks.is_navigation && body && options.method == "POST") {
+    if (options.upload_identifier == 0) {
+      options.upload_identifier = GenerateFormDataIdentifier();
+    }
+    request->set_navigation_post(NavigationPost{
+        .body = base::MakeRefCounted<HeldPostBody>(*body, held_post_count_),
+        .content_type = headers.GetHeader(net::HttpRequestHeaders::kContentType)
+                            .value_or(std::string()),
+        .upload_identifier = options.upload_identifier});
   }
   if (options.report_upload_progress) {
     request->set_reports_upload();
@@ -2209,6 +2259,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   options.fetch->has_user_activation = asked.user_activation;
   options.cache_load_flags = asked.reload ? net::LOAD_VALIDATE_CACHE
                                           : CacheLoadFlags(asked.cache_mode);
+  // UpdateLoadFlagsWithCacheFlags(): a navigation's POST validates what the
+  // cache holds too.
+  if (has_body && (asked.kind == PageRequestKind::kNavigation ||
+                   IsFrameNavigationKind(asked.kind))) {
+    options.cache_load_flags |= net::LOAD_VALIDATE_CACHE;
+  }
   // A window's request of the default cache mode with a conditional line
   // validates what the cache holds, as FrameFetchContext's
   // ResourceRequestCachePolicy() makes it kValidateCache, so //net sends
@@ -2293,6 +2349,20 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   std::optional<std::vector<char>> body;
   if (asked.body) {
     body.emplace(asked.body->begin(), asked.body->end());
+  }
+  // FrameLoader::ResourceRequestForReload(): a reload of a form's POST sends
+  // the entry's form data again, which keeps its identifier, as Blink's
+  // HistoryItem keeps the EncodedFormData, so the cache keys its response as
+  // it did the first one's. The identifier goes with the body alone, whatever
+  // Content-Type goes with it, which the reload of a javascript: URL's or an
+  // XSLT result's document leaves out.
+  if (asked.reload && is_navigation && body && asked.method == "POST") {
+    const auto record =
+        records_.find(top_level ? TopDocumentOf(context_id) : asked.target);
+    if (record != records_.end() && record->second.post &&
+        record->second.post->body->bytes() == *body) {
+      options.upload_identifier = record->second.post->upload_identifier;
+    }
   }
   // A fetch() whose body is a stream: a chunked upload, which //net makes
   // only over HTTP/2 or HTTP/3, as Chrome's ChunkedDataPipeUploadDataStream
@@ -3029,6 +3099,7 @@ bool PageHost::StartResponse(Request& request,
         .dip_ignored = dip.ignored,
         .fetch = request.navigation_fetch(),
         .referrer = event.referrer,
+        .post = request.navigation_post(),
         .no_store = CacheControlContainsNoStore(
             HeaderField(event.headers, "cache-control")),
         .sandboxes_origin = SandboxesOrigin(event.headers)};
@@ -3073,6 +3144,7 @@ bool PageHost::StartResponse(Request& request,
     frame->second.url = GURL(event.url);
     frame->second.fetch = request.navigation_fetch();
     frame->second.referrer = event.referrer;
+    frame->second.post = request.navigation_post();
     frame->second.coep = coep;
     // A frame's document takes its own response's document isolation policy,
     // never its parent's.
@@ -3185,6 +3257,7 @@ bool PageHost::StartResponse(Request& request,
     response.critical_ch_restart = Microseconds(event.critical_ch_restart);
     if (request.is_navigation()) {
       response.referrer = event.referrer;
+      response.posted = request.navigation_post().has_value();
     }
     // URLLoader::DidRead() gives the head the type that it sniffed, which
     // net::SniffMimeType() takes from its tables, or from the type before.
@@ -3355,10 +3428,24 @@ void PageHost::AbandonRequests() {
   sending_jobs_.clear();
 }
 
+PageHost::HeldPostCount::HeldPostCount() = default;
+
+PageHost::HeldPostCount::~HeldPostCount() = default;
+
+PageHost::HeldPostBody::HeldPostBody(std::vector<char> bytes,
+                                     scoped_refptr<HeldPostCount> count)
+    : bytes_(std::move(bytes)), count_(std::move(count)) {
+  count_->Add();
+}
+
+PageHost::HeldPostBody::~HeldPostBody() {
+  count_->Remove();
+}
+
 size_t PageHost::RequestsInFlight() {
   std::erase_if(sending_jobs_,
                 [](const base::WeakPtr<RunningRequest>& job) { return !job; });
-  return requests_.size() + sending_jobs_.size();
+  return requests_.size() + sending_jobs_.size() + held_post_count_->value();
 }
 
 // static
@@ -4299,6 +4386,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         record->fetch = std::move(found->second.fetch);
         record->url = found->second.url;
         record->referrer = std::move(found->second.referrer);
+        record->post = std::move(found->second.post);
         context.url = std::move(found->second.url);
         context.coep = found->second.coep;
         context.dip = found->second.dip;
@@ -4330,6 +4418,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         record->fetch = std::move(found->second.fetch);
         record->url = found->second.url;
         record->referrer = std::move(found->second.referrer);
+        record->post = std::move(found->second.post);
         record->parent = committed.parent;
         record->kind = found->second.kind;
         context.url = std::move(found->second.url);
@@ -5109,10 +5198,52 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // entry's own Initiator, referrer and user activation, whichever document
   // asks. An entry that a navigation within the document made has the
   // document's origin as its Initiator, and the document's Referer.
-  const PageRequestTemplate& navigation = options_.requests.at(
-      top_level ? PageRequestKind::kNavigation : record.kind);
-  RequestOptions options = navigation.options;
+  //
+  // UpdateLoadFlagsWithCacheFlags(): one to the entry of a form's POST
+  // repeats it, with its body and its identifier, from the cache alone, and
+  // fails with ERR_CACHE_MISS where the cache has no response of it, as for
+  // one whose response said no-store. One to an entry that a navigation
+  // within the document made goes as a GET, a Known Gap for a fragment's,
+  // which keeps the POST in Chrome.
+  const PageRequestKind kind =
+      top_level ? PageRequestKind::kNavigation : record.kind;
+  const bool repeats_post = record.post && !traversal.same_document_entry;
+  const auto with_body = options_.requests_with_body.find(kind);
+  const auto without_body = options_.requests.find(kind);
+  const PageRequestTemplate* const navigation =
+      repeats_post && with_body != options_.requests_with_body.end()
+          ? &with_body->second
+      : without_body != options_.requests.end() ? &without_body->second
+                                                : nullptr;
+  // A frame's POST leaves a record of its Kind where the options give only
+  // its template with a body, and one to its entry that goes as a GET, after
+  // a 303, has none: it fails as OnRequest() fails such a request.
+  if (!navigation) {
+    PageResponseEnded ended;
+    ended.number = traversal.number;
+    ended.net_error = net::ERR_NOT_IMPLEMENTED;
+    channel_->Send(EncodeResponseEnded(ended));
+    if (top_level) {
+      PushNavigated(traversal.url, 0, net::ERR_NOT_IMPLEMENTED);
+    }
+    return;
+  }
+  RequestOptions options = navigation->options;
   *options.fetch = record.fetch;
+  net::HttpRequestHeaders headers = navigation->headers;
+  std::optional<std::vector<char>> body;
+  if (repeats_post) {
+    options.method = "POST";
+    options.upload_identifier = record.post->upload_identifier;
+    options.cache_load_flags |= net::LOAD_ONLY_FROM_CACHE;
+    if (record.post->content_type.empty()) {
+      headers.RemoveHeader(net::HttpRequestHeaders::kContentType);
+    } else {
+      headers.SetHeader(net::HttpRequestHeaders::kContentType,
+                        record.post->content_type);
+    }
+    body = record.post->body->bytes();
+  }
   if (traversal.same_document_entry && record.origin.opaque()) {
     options.fetch->initiator.reset();
     options.fetch->opaque_initiator = record.origin;
@@ -5136,7 +5267,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   options.skip_cache_validation = true;
   if (top_level) {
     StartRequest(traversal.number, document, context.origin, url,
-                 navigation.headers, std::move(options), std::nullopt, nullptr,
+                 std::move(headers), std::move(options), std::move(body),
+                 nullptr,
                  FetchChecks{.is_navigation = true, .top_level = true});
     return;
   }
@@ -5172,8 +5304,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       .credentialless = credentialless,
       .kind = record.kind};
   StartRequest(
-      traversal.number, document, context.origin, url, navigation.headers,
-      std::move(options), std::nullopt, nullptr,
+      traversal.number, document, context.origin, url, std::move(headers),
+      std::move(options), std::move(body), nullptr,
       FetchChecks{
           .is_navigation = true,
           .downloads_withheld = context.frame_downloads_sandboxed ||
@@ -5209,11 +5341,13 @@ void PageHost::KeepFailedFrameNavigation(const Request& request,
     return;
   }
   // The Referer starts from the same URL again, as FetchRules does, which the
-  // request's policy applies to for the same URL.
+  // request's policy applies to for the same URL. The record is of the first
+  // hop, with its POST, as the error page's entry is at its URL (Known Gap).
   const FetchParams& fetch = request.navigation_fetch();
   NavigationRecord record;
   record.fetch = fetch;
   record.url = request.first_url();
+  record.post = request.first_navigation_post();
   if (!fetch.no_referrer_source) {
     if (fetch.referrer_source) {
       record.referrer = fetch.referrer_source->spec();

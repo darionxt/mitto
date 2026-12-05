@@ -43,6 +43,13 @@ inline constexpr size_t kFrameHeaderSize = 8;
 // it hold more than this for one message.
 inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 
+// What a kRequest's payload holds beside its URL, method, header lines,
+// referrer, public keys and body: the document's ID, the number, nine bytes of
+// kind, flags, modes, policy, priority and the cache and redirect modes, the
+// target, four sizes, the count of keys and the byte that says whether a body
+// follows.
+inline constexpr size_t kRequestOverhead = 51;
+
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
 
@@ -1157,6 +1164,13 @@ struct PageResponseStarted {
   // //net kept it through each redirect, which the document gives as
   // document.referrer: empty for none and for every other request.
   std::string referrer;
+  // For the navigation of a document, whether its last hop was a POST: a
+  // form's, which a 307 or a 308 keeps, or a traversal's that repeats one,
+  // as Chrome's browser keeps the method that the frame committed with
+  // last. Its back/forward cache keeps no document of a POST
+  // (kHTTPMethodNotGET), and the document's entry keeps the form's data for
+  // a reload to send again. False for every other request.
+  bool posted = false;
   // The MIME type that the network service sniffed from the start of the
   // body of a response that it held back, which its URLResponseHead gives
   // Blink as the response's, and which a document then takes in place of

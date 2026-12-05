@@ -12,12 +12,14 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "url/origin.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -65,6 +67,17 @@ class MessageEvent final : public Event {
   // A source that is a window of another process than the event's: its frame's
   // in the event's.
   void SetRemoteSource(RemoteWindow* window);
+  // The sender's origin, which Origin.from() gives, as Blink's
+  // GetSecurityOrigin() for an event that a message made: a window's, the
+  // receiving context's for a BroadcastChannel's, and the last response's for
+  // an EventSource's. None for a port's or a worker's message, or once a
+  // script has initialized the event, whose origin is then but a string.
+  void SetSenderOrigin(url::Origin origin) {
+    sender_origin_ = std::move(origin);
+  }
+  const std::optional<url::Origin>& SenderOrigin() const {
+    return sender_origin_;
+  }
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
@@ -102,6 +115,7 @@ class MessageEvent final : public Event {
   std::optional<SerializedScriptValue> serialized_data_;
   bool data_read_ = false;
   std::u16string origin_;
+  std::optional<url::Origin> sender_origin_;
   std::u16string last_event_id_;
   cppgc::Member<EventTarget> source_;
   cppgc::Member<RemoteWindow> remote_source_;

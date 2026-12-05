@@ -1440,7 +1440,7 @@ def test_a_shared_array_buffer_reaches_only_a_frame_of_the_same_document_isolati
 ) -> None:
     # A frame of the page's origin that the policy does not isolate is in another agent cluster, which gets a
     # messageerror, and one that it does shares the memory (Chrome for Testing 157). Each window posts with its own
-    # postMessage, as a window of another agent cluster gives no member yet (#286).
+    # postMessage.
     child = (
         b"<!doctype html><script>const say = (data) => postMessage.call(parent, data, '*');"
         b" onmessage = (e) => { if (e.data instanceof SharedArrayBuffer) { new Int32Array(e.data)[0] = 7; }"

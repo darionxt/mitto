@@ -24,6 +24,8 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted_memory.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
 #include "mitto/bindings/trusted_string.h"
@@ -153,6 +155,14 @@ class Document : public Node {
   std::u16string UrlForBinding() const { return url_; }
   // The same, borrowed, for a caller that may not need a copy.
   const std::u16string& url() const { return url_; }
+  // The scheme of the document's URL, read without parsing the rest, which
+  // for a data: URL is its whole document.
+  std::u16string_view UrlScheme() const;
+  // The origin of the document's URL, serialized, which a sandbox's message
+  // gives in place of the document's opaque one: worked out once for each
+  // URL, as Blink's KURL is parsed once, since a script may refuse itself
+  // reads of other windows in a loop, and a URL may hold a whole document.
+  const std::u16string& UrlOrigin() const;
   std::u16string CompatMode() const;
   // The name of the document's encoding, which charset and inputEncoding give
   // too.
@@ -913,6 +923,23 @@ class Document : public Node {
   // does not.
   bool LoaderHasHistoryItem() const { return loader_has_history_item_; }
   void SetLoaderHasHistoryItem() { loader_has_history_item_ = true; }
+  // Blink's DocumentLoader's http_body_ and http_content_type_ while its
+  // http_method_ is POST: the form's POST that the document's navigation sent
+  // last, which each entry of the document takes for a reload to send again
+  // (SetHistoryItemStateForCommit()), and which pushState(), replaceState()
+  // and an intercepted navigation end, as they make the method GET. Chrome's
+  // back/forward cache keeps no document whose method is not GET.
+  const scoped_refptr<const base::RefCountedString>& LoaderPostBody() const {
+    return loader_post_body_;
+  }
+  const std::string& LoaderPostContentType() const {
+    return loader_post_content_type_;
+  }
+  void SetLoaderPost(scoped_refptr<const base::RefCountedString> body,
+                     std::string content_type) {
+    loader_post_body_ = std::move(body);
+    loader_post_content_type_ = std::move(content_type);
+  }
   // Blink's Document::SetTransformSource(): the tree that the document's
   // xml-stylesheet transform reads, its source as the parser received it,
   // which the parser leaves it at its end (document_xslt.h).
@@ -1155,6 +1182,8 @@ class Document : public Node {
   bool keeps_origin_of_earlier_url_ = false;
   // The first opaque origin that its URL gave, which it keeps.
   mutable std::optional<url::Origin> opaque_origin_;
+  // UrlOrigin(), until the URL changes.
+  mutable std::optional<std::u16string> url_origin_;
   std::u16string content_type_;
   std::optional<std::u16string> xml_encoding_;
   std::optional<std::u16string> xml_version_;
@@ -1191,6 +1220,8 @@ class Document : public Node {
   bool initial_empty_ = false;
   bool initial_or_synchronous_about_blank_ = false;
   bool loader_has_history_item_ = true;
+  scoped_refptr<const base::RefCountedString> loader_post_body_;
+  std::string loader_post_content_type_;
   bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;

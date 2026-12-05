@@ -186,6 +186,8 @@ source_set("bindings") {
   sources = [
     "async_iterable.cc",
     "async_iterable.h",
+    "cross_origin_properties.cc",
+    "cross_origin_properties.h",
     "exception_context.cc",
     "exception_context.h",
     "exception_messages.cc",

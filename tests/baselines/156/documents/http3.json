@@ -487,6 +487,52 @@
         "u=1"
       ]
     },
+    "svg_fe_image": {
+      "headers": [
+        ":method: GET",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/svg-fe-image",
+        "sec-ch-ua-platform: \"Windows\"",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+        "sec-ch-ua-mobile: ?0",
+        "accept: image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: no-cors",
+        "sec-fetch-dest: image",
+        "referer: <origin>/case/documents-start",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: i"
+      ],
+      "priority_updates": [
+        "i"
+      ]
+    },
+    "svg_use": {
+      "headers": [
+        ":method: GET",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/svg-use",
+        "sec-ch-ua-platform: \"Windows\"",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+        "sec-ch-ua-mobile: ?0",
+        "accept: image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: same-origin",
+        "sec-fetch-dest: image",
+        "referer: <origin>/case/documents-start",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: i"
+      ],
+      "priority_updates": [
+        "i"
+      ]
+    },
     "xhr_get": {
       "headers": [
         ":method: GET",
@@ -2020,6 +2066,143 @@
       "priority_updates": [
         "u=4, i"
       ]
+    },
+    "iframe_form_urlencoded": {
+      "headers": [
+        ":method: POST",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/iframe-form-urlencoded",
+        "content-length: 30",
+        "cache-control: max-age=0",
+        "sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "upgrade-insecure-requests: 1",
+        "content-type: application/x-www-form-urlencoded",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "origin: <origin>",
+        "accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: navigate",
+        "sec-fetch-dest: iframe",
+        "referer: <origin>/case/iframe-forms",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0, i"
+      ],
+      "priority_updates": [
+        "u=0, i"
+      ],
+      "later_frames": [
+        {
+          "type": "DATA"
+        }
+      ],
+      "body": "name=mitto&a+b%26c=d+e%26f%2Bg"
+    },
+    "iframe_form_multipart": {
+      "headers": [
+        ":method: POST",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/iframe-form-multipart",
+        "content-length: 402",
+        "cache-control: max-age=0",
+        "sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "upgrade-insecure-requests: 1",
+        "content-type: multipart/form-data; boundary=----WebKitFormBoundary<random>",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "origin: <origin>",
+        "accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: navigate",
+        "sec-fetch-dest: iframe",
+        "referer: <origin>/case/iframe-forms",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0, i"
+      ],
+      "priority_updates": [
+        "u=0, i"
+      ],
+      "later_frames": [
+        {
+          "type": "DATA"
+        }
+      ],
+      "body": "------WebKitFormBoundary<random>\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nmitto\r\n------WebKitFormBoundary<random>\r\nContent-Disposition: form-data; name=\"a %22b%22\"\r\n\r\nd e&f+g\r\n------WebKitFormBoundary<random>\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file %22name%22.txt\"\r\nContent-Type: text/plain\r\n\r\nfile text\n\r\n------WebKitFormBoundary<random>--\r\n"
+    },
+    "iframe_form_text": {
+      "headers": [
+        ":method: POST",
+        ":authority: <authority>",
+        ":scheme: https",
+        ":path: /case/iframe-form-text",
+        "content-length: 27",
+        "cache-control: max-age=0",
+        "sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "upgrade-insecure-requests: 1",
+        "content-type: text/plain",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "origin: <origin>",
+        "accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "sec-fetch-site: same-origin",
+        "sec-fetch-mode: navigate",
+        "sec-fetch-dest: iframe",
+        "referer: <origin>/case/iframe-forms",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0, i"
+      ],
+      "priority_updates": [
+        "u=0, i"
+      ],
+      "later_frames": [
+        {
+          "type": "DATA"
+        }
+      ],
+      "body": "name=mitto\r\na b&c=d e&f+g\r\n"
+    },
+    "iframe_form_cross_site": {
+      "headers": [
+        ":method: POST",
+        ":authority: <cross-site-authority>",
+        ":scheme: https",
+        ":path: /case/iframe-form-cross-site",
+        "content-length: 30",
+        "cache-control: max-age=0",
+        "sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "upgrade-insecure-requests: 1",
+        "content-type: application/x-www-form-urlencoded",
+        "user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+        "origin: <origin>",
+        "accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "sec-fetch-site: cross-site",
+        "sec-fetch-mode: navigate",
+        "sec-fetch-dest: iframe",
+        "sec-fetch-storage-access: active",
+        "referer: <origin>/",
+        "accept-encoding: gzip, deflate, br, zstd",
+        "accept-language: en-US,en;q=0.9",
+        "priority: u=0, i"
+      ],
+      "priority_updates": [
+        "u=0, i"
+      ],
+      "later_frames": [
+        {
+          "type": "DATA"
+        }
+      ],
+      "body": "name=mitto&a+b%26c=d+e%26f%2Bg"
     },
     "navigation_form_get": {
       "headers": [

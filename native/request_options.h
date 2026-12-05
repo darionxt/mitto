@@ -195,6 +195,13 @@ struct RequestOptions {
   // LOAD_SKIP_CACHE_VALIDATION. No option of the C API's sets it.
   bool skip_cache_validation = false;
 
+  // The identifier of a body held in memory, which //net's cache keys a
+  // POST's response by and stores it only with, as Blink gives a form's
+  // EncodedFormData one and a traversal to its entry takes it again. Zero for
+  // none, which leaves a POST out of the cache. No option of the C API's sets
+  // it.
+  int64_t upload_identifier = 0;
+
   // A Page's synchronous request, which goes past the limits of connections,
   // since the Page's thread, which waits for it, may be what holds them:
   // //net's LOAD_IGNORE_LIMITS, at `priority` HIGHEST. No option of the C API's

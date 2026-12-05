@@ -145,6 +145,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   // NavigationRequest takes it.
   redirected_ = response.redirected || response.restarted_for_critical_ch;
   status_ = response.status;
+  posted_ = response.posted;
   // DocumentLoader::CommitNavigation() registers the sticky
   // kMainResourceHasCacheControlNoStore for such a response.
   no_store_ = CacheControlContainsNoStore(

@@ -31,6 +31,7 @@ from tools.capture import (
     HTTP1,
     HTTP2,
     HTTP3,
+    IFRAME_FORMS_PATH,
     PLAIN_HTTP,
     PROXIED_HTTP1,
     PROXIED_HTTP2,
@@ -233,6 +234,10 @@ def _document_replays() -> dict[str, Replay]:
         # RequestKind.MODULE_TEXT comes with the Chrome 158 run, when the Supported Window becomes 156-158, by the
         # owner's choice of 2026-11-19: Chrome 155 has no text modules, so no Baseline of 155 holds one.
         "module_text": Replay(RequestKind.MODULE, page=_PATHS["module"], made_by_a_page=291),
+        # An feImage asks for its image as an img does, from the Page's document. A use element's other document is an
+        # image asked for in mode same-origin, which a caller can say, until a Page's use element asks for it too.
+        "svg_fe_image": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "svg_use": Replay(RequestKind.IMAGE, page=start, mode="same-origin"),
         "xhr_get": Replay(RequestKind.XHR, page=start),
         "xhr_get_cross_site": Replay(RequestKind.XHR, host=CROSS_SITE_HOST, page=start),
         "xhr_post_text": Replay(RequestKind.XHR, _POST, body=_TEXT, page=start),
@@ -423,6 +428,19 @@ def _document_replays() -> dict[str, Replay]:
             RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
         ),
         "navigation_form_get": Replay(RequestKind.NAVIGATION, page=DOCUMENTS_FORMS_PATH),
+        # The page's script submits these forms into frames, one after another, with no user activation, as a Page's
+        # does, and the one into the other site's frame last.
+        **dict.fromkeys(
+            ("iframe_form_urlencoded", "iframe_form_multipart", "iframe_form_text", "iframe_form_cross_site"),
+            Replay(
+                RequestKind.IFRAME,
+                _POST,
+                page=IFRAME_FORMS_PATH,
+                through_page=True,
+                until=_PATHS["iframe_form_cross_site"],
+                settles=True,
+            ),
+        ),
         "navigation_form_text": Replay(
             RequestKind.NAVIGATION,
             _POST,

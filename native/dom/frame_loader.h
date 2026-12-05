@@ -84,6 +84,10 @@ struct FrameLoadRequest {
   // Where a form's submission began (CaptureSourceLocation()), which a
   // violation of the initiator's form-action names.
   network::SourceLocation source_location;
+  // A form's POST: its body and its Content-Type, as Blink's FormSubmission
+  // puts them in the request. None for a GET.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
 };
 
 // LocalFrame::Navigate(): drops a navigation past the rate limit, makes a
@@ -106,6 +110,14 @@ bool NavigationShouldReplaceCurrentHistoryEntry(
 void StartNavigation(Window& window,
                      const FrameLoadRequest& request,
                      FrameLoadType type);
+
+// FrameLoader::ResourceRequestForReload(): what location.reload() and
+// history.go(0) start: the document's URL, or the form's POST that its
+// current entry keeps, at the entry's URL, as
+// HistoryItem::GenerateResourceRequest() gives it, which a document.open()
+// from another window, which gives the document that window's URL, leaves.
+// navigation.reload() starts a GET.
+FrameLoadRequest ResourceRequestForReload(Window& window);
 
 // NavigationRateLimiter::CanProceed() for the window's frame: whether one more
 // navigation, pushState(), replaceState() or history.go() may go, at most 200

@@ -20,6 +20,7 @@
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/form_data.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_destination.h"
 #include "mitto/dom/navigation_precommit_controller.h"
@@ -222,6 +223,7 @@ NavigateEvent::NavigateEvent(Window* window,
       hash_change_(fields.hash_change),
       download_request_(fields.download_request),
       source_element_(fields.source_element),
+      form_data_(fields.form_data),
       url_(fields.url),
       fragment_(fields.fragment),
       load_type_(fields.load_type),
@@ -244,6 +246,7 @@ void NavigateEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
   visitor->Trace(destination_);
   visitor->Trace(source_element_);
+  visitor->Trace(form_data_);
   visitor->Trace(info_);
   visitor->Trace(controller_);
   for (const v8::TracedReference<v8::Function>& handler : handlers_) {

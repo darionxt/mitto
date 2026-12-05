@@ -109,6 +109,8 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "module_cross_site": ("cross-site", *_MODULE_SCRIPT),
     "module_json": ("same-origin", "cors", "json"),
     "module_text": ("same-origin", "cors", "text"),
+    "svg_fe_image": ("same-origin", "no-cors", "image"),
+    "svg_use": ("same-origin", "same-origin", "image"),
     "xhr_get": ("same-origin", *_CORS),
     "xhr_get_cross_site": ("cross-site", *_CORS),
     "xhr_post_text": ("same-origin", *_CORS),
@@ -415,6 +417,10 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
     assert headers_of(form, "event_source_reconnect")["last-event-id"] == "mitto"
     assert headers_of(form, "event_source_reconnect")["origin"] == "<origin>"
     assert headers_of(form, "event_source_credentials")["cookie"] == "mitto=1"
+    # An feImage's image goes as an img element's, and a use element's other document asks for an image too.
+    for case in ("svg_fe_image", "svg_use"):
+        assert headers_of(form, case)["accept"].startswith("image/"), case
+        assert "origin" not in headers_of(form, case), case
 
 
 def header_names(form: dict[str, Json], case: str) -> list[str]:

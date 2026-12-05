@@ -76,7 +76,9 @@ __all__ = ["WRITTEN", "ImplementedInterface", "write_bindings"]
 # - CachedAccessor: kWindowProxy's getters are V8's cached accessors, which give what the window's global proxy holds
 #   when a script reads the property, as IDLMemberInstaller makes them (InstallWindowProxyCachedAttribute()); with any
 #   other value, as with CachedAttribute, a page sees the same value either way, and caching only saves calls.
-# - CrossOrigin: the receiver of a member that a caller of another origin may reach goes unchecked (_receiver_check()).
+# - CrossOrigin: the receiver of a member that a caller of another origin may reach goes unchecked (_receiver_check()),
+#   and a window's access check gives such a caller these members alone, through its interceptors
+#   (cross_origin_properties()).
 # - NewObject: the class returns a new object, which Blink only checks.
 # - NoAllocDirectCall: the install plan puts the member where Blink does; V8's fast call itself only saves time.
 # - SameObject: the class keeps the object and returns it on every call, so the bindings keep nothing of their own.
@@ -236,6 +238,16 @@ _RECEIVER_REALM = ["const ReceiverRealmScope receiver_realm(isolate, info.This()
 # the current ScriptState, even while it runs within a call of another realm's receiver, as from a toString() that such
 # a call's argument conversion runs.
 _CURRENT_REALM = ["const ReceiverRealmScope current_realm(isolate);"]
+
+# The interfaces whose objects give a caller of another origin their [CrossOrigin] members through the interceptors of
+# their access check, as bind_gen's make_cross_origin_property_callbacks_and_install_node() writes them for Window and
+# Location. A Location checks no caller of its own yet, so Window alone.
+_CROSS_ORIGIN_INTERFACES = frozenset({"Window"})
+
+# The [CrossOrigin] attributes that a caller of another origin does not reach yet, which kCrossOriginProperties names
+# so that they throw for it rather than give a child frame of the name: a window's location, as a Location checks no
+# caller of its own yet.
+_WITHHELD_ACROSS_ORIGINS = frozenset({("Window", "location")})
 
 
 def condition_test(condition: Condition, where: str) -> str | None:
@@ -480,6 +492,12 @@ class _InterfaceWriter:
         self.implemented_of = implemented_of
         self.constructs: list[ExposedConstruct] = []
         self.known_gap_rows: list[str] = []
+        # Each property's index in known_gap_rows, as member_row() numbers a new row each time it is called.
+        self.known_gap_indexes: dict[Property, int] = {}
+        # The callback that installs each property of the instance template, a getter's for an attribute, by name.
+        self.instance_callbacks: dict[str, tuple[str, Property]] = {}
+        # kCrossOriginAttributeTable, kCrossOriginOperationTable and kCrossOriginProperties, after kKnownGapMembers.
+        self.cross_origin_table: list[str] = []
         self.cls = f"mitto::{interface.name}"
         self.v8_class = f"V8{interface.name}"
         self.callbacks: list[str] = []
@@ -661,14 +679,26 @@ class _InterfaceWriter:
     def _missing_promise(self, name: str, operation: str, has_receiver: bool) -> str:
         return "&KnownGapPromiseOperation"
 
-    def _known_gap_data(self, property_: Property) -> str:
-        """The data of a property's Known Gap callbacks: its MemberInfo, in this file's table of them."""
+    def _known_gap_index(self, property_: Property) -> int:
+        """The index of a property's MemberInfo in this file's table of them, kKnownGapMembers."""
+        if property_ in self.known_gap_indexes:
+            return self.known_gap_indexes[property_]
         row = member_row(self.interface, property_, self.context)
         if row is None:
             raise UnhandledError(f"{self.where(property_.name)}: a Known Gap without a member")
         if row not in self.known_gap_rows:
             self.known_gap_rows.append(row)
-        return f"DataOfMember(isolate, kKnownGapMembers[{self.known_gap_rows.index(row)}])"
+        self.known_gap_indexes[property_] = self.known_gap_rows.index(row)
+        return self.known_gap_indexes[property_]
+
+    def _reads_its_member(self, group: OperationGroup, callback: str) -> bool:
+        """Whether an operation's callback reads its member's table entry, as a Known Gap's does, and so does one whose
+        overloads that no "x/N" names go to the Known Gap's callback."""
+        return callback.startswith("&KnownGap") or bool(self.implemented.overload_counts(group.name))
+
+    def _known_gap_data(self, property_: Property) -> str:
+        """The data of a property's Known Gap callbacks: its MemberInfo, in this file's table of them."""
+        return f"DataOfMember(isolate, kKnownGapMembers[{self._known_gap_index(property_)}])"
 
     def _has_length(self) -> bool:
         """Whether the class has the length that an indexed getter needs: the interface's own, or that of the nearest
@@ -2041,6 +2071,8 @@ class _InterfaceWriter:
                         f"{self._member_where(property_)}: [CachedAccessor=kWindowProxy] per context or as a Known Gap"
                     )
                 install = "InstallWindowProxyCachedAttribute"
+            if property_.target == "instance" and not on_objects:
+                self.instance_callbacks[member.name] = (getter, property_)
             return [
                 f"{install}({first}, {target}, {signature}, {_quote(member.name)}, kInterfaceName, {getter}, "
                 f"{setter}, {attributes}, {side_effect}, {self._receiver_check(property_)}{data});"
@@ -2055,13 +2087,13 @@ class _InterfaceWriter:
             return [f"InstallConstant(isolate, {target}, {_quote(member.name)}, {member.value});"]
         if isinstance(member, OperationGroup):
             callback = self.operation(member)
+            if property_.target == "instance" and not on_objects:
+                self.instance_callbacks[member.name] = (callback, property_)
             install = "InstallOperationOnObject" if on_objects else "InstallOperation"
             first = "isolate, context" if on_objects else "isolate"
-            data = f", {self._known_gap_data(property_)}" if callback.startswith("&KnownGap") else ""
+            data = f", {self._known_gap_data(property_)}" if self._reads_its_member(member, callback) else ""
             if counts := self.implemented.overload_counts(member.name):
-                # The Known Gap's callback, which a call with more arguments goes to, reads the member's table entry,
-                # and the listing says which overloads the class has.
-                data = f", {self._known_gap_data(property_)}"
+                # The listing says which overloads the class has.
                 key = (self.interface.name, property_.target, property_.name)
                 taken = ", ".join(str(count) for count in sorted(counts))
                 self.context.marks[key] += f", but with {taken} argument{'s' if counts != frozenset({1}) else ''}"
@@ -2085,11 +2117,121 @@ class _InterfaceWriter:
         """Whether [CrossOrigin] lets a caller of another origin call an attribute's getter or an operation."""
         if isinstance(member, OperationGroup):
             return any("CrossOrigin" in overload.extended_attributes for overload in member.overloads)
-        if self.interface.name == "Window" and member.name == "location":
-            # A Location checks no caller of its own yet, so a window gives its own to callers of its origin alone.
+        if (self.interface.name, member.name) in _WITHHELD_ACROSS_ORIGINS:
             return False
         values = member.extended_attributes.values_of("CrossOrigin")
         return "CrossOrigin" in member.extended_attributes and (not values or "Getter" in values)
+
+    def _cross_origin_getter(self, attribute: Attribute) -> str:
+        """bind_gen's attribute getter named "...CrossOrigin": what a caller of another origin's read of the property
+        calls, as a named property getter of the access check's interceptors, with the object that holds the property
+        as its receiver. It makes its wrappers in the current realm, as the getter that the caller may call does."""
+        where = f"attribute {self.where(attribute.name)}"
+        name = f"{function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
+        raises = attribute.extended_attributes.values_of("RaisesException")
+        if (
+            not self._has_attribute_behaviour(attribute, "get")
+            or reflected_attribute(attribute) is not None
+            or self.types.reduce(attribute.idl_type).kind is TypeKind.PROMISE
+            or "NodeWrapInOwnContext" in attribute.extended_attributes
+            or ("RaisesException" in attribute.extended_attributes and (not raises or "Getter" in raises))
+        ):
+            raise UnhandledError(f"{where}: the C++ writer reads only a plain getter of the class across origins")
+        if name in self.callback_names:
+            raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
+        self.callback_names.add(name)
+        call = f"impl->{self.method_name(attribute)}()"
+        self.callbacks.append(
+            "\n".join(
+                [
+                    f"v8::Intercepted {name}(v8::Local<v8::Name> property,",
+                    f"{' ' * (len(name) + 17)}const v8::PropertyCallbackInfo<v8::Value>& info) {{",
+                    "  [[maybe_unused]] v8::Isolate* const isolate = info.GetIsolate();",
+                    f"  {self.cls}* const impl =",
+                    f"      ToWrappableOf<{self.cls}>(isolate, {self.v8_class}::kWrapperTypeInfo, info.Holder());",
+                    "  if (!impl) {",
+                    "    return v8::Intercepted::kNo;",
+                    "  }",
+                    *_indent(_CURRENT_REALM),
+                    f"  info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, call)});",
+                    "  return v8::Intercepted::kYes;",
+                    "}",
+                ]
+            )
+        )
+        return name
+
+    def cross_origin_properties(self) -> None:
+        """Writes kCrossOriginProperties, which the access check's interceptors read, as bind_gen's
+        make_cross_origin_property_callbacks_and_install_node() writes its tables: the attributes with [CrossOrigin]
+        in the order of the interface, each with its getter's callback and the one that a read calls, the operations
+        by name, and a window's children, which its indexed and named getters give. The names of attributes withheld
+        across origins (_WITHHELD_ACROSS_ORIGINS) go in a table of their own, which bind_gen has no need of."""
+        interface = self.interface
+        attributes: list[str] = []
+        withheld: list[str] = []
+        for attribute in interface.attributes:
+            if "CrossOrigin" not in attribute.extended_attributes:
+                continue
+            if (interface.name, attribute.name) in _WITHHELD_ACROSS_ORIGINS:
+                withheld.append(f'    "{attribute.name}",')
+                continue
+            where = f"attribute {self.where(attribute.name)}"
+            if "Setter" in attribute.extended_attributes.values_of("CrossOrigin"):
+                raise UnhandledError(f"{where}: the C++ writer does not set an attribute across origins yet")
+            getter, _ = self.instance_callbacks[attribute.name]
+            if getter.startswith("&KnownGap"):
+                raise UnhandledError(f"{where}: a Known Gap's getter across origins")
+            get_value = self._cross_origin_getter(attribute)
+            attributes.append(f'    {{"{attribute.name}", {getter}, nullptr, {get_value}, nullptr}},')
+        operations: list[str] = []
+        for group in sorted(interface.operation_groups, key=lambda group: group.name):
+            if not self._is_reached_across_origins(group):
+                continue
+            callback, property_ = self.instance_callbacks[group.name]
+            known_gap = (
+                f"&kKnownGapMembers[{self._known_gap_index(property_)}]"
+                if self._reads_its_member(group, callback)
+                else "nullptr"
+            )
+            operations.append(f'    {{"{group.name}", {callback}, {property_.length}, {known_gap}}},')
+        children = ["nullptr", "nullptr", "nullptr"]
+        # A window's children: its indexed getter's, and the child frames of its named properties object's getter.
+        if interface.name == "Window" and self._special_with_behaviour("indexed getter") is not None:
+            self.callbacks.append(
+                "\n".join(
+                    [
+                        "// The window's document-tree child navigable target name property set, which a caller of",
+                        "// another origin reaches.",
+                        "v8::Local<v8::Value> CrossOriginNamedGetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
+                        "                                            const std::u16string& name) {",
+                        "  return HolderOf(isolate, holder)->ChildFrameNamed(name);",
+                        "}",
+                    ]
+                )
+            )
+            children = ["&IndexedPropertyLength", "&IndexedPropertyGetter", "&CrossOriginNamedGetter"]
+        # C++ has no array of no entries: an empty table is an empty span.
+        tables: list[str] = []
+        fields: list[str] = []
+        for entry, table, rows in (
+            ("CrossOriginAttributeTableEntry", "kCrossOriginAttributeTable", attributes),
+            ("CrossOriginOperationTableEntry", "kCrossOriginOperationTable", operations),
+            ("const char* const", "kCrossOriginWithheldNames", withheld),
+        ):
+            if rows:
+                tables += [f"constexpr {entry} {table}[] = {{", *rows, "};", ""]
+            fields.append(f"    {table}," if rows else "    {},")
+        self.cross_origin_table = [
+            *tables,
+            "constexpr CrossOriginProperties kCrossOriginProperties = {",
+            f"    &{self.v8_class}::kWrapperTypeInfo,",
+            *fields,
+            f"    &{self.cls}::FailedAccessCheckFor,",
+            *[f"    {child}," for child in children],
+            "};",
+            "",
+        ]
 
     @staticmethod
     def _attributes(property_: Property) -> str:
@@ -2169,8 +2311,12 @@ class _InterfaceWriter:
                 "  prototype_template->SetImmutableProto();",
             ]
         if interface.name == "Window":
-            # As bind_gen's V8Window has it: V8 asks for each access to a window whose security token is another.
-            lines.append("  instance_template->SetAccessCheckCallback(&Window::AccessCheckCallback);")
+            # As bind_gen's V8Window has it: V8 asks for each access to a window whose security token is another, and
+            # gives a caller that it refuses the window's [CrossOrigin] members through the interceptors.
+            lines.append(
+                "  InstallCrossOriginProperties(isolate, instance_template, &Window::AccessCheckCallback, "
+                "kCrossOriginProperties);"
+            )
         if "Global" in interface.extended_attributes:
             # Web IDL's [[SetPrototypeOf]] of a global object and of the prototypes on its chain.
             lines += ["  instance_template->SetImmutableProto();", "  prototype_template->SetImmutableProto();"]
@@ -2196,6 +2342,8 @@ class _InterfaceWriter:
                 "    instance_template->SetCodeLike();",
                 "  }",
             ]
+        if interface.name in _CROSS_ORIGIN_INTERFACES:
+            self.cross_origin_properties()
         if interface.name == "HTMLAllCollection":
             # document.all: undetectable, and calling it calls item(), as a table installs it.
             item = next(property_ for property_ in template_properties if property_.name == "item")
@@ -2347,6 +2495,8 @@ class _InterfaceWriter:
         }
         if self.uses_ce_reactions:
             includes.add("mitto/dom/custom_element_reactions.h")
+        if self.cross_origin_table:
+            includes.add("mitto/bindings/cross_origin_properties.h")
         includes |= {header_of(name) for name in self.types.used_interfaces}
         includes |= {self.class_header(name) for name in self.types.used_interfaces}
         if interface.parent is not None:
@@ -2406,6 +2556,7 @@ class _InterfaceWriter:
             ]
         source += self._construct_table()
         source += self._known_gap_table()
+        source += self.cross_origin_table
         source += [*install, "", *context, "", "}  // namespace", ""]
         source += [
             f"const WrapperTypeInfo {self.v8_class}::kWrapperTypeInfo = {{",

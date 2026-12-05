@@ -169,6 +169,7 @@ void MessageEvent::InitMessageEvent(const std::u16string& type,
     return;
   }
   InitEvent(type, bubbles, cancelable);
+  sender_origin_.reset();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   serialized_data_.reset();
   data_read_ = false;
