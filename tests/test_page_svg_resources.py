@@ -228,8 +228,17 @@ def test_an_fe_image_with_no_href_asks_for_nothing_whatever_the_base_url_but_an_
     assert blocked == [["", "other", 0, 0]] * 3 + [["http://[::1/", "other", 0, 0]]
 
 
+# What a report-only policy of images hears, in order, of an feImage with no href, one with a URL that is not valid,
+# one of the page's origin, and a data: URL last.
+_HEARD = {
+    "img-src 'none'": [["", "img-src", "report"], ["", "img-src", "report"], ["/last.png", "img-src", "report"]],
+    "img-src 'self'": [["", "img-src", "report"]],
+}
+
+
+@pytest.mark.parametrize("policy", list(_HEARD))
 def test_report_only_policies_hear_of_an_fe_image_with_no_url_or_one_that_is_not_valid(
-    session: mitto.Session, server: _Server
+    session: mitto.Session, server: _Server, policy: str
 ) -> None:
     _images(server, "last")
     url = server.page(
@@ -237,7 +246,7 @@ def test_report_only_policies_hear_of_an_fe_image_with_no_url_or_one_that_is_not
         "<script>window.violations = []; document.addEventListener('securitypolicyviolation', event =>"
         " violations.push([event.blockedURI, event.violatedDirective, event.disposition]));</script>"
         + _FILTER.format(""),
-        headers=[("Content-Security-Policy-Report-Only", "img-src 'none'")],
+        headers=[("Content-Security-Policy-Report-Only", policy)],
     )
 
     with _open_page(session, url) as page:
@@ -247,20 +256,19 @@ def test_report_only_policies_hear_of_an_fe_image_with_no_url_or_one_that_is_not
             filter.append(fe(null));
             filter.append(fe('http://[::1'));
             filter.append(fe('/last.png'));
-            const heard = () => violations.filter(([blocked]) => !blocked.endsWith('/favicon.ico'));
+            filter.append(fe('data:image/png;base64,iVBORw0KGgo='));
+            const heard = () => violations.filter(([blocked]) => !blocked.endsWith('/favicon.ico'))
+                .map(([blocked, ...rest]) => [blocked.replace(location.origin, ''), ...rest]);
             return new Promise(resolve => {
-              const poll = () => (heard().length >= 3 ? resolve(heard()) : setTimeout(poll, 50));
+              const poll = () => (heard().some(([blocked]) => blocked === 'data') ? resolve(heard()) : setTimeout(poll, 50));
               poll();
             });
             """,
         )
 
-    # Blink asks them before it blocks the request of no URL, or of one that is not valid, whose blocked URI is empty.
-    assert violations == [
-        ["", "img-src", "report"],
-        ["", "img-src", "report"],
-        [server.url("/last.png"), "img-src", "report"],
-    ]
+    # Blink asks them before it blocks the request of no URL, which they check as the document's, or of one that is not
+    # valid, whose blocked URI is empty.
+    assert violations == [*_HEARD[policy], ["data", "img-src", "report"]]
 
 
 def test_an_fe_image_that_names_an_element_of_the_document_loads_when_that_element_changes_after_the_url_moved(

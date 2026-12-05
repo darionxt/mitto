@@ -173,17 +173,19 @@ void SVGFEImageElement::FetchImageResource(
   params.initiator_name = LocalName();
   // ResourceFetcher::PrepareRequest() blocks a URL that is not valid, the
   // null one of no href too, with ResourceForBlockedRequest(): no request,
-  // but an entry, which the Page's fetcher leaves to its callers. It asks the
-  // report-only policies first, which report such a URL with no blocked URI,
-  // and the entry names the text that Blink's KURL keeps of a URL that does
-  // not resolve.
+  // but an entry, which the Page's fetcher leaves to its callers. Both go as
+  // the text that Blink's KURL keeps of a URL that does not resolve, empty
+  // for no href: first to the report-only policies, which check an empty URL
+  // as the document's and report the other with no blocked URI, and then as
+  // the entry's name.
   if (!params.url.is_valid()) {
     if (Window* const window = GetDocument().DefaultView()) {
+      const GURL blocked =
+          href ? GURL(GetDocument().UnresolvedUrlSpec(*href)) : GURL();
       window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kImage,
-                                 params.url);
-      window->AddBlockedResourceTiming(
-          href ? GURL(GetDocument().UnresolvedUrlSpec(*href)) : GURL(),
-          params.initiator_name, /*render_blocking=*/false);
+                                 blocked);
+      window->AddBlockedResourceTiming(blocked, params.initiator_name,
+                                       /*render_blocking=*/false);
     }
     return;
   }
