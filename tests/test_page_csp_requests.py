@@ -202,4 +202,6 @@ def test_a_socket_that_its_policy_allows_reports_its_connection_as_a_known_gap(n
             time.sleep(0.05)
             found = _out_of(page)
         gaps = [gap for gap in page.known_gaps if gap in ("new WebSocket", "new WebTransport")]
+    assert found is not None
+    assert found.get("done")
     assert gaps == reported
