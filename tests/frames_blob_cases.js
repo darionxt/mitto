@@ -48,7 +48,7 @@
     check();
   });
   // What the parent reaches of the frame's document, none for a document of another origin, such as an error page's
-  // or one that a sandbox gives an opaque origin, whose window the parent reaches nothing of (#286).
+  // or one that a sandbox gives an opaque origin.
   const reach = (element) => {
     const d = element.contentDocument;
     return d ? [plain(d.URL), d.readyState, d.title] : 'no document';

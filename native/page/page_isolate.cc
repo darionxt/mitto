@@ -18,11 +18,13 @@
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/time_clamper.h"
 #include "mitto/dom/trusted_script.h"
+#include "mitto/dom/window.h"
 #include "mitto/page/wasm_response_extensions.h"
 #include "v8/include/v8-array-buffer.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-function-callback.h"
+#include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-wasm.h"
 
@@ -122,6 +124,13 @@ bool WasmCustomDescriptorsEnabled(v8::Local<v8::Context> context) {
       .IsEnabled(bindings::RuntimeFeature::kWebAssemblyCustomDescriptorsV2);
 }
 
+// V8Initializer::FailedAccessCheckCallbackInMainThread().
+void FailedAccessCheck(v8::Local<v8::Object> holder,
+                       v8::AccessType type,
+                       v8::Local<v8::Value> data) {
+  Window::FailedAccessCheckFor(v8::Isolate::GetCurrent(), holder);
+}
+
 // IsDOMExceptionWrapper(): Error.isError() is true for a DOMException.
 bool IsDOMExceptionWrapper(v8::Isolate* isolate, v8::Local<v8::Object> object) {
   return bindings::PerIsolateData::From(isolate)->HasInstance(
@@ -195,6 +204,10 @@ void InitializeWorkerIsolate(v8::Isolate* isolate) {
 }
 
 void InitializePageIsolate(v8::Isolate* isolate) {
+  // V8Initializer::InitializeMainThread(): what V8 refuses a caller of another
+  // origin, beside the cross-origin interceptors, throws Chrome's
+  // SecurityError.
+  isolate->SetFailedAccessCheckCallbackFunction(&FailedAccessCheck);
   // V8Initializer::InitializeV8Common().
   isolate->SetWasmModuleCallback(&WasmModuleOverride);
   isolate->SetWasmInstanceCallback(&WasmInstanceOverride);

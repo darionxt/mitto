@@ -40,8 +40,11 @@ inline constexpr v8::ExternalPointerTypeTag kWrapperTypeInfoTag = 3;
 // indexed_and_named_properties.h.
 inline constexpr v8::ExternalPointerTypeTag kIndexedAndNamedPropertiesTag = 4;
 
-// Whether a Page installs a member. Null for a member that it always installs.
 inline constexpr v8::ExternalPointerTypeTag kNamedPropertiesObjectTag = 5;
+// That of a CrossOriginProperties, in cross_origin_properties.h.
+inline constexpr v8::ExternalPointerTypeTag kCrossOriginPropertiesTag = 6;
+
+// Whether a Page installs a member. Null for a member that it always installs.
 using ConditionFunction = bool (*)(const PerIsolateData& data);
 
 enum class MemberKind : uint8_t {

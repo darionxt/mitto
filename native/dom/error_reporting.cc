@@ -145,13 +145,18 @@ void ReportUncaughtError(v8::Isolate* isolate,
   state.draining_pending_exceptions = false;
 }
 
+std::u16string ExtractMessageForConsole(v8::Isolate* isolate,
+                                        v8::Local<v8::Value> exception) {
+  const DOMException* const dom_exception =
+      bindings::V8DOMException::ToWrappable(isolate, exception);
+  return dom_exception ? dom_exception->ToStringForConsole() : std::u16string();
+}
+
 std::u16string MessageForConsole(v8::Isolate* isolate,
                                  v8::Local<v8::Value> exception,
                                  const std::u16string& text) {
-  const DOMException* const dom_exception =
-      bindings::V8DOMException::ToWrappable(isolate, exception);
   const std::u16string for_console =
-      dom_exception ? dom_exception->ToStringForConsole() : std::u16string();
+      ExtractMessageForConsole(isolate, exception);
   return for_console.empty() ? text : u"Uncaught " + for_console;
 }
 

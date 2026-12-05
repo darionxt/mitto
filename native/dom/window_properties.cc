@@ -15,7 +15,7 @@ namespace mitto {
 WindowProperties::WindowProperties() = default;
 WindowProperties::~WindowProperties() = default;
 
-v8::Local<v8::Value> WindowProperties::AnonymousNamedGetter(
+v8::Local<v8::Value> WindowProperties::ChildFrameNamed(
     const std::u16string& name) {
   // Window is the only class that inherits from this one. The embedder sets
   // properties of a new context's window before it has its document.
@@ -23,10 +23,9 @@ v8::Local<v8::Value> WindowProperties::AnonymousNamedGetter(
   if (!window->HasDocument()) {
     return v8::Local<v8::Value>();
   }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  // The document-tree child navigable target name property set first: the
-  // child frame of that name, unless its document is of another origin than
-  // this window's and the name is not its element's name attribute.
+  // The document-tree child navigable target name property set: the child
+  // frame of that name, unless its document is of another origin than this
+  // window's and the name is not its element's name attribute.
   if (Frame* const frame = window->GetFrame()) {
     if (Frame* const child = frame->ScopedChild(name)) {
       Window* const child_window = child->DomWindow();
@@ -36,10 +35,25 @@ v8::Local<v8::Value> WindowProperties::AnonymousNamedGetter(
       if (child_window && (window->GetSecurityOrigin().IsSameOriginWith(
                                child_window->GetSecurityOrigin()) ||
                            (owner_name && *owner_name == name))) {
-        return child_window->ToV8(isolate);
+        return child_window->ToV8(v8::Isolate::GetCurrent());
       }
     }
   }
+  return v8::Local<v8::Value>();
+}
+
+v8::Local<v8::Value> WindowProperties::AnonymousNamedGetter(
+    const std::u16string& name) {
+  Window* const window = static_cast<Window*>(this);
+  if (!window->HasDocument()) {
+    return v8::Local<v8::Value>();
+  }
+  // The child frames first.
+  const v8::Local<v8::Value> child = ChildFrameNamed(name);
+  if (!child.IsEmpty()) {
+    return child;
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   Document& document = window->GetDocument();
   if (!document.IsHTMLDocument()) {
     return v8::Local<v8::Value>();

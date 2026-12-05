@@ -181,6 +181,19 @@ class PerIsolateData {
       v8::Isolate* isolate,
       const ExposedConstructInfo& construct);
 
+  // The template of the function that a caller of another origin gets for a
+  // [CrossOrigin] member, which `key` names, or an empty handle before
+  // AddCrossOriginFunctionTemplate() has given it one, as Blink's
+  // V8PerIsolateData keeps them for GetCrossOriginFunction()
+  // (cross_origin_properties.h).
+  v8::Local<v8::FunctionTemplate> FindCrossOriginFunctionTemplate(
+      v8::Isolate* isolate,
+      const void* key) const;
+  void AddCrossOriginFunctionTemplate(
+      v8::Isolate* isolate,
+      const void* key,
+      v8::Local<v8::FunctionTemplate> function_template);
+
   // Whether `value` is an object of the interface or of one that inherits from
   // it.
   bool HasInstance(v8::Isolate* isolate,
@@ -262,6 +275,8 @@ class PerIsolateData {
   v8::Eternal<v8::ObjectTemplate> holder_template_;
   std::map<const ExposedConstructInfo*, v8::Eternal<v8::FunctionTemplate>>
       factory_function_templates_;
+  std::map<const void*, v8::Eternal<v8::FunctionTemplate>>
+      cross_origin_function_templates_;
   DOMExceptionHooks dom_exception_hooks_;
   KnownGapReporter known_gap_reporter_;
   ConsoleWarningReporter console_warning_reporter_;

@@ -22,13 +22,6 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 120
 _DATA = json.loads((Path(__file__).parent / "data" / "frames_credentialless_cases.json").read_text())
 _CASES: dict[str, Any] = _DATA["cases"]
-# What a case needs that the Runtime does not have yet: a frame of another origin, an opaque one among them, posts its
-# page no message (#286).
-_KNOWN_GAPS = {
-    "cross": "https://github.com/darionxt/mitto/issues/286",
-    "data": "https://github.com/darionxt/mitto/issues/286",
-    "iso": "https://github.com/darionxt/mitto/issues/286",
-}
 
 
 @pytest.fixture
@@ -125,15 +118,7 @@ def _run(server: _Server, name: str, body: str) -> Any:
 
 
 @pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(name, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[name], strict=True))
-        if name in _KNOWN_GAPS
-        else name
-        for name in _CASES
-    ],
-)
+@pytest.mark.parametrize("name", list(_CASES))
 def test_a_credentialless_iframe_is_chrome_s(server: _Server, name: str) -> None:
     assert _run(server, name, _CASES[name]["body"]) == _CASES[name]["chrome"]
 
