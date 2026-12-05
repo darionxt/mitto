@@ -36,7 +36,6 @@
 
 #include "base/containers/span.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -90,22 +89,6 @@ std::u16string CleanNavigationTarget(std::u16string target) {
   return target;
 }
 
-// HTMLFormElement::HasRel().
-bool HasRel(const HTMLFormElement& form, std::u16string_view token) {
-  const std::u16string* const rel = form.FindAttribute(u"rel");
-  if (!rel) {
-    return false;
-  }
-  for (const std::u16string_view relation :
-       base::SplitStringPiece(*rel, u" \t\n\f\r", base::KEEP_WHITESPACE,
-                              base::SPLIT_WANT_NONEMPTY)) {
-    if (base::EqualsCaseInsensitiveASCII(relation, token)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace
 
 // static
@@ -155,7 +138,6 @@ FormSubmission::FormSubmission(SubmitMethod method,
                                Window* target_window,
                                FrameLoadType load_type,
                                Window* origin_window,
-                               bool no_referrer,
                                NavigationPolicy navigation_policy,
                                network::SourceLocation source_location,
                                std::optional<std::string> post_body,
@@ -166,7 +148,6 @@ FormSubmission::FormSubmission(SubmitMethod method,
       target_window_(target_window),
       load_type_(load_type),
       origin_window_(origin_window),
-      no_referrer_(no_referrer),
       navigation_policy_(navigation_policy),
       source_location_(std::move(source_location)),
       post_body_(std::move(post_body)),
@@ -329,10 +310,11 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                                      ? static_cast<Element*>(submit_button)
                                      : static_cast<Element*>(&form);
   frame_request.origin_window = origin_window;
-  const bool no_referrer = HasRel(form, u"noreferrer");
-  if (no_referrer) {
-    frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
-  }
+  // A `rel` of noreferrer leaves the navigation's referrer as the document's
+  // policy makes it, Referer and Origin both: Blink's Create() calls
+  // SetNoReferrer() on the FrameLoadRequest that finds the target, and
+  // Navigate() makes a new one from the ResourceRequest that it kept, so
+  // Chrome 157 sends them. Its noopener finds a frame as any target does.
   // GetEffectiveTarget(): the target, else, or for an empty one, the
   // document's base target.
   std::u16string target_or_base_target;
@@ -377,7 +359,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   return bindings::MakeGarbageCollected<FormSubmission>(
       copied_attributes.method, std::move(action_url),
       frame_request.source_element, target_window, load_type, origin_window,
-      no_referrer, navigation_policy,
+      navigation_policy,
       ContentSecurityPolicy::CaptureSourceLocation(*origin_window),
       std::move(post_body), std::move(post_content_type));
 }
@@ -402,9 +384,6 @@ void FormSubmission::Navigate() {
                              : ClientNavigationReason::kFormSubmissionGet;
   frame_request.source_element = source_element_.Get();
   frame_request.origin_window = origin_window;
-  if (no_referrer_) {
-    frame_request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
-  }
   frame_request.source_location = source_location_;
   frame_request.post_body = post_body_;
   frame_request.post_content_type = post_content_type_;

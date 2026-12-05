@@ -107,7 +107,6 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
                  Window* target_window,
                  FrameLoadType load_type,
                  Window* origin_window,
-                 bool no_referrer,
                  NavigationPolicy navigation_policy,
                  network::SourceLocation source_location,
                  std::optional<std::string> post_body,
@@ -137,7 +136,6 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   cppgc::WeakMember<Window> target_window_;
   FrameLoadType load_type_ = FrameLoadType::kStandard;
   cppgc::WeakMember<Window> origin_window_;
-  bool no_referrer_ = false;
   NavigationPolicy navigation_policy_ = NavigationPolicy::kCurrentTab;
   // Where the submission began, which the browser's form-action check names.
   network::SourceLocation source_location_;
