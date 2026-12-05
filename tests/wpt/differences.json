@@ -893,7 +893,6 @@
 {"test": "content-security-policy/inheritance/frame-src-javascript-url.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "content-security-policy/inheritance/history-iframe.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "content-security-policy/inheritance/iframe-srcdoc-history-inheritance.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
-{"test": "content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=data", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "content-security-policy/inheritance/javascript-url-srcdoc-cross-origin-iframe-inheritance.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "content-security-policy/inheritance/sandboxed-blob-scheme.html", "subtest": "Violation report status OK.", "chrome": "PASS", "mitto": "FAIL: Cannot read properties of undefined (reading 'body')", "owner": "out"},
 {"test": "content-security-policy/inheritance/sandboxed-data-scheme.html", "subtest": "Violation report status OK.", "chrome": "PASS", "mitto": "FAIL: Cannot read properties of undefined (reading 'body')", "owner": "out"},
