@@ -1746,12 +1746,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     CommitWithoutNetworkSoon(std::move(navigation));
     return;
   }
+  // The parent's upgrade-insecure-requests takes the URL to https: first, as
+  // WillStartRequest() comes after CheckContentSecurityPolicy().
+  const GURL upgraded_url = UpgradedByParent(request.url);
   // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
   // of the frame's ancestors' documents, but for the fragment, ends before
   // its request, and the frame keeps its document, so that a document that
   // embeds its own URL is in itself once and no more. A POST may, as some
   // sites build their frames by POSTs to one URL.
-  if (!request.post_body && IsSelfReferential(request.url)) {
+  if (!request.post_body &&
+      IsSelfReferential(upgraded_url.is_valid() ? upgraded_url : request.url)) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
     return;
@@ -1835,7 +1839,6 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   // The Session makes the same of it, and tells the parent of an attribute
   // that it discards, after its own checks of the navigation's start.
-  const GURL upgraded_url = UpgradedByParent(request.url);
   provisional_->SetRequiredCsp(
       SetUpRequiredCsp(upgraded_url.is_valid() ? upgraded_url : request.url,
                        /*tells_parent=*/false));

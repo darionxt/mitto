@@ -474,6 +474,17 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [*_UIR, ("Content-Security-Policy-Report-Only", "frame-src https:")],
         1500,
     ),
+    # A frame of the page's http: twin, upgraded to the page's own URL, which its own frame of it then names a third
+    # time: the browser finds that frame's navigation self-referential after the upgrade, so it ends before its request
+    # and that frame keeps its first document. The page counts its frames of https: documents.
+    "frame-upgraded-self": (
+        "<iframe src='{PAGEINS}/frame-upgraded-self'></iframe><script>if (window === top) addEventListener('load', () => {"
+        " let w = window, depth = 0;"
+        " while (w.frames.length && w.frames[0].location.protocol === 'https:') { w = w.frames[0]; depth++; }"
+        " log('depth ' + depth + ' ' + (w.frames.length ? w.frames[0].location.href : 'none')); });</script>",
+        _UIR,
+        1500,
+    ),
 }
 # Top-level form submissions from the page's load event, which leave the page, so each case says how the navigation
 # ended, with the URL and the status of the document that it loaded or the net error that ended it. A form of an https:

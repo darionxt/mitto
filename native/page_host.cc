@@ -2794,6 +2794,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
         RestrictsMixedContent(
             LastCommittedOriginOf(TopDocumentOf(context_id))) ||
         RestrictsMixedContent(LastCommittedOriginOf(context_id));
+    // A Page that has exited keeps its documents until it is closed, as a
+    // crashed renderer's frame keeps its document's data in the browser until
+    // the frame is made again or closed.
     checks.keepalive_document_lives = base::BindRepeating(
         [](const base::WeakPtr<PageHost>& host, uint64_t document) {
           return host && (host->contexts_.contains(document) ||

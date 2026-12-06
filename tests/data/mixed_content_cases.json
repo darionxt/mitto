@@ -1149,6 +1149,14 @@
     "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
     "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
    ]
+  },
+  "frame-upgraded-self": {
+   "said": [
+    "depth 1 about:blank",
+    "load"
+   ],
+   "asked": [],
+   "console": []
   }
  }
 }
