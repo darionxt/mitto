@@ -4,8 +4,10 @@ Each case is a page of https://a.test, served over TLS with the private test cer
 both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
-it. The page logs what each request came to, and its securitypolicyviolation events, and the servers keep each request
-that reached them, with whether it came over TLS and a ping's Ping-From. The expected values in tests/data/mixed_content_cases.json are what
+it. One case is a page of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and the
+TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server. The page
+logs what each request came to, and its securitypolicyviolation events, and the servers keep each request that reached
+them, with whether it came over TLS and a ping's Ping-From. The expected values in tests/data/mixed_content_cases.json are what
 headless Chrome for Testing 157.0.8103.79 gave for the same pages, with the same host rules and the same certificate
 key, the same twice, with the console of the page and of its workers. Chrome's "Failed to load resource" lines are left
 out: DevTools alone hears them, as FrameConsole::DidFailLoading() keeps them in the console's storage, no page's script
@@ -281,6 +283,15 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         600,
     ),
+    # A ping from an about:srcdoc frame of an http: page, which has the page's origin and policy, to that origin, which
+    # the policy upgrades, says where it was followed from, as Chrome decides it of the URL before the upgrade, and one
+    # to another origin does not.
+    "upgrades-ping-srcdoc": (
+        "<iframe id=f srcdoc=\"<a id=a ping='/p?n=srcdoc {PAGE}/p?n=other' href='javascript:void 0'>a</a>\"></iframe>"
+        "<script>addEventListener('load', () => f.contentDocument.getElementById('a').click());</script>",
+        _UIR,
+        600,
+    ),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -340,6 +351,8 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         600,
     ),
 }
+# The cases whose page is of http://x.test.
+_HTTP_PAGES = frozenset({"upgrades-ping-srcdoc"})
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,
@@ -360,7 +373,12 @@ class Servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def url(self, name: str) -> str:
-        return f"https://a.test:{self.s}/{name}"
+        return f"http://x.test/{name}" if name in _HTTP_PAGES else f"https://a.test:{self.s}/{name}"
+
+    @property
+    def host_resolver_rules(self) -> str:
+        """The host rules, with x.test's port 80 mapped to the plain server and its port 443 to the TLS one."""
+        return f"MAP x.test:80 127.0.0.1:{self.h}, MAP x.test:443 127.0.0.1:{self.s}, {HOST_RESOLVER_RULES}"
 
     def fill(self, text: str) -> str:
         return (
@@ -513,7 +531,8 @@ def _page_of(name: str) -> Generator[tuple[Any, Servers]]:
     """Open the case `name` and give its Page and the servers."""
     servers = Servers()
     settings = PrivateSettings(
-        host_resolver_rules=HOST_RESOLVER_RULES, ignore_certificate_errors_spki_list=[PRIVATE_CERTIFICATE_SPKI_HASH]
+        host_resolver_rules=servers.host_resolver_rules,
+        ignore_certificate_errors_spki_list=[PRIVATE_CERTIFICATE_SPKI_HASH],
     )
     try:
         with (

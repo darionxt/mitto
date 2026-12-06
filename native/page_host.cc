@@ -2493,11 +2493,21 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // navigation within it or document.open() gave it, so the Page never names
   // it, and from a window that is not http: sends it only to a URL of the
   // window's origin, whatever the Page says, as the Page's yes there is for
-  // an https: URL of that origin, which no upgrade changes.
+  // a URL of that origin, or, as an about:srcdoc window of an http: origin
+  // has, for an http: one that upgrade-insecure-requests made https:, with
+  // port 443 for 80.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
   if (asked.kind == PageRequestKind::kPing) {
-    if (asked.ping_from && (context.url.SchemeIs(url::kHttpScheme) ||
-                            context.origin.IsSameOriginWith(url))) {
+    const url::Origin& origin = context.origin;
+    const bool of_origin =
+        origin.IsSameOriginWith(url) ||
+        (asked.upgrade_if_insecure && origin.scheme() == url::kHttpScheme &&
+         url::Origin::CreateFromNormalizedTuple(
+             url::kHttpsScheme, origin.host(),
+             origin.port() == 80 ? 443 : origin.port())
+             .IsSameOriginWith(url));
+    if (asked.ping_from &&
+        (context.url.SchemeIs(url::kHttpScheme) || of_origin)) {
       headers.SetHeader(kPingFromHeader, context.url.spec());
     } else {
       headers.RemoveHeader(kPingFromHeader);

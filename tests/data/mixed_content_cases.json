@@ -575,6 +575,27 @@
    ],
    "console": []
   },
+  "upgrades-ping-srcdoc": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=other"
+    ],
+    [
+     "tls",
+     "POST",
+     "x.test",
+     "/p?n=srcdoc",
+     "Ping-From about:srcdoc"
+    ]
+   ],
+   "console": []
+  },
   "upgrades-response-url": {
    "said": [
     "fetch http://b.test:S/x?n=url false",
