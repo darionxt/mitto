@@ -176,11 +176,11 @@ PARTS = (
     # Nor is eventsource/, which joined with EventSource.
     Part("#504", "Hyperlink auditing and EventSource", ("eventsource/",)),
     # Nor are content-security-policy/, mixed-content/ and trusted-types/, which joined with the policies that hold a
-    # Page's requests and scripts back.
+    # Page's requests and scripts back, and upgrade-insecure-requests/, which the owner added for that policy's upgrades.
     Part(
         "#503",
         "Content-Security-Policy, mixed content and Opaque Response Blocking",
-        ("content-security-policy/", "mixed-content/", "trusted-types/"),
+        ("content-security-policy/", "mixed-content/", "trusted-types/", "upgrade-insecure-requests/"),
     ),
 )
 """The parts of M8 that web-platform-tests cover. A test belongs to at most one."""
