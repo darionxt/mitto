@@ -801,9 +801,19 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     loader->SetModes(request->redirect_mode(), request->integrity(),
                      request->url());
     // ResourceFetcher holds a data: or blob: URL's fetch to the report-only
-    // policies again too, before it answers it.
+    // policies again too, before it answers it, and CanRequest() blocks it if
+    // it is mixed content, as a worker's blob: URL of an opaque origin is,
+    // which is not potentially trustworthy: a network error.
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
-    if (Resource* const preload = MatchFetchPreload(*request)) {
+    if (url.SchemeIsBlob() &&
+        MixedContentChecker::ShouldBlockFetch(
+            *this, ContentSecurityPolicy::RequestContext::kFetch, url, url,
+            ContentSecurityPolicy::ReportingDisposition::kReport)) {
+      LocalSchemeFetch::Start(LocalSchemeFetch::AnswerRefusedBlobUrl(),
+                              std::move(loader), *this);
+      return resolver->GetPromise();
+    }
+    if (Resource* const preload = MatchFetchPreload(*request, url)) {
       PreloadedFetch::Start(*preload, std::move(loader), *this);
       return resolver->GetPromise();
     }
@@ -913,10 +923,11 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   // A URL of a scheme that the Fetch API does not support never reaches it.
   // Then upgrade-insecure-requests upgrades it, and CanRequest() blocks it
   // if it is mixed content, and last if it may be dangling markup, which
-  // fails it as a blocked request.
+  // fails it as a blocked request. A preload matches the URL that the
+  // request goes to.
+  GURL upgraded = url;
   if (url.SchemeIsHTTPOrHTTPS()) {
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
-    GURL upgraded = url;
     data.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
         *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded);
     data.url = upgraded.spec();
@@ -929,7 +940,7 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
       return resolver->GetPromise();
     }
   }
-  if (Resource* const preload = MatchFetchPreload(*request)) {
+  if (Resource* const preload = MatchFetchPreload(*request, upgraded)) {
     PreloadedFetch::Start(*preload, std::move(loader), *this);
     return resolver->GetPromise();
   }
@@ -945,7 +956,8 @@ void ExecutionContext::AddRedirectModeError(const GURL& url) {
                     "is not \"follow\"."}));
 }
 
-Resource* ExecutionContext::MatchFetchPreload(const Request& request) {
+Resource* ExecutionContext::MatchFetchPreload(const Request& request,
+                                              const GURL& url) {
   // No keepalive, and only the default cache and redirect modes and no
   // integrity, where Blink's MatchPreload() and DetermineRevalidationPolicy()
   // also reuse a preload.
@@ -955,7 +967,7 @@ Resource* ExecutionContext::MatchFetchPreload(const Request& request) {
     return nullptr;
   }
   return MatchFetchPreload(
-      request.Method(), request.url(), request.mode(), request.credentials(),
+      request.Method(), url, request.mode(), request.credentials(),
       [&](std::string_view name) {
         return request.GetHeaders()->GetValue(name).has_value();
       });

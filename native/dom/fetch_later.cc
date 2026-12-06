@@ -524,10 +524,15 @@ FetchLaterResult* FetchLater(Window& window,
   // FetchLaterManager::PrepareNetworkRequest() asks
   // PrepareResourceRequestForCacheAccess(), whose upgrade-insecure-requests
   // leaves a potentially trustworthy URL as it is but has the Session upgrade
-  // its redirects.
+  // its redirects, and whose CanRequest() blocks a URL that may be dangling
+  // markup last, which fails the deferred loader: the result is never
+  // activated and nothing goes.
   GURL upgraded = url;
   data.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
       window, ContentSecurityPolicy::RequestContext::kFetch, upgraded);
+  if (ExecutionContext::BlocksDanglingMarkup(upgraded)) {
+    return result;
+  }
   data.headers = request->GetHeaders()->ToLines();
   if (request->mode() != FetchMode::kCors) {
     data.mode = request->mode();

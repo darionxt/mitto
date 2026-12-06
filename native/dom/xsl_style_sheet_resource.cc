@@ -60,6 +60,7 @@
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/window.h"
 #include "mitto/encoding/content_type.h"
@@ -106,8 +107,21 @@ Window* FetchingWindowOf(Document& document) {
   return window;
 }
 
+// Whether `window`'s upgrade-insecure-requests has the Session upgrade the
+// redirects of a request of `request_context` to `url`, as
+// MixedContentChecker::UpgradeInsecureRequest() marks it. Its URL stays the
+// one that CanRequestForXml() let go.
+bool UpgradesRedirects(Window& window,
+                       ContentSecurityPolicy::RequestContext request_context,
+                       const GURL& url) {
+  GURL upgraded = url;
+  return MixedContentChecker::UpgradeInsecureRequest(window, request_context,
+                                                     upgraded);
+}
+
 // RawResource::FetchSynchronously() of `url` for `window`, in mode same-origin
-// with credentials, of destination empty, with the initiator type "xml".
+// with credentials, of destination empty and request context SUBRESOURCE,
+// with the initiator type "xml".
 void FetchRaw(Window& window, const GURL& url, Collector& collector) {
   FetchRequestData request;
   request.method = "GET";
@@ -116,6 +130,8 @@ void FetchRaw(Window& window, const GURL& url, Collector& collector) {
   request.mode = FetchMode::kSameOrigin;
   request.credentials = FetchCredentialsMode::kInclude;
   request.initiator_type = u"xml";
+  request.upgrade_if_insecure = UpgradesRedirects(
+      window, ContentSecurityPolicy::RequestContext::kSubresource, url);
   window.GetFetcher()->FetchSynchronously(std::move(request), base::TimeDelta(),
                                           collector);
 }
@@ -240,6 +256,8 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
   request.url = url.spec();
   request.destination = FetchDestination::kXslt;
   request.initiator_type = u"xml";
+  request.upgrade_if_insecure = UpgradesRedirects(
+      *window, ContentSecurityPolicy::RequestContext::kXslt, url);
   Collector collector;
   window->GetFetcher()->FetchSynchronously(std::move(request),
                                            base::TimeDelta(), collector);

@@ -534,8 +534,9 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // DOMTimer's IsAllowed() for a string `handler`: whether the context's
   // policies let it run, which report it if they refuse it.
   bool AllowStringTimer(std::u16string_view handler);
-  // The same for `request`.
-  Resource* MatchFetchPreload(const Request& request);
+  // The same for `request`, which goes to `url`, the one that
+  // upgrade-insecure-requests made of its own.
+  Resource* MatchFetchPreload(const Request& request, const GURL& url);
   // Says in the console that a fetch() of `url` of mode no-cors would not
   // follow a redirect, which a cross-origin one may not ask for.
   void AddRedirectModeError(const GURL& url);

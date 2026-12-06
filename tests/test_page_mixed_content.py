@@ -19,6 +19,7 @@ import contextlib
 import hashlib
 import http.server
 import json
+import re
 import ssl
 import threading
 import time
@@ -131,8 +132,8 @@ _WEBSOCKET = (
 )
 # Each case's markup of the page, with {INS} for an insecure origin that a request reaches in the clear, {UPG} for one
 # that a request reaches only once upgraded, {SEC} for that one's https: origin, {LOCAL} for an insecure one of a local
-# network, and {WS}, {UWS} and {LWS} for the ws: URLs of the first two and the last, the lines of its response, and how
-# long it waits after its load event.
+# network, {PAGE} and {PAGEINS} for the page's own origin and its http: twin, and {WS}, {UWS} and {LWS} for the ws: URLs
+# of the first two and the last, the lines of its response, and how long it waits after its load event.
 _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     # Chrome upgrades an image of itself, but not one that a srcset or a picture element chose, which it blocks, and
     # whose preload, which the preload scanner makes of an image in a picture element, is an image's.
@@ -217,18 +218,53 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         600,
     ),
+    # A preload that the policy upgraded serves the fetch() of its URL that the policy upgrades too.
+    "upgrades-preload": (
+        '<link rel=preload as=fetch href="{UPG}/x?n=preload" crossorigin>'
+        "<script>ask('fetch', fetch('{UPG}/x?n=preload'));</script>",
+        _UIR,
+        600,
+    ),
+    # An XSLT import of the page's origin whose redirect goes to its http: twin, which the policy upgrades, recorded with
+    # XSLT on, as every Persona's variations seed leaves it.
+    "upgrades-xslt": (
+        "<script>{ const p = new XSLTProcessor(); p.importStylesheet(new DOMParser().parseFromString("
+        '\'<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">\''
+        " + '<xsl:import href=\"{PAGE}/redirect?to={PAGEINS}/s.xsl\"/></xsl:stylesheet>', 'text/xml'));"
+        " const out = p.transformToFragment(new DOMParser().parseFromString('<r/>', 'text/xml'), document);"
+        " log('xslt ' + (out ? out.textContent : out)); }</script>",
+        _UIR,
+        300,
+    ),
     "worker": (_worker("plain"), [], 1000),
     "worker-upgrades": (_worker("upgrades"), [], 1000),
+    # A data: worker of the page has an opaque origin, whose own blob: URLs are not potentially trustworthy.
+    "worker-data-blob": (
+        "<script>new Worker('data:text/javascript,' + encodeURIComponent("
+        "\"const u = URL.createObjectURL(new Blob(['postMessage(\\\"import ran\\\");'], {type: 'text/javascript'}));\""
+        " + \"const e = URL.createObjectURL(new Blob(['data: hi\\\\n\\\\n'], {type: 'text/event-stream'}));\""
+        " + \"fetch(u).then((r) => postMessage('fetch ' + r.status), (x) => postMessage('fetch ' + x.name));\""
+        " + \"const s = new EventSource(e); s.onmessage = ({data}) => { postMessage('es message ' + data); s.close(); };\""
+        " + \"s.onerror = () => { postMessage('es error ' + s.readyState); s.close(); };\""
+        " + \"try { importScripts(u); } catch (x) { postMessage('import ' + x.name + ': ' + x.message); }\""
+        ")).onmessage = ({data}) => log('worker ' + data);</script>",
+        [],
+        1000,
+    ),
     # A URL whose line break or tab the parser took out, and that held a "<", may be dangling markup, which Chrome
     # blocks with no word of it in the console. A line break alone lets it go.
     "dangling-markup": (
         "<script>ask('fetch', fetch('{SEC}/x?n=dangling\\n<'));"
-        " ask('fetch-newline', fetch('{SEC}/x?n=newline\\n'));</script>" + _img("img", "{SEC}/pixel?n=dangling\n<"),
+        " ask('fetch-newline', fetch('{SEC}/x?n=newline\\n'));"
+        " fetchLater('{SEC}/x?n=later-dangling\\n<', {activateAfter: 0});"
+        " fetchLater('{SEC}/x?n=later-newline\\n', {activateAfter: 0});</script>"
+        + _img("img", "{SEC}/pixel?n=dangling\n<"),
         [],
         600,
     ),
 }
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+_BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,
 # "WebSocket and WebTransport"), so of such a socket only its URL is compared.
 _CONNECTED = ("ws open", "ws message ", "ws error", "ws close ")
@@ -255,6 +291,8 @@ class Servers:
             .replace("{UPG}", "http://b.test:{S}")
             .replace("{SEC}", "https://b.test:{S}")
             .replace("{LOCAL}", "http://c.local:{H}")
+            .replace("{PAGEINS}", "http://a.test:{S}")
+            .replace("{PAGE}", "https://a.test:{S}")
             .replace("{WS}", "ws://b.test:{H}")
             .replace("{UWS}", "ws://b.test:{S}")
             .replace("{LWS}", "ws://c.local:{H}")
@@ -263,7 +301,9 @@ class Servers:
         )
 
     def clean(self, text: str) -> str:
-        return text.replace(f":{self.s}", ":S").replace(f":{self.h}", ":H")
+        """`text` with each server's port as S or H, and a blob: URL's random UUID as UUID."""
+        text = text.replace(f":{self.s}", ":S").replace(f":{self.h}", ":H")
+        return _BLOB_UUID.sub("UUID", text)
 
     def close(self) -> None:
         for server in (self.tls, self.plain):
@@ -336,6 +376,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/w.js":
             content_type = "text/javascript"
             body = b"postMessage('import ran');"
+        elif path == "/s.xsl":
+            content_type = "text/xsl"
+            body = (
+                b'<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+                b'<xsl:template match="/">imported</xsl:template></xsl:stylesheet>'
+            )
         elif path == "/s.css":
             content_type = "text/css"
             body = b"body { color: green; }"

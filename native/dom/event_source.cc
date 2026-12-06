@@ -245,11 +245,8 @@ void EventSource::Connect() {
       CanDisplaySubresource(context->GetSecurityOrigin(), url) &&
       !context->AllowedByEnforcedCSP(
           ContentSecurityPolicy::RequestContext::kEventSource, url);
-  if (refused_by_policy) {
-    // An entry of its own, whatever its scheme, and the end of the request
-    // from a later task, as a URL with a user or a password has below.
-    context->AddBlockedResourceTiming(url, u"other",
-                                      /*render_blocking=*/false);
+  // The end of the request from a later task.
+  const auto fail_later = [&] {
     PostTaskInContext(
         context, TaskType::kNetworking,
         base::BindOnce(
@@ -259,6 +256,21 @@ void EventSource::Connect() {
               }
             },
             cppgc::Persistent<EventSource>(this), request_number_));
+  };
+  if (refused_by_policy) {
+    // An entry of its own, whatever its scheme, as a URL with a user or a
+    // password has below.
+    context->AddBlockedResourceTiming(url, u"other",
+                                      /*render_blocking=*/false);
+    fail_later();
+  } else if (current_url_.SchemeIsBlob() &&
+             MixedContentChecker::ShouldBlockFetch(
+                 *context, ContentSecurityPolicy::RequestContext::kEventSource,
+                 url, url,
+                 ContentSecurityPolicy::ReportingDisposition::kReport)) {
+    // Mixed content, as a worker's blob: URL of an opaque origin is, which
+    // is not potentially trustworthy.
+    fail_later();
   } else if (current_url_.SchemeIs(url::kDataScheme)) {
     LocalSchemeFetch::Start(
         LocalSchemeFetch::AnswerDataUrl(current_url_, "GET"), std::move(client),
@@ -295,15 +307,7 @@ void EventSource::Connect() {
       context->AddBlockedResourceTiming(url, u"other",
                                         /*render_blocking=*/false);
     }
-    PostTaskInContext(
-        context, TaskType::kNetworking,
-        base::BindOnce(
-            [](cppgc::Persistent<EventSource> source, uint64_t number) {
-              if (source->loading_ && source->request_number_ == number) {
-                source->EndRequest(kFailed);
-              }
-            },
-            cppgc::Persistent<EventSource>(this), request_number_));
+    fail_later();
   } else if (Fetcher* const fetcher = context->GetFetcher()) {
     // EventSource::Connect(): a GET of text/event-stream, of request context
     // EVENT_SOURCE, in mode cors, with credentials as withCredentials says,

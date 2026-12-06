@@ -742,6 +742,18 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
                                      /*render_blocking=*/false);
     return std::nullopt;
   }
+  // WorkerFetchContext::CanRequest(), which then blocks mixed content, a
+  // blob: URL of an opaque origin's too, which is not potentially
+  // trustworthy, and last a URL that may be dangling markup.
+  if (scope_->BlocksCredentialedSubresource(url) ||
+      MixedContentChecker::ShouldBlockFetch(
+          *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
+          ContentSecurityPolicy::ReportingDisposition::kReport) ||
+      ExecutionContext::BlocksDanglingMarkup(url)) {
+    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
+                                     /*render_blocking=*/false);
+    return std::nullopt;
+  }
   // A data: URL's script never reaches the network.
   if (url.SchemeIs(url::kDataScheme)) {
     std::optional<DataUrlResponse> data = ParseDataUrl(url);
@@ -777,17 +789,6 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
     return script;
   }
   if (!url.SchemeIsHTTPOrHTTPS()) {
-    return std::nullopt;
-  }
-  // WorkerFetchContext::CanRequest(), which then blocks mixed content, and
-  // last a URL that may be dangling markup.
-  if (scope_->BlocksCredentialedSubresource(url) ||
-      MixedContentChecker::ShouldBlockFetch(
-          *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
-          ContentSecurityPolicy::ReportingDisposition::kReport) ||
-      ExecutionContext::BlocksDanglingMarkup(url)) {
-    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
-                                     /*render_blocking=*/false);
     return std::nullopt;
   }
   // WorkerClassicScriptLoader::LoadSynchronously(): destination script, of
