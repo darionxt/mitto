@@ -59,6 +59,7 @@
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
+#include "mitto/navigation_csp.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/dedicated_worker_messaging_proxy.h"
 #include "mitto/page/document_loader.h"
@@ -1114,6 +1115,12 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetInSandboxedProcess(navigation.sandboxed_process);
   document->SetCanNavigateTop(CanNavigateTop(origin, navigation.sandbox));
   ApplyPermissionsPolicy(*document, url, navigation.container_policy);
+  // NavigationPolicyContainerBuilder::IncorporateDeliveredPoliciesForLocalURL():
+  // the required policy goes after those that the document inherits.
+  required_csp_ = std::move(navigation.required_csp);
+  if (required_csp_) {
+    navigation.content_security_policies.push_back(*required_csp_);
+  }
   document->InitContentSecurityPolicies(
       std::move(navigation.content_security_policies));
   DidShowDocument(*window_);
@@ -1576,6 +1583,17 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
         WithholdsDownloads(navigation.sandbox);
     navigation.credentialless = PendingCredentialless();
     navigation.committed.credentialless = navigation.credentialless;
+    // NavigationRequest::SetupCSPEmbeddedEnforcement(), then
+    // CheckCSPEmbeddedEnforcement() of a URL that needs no loader, whose
+    // document enforces the required policy with its parent's origin for
+    // 'self'.
+    navigation.required_csp = SetUpRequiredCsp(request.url,
+                                               /*tells_parent=*/true);
+    if (navigation.required_csp) {
+      network::AllowsBlanketEnforcementOfRequiredCSP(
+          ParentOrigin(), request.url, /*allow_csp_from=*/nullptr,
+          *navigation.required_csp);
+    }
     StopLoaderAndNavigations();
     // A srcdoc takes its parent's policy, which is compatible with itself.
     if (IsBlockedByEmbedderPolicy(navigation.embedder_policy_isolates,
@@ -1691,6 +1709,10 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // NavigationRequest, and the one that waited ends with ERR_ABORTED.
   CancelProvisionalNavigation();
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
+  // The Session makes the same of it, and tells the parent of an attribute
+  // that it discards, after its own checks of the navigation's start.
+  provisional_->SetRequiredCsp(
+      SetUpRequiredCsp(request.url, /*tells_parent=*/false));
   traversal_item_.reset();
   traversal_record_.reset();
   provisional_request_ = request;
@@ -1793,6 +1815,8 @@ bool PageFrame::IsSelfReferential(const GURL& url) const {
 }
 
 void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
+  std::optional<network::ContentSecurityPolicy> required_csp =
+      SetUpRequiredCsp(request.url, /*tells_parent=*/true);
   StopLoaderAndNavigations();
   // Chrome's browser answers a frame's data: URL itself, as
   // DataURLLoaderFactory does, with no request on the wire, from a later
@@ -1815,6 +1839,7 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
   auto answer = std::make_unique<LocalUrlAnswer>();
   answer->number = ++last_local_url_answer_;
   answer->start = provisional_start_;
+  answer->required_csp = std::move(required_csp);
   pending_local_url_answer_ = std::move(answer);
   EventLoop::Get()
       ->TaskRunner(TaskType::kInternalLoading)
@@ -1828,6 +1853,8 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   // with ERR_ABORTED, as the browser's FrameTreeNode takes the new
   // NavigationRequest.
   CancelProvisionalNavigation();
+  std::optional<network::ContentSecurityPolicy> required_csp =
+      SetUpRequiredCsp(request.url, /*tells_parent=*/true);
   // PublicURLManager::Resolve() for the navigation's BlobURLToken: the Blob
   // that the URL named as the navigation started, or names now for a
   // traversal, which a revoke after that leaves to the navigation, if the
@@ -1881,6 +1908,7 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   answer->number = ++last_local_url_answer_;
   answer->start = provisional_start_;
   answer->blob = entry->blob;
+  answer->required_csp = std::move(required_csp);
   pending_local_url_answer_ = std::move(answer);
   EventLoop::Get()
       ->TaskRunner(TaskType::kInternalLoading)
@@ -1969,6 +1997,7 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
   // the initiator's referrer policy and Content-Security-Policies too.
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   provisional_->AnswerByPage();
+  provisional_->SetRequiredCsp(std::move(answer->required_csp));
   provisional_->SetInheritedReferrerPolicy(request.initiator_referrer_policy);
   provisional_->SetInheritedContentSecurityPolicies(
       request.initiator_content_security_policies);
@@ -2521,6 +2550,10 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   CancelProvisionalNavigation();
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
+  // A history navigation of the frame takes the csp attribute that it has
+  // now, as any navigation does.
+  provisional_->SetRequiredCsp(
+      SetUpRequiredCsp(target.url, /*tells_parent=*/false));
   provisional_request_ = NavigationRequest();
   provisional_request_.url = target.url;
   ++provisional_request_serial_;
@@ -3727,6 +3760,33 @@ DocumentLoadTiming& PageFrame::document_load_timing() {
   return *chrome_object_data_->load_timing;
 }
 
+url::Origin PageFrame::ParentOrigin() const {
+  if (!parent_ || !parent_->window_) {
+    return url::Origin();
+  }
+  // RenderFrameHostImpl::GetLastCommittedOrigin(), which is opaque where a
+  // response's sandbox made it so, as the Session knows.
+  const url::Origin origin = parent_->window_->GetSecurityOrigin();
+  return parent_->origin_sandboxed_ && !origin.opaque()
+             ? origin.DeriveNewOpaqueOrigin()
+             : origin;
+}
+
+std::optional<network::ContentSecurityPolicy> PageFrame::SetUpRequiredCsp(
+    const GURL& url,
+    bool tells_parent) {
+  if (!parent_) {
+    return std::nullopt;
+  }
+  RequiredCspSetup setup = SetupCSPEmbeddedEnforcement(
+      sent_csp_attribute_, parent_->RequiredCsp(), url);
+  if (tells_parent && !setup.console_error.empty() && parent_->window_) {
+    parent_->window_->AddConsoleMessage(ConsoleLevel::kError,
+                                        std::move(setup.console_error));
+  }
+  return std::move(setup.required_csp);
+}
+
 Document& PageFrame::CommitDocument(
     uint64_t navigation,
     const GURL& url,
@@ -3918,9 +3978,11 @@ Document& PageFrame::CommitDocument(
   }
   // Its Content-Security-Policies, whose parser's messages come after those
   // of its permissions policy and before the sandbox's warning, as Blink's
-  // DidInstallNewDocument() binds them.
+  // DidInstallNewDocument() binds them, and the policy that it is required
+  // to enforce.
   document->InitContentSecurityPolicies(
       current_->TakeContentSecurityPolicies());
+  required_csp_ = current_->TakeRequiredCsp();
   document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();

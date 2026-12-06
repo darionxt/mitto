@@ -1,0 +1,257 @@
+"""Tests of an iframe's csp attribute, CSP Embedded Enforcement, on a local server.
+
+Each case is a page of one origin (A) that frames a child, of A or of another origin (B), whose element has a csp attribute,
+or a frame under such a child. The child's response says its Content-Security-Policy and its Allow-CSP-From in its query.
+The page logs its frames' load events and where they ended, and each child that runs says whether eval() ran and what its
+origin is. The server keeps the Sec-Required-CSP line of each request for a child, and the names of the lines before it.
+The expected values in tests/data/csp_embedded_enforcement_cases.json are what headless Chrome for Testing 157.0.8103.79
+gave for the same pages, the same twice, with the console of every frame of the page.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import html
+import http.server
+import json
+import threading
+import time
+import urllib.parse
+from collections.abc import Generator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
+
+_TIMEOUT_SECONDS = 120
+_AS_CHROME: dict[str, Any] = json.loads(
+    (Path(__file__).parent / "data" / "csp_embedded_enforcement_cases.json").read_text()
+)["record"]
+_HEAD = """<!doctype html><link rel=icon href="data:,"><script>
+const said = [];
+const log = (text) => said.push(text);
+onmessage = ({data}) => log(data);
+const where = (frame) => {
+  try {
+    return frame.contentWindow.location.href.replace(/^http:\\/\\/[^/]*/, '').replace(/[0-9a-f-]{36}$/, 'ID');
+  } catch (e) {
+    return 'cross';
+  }
+};
+addEventListener('load', () => {
+  log('parent load');
+  setTimeout(() => {
+    for (const f of document.querySelectorAll('iframe')) log('at end ' + f.id + ' ' + where(f));
+    window.finished = true;
+  }, WAIT);
+});
+</script>"""
+# What a child says once it runs: its name, whether eval() ran, and its origin.
+_SAY = (
+    "<script>let ran; try { eval('1'); ran = 'eval ran'; } catch (e) { ran = 'eval refused'; }"
+    "postMessage.call(parent, 'child ran NAME ' + ran + ' ' + self.origin, '*');</script>"
+)
+_REQUIRED = "script-src 'unsafe-inline'"
+_Q = urllib.parse.quote
+
+
+def _child_script(name: str) -> str:
+    return _SAY.replace("NAME", name)
+
+
+def _frame(host: str, query: str, csp: str | None = _REQUIRED, fid: str = "f") -> str:
+    """An iframe of the page whose child is at `host`, A or B, with `query`, and whose csp attribute is `csp`."""
+    attribute = "" if csp is None else f' csp="{csp}"'
+    return (
+        f"<iframe id={fid}{attribute} src='http://{{{host}}}/child?{query}'"
+        f" onload=\"log('frame load {fid} ' + where(this))\"></iframe>"
+    )
+
+
+def _local_frame(source: str) -> str:
+    """An iframe of the page with the required csp attribute and `source`, a srcdoc or a src."""
+    return f'<iframe id=f csp="{_REQUIRED}" {source} onload="log(\'frame load f \' + where(this))"></iframe>'
+
+
+_DATA_URL = "data:text/html," + _Q(_child_script("data"))
+_BLOB_FRAME = (
+    "<script>addEventListener('DOMContentLoaded', () => {"
+    f"const f = document.createElement('iframe'); f.id = 'f'; f.setAttribute('csp', \"{_REQUIRED}\");"
+    "f.onload = () => log('frame load f ' + where(f));"
+    f"f.src = URL.createObjectURL(new Blob([{json.dumps(_child_script('blob')).replace('</', '<\\/')}],"
+    " {type: 'text/html'}));"
+    "document.body.append(f); });</script>"
+)
+# The frame goes to a second entry of its own origin once the page has loaded, as one that goes before replaces its
+# entry, then back, with its element's csp attribute changed in between, so the traversal's request says the new one.
+_TRAVERSAL_FRAME = (
+    _frame("A", "name=first&acf=*&nostore=1", fid="f").replace(
+        "onload=\"log('frame load f ' + where(this))\"", "onload='traverse(this)'"
+    )
+    + "<script>let loads = 0; const traverse = (f) => { loads++; log('frame load f ' + where(f));"
+    " if (loads === 1) setTimeout(() => { f.src = '/child?name=second&acf=*&nostore=1'; }, 200);"
+    " else if (loads === 2) setTimeout(() => {"
+    " f.setAttribute('csp', \"script-src 'unsafe-inline'; img-src 'none'\"); f.contentWindow.history.back(); }, 200);"
+    " };</script>"
+)
+# Each case's markup of the page, with {A} and {B} for the two origins, and how long it waits after its load event.
+_CASES: dict[str, tuple[str, int]] = {
+    "blocked": (_frame("B", "name=blocked"), 1200),
+    "blocked-same-origin": (_frame("A", "name=same"), 1200),
+    "subsumed": (_frame("B", "name=subsumed&csp=" + _Q(_REQUIRED)), 1200),
+    "subsumed-stricter": (
+        _frame("B", "name=stricter&csp=" + _Q(_REQUIRED), csp="script-src 'unsafe-inline' 'unsafe-eval'"),
+        1200,
+    ),
+    "not-subsumed": (_frame("B", "name=looser&csp=" + _Q("script-src 'unsafe-inline' 'unsafe-eval'")), 1200),
+    "report-only": (_frame("B", "name=ro&cspro=" + _Q(_REQUIRED)), 1200),
+    "allow-star": (_frame("B", "name=star&acf=*"), 1200),
+    "allow-origin": (_frame("B", "name=origin&acf=" + _Q("http://{A}")), 1200),
+    "allow-origin-path": (_frame("B", "name=path&acf=" + _Q("http://{A}/some/path")), 1200),
+    "allow-other-origin": (_frame("B", "name=other&acf=" + _Q("http://{B}")), 1200),
+    "allow-invalid": (_frame("B", "name=invalid&acf=nonsense"), 1200),
+    "allow-invalid-subsumed": (_frame("B", "name=invsub&acf=nonsense&csp=" + _Q(_REQUIRED)), 1200),
+    "srcdoc": (_local_frame(f'srcdoc="{html.escape(_child_script("srcdoc"))}"'), 1200),
+    "data": (_local_frame(f"src='{_DATA_URL}'"), 1200),
+    "blob": (_BLOB_FRAME, 1200),
+    "attribute-report-uri": (
+        _frame("B", "name=reporturi&acf=*", csp="script-src 'unsafe-inline'; report-uri /r"),
+        1200,
+    ),
+    "attribute-not-parsed": (_frame("B", "name=notparsed&acf=*", csp="script-src 'unsafe-inline'é"), 1200),
+    "nested": (_frame("B", "name=mid&acf=*&mid=" + _Q(_frame("A", "name=inner&acf=*", csp=None, fid="g"))), 1500),
+    "nested-subsumed": (
+        _frame(
+            "B",
+            "name=mid&acf=*&mid="
+            + _Q(_frame("A", "name=inner&acf=*", csp="script-src 'unsafe-inline'; img-src 'none'", fid="g")),
+        ),
+        1500,
+    ),
+    "nested-not-subsumed": (
+        _frame("B", "name=mid&acf=*&mid=" + _Q(_frame("A", "name=inner&acf=*", csp="img-src *", fid="g"))),
+        1500,
+    ),
+    "nested-own-policy": (
+        _frame("B", "name=mid&acf=*&mid=" + _Q(_frame("A", "name=inner&csp=" + _Q(_REQUIRED), csp=None, fid="g"))),
+        1500,
+    ),
+    "redirect": (_frame("B", "name=redirect&redirect=1&acf=*"), 1200),
+    "traversal": (_TRAVERSAL_FRAME, 2500),
+}
+
+
+class _Server(QuietServer):
+    """Serves the cases, and keeps what each request for a child said of its required policy."""
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.asked: list[list[Any]] = []
+        self.a = f"127.0.0.1:{self.server_port}"
+        self.b = f"localhost:{self.server_port}"
+
+    def fill(self, text: str) -> str:
+        return text.replace("{A}", self.a).replace("{B}", self.b)
+
+    def clean(self, text: str) -> str:
+        return text.replace(self.a, "{A}").replace(self.b, "{B}")
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self) -> None:
+        assert isinstance(self.server, _Server)
+        path, _, query = self.path.partition("?")
+        q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
+        lines: list[tuple[str, str]] = []
+        status = 200
+        if path == "/child":
+            names = list(self.headers.keys())
+            required = self.headers.get("Sec-Required-CSP")
+            before = names[: names.index("Sec-Required-CSP")] if required is not None else []
+            self.server.asked.append([self.server.clean(self.headers["Host"]), q.get("name", ""), required, before])
+            if "csp" in q:
+                lines.append(("Content-Security-Policy", q["csp"]))
+            if "cspro" in q:
+                lines.append(("Content-Security-Policy-Report-Only", q["cspro"]))
+            if "acf" in q:
+                lines.append(("Allow-CSP-From", self.server.fill(q["acf"])))
+            if "nostore" in q:
+                lines.append(("Cache-Control", "no-store"))
+            if "redirect" in q:
+                status = 302
+                after = urllib.parse.urlencode({k: v for k, v in q.items() if k != "redirect"} | {"name": "after"})
+                lines.append(("Location", "/child?" + after))
+                body = ""
+            elif "mid" in q:
+                body = (
+                    "<!doctype html><script>const log = (text) => postMessage.call(parent, 'via mid ' + text, '*');"
+                    "onmessage = ({data}) => log(data);"
+                    "const where = (frame) => { try { return frame.contentWindow.location.href.replace("
+                    "/^http:\\/\\/[^/]*/, ''); } catch (e) { return 'cross'; } };</script>"
+                ) + self.server.fill(q["mid"])
+            else:
+                body = "<!doctype html>" + _child_script(q.get("name", ""))
+        elif path[1:] in _CASES:
+            markup, wait = _CASES[path[1:]]
+            body = _HEAD.replace("WAIT", str(wait)) + self.server.fill(markup)
+        else:
+            status = 404
+            body = ""
+        data = body.encode()
+        self.send_response(status)
+        for name, value in lines:
+            self.send_header(name, value)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def page_program(native_library: Any) -> None:
+    """Skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+
+
+@contextlib.contextmanager
+def _page_of(name: str) -> Generator[tuple[Any, _Server]]:
+    """Open the case `name` and give its Page and the server."""
+    server = _Server()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://{server.a}/{name}"
+    try:
+        with mitto.Session() as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            yield page, server
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("name", list(_CASES))
+def test_a_frame_s_csp_attribute_is_held_to_as_chrome_holds_it(name: str) -> None:
+    expected = _AS_CHROME[name]
+    with _page_of(name) as (page, server):
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        while not page.evaluate("window.finished === true", timeout=_TIMEOUT_SECONDS):
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        said = [server.clean(line) for line in page.evaluate("said", timeout=_TIMEOUT_SECONDS)]
+        console = sorted(server.clean(message.text) for message in page.console_messages)
+        # What a child or a frame under one says comes before or after its frame's load event, as its own load ends.
+        assert [line for line in said if not line.startswith(("child ran", "via "))] == expected["said"]
+        assert sorted(line for line in said if line.startswith(("child ran", "via "))) == expected["ran"]
+        assert server.asked == expected["asked"]
+        assert console == expected["console"]

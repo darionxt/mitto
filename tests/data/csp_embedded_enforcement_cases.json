@@ -1,0 +1,677 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "record": {
+  "blocked": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "blocked",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "blocked-same-origin": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{A}",
+     "same",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{A}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "subsumed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran subsumed eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "subsumed",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "subsumed-stricter": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran stricter eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "stricter",
+     "script-src 'unsafe-inline' 'unsafe-eval'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "not-subsumed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "looser",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "report-only": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "ro",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "allow-star": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran star eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "star",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "allow-origin": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran origin eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "origin",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "allow-origin-path": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran path eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "path",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "allow-other-origin": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "other",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "allow-invalid": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "invalid",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one.",
+    "The value of the 'Allow-CSP-From' response header returned by http://{B}/ is invalid: The 'Allow-CSP-From' header contains neither '*' nor a valid origin."
+   ]
+  },
+  "allow-invalid-subsumed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran invsub eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "invsub",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "The value of the 'Allow-CSP-From' response header returned by http://{B}/ is invalid: The 'Allow-CSP-From' header contains neither '*' nor a valid origin."
+   ]
+  },
+  "srcdoc": {
+   "said": [
+    "frame load f about:srcdoc",
+    "parent load",
+    "at end f about:srcdoc"
+   ],
+   "ran": [
+    "child ran srcdoc eval refused http://{A}"
+   ],
+   "asked": [],
+   "console": []
+  },
+  "data": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran data eval refused null"
+   ],
+   "asked": [],
+   "console": []
+  },
+  "blob": {
+   "said": [
+    "frame load f blob:http://{A}/ID",
+    "parent load",
+    "at end f blob:http://{A}/ID"
+   ],
+   "ran": [
+    "child ran blob eval refused http://{A}"
+   ],
+   "asked": [],
+   "console": []
+  },
+  "attribute-report-uri": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran reporturi eval ran http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "reporturi",
+     null,
+     []
+    ]
+   ],
+   "console": [
+    "The frame 'csp' attribute ('script-src 'unsafe-inline'; report-uri /r') is invalid and will be discarded: The csp attribute cannot contain the directives 'report-to' or 'report-uri'."
+   ]
+  },
+  "attribute-not-parsed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran notparsed eval ran http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "notparsed",
+     null,
+     []
+    ]
+   ],
+   "console": [
+    "'csp' attribute is invalid: script-src 'unsafe-inline'é"
+   ]
+  },
+  "nested": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "via mid child ran inner eval refused http://{A}",
+    "via mid frame load g cross"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "mid",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "inner",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "nested-subsumed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "via mid child ran inner eval refused http://{A}",
+    "via mid frame load g cross"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "mid",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "inner",
+     "script-src 'unsafe-inline'; img-src 'none'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "nested-not-subsumed": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "via mid child ran inner eval refused http://{A}",
+    "via mid frame load g cross"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "mid",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "inner",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "The frame 'csp' attribute ('img-src *') is invalid and will be discarded: The csp attribute Content-Security-Policy is not subsumed by the frame's parent csp attribute Content-Security-Policy."
+   ]
+  },
+  "nested-own-policy": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "via mid child ran inner eval refused http://{A}",
+    "via mid frame load g cross"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "mid",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "inner",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "redirect": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran after eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "redirect",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{B}",
+     "after",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "traversal": {
+   "said": [
+    "frame load f /child?name=first&acf=*&nostore=1",
+    "parent load",
+    "frame load f /child?name=second&acf=*&nostore=1",
+    "frame load f /child?name=first&acf=*&nostore=1",
+    "at end f /child?name=first&acf=*&nostore=1"
+   ],
+   "ran": [
+    "child ran first eval refused http://{A}",
+    "child ran first eval refused http://{A}",
+    "child ran second eval refused http://{A}"
+   ],
+   "asked": [
+    [
+     "{A}",
+     "first",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "second",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "first",
+     "script-src 'unsafe-inline'; img-src 'none'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  }
+ }
+}

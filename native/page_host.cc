@@ -213,6 +213,9 @@ constexpr auto kRequestKindNames =
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
 constexpr std::string_view kPingFromHeader = "Ping-From";
+// The line of a frame's navigation that names the policy that CSP Embedded
+// Enforcement requires of its document.
+constexpr std::string_view kSecRequiredCspHeader = "Sec-Required-CSP";
 constexpr std::string_view kSecFetchMode = "Sec-Fetch-Mode";
 constexpr std::string_view kHeadersKey = "headers";
 constexpr std::string_view kOptionsKey = "options";
@@ -427,6 +430,30 @@ void ApplyPageRequest(const PageRequest& asked,
   if (asked.incremental != 0) {
     options.priority_incremental = asked.incremental == 2;
   }
+}
+
+// NavigationRequest::SetRequestHeader() of a line that the browser adds to a
+// navigation's request, which Chrome sends right after User-Agent, as
+// Sec-Required-CSP goes, or last where there is none.
+void SetHeaderAfterUserAgent(net::HttpRequestHeaders& headers,
+                             std::string_view name,
+                             std::string_view value) {
+  headers.RemoveHeader(name);
+  net::HttpRequestHeaders placed;
+  bool set = false;
+  for (const net::HttpRequestHeaders::HeaderKeyValuePair& line :
+       headers.GetHeaderVector()) {
+    placed.SetHeader(line.key, line.value);
+    if (!set && base::EqualsCaseInsensitiveASCII(
+                    line.key, net::HttpRequestHeaders::kUserAgent)) {
+      placed.SetHeader(name, value);
+      set = true;
+    }
+  }
+  if (!set) {
+    placed.SetHeader(name, value);
+  }
+  headers = std::move(placed);
 }
 
 // Moves Origin to just after User-Agent where it comes before it, as a
@@ -2326,6 +2353,14 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     }
     return;
   }
+  // NavigationRequest::SetupCSPEmbeddedEnforcement(), once a frame's
+  // navigation has passed the checks of its start: the policy that the
+  // frame's document is required to enforce, which Sec-Required-CSP names.
+  std::optional<network::ContentSecurityPolicy> required_csp;
+  if (frame_parent != kNoDocument) {
+    required_csp = SetUpRequiredCsp(asked.target, frame_parent, url,
+                                    /*tells_parent=*/true);
+  }
   // A deferred request that would take what the Session holds past its cap,
   // as a long method, which no quota counts, may, is dropped without a word,
   // as if it went, before the Session copies it into a request of its own:
@@ -2452,6 +2487,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     }
     options.fetch->fixed_headers.insert(base::ToLowerASCII(kPingFromHeader));
   }
+  // It goes with each of the navigation's requests, its redirects' too.
+  if (required_csp) {
+    SetHeaderAfterUserAgent(headers, kSecRequiredCspHeader,
+                            required_csp->header.header_value);
+  }
   // One keepalive request too many, or too large, fails as in Chrome. A
   // deferred one counts once it goes, as its FetchLaterLoader waits apart.
   if (asked.keepalive && !asked.deferred) {
@@ -2526,7 +2566,8 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
         .parent = frame_parent,
         .target = asked.target,
         .credentialless = credentialless_navigation,
-        .kind = asked.kind};
+        .kind = asked.kind,
+        .required_csp = std::move(required_csp)};
   }
   // A frame's navigation is held to its parent's embedder policy, from the
   // parent's origin, as NavigationRequest::GetParentFrameOrOuterDocument()
@@ -3234,13 +3275,32 @@ NavigationCspDocument PageHost::NavigationCspDocumentOf(uint64_t id) const {
   const Context& context = contexts_.at(id);
   NavigationCspDocument document;
   document.document = id;
-  // RenderFrameHostImpl::GetLastCommittedOrigin(), opaque where a response's
-  // Content-Security-Policy sandboxed it, as AncestorOrigins() has it.
-  document.origin = InheritsResponseSandbox(id)
-                        ? context.origin.DeriveNewOpaqueOrigin()
-                        : context.origin;
+  document.origin = LastCommittedOriginOf(id);
   document.policies = context.policy_container->data;
   return document;
+}
+
+url::Origin PageHost::LastCommittedOriginOf(uint64_t id) const {
+  // As AncestorOrigins() has it.
+  const Context& context = contexts_.at(id);
+  return InheritsResponseSandbox(id) ? context.origin.DeriveNewOpaqueOrigin()
+                                     : context.origin;
+}
+
+std::optional<network::ContentSecurityPolicy> PageHost::SetUpRequiredCsp(
+    uint64_t frame_document,
+    uint64_t parent,
+    const GURL& url,
+    bool tells_parent) {
+  const std::optional<network::ContentSecurityPolicy>& parent_required =
+      contexts_.at(parent).required_csp;
+  RequiredCspSetup setup = SetupCSPEmbeddedEnforcement(
+      contexts_.at(frame_document).frame_csp_attribute,
+      parent_required ? &*parent_required : nullptr, url);
+  if (tells_parent && !setup.console_error.empty()) {
+    PushConsoleError(std::move(setup.console_error));
+  }
+  return std::move(setup.required_csp);
 }
 
 void PageHost::SendViolations(std::vector<NavigationCspViolation> violations) {
@@ -3344,6 +3404,33 @@ bool PageHost::StartResponse(Request& request,
   }
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
+    // NavigationRequest::CheckCSPEmbeddedEnforcement(), first: a response that
+    // neither lets the parent enforce the policy that it requires nor
+    // delivers policies at least as strict ends with ERR_BLOCKED_BY_CSP, and
+    // what it defers goes to the console of the error page or the document.
+    std::vector<std::string> embedded_console;
+    bool blanket = false;
+    if (frame->second.required_csp) {
+      const GURL url(event.url);
+      std::vector<network::ContentSecurityPolicy> response_policies;
+      network::AddContentSecurityPolicyFromHeaders(event.headers, url,
+                                                   response_policies);
+      EmbeddedEnforcementCheck check = CheckCSPEmbeddedEnforcement(
+          *std::move(frame->second.required_csp),
+          LastCommittedOriginOf(frame->second.parent), url, request.first_url(),
+          network::ParseAllowCSPFromHeader(
+              HeaderValue(event.headers, "Allow-CSP-From")),
+          response_policies);
+      if (check.blocked) {
+        error_page_console_[frame->second.target] =
+            std::move(check.deferred_console);
+        BlockFrameNavigation(request, net::ERR_BLOCKED_BY_CSP);
+        return false;
+      }
+      frame->second.required_csp = std::move(check.required_csp);
+      embedded_console = std::move(check.deferred_console);
+      blanket = check.blanket;
+    }
     const CrossOriginEmbedderPolicy coep =
         FrameEmbedderPolicyOf(frame->second.parent, event);
     if (BlocksFrameNavigation(request, event, coep)) {
@@ -3372,7 +3459,14 @@ bool PageHost::StartResponse(Request& request,
       BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
       return false;
     }
-    frame->second.console_errors = std::move(ancestors_check.document_errors);
+    frame->second.console_errors = std::move(embedded_console);
+    std::ranges::move(ancestors_check.document_errors,
+                      std::back_inserter(frame->second.console_errors));
+    // NavigationPolicyContainerBuilder: a required policy that the response
+    // lets the parent enforce goes before the response's own.
+    if (blanket) {
+      frame->second.policies.push_back(*frame->second.required_csp);
+    }
     network::AddContentSecurityPolicyFromHeaders(event.headers, GURL(event.url),
                                                  frame->second.policies);
     frame->second.url = GURL(event.url);
@@ -3398,7 +3492,10 @@ bool PageHost::StartResponse(Request& request,
     // not give it, so the Page hears not isolated by it either, and keeps the
     // document out of the agent cluster of its URL's origin that the policy
     // isolates.
-    const bool response_sandboxes_origin = SandboxesOrigin(event.headers);
+    const bool response_sandboxes_origin =
+        SandboxesOrigin(event.headers) ||
+        (blanket && PolicySandboxesOrigin(
+                        frame->second.required_csp->header.header_value));
     frame->second.sandboxes_origin = response_sandboxes_origin;
     isolation = IsolationOf(
         request.number(),
@@ -4671,6 +4768,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.response_sandboxed_origin = found->second.sandboxes_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(found->second.policies));
+        context.required_csp = std::move(found->second.required_csp);
         deferred_console = std::move(found->second.console_errors);
         replaced = found->second.target;
         frame_navigation_responses_.erase(found);
@@ -4721,6 +4819,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           started->second.response_sandboxed_origin;
       context.policy_container = base::MakeRefCounted<PolicyContainer>(
           std::move(started->second.policies));
+      context.required_csp = std::move(started->second.required_csp);
       // Blink's Document::CookieURL() is its blob: URL, which no cookie
       // matches, so it reads none and writes none, and neither do the
       // documents that take it, as its frames' initial about:blank does.
@@ -4790,6 +4889,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
             started->second.response_sandboxed_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
+        context.required_csp = std::move(started->second.required_csp);
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutBlankURL);
       } else if (committed.source == PageDocumentSource::kSrcdoc) {
@@ -4809,6 +4909,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.cookie_url = CookieUrlOf(parent);
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
+        context.required_csp = std::move(started->second.required_csp);
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutSrcdocURL);
       } else if (committed.source == PageDocumentSource::kErrorPage) {
@@ -4854,6 +4955,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
             started->second.response_sandboxed_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
+        context.required_csp = std::move(started->second.required_csp);
         about_blank_navigations_.erase(started);
         context.url = url;
       }
@@ -4965,6 +5067,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     if (const auto old = contexts_.find(replaced); old != contexts_.end()) {
       context.frame_credentialless = old->second.frame_credentialless;
       context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
+      context.frame_csp_attribute = old->second.frame_csp_attribute;
       context.frame = old->second.frame;
       if (committed.source == PageDocumentSource::kReplacement) {
         RetargetFrameNavigations(replaced, committed.document);
@@ -5257,6 +5360,28 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.policies.assign(
       policies.begin(),
       policies.begin() + std::min<size_t>(policy_count, policies.size()));
+  // NavigationRequest::SetupCSPEmbeddedEnforcement() of a frame's navigation,
+  // as the Page makes it and tells the parent's console of, and
+  // CheckCSPEmbeddedEnforcement(), which a local URL's document passes: it
+  // enforces the required policy, with its parent's origin for 'self', after
+  // those that it inherits (IncorporateDeliveredPoliciesForLocalURL()). A
+  // data: URL's scheme is all of it that the setup reads.
+  if (const uint64_t parent = contexts_.at(document).parent;
+      parent != kNoDocument) {
+    const GURL local_url =
+        kind == PageLocalNavigationKind::kAboutBlank ? GURL(url::kAboutBlankURL)
+        : kind == PageLocalNavigationKind::kSrcdoc  ? GURL(url::kAboutSrcdocURL)
+        : kind == PageLocalNavigationKind::kDataUrl ? GURL("data:,")
+                                                    : url;
+    started.required_csp = SetUpRequiredCsp(document, parent, local_url,
+                                            /*tells_parent=*/false);
+    if (started.required_csp) {
+      network::AllowsBlanketEnforcementOfRequiredCSP(
+          LastCommittedOriginOf(parent), local_url,
+          /*allow_csp_from=*/nullptr, *started.required_csp);
+      started.policies.push_back(*started.required_csp);
+    }
+  }
   // IsDocumentToCommitAnonymous(), as the navigation starts.
   const Context& frame = contexts_.at(document);
   started.credentialless =
@@ -5590,11 +5715,20 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     channel_->Send(EncodeResponseEnded(ended));
     return;
   }
+  // SetupCSPEmbeddedEnforcement(), with the frame's csp attribute as it is
+  // now, as for any navigation of the frame.
+  std::optional<network::ContentSecurityPolicy> required_csp =
+      SetUpRequiredCsp(document, parent, url, /*tells_parent=*/true);
+  if (required_csp) {
+    SetHeaderAfterUserAgent(headers, kSecRequiredCspHeader,
+                            required_csp->header.header_value);
+  }
   frame_navigation_responses_[traversal.number] = {
       .parent = parent,
       .target = document,
       .credentialless = credentialless,
-      .kind = record.kind};
+      .kind = record.kind,
+      .required_csp = std::move(required_csp)};
   StartRequest(
       traversal.number, document, context.origin, url, std::move(headers),
       std::move(options), std::move(body), nullptr,
@@ -6078,7 +6212,8 @@ const base::UnguessableToken& PageHost::CredentiallessNonce(uint64_t top) {
 
 void PageHost::OnFrameAttributes(uint64_t document,
                                  bool credentialless,
-                                 bool downloads_sandboxed) {
+                                 bool downloads_sandboxed,
+                                 std::string csp_attribute) {
   // Only a frame has an element, as RenderFrameHostImpl's
   // DidChangeIframeAttributes() takes a main frame's for a bad message.
   Context& context = contexts_.at(document);
@@ -6088,6 +6223,7 @@ void PageHost::OnFrameAttributes(uint64_t document,
   }
   context.frame_credentialless = credentialless;
   context.frame_downloads_sandboxed = downloads_sandboxed;
+  context.frame_csp_attribute = std::move(csp_attribute);
 }
 
 void PageHost::OnContextGone(uint64_t context_id) {
@@ -6260,7 +6396,8 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       return;
     case PageMessage::kFrameAttributes:
       OnFrameAttributes(frame->document, frame->frame_credentialless,
-                        frame->frame_downloads_sandboxed);
+                        frame->frame_downloads_sandboxed,
+                        std::move(frame->frame_csp_attribute));
       return;
     case PageMessage::kPolicyAdded:
       OnPolicyAdded(frame->document, frame->policy_added);

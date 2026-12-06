@@ -203,6 +203,18 @@ class PageFrame final : public NavigationClient, public Frame {
   // How the current window's document loads, which its document's loading
   // fills in, and performance.timing and window.chrome read.
   DocumentLoadTiming& document_load_timing();
+  // The origin that the frame's parent's document committed, which CSP
+  // Embedded Enforcement checks a response's Allow-CSP-From against and gives
+  // a local URL's required policy for 'self', or an opaque one for the
+  // top-level frame.
+  url::Origin ParentOrigin() const;
+  // The policy that CSP Embedded Enforcement requires the frame's document to
+  // enforce, which the frame's children's navigations take, as
+  // RenderFrameHostImpl keeps it from the navigation that committed it, or
+  // null.
+  const network::ContentSecurityPolicy* RequiredCsp() const {
+    return required_csp_ ? &*required_csp_ : nullptr;
+  }
 
  private:
   // Takes `loader` from where the frame holds it, as the opening navigation's
@@ -546,6 +558,9 @@ class PageFrame final : public NavigationClient, public Frame {
     uint64_t number = 0;
     base::TimeTicks start;
     scoped_refptr<BlobDataHandle> blob;
+    // The policy that the document is required to enforce, as the navigation
+    // started.
+    std::optional<network::ContentSecurityPolicy> required_csp;
   };
   struct LocalNavigation {
     LocalNavigation();
@@ -597,6 +612,9 @@ class PageFrame final : public NavigationClient, public Frame {
     bool response_sandboxed = false;
     // Whether its document is credentialless, as it started.
     bool credentialless = false;
+    // The policy that its document is required to enforce, which it does as a
+    // local URL's, after those that it inherits.
+    std::optional<network::ContentSecurityPolicy> required_csp;
     // A srcdoc's markup.
     std::u16string body;
     // Whether it reloads the frame's document, as location.reload() does,
@@ -668,6 +686,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // navigates to now is credentialless, as its element is, or its parent's
   // document.
   bool PendingCredentialless() const;
+  // NavigationRequest::SetupCSPEmbeddedEnforcement() as the frame's
+  // navigation to `url` starts: the policy that its document is required to
+  // enforce, of the csp attribute that the Session last heard of and the
+  // parent document's own, if any. Where `tells_parent`, the parent's console
+  // hears of an attribute that is discarded; the Session tells it of a
+  // navigation that it makes.
+  std::optional<network::ContentSecurityPolicy> SetUpRequiredCsp(
+      const GURL& url,
+      bool tells_parent);
   // A child frame's navigation to a data: URL, which the Page answers itself
   // from a later task, through a DocumentLoader as a response.
   void BeginDataUrlNavigation(const NavigationRequest& request);
@@ -789,6 +816,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // the element none but tells of it only with its next change.
   std::string sent_csp_attribute_;
   bool sent_credentialless_ = false;
+  // The policy that the frame's document is required to enforce, which a
+  // document that the Page makes in its place without a navigation keeps.
+  std::optional<network::ContentSecurityPolicy> required_csp_;
   // Whether a sandbox, its frame's or its response's, gives the document an
   // opaque origin in Chrome. The Page makes the frame's own; a response's is a
   // Known Gap, which only the Session's isolation tells of.
