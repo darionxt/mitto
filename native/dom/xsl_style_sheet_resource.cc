@@ -57,6 +57,7 @@
 #include "base/containers/span.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/pending_script.h"
@@ -141,8 +142,15 @@ bool IsXmlExternalEntityMimeType(std::string_view mime_type) {
 
 }  // namespace
 
+url::Origin RequestUrlOrigin(const GURL& url) {
+  return url.SchemeIsBlob() ? BlobUrlRegistry::Get().OriginOf(url)
+                            : url::Origin::Create(url);
+}
+
 bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
-  if (url::Origin::Create(url).IsSameOriginWith(window.GetSecurityOrigin())) {
+  // SecurityOrigin::CanRequest(): an opaque origin may request a blob:null
+  // URL that it made.
+  if (RequestUrlOrigin(url).IsSameOriginWith(window.GetSecurityOrigin())) {
     return true;
   }
   const GURL document_url(window.GetDocument().UrlForBinding());

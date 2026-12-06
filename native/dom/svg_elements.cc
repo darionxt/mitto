@@ -73,7 +73,6 @@
 #include "mitto/bindings/v8_svg_text_positioning_element.h"
 #include "mitto/bindings/v8_svg_title_element.h"
 #include "mitto/bindings/v8_svg_tspan_element.h"
-#include "mitto/bindings/v8_svg_use_element.h"
 #include "mitto/bindings/v8_svg_view_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
@@ -2031,38 +2030,6 @@ SVGTitleElement::SVGTitleElement(Document& document)
 
 const bindings::WrapperTypeInfo* SVGTitleElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGTitleElement::kWrapperTypeInfo;
-}
-
-// static
-SVGUseElement* SVGUseElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<SVGUseElement>(document);
-}
-
-SVGUseElement::SVGUseElement(Document& document)
-    : SVGGraphicsElement(document, u"use") {}
-
-const bindings::WrapperTypeInfo* SVGUseElement::GetWrapperTypeInfo() const {
-  return &bindings::V8SVGUseElement::kWrapperTypeInfo;
-}
-
-SVGAnimatedLength* SVGUseElement::X() {
-  return AnimatedLength(u"x", SVGLengthMode::kWidth,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedLength* SVGUseElement::Y() {
-  return AnimatedLength(u"y", SVGLengthMode::kHeight,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedLength* SVGUseElement::Width() {
-  return AnimatedLength(u"width", SVGLengthMode::kWidth,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedLength* SVGUseElement::Height() {
-  return AnimatedLength(u"height", SVGLengthMode::kHeight,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
 }
 
 // static

@@ -5,8 +5,12 @@
 #include <vector>
 
 #include "base/check.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -21,6 +25,22 @@ constexpr int kHttpResponseCodeFailure = -379;
 bool IgnoresHttpStatusErrors(ResourceType type) {
   // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors().
   return type == ResourceType::kImage || type == ResourceType::kRaw;
+}
+
+// Whether `feature` is on for the Page, or on, its setting for stable, with
+// no isolate that has the bindings' data.
+bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
+}
+
+// SVGDocumentResource's MimeTypeAllowed(), of the MIME type essence that the
+// Content-Type line of the response names, in lower case.
+bool IsSvgDocumentMimeType(const std::string& mime_type) {
+  return mime_type == "image/svg+xml" || mime_type == "text/xml" ||
+         mime_type == "application/xml" || mime_type == "application/xhtml+xml";
 }
 
 bool HasMetadata(const std::vector<IntegrityMetadata>& set,
@@ -85,7 +105,11 @@ void Resource::RemoveClient(ResourceClient* client) {
     removed = true;
     return true;
   });
-  if (removed && !HasClients() && IsLoading() && cancel_load_) {
+  // An SVG document's resource has no clients in Blink, only the observers of
+  // its content, which the page's SVGDocumentResourceTracker keeps, so nothing
+  // cancels its load.
+  if (removed && !HasClients() && IsLoading() && cancel_load_ &&
+      type_ != ResourceType::kSVGDocument) {
     if (ResourceFetcher* const fetcher = fetcher_.Get()) {
       fetcher->ScheduleCancel(*this);
     }
@@ -173,6 +197,24 @@ void Resource::Finish(int net_error) {
     image_ = ReadImageHeader(body_, mime_type_);
     status_ = image_ ? ResourceStatus::kCached : ResourceStatus::kDecodeError;
     // The Page decodes no pixels, so nothing reads the body again.
+    body_.clear();
+    body_.shrink_to_fit();
+  } else if (type_ == ResourceType::kSVGDocument) {
+    // SVGDocumentResource::Finish(): with CSSResourceIntegrityEnforcement, an
+    // SVG document whose body fails its checks fails as a load error, and
+    // then, in UpdateContent(), as a decode error unless its response names
+    // an XML type and its body has something, which Blink then parses,
+    // whatever it holds. The Page builds no instance tree of it, so nothing
+    // reads the body.
+    if (!passed_integrity_checks_ &&
+        IsStableFeatureEnabled(
+            bindings::RuntimeFeature::kCSSResourceIntegrityEnforcement)) {
+      status_ = ResourceStatus::kLoadError;
+    } else {
+      status_ = IsSvgDocumentMimeType(mime_type_) && !body_.empty()
+                    ? ResourceStatus::kCached
+                    : ResourceStatus::kDecodeError;
+    }
     body_.clear();
     body_.shrink_to_fit();
   } else {
