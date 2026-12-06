@@ -32,6 +32,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/headers.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/preloaded_fetch.h"
@@ -46,6 +47,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/url_user_info.h"
+#include "url/url_constants.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
@@ -324,15 +326,6 @@ bool ExecutionContext::AllowedByEnforcedCSP(
                               options);
 }
 
-bool ExecutionContext::AllowedByCSPForRequest(
-    ContentSecurityPolicy::RequestContext request_context,
-    const GURL& url,
-    const RequestCSPOptions& options) {
-  ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
-  CheckCSPForRequest(csp, request_context, url, options);
-  return AllowedByEnforcedCSP(csp, request_context, url, options);
-}
-
 // static
 void ExecutionContext::CheckCSPForRequest(
     ContentSecurityPolicy* csp,
@@ -362,10 +355,41 @@ bool ExecutionContext::AllowedByEnforcedCSP(
       ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
 }
 
+void ExecutionContext::ApplyInsecureRequestPolicy(uint8_t policy) {
+  insecure_request_policy_ |= policy;
+  // The set is a document's alone, and keyed by host, whatever the port.
+  if ((policy & kUpgradeInsecureRequests) != 0 && IsWindow()) {
+    const GURL url(Url());
+    if (!url.host().empty()) {
+      insecure_navigations_to_upgrade_.emplace(url.host());
+    }
+  }
+}
+
+void ExecutionContext::InheritInsecureRequestPolicy(
+    const ExecutionContext& from) {
+  insecure_request_policy_ = from.insecure_request_policy_;
+  insecure_navigations_to_upgrade_.insert(
+      from.insecure_navigations_to_upgrade_.begin(),
+      from.insecure_navigations_to_upgrade_.end());
+}
+
+bool ExecutionContext::HttpsStateModern() const {
+  // CalculateHttpsState() of the origin itself, which an opaque one fails.
+  const url::Origin origin = GetSecurityOrigin();
+  return !origin.opaque() && origin.scheme() == url::kHttpsScheme;
+}
+
 bool ExecutionContext::BlocksCredentialedSubresource(const GURL& url) const {
   return HasUserInfo(url) &&
          IsBlockedCredentialedSubresource(url, UserInfoOf(GURL(Url())),
                                           GetSecurityOrigin());
+}
+
+// static
+bool ExecutionContext::BlocksDanglingMarkup(const GURL& url) {
+  return url.SchemeIsHTTPOrHTTPS() &&
+         url.parsed_for_possibly_invalid_spec().potentially_dangling_markup;
 }
 
 void ExecutionContext::AddBlockedResourceTiming(
@@ -887,8 +911,23 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   // Its ResourceFetcher holds it to the report-only policies again before
   // anything else, a preload's match too; the enforced ones have let it go.
   // A URL of a scheme that the Fetch API does not support never reaches it.
+  // Then upgrade-insecure-requests upgrades it, and CanRequest() blocks it
+  // if it is mixed content, and last if it may be dangling markup, which
+  // fails it as a blocked request.
   if (url.SchemeIsHTTPOrHTTPS()) {
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    GURL upgraded = url;
+    data.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+        *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded);
+    data.url = upgraded.spec();
+    if (MixedContentChecker::ShouldBlockFetch(
+            *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded,
+            upgraded, ContentSecurityPolicy::ReportingDisposition::kReport) ||
+        BlocksDanglingMarkup(upgraded)) {
+      data.blocked = true;
+      fetcher->Fetch(std::move(data), std::move(loader));
+      return resolver->GetPromise();
+    }
   }
   if (Resource* const preload = MatchFetchPreload(*request)) {
     PreloadedFetch::Start(*preload, std::move(loader), *this);

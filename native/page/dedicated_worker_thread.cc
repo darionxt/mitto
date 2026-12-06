@@ -35,6 +35,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/module_script_loader.h"
@@ -341,6 +342,9 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetModule(params_.module);
   scope_->SetOutsideReferrerPolicy(params_.referrer_policy);
   scope_->SetOutsideOrigin(params_.outside_origin);
+  scope_->SetOutsideFetchClientSettings(params_.outside_https_state_modern,
+                                        params_.outside_insecure_request_policy,
+                                        std::move(params_.outside_url));
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
   scope_->SetStorageKey(params_.storage_key);
@@ -716,15 +720,23 @@ class ImportedScriptClient final : public PageRequests::Client {
 };
 
 std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
-    const GURL& url) {
+    const GURL& script_url) {
   if (shut_down_) {
     return std::nullopt;
   }
   // WorkerFetchContext's ResourceFetcher holds it to the worker's policies
-  // again, a data: or blob: URL too, as a script that no parser inserted.
-  if (!scope_->AllowedByCSPForRequest(
-          ContentSecurityPolicy::RequestContext::kScript, url,
-          {.parser_disposition = ParserDisposition::kNotParserInserted})) {
+  // again, a data: or blob: URL too, as a script that no parser inserted:
+  // the report-only ones, and then, once upgrade-insecure-requests has
+  // upgraded it, the enforced ones.
+  const RequestCSPOptions options{.parser_disposition =
+                                      ParserDisposition::kNotParserInserted};
+  scope_->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kScript,
+                             script_url, options);
+  GURL url = script_url;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      *scope_, ContentSecurityPolicy::RequestContext::kScript, url);
+  if (!scope_->AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kScript, url, options)) {
     scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
                                      /*render_blocking=*/false);
     return std::nullopt;
@@ -766,8 +778,13 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return std::nullopt;
   }
-  // WorkerFetchContext::CanRequest().
-  if (scope_->BlocksCredentialedSubresource(url)) {
+  // WorkerFetchContext::CanRequest(), which then blocks mixed content, and
+  // last a URL that may be dangling markup.
+  if (scope_->BlocksCredentialedSubresource(url) ||
+      MixedContentChecker::ShouldBlockFetch(
+          *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
+          ContentSecurityPolicy::ReportingDisposition::kReport) ||
+      ExecutionContext::BlocksDanglingMarkup(url)) {
     scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
                                      /*render_blocking=*/false);
     return std::nullopt;
@@ -779,6 +796,7 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   PageRequest request;
   request.kind = PageRequestKind::kScript;
   request.url = url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
   request.referrer_policy = ToPageReferrerPolicy(scope_->GetReferrerPolicy());
   request.priority = kHighestPriority;
   request.incremental = kIncremental;

@@ -840,12 +840,13 @@ def _request(
     expected_public_keys: tuple[bytes, ...] = (),
     source_url: str = "",
     source_location: tuple[int, int] = (0, 0),
+    upgrade_if_insecure: bool = False,
 ) -> bytes:
     """The payload of a Request of the navigation's document: its number, Kind, flags, mode (same-origin, `mode`, or the
     kind's own), credentials mode, referrer policy and priority, the kind's own incremental, the default cache and
     redirect modes, no target, its URL, method, lines and referrer, the public keys that its integrity metadata expects,
     each after its size, no form submission, a source location of `source_url` at `source_location`'s line and column,
-    and its body, if it has one."""
+    whether the Session upgrades its redirects to `http:` URLs, and its body, if it has one."""
     has_body = b"\x00" if body is None else b"\x01" + body
     keys = bytes([len(expected_public_keys)]) + b"".join(bytes([len(key)]) + key for key in expected_public_keys)
     return (
@@ -860,6 +861,7 @@ def _request(
         + b"\x00"
         + _sized(source_url.encode())
         + struct.pack("<II", *source_location)
+        + bytes([upgrade_if_insecure])
         + has_body
     )
 
@@ -1373,8 +1375,8 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
             seen.append(("started", context))
         elif message_type == _REQUEST and context != _DOCUMENT:
             # Its URL, method, lines and referrer follow its number, Kind, flags and the 15 bytes of its mode and the
-            # rest, each with its size, then its count of expected public keys, none here, no form submission and no
-            # source location, whether it has a body, and the body.
+            # rest, each with its size, then its count of expected public keys, none here, no form submission, no
+            # source location and no upgrade, whether it has a body, and the body.
             fields: list[bytes] = []
             at = 33
             for _ in range(4):
@@ -1382,8 +1384,8 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
                 fields.append(payload[at + 4 : at + 4 + size])
                 at += 4 + size
             number = struct.unpack_from("<Q", payload, 8)[0]
-            assert payload[at : at + 14] == bytes(14)
-            seen.append(("request", context, number, payload[16], fields[0], fields[1], payload[at + 14 :]))
+            assert payload[at : at + 15] == bytes(15)
+            seen.append(("request", context, number, payload[16], fields[0], fields[1], payload[at + 15 :]))
         elif message_type == _CANCEL:
             seen.append(("cancel", struct.unpack("<Q", payload)[0]))
         elif message_type == _CONTEXT_GONE:
@@ -1755,7 +1757,7 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     # What the frame holds beside the body: the document's ID, the number, the kind, the flags, seven bytes of modes,
     # policy and priority, and the target, then the URL, the method, the header lines and the referrer, each after its
     # size, the count of expected public keys, none here, the form byte, the size of an empty source URL, its line and
-    # column, and the byte that says a body follows.
+    # column, the upgrade byte, and the byte that says a body follows.
     session.send(_EVALUATE, struct.pack("<Q", 1) + script.format(1).encode())
     message_type, payload = session.receive()
     assert message_type == _REQUEST
@@ -1764,8 +1766,8 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     for _ in range(4):
         (size,) = struct.unpack_from("<I", payload, offset)
         offset += 4 + size
-    assert payload[offset : offset + 14] == bytes(14)
-    offset += 14
+    assert payload[offset : offset + 15] == bytes(15)
+    offset += 15
     assert len(payload) == offset + 2
     room = _MAX_PAYLOAD_SIZE - offset - 1
     _end(session, number, -100)

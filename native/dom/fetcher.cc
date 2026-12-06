@@ -8,6 +8,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
@@ -175,6 +176,9 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   if (data.is_ping) {
     return RequestContext::kPing;
   }
+  if (data.image_set) {
+    return RequestContext::kImageSet;
+  }
   return RequestContextOf(data.destination);
 }
 
@@ -257,7 +261,10 @@ bool AllowsRedirect(ExecutionContext& context,
   ExecutionContext::CheckCSPForRequest(csp, checks.request_context, new_url,
                                        options);
   return ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
-                                                new_url, options);
+                                                new_url, options) &&
+         !MixedContentChecker::ShouldBlockFetch(
+             context, checks.request_context, checks.url_before_redirects,
+             new_url, options.reporting, checks.outside_settings);
 }
 
 FetchRequestData::FetchRequestData() = default;

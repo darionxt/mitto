@@ -800,6 +800,9 @@ class RequestJob final : public net::URLRequest::Delegate,
     if (options_.ignore_limits) {
       request->SetLoadFlags(request->load_flags() | net::LOAD_IGNORE_LIMITS);
     }
+    // URLLoader's constructor.
+    // Upstream: services/network/url_loader.cc
+    request->set_upgrade_if_insecure(options_.upgrade_if_insecure);
     return request;
   }
 

@@ -94,6 +94,12 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     bool module = false;
     // A module worker's credentials mode, which its graph's fetches take.
     FetchCredentialsMode credentials = FetchCredentialsMode::kSameOrigin;
+    // What its creator's settings say of mixed content, which its outside
+    // settings take: the creator's HttpsState, which the worker's own is if
+    // its origin is not HTTPS's, its insecure request policy and its URL.
+    bool outside_https_state_modern = false;
+    uint8_t outside_insecure_request_policy = 0;
+    GURL outside_url;
     // Its creator's referrer policy, a window's document's, which a module
     // worker's top-level graph is fetched with, as through Blink's outside
     // settings. A worker's creator has none of its own: a Known Gap.

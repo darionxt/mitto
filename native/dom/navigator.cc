@@ -27,6 +27,7 @@
 #include "mitto/dom/lock_manager.h"
 #include "mitto/dom/media_devices.h"
 #include "mitto/dom/mime_type_array.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/navigator_ua_data.h"
 #include "mitto/dom/network_information.h"
 #include "mitto/dom/parsed_content_type.h"
@@ -540,11 +541,21 @@ bool Navigator::SendBeacon(const std::u16string& url_string,
   // before anything else.
   window.CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kBeacon,
                             url);
+  // Then upgrade-insecure-requests upgrades it.
+  GURL request_url = url;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      window, ContentSecurityPolicy::RequestContext::kBeacon, request_url);
   // ResourceFetcher::PrepareRequest() asks FrameFetchContext::CanRequest()
   // before StartLoad() holds the request to the keepalive quota: one whose URL
-  // has a user or a password is blocked, with an entry of its own.
-  if (window.BlocksCredentialedSubresource(url)) {
-    window.AddBlockedResourceTiming(url, u"beacon", /*render_blocking=*/false);
+  // has a user or a password is blocked, then mixed content, and last a URL
+  // that may be dangling markup, with an entry of its own.
+  if (window.BlocksCredentialedSubresource(request_url) ||
+      MixedContentChecker::ShouldBlockFetch(
+          window, ContentSecurityPolicy::RequestContext::kBeacon, request_url,
+          request_url, ContentSecurityPolicy::ReportingDisposition::kReport) ||
+      ExecutionContext::BlocksDanglingMarkup(request_url)) {
+    window.AddBlockedResourceTiming(request_url, u"beacon",
+                                    /*render_blocking=*/false);
     return false;
   }
   // One that never fits in the keepalive quota fails as Fetch() fails it.
@@ -557,7 +568,8 @@ bool Navigator::SendBeacon(const std::u16string& url_string,
   // document's ResourceFetcher, which fails one past its keepalive quota.
   FetchRequestData request;
   request.method = "POST";
-  request.url = url.spec();
+  request.url = request_url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
   if (body->content_type) {
     request.headers =
         base::StrCat({"Content-Type: ", *body->content_type, "\n"});

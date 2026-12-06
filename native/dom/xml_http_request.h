@@ -177,8 +177,9 @@ class XMLHttpRequest final : public XMLHttpRequestEventTarget {
   // Starts the request of `body` that CreateRequest() has checked, or runs a
   // synchronous one to its end.
   void StartLoader(std::optional<std::string> body, bool upload_events);
-  // What a link preloaded that the request takes, if any.
-  Resource* MatchPreload();
+  // What a link preloaded that the request, to `request_url` after its
+  // upgrade, takes, if any.
+  Resource* MatchPreload(const GURL& request_url);
   // Fails a request that goes nowhere, from a task or now.
   void FailLoader();
   void ThrowForLoadFailureIfNeeded(bindings::ExceptionState& exception_state,

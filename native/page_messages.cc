@@ -1211,6 +1211,11 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   request.source_line = DecodeUint32(bytes.substr(0, 4));
   request.source_column = DecodeUint32(bytes.substr(4, 4));
   bytes.remove_prefix(8);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.upgrade_if_insecure = bytes[0] == 1;
+  bytes.remove_prefix(1);
   if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
@@ -1280,6 +1285,9 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
                      request.source_line != 0 || request.source_column != 0)) {
     return base::unexpected(
         "a request that is not a navigation with a navigation's flags");
+  }
+  if (navigates && request.upgrade_if_insecure) {
+    return base::unexpected("a navigation that asks to upgrade its redirects");
   }
   if (request.keepalive && request.kind != PageRequestKind::kFetch &&
       request.kind != PageRequestKind::kBeacon &&
@@ -2480,6 +2488,7 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
   };
   const char has_body = !request.body ? 0 : request.reports_upload ? 2 : 1;
   const char form_submission = request.form_submission ? 1 : 0;
+  const char upgrade_if_insecure = request.upgrade_if_insecure ? 1 : 0;
   return EncodeDocumentFrame(
       PageMessage::kRequest, document,
       base::StrCat(
@@ -2490,8 +2499,9 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
            EncodeExpectedPublicKeys(request.expected_public_keys),
            std::string_view(&form_submission, 1),
            EncodeSized(request.source_url), EncodeUint32(request.source_line),
-           EncodeUint32(request.source_column), std::string_view(&has_body, 1),
-           request.body.value_or("")}));
+           EncodeUint32(request.source_column),
+           std::string_view(&upgrade_if_insecure, 1),
+           std::string_view(&has_body, 1), request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {

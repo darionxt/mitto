@@ -132,6 +132,11 @@ TrustedTypePolicyFactory* WorkerGlobalScope::GetTrustedTypes() {
   return TrustedTypes();
 }
 
+bool WorkerGlobalScope::HttpsStateModern() const {
+  // CalculateHttpsState(): the worker's origin, else its creator's state.
+  return ExecutionContext::HttpsStateModern() || outside_https_state_modern_;
+}
+
 ContentSecurityPolicy* WorkerGlobalScope::GetContentSecurityPolicy() {
   if (!content_security_policy_) {
     content_security_policy_ =

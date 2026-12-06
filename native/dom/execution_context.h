@@ -18,6 +18,7 @@
 #include <stdint.h>
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -81,6 +82,12 @@ struct RequestCSPOptions {
   ContentSecurityPolicy::RedirectStatus redirect_status =
       ContentSecurityPolicy::RedirectStatus::kNoRedirect;
 };
+
+// The bits of Blink's mojom::InsecureRequestPolicy, which a context's
+// policies set: upgrade-insecure-requests, and block-all-mixed-content,
+// whose checks of mixed content are strict.
+inline constexpr uint8_t kUpgradeInsecureRequests = 1;
+inline constexpr uint8_t kBlockAllMixedContent = 2;
 
 class ExecutionContext : public cppgc::GarbageCollectedMixin {
  public:
@@ -183,6 +190,12 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // password, as its FetchContext's ShouldBlockFetchAsCredentialedSubresource()
   // says.
   bool BlocksCredentialedSubresource(const GURL& url) const;
+  // The last check of CanRequest(), after mixed content: whether `url` is an
+  // HTTP one whose text held a line break or a tab, which parsing it
+  // dropped, and a "<", as dangling markup makes one. Blink's KURL keeps
+  // that as PotentiallyDanglingMarkup(), and so does the GURL that parsed
+  // the text, though not one made again from its spec.
+  static bool BlocksDanglingMarkup(const GURL& url);
   // BaseFetchContext's CheckCSPForRequest(): holds a request of
   // `request_context` to `url`, an HTTP URL's fragment aside, to the
   // context's report-only policies as it starts, before anything else holds
@@ -193,11 +206,6 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // The check of its enforced policies that CanRequest() makes: whether they
   // let the request go.
   bool AllowedByEnforcedCSP(
-      ContentSecurityPolicy::RequestContext request_context,
-      const GURL& url,
-      const RequestCSPOptions& options = {});
-  // Both, for a request that nothing else holds back between them.
-  bool AllowedByCSPForRequest(
       ContentSecurityPolicy::RequestContext request_context,
       const GURL& url,
       const RequestCSPOptions& options = {});
@@ -452,6 +460,25 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
     isolated_by_document_policy_ = isolated;
   }
   bool IsolatedByDocumentPolicy() const { return isolated_by_document_policy_; }
+  // Blink's SecurityContext's insecure request policy, of the bits above, and
+  // its upgrade insecure navigations set: the hosts of the documents under
+  // upgrade-insecure-requests, whose navigations of the top-level frame to
+  // one of them the context upgrades. Its own policies add to them, and a
+  // frame's document starts with its parent's (InheritInsecureRequestPolicy()).
+  uint8_t InsecureRequestPolicy() const { return insecure_request_policy_; }
+  const std::set<std::string>& InsecureNavigationsToUpgrade() const {
+    return insecure_navigations_to_upgrade_;
+  }
+  // ExecutionContextCSPDelegate::ApplyInsecureRequestPolicy(): adds the bits
+  // of `policy`, and for a window's document under upgrade-insecure-requests
+  // its URL's host to the set.
+  void ApplyInsecureRequestPolicy(uint8_t policy);
+  // DocumentLoader::InitializeWindow(): a frame's new document takes its
+  // parent's policy and set, and a popup's initial about:blank its opener's.
+  void InheritInsecureRequestPolicy(const ExecutionContext& from);
+  // HttpsState::kModern: a window's whose origin is HTTPS's, or a worker's
+  // whose origin is or else whose creator's state is.
+  virtual bool HttpsStateModern() const;
   // ExecutionContext::SharedArrayBufferTransferAllowed(): whether the context
   // has SharedArrayBuffer and may post one. Chrome allows it beside
   // cross-origin isolation only through the reverse origin trial and the
@@ -524,6 +551,8 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   bool secure_context_ = true;
   bool cross_origin_isolated_capability_ = false;
   bool isolated_by_document_policy_ = false;
+  uint8_t insecure_request_policy_ = 0;
+  std::set<std::string> insecure_navigations_to_upgrade_;
   bool in_back_forward_cache_ = false;
   bool received_no_store_for_script_request_ = false;
   std::vector<HeldTask> held_tasks_;

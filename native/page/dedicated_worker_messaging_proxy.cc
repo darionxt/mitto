@@ -158,6 +158,9 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   // GlobalScopeCreationParams: what the worker takes of its creator.
   params_.origin = context.GetSecurityOrigin();
   params_.outside_origin = context.GetSecurityOrigin();
+  params_.outside_https_state_modern = context.HttpsStateModern();
+  params_.outside_insecure_request_policy = context.InsecureRequestPolicy();
+  params_.outside_url = GURL(context.Url());
   params_.agent_cluster_origin = context.AgentClusterOrigin();
   params_.isolated_by_document_policy = context.IsolatedByDocumentPolicy();
   params_.storage_key = context.StorageKey();

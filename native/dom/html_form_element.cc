@@ -49,7 +49,9 @@
 #include "mitto/dom/html_form_controls_collection.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -175,6 +177,28 @@ std::u16string HTMLFormElement::Enctype() const {
 
 void HTMLFormElement::SetEnctype(const std::u16string& enctype) {
   SetAttributeWithoutValidation(u"enctype", enctype);
+}
+
+void HTMLFormElement::AttributeChanged(const QualifiedName& name,
+                                       const std::u16string* old_value,
+                                       const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (name.namespace_uri || name.local_name != u"action") {
+    return;
+  }
+  Document& document = GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window || (window->InsecureRequestPolicy() & kUpgradeInsecureRequests)) {
+    return;
+  }
+  const std::u16string_view action =
+      new_value ? StripHTMLSpaces(*new_value) : std::u16string_view();
+  MixedContentChecker::IsMixedFormAction(
+      *window,
+      document.CompleteUrl(action.empty()
+                               ? std::u16string_view(document.UrlForBinding())
+                               : action),
+      ContentSecurityPolicy::ReportingDisposition::kReport);
 }
 
 std::u16string HTMLFormElement::Action() const {
@@ -775,6 +799,10 @@ void HTMLFormElement::ScheduleFormSubmission(
       !current_document.GetContentSecurityPolicy()->AllowFormAction(action)) {
     return;
   }
+  // A mixed action, which the console warns of, goes all the same.
+  MixedContentChecker::IsMixedFormAction(
+      *current_window, action,
+      ContentSecurityPolicy::ReportingDisposition::kReport);
   // Find the frame to navigate (if there's no target frame then the frame is
   // gone).
   const cppgc::Persistent<Window> target_window(

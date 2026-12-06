@@ -28,6 +28,7 @@
 namespace mitto {
 
 class Document;
+struct RequestCSPOptions;
 
 // Blink's FetchParameters::SpeculativePreloadType: whether the preload
 // scanner made the request, and from where.
@@ -94,6 +95,13 @@ struct FetchParameters {
   // parser inserted the element.
   std::u16string nonce;
   ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
+  // Whether a srcset or a picture element chose an image's URL, as Blink's
+  // ImageLoader and preload scanner make its request context IMAGE_SET.
+  bool image_set = false;
+  // Whether the Session upgrades its redirects to http: URLs, which
+  // RequestResource() works out as Blink's
+  // PopulateResourceRequestBeforeCacheAccess() does.
+  bool upgrade_if_insecure = false;
 };
 
 // PreloadHelper::GetResourceTypeFromAsAttribute(), of what a Page fetches,
@@ -110,10 +118,12 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
 
   void Trace(cppgc::Visitor* visitor) const;
 
-  // Blink's RequestResource(): the document's resource of the URL if Blink
-  // would reuse it, or a new one, which starts loading at once. A data: URL
-  // loads before it returns. Null for a request that never starts, such as
-  // one of a document without a Session, or a data: URL that does not parse.
+  // Blink's RequestResource(): the document's resource of the URL, after
+  // upgrade-insecure-requests or Chrome's upgrade of an image has made it
+  // https:, if Blink would reuse it, or a new one, which starts loading at
+  // once. A data: URL loads before it returns. Null for a request that never
+  // starts, such as one of a document without a Session, or a data: URL that
+  // does not parse.
   Resource* RequestResource(const FetchParameters& params);
 
   // The document's resource of `url`, an HTTP URL's fragment aside, if it has
@@ -160,6 +170,14 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
 
  private:
   class ResourceLoader;
+
+  // The rest of RequestResource(), of the request after its upgrade, which
+  // the report-only policies have held as it was: CanRequest(), then the
+  // resource.
+  Resource* RequestUpgradedResource(
+      const FetchParameters& params,
+      ContentSecurityPolicy::RequestContext request_context,
+      const RequestCSPOptions& csp_options);
 
   // The newest link preload of `url`, its fragment aside, and `type` that
   // nothing has used, as Blink keys its preloads by both.

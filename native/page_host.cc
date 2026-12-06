@@ -430,6 +430,7 @@ void ApplyPageRequest(const PageRequest& asked,
   if (asked.incremental != 0) {
     options.priority_incremental = asked.incremental == 2;
   }
+  options.upgrade_if_insecure = asked.upgrade_if_insecure;
 }
 
 // NavigationRequest::SetRequestHeader() of a line that the browser adds to a

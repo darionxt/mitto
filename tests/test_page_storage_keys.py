@@ -77,7 +77,7 @@ _FAKE_PAGE = textwrap.dedent(
         return (
             struct.pack("<QQBB", document, number, kind, 0)
             + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, target)
-            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00" + bytes(13) + b"\\x00"
+            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00" + bytes(14) + b"\\x00"
         )
 
     def wait_for_end(number):

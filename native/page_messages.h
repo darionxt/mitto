@@ -47,9 +47,9 @@ inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 // referrer, public keys, source URL and body: the document's ID, the number,
 // nine bytes of kind, flags, modes, policy, priority and the cache and
 // redirect modes, the target, four sizes, the count of keys, the byte of a
-// form's submission, the source URL's size, its line and column, and the byte
-// that says whether a body follows.
-inline constexpr size_t kRequestOverhead = 64;
+// form's submission, the source URL's size, its line and column, the byte of
+// upgrade_if_insecure, and the byte that says whether a body follows.
+inline constexpr size_t kRequestOverhead = 65;
 
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
@@ -854,6 +854,13 @@ struct PageRequest {
   std::string source_url;
   uint32_t source_line = 0;
   uint32_t source_column = 0;
+  // Whether the Session upgrades each redirect of it to an http: URL to
+  // https:, as Blink sets network::ResourceRequest's upgrade_if_insecure for
+  // a request of a context under upgrade-insecure-requests and for an image
+  // that it upgrades of itself, or might have, as mixed content. Never for a
+  // navigation, whose redirects Chrome's browser upgrades by rules of its
+  // own.
+  bool upgrade_if_insecure = false;
 };
 
 // How much more of a request's body a Page has taken, or, for a body that

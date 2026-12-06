@@ -541,6 +541,7 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   page_request.deferred = data.deferred;
   page_request.cache_mode = ToPageCacheMode(data.cache_mode);
   page_request.redirect_mode = ToPageRedirectMode(data.redirect_mode);
+  page_request.upgrade_if_insecure = data.upgrade_if_insecure;
   return page_request;
 }
 

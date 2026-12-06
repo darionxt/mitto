@@ -25,6 +25,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/headers.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/quota_exceeded_error.h"
@@ -520,6 +521,13 @@ FetchLaterResult* FetchLater(Window& window,
   data.body = std::move(bytes);
   data.method = request->Method();
   data.url = url.spec();
+  // FetchLaterManager::PrepareNetworkRequest() asks
+  // PrepareResourceRequestForCacheAccess(), whose upgrade-insecure-requests
+  // leaves a potentially trustworthy URL as it is but has the Session upgrade
+  // its redirects.
+  GURL upgraded = url;
+  data.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      window, ContentSecurityPolicy::RequestContext::kFetch, upgraded);
   data.headers = request->GetHeaders()->ToLines();
   if (request->mode() != FetchMode::kCors) {
     data.mode = request->mode();

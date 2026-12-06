@@ -1,0 +1,397 @@
+"""Tests of mixed content and upgrade-insecure-requests on local servers.
+
+Each case is a page of https://a.test, served over TLS with the private test certificate, which the Session and Chrome
+both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
+127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
+port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
+it. The page logs what each request came to, and its securitypolicyviolation events, and the servers keep each request
+that reached them, with whether it came over TLS. The expected values in tests/data/mixed_content_cases.json are what
+headless Chrome for Testing 157.0.8103.79 gave for the same pages, with the same host rules and the same certificate
+key, the same twice, with the console of the page and of its workers. Chrome's "Failed to load resource" lines are left
+out: DevTools alone hears them, as FrameConsole::DidFailLoading() keeps them in the console's storage, no page's script
+sees them, and a Page logs none.
+"""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import hashlib
+import http.server
+import json
+import ssl
+import threading
+import time
+import urllib.parse
+from collections.abc import Generator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from mitto._native import PrivateSettings
+from tests.local_server import QuietServer
+
+_TIMEOUT_SECONDS = 120
+_TESTS = Path(__file__).parent
+_AS_CHROME: dict[str, Any] = json.loads((_TESTS / "data" / "mixed_content_cases.json").read_text(encoding="utf-8"))[
+    "record"
+]
+PRIVATE_CERTIFICATE = _TESTS / "data" / "private_certificate.pem"
+PRIVATE_CERTIFICATE_SPKI_HASH = "nVtNMMWlVAx2QAb+AXEK53cS8Fm8sDeKSomcP5jydFk="
+HOST_RESOLVER_RULES = "MAP *.test 127.0.0.1, MAP *.local 127.0.0.1"
+_HEAD = """<!doctype html><link rel=icon href="data:,"><script>
+const said = [];
+const log = (text) => said.push(String(text));
+const ask = (name, request) => request.then(
+    (response) => log(name + ' ' + response.status), (e) => log(name + ' ' + e.name + ': ' + e.message));
+document.addEventListener('securitypolicyviolation', (e) => log(
+    'violation ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.disposition));
+addEventListener('load', () => {
+  log('load');
+  setTimeout(() => { window.finished = true; }, WAIT);
+});
+</script>"""
+_PIXEL = bytes.fromhex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b")
+_UIR = [("Content-Security-Policy", "upgrade-insecure-requests")]
+_STRICT = [("Content-Security-Policy", "block-all-mixed-content")]
+
+
+def _img(name: str, url: str, attribute: str = "src") -> str:
+    """An image of the page whose `attribute` is `url`, which logs its load or its error as `name`."""
+    return f'<img {attribute}="{url}" onload="log(\'{name} load\')" onerror="log(\'{name} error\')">'
+
+
+def _xhr(name: str, url: str) -> str:
+    """A script that asks for `url` with an XMLHttpRequest, which logs what came of it as `name`."""
+    return (
+        f"<script>{{ const x = new XMLHttpRequest(); x.open('GET', '{url}');"
+        f" x.onload = () => log('{name} load ' + x.status); x.onerror = () => log('{name} error ' + x.status);"
+        " x.send(); }</script>"
+    )
+
+
+def _event_source(name: str, url: str) -> str:
+    """A script that opens an EventSource of `url`, which logs its first message or its error as `name`."""
+    return (
+        f"<script>{{ const s = new EventSource('{url}');"
+        f" s.onmessage = ({{data}}) => {{ log('{name} message ' + data); s.close(); }};"
+        f" s.onerror = () => {{ log('{name} error ' + s.readyState); s.close(); }}; }}</script>"
+    )
+
+
+def _script(name: str, url: str) -> str:
+    return f'<script src="{url}" onload="log(\'{name} load\')" onerror="log(\'{name} error\')"></script>'
+
+
+def _style(name: str, url: str) -> str:
+    return f'<link rel=stylesheet href="{url}" onload="log(\'{name} load\')" onerror="log(\'{name} error\')">'
+
+
+def _worker(name: str) -> str:
+    """A script that starts the dedicated worker `name`, whose messages it logs."""
+    return f"<script>new Worker('/worker.js?n={name}').onmessage = ({{data}}) => log('worker ' + data);</script>"
+
+
+# What each worker runs, and the lines of its script's response.
+_WORKERS: dict[str, tuple[str, list[tuple[str, str]]]] = {
+    "plain": (
+        "fetch('{INS}/x?n=worker-fetch').then((r) => postMessage('fetch ' + r.status),"
+        " (e) => postMessage('fetch ' + e.name));"
+        "try { importScripts('{INS}/w.js?n=worker-import'); } catch (e) {"
+        " postMessage('import ' + e.name + ': ' + e.message); }",
+        [],
+    ),
+    "upgrades": (
+        "fetch('{UPG}/x?n=worker-fetch').then((r) => postMessage('fetch ' + r.status),"
+        " (e) => postMessage('fetch ' + e.name));"
+        "try { importScripts('{UPG}/w.js?n=worker-import'); } catch (e) {"
+        " postMessage('import ' + e.name + ': ' + e.message); }",
+        _UIR,
+    ),
+}
+_WEBSOCKET = (
+    "<script>try {{ const ws = new WebSocket('{url}'); log('ws url ' + ws.url);"
+    " ws.onopen = () => log('ws open'); ws.onmessage = ({{data}}) => log('ws message ' + data);"
+    " ws.onerror = () => log('ws error');"
+    " ws.onclose = (e) => log('ws close ' + e.code + ' ' + e.wasClean);"
+    " }} catch (e) {{ log('ws threw ' + e.name + ': ' + e.message); }}</script>"
+)
+# Each case's markup of the page, with {INS} for an insecure origin that a request reaches in the clear, {UPG} for one
+# that a request reaches only once upgraded, {SEC} for that one's https: origin, {LOCAL} for an insecure one of a local
+# network, and {WS}, {UWS} and {LWS} for the ws: URLs of the first two and the last, the lines of its response, and how
+# long it waits after its load event.
+_CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
+    # Chrome upgrades an image of itself, but not one that a srcset or a picture element chose, which it blocks, and
+    # whose preload, which the preload scanner makes of an image in a picture element, is an image's.
+    "image": (_img("img", "{UPG}/pixel?n=img"), [], 600),
+    "image-srcset": (_img("img", "{UPG}/pixel?n=srcset 1x", "srcset"), [], 600),
+    "image-picture": ("<picture>" + _img("img", "{UPG}/pixel?n=picture") + "</picture>", [], 600),
+    "image-script": (
+        "<script>const i = new Image(); i.onload = () => log('img load'); i.onerror = () => log('img error');"
+        " i.src = '{UPG}/pixel?n=script';</script>",
+        [],
+        600,
+    ),
+    # Nor one of a host of a local network, which it lets go.
+    "image-local-network": (_img("img", "{LOCAL}/pixel?n=local"), [], 600),
+    # block-all-mixed-content does not stop the upgrade.
+    "image-strict": (_img("img", "{UPG}/pixel?n=strict"), _STRICT, 600),
+    # The upgrade upgrades the image's redirects too.
+    "image-redirect": (_img("img", "{UPG}/redirect?to={UPG}/pixel%3Fn%3Dafter"), [], 600),
+    "fetch": ("<script>ask('fetch', fetch('{INS}/x?n=fetch'));</script>", [], 600),
+    "fetch-strict": ("<script>ask('fetch', fetch('{INS}/x?n=fetch'));</script>", _STRICT, 600),
+    "fetch-secure": ("<script>ask('fetch', fetch('{SEC}/x?n=fetch'));</script>", [], 600),
+    "fetch-local-network": ("<script>ask('fetch', fetch('{LOCAL}/x?n=local'));</script>", [], 600),
+    "fetch-redirect": ("<script>ask('fetch', fetch('{SEC}/redirect?to={INS}/x%3Fn%3Dafter'));</script>", [], 600),
+    "xhr": (_xhr("xhr", "{INS}/x?n=xhr"), [], 600),
+    "script": (_script("script", "{INS}/s.js?n=script"), [], 600),
+    "style": (_style("style", "{INS}/s.css?n=style"), [], 600),
+    "beacon": ("<script>log('beacon ' + navigator.sendBeacon('{INS}/b?n=beacon', 'x'));</script>", [], 600),
+    "event-source": (_event_source("es", "{INS}/es?n=es"), [], 600),
+    "websocket": (_WEBSOCKET.format(url="{WS}/ws"), [], 600),
+    "websocket-local-network": (_WEBSOCKET.format(url="{LWS}/ws"), [], 1000),
+    "object": (
+        "<object type=text/html data='{INS}/x?n=object' onload=\"log('object load')\""
+        " onerror=\"log('object error')\">fallback</object>",
+        [],
+        600,
+    ),
+    "ping": (
+        "<a id=a ping='{INS}/p?n=ping' href='#done'>a</a><script>addEventListener('load', () => a.click());</script>",
+        [],
+        600,
+    ),
+    # A form's insecure action, which it never blocks, says so as the parser sets it and as a script changes it.
+    "form": (
+        "<form id=f action='{INS}/f?n=form'></form><script>f.action = '{INS}/f?n=changed';</script>",
+        [],
+        300,
+    ),
+    "form-upgrades": (
+        "<form id=f action='{INS}/f?n=form'></form><script>f.action = '{INS}/f?n=changed';"
+        " log('action ' + f.action);</script>",
+        _UIR,
+        300,
+    ),
+    "upgrades": (
+        "<script>ask('fetch', fetch('{UPG}/x?n=fetch'));"
+        " log('beacon ' + navigator.sendBeacon('{UPG}/b?n=beacon', 'x'));</script>"
+        + _xhr("xhr", "{UPG}/x?n=xhr")
+        + _event_source("es", "{UPG}/es?n=es")
+        + _script("script", "{UPG}/s.js?n=script")
+        + _style("style", "{UPG}/s.css?n=style")
+        + _img("img", "{UPG}/pixel?n=srcset 1x", "srcset"),
+        _UIR,
+        1000,
+    ),
+    "upgrades-redirect": (
+        "<script>ask('fetch', fetch('{UPG}/redirect?to={UPG}/x%3Fn%3Dafter'));</script>",
+        _UIR,
+        600,
+    ),
+    "upgrades-websocket": (_WEBSOCKET.format(url="{UWS}/ws"), _UIR, 1000),
+    "upgrades-form": (
+        "<script>let loads = 0;</script><iframe name=t onload=\"log('frame load ' + ++loads)\"></iframe>"
+        "<form target=t action='{UPG}/x'><input name=n value=form></form>"
+        "<script>document.forms[0].submit();</script>",
+        _UIR,
+        1000,
+    ),
+    "worker": (_worker("plain"), [], 1000),
+    "worker-upgrades": (_worker("upgrades"), [], 1000),
+    # A URL whose line break or tab the parser took out, and that held a "<", may be dangling markup, which Chrome
+    # blocks with no word of it in the console. A line break alone lets it go.
+    "dangling-markup": (
+        "<script>ask('fetch', fetch('{SEC}/x?n=dangling\\n<'));"
+        " ask('fetch-newline', fetch('{SEC}/x?n=newline\\n'));</script>" + _img("img", "{SEC}/pixel?n=dangling\n<"),
+        [],
+        600,
+    ),
+}
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+# What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,
+# "WebSocket and WebTransport"), so of such a socket only its URL is compared.
+_CONNECTED = ("ws open", "ws message ", "ws error", "ws close ")
+
+
+class Servers:
+    """A server over TLS and one in the clear, which share what each request that reached them asked."""
+
+    def __init__(self) -> None:
+        self.asked: list[list[str]] = []
+        self.tls = _Server(self, tls=True)
+        self.plain = _Server(self, tls=False)
+        self.s = str(self.tls.server_port)
+        self.h = str(self.plain.server_port)
+        for server in (self.tls, self.plain):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def url(self, name: str) -> str:
+        return f"https://a.test:{self.s}/{name}"
+
+    def fill(self, text: str) -> str:
+        return (
+            text.replace("{INS}", "http://b.test:{H}")
+            .replace("{UPG}", "http://b.test:{S}")
+            .replace("{SEC}", "https://b.test:{S}")
+            .replace("{LOCAL}", "http://c.local:{H}")
+            .replace("{WS}", "ws://b.test:{H}")
+            .replace("{UWS}", "ws://b.test:{S}")
+            .replace("{LWS}", "ws://c.local:{H}")
+            .replace("{S}", self.s)
+            .replace("{H}", self.h)
+        )
+
+    def clean(self, text: str) -> str:
+        return text.replace(f":{self.s}", ":S").replace(f":{self.h}", ":H")
+
+    def close(self) -> None:
+        for server in (self.tls, self.plain):
+            server.shutdown()
+            server.server_close()
+
+
+class _Server(QuietServer):
+    def __init__(self, servers: Servers, *, tls: bool) -> None:
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.servers = servers
+        self.is_tls = tls
+        if tls:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(PRIVATE_CERTIFICATE)
+            self.socket = context.wrap_socket(self.socket, server_side=True)
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self) -> None:
+        self._answer()
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self._answer()
+
+    def _answer(self) -> None:
+        assert isinstance(self.server, _Server)
+        servers = self.server.servers
+        path, _, query = self.path.partition("?")
+        q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
+        if path[1:] not in _CASES:
+            servers.asked.append(
+                [
+                    "tls" if self.server.is_tls else "plain",
+                    self.command,
+                    servers.clean(self.headers["Host"]),
+                    servers.clean(self.path),
+                ]
+            )
+        lines: list[tuple[str, str]] = [("Access-Control-Allow-Origin", "*")]
+        status = 200
+        content_type = "text/plain"
+        body = b"ok"
+        if path[1:] in _CASES:
+            markup, case_lines, wait = _CASES[path[1:]]
+            lines += case_lines
+            content_type = "text/html; charset=utf-8"
+            body = (_HEAD.replace("WAIT", str(wait)) + servers.fill(markup)).encode()
+        elif path == "/worker.js":
+            source, worker_lines = _WORKERS[q["n"]]
+            lines += worker_lines
+            content_type = "text/javascript"
+            body = servers.fill(source).encode()
+        elif path == "/pixel":
+            content_type = "image/gif"
+            body = _PIXEL
+        elif path == "/redirect":
+            status = 302
+            lines.append(("Location", q["to"]))
+            body = b""
+        elif path == "/s.js":
+            content_type = "text/javascript"
+            body = b"log('script ran');"
+        elif path == "/w.js":
+            content_type = "text/javascript"
+            body = b"postMessage('import ran');"
+        elif path == "/s.css":
+            content_type = "text/css"
+            body = b"body { color: green; }"
+        elif path == "/es":
+            content_type = "text/event-stream"
+            body = b"data: hi\n\n"
+        elif path == "/ws":
+            self._accept_websocket()
+            return
+        self.send_response(status)
+        for name, value in lines:
+            self.send_header(name, value)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _accept_websocket(self) -> None:
+        """Take the WebSocket handshake, send one message, and close."""
+        accept = base64.b64encode(hashlib.sha1((self.headers["Sec-WebSocket-Key"] + _WS_GUID).encode()).digest())
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept.decode())
+        self.end_headers()
+        # A text frame of "hi", and a close frame of 1000.
+        self.wfile.write(b"\x81\x02hi\x88\x02\x03\xe8")
+        self.wfile.flush()
+        self.connection.settimeout(5)
+        with contextlib.suppress(OSError):
+            while self.connection.recv(4096):
+                pass
+        self.close_connection = True
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def page_program(native_library: Any) -> None:
+    """Skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+
+
+@contextlib.contextmanager
+def _page_of(name: str) -> Generator[tuple[Any, Servers]]:
+    """Open the case `name` and give its Page and the servers."""
+    servers = Servers()
+    settings = PrivateSettings(
+        host_resolver_rules=HOST_RESOLVER_RULES, ignore_certificate_errors_spki_list=[PRIVATE_CERTIFICATE_SPKI_HASH]
+    )
+    try:
+        with (
+            mitto.Session(_settings=settings) as session,
+            session._open_page(servers.url(name), timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+        ):
+            yield page, servers
+    finally:
+        servers.close()
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("name", list(_CASES))
+def test_mixed_content_is_held_to_as_chrome_holds_it(name: str) -> None:
+    expected = _AS_CHROME[name]
+    with _page_of(name) as (page, servers):
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        while not page.evaluate("window.finished === true", timeout=_TIMEOUT_SECONDS):
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        said = sorted(servers.clean(line) for line in page.evaluate("said", timeout=_TIMEOUT_SECONDS))
+        console = sorted(servers.clean(message.text) for message in page.console_messages)
+        asked = sorted(servers.asked)
+    assert said == [line for line in expected["said"] if not line.startswith(_CONNECTED)]
+    assert asked == [line for line in expected["asked"] if line[3] != "/ws"]
+    assert console == expected["console"]

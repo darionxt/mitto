@@ -260,6 +260,12 @@ struct FetchRequestData {
   // its creator's: a module of the worker's top-level graph, whatever its
   // module type makes its destination.
   bool csp_outside_settings = false;
+  // Whether a srcset or a picture element chose an image's URL, whose
+  // request context is IMAGE_SET, which mixed content blocks.
+  bool image_set = false;
+  // Whether the Session upgrades its redirects to http: URLs, as
+  // MixedContentChecker::UpgradeInsecureRequest() said.
+  bool upgrade_if_insecure = false;
 };
 
 // What a redirect of a request is held to, which its fetcher keeps from its
@@ -288,7 +294,9 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
 // of its outside settings, let a request of `checks` follow its redirect to
 // `new_url`: the report-only ones first, which report nothing for an unused
 // preload, then the enforced ones, as CanRequest() asks them with the
-// redirect's info.
+// redirect's info, and then mixed content, as CanRequest() does after them.
+// Known Gap: the report-only ones hold an https: URL that the Session
+// upgraded from an http: one as it is, where Blink puts http: back first.
 bool AllowsRedirect(ExecutionContext& context,
                     const FetchRedirectChecks& checks,
                     const GURL& new_url,
