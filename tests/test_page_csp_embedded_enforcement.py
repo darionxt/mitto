@@ -45,7 +45,7 @@ const where = (frame) => {
 addEventListener('load', () => {
   log('parent load');
   setTimeout(() => {
-    for (const f of document.querySelectorAll('iframe')) log('at end ' + f.id + ' ' + where(f));
+    for (const f of document.querySelectorAll('iframe[id]')) log('at end ' + f.id + ' ' + where(f));
     window.finished = true;
   }, WAIT);
 });
@@ -142,7 +142,27 @@ _CASES: dict[str, tuple[str, int]] = {
     ),
     "redirect": (_frame("B", "name=redirect&redirect=1&acf=*"), 1200),
     "traversal": (_TRAVERSAL_FRAME, 2500),
+    # Chrome checks the response before it decides that it makes no document: one that it blocks commits an error page.
+    "no-content": (_frame("B", "name=nocontent&status=204"), 1200),
+    "no-content-allowed": (_frame("B", "name=nocontentok&status=204&acf=*"), 1200),
+    "download": (_frame("B", "name=download&attach=1"), 1200),
+    # What the check deferred goes to the error page that a later check commits too.
+    "allow-invalid-then-xfo": (_frame("B", "name=invxfo&acf=nonsense&xfo=DENY&csp=" + _Q(_REQUIRED)), 1200),
+    # A page whose response sandboxes its origin gives its srcdoc's required policy an opaque 'self'. The srcdoc's own
+    # origin, which a Page leaves the page's (Known Gap), is not looked at.
+    "sandboxed-parent-srcdoc": (
+        '<iframe csp="img-src \'self\'" srcdoc="'
+        + html.escape(
+            "<img src='http://{A}/pixel' onload=\"parent.postMessage('child ran img loaded', '*')\""
+            " onerror=\"parent.postMessage('child ran img refused', '*')\">"
+        )
+        + '" onload="log(\'frame load srcdoc\')"></iframe>',
+        1200,
+    ),
 }
+# The lines of the page's own response.
+_PAGE_LINES = {"sandboxed-parent-srcdoc": [("Content-Security-Policy", "sandbox allow-scripts")]}
+_PIXEL = bytes.fromhex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b")
 
 
 class _Server(QuietServer):
@@ -170,6 +190,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
         lines: list[tuple[str, str]] = []
         status = 200
+        content_type = "text/html; charset=utf-8"
         if path == "/child":
             names = list(self.headers.keys())
             required = self.headers.get("Sec-Required-CSP")
@@ -183,6 +204,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 lines.append(("Allow-CSP-From", self.server.fill(q["acf"])))
             if "nostore" in q:
                 lines.append(("Cache-Control", "no-store"))
+            if "xfo" in q:
+                lines.append(("X-Frame-Options", q["xfo"]))
+            if "attach" in q:
+                lines.append(("Content-Disposition", "attachment"))
+            status = int(q.get("status", "200"))
             if "redirect" in q:
                 status = 302
                 after = urllib.parse.urlencode({k: v for k, v in q.items() if k != "redirect"} | {"name": "after"})
@@ -195,19 +221,26 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     "const where = (frame) => { try { return frame.contentWindow.location.href.replace("
                     "/^http:\\/\\/[^/]*/, ''); } catch (e) { return 'cross'; } };</script>"
                 ) + self.server.fill(q["mid"])
+            elif status == 204:
+                body = ""
             else:
                 body = "<!doctype html>" + _child_script(q.get("name", ""))
         elif path[1:] in _CASES:
             markup, wait = _CASES[path[1:]]
+            lines = _PAGE_LINES.get(path[1:], [])
             body = _HEAD.replace("WAIT", str(wait)) + self.server.fill(markup)
+        elif path == "/pixel":
+            body = ""
+            content_type = "image/gif"
         else:
             status = 404
             body = ""
-        data = body.encode()
+        data = _PIXEL if path == "/pixel" else body.encode()
         self.send_response(status)
         for name, value in lines:
             self.send_header(name, value)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        if status != 204:
+            self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

@@ -164,8 +164,13 @@ std::vector<CSPSource> IntersectSources(
       if (schemes.contains(source_b.scheme)) {
         continue;
       }
+      // Each intersection once, where upstream keeps one for each pair that
+      // makes it: the next policy's intersection would otherwise take each
+      // copy again, so that a few policies of overlapping sources would make
+      // a list too long to hold. The subsumption that follows is the same.
       if (std::optional<CSPSource> local_match =
-              CSPSourcesIntersect(source_a, source_b)) {
+              CSPSourcesIntersect(source_a, source_b);
+          local_match && !std::ranges::contains(normalized, *local_match)) {
         normalized.push_back(std::move(*local_match));
       }
     }

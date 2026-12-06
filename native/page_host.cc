@@ -2910,6 +2910,16 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     AbortNotModifiedNavigation(request, event);
     return;
   }
+  // NavigationRequest::OnResponseStarted() checks CSP Embedded Enforcement
+  // first, before it decides whether the response makes a document, as a
+  // 204, a 205, a download or an object's fallback content does not: now, or
+  // for one that waits for the network service to sniff it, once it has.
+  if (request.is_navigation() &&
+      (!MakesDocument(event) ||
+       !ShouldSniffContent(event, MimeTypeOf(event))) &&
+      BlocksNavigationByEmbeddedEnforcement(request, event)) {
+    return;
+  }
   // A download whose status is not a success fails, an object's too, before
   // the object's fallback content would drain its body, as
   // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
@@ -3026,6 +3036,7 @@ void PageHost::FailDownloadNavigation(Request& request,
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
     KeepFailedFrameNavigation(request, frame->second);
+    DeferToErrorPage(frame->second);
     frame_navigation_responses_.erase(frame);
   }
   if (request.is_top_level_navigation()) {
@@ -3070,6 +3081,12 @@ void PageHost::FinishSniffing(Request& request) {
   if (request.is_navigation() && sniffing.response.status == 304) {
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     AbortNotModifiedNavigation(request, sniffing.response);
+    return;
+  }
+  // As in OnResponseStarted(), once the response reaches the browser.
+  if (request.is_navigation() &&
+      BlocksNavigationByEmbeddedEnforcement(request, sniffing.response)) {
+    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     return;
   }
   // An attachment, or a sniffed type that Chrome does not show, such as
@@ -3235,6 +3252,7 @@ void PageHost::BlockFrameNavigation(Request& request, int net_error) {
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
     KeepFailedFrameNavigation(request, frame->second);
+    DeferToErrorPage(frame->second);
     frame_navigation_responses_.erase(frame);
   }
   request.set_keeps_document();
@@ -3252,6 +3270,36 @@ void PageHost::BlockFrameNavigation(Request& request, int net_error) {
                        }
                      },
                      weak_factory_.GetWeakPtr(), request.number()));
+}
+
+bool PageHost::BlocksNavigationByEmbeddedEnforcement(
+    Request& request,
+    const RequestEvent& event) {
+  const auto frame = frame_navigation_responses_.find(request.number());
+  if (frame == frame_navigation_responses_.end() ||
+      !frame->second.required_csp) {
+    return false;
+  }
+  const GURL url(event.url);
+  std::vector<network::ContentSecurityPolicy> response_policies;
+  network::AddContentSecurityPolicyFromHeaders(event.headers, url,
+                                               response_policies);
+  EmbeddedEnforcementCheck check = CheckCSPEmbeddedEnforcement(
+      *std::move(frame->second.required_csp),
+      LastCommittedOriginOf(frame->second.parent), url, request.first_url(),
+      network::ParseAllowCSPFromHeader(
+          HeaderValue(event.headers, "Allow-CSP-From")),
+      response_policies);
+  // What it defers goes to the console of the document that commits, the
+  // error page's too.
+  frame->second.console_errors = std::move(check.deferred_console);
+  if (check.blocked) {
+    BlockFrameNavigation(request, net::ERR_BLOCKED_BY_CSP);
+    return true;
+  }
+  frame->second.required_csp = std::move(check.required_csp);
+  frame->second.blanket = check.blanket;
+  return false;
 }
 
 bool PageHost::BlocksNavigationResponseByCsp(Request& request,
@@ -3404,33 +3452,6 @@ bool PageHost::StartResponse(Request& request,
   }
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
-    // NavigationRequest::CheckCSPEmbeddedEnforcement(), first: a response that
-    // neither lets the parent enforce the policy that it requires nor
-    // delivers policies at least as strict ends with ERR_BLOCKED_BY_CSP, and
-    // what it defers goes to the console of the error page or the document.
-    std::vector<std::string> embedded_console;
-    bool blanket = false;
-    if (frame->second.required_csp) {
-      const GURL url(event.url);
-      std::vector<network::ContentSecurityPolicy> response_policies;
-      network::AddContentSecurityPolicyFromHeaders(event.headers, url,
-                                                   response_policies);
-      EmbeddedEnforcementCheck check = CheckCSPEmbeddedEnforcement(
-          *std::move(frame->second.required_csp),
-          LastCommittedOriginOf(frame->second.parent), url, request.first_url(),
-          network::ParseAllowCSPFromHeader(
-              HeaderValue(event.headers, "Allow-CSP-From")),
-          response_policies);
-      if (check.blocked) {
-        error_page_console_[frame->second.target] =
-            std::move(check.deferred_console);
-        BlockFrameNavigation(request, net::ERR_BLOCKED_BY_CSP);
-        return false;
-      }
-      frame->second.required_csp = std::move(check.required_csp);
-      embedded_console = std::move(check.deferred_console);
-      blanket = check.blanket;
-    }
     const CrossOriginEmbedderPolicy coep =
         FrameEmbedderPolicyOf(frame->second.parent, event);
     if (BlocksFrameNavigation(request, event, coep)) {
@@ -3452,19 +3473,17 @@ bool PageHost::StartResponse(Request& request,
         AncestorOrigins(frame->second.parent),
         [this](std::string message) { PushConsoleError(std::move(message)); });
     if (ancestors_check.blocked) {
-      if (!ancestors_check.document_errors.empty()) {
-        error_page_console_[frame->second.target] =
-            std::move(ancestors_check.document_errors);
-      }
+      std::ranges::move(ancestors_check.document_errors,
+                        std::back_inserter(frame->second.console_errors));
       BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
       return false;
     }
-    frame->second.console_errors = std::move(embedded_console);
+    // After what CheckCSPEmbeddedEnforcement() deferred.
     std::ranges::move(ancestors_check.document_errors,
                       std::back_inserter(frame->second.console_errors));
     // NavigationPolicyContainerBuilder: a required policy that the response
     // lets the parent enforce goes before the response's own.
-    if (blanket) {
+    if (frame->second.blanket) {
       frame->second.policies.push_back(*frame->second.required_csp);
     }
     network::AddContentSecurityPolicyFromHeaders(event.headers, GURL(event.url),
@@ -3494,8 +3513,9 @@ bool PageHost::StartResponse(Request& request,
     // isolates.
     const bool response_sandboxes_origin =
         SandboxesOrigin(event.headers) ||
-        (blanket && PolicySandboxesOrigin(
-                        frame->second.required_csp->header.header_value));
+        (frame->second.blanket &&
+         PolicySandboxesOrigin(
+             frame->second.required_csp->header.header_value));
     frame->second.sandboxes_origin = response_sandboxes_origin;
     isolation = IsolationOf(
         request.number(),
@@ -5758,6 +5778,16 @@ void PageHost::KeepRecord(uint64_t document,
     evicted_records_.insert(records_.begin()->first);
     records_.erase(records_.begin());
   }
+}
+
+void PageHost::DeferToErrorPage(FrameNavigationResponse& frame) {
+  // NavigationRequest::CommitErrorPage() sends what the navigation deferred
+  // to the console, such as CheckCSPEmbeddedEnforcement()'s errors, to its
+  // error page's, which an object, showing its fallback content, has none of.
+  if (frame.kind == PageRequestKind::kObject || frame.console_errors.empty()) {
+    return;
+  }
+  error_page_console_[frame.target] = std::move(frame.console_errors);
 }
 
 void PageHost::KeepFailedFrameNavigation(const Request& request,

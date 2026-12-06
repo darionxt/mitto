@@ -637,6 +637,14 @@ class PageHost final : public PageChannel::Delegate {
   // ERR_BLOCKED_BY_RESPONSE, or its parent's frame-src, with
   // ERR_BLOCKED_BY_CSP.
   void BlockFrameNavigation(Request& request, int net_error);
+  // NavigationRequest::CheckCSPEmbeddedEnforcement() of a frame's response,
+  // as it reaches the browser, before anything decides whether it makes a
+  // document: one that neither lets the parent enforce the policy required of
+  // it nor delivers policies at least as strict ends with ERR_BLOCKED_BY_CSP.
+  // Ends a navigation that it blocks, and returns whether it did; otherwise
+  // the frame's record keeps what the document takes of it.
+  bool BlocksNavigationByEmbeddedEnforcement(Request& request,
+                                             const RequestEvent& event);
   // NavigationRequest::OnResponseStarted()'s check of a frame's navigation
   // against its parent's frame-src, which only a report-only policy, or one
   // that the parent added after the navigation started, finds a violation of
@@ -1067,8 +1075,10 @@ class PageHost final : public PageChannel::Delegate {
     PageRequestKind kind = PageRequestKind::kIframe;
     // The policy that CSP Embedded Enforcement requires its document to
     // enforce, as it started, which the response is held to and the document
-    // keeps.
+    // keeps, and whether the response lets the parent enforce it on the
+    // document, before the response's own.
     std::optional<network::ContentSecurityPolicy> required_csp;
+    bool blanket = false;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a
@@ -1235,6 +1245,9 @@ class PageHost final : public PageChannel::Delegate {
   // entry repeats: the request as it went first.
   void KeepFailedFrameNavigation(const Request& request,
                                  const FrameNavigationResponse& frame);
+  // Moves what the frame's navigation deferred to the console to the error
+  // page that commits in its place.
+  void DeferToErrorPage(FrameNavigationResponse& frame);
   // Gives document `to` the record of document `from`, or the bound's
   // eviction of it, as a replacement takes its place, while `from` keeps it
   // for the entries that the replaced document made before, until the Page

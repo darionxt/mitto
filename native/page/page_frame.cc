@@ -3765,11 +3765,29 @@ url::Origin PageFrame::ParentOrigin() const {
     return url::Origin();
   }
   // RenderFrameHostImpl::GetLastCommittedOrigin(), which is opaque where a
-  // response's sandbox made it so, as the Session knows.
+  // sandbox withholds the origin: the frame's, which the document has, or
+  // the one that the enforced policies of the document or of a document above
+  // it give, which the frames under it take with its active sandbox flags, as
+  // the Session holds them (PageHost::InheritsResponseSandbox()), where the
+  // Page leaves the document its origin (Known Gap). Report-only and meta
+  // policies have no sandbox.
   const url::Origin origin = parent_->window_->GetSecurityOrigin();
-  return parent_->origin_sandboxed_ && !origin.opaque()
-             ? origin.DeriveNewOpaqueOrigin()
-             : origin;
+  if (origin.opaque()) {
+    return origin;
+  }
+  for (const PageFrame* frame = parent_; frame; frame = frame->parent_) {
+    if (frame->origin_sandboxed_ ||
+        (frame->window_ &&
+         std::ranges::any_of(frame->window_->GetDocument()
+                                 .GetContentSecurityPolicy()
+                                 ->GetParsedPolicies(),
+                             [](const network::ContentSecurityPolicy& policy) {
+                               return IsOriginSandboxed(policy.sandbox);
+                             }))) {
+      return origin.DeriveNewOpaqueOrigin();
+    }
+  }
+  return origin;
 }
 
 std::optional<network::ContentSecurityPolicy> PageFrame::SetUpRequiredCsp(

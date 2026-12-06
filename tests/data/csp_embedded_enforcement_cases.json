@@ -672,6 +672,125 @@
     ]
    ],
    "console": []
+  },
+  "no-content": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "nocontent",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "no-content-allowed": {
+   "said": [
+    "parent load",
+    "at end f about:blank"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "nocontentok",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "download": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "download",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "allow-invalid-then-xfo": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [],
+   "asked": [
+    [
+     "{B}",
+     "invxfo",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame because it set 'X-Frame-Options' to 'deny'.",
+    "The value of the 'Allow-CSP-From' response header returned by http://{B}/ is invalid: The 'Allow-CSP-From' header contains neither '*' nor a valid origin."
+   ]
+  },
+  "sandboxed-parent-srcdoc": {
+   "said": [
+    "frame load srcdoc",
+    "parent load"
+   ],
+   "ran": [
+    "child ran img refused"
+   ],
+   "asked": [],
+   "console": [
+    "Loading the image 'http://{A}/pixel' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked."
+   ]
   }
  }
 }
