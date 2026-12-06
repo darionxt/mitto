@@ -121,6 +121,7 @@ executable("mitto_page") {
     ":v8_snapshot",
     "//base",
     "//mitto:mime_types",
+    "//mitto:navigation_csp",
     "//mitto:page_channel",
     "//mitto:url_user_info",
     "//mitto/dom",

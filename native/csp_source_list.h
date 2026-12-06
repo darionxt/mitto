@@ -11,6 +11,7 @@
 #define MITTO_CSP_SOURCE_LIST_H_
 
 #include <string>
+#include <vector>
 
 #include "mitto/content_security_policy.h"
 #include "url/gurl.h"
@@ -22,6 +23,16 @@ CSPCheckResult CheckCSPSourceList(const CSPSourceList& source_list,
                                   const GURL& url,
                                   const CSPSource& self_source,
                                   bool has_followed_redirect);
+
+// Whether `source_list_a` subsumes `source_list_b`, the lists that a
+// response's policies give `directive`, `origin_b` standing for their 'self',
+// as CSP Embedded Enforcement asks. None in `source_list_b` subsumes nothing.
+// https://w3c.github.io/webappsec-cspee/#subsume-source-list
+bool CSPSourceListSubsumes(
+    const CSPSourceList& source_list_a,
+    const std::vector<const CSPSourceList*>& source_list_b,
+    CSPDirectiveName directive,
+    const CSPSource* origin_b);
 
 // The list as a violation names it: its * or 'self' and sources, or 'none'.
 std::string ToString(const CSPSourceList& source_list);

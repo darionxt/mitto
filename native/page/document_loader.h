@@ -108,6 +108,16 @@ class DocumentLoader final : public PageRequests::Client,
   std::vector<network::ContentSecurityPolicy> TakeContentSecurityPolicies() {
     return std::move(content_security_policies_);
   }
+  // The policy that CSP Embedded Enforcement requires the document of a
+  // frame's navigation to enforce, as the navigation started, which the
+  // Session held its response to, and which the document keeps as it
+  // commits.
+  void SetRequiredCsp(std::optional<network::ContentSecurityPolicy> policy) {
+    required_csp_ = std::move(policy);
+  }
+  std::optional<network::ContentSecurityPolicy> TakeRequiredCsp() {
+    return std::move(required_csp_);
+  }
   bool answered_by_page() const { return answered_by_page_; }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
@@ -160,6 +170,7 @@ class DocumentLoader final : public PageRequests::Client,
       FetchReferrerPolicy::kDefault;
   // The initiator's, or the response's once it starts.
   std::vector<network::ContentSecurityPolicy> content_security_policies_;
+  std::optional<network::ContentSecurityPolicy> required_csp_;
   bool response_started_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;

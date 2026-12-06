@@ -5,6 +5,7 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.h
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
@@ -48,6 +49,9 @@ enum class ResourceType {
   // An XSLT style sheet that an xml-stylesheet processing instruction asks
   // for, of the Request Kind xslt.
   kXSLStyleSheet,
+  // The other document that an SVG use element names, an image's request in
+  // mode same-origin.
+  kSVGDocument,
 };
 
 // Blink's ResourceStatus.
@@ -170,6 +174,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // takes it.
   bool InMemoryCache() const { return in_memory_cache_; }
   void RemoveFromMemoryCache() { in_memory_cache_ = false; }
+  // When its fetcher's document last asked for it, counted in requests, as
+  // Blink's cached_resources_map_ keeps the last resource of each URL.
+  uint64_t LastAsked() const { return last_asked_; }
+  void SetLastAsked(uint64_t asked) { last_asked_ = asked; }
   // For a blob: URL, how many revokes from another partition it had had as
   // the load started (BlobUrlRegistry::Entry::revokes_from_other_partitions).
   uint32_t BlobUrlRevokes() const { return blob_url_revokes_; }
@@ -221,6 +229,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
   bool in_memory_cache_ = true;
+  uint64_t last_asked_ = 0;
   uint32_t blob_url_revokes_ = 0;
   bool blocked_ = false;
   WeakHeapVector<ResourceClient> clients_;

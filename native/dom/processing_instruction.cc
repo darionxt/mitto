@@ -425,7 +425,7 @@ void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
   // one, with an entry of its own, before the Page refuses it for its origin.
   bool refused = false;
   if (window && params.url.is_valid() &&
-      !url::Origin::Create(params.url)
+      !RequestUrlOrigin(params.url)
            .IsSameOriginWith(window->GetSecurityOrigin())) {
     window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kXslt,
                                params.url);

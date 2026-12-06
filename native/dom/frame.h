@@ -79,10 +79,12 @@ class Frame {
   // What counts the navigations that the frame's documents start, which it
   // keeps across them, as Blink's Frame::navigation_rate_limiter().
   virtual NavigationRateLimiter& GetNavigationRateLimiter() = 0;
-  // HTMLIFrameElement::DidChangeAttributes(): the frame's element has become
-  // credentialless or no longer is, which holds from the frame's next
-  // navigation on.
-  virtual void DidChangeCredentialless() = 0;
+  // HTMLIFrameElement::DidChangeAttributes(): an attribute of the frame's
+  // element that the browser hears of has changed, its csp or credentialless
+  // attribute, its src, id or name. What the browser keeps of them, the csp
+  // value and whether the element is credentialless, holds from the frame's
+  // next navigation on.
+  virtual void DidChangeIframeAttributes() = 0;
   // XSLTProcessor::CreateDocumentFromSource() with a frame: `source`, the
   // result of the transform that the frame's document's xml-stylesheet
   // processing instruction asked for, of `mime_type` and in the encoding

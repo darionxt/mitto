@@ -183,6 +183,33 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
     network::AddContentSecurityPolicyFromHeaders(response.headers, url_,
                                                  content_security_policies_);
   }
+  // NavigationRequest::CheckCSPEmbeddedEnforcement(), which the Session held
+  // the response to: the document enforces the policy that its frame's parent
+  // requires of it where it lets the parent, a local URL's after those that
+  // it inherits, and another's, whose Allow-CSP-From names the parent's
+  // origin or *, before its own, as NavigationPolicyContainerBuilder adds
+  // them. The required policy's 'self' is the parent's origin or the
+  // response's.
+  if (required_csp_) {
+    const std::string allow_csp_from =
+        answered_by_page_ ? std::string()
+                          : HeaderField(response.headers, "allow-csp-from");
+    const std::optional<network::OriginOrWildcardHeaderValue> parsed =
+        network::ParseAllowCSPFromHeader(
+            allow_csp_from.empty()
+                ? std::nullopt
+                : std::optional<std::string>(allow_csp_from));
+    if (network::AllowsBlanketEnforcementOfRequiredCSP(
+            frame_->ParentOrigin(), url_, parsed ? &*parsed : nullptr,
+            *required_csp_)) {
+      if (url_.SchemeIsLocal()) {
+        content_security_policies_.push_back(*required_csp_);
+      } else {
+        content_security_policies_.insert(content_security_policies_.begin(),
+                                          *required_csp_);
+      }
+    }
+  }
   const DocumentKind document_kind = DocumentKindOf(mime_type);
   // An XML, XHTML or SVG response makes an XMLDocument of its MIME type, as
   // Blink's DocumentInit does, which the XML parser reads.

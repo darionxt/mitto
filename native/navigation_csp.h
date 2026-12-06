@@ -7,7 +7,9 @@
 // its redirects and at its response, with the violations that they report,
 // and connect-src at each redirect of a keepalive request that the browser
 // follows. The library makes them of a Page's navigations, and the Page of
-// those to data: and blob: URLs, which it answers itself.
+// those to data: and blob: URLs, which it answers itself. And the policy that
+// CSP Embedded Enforcement requires a frame's documents to enforce, which both
+// make of each frame's navigation.
 
 #ifndef MITTO_NAVIGATION_CSP_H_
 #define MITTO_NAVIGATION_CSP_H_
@@ -15,8 +17,11 @@
 #include <stdint.h>
 
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
 #include "mitto/content_security_policy.h"
 #include "url/gurl.h"
@@ -131,6 +136,69 @@ bool IsKeepaliveRedirectAllowedByCsp(
     const GURL& url,
     const GURL& url_before_redirects,
     bool has_followed_redirect);
+
+// What NavigationRequest::SetupCSPEmbeddedEnforcement() makes of a frame's
+// navigation as it starts: the policy that the frame's documents are required
+// to enforce, if any, and the console error that the parent hears of a csp
+// attribute that it discards.
+struct RequiredCspSetup {
+  RequiredCspSetup();
+  RequiredCspSetup(RequiredCspSetup&&);
+  RequiredCspSetup& operator=(RequiredCspSetup&&);
+  ~RequiredCspSetup();
+
+  std::optional<network::ContentSecurityPolicy> required_csp;
+  std::string console_error;
+};
+
+// The required policy of a frame's navigation to `url`, from `csp_attribute`,
+// the value of the frame element's csp attribute that Blink last told the
+// browser of, empty for none, and `parent_required_csp`, the parent
+// document's required policy or null. The attribute's 'self' is `url`'s
+// origin. One that IsValidRequiredCSPAttr() refuses is discarded for the
+// parent's.
+// Upstream: content/browser/renderer_host/navigation_request.cc
+RequiredCspSetup SetupCSPEmbeddedEnforcement(
+    std::string_view csp_attribute,
+    const network::ContentSecurityPolicy* parent_required_csp,
+    const GURL& url);
+
+// What NavigationRequest::CheckCSPEmbeddedEnforcement() makes of the response
+// of a frame's navigation that has a required policy.
+struct EmbeddedEnforcementCheck {
+  EmbeddedEnforcementCheck();
+  EmbeddedEnforcementCheck(EmbeddedEnforcementCheck&&);
+  EmbeddedEnforcementCheck& operator=(EmbeddedEnforcementCheck&&);
+  ~EmbeddedEnforcementCheck();
+
+  // The response ends with ERR_BLOCKED_BY_CSP: the frame commits an error
+  // page.
+  bool blocked = false;
+  // The document enforces the required policy too, first among its policies:
+  // a local scheme's, or one whose Allow-CSP-From allows the parent.
+  bool blanket = false;
+  // The required policy, with the self_origin that blanket enforcement gives
+  // it, which the document that commits keeps as its own required policy.
+  network::ContentSecurityPolicy required_csp;
+  // What NavigationRequest defers to the console of the document that
+  // commits, an error page's if `blocked`.
+  std::vector<std::string> deferred_console;
+};
+
+// The check of the response at `url` of a frame's navigation that started at
+// `first_url`, whose parent last committed `parent_origin`. `allow_csp_from`
+// is the response's Allow-CSP-From, and `response_policies` the policies of
+// its Content-Security-Policy lines and their report-only ones. A response
+// that neither lets the parent enforce the required policy nor delivers
+// policies that Subsumes() it is blocked.
+// Upstream: content/browser/renderer_host/navigation_request.cc
+EmbeddedEnforcementCheck CheckCSPEmbeddedEnforcement(
+    network::ContentSecurityPolicy required_csp,
+    const url::Origin& parent_origin,
+    const GURL& url,
+    const GURL& first_url,
+    const std::optional<network::OriginOrWildcardHeaderValue>& allow_csp_from,
+    base::span<const network::ContentSecurityPolicy> response_policies);
 
 }  // namespace mitto
 
