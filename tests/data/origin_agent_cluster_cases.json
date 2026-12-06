@@ -1,0 +1,124 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS with every host mapped to 127.0.0.1, on the servers of tests/test_page_origin_agent_cluster.py, recorded twice alike",
+ "frames": {
+  "record": {
+   "header": {
+    "0": true,
+    "none": true,
+    "?0": false,
+    "?1": true,
+    "?0 twice": true,
+    "?0;a=1": false,
+    "?0;a=1.": false,
+    "?0;a=:Zm9.:": false
+   },
+   "host": {
+    "localhost ?0": false,
+    "a.localhost ?0": false,
+    "insecure ?1": false,
+    "insecure none": false,
+    "insecure ?0": false
+   },
+   "first": {
+    "none then ?0": [
+     true,
+     true
+    ],
+    "?0 then none": [
+     false,
+     false
+    ],
+    "?1 then ?0": [
+     true,
+     true
+    ],
+    "?0 then ?1": [
+     false,
+     false
+    ],
+    "none removed then ?0": [
+     true,
+     true
+    ],
+    "none navigated to ?0": [
+     true,
+     true
+    ]
+   },
+   "sandbox": {
+    "?1 then ?0": [
+     true,
+     true
+    ],
+    "none then ?0": [
+     true,
+     true
+    ]
+   },
+   "local": {
+    "initial about:blank": false,
+    "about:blank": false,
+    "srcdoc": false,
+    "blob:": false,
+    "javascript:": false,
+    "data:": true,
+    "sandboxed srcdoc": true,
+    "insecure about:blank": false,
+    "data: under ?1": true
+   },
+   "module": {
+    "?0 to ?0 of its site": "messageerror",
+    "?0 to none of its site": "messageerror",
+    "none to none of its site": "messageerror",
+    "insecure ?1 to insecure none of its site": "messageerror",
+    "data: to itself": "module",
+    "page to ?0": "messageerror"
+   },
+   "touch": {
+    "page to none": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "page to ?0": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "page to ?1": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "?1 to page": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"IP3\" from accessing a cross-origin frame.",
+    "?0 to ?0 of its site": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"IP14\" from accessing a cross-origin frame."
+   },
+   "page": {
+    "originAgentCluster": true,
+    "got": []
+   }
+  },
+  "console": [
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP11' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP12' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP18' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP21' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP7' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP9' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page requested an origin-keyed agent cluster using the Origin-Agent-Cluster header, but could not be origin-keyed since the origin 'A.OAC.TEST' had previously been placed in a site-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page requested an origin-keyed agent cluster using the Origin-Agent-Cluster header, but could not be origin-keyed since the origin 'IP10' had previously been placed in a site-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page requested an origin-keyed agent cluster using the Origin-Agent-Cluster header, but could not be origin-keyed since the origin 'IP18' had previously been placed in a site-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
+  ],
+  "uncaught": [
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"IP1\". The document-access policy denied access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"IP2\". The document-access policy denied access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"IP3\". Protocols, domains, and ports must match.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"about\", the frame being accessed has a protocol of \"\". Protocols must match."
+  ]
+ },
+ "top ?0": {
+  "record": {
+   "oac": false
+  },
+  "console": [],
+  "uncaught": []
+ },
+ "insecure top ?1": {
+  "record": {
+   "oac": false
+  },
+  "console": [
+   "The page requested an origin-keyed agent cluster using the Origin-Agent-Cluster header, but could not be origin-keyed since the origin 'A.OAC.TEST' had previously been placed in a site-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
+  ],
+  "uncaught": []
+ }
+}

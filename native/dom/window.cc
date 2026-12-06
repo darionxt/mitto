@@ -136,7 +136,11 @@ bool Window::AccessCheckCallback(v8::Local<v8::Context> accessing_context,
 }
 
 bool Window::CanAccess(const Window& accessing, const Window& target) {
-  return accessing.AgentCluster() == target.AgentCluster();
+  // SecurityOrigin::CanAccess(): of the same origin, and of the same agent
+  // cluster, which a same origin keys alike in a browsing context group
+  // unless Document-Isolation-Policy isolates one of them.
+  return accessing.GetSecurityOrigin() == target.GetSecurityOrigin() &&
+         accessing.AgentCluster() == target.AgentCluster();
 }
 
 // static
@@ -776,7 +780,7 @@ void Window::AddPolicyMessage(ConsoleLevel level,
 RendererProcess Window::Process() const {
   return {GetSecurityOrigin(),
           HasDocument() && GetDocument().IsInSandboxedProcess(),
-          IsolatedByDocumentPolicy()};
+          IsolatedByDocumentPolicy(), in_origin_keyed_process_};
 }
 
 bool Window::IsInFrame() const {

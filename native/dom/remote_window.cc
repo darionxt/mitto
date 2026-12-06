@@ -25,6 +25,11 @@ bool IsInSameProcess(const RendererProcess& a, const RendererProcess& b) {
   if (a.sandboxed || b.sandboxed) {
     return a.sandboxed == b.sandboxed && of_a == of_b;
   }
+  // A process of an origin's own holds only that origin's documents, and none
+  // of them is in its site's.
+  if (a.origin_keyed || b.origin_keyed) {
+    return a.origin_keyed == b.origin_keyed && of_a == of_b;
+  }
   if (of_a.scheme() != of_b.scheme()) {
     return false;
   }

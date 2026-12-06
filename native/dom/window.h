@@ -235,8 +235,15 @@ class Window final : public WindowProperties, public ExecutionContext {
   }
   // LocalDOMWindow::credentialless(): its document's policy container's.
   bool Credentialless() const;
-  // Chrome keys agent clusters by origin by default.
-  bool OriginAgentCluster() const { return true; }
+  // LocalDOMWindow::originAgentCluster(): whether its agent cluster is keyed
+  // by its origin.
+  bool OriginAgentCluster() const { return AgentClusterOriginKeyed(); }
+  // Whether its document is in a process of its origin's own, which Chrome
+  // gives an origin whose Origin-Agent-Cluster header asked for an
+  // origin-keyed agent cluster and got it, rather than its site's.
+  void SetInOriginKeyedProcess(bool origin_keyed) {
+    in_origin_keyed_process_ = origin_keyed;
+  }
   bool OffscreenBuffering() const { return true; }
   CrashReportContext* CrashReport();
   mitto::Location* Location();
@@ -531,6 +538,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;
   bool agent_cross_origin_isolated_ = false;
+  bool in_origin_keyed_process_ = false;
   cppgc::Member<mitto::Storage> local_storage_;
   cppgc::Member<mitto::Storage> session_storage_;
   cppgc::Member<DocumentLoadTiming> document_load_timing_;

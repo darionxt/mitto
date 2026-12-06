@@ -63,6 +63,7 @@
 #include "mitto/page/dedicated_worker_messaging_proxy.h"
 #include "mitto/page/document_loader.h"
 #include "mitto/page/favicon_loader.h"
+#include "mitto/page/origin_agent_cluster.h"
 #include "mitto/page/page_fetcher.h"
 #include "mitto/page/page_isolate.h"
 #include "mitto/page/page_requests.h"
@@ -222,6 +223,15 @@ class ClosureAbortAlgorithm final : public AbortSignal::Algorithm {
   base::OnceClosure closure_;
 };
 
+// IsolatedOriginUtil::IsValidOriginForOriginAgentClusterOptIn(): an origin
+// that may ask for an agent cluster of either kind, one of http: or https:
+// that is potentially trustworthy, so not an opaque one, nor one of an
+// insecure host, whose documents are always keyed by their site.
+bool MayAskForOriginAgentCluster(const url::Origin& origin) {
+  return origin.GetURL().SchemeIsHTTPOrHTTPS() &&
+         IsOriginPotentiallyTrustworthy(origin);
+}
+
 }  // namespace
 
 PageFrame::LocalUrlAnswer::LocalUrlAnswer() = default;
@@ -335,6 +345,14 @@ void PageFrame::Start(const PageConnection& connection) {
   window_ = bindings::V8Window::ToWrappable(isolate, context()->Global());
   window_->SetAgentCrossOriginIsolated(agent_isolated);
   window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
+  // Its agent cluster and process are its parent's, as Blink gives a frame's
+  // initial empty document its creator's agent, unless a sandbox gives it an
+  // opaque origin, whose agent cluster is its own.
+  window_->SetAgentClusterOriginKeyed(
+      !parent_ || origin.opaque() ||
+      parent_->window_->AgentClusterOriginKeyed());
+  window_->SetInOriginKeyedProcess(parent_ &&
+                                   parent_->window_->Process().origin_keyed);
   window_->BindToContext(isolate, context());
   if (parent_) {
     // The frame's own storage, which asks as each of its documents in turn.
@@ -649,6 +667,10 @@ void PageFrame::CommitReplacement(std::u16string source,
   const bool agent_isolated = window_->AgentCrossOriginIsolated();
   const bool isolated = window_->CrossOriginIsolatedCapability();
   const bool isolated_by_dip = window_->IsolatedByDocumentPolicy();
+  // Its agent cluster and process, as
+  // CreateWebNavigationParamsToCloneDocument() keeps origin_agent_cluster.
+  const bool origin_keyed = window_->AgentClusterOriginKeyed();
+  const bool origin_keyed_process = window_->Process().origin_keyed;
   const bool secure_context = bindings::IsSecureContext(context());
   const PageConnection connection = window_->Connection();
   const HistoryItem* const old_item = window_->CurrentHistoryItem();
@@ -781,6 +803,8 @@ void PageFrame::CommitReplacement(std::u16string source,
     window_->BindToContext(isolate, new_context);
     window_->SetAgentCrossOriginIsolated(agent_isolated);
     window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
+    window_->SetAgentClusterOriginKeyed(origin_keyed);
+    window_->SetInOriginKeyedProcess(origin_keyed_process);
     AttachWindow(connection, committed);
   }
   // A navigation to a blob: URL that waits commits in the result's place, as
@@ -895,6 +919,10 @@ void PageFrame::CommitReplacement(std::u16string source,
     history().TakeRemovedKeys();
     window_->SetCurrentHistoryItem(item);
     window_->Navigation()->InitializeForNewWindow(std::move(arrays));
+    // The entry's record names the result now, which stays in the browsing
+    // instance of the document that it replaces, as Chrome's entry keeps its
+    // SiteInstance.
+    browsing_instances_[window_->DocumentId()] = browsing_instance_;
     ReleaseRecords(window_->DocumentId());
   }
   replacement_has_record_ = has_record;
@@ -1011,9 +1039,18 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
        IsolatesDocument(agent_isolated, origin, navigation.container_policy,
                         ParsedPolicy(),
                         /*headerless=*/true, navigation.response_sandboxed));
+  // What Chrome's browser decides of its agent cluster, which no header asks
+  // of: the one that its origin has in its browsing instance, and Blink
+  // keeps a window only for a document of its agent cluster. It registers
+  // nothing of an about: URL as no response starts.
+  const OriginAgentClusterIsolation agent_cluster = DecideOriginAgentCluster(
+      origin, OriginAgentClusterValue::kAbsent, Top().browsing_instance_);
+  const bool origin_keyed = agent_cluster.origin_keyed || origin.opaque() ||
+                            agent_isolated || isolated_by_dip;
   const bool reuse_window =
       old_document.IsInitialEmptyDocument() &&
       old_document.GetOrigin().IsSameOriginWith(origin) &&
+      window_->AgentClusterOriginKeyed() == origin_keyed &&
       window_->CrossOriginIsolatedCapability() == isolated &&
       window_->IsolatedByDocumentPolicy() == isolated_by_dip &&
       old_document.IsCredentialless() == navigation.credentialless;
@@ -1047,6 +1084,11 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   const url::Origin old_origin = old_document.GetOrigin();
   const bool old_document_was_initial_or_synchronous =
       old_document.IsInitialOrSynchronousAboutBlank();
+  // The session history holds its origin now, but an opaque one.
+  if (MayAskForOriginAgentCluster(origin)) {
+    Top().origin_agent_clusters_.NoteCommitted(Top().browsing_instance_,
+                                               origin);
+  }
   origin_sandboxed_ = navigation.origin_sandboxed;
   response_sandboxed_ = navigation.response_sandboxed;
   Document* document = nullptr;
@@ -1058,6 +1100,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       cookie_store->DocumentWillChange();
     }
     EndOldDocumentInWindow();
+    window_->SetInOriginKeyedProcess(agent_cluster.origin_keyed_process);
     window_->SetDocumentId(SendDocumentCommitted(committed));
     document = Document::CreateHTML();
     // A reused window keeps its time origin, while the new document's
@@ -1079,6 +1122,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     window_->BindToContext(isolate, context);
     window_->SetAgentCrossOriginIsolated(agent_isolated);
     window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
+    window_->SetAgentClusterOriginKeyed(origin_keyed);
+    window_->SetInOriginKeyedProcess(agent_cluster.origin_keyed_process);
     AttachWindow(parent_->window_->Connection(), committed);
     const v8::Context::Scope context_scope(context);
     document = Document::CreateHTML();
@@ -2747,6 +2792,14 @@ void PageFrame::ReleaseRecords(uint64_t live_document) {
   std::erase_if(browsing_instances_, [&held](const auto& entry) {
     return !held.contains(entry.first);
   });
+  // The current browsing instance, and those that a commit or a traversal
+  // may go into next, keep theirs too.
+  std::set<uint64_t> live = {browsing_instance_, last_browsing_instance_,
+                             traversal_browsing_instance_};
+  for (const auto& [document, browsing_instance] : browsing_instances_) {
+    live.insert(browsing_instance);
+  }
+  origin_agent_clusters_.KeepOnly(live);
   held_records_ = std::move(held);
   if (!released.empty()) {
     runner_->send().Run(EncodeRecordsReleased(released));
@@ -2953,6 +3006,7 @@ Document* PageFrame::CommitNavigation(
     const PageConnection& connection,
     PageCrossOriginIsolation isolation,
     const PermissionsPolicyHeaders& policy_headers,
+    OriginAgentClusterValue origin_agent_cluster,
     const std::optional<std::u16string>& xml_content_type) {
   std::unique_ptr<DocumentLoader> committing = Take(loader);
   CancelOwnerLazyLoad();
@@ -2998,6 +3052,22 @@ Document* PageFrame::CommitNavigation(
       : SwapsBrowsingInstance(old_document, type, url)
           ? ++last_browsing_instance_
           : browsing_instance_;
+  // What Chrome's browser keeps of the response's origin and decides of the
+  // next document's agent cluster as the response starts, while the old
+  // document is still there, of the origin that it commits with: a data:
+  // URL's, which its initiator's makes, or one that the iframe's sandbox
+  // makes opaque.
+  const uint64_t agent_browsing_instance =
+      parent_ ? Top().browsing_instance_ : next_browsing_instance;
+  RegisterOriginAgentClusterResponse(url, origin_agent_cluster,
+                                     agent_browsing_instance);
+  const url::Origin committing_origin = SandboxedOrigin(
+      parent_ && url.SchemeIs(url::kDataScheme)
+          ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
+          : url::Origin::Create(url),
+      parent_ ? provisional_sandbox_ : SandboxFlags::kNone);
+  const OriginAgentClusterIsolation agent_cluster = DecideOriginAgentCluster(
+      committing_origin, origin_agent_cluster, agent_browsing_instance);
   const bool may_store = CanStoreDocument(old_document, next_browsing_instance);
   // A document that the back/forward cache takes has pagehide, persisted,
   // and visibilitychange in place of its unload events, as Chrome's renderer
@@ -3050,6 +3120,11 @@ Document* PageFrame::CommitNavigation(
       return nullptr;
     }
   }
+  // The session history holds its origin now, but an opaque one.
+  if (MayAskForOriginAgentCluster(committing_origin)) {
+    Top().origin_agent_clusters_.NoteCommitted(agent_browsing_instance,
+                                               committing_origin);
+  }
   const GURL old_url(old_document.UrlForBinding());
   const base::TimeTicks unload_event_start = old_document.UnloadEventStart();
   const base::TimeTicks unload_event_end = old_document.UnloadEventEnd();
@@ -3066,9 +3141,9 @@ Document* PageFrame::CommitNavigation(
   if (!parent_ && next_browsing_instance != browsing_instance_) {
     SetOpener(nullptr);
   }
-  Document& document =
-      CommitDocument(current_->number(), url, navigation_start, connection,
-                     isolation, policy_headers, xml_content_type);
+  Document& document = CommitDocument(
+      current_->number(), url, navigation_start, connection, isolation,
+      policy_headers, origin_agent_cluster, agent_cluster, xml_content_type);
   if (!parent_) {
     browsing_instance_ = next_browsing_instance;
     browsing_instances_[document.DefaultView()->DocumentId()] =
@@ -3424,6 +3499,61 @@ uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
                                             : ++last_browsing_instance_;
 }
 
+void PageFrame::RegisterOriginAgentClusterResponse(
+    const GURL& url,
+    OriginAgentClusterValue requested,
+    uint64_t browsing_instance) {
+  const url::Origin origin = url::Origin::Create(url);
+  if (!MayAskForOriginAgentCluster(origin)) {
+    return;
+  }
+  PageFrame& top = Top();
+  OriginAgentClusters& clusters = top.origin_agent_clusters_;
+  if (requested != OriginAgentClusterValue::kAbsent &&
+      clusters.RecordRequest(origin)) {
+    // FrameTree::RegisterExistingOriginAsHavingDefaultIsolation(): a frame
+    // whose document's opaque origin, of a sandbox or a data: URL, has it as
+    // its precursor counts as one of it.
+    std::vector<const PageFrame*> frames = {&top};
+    while (!frames.empty()) {
+      const PageFrame* const frame = frames.back();
+      frames.pop_back();
+      const url::Origin& shown = frame->window_->GetSecurityOrigin();
+      if (shown.opaque() && shown.GetTupleOrPrecursorTupleIfOpaque() ==
+                                origin.GetTupleOrPrecursorTupleIfOpaque()) {
+        clusters.RegisterDefault(top.browsing_instance_, origin);
+      }
+      for (const std::unique_ptr<PageFrame>& child : frame->children_) {
+        frames.push_back(child.get());
+      }
+    }
+  }
+  clusters.RegisterResponse(browsing_instance, origin, requested);
+}
+
+OriginAgentClusterIsolation PageFrame::DecideOriginAgentCluster(
+    const url::Origin& origin,
+    OriginAgentClusterValue requested,
+    uint64_t browsing_instance) {
+  const OriginAgentClusters& clusters = Top().origin_agent_clusters_;
+  if (MayAskForOriginAgentCluster(origin)) {
+    return clusters.Determine(browsing_instance, origin, requested);
+  }
+  // CreateNonIsolatedByDefault(), and the process of the documents of its
+  // precursor's origin, as Chrome commits a data: URL's document in its
+  // initiator's process, and an about:blank that takes its origin with it.
+  const url::Origin precursor =
+      url::Origin::Create(origin.GetTupleOrPrecursorTupleIfOpaque().GetURL());
+  if (!origin.opaque() || !MayAskForOriginAgentCluster(precursor)) {
+    return {};
+  }
+  return {.origin_keyed_process =
+              clusters
+                  .Determine(browsing_instance, precursor,
+                             OriginAgentClusterValue::kAbsent)
+                  .origin_keyed_process};
+}
+
 void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   v8::Isolate* const isolate = runner_->isolate();
   const v8::HandleScope handle_scope(isolate);
@@ -3723,6 +3853,8 @@ Document& PageFrame::CommitDocument(
     const PageConnection& connection,
     PageCrossOriginIsolation isolation,
     const PermissionsPolicyHeaders& policy_headers,
+    OriginAgentClusterValue origin_agent_cluster,
+    OriginAgentClusterIsolation agent_cluster,
     const std::optional<std::u16string>& xml_content_type) {
   // What the Session said of its page's agent cluster, and whether its own
   // document isolation policy, or a data: URL's initiator's, gives it an agent
@@ -3801,14 +3933,21 @@ Document& PageFrame::CommitDocument(
                        headerless, response_sandboxed);
   origin_sandboxed_ = provisional_origin_sandboxed_ || response_sandboxed;
   response_sandboxed_ = response_sandboxed;
+  // is_origin_keyed_for_renderer: its agent cluster is keyed by its origin
+  // where the browser decided so, and where its origin is opaque or its agent
+  // cluster cross-origin isolated.
+  const bool origin_keyed = agent_cluster.origin_keyed || origin.opaque() ||
+                            agent_isolated || isolated_by_dip;
   // Blink keeps the window of a frame's initial about:blank for a document of
-  // its origin and isolation, as DocumentLoader::CommitNavigation() reuses
-  // it (but see CommitWithoutNetwork()). A top-level frame's initial
-  // about:blank has an opaque origin, so it never does, and one whose window
-  // the back/forward cache took has none.
+  // its origin, agent cluster and isolation, as
+  // DocumentLoader::CommitNavigation() reuses it (but see
+  // CommitWithoutNetwork()). A top-level frame's initial about:blank has an
+  // opaque origin, so it never does, and one whose window the back/forward
+  // cache took has none.
   const bool reuse_window =
       window_ && window_->GetDocument().IsInitialEmptyDocument() &&
       window_->GetDocument().GetOrigin().IsSameOriginWith(origin) &&
+      window_->AgentClusterOriginKeyed() == origin_keyed &&
       window_->CrossOriginIsolatedCapability() == isolated &&
       window_->IsolatedByDocumentPolicy() == isolated_by_dip &&
       window_->GetDocument().IsCredentialless() == credentialless;
@@ -3821,6 +3960,7 @@ Document& PageFrame::CommitDocument(
     }
     EndOldDocumentInWindow();
     window_->SetAgentCrossOriginIsolated(agent_isolated);
+    window_->SetInOriginKeyedProcess(agent_cluster.origin_keyed_process);
     window_->SetDocumentId(SendDocumentCommitted(committed));
   } else {
     // The frame keeps its WindowProxy, which takes the new window, as
@@ -3853,6 +3993,8 @@ Document& PageFrame::CommitDocument(
     window_->BindToContext(isolate, context);
     window_->SetAgentCrossOriginIsolated(agent_isolated);
     window_->SetIsolatedByDocumentPolicy(isolated_by_dip);
+    window_->SetAgentClusterOriginKeyed(origin_keyed);
+    window_->SetInOriginKeyedProcess(agent_cluster.origin_keyed_process);
     AttachWindow(connection, committed);
   }
   const v8::Context::Scope context_scope(context());
@@ -3913,6 +4055,13 @@ Document& PageFrame::CommitDocument(
   document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();
+  // NavigationRequest::ProcessOriginAgentClusterEndResult(), once the browser
+  // has heard of the commit, of what the browser decided, which a sandbox's
+  // opaque origin has none of.
+  if (std::optional<std::string> warning = OriginAgentClusterWarning(
+          url, origin_agent_cluster, agent_cluster.origin_keyed)) {
+    window_->AddConsoleMessage(ConsoleLevel::kWarning, *std::move(warning));
+  }
   // The reused window's CookieStore listens as its new document.
   if (cookie_store) {
     cookie_store->DocumentChanged();
