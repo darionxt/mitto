@@ -1920,7 +1920,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // its number once the request has it.
   provisional_->SetNumber(runner_->requests().StartNavigation(
       request.initiator, std::move(page_request), *provisional_));
-  navigation_numbers_.push_back(provisional_->number());
+  KeepNavigationNumber();
 }
 
 bool PageFrame::MayShowSrcdoc(const NavigationRequest& request) const {
@@ -1943,6 +1943,15 @@ bool PageFrame::IsSelfReferential(const GURL& url) const {
     }
   }
   return false;
+}
+
+void PageFrame::KeepNavigationNumber() {
+  // A message of mixed content comes before the end of the navigation that it
+  // names, so a number whose end has come, its request no longer open, goes.
+  std::erase_if(navigation_numbers_, [this](uint64_t number) {
+    return !runner_->requests().IsOpen(number);
+  });
+  navigation_numbers_.push_back(provisional_->number());
 }
 
 void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
@@ -2708,7 +2717,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   provisional_->SetNumber(
       runner_->requests().StartTraversal(std::move(traversal), *provisional_));
-  navigation_numbers_.push_back(provisional_->number());
+  KeepNavigationNumber();
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
@@ -2749,8 +2758,10 @@ PageFrame* PageFrame::FindFrameOfDocument(uint64_t document) {
 
 bool PageFrame::MixedContentFound(const PageMixedContent& found,
                                   const Window& mixed_content) {
-  // The frame numbers its navigations in the order it starts them.
-  if (!std::ranges::binary_search(navigation_numbers_, found.navigation)) {
+  // The frame numbers its navigations in the order it starts them, and the
+  // Session names one only before its end.
+  if (!std::ranges::binary_search(navigation_numbers_, found.navigation) ||
+      !runner_->requests().IsOpen(found.navigation)) {
     return false;
   }
   if (!provisional_ || provisional_->number() != found.navigation) {
@@ -2934,7 +2945,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
   }
   provisional_->SetNumber(
       runner_->requests().StartTraversal(std::move(traversal), *provisional_));
-  navigation_numbers_.push_back(provisional_->number());
+  KeepNavigationNumber();
   dispatch_navigate_event();
   return true;
 }

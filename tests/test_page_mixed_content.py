@@ -131,6 +131,13 @@ _FRAMES: dict[str, str] = {
         " tell('inner load ' + h)\"></iframe>"
         "<script>setTimeout(() => { i.src = '{INS}/x?n=nested'; }, 100);</script>"
     ),
+    # A frame whose keepalive fetch() is redirected to an insecure URL a second later, once a javascript: URL's string
+    # has taken the place of its document.
+    "keepalive-replaced": (
+        "<!doctype html><script>fetch('{PAGE}/redirect?delay=1&to={INS}/x%3Fn%3Dreplaced',"
+        " {keepalive: true, mode: 'no-cors'}).catch(() => {});"
+        " setTimeout(() => { location.href = \"javascript:'replaced'\"; }, 100);</script>"
+    ),
 }
 # A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
 # page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
@@ -368,6 +375,9 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         1000,
     ),
+    # And a keepalive fetch() of a frame's document that a replacement took the place of, which Chrome's browser hears
+    # of as no navigation, so it holds the redirect to the same document still.
+    "keepalive-replaced": ("<iframe src='{PAGE}/frame?n=keepalive-replaced'></iframe>", [], 2500),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -655,6 +665,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             content_type = "image/gif"
             body = _PIXEL
         elif path == "/redirect":
+            time.sleep(float(q.get("delay", "0")))
             status = int(q.get("status", "302"))
             lines.append(("Location", q["to"]))
             body = b""

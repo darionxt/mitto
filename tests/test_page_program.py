@@ -2070,11 +2070,17 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
 _MIXED_CONTENT_FOUND = 324
 
 
-def _mixed_content(document: int, navigation: int, flags: int = 0) -> bytes:
-    """A message of mixed content for `document`, which its own document makes mixed content, of navigation
-    `navigation`, with `flags`, an insecure URL, the same before redirects, and no source location."""
+def _mixed_content(document: int, navigation: int, flags: int = 0, mixed: int | None = None) -> bytes:
+    """A message of mixed content for `document`, which document `mixed`, or its own, makes mixed content, of
+    navigation `navigation`, with `flags`, an insecure URL, the same before redirects, and no source location."""
     url = _sized(b"http://www.example.test/frame")
-    return struct.pack("<QQQB", document, document, navigation, flags) + url + url + _sized(b"") + bytes(8)
+    return (
+        struct.pack("<QQQB", document, document if mixed is None else mixed, navigation, flags)
+        + url
+        + url
+        + _sized(b"")
+        + bytes(8)
+    )
 
 
 @pytest.mark.parametrize(
@@ -2088,7 +2094,7 @@ def _mixed_content(document: int, navigation: int, flags: int = 0) -> bytes:
         ),
         pytest.param(
             _mixed_content(2, 7),
-            "mixed content of request 7, which was never a navigation of the frame of document 2",
+            "mixed content of request 7, which is no open navigation of the frame of document 2",
             id="never-a-navigation",
         ),
     ],
@@ -2102,6 +2108,57 @@ def test_a_page_refuses_mixed_content_that_no_navigation_of_its_frame_found(
     session.send(_MIXED_CONTENT_FOUND, payload)
 
     assert session.refusal() == why
+
+
+_IFRAME_KIND = 11
+_ERR_ABORTED = -3
+
+
+@pytest.mark.parametrize("ended", [False, True], ids=["let-go", "ended"])
+def test_a_page_takes_mixed_content_of_a_navigation_only_until_its_end(session: _Session, ended: bool) -> None:
+    # A frame's navigation that a second one takes the place of, which the Page lets go of: mixed content of it is
+    # dropped until its end comes, and refused after, as the Session sends it before the end.
+    session.start()
+    _loaded(session)
+    numbers: list[int] = []
+    cancelled: list[int] = []
+    for call, script in enumerate(
+        (
+            "const f = document.createElement('iframe'); document.body.append(f); f.src = '/first'; 1",
+            "f.src = '/second'; 2",
+        ),
+        start=1,
+    ):
+        session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+        # The frame's request, and the script's result, in either order.
+        answered = False
+        while len(numbers) < call or not answered:
+            message_type, payload = session.receive()
+            if message_type == _REQUEST and payload[16] == _IFRAME_KIND:
+                numbers.append(struct.unpack_from("<Q", payload, 8)[0])
+            elif message_type == _CANCEL:
+                cancelled.append(struct.unpack("<Q", payload)[0])
+            elif message_type == _EVALUATED:
+                assert struct.unpack_from("<QB", payload) == (call, 0), payload
+                answered = True
+    assert cancelled == numbers[:1]
+    # The frame's initial about:blank, whose parent is the page's document.
+    frame = next(
+        struct.unpack_from("<Q", document)[0]
+        for document in session.documents
+        if struct.unpack_from("<Q", document, 10)[0] == 2
+    )
+    if ended:
+        _end(session, numbers[0], _ERR_ABORTED)
+
+    session.send(_MIXED_CONTENT_FOUND, _mixed_content(frame, numbers[0], mixed=2))
+
+    if ended:
+        assert session.refusal() == (
+            f"mixed content of request {numbers[0]}, which is no open navigation of the frame of document {frame}"
+        )
+    else:
+        assert session.evaluate("'alive'", call=3) == (False, '"alive"')
 
 
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:

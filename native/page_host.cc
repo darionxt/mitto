@@ -2794,15 +2794,16 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
         RestrictsMixedContent(
             LastCommittedOriginOf(TopDocumentOf(context_id))) ||
         RestrictsMixedContent(LastCommittedOriginOf(context_id));
-    // A Page that has exited keeps its documents until it is closed, as a
-    // crashed renderer's frame keeps its document's data in the browser until
-    // the frame is made again or closed.
+    // While the document lives, as KeepAliveURLLoader::GetInitiator() finds
+    // its RenderFrameHost: through a replacement too, which Chrome's browser
+    // hears of as no navigation, and after the Page has exited, until it is
+    // closed, as a crashed renderer's frame keeps its document's data in the
+    // browser until the frame is made again or closed.
     checks.keepalive_document_lives = base::BindRepeating(
         [](const base::WeakPtr<PageHost>& host, uint64_t document) {
-          return host && (host->contexts_.contains(document) ||
-                          host->stored_documents_.contains(document));
+          return host && host->BrowserDocumentLives(document);
         },
-        GetWeakPtr(), context_id);
+        GetWeakPtr(), context.replaced_first.value_or(context_id));
   }
   if (asked.deferred) {
     deferred_bytes_ += deferred_size;
@@ -3406,6 +3407,19 @@ bool PageHost::InheritsResponseSandbox(uint64_t document) const {
     }
   }
   return false;
+}
+
+bool PageHost::BrowserDocumentLives(uint64_t document) const {
+  const auto counts_as = [document](uint64_t id, const Context& context) {
+    return context.replaced_first.value_or(id) == document;
+  };
+  return std::ranges::any_of(contexts_,
+                             [&](const auto& entry) {
+                               return counts_as(entry.first, entry.second);
+                             }) ||
+         std::ranges::any_of(stored_documents_, [&](const auto& entry) {
+           return counts_as(entry.first, entry.second.context);
+         });
 }
 
 void PageHost::PushConsoleError(std::string message) {
@@ -5275,6 +5289,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context = old;
       context.url_before_open.reset();
       context.response_urls.clear();
+      if (!context.replaced_first) {
+        context.replaced_first = committed.replaces;
+      }
       // Its cookie URL is its own URL, which a navigation within the old
       // document may have changed, as Blink's DocumentInit has it for the
       // cloned navigation, so an about:blank's or a srcdoc's result, and the

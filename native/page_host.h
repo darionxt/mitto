@@ -382,6 +382,10 @@ class PageHost final : public PageChannel::Delegate {
     // A document's URL as it was before document.open() gave it another,
     // until a navigation within the document commits one.
     std::optional<GURL> url_before_open;
+    // For a replacement, the first document whose place a replacement took,
+    // through any replacements since: the one document that Chrome's browser
+    // counts them all as, since it hears of no navigation of a replacement.
+    std::optional<uint64_t> replaced_first;
     // A document's origin, its URL's, or for a frame's initial about:blank its
     // parent's; a worker's, its creator's, or an opaque one for data:.
     url::Origin origin;
@@ -691,6 +695,10 @@ class PageHost final : public PageChannel::Delegate {
   // Whether the response of `document`, or of a document above it, sandboxed
   // its origin, which its sandbox flags carry to each document under it.
   bool InheritsResponseSandbox(uint64_t document) const;
+  // Whether `document`, or a replacement that took its place, is still the
+  // Page's or in its back/forward cache, as Chrome's browser counts a
+  // replacement as the same document (Context::replaced_first).
+  bool BrowserDocumentLives(uint64_t document) const;
   // RenderFrameHostImpl::GetLastCommittedOrigin() of document `id`, opaque
   // where a response's Content-Security-Policy sandboxed it.
   url::Origin LastCommittedOriginOf(uint64_t id) const;

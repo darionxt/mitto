@@ -874,6 +874,26 @@
    ],
    "console": []
   },
+  "keepalive-replaced": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=keepalive-replaced"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?delay=1&to=http://b.test:H/x%3Fn%3Dreplaced"
+    ]
+   ],
+   "console": []
+  },
   "form-get": {
    "ended": {
     "net_error": -20

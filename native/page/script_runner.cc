@@ -444,7 +444,7 @@ void ScriptRunner::ReportMixedContentFound(const PageMixedContent& found) {
   if (!frame->MixedContentFound(found, *mixed_window)) {
     refuse_.Run(base::StrCat(
         {"mixed content of request ", base::NumberToString(found.navigation),
-         ", which was never a navigation of the frame of document ",
+         ", which is no open navigation of the frame of document ",
          base::NumberToString(found.document)}));
   }
 }
