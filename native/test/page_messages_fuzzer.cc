@@ -149,6 +149,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           for (const std::string& key : frame->request.expected_public_keys) {
             CHECK(key.empty() || key.size() == mitto::kEd25519PublicKeySize);
           }
+          // Only a navigation submits a form or says where it started.
+          CHECK(!frame->request.form_submission ||
+                frame->request.kind == mitto::PageRequestKind::kNavigation ||
+                mitto::IsFrameNavigationKind(frame->request.kind));
+          CHECK((frame->request.source_url.empty() &&
+                 frame->request.source_line == 0 &&
+                 frame->request.source_column == 0) ||
+                frame->request.kind == mitto::PageRequestKind::kNavigation ||
+                mitto::IsFrameNavigationKind(frame->request.kind));
+          CHECK(base::IsStringUTF8AllowingNoncharacters(
+              frame->request.source_url));
           // Read back, it is the same frame.
           CHECK_EQ(mitto::EncodeRequest(frame->document, frame->request)
                        .substr(mitto::kFrameHeaderSize),
@@ -230,14 +241,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                    !frame->local_navigation_url.empty());
           CHECK(base::IsStringUTF8AllowingNoncharacters(
               frame->local_navigation_url));
-          CHECK_EQ(payload.size(), 17u + frame->local_navigation_url.size());
+          CHECK_EQ(payload.size(), 21u + frame->local_navigation_url.size());
           // Read back, it is the same frame.
-          CHECK_EQ(
-              mitto::EncodeAboutBlankNavigation(
-                  frame->document, frame->about_blank_initiator,
-                  frame->local_navigation_kind, frame->local_navigation_url)
-                  .substr(mitto::kFrameHeaderSize),
-              payload);
+          CHECK_EQ(mitto::EncodeAboutBlankNavigation(
+                       frame->document, frame->about_blank_initiator,
+                       frame->local_navigation_kind,
+                       frame->local_navigation_policy_count,
+                       frame->local_navigation_url)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
           break;
         case mitto::PageMessage::kDocumentOpened:
           CHECK_NE(frame->opener, mitto::kNoDocument);
@@ -329,6 +341,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                        .substr(mitto::kFrameHeaderSize),
                    payload);
           break;
+        case mitto::PageMessage::kPolicyAdded:
+          CHECK(base::IsStringUTF8AllowingNoncharacters(frame->policy_added));
+          CHECK_EQ(
+              mitto::EncodePolicyAdded(frame->document, frame->policy_added)
+                  .substr(mitto::kFrameHeaderSize),
+              payload);
+          break;
         case mitto::PageMessage::kFrameAttributes:
           CHECK_EQ(mitto::EncodeFrameAttributes(
                        frame->document, frame->frame_credentialless,
@@ -414,6 +433,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kIsolation:
         case mitto::PageMessage::kRestore:
         case mitto::PageMessage::kRedirect:
+        case mitto::PageMessage::kViolation:
           // Only a Session sends these.
           NOTREACHED();
       }

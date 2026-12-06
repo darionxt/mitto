@@ -163,6 +163,21 @@ source_set("content_security_policy") {
   public_deps = [ "//url" ]
 }
 
+# The Content-Security-Policy checks that Chrome's browser holds a frame's
+# navigations to, which the library makes of a Page's and the Page of those to
+# data: and blob: URLs, which it answers itself.
+source_set("navigation_csp") {
+  sources = [
+    "navigation_csp.cc",
+    "navigation_csp.h",
+  ]
+  deps = [ "//base" ]
+  public_deps = [
+    ":content_security_policy",
+    "//url",
+  ]
+}
+
 # Opaque Response Blocking, as Chrome's network service holds a renderer's
 # requests of mode no-cors to it, which the library holds a Page's to.
 source_set("orb") {
@@ -338,6 +353,7 @@ shared_library("mitto_core") {
     ":content_security_policy",
     ":icu_data",
     ":mime_types",
+    ":navigation_csp",
     ":orb",
     ":page_channel",
     ":string_hasher",

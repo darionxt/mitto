@@ -44,11 +44,12 @@ inline constexpr size_t kFrameHeaderSize = 8;
 inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 
 // What a kRequest's payload holds beside its URL, method, header lines,
-// referrer, public keys and body: the document's ID, the number, nine bytes of
-// kind, flags, modes, policy, priority and the cache and redirect modes, the
-// target, four sizes, the count of keys and the byte that says whether a body
-// follows.
-inline constexpr size_t kRequestOverhead = 51;
+// referrer, public keys, source URL and body: the document's ID, the number,
+// nine bytes of kind, flags, modes, policy, priority and the cache and
+// redirect modes, the target, four sizes, the count of keys, the byte of a
+// form's submission, the source URL's size, its line and column, and the byte
+// that says whether a body follows.
+inline constexpr size_t kRequestOverhead = 64;
 
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
@@ -235,13 +236,14 @@ enum class PageMessage : uint32_t {
   kSameDocumentNavigation = 71,
   // To the Session: the ID of a frame's document, the ID of the document that
   // has started a navigation of the frame to about:blank or to a data: URL,
-  // which commits without the network from a later task, and a byte for which
+  // or of the parent of a frame whose srcdoc it navigates to, which commits
+  // without the network from a later task, and a byte for which
   // (PageLocalNavigationKind). The about:blank takes the origin, embedder
-  // policy and cookie URL that its initiator has now, and the data: URL's
-  // document the embedder policy, as the browser's NavigationRequest holds
-  // them from its start, whether or not the initiator is still there when it
-  // commits. Kind 2, with no initiator, says that the one that waited ended
-  // with no document.
+  // policy and cookie URL that its initiator has now, the data: URL's
+  // document the embedder policy, and the srcdoc the parent's policies, as
+  // the browser's NavigationRequest holds them from its start, whether or not
+  // the initiator is still there when it commits. Kind 2, with no initiator,
+  // says that the one that waited ended with no document.
   kAboutBlankNavigation = 72,
   // To the Session: the ID of a document, and the ID of the document of
   // another window, of its origin, that has opened it with document.open(),
@@ -334,6 +336,17 @@ enum class PageMessage : uint32_t {
   // To the Session: the number of a request whose kRedirect the Page took and
   // whose redirect it follows, a 64-bit number.
   kFollowRedirect = 321,
+  // To the Session: the content of a meta element whose http-equiv is
+  // Content-Security-Policy, which the document that it names took, in the
+  // head, as Blink's HttpEquiv adds it to the document's policy container,
+  // an enforced policy that the browser's PolicyContainerHost keeps too.
+  kPolicyAdded = 322,
+  // To the Page: a violation of a document's policies that the Session found
+  // as one of its navigations started or followed a redirect, as PageViolation
+  // says, which Chrome's browser reports to that document's frame with
+  // LocalFrame::ReportContentSecurityPolicyViolation(). It comes before the
+  // end of a navigation that it refuses.
+  kViolation = 323,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -826,6 +839,16 @@ struct PageRequest {
   // kRequestBodyEnded, as a ReadableStream gives it: no body here, a method
   // with a body, and no keepalive.
   bool streams_body = false;
+  // A navigation of a form's submission, which its initiator's form-action
+  // holds as it starts and at each redirect, as Blink's
+  // BeginNavigationParams::is_form_submission says it. Only a navigation.
+  bool form_submission = false;
+  // Where a navigation started, as Blink's FrameLoadRequest captured it: the
+  // script's URL, line and column, or the parser's, which a violation that it
+  // causes names. Empty and 0 for any request that is not a navigation.
+  std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
 };
 
 // How much more of a request's body a Page has taken, or, for a body that
@@ -915,6 +938,37 @@ struct PageIsolation {
 struct PageRedirect {
   uint64_t number = 0;
   std::string new_url;
+};
+
+// A violation that the Session found, as Chrome's network::mojom::CSPViolation
+// carries it, but for the report endpoints, since Reporting is left out.
+struct PageViolation {
+  PageViolation();
+  PageViolation(const PageViolation&);
+  PageViolation(PageViolation&&);
+  PageViolation& operator=(const PageViolation&);
+  PageViolation& operator=(PageViolation&&);
+  ~PageViolation();
+
+  // The document that hears of it, a window's.
+  uint64_t document = 0;
+  // Whether the policy only reports.
+  bool report_only = false;
+  // The directive of the policy that held the URL, which may be the fallback
+  // of the effective one, and the effective one, as Chrome names them.
+  std::string directive;
+  std::string effective_directive;
+  // The line that the console shows, as the network service wrote it.
+  std::string console_message;
+  // In UTF-8: the URL that the policy blocked, as much of it as the document
+  // may see.
+  std::string blocked_url;
+  // The policy's header value.
+  std::string header;
+  // Where the navigation started, as much of it as the document may see.
+  std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
 };
 
 // What the headers of the response of navigation `navigation` say of its
@@ -1014,6 +1068,11 @@ enum class PageLocalNavigationKind : uint8_t {
   // Chrome's browser fails with ERR_FILE_NOT_FOUND, and the frame keeps its
   // document. Its URL follows.
   kBlobUrlNotFound = 5,
+  // An iframe's srcdoc, which commits as a document of source 3. Its
+  // initiator is the frame's parent's document, whose policies it takes as
+  // they are now, as the browser's NavigationPolicyContainerBuilder keeps
+  // its parent's from its start.
+  kSrcdoc = 6,
 };
 
 // Whether a navigation of type 72 of `kind` ended, and so names no initiator.
@@ -1483,6 +1542,8 @@ struct FrameFromPage {
   uint64_t deferred_to_send = 0;
   // kFollowRedirect.
   uint64_t redirect_followed = 0;
+  // kPolicyAdded: the meta element's content.
+  std::string policy_added;
   // kCookieStoreGet.
   PageCookieStoreGet cookie_store_get;
   // kCookieStoreSet.
@@ -1515,11 +1576,13 @@ struct FrameFromPage {
   uint64_t upload_progress_taken = 0;
   // kSameDocumentNavigation: the document's new URL.
   std::string same_document_url;
-  // kAboutBlankNavigation: the document that started it, what it is, and the
+  // kAboutBlankNavigation: the document that started it, what it is, how
+  // many of the initiator's policies, the first, its document takes, and the
   // URL of a blob: one.
   uint64_t about_blank_initiator = kNoDocument;
   PageLocalNavigationKind local_navigation_kind =
       PageLocalNavigationKind::kAboutBlank;
+  uint32_t local_navigation_policy_count = 0;
   std::string local_navigation_url;
   // kDocumentOpened: the document that opened it.
   uint64_t opener = kNoDocument;
@@ -1594,6 +1657,8 @@ struct FrameFromSession {
   uint64_t restore = 0;
   // kRedirect.
   PageRedirect redirect;
+  // kViolation.
+  PageViolation violation;
   // kPermissionsPolicy.
   PagePermissionsPolicy permissions_policy;
   // kStorageEntries.
@@ -1656,6 +1721,10 @@ std::string EncodeIsolation(const PageIsolation& isolation);
 // The URL fits in a frame.
 std::string EncodeRedirect(const PageRedirect& redirect);
 std::string EncodeFollowRedirect(uint64_t number);
+std::string EncodePolicyAdded(uint64_t document, std::string_view content);
+// Whether `violation` fits in a frame, which EncodeViolation() needs.
+bool ViolationFits(const PageViolation& violation);
+std::string EncodeViolation(const PageViolation& violation);
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy);
 std::string EncodeGetCookies(uint64_t document, uint64_t question);
 // `line` is at most kMaxCookieLineSize bytes.
@@ -1715,10 +1784,12 @@ std::string EncodeDocumentStored(uint64_t document);
 std::string EncodeRestore(uint64_t number);
 std::string EncodeDocumentRestored(uint64_t document);
 std::string EncodeDocumentEvicted(uint64_t document);
-// `url` is a blob: one's, for a kind that names it, and empty for another.
+// `policy_count` is how many of the initiator's policies the document takes,
+// and `url` a blob: one's, for a kind that names it, and empty for another.
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
                                        PageLocalNavigationKind kind,
+                                       uint32_t policy_count,
                                        std::string_view url = {});
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener);
 std::string EncodeStorageBind(uint64_t document, const PageStorageBind& bind);

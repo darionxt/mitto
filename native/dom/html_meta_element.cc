@@ -37,6 +37,7 @@
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/http_refresh_scheduler.h"
+#include "mitto/dom/navigation_client.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
 
@@ -165,15 +166,20 @@ void HTMLMetaElement::ProcessContentSecurityPolicy(
   // HttpEquiv::ProcessHttpEquivContentSecurityPolicy(): an enforced policy,
   // whose 'self' is the window's origin or, for an opaque one, the origin it
   // was made from, as Blink's ParseContentSecurityPolicies() takes it.
+  // The browser keeps it in the document's policy container too, which
+  // holds the document's navigations and its keepalive requests to it.
   if (base::EqualsCaseInsensitiveASCII(http_equiv,
                                        u"content-security-policy")) {
+    const std::string utf8 = base::UTF16ToUTF8(content);
     csp.AddPolicies(network::ParseContentSecurityPolicies(
-        base::UTF16ToUTF8(content),
-        network::ContentSecurityPolicyType::kEnforce,
+        utf8, network::ContentSecurityPolicyType::kEnforce,
         network::ContentSecurityPolicySource::kMeta,
         window->GetSecurityOrigin()
             .GetTupleOrPrecursorTupleIfOpaque()
             .GetURL()));
+    if (NavigationClient* const client = window->GetNavigationClient()) {
+      client->DidAddContentSecurityPolicy(*window, utf8);
+    }
   } else {
     csp.ReportReportOnlyInMeta(content);
   }
