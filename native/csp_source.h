@@ -10,6 +10,7 @@
 #ifndef MITTO_CSP_SOURCE_H_
 #define MITTO_CSP_SOURCE_H_
 
+#include <optional>
 #include <string>
 
 #include "mitto/content_security_policy.h"
@@ -36,6 +37,16 @@ bool CheckCSPSource(const CSPSource& source,
                     const CSPSource& self_source,
                     CSPSourceContext context,
                     bool has_followed_redirect);
+
+// The intersection of two sources, or none, for CSP Embedded Enforcement. Each
+// has a scheme, its origin's where its expression had none.
+// https://w3c.github.io/webappsec-cspee/#intersection-source-expressions
+std::optional<CSPSource> CSPSourcesIntersect(const CSPSource& source_a,
+                                             const CSPSource& source_b);
+
+// Whether `source_a` subsumes `source_b`, each with a scheme as above.
+// https://w3c.github.io/webappsec-cspee/#subsume-source-expressions
+bool CSPSourceSubsumes(const CSPSource& source_a, const CSPSource& source_b);
 
 // The source as a policy writes it.
 std::string ToString(const CSPSource& source);

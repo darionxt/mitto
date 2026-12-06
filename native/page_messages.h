@@ -63,6 +63,11 @@ inline constexpr size_t kMaxConsoleTextSize = kMaxPayloadSize - 1;
 // The longest line that one kSetCookie carries, after its document's ID.
 inline constexpr size_t kMaxCookieLineSize = kMaxPayloadSize - 8;
 
+// The longest csp attribute of a frame that a Frame attributes message
+// carries, as RenderFrameHostImpl's ValidateIframeAttributeHeaderValue() and
+// Blink's HTMLIFrameElement cap it.
+inline constexpr size_t kMaxCspAttributeSize = 4096;
+
 // The number of the request that the Session makes when the Page opens: its
 // navigation, whose response is the Page's document. The Page numbers its own
 // requests from 1 up.
@@ -1561,9 +1566,11 @@ struct FrameFromPage {
   // kDocumentCommitted.
   PageDocumentCommitted committed;
   // kFrameAttributes: whether the frame's element is credentialless, and
-  // whether its sandbox withholds downloads.
+  // whether its sandbox withholds downloads, and its csp attribute, empty for
+  // none.
   bool frame_credentialless = false;
   bool frame_downloads_sandboxed = false;
+  std::string frame_csp_attribute;
   // kWorkerStarted.
   PageWorkerStarted worker_started;
   // kContextGone.
@@ -1767,9 +1774,11 @@ std::string EncodeStorageBuckets(uint64_t document,
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer);
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast);
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed);
+// `csp_attribute` is at most kMaxCspAttributeSize bytes.
 std::string EncodeFrameAttributes(uint64_t document,
                                   bool credentialless,
-                                  bool downloads_sandboxed);
+                                  bool downloads_sandboxed,
+                                  std::string_view csp_attribute);
 std::string EncodeWorkerStarted(const PageWorkerStarted& started);
 std::string EncodeContextGone(uint64_t context);
 // `url` is at most kMaxPayloadSize - 8 bytes.

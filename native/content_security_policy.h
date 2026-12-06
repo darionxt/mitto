@@ -7,11 +7,13 @@
 // A Content-Security-Policy as Chrome's network service parses it, from a
 // response's header lines or a meta element, and holds a URL to it, which the
 // library and the Page share: network::mojom::ContentSecurityPolicy, its
-// parser and CSPContext, ported with the upstream names kept. A Page has no
+// parser and CSPContext, and the subsumption and Allow-CSP-From checks of CSP
+// Embedded Enforcement, ported with the upstream names kept. A Page has no
 // fenced frames, so nothing here checks an opaque one.
 //
 // Upstream: services/network/public/mojom/content_security_policy.mojom
 // Upstream: services/network/public/mojom/integrity_algorithm.mojom
+// Upstream: services/network/public/mojom/origin_or_wildcard_header_value.mojom
 // Upstream: services/network/public/cpp/content_security_policy/content_security_policy.h
 // Upstream: services/network/public/cpp/content_security_policy/csp_context.h
 
@@ -27,8 +29,10 @@
 #include <vector>
 
 #include "base/containers/flat_map.h"
+#include "base/containers/span.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 #include "url/third_party/mozilla/url_parse.h"
 
 namespace mitto::network {
@@ -400,6 +404,73 @@ bool ShouldTreatAsPublicAddress(
 // Gives an http: URL that is not potentially trustworthy the https: scheme,
 // and port 443 for 80.
 void UpgradeInsecureRequest(GURL* url);
+
+// The value of a response's Allow-CSP-From: *, an origin, or the console's
+// words for one that is neither.
+struct OriginOrWildcardHeaderValue {
+  enum class Tag : uint8_t {
+    kAllowStar,
+    kOrigin,
+    kErrorMessage,
+  };
+
+  OriginOrWildcardHeaderValue();
+  OriginOrWildcardHeaderValue(const OriginOrWildcardHeaderValue&);
+  OriginOrWildcardHeaderValue(OriginOrWildcardHeaderValue&&);
+  OriginOrWildcardHeaderValue& operator=(const OriginOrWildcardHeaderValue&);
+  OriginOrWildcardHeaderValue& operator=(OriginOrWildcardHeaderValue&&);
+  ~OriginOrWildcardHeaderValue();
+
+  static OriginOrWildcardHeaderValue NewAllowStar();
+  static OriginOrWildcardHeaderValue NewOrigin(url::Origin origin);
+  static OriginOrWildcardHeaderValue NewErrorMessage(std::string message);
+
+  bool is_allow_star() const { return tag == Tag::kAllowStar; }
+  bool is_origin() const { return tag == Tag::kOrigin; }
+  bool is_error_message() const { return tag == Tag::kErrorMessage; }
+
+  Tag tag = Tag::kAllowStar;
+  // kOrigin's.
+  url::Origin origin;
+  // kErrorMessage's.
+  std::string error_message;
+};
+
+// The Allow-CSP-From of a response, from its value as
+// HttpResponseHeaders::GetNormalizedHeader() joins its lines, or nullopt for
+// none.
+std::optional<OriginOrWildcardHeaderValue> ParseAllowCSPFromHeader(
+    const std::optional<std::string>& allow_csp_from);
+
+// Whether `policy`, an iframe's csp attribute as one policy, or nullopt for
+// none, may be what its frame's documents are required to enforce: it has no
+// report-uri or report-to, and `context`, the parent document's required
+// policy if it has one, subsumes it. Says why not in `error_message`.
+// https://w3c.github.io/webappsec-cspee/#iframe-csp-valid-attribute-value
+bool IsValidRequiredCSPAttr(const std::optional<ContentSecurityPolicy>& policy,
+                            const ContentSecurityPolicy* context,
+                            std::string& error_message);
+
+// Whether `policy_a` subsumes the list `policies_b`, all of whose policies
+// have the same self_origin.
+// https://w3c.github.io/webappsec-cspee/#subsume-policy-list
+bool Subsumes(const ContentSecurityPolicy& policy_a,
+              base::span<const ContentSecurityPolicy> policies_b);
+
+// Whether `allow_csp_from`, which may be null, allows `request_origin`.
+bool AllowCspFromAllowOrigin(const url::Origin& request_origin,
+                             const OriginOrWildcardHeaderValue* allow_csp_from);
+
+// Whether the response at `response_url` lets its embedder, of
+// `request_origin`, enforce any policy on it: a local scheme's, or one whose
+// `allow_csp_from` allows the embedder. Gives `required_csp` the self_origin
+// that it then has.
+// https://w3c.github.io/webappsec-cspee/#origin-allowed
+bool AllowsBlanketEnforcementOfRequiredCSP(
+    const url::Origin& request_origin,
+    const GURL& response_url,
+    const OriginOrWildcardHeaderValue* allow_csp_from,
+    ContentSecurityPolicy& required_csp);
 
 std::string ToString(CSPDirectiveName name);
 

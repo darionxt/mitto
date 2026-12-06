@@ -1,10 +1,12 @@
 #include "mitto/dom/html_frame_owner_element.h"
 
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
@@ -38,6 +40,66 @@ bool DoesParentAllowLazyLoadingChildren(const mitto::Document& document) {
   const Frame* const frame = window ? window->GetFrame() : nullptr;
   const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
   return !owner || owner->ShouldLazyLoadChildren();
+}
+
+// The longest csp attribute that an iframe keeps.
+constexpr size_t kMaxLengthCSPAttribute = 4096;
+
+// Blink's IsAsciiSpace(): a space, or a tab, line feed, line tabulation, form
+// feed or carriage return.
+bool IsCSPSpace(char16_t c) {
+  return c == ' ' || (c >= '\t' && c <= '\r');
+}
+
+bool IsCSPDirectiveNameCharacter(char16_t c) {
+  return base::IsAsciiAlphaNumeric(c) || c == '-';
+}
+
+bool IsCSPDirectiveValueCharacter(char16_t c) {
+  return IsCSPSpace(c) || (base::IsAsciiPrintable(c) && c != ',' && c != ';');
+}
+
+// MatchesTheSerializedCSPGrammar(): whether `value` is a serialized policy,
+// directives with names and values of the characters that they may have,
+// between semicolons.
+bool MatchesTheSerializedCSPGrammar(std::u16string_view value) {
+  size_t i = 0;
+  while (i < value.size()) {
+    while (i < value.size() && IsCSPSpace(value[i])) {
+      ++i;
+    }
+    // A directive's name, then its value after at least one space.
+    bool directive_name_found = false;
+    while (i < value.size() && IsCSPDirectiveNameCharacter(value[i])) {
+      ++i;
+      directive_name_found = true;
+    }
+    if (directive_name_found) {
+      bool space_found = false;
+      while (i < value.size() && IsCSPSpace(value[i])) {
+        ++i;
+        space_found = true;
+      }
+      if (space_found) {
+        while (i < value.size() && IsCSPDirectiveValueCharacter(value[i])) {
+          ++i;
+        }
+      }
+    }
+    if (i == value.size()) {
+      return true;
+    }
+    // At least one semicolon.
+    bool semicolon_found = false;
+    while (i < value.size() && value[i] == ';') {
+      ++i;
+      semicolon_found = true;
+    }
+    if (!semicolon_found) {
+      return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace
@@ -158,6 +220,16 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
   if (name.namespace_uri) {
     return;
   }
+  // HTMLIFrameElement::ParseAttribute() tells the browser of the element's
+  // attributes again when its src, id or name changes, when its csp or
+  // credentialless attribute does, and when its adauctionheaders comes or
+  // goes in a secure context.
+  bool did_change_attributes =
+      HasHTMLTagName(u"iframe") &&
+      (name.local_name == u"src" || name.local_name == u"id" ||
+       name.local_name == u"name") &&
+      ((old_value == nullptr) != (new_value == nullptr) ||
+       (old_value && *old_value != *new_value));
   if (name.local_name == u"srcdoc") {
     if (new_value) {
       SetLocation(kSrcdocUrl);
@@ -196,6 +268,43 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
     UpdateContainerPolicy();
   } else if (name.local_name == u"loading") {
     LoadingAttributeChanged(new_value);
+  } else if (name.local_name == u"csp" && HasHTMLTagName(u"iframe")) {
+    // HTMLIFrameElement::ParseAttribute(): a value with a line break, or that
+    // is no serialized policy or is too long, leaves the element none, with a
+    // console error, but its frame tells the browser of none only with its
+    // next change of attributes. Another value is the required policy of the
+    // frame's next navigation, which the browser hears of at once.
+    Window* const window = GetDocument().DefaultView();
+    if (new_value &&
+        (new_value->find_first_of(u"\n\r") != std::u16string::npos ||
+         !MatchesTheSerializedCSPGrammar(*new_value))) {
+      required_csp_.reset();
+      if (window) {
+        window->AddConsoleMessage(
+            ConsoleLevel::kError,
+            base::StrCat({"'csp' attribute is invalid: ",
+                          base::UTF16ToUTF8(*new_value)}));
+      }
+    } else if (new_value && new_value->size() > kMaxLengthCSPAttribute) {
+      required_csp_.reset();
+      if (window) {
+        window->AddConsoleMessage(
+            ConsoleLevel::kError,
+            base::StrCat({"'csp' attribute too long. The max length for the "
+                          "'csp' attribute is ",
+                          base::NumberToString(kMaxLengthCSPAttribute),
+                          " bytes."}));
+      }
+    } else {
+      std::optional<std::u16string> value;
+      if (new_value) {
+        value = *new_value;
+      }
+      if (value != required_csp_) {
+        required_csp_ = std::move(value);
+        did_change_attributes = true;
+      }
+    }
   } else if (name.local_name == u"credentialless" &&
              HasHTMLTagName(u"iframe")) {
     // HTMLIFrameElement::ParseAttribute(): its frame tells the browser of a
@@ -203,10 +312,21 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
     const bool credentialless = new_value != nullptr;
     if (credentialless != credentialless_) {
       credentialless_ = credentialless;
-      if (content_frame_) {
-        content_frame_->DidChangeCredentialless();
-      }
+      did_change_attributes = true;
     }
+  } else if (name.local_name == u"adauctionheaders" &&
+             HasHTMLTagName(u"iframe")) {
+    // HTMLIFrameElement::ParseAttribute(): the browser hears of the element's
+    // attributes again, so of a csp attribute that a value since found
+    // invalid took away.
+    Window* const window = GetDocument().ContextWindow();
+    if (window && window->IsSecureContext() &&
+        (old_value == nullptr) != (new_value == nullptr)) {
+      did_change_attributes = true;
+    }
+  }
+  if (did_change_attributes && content_frame_) {
+    content_frame_->DidChangeIframeAttributes();
   }
 }
 

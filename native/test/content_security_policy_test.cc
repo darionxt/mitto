@@ -12,10 +12,10 @@
 // It prints each check that fails, with what it expected and what it got, and
 // exits with an error if any does. The cases are the upstream tests', as the
 // Engine Release has them, with Chrome 157's features: CSPScriptSrcV2 off, so
-// script-src-v2 is not a directive, and ScriptSrcHashesV1 on. Left out: the
-// subsumption and intersection tests and the required CSP attribute's, which
-// belong to CSP Embedded Enforcement, and those of opaque fenced frames, which
-// a Page does not have.
+// script-src-v2 is not a directive, and ScriptSrcHashesV1 on. Those of CSP
+// Embedded Enforcement are among them: subsumption, intersection, the csp
+// attribute's checks and Allow-CSP-From. Left out: those of opaque fenced
+// frames, which a Page does not have.
 //
 // Upstream: services/network/public/cpp/content_security_policy/content_security_policy_unittest.cc
 // Upstream: services/network/public/cpp/content_security_policy/csp_source_unittest.cc
@@ -28,6 +28,7 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -36,14 +37,17 @@
 #include <vector>
 
 #include "base/check_op.h"
+#include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/types/optional_util.h"
 #include "mitto/csp_source.h"
 #include "mitto/csp_source_list.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace mitto::network {
 namespace {
@@ -147,6 +151,14 @@ std::string Describe(const CSPSource& source) {
 void CheckSource(const CSPSource& got, const CSPSource& expected) {
   Check(got == expected, base::StrCat({"source: expected ", Describe(expected),
                                        ", got ", Describe(got)}));
+}
+
+// What a check of whether `a` subsumes `b` is of.
+std::string ShouldSubsume(std::string_view a,
+                          std::string_view b,
+                          bool expected) {
+  return base::StrCat(
+      {a, expected ? " should subsume " : " should not subsume ", b});
 }
 
 class CSPContextTest : public CSPContext {
@@ -1190,6 +1202,231 @@ void ParseInlineSpeculationRules() {
   }
 }
 
+void ValidRequiredCSPAttr() {
+  Trace trace("IsValidRequiredCSPAttr");
+  const struct {
+    const char* csp;
+    bool expected;
+    const char* expected_error;
+  } cases[] = {
+      {"  script-src 'none'  https://www.google.com ;;  ; invalid-directive "
+       "invalid-value ;",
+       true, ""},
+      {"script-src 'none'; report-uri https://www.example.com", false,
+       "The csp attribute cannot contain the directives 'report-to' "
+       "or 'report-uri'."},
+  };
+  for (const auto& test : cases) {
+    Trace case_trace(test.csp);
+    std::vector<ContentSecurityPolicy> policies = ParseCSP(test.csp);
+    // The value as written, not as the parser cleaned it up, so that the
+    // check and not the parser has to turn down what is wrong with it.
+    policies[0].header.header_value = test.csp;
+    const std::optional<ContentSecurityPolicy> csp(std::move(policies[0]));
+    std::string out;
+    Check(IsValidRequiredCSPAttr(csp, nullptr, out) == test.expected,
+          test.expected ? "valid" : "not valid");
+    CheckEq(out, test.expected_error, "error");
+  }
+}
+
+void PolicySubsumes() {
+  Trace trace("Subsumes");
+  const struct {
+    const char* name;
+    const char* required;
+    const char* returned;
+    bool returned_is_report_only;
+    bool expected;
+  } cases[] = {
+      {
+          "Required CSP but no returned CSP should return false.",
+          "script-src 'none'",
+          "",
+          false,
+          false,
+      },
+      {
+          "Same CSP should return true.",
+          "script-src 'none'",
+          "script-src 'none'",
+          false,
+          true,
+      },
+      {
+          "Same CSP returned in report-only mode should not be subsumed.",
+          "script-src 'none'",
+          "script-src 'none'",
+          true,
+          false,
+      },
+  };
+  for (const auto& test : cases) {
+    const std::vector<ContentSecurityPolicy> required_csp =
+        ParseCSP(test.required);
+    const std::vector<ContentSecurityPolicy> returned_csp =
+        ParseLines(HeaderLine(test.returned_is_report_only
+                                  ? "Content-Security-Policy-Report-Only"
+                                  : "Content-Security-Policy",
+                              test.returned),
+                   GURL("https://example.com/"));
+    Check(Subsumes(required_csp[0], returned_csp) == test.expected, test.name);
+  }
+}
+
+void SubsumesBasedOnCSPSourcesOnly() {
+  Trace trace("SubsumesBasedOnCSPSourcesOnly");
+  constexpr std::string_view kCspA =
+      "script-src http://*.one.com; img-src https://sub.one.com "
+      "http://two.com/imgs/";
+  const struct {
+    const char* policies;
+    bool expected;
+    bool expected_first_policy_opposite;
+  } cases[] = {
+      // `listB`, which is not as restrictive as `A`, is not subsumed.
+      {"", false, true},
+      {"script-src http://example.com", false, false},
+      {"img-src http://example.com", false, false},
+      {"script-src http://*.one.com", false, true},
+      {"img-src https://sub.one.com http://two.com/imgs/", false, true},
+      {"default-src http://example.com", false, false},
+      {"default-src https://sub.one.com http://two.com/imgs/", false, false},
+      {"default-src http://sub.one.com", false, false},
+      {"script-src http://*.one.com; img-src http://two.com/", false, false},
+      {"script-src http://*.one.com, img-src http://sub.one.com", false, true},
+      {"script-src http://*.one.com, script-src https://two.com", false, true},
+      {"script-src http://*.random.com,"
+       "script-src https://random.com",
+       false, false},
+      {"script-src http://sub.one.com,"
+       "script-src https://random.com",
+       false, false},
+      {"script-src http://*.random.com; default-src http://sub.one.com "
+       "http://two.com/imgs/,"
+       "default-src https://sub.random.com",
+       false, false},
+      // `listB`, which is as restrictive as `A`, is subsumed.
+      {"default-src https://sub.one.com", true, false},
+      {"default-src http://random.com,"
+       "default-src https://non-random.com:*",
+       true, false},
+      {"script-src http://*.one.com; img-src https://sub.one.com", true, false},
+      {"script-src http://*.one.com; img-src https://sub.one.com "
+       "http://two.com/imgs/",
+       true, true},
+      {"script-src http://*.one.com,"
+       "img-src https://sub.one.com http://two.com/imgs/",
+       true, true},
+      {"script-src http://*.random.com; default-src https://sub.one.com "
+       "http://two.com/imgs/,"
+       "default-src https://else.com",
+       true, false},
+      {"script-src http://*.random.com; default-src https://sub.one.com "
+       "http://two.com/imgs/,"
+       "default-src https://sub.one.com",
+       true, false},
+  };
+  const std::vector<ContentSecurityPolicy> policy_a = ParseCSP(kCspA);
+  for (const auto& test : cases) {
+    const std::vector<ContentSecurityPolicy> policies_b =
+        ParseCSP(test.policies);
+    Check(Subsumes(policy_a[0], policies_b) == test.expected,
+          ShouldSubsume(kCspA, test.policies, test.expected));
+    if (!policies_b.empty()) {
+      // Whether the first policy of `listB` subsumes `A`.
+      Check(Subsumes(policies_b[0], policy_a) ==
+                test.expected_first_policy_opposite,
+            ShouldSubsume(test.policies, kCspA,
+                          test.expected_first_policy_opposite));
+    }
+  }
+}
+
+void SubsumesIfNoneIsPresent() {
+  Trace trace("SubsumesIfNoneIsPresent");
+  const struct {
+    const char* policy_a;
+    const char* policies_b;
+    bool expected;
+  } cases[] = {
+      // `policyA` is 'none', but no policy in `policiesB` is.
+      {"script-src ", "", false},
+      {"script-src 'none'", "", false},
+      {"script-src ", "script-src http://example.com", false},
+      {"script-src 'none'", "script-src http://example.com", false},
+      {"script-src ", "img-src 'none'", false},
+      {"script-src 'none'", "img-src 'none'", false},
+      {"script-src ", "script-src http://*.one.com, img-src https://two.com",
+       false},
+      {"script-src 'none'",
+       "script-src http://*.one.com, img-src https://two.com", false},
+      {"script-src 'none'",
+       "script-src http://*.one.com, script-src https://two.com", true},
+      {"script-src 'none'", "script-src http://*.one.com, script-src 'self'",
+       true},
+      // `policyA` is not 'none', but at least effective result of `policiesB`
+      // is.
+      {"script-src http://example.com 'none'", "script-src 'none'", true},
+      {"script-src http://example.com", "script-src 'none'", true},
+      {"script-src http://example.com 'none'",
+       "script-src http://*.one.com, script-src http://sub.one.com,"
+       "script-src 'none'",
+       true},
+      {"script-src http://example.com",
+       "script-src http://*.one.com, script-src http://sub.one.com,"
+       "script-src 'none'",
+       true},
+      {"script-src http://one.com 'none'",
+       "script-src http://*.one.com, script-src http://sub.one.com,"
+       "script-src https://one.com",
+       true},
+      // `policyA` is `none` and at least effective result of `policiesB` is
+      // too.
+      {"script-src ", "script-src , script-src ", true},
+      {"script-src 'none'", "script-src, script-src 'none'", true},
+      {"script-src ", "script-src 'none', script-src 'none'", true},
+      {"script-src ",
+       "script-src 'none' http://example.com,"
+       "script-src 'none' http://example.com",
+       false},
+      {"script-src 'none'", "script-src 'none', script-src 'none'", true},
+      {"script-src 'none'",
+       "script-src 'none', script-src 'none', script-src 'none'", true},
+      {"script-src 'none'",
+       "script-src http://*.one.com, script-src http://sub.one.com,"
+       "script-src 'none'",
+       true},
+      {"script-src 'none'",
+       "script-src http://*.one.com, script-src http://two.com,"
+       "script-src http://three.com",
+       true},
+      // Policies contain special keywords.
+      {"script-src ", "script-src , script-src 'unsafe-eval'", true},
+      {"script-src 'none'", "script-src 'unsafe-inline', script-src 'none'",
+       true},
+      {"script-src ",
+       "script-src 'none' 'unsafe-inline',"
+       "script-src 'none' 'unsafe-inline'",
+       false},
+      {"script-src ",
+       "script-src 'none' 'unsafe-inline',"
+       "script-src 'unsafe-inline' 'strict-dynamic'",
+       false},
+      {"script-src 'unsafe-eval'",
+       "script-src 'unsafe-eval', script 'unsafe-inline'", true},
+      {"script-src 'unsafe-inline'", "script-src  , script http://example.com",
+       true},
+  };
+  for (const auto& test : cases) {
+    const std::vector<ContentSecurityPolicy> policy_a = ParseCSP(test.policy_a);
+    const std::vector<ContentSecurityPolicy> policies_b =
+        ParseCSP(test.policies_b);
+    Check(Subsumes(policy_a[0], policies_b) == test.expected,
+          ShouldSubsume(test.policy_a, test.policies_b, test.expected));
+  }
+}
+
 void InvalidPolicies() {
   Trace trace("InvalidPolicyIn*");
   {
@@ -1241,6 +1478,157 @@ void InvalidPolicies() {
                             "' is ignored when delivered via a <meta> "
                             "element."}),
               "error");
+    }
+  }
+}
+
+void BlanketEnforcementOfRequiredCSP() {
+  Trace trace("AllowsBlanketEnforcementOfRequiredCSP");
+  const struct {
+    const char* name;
+    const char* request_origin;
+    const char* response_origin;
+    const char* allow_csp_from;
+    bool expected_result;
+    const char* expected_self_origin;
+  } cases[] = {
+      {
+          "About scheme allows",
+          "http://example.com",
+          "about://me",
+          nullptr,
+          true,
+          "http://example.com",
+      },
+      {
+          "File scheme allows",
+          "http://example.com",
+          "file://me",
+          nullptr,
+          true,
+          "http://example.com",
+      },
+      {
+          "Data scheme allows",
+          "http://example.com",
+          "data://me",
+          nullptr,
+          true,
+          "http://example.com",
+      },
+      {
+          "Filesystem scheme allows",
+          "http://example.com",
+          "filesystem://me",
+          nullptr,
+          true,
+          "http://example.com",
+      },
+      {
+          "Blob scheme allows",
+          "http://example.com",
+          "blob://me",
+          nullptr,
+          true,
+          "http://example.com",
+      },
+      {
+          "Same origin does not allow",
+          "http://example.com",
+          "http://example.com",
+          nullptr,
+          false,
+          nullptr,
+      },
+      {
+          "Same origin with right header allows",
+          "http://example.com",
+          "http://example.com",
+          "http://example.com",
+          true,
+          "http://example.com",
+      },
+      {
+          "Same origin with wrong header does not allow",
+          "http://example.com",
+          "http://example.com",
+          "http://not-example.com",
+          false,
+          nullptr,
+      },
+      {
+          "Different origin does not allow",
+          "http://example.com",
+          "http://not.example.com",
+          nullptr,
+          false,
+          nullptr,
+      },
+      {
+          "Different origin with right header allows",
+          "http://example.com",
+          "http://not-example.com",
+          "http://example.com",
+          true,
+          "http://not-example.com",
+      },
+      {
+          "Different origin with right header 2 allows",
+          "http://example.com",
+          "http://not-example.com",
+          "http://example.com/",
+          true,
+          "http://not-example.com",
+      },
+      {
+          "Different origin with wrong header does not allow",
+          "http://example.com",
+          "http://not-example.com",
+          "http://not-example.com",
+          false,
+          nullptr,
+      },
+      {
+          "Wildcard header allows",
+          "http://example.com",
+          "http://not-example.com",
+          "*",
+          true,
+          "http://not-example.com",
+      },
+      {
+          "Malformed header does not allow",
+          "http://example.com",
+          "http://not-example.com",
+          "*; http://example.com",
+          false,
+          nullptr,
+      },
+  };
+  for (const auto& test : cases) {
+    Trace case_trace(test.name);
+    // The response's Allow-CSP-From, if it has one.
+    const std::optional<OriginOrWildcardHeaderValue> allow_csp_from =
+        ParseAllowCSPFromHeader(
+            test.allow_csp_from
+                ? std::optional<std::string>(test.allow_csp_from)
+                : std::nullopt);
+    ContentSecurityPolicy required_csp;
+    const bool actual = AllowsBlanketEnforcementOfRequiredCSP(
+        url::Origin::Create(GURL(test.request_origin)),
+        GURL(test.response_origin), base::OptionalToPtr(allow_csp_from),
+        required_csp);
+    Check(actual == test.expected_result,
+          test.expected_result ? "allows" : "does not allow");
+    if (test.expected_self_origin) {
+      const GURL expected_self_origin(test.expected_self_origin);
+      CheckEq(required_csp.self_origin.scheme, expected_self_origin.GetScheme(),
+              "self_origin scheme");
+      CheckEq(required_csp.self_origin.host, expected_self_origin.GetHost(),
+              "self_origin host");
+      CheckEq(base::NumberToString(required_csp.self_origin.port),
+              base::NumberToString(expected_self_origin.EffectiveIntPort()),
+              "self_origin port");
     }
   }
 }
@@ -1513,6 +1901,231 @@ void SourceTests(CSPSourceContext context) {
   }
 }
 
+// The intersection and subsumption tests of csp_source_unittest.cc, which take
+// no context, once.
+void SourceSubsumptionTests() {
+  Trace trace("CSPSourceTest");
+  {
+    Trace t("Intersect");
+    const struct {
+      const char* a;
+      const char* b;
+      const char* intersection;
+    } cases[] = {
+        // Scheme only.
+        {"http:", "https:", "https:"},
+        {"http:", "http:", "http:"},
+        // b is stronger than a.
+        {"http:", "http://example.org/page.html",
+         "http://example.org/page.html"},
+        {"http://example.org", "http://example.org/page.html",
+         "http://example.org/page.html"},
+        {"http://example.org", "http://example.org/page.html",
+         "http://example.org/page.html"},
+        {"http://example.org/page.html", "http://example.org/page.html",
+         "http://example.org/page.html"},
+        {"http:", "https://example.org/page.html",
+         "https://example.org/page.html"},
+        {"http://example.org:80", "http://example.org",
+         "http://example.org:80"},
+        {"http://example.org:80", "http://example.org:*",
+         "http://example.org:80"},
+        {"http://example.org:90", "http://example.org:*",
+         "http://example.org:90"},
+        // Nontrivial intersection.
+        {"https:", "http://example.org/page.html",
+         "https://example.org/page.html"},
+        {"https://*.org/page.html", "https://example.org/",
+         "https://example.org/page.html"},
+        {"http://*.org/page.html", "https://example.org/",
+         "https://example.org/page.html"},
+        {"http://example.org:*/page.html", "https://example.org/",
+         "https://example.org/page.html"},
+        {"http://example.org:*/page.html", "https://example.org/",
+         "https://example.org/page.html"},
+        {"http://*.example.com:*", "http://*.com", "http://*.example.com"},
+        // Empty intersection
+        {"data:", "http:", nullptr},
+        {"data:", "http://example.org", nullptr},
+        {"data://example.org", "http://example.org", nullptr},
+        {"http://example.com", "http://example.org", nullptr},
+        {"http://example.org:90", "http://example.org", nullptr},
+        {"http://example.org/page.html", "http://example.org/about.html",
+         nullptr},
+    };
+    for (const auto& test : cases) {
+      Trace case_trace(base::StrCat({test.a, " and ", test.b}));
+      const CSPSource a = ParsedSource(test.a);
+      const CSPSource b = ParsedSource(test.b);
+      const std::optional<CSPSource> a_intersect_b = CSPSourcesIntersect(a, b);
+      const std::optional<CSPSource> b_intersect_a = CSPSourcesIntersect(b, a);
+      if (test.intersection) {
+        CheckEq(a_intersect_b ? ToString(*a_intersect_b) : "(none)",
+                test.intersection, "a and b");
+        // Intersection should be symmetric.
+        CheckEq(b_intersect_a ? ToString(*b_intersect_a) : "(none)",
+                test.intersection, "b and a");
+      } else {
+        Check(!a_intersect_b, "a and b should be empty");
+        Check(!b_intersect_a, "b and a should be empty");
+      }
+    }
+  }
+  {
+    Trace t("DoesNotSubsume");
+    // Neither a subsumes b nor b subsumes a.
+    const std::pair<const char*, const char*> cases[] = {
+        // Different hosts.
+        {"http://example.com", "http://another.com"},
+        // Different schemes (wss -> http).
+        {"wss://example.com", "http://example.com"},
+        // Different schemes (wss -> about).
+        {"wss://example.com/", "about://example.com/"},
+        // Different schemes (wss -> about).
+        {"http://example.com/", "about://example.com/"},
+        // Different paths.
+        {"http://example.com/1.html", "http://example.com/2.html"},
+        // Different ports.
+        {"http://example.com:443/", "http://example.com:800/"},
+    };
+    for (const auto& [a, b] : cases) {
+      const CSPSource source_a = ParsedSource(a);
+      const CSPSource source_b = ParsedSource(b);
+      Check(!CSPSourceSubsumes(source_a, source_b), ShouldSubsume(a, b, false));
+      Check(!CSPSourceSubsumes(source_b, source_a), ShouldSubsume(b, a, false));
+    }
+  }
+  {
+    Trace t("Subsumes");
+    const struct {
+      const char* a;
+      const char* b;
+      bool expected_a_subsumes_b;
+      bool expected_b_subsumes_a;
+    } cases[] = {
+        // Equal signals.
+        {"http://a.org/", "http://a.org/", true, true},
+        {"https://a.org/", "https://a.org/", true, true},
+        {"https://a.org/page.html", "https://a.org/page.html", true, true},
+        {"http://a.org:70", "http://a.org:70", true, true},
+        {"https://a.org:70", "https://a.org:70", true, true},
+        {"https://a.org/page.html", "https://a.org/page.html", true, true},
+        {"http://a.org:70/page.html", "http://a.org:70/page.html", true, true},
+        {"https://a.org:70/page.html", "https://a.org:70/page.html", true,
+         true},
+        {"http://a.org/", "http://a.org", true, true},
+        {"http://a.org:80", "http://a.org:80", true, true},
+        {"http://a.org:80", "https://a.org:443", true, false},
+        {"http://a.org", "https://a.org:443", true, false},
+        {"http://a.org:80", "https://a.org", true, false},
+        // One stronger signal in the first CSPSource.
+        {"http://a.org/", "https://a.org/", true, false},
+        {"http://a.org/page.html", "http://a.org/", false, true},
+        {"http://a.org:80/page.html", "http://a.org:80/", false, true},
+        {"http://a.org:80", "http://a.org/", true, true},
+        {"http://a.org:700", "http://a.org/", false, false},
+        // Two stronger signals in the first CSPSource.
+        {"https://a.org/page.html", "http://a.org/", false, true},
+        {"https://a.org:80", "http://a.org/", false, false},
+        {"http://a.org:80/page.html", "http://a.org/", false, true},
+        // Three stronger signals in the first CSPSource.
+        {"https://a.org:70/page.html", "http://a.org/", false, false},
+        // Mixed signals.
+        {"https://a.org/", "http://a.org/page.html", false, false},
+        {"https://a.org", "http://a.org:70/", false, false},
+        {"http://a.org/page.html", "http://a.org:70/", false, false},
+    };
+    for (const auto& test : cases) {
+      CSPSource a = ParsedSource(test.a);
+      CSPSource b = ParsedSource(test.b);
+      Check(CSPSourceSubsumes(a, b) == test.expected_a_subsumes_b,
+            ShouldSubsume(test.a, test.b, test.expected_a_subsumes_b));
+      Check(CSPSourceSubsumes(b, a) == test.expected_b_subsumes_a,
+            ShouldSubsume(test.b, test.a, test.expected_b_subsumes_a));
+
+      a.is_host_wildcard = true;
+      Check(!CSPSourceSubsumes(b, a),
+            ShouldSubsume(test.b, ToString(a), false));
+
+      // If also `b` has a wildcard host, then the result should be the
+      // expected one.
+      b.is_host_wildcard = true;
+      Check(
+          CSPSourceSubsumes(b, a) == test.expected_b_subsumes_a,
+          ShouldSubsume(ToString(b), ToString(a), test.expected_b_subsumes_a));
+    }
+  }
+  {
+    Trace t("HostWildcardSubsumes");
+    const char* a = "http://*.example.org";
+    const char* b = "http://www.example.org";
+    const char* c = "http://example.org";
+    const char* d = "https://*.example.org";
+    const CSPSource source_a = ParsedSource(a);
+    const CSPSource source_b = ParsedSource(b);
+    const CSPSource source_c = ParsedSource(c);
+    const CSPSource source_d = ParsedSource(d);
+
+    // *.example.com subsumes www.example.com.
+    Check(CSPSourceSubsumes(source_a, source_b), ShouldSubsume(a, b, true));
+    Check(!CSPSourceSubsumes(source_b, source_a), ShouldSubsume(b, a, false));
+
+    // *.example.com and example.com have no relations.
+    Check(!CSPSourceSubsumes(source_a, source_c), ShouldSubsume(a, c, false));
+    Check(!CSPSourceSubsumes(source_c, source_a), ShouldSubsume(c, a, false));
+
+    // https://*.example.com and http://www.example.com have no relations.
+    Check(!CSPSourceSubsumes(source_d, source_b), ShouldSubsume(d, b, false));
+    Check(!CSPSourceSubsumes(source_b, source_d), ShouldSubsume(b, d, false));
+  }
+  {
+    Trace t("PortWildcardSubsumes");
+    const char* a = "http://example.org:*";
+    const char* b = "http://example.org";
+    const char* c = "https://example.org:*";
+    const CSPSource source_a = ParsedSource(a);
+    const CSPSource source_b = ParsedSource(b);
+    const CSPSource source_c = ParsedSource(c);
+
+    Check(CSPSourceSubsumes(source_a, source_b), ShouldSubsume(a, b, true));
+    Check(!CSPSourceSubsumes(source_b, source_a), ShouldSubsume(b, a, false));
+
+    // https://example.com:* and http://example.com have no relations.
+    Check(!CSPSourceSubsumes(source_b, source_c), ShouldSubsume(b, c, false));
+    Check(!CSPSourceSubsumes(source_c, source_b), ShouldSubsume(c, b, false));
+  }
+  {
+    Trace t("SchemesOnlySubsumes");
+    const struct {
+      const char* a;
+      const char* b;
+      bool expected;
+    } cases[] = {
+        // HTTP.
+        {"http:", "http:", true},
+        {"http:", "https:", true},
+        {"https:", "http:", false},
+        {"https:", "https:", true},
+        // WSS.
+        {"ws:", "ws:", true},
+        {"ws:", "wss:", true},
+        {"wss:", "ws:", false},
+        {"wss:", "wss:", true},
+        // Unequal.
+        {"ws:", "http:", false},
+        {"http:", "ws:", false},
+        {"http:", "about:", false},
+        {"wss:", "https:", false},
+        {"https:", "wss:", false},
+    };
+    for (const auto& test : cases) {
+      Check(CSPSourceSubsumes(ParsedSource(test.a), ParsedSource(test.b)) ==
+                test.expected,
+            ShouldSubsume(test.a, test.b, test.expected));
+    }
+  }
+}
+
 // csp_source_list_unittest.cc
 
 void SourceListTests() {
@@ -1609,6 +2222,874 @@ void SourceListTests() {
     Check(!allow(list, "http://a.com", no_self).IsAllowed(), "no self a.com");
     Check(!allow(list, "data:text/html,hello", no_self).IsAllowed(),
           "no self data");
+  }
+}
+
+// The policies of `values`, each the value of a Content-Security-Policy line
+// of its own.
+std::vector<ContentSecurityPolicy> ParsePolicies(
+    const std::vector<std::string>& values) {
+  std::string lines;
+  for (const std::string& value : values) {
+    lines += HeaderLine("Content-Security-Policy", value);
+  }
+  return ParseLines(lines, GURL("https://example.com/"));
+}
+
+// The source list that `value` gives `directive` in a policy of its own.
+CSPSourceList ParseToSourceList(CSPDirectiveName directive,
+                                std::string_view value) {
+  return Directive(
+      ParsePolicies({base::StrCat({ToString(directive), " ", value})})[0],
+      directive);
+}
+
+// The source lists that `values` give `directive`, each in a policy of its
+// own.
+std::vector<CSPSourceList> ParseToVectorOfSourceLists(
+    CSPDirectiveName directive,
+    const std::vector<std::string>& values) {
+  std::vector<std::string> csp_values;
+  for (const std::string& value : values) {
+    csp_values.push_back(base::StrCat({ToString(directive), " ", value}));
+  }
+  std::vector<CSPSourceList> source_lists;
+  for (const ContentSecurityPolicy& policy : ParsePolicies(csp_values)) {
+    source_lists.push_back(Directive(policy, directive));
+  }
+  return source_lists;
+}
+
+std::vector<const CSPSourceList*> ToRawPointers(
+    const std::vector<CSPSourceList>& lists) {
+  std::vector<const CSPSourceList*> out;
+  for (const CSPSourceList& list : lists) {
+    out.push_back(&list);
+  }
+  return out;
+}
+
+// Checks whether the source list `required` of `directive` subsumes those of
+// the policies `response_csp`, `origin_b` standing for their 'self'.
+void CheckListSubsumes(CSPDirectiveName directive,
+                       std::string_view required,
+                       const std::vector<std::string>& response_csp,
+                       const CSPSource* origin_b,
+                       bool expected) {
+  const CSPSourceList required_sources = ParseToSourceList(directive, required);
+  const std::vector<CSPSourceList> response_sources =
+      ParseToVectorOfSourceLists(directive, response_csp);
+  Check(
+      CSPSourceListSubsumes(required_sources, ToRawPointers(response_sources),
+                            directive, origin_b) == expected,
+      ShouldSubsume(required, base::JoinString(response_csp, ", "), expected));
+}
+
+// The subsumption tests of csp_source_list_unittest.cc.
+void SourceListSubsumptionTests() {
+  Trace trace("CSPSourceList");
+  {
+    Trace t("Subsume");
+    constexpr std::string_view kRequired =
+        "http://example1.com/foo/ https://*.example2.com/bar/ "
+        "http://*.example3.com:*/bar/";
+    const struct {
+      std::vector<std::string> response_csp;
+      bool expected;
+    } cases[] = {
+        // Non-intersecting source lists give an effective policy of 'none',
+        // which is always subsumed.
+        {{"http://example1.com/bar/", "http://*.example3.com:*/bar/"}, true},
+        {{"http://example1.com/bar/",
+          "http://*.example3.com:*/bar/ https://*.example2.com/bar/"},
+         true},
+        // Lists that intersect into one of the required sources are subsumed.
+        {{"http://example1.com/foo/"}, true},
+        {{"https://*.example2.com/bar/"}, true},
+        {{"http://*.example3.com:*/bar/"}, true},
+        {{"https://example1.com/foo/",
+          "http://*.example1.com/foo/ https://*.example2.com/bar/"},
+         true},
+        {{"https://example2.com/bar/",
+          "http://*.example3.com:*/bar/ https://*.example2.com/bar/"},
+         true},
+        {{"http://example3.com:100/bar/",
+          "http://*.example3.com:*/bar/ https://*.example2.com/bar/"},
+         true},
+        // Lists that intersect into two of the required sources are subsumed.
+        {{"http://example1.com/foo/ https://*.example2.com/bar/"}, true},
+        {{"http://example1.com/foo/ https://a.example2.com/bar/",
+          "https://a.example2.com/bar/ http://example1.com/foo/"},
+         true},
+        {{"http://example1.com/foo/ https://a.example2.com/bar/",
+          "http://*.example2.com/bar/ http://example1.com/foo/"},
+         true},
+        // Ordering should not matter.
+        {{"https://example1.com/foo/ https://a.example2.com/bar/",
+          "http://a.example2.com/bar/ http://example1.com/foo/"},
+         true},
+        // Lists that intersect into a policy identical to the required list
+        // are subsumed.
+        {{"http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ http://example1.com/foo/"},
+         true},
+        {{"http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/"},
+         true},
+        {{"http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/",
+          "http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ http://example4.com/foo/"},
+         true},
+        {{"http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/",
+          "http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ http://example1.com/foo/"},
+         true},
+        // Lists that include sources which are not subsumed by the required
+        // list are not subsumed.
+        {{"http://example1.com/foo/ https://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ http://*.example4.com:*/bar/"},
+         false},
+        {{"http://example1.com/foo/ http://example2.com/foo/"}, false},
+        {{"http://*.com/bar/", "http://example1.com/bar/"}, false},
+        {{"http://*.example1.com/bar/"}, false},
+        {{"http://example1.com/bar/"}, false},
+        {{"http://*.example1.com/foo/"}, false},
+        {{"wss://example2.com/bar/"}, false},
+        {{"http://*.non-example3.com:*/bar/"}, false},
+        {{"http://example3.com/foo/"}, false},
+        {{"http://not-example1.com", "http://not-example1.com"}, false},
+        // Lists that intersect into sources which are not subsumed by the
+        // required list are not subsumed.
+        {{"http://not-example1.com/foo/", "https:"}, false},
+        {{"http://not-example1.com/foo/ http://example1.com/foo/", "https:"},
+         false},
+        {{"http://*", "http://*.com http://*.example3.com:*/bar/"}, false},
+    };
+    const CSPSource origin_b("https", "frame.test", 443, "", false, false);
+    for (const auto& test : cases) {
+      CheckListSubsumes(CSPDirectiveName::kScriptSrc, kRequired,
+                        test.response_csp, &origin_b, test.expected);
+    }
+  }
+  {
+    Trace t("SubsumeWithSelf");
+    constexpr std::string_view kRequired =
+        "http://example1.com/foo/ http://*.example2.com/bar/ "
+        "http://*.example3.com:*/bar/ 'self'";
+    const struct {
+      std::vector<std::string> response_csp;
+      const char* origin;
+      bool expected;
+    } cases[] = {
+        // "https://example.test/" is a secure origin for both `required` and
+        // `response_csp`.
+        {{"'self'"}, "https://example.test/", true},
+        {{"https://example.test"}, "https://example.test/", true},
+        {{"https://example.test/"}, "https://example.test/", true},
+        {{"'self' 'self' 'self'"}, "https://example.test/", true},
+        {{"'self'", "'self'", "'self'"}, "https://example.test/", true},
+        {{"'self'", "'self'", "https://*.example.test/"},
+         "https://example.test/",
+         true},
+        {{"'self'", "'self'", "https://*.example.test/bar/"},
+         "https://example.test/",
+         true},
+        {{"'self' https://another.test/bar", "'self' http://*.example.test/bar",
+          "https://*.example.test/bar/"},
+         "https://example.test/",
+         true},
+        {{"http://example1.com/foo/ 'self'"}, "https://example.test/", true},
+        {{"http://example1.com/foo/ https://example.test/"},
+         "https://example.test/",
+         true},
+        {{"http://example1.com/foo/ http://*.example2.com/bar/"},
+         "https://example.test/",
+         true},
+        {{"http://example1.com/foo/ http://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ https://example.test/"},
+         "https://example.test/",
+         true},
+        {{"http://example1.com/foo/ http://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ 'self'"},
+         "https://example.test/",
+         true},
+        {{"'self'", "'self'", "https://example.test/"},
+         "https://example.test/",
+         true},
+        {{"'self'", "https://example.test/folder/"},
+         "https://example.test/",
+         true},
+        {{"'self'", "http://example.test/folder/"},
+         "https://example.test/",
+         true},
+        {{"'self' https://example.com/", "https://example.com/"},
+         "https://example.test/",
+         false},
+        {{"http://example1.com/foo/ http://*.example2.com/bar/",
+          "http://example1.com/foo/ http://*.example2.com/bar/ 'self'"},
+         "https://example.test/",
+         true},
+        {{"http://*.example1.com/foo/", "http://*.example1.com/foo/ 'self'"},
+         "https://example.test/",
+         false},
+        {{"https://*.example.test/", "https://*.example.test/ 'self'"},
+         "https://example.test/",
+         false},
+        {{"http://example.test/"}, "https://example.test/", false},
+        {{"https://example.test/"}, "https://example.test/", true},
+        // Origins of `required` and `response_csp` do not match.
+        {{"https://example.test/"}, "https://other-origin.test/", false},
+        {{"'self'"}, "https://other-origin.test/", true},
+        {{"http://example1.com/foo/ http://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ 'self'"},
+         "https://other-origin.test/",
+         true},
+        {{"http://example1.com/foo/ http://*.example2.com/bar/ "
+          "http://*.example3.com:*/bar/ https://other-origin.test/"},
+         "https://other-origin.test/",
+         true},
+        {{"http://example1.com/foo/ 'self'"},
+         "https://other-origin.test/",
+         true},
+        {{"'self'", "https://example.test/"},
+         "https://other-origin.test/",
+         true},
+        {{"'self' https://example.test/", "https://example.test/"},
+         "https://other-origin.test/",
+         false},
+        {{"https://example.test/", "http://example.test/"},
+         "https://other-origin.test/",
+         false},
+        {{"'self'", "http://other-origin.test/"},
+         "https://other-origin.test/",
+         true},
+        {{"'self'", "https://non-example.test/"},
+         "https://other-origin.test/",
+         true},
+        // `response_csp`'s origin matches one of the sources in the source
+        // list of `required`.
+        {{"'self'", "http://*.example1.com/foo/"},
+         "http://example1.com/",
+         true},
+        {{"http://*.example2.com/bar/", "'self'"},
+         "http://example2.com/bar/",
+         true},
+        {{"'self' http://*.example1.com/foo/", "http://*.example1.com/foo/"},
+         "http://example1.com/",
+         false},
+        {{"http://*.example2.com/bar/ http://example1.com/",
+          "'self' http://example1.com/"},
+         "http://example2.com/bar/",
+         false},
+    };
+    for (const auto& test : cases) {
+      Trace case_trace(test.origin);
+      const GURL parsed_test_origin(test.origin);
+      const CSPSource origin_b(
+          parsed_test_origin.GetScheme(), parsed_test_origin.GetHost(),
+          parsed_test_origin.EffectiveIntPort(), "", false, false);
+      CheckListSubsumes(CSPDirectiveName::kScriptSrc, kRequired,
+                        test.response_csp, &origin_b, test.expected);
+    }
+  }
+  {
+    Trace t("SubsumeAllowAllInline");
+    const struct {
+      CSPDirectiveName directive;
+      const char* required;
+      std::vector<std::string> response_csp;
+      bool expected;
+    } cases[] = {
+        // `required` allows all inline behavior.
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'unsafe-inline' http://example1.com/foo/bar.html"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"http://example1.com/foo/ 'unsafe-inline'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"'unsafe-inline' 'nonce-yay'", "'unsafe-inline'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"'unsafe-inline' 'nonce-yay'", "'unsafe-inline'", "'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"'unsafe-inline' 'nonce-yay'", "'unsafe-inline'",
+          "'strict-dynamic' 'nonce-yay'"},
+         true},
+        // `required` does not allow all inline behavior.
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'strict-dynamic'",
+         {"'unsafe-inline' http://example1.com/foo/bar.html"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self'",
+         {"'unsafe-inline'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"'unsafe-inline' 'nonce-yay'", "'nonce-abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self'",
+         {"'unsafe-inline' https://example.test/"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'unsafe-inline' https://example.test/"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'unsafe-inline' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'nonce-yay'",
+         {"'unsafe-inline' 'nonce-yay'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic' "
+         "'nonce-yay'",
+         {"'unsafe-inline' 'nonce-yay'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic' "
+         "'nonce-yay'",
+         {"http://example1.com/foo/ 'unsafe-inline' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba' "
+         "'strict-dynamic'",
+         {"'unsafe-inline' 'sha512-321cba'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic' "
+         "'sha512-321cba'",
+         {"http://example1.com/foo/ 'unsafe-inline' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://example1.com/foo/ 'unsafe-inline'",
+          "http://example1.com/foo/ 'sha512-321cba'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://example1.com/foo/ 'unsafe-inline'",
+          "http://example1.com/foo/ 'unsafe-inline' 'sha512-321cba'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://example1.com/foo/ 'unsafe-inline' 'nonce-yay'",
+          "http://example1.com/foo/ 'unsafe-inline' 'sha512-321cba'"},
+         true},
+        {CSPDirectiveName::kDefaultSrc,
+         "http://example1.com/foo/ 'unsafe-inline' 'strict-dynamic'",
+         {"http://example1.com/foo/ 'unsafe-inline'"},
+         false},
+    };
+    const CSPSource origin_b("https", "frame.test", 443, "", false, false);
+    for (const auto& test : cases) {
+      Trace case_trace(ToString(test.directive));
+      CheckListSubsumes(test.directive, test.required, test.response_csp,
+                        &origin_b, test.expected);
+    }
+  }
+  {
+    Trace t("SubsumeUnsafeAttributes");
+    const struct {
+      CSPDirectiveName directive;
+      const char* required;
+      std::vector<std::string> response_csp;
+      bool expected;
+    } cases[] = {
+        // `required` or `response_csp` contain `unsafe-eval`.
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic' "
+         "'unsafe-eval'",
+         {"http://example1.com/foo/bar.html 'unsafe-eval'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-eval'",
+         {"http://example1.com/foo/ 'unsafe-inline'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-eval'",
+         {"http://example1.com/foo/ 'unsafe-inline' 'unsafe-eval'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-eval'",
+         {"http://example1.com/foo/ 'unsafe-eval'",
+          "http://example1.com/foo/bar 'self' unsafe-eval'",
+          "http://non-example.com/foo/ 'unsafe-eval' 'self'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self'",
+         {"http://example1.com/foo/ 'unsafe-eval'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"http://example1.com/foo/ 'unsafe-eval'",
+          "http://example1.com/foo/bar 'self' 'unsafe-eval'",
+          "http://non-example.com/foo/ 'unsafe-eval' 'self'"},
+         false},
+        // `required` or `response_csp` contain `unsafe-hashes`.
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'unsafe-eval' "
+         "'strict-dynamic' "
+         "'unsafe-hashes'",
+         {"http://example1.com/foo/bar.html 'unsafe-hashes'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-hashes'",
+         {"http://example1.com/foo/ 'unsafe-inline'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-hashes'",
+         {"http://example1.com/foo/ 'unsafe-inline' 'unsafe-hashes'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-eval' "
+         "'unsafe-hashes'",
+         {"http://example1.com/foo/ 'unsafe-eval' 'unsafe-hashes'",
+          "http://example1.com/foo/bar 'self' 'unsafe-hashes'",
+          "http://non-example.com/foo/ 'unsafe-hashes' 'self'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self'",
+         {"http://example1.com/foo/ 'unsafe-hashes'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"http://example1.com/foo/ 'unsafe-hashes'",
+          "http://example1.com/foo/bar 'self' 'unsafe-hashes'",
+          "https://example1.com/foo/bar 'unsafe-hashes' 'self'"},
+         false},
+    };
+    const CSPSource origin_b("https", "frame.test", 443, "", false, false);
+    for (const auto& test : cases) {
+      Trace case_trace(ToString(test.directive));
+      CheckListSubsumes(test.directive, test.required, test.response_csp,
+                        &origin_b, test.expected);
+    }
+  }
+  {
+    // For `required` to subsume `response_csp`:
+    // - If `response_csp` enforces some nonce, then `required` must contain
+    //   some nonce, but they do not need to match.
+    // - On the other side, all hashes enforced by `response_csp` must be
+    //   contained in `required`.
+    Trace t("SubsumeNoncesAndHashes");
+    const struct {
+      CSPDirectiveName directive;
+      const char* required;
+      std::vector<std::string> response_csp;
+      bool expected;
+    } cases[] = {
+        // Check nonces.
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'unsafe-inline' 'nonce-abc'",
+         {"'unsafe-inline'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'nonce-abc'",
+         {"'nonce-abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"'unsafe-inline' 'nonce-yay'", "'nonce-yay'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay'",
+         {"'unsafe-inline' 'nonce-yay'", "'nonce-yay'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-abc' 'nonce-yay'",
+         {"'unsafe-inline' https://example.test/"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-abc' 'nonce-yay'",
+         {"'nonce-abc' https://example1.com/foo/"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'nonce-yay' "
+         "'strict-dynamic'",
+         {"https://example.test/ 'nonce-yay'"},
+         false},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'nonce-yay' "
+         "'strict-dynamic'",
+         {"'nonce-yay' https://example1.com/foo/"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'nonce-abc'",
+         {"http://example1.com/foo/ 'nonce-xyz'"},
+         true},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'nonce-abc'",
+         {"http://example1.com/foo/ 'nonce-xyz'"},
+         true},
+        // Check hashes.
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://example1.com/foo/page.html 'strict-dynamic'",
+          "https://example1.com/foo/ 'sha512-321cba'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://some-other.com/ 'strict-dynamic' 'sha512-321cba'",
+          "http://example1.com/foo/ 'unsafe-inline' 'sha512-321cba'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://example1.com/foo/ 'sha512-321abc' 'sha512-321cba'",
+          "http://example1.com/foo/ 'sha512-321abc' 'sha512-321cba'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321cba'",
+         {"http://example1.com/foo/ 'unsafe-inline'",
+          "http://example1.com/foo/ 'sha512-321cba'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc'",
+         {"http://example1.com/foo/ 'unsafe-inline' 'sha512-321abc'",
+          "http://example1.com/foo/ 'sha512-321abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc'",
+         {"'unsafe-inline' 'sha512-321abc'",
+          "http://example1.com/foo/ 'sha512-321abc'"},
+         true},
+        // Nonces and hashes together.
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc' "
+         "'nonce-abc'",
+         {"'unsafe-inline' 'sha512-321abc' 'self'",
+          "'unsafe-inline''sha512-321abc' https://example.test/"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc' "
+         "'nonce-abc'",
+         {"'unsafe-inline' 'sha512-321abc' 'self' 'nonce-abc'",
+          "'sha512-321abc' https://example.test/"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc' "
+         "'nonce-abc'",
+         {"'unsafe-inline' 'sha512-321abc' 'self'",
+          " 'sha512-321abc' https://example.test/ 'nonce-abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc' "
+         "'nonce-abc'",
+         {"'unsafe-inline' 'sha512-321abc' 'self' 'nonce-xyz'",
+          "unsafe-inline' 'sha512-321abc' https://example.test/ 'nonce-xyz'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc' "
+         "'nonce-abc'",
+         {"'unsafe-inline' 'sha512-321abc' 'self' 'sha512-xyz'",
+          "unsafe-inline' 'sha512-321abc' https://example.test/ 'sha512-xyz'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'nonce-abc' 'sha512-321abc'",
+         {"http://example1.com/foo/ 'nonce-xyz' 'sha512-321abc'"},
+         true},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'nonce-abc' 'sha512-321abc'",
+         {"http://example1.com/foo/ 'nonce-xyz' 'sha512-321abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'nonce-abc' 'sha512-321abc'",
+         {"http://example1.com/foo/ 'nonce-xyz' 'sha512-xyz'"},
+         false},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'nonce-abc' 'sha512-321abc'",
+         {"http://example1.com/foo/ 'nonce-xyz' 'sha512-xyz'",
+          "http://example1.com/foo/ 'nonce-zyx' 'nonce-xyz' 'sha512-xyz'"},
+         false},
+    };
+    const CSPSource origin_b("https", "frame.test", 443, "", false, false);
+    for (const auto& test : cases) {
+      Trace case_trace(ToString(test.directive));
+      CheckListSubsumes(test.directive, test.required, test.response_csp,
+                        &origin_b, test.expected);
+    }
+  }
+  {
+    Trace t("SubsumeStrictDynamic");
+    const struct {
+      CSPDirectiveName directive;
+      const char* required;
+      std::vector<std::string> response_csp;
+      bool expected;
+    } cases[] = {
+        // Neither `required` nor effective policy of `response_csp` has
+        // `strict-dynamic`.
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay'", "'nonce-yay' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay'", "'nonce-abc' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc'",
+         {"'strict-dynamic' 'nonce-yay' 'sha512-321abc'",
+          "'sha512-321abc' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc'",
+         {"'strict-dynamic' 'nonce-yay' 'sha512-321abc'",
+          "'sha512-321abc' 'strict-dynamic'", "'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kStyleSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc'",
+         {"'strict-dynamic' 'nonce-yay' http://example1.com/",
+          "http://example1.com/ 'strict-dynamic'"},
+         false},
+        // `required` has `strict-dynamic`, effective policy of `response_csp`
+        // does not.
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay'", "'nonce-yay'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'strict-dynamic' 'sha512-321abc'",
+          "'unsafe-inline' 'sha512-321abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'sha512-321abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"http://example1.com/foo/ 'sha512-321abc'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'self' 'sha512-321abc'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay'", "'nonce-yay'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"http://example1.com/ 'sha512-321abc'",
+          "http://example1.com/ 'sha512-321abc'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'sha512-321abc' 'strict-dynamic'",
+         {"https://example1.com/foo/ 'sha512-321abc'",
+          "http://example1.com/foo/ 'sha512-321abc'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay'", "'nonce-yay'", "'sha512-321abc'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-hashes' "
+         "'strict-dynamic'",
+         {"'strict-dynamic' 'unsafe-hashes'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay' 'unsafe-hashes'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-eval' 'strict-dynamic'",
+         {"'strict-dynamic' 'unsafe-eval'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay' 'unsafe-eval'"},
+         false},
+        // `required` does not have `strict-dynamic`, but effective policy of
+        // `response_csp` does.
+        // Note that any subsumption in this set-up should be `false`.
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'nonce-yay'",
+         {"'strict-dynamic' 'nonce-yay'", "'sha512-321abc' 'strict-dynamic'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc'",
+         {"'strict-dynamic' 'sha512-321abc'",
+          "'strict-dynamic' 'sha512-321abc'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline'",
+         {"'strict-dynamic'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'sha512-321abc'",
+         {"'strict-dynamic'"},
+         false},
+        // Both `required` and effective policy of `response_csp` has
+        // `strict-dynamic`.
+        {CSPDirectiveName::kScriptSrc,
+         "'strict-dynamic'",
+         {"'strict-dynamic'", "'strict-dynamic'", "'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "'strict-dynamic'",
+         {"'strict-dynamic'", "'strict-dynamic' 'nonce-yay'",
+          "'strict-dynamic' 'nonce-yay'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "'strict-dynamic' 'nonce-yay'",
+         {"http://example.com 'strict-dynamic' 'nonce-yay'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'strict-dynamic' 'nonce-yay'", "'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'strict-dynamic' http://another.com/",
+          "http://another.com/ 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'unsafe-inline' 'strict-dynamic'",
+         {"'self' 'sha512-321abc' 'strict-dynamic'",
+          "'self' 'strict-dynamic' 'sha512-321abc'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'sha512-321abc' 'strict-dynamic'",
+         {"'self' 'sha512-321abc' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'unsafe-inline' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'unsafe-inline' 'sha512-123xyz' 'strict-dynamic'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "'unsafe-eval' 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'unsafe-eval' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'unsafe-eval' 'strict-dynamic'"},
+         false},
+        {CSPDirectiveName::kScriptSrc,
+         "'unsafe-hashes' 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'unsafe-hashes' 'strict-dynamic'"},
+         true},
+        {CSPDirectiveName::kScriptSrc,
+         "http://example1.com/foo/ 'self' 'sha512-321abc' 'strict-dynamic'",
+         {"'unsafe-hashes' 'strict-dynamic'"},
+         false},
+    };
+    const CSPSource origin_b("https", "frame.test", 443, "", false, false);
+    for (const auto& test : cases) {
+      Trace case_trace(ToString(test.directive));
+      CheckListSubsumes(test.directive, test.required, test.response_csp,
+                        &origin_b, test.expected);
+    }
+  }
+  {
+    Trace t("SubsumeListWildcard");
+    const struct {
+      const char* required;
+      std::vector<std::string> response_csp;
+      bool expected;
+    } cases[] = {
+        // `required` subsumes `response_csp`.
+        {"*", {""}, true},
+        {"*", {"'none'"}, true},
+        {"*", {"*"}, true},
+        {"*", {"*", "*", "*"}, true},
+        {"*", {"*", "* https: http: ftp: ws: wss:"}, true},
+        {"*", {"*", "https: http: ftp: ws: wss:"}, true},
+        {"https: http: ftp: ws: wss:",
+         {"*", "https: http: ftp: ws: wss:"},
+         true},
+        {"http: ftp: ws:", {"*", "https: http: ftp: ws: wss:"}, true},
+        {"http: ftp: ws:", {"*", "https: 'strict-dynamic'"}, true},
+        {"http://another.test", {"*", "'self'"}, true},
+        {"http://another.test/", {"*", "'self'"}, true},
+        {"http://another.test", {"https:", "'self'"}, true},
+        {"'self'", {"*", "'self'"}, true},
+        {"'unsafe-eval' * ", {"'unsafe-eval'"}, true},
+        {"'unsafe-hashes' * ", {"'unsafe-hashes'"}, true},
+        {"'unsafe-inline' * ", {"'unsafe-inline'"}, true},
+        {"*", {"*", "http://a.com ws://b.com ftp://c.com"}, true},
+        {"*", {"* data: blob:", "http://a.com ws://b.com ftp://c.com"}, true},
+        {"*", {"data: blob:", "http://a.com ws://b.com ftp://c.com"}, true},
+        {"*", {"*", "data://a.com ws://b.com ftp://c.com"}, true},
+        {"* data:",
+         {"data: blob: *", "data://a.com ws://b.com ftp://c.com"},
+         true},
+        {"http://a.com ws://b.com ftp://c.com",
+         {"*", "http://a.com ws://b.com ftp://c.com"},
+         true},
+        // `required` does not subsume `response_csp`.
+        {"*", std::vector<std::string>(), false},
+        {"", {"*"}, false},
+        {"'none'", {"*"}, false},
+        {"*", {"data:"}, false},
+        {"*", {"blob:"}, false},
+        {"http: ftp: ws:",
+         {"* 'strict-dynamic'", "https: 'strict-dynamic'"},
+         false},
+        {"https://another.test", {"*"}, false},
+        {"*", {"* 'unsafe-eval'"}, false},
+        {"*", {"* 'unsafe-hashes'"}, false},
+        {"*", {"* 'unsafe-inline'"}, false},
+        {"'unsafe-eval'", {"* 'unsafe-eval'"}, false},
+        {"'unsafe-hashes'", {"* 'unsafe-hashes'"}, false},
+        {"'unsafe-inline'", {"* 'unsafe-inline'"}, false},
+        {"*", {"data: blob:", "data://a.com ws://b.com ftp://c.com"}, false},
+        {"* data:",
+         {"data: blob:", "blob://a.com ws://b.com ftp://c.com"},
+         false},
+    };
+    const CSPSource origin_b("https", "another.test", 443, "", false, false);
+    for (const auto& test : cases) {
+      CheckListSubsumes(CSPDirectiveName::kScriptSrc, test.required,
+                        test.response_csp, &origin_b, test.expected);
+    }
+  }
+  {
+    Trace t("SubsumeListNoScheme");
+    const CSPSource origin_http("http", "example.org", 80, "", false, false);
+    const CSPSource origin_https("https", "example.org", 443, "", false, false);
+    const struct {
+      const char* required;
+      std::vector<std::string> response_csp;
+      raw_ptr<const CSPSource> origin;
+      bool expected;
+    } cases[] = {
+        {"http://a.com", {"a.com"}, &origin_https, true},
+        {"https://a.com", {"a.com"}, &origin_https, true},
+        {"https://a.com", {"a.com"}, &origin_http, false},
+        {"data://a.com", {"a.com"}, &origin_https, false},
+        {"a.com", {"a.com"}, &origin_https, true},
+        {"a.com", {"a.com"}, &origin_http, true},
+        {"a.com", {"https://a.com"}, &origin_http, true},
+        {"a.com", {"https://a.com"}, &origin_https, true},
+        {"a.com", {"http://a.com"}, &origin_https, false},
+        {"https:", {"a.com"}, &origin_http, false},
+        {"http:", {"a.com"}, &origin_http, true},
+        {"https:", {"a.com", "https:"}, &origin_http, true},
+        {"https:", {"a.com"}, &origin_https, true},
+    };
+    for (const auto& test : cases) {
+      Trace case_trace(
+          base::StrCat({"origin with scheme ", test.origin->scheme}));
+      CheckListSubsumes(CSPDirectiveName::kScriptSrc, test.required,
+                        test.response_csp, test.origin.get(), test.expected);
+    }
   }
 }
 
@@ -1853,10 +3334,17 @@ int RunAll() {
   ParseSerializedSourceList();
   ParseHash();
   ParseInlineSpeculationRules();
+  ValidRequiredCSPAttr();
+  PolicySubsumes();
+  SubsumesBasedOnCSPSourcesOnly();
+  SubsumesIfNoneIsPresent();
   InvalidPolicies();
+  BlanketEnforcementOfRequiredCSP();
   SourceTests(CSPSourceContext::kContentSecurityPolicy);
   SourceTests(CSPSourceContext::kPermissionsPolicy);
+  SourceSubsumptionTests();
   SourceListTests();
+  SourceListSubsumptionTests();
   ContextTests();
   if (g_failures) {
     Report(base::StrCat({base::NumberToString(g_failures), " of ",
