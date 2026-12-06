@@ -132,6 +132,18 @@ url::Origin SandboxedOrigin(const url::Origin& origin, SandboxFlags sandbox) {
   return IsOriginSandboxed(sandbox) ? origin.DeriveNewOpaqueOrigin() : origin;
 }
 
+// Whether the domains of the window's initial empty document, `old_document`,
+// let a document of its origin that shares the origin of `owner`, if any,
+// reuse the window, as ShouldReuseDOMWindow() asks SecurityOrigin::CanAccess():
+// one that shares the old document's origin, or where neither has a domain
+// that document.domain set.
+bool DomainsLetReuse(const Document& old_document, const Document* owner) {
+  if (owner && old_document.SharesOriginWith(*owner)) {
+    return true;
+  }
+  return !old_document.DomainSetInDom() && !(owner && owner->DomainSetInDom());
+}
+
 // A parser's client that gives it no body, for a document that has none, as
 // an about:blank that a frame commits synchronously has.
 class EmptyBody final : public DocumentParser::Client {
@@ -373,6 +385,14 @@ void PageFrame::Start(const PageConnection& connection) {
     const v8::Context::Scope context_scope(context());
     Document& document = window_->GetDocument();
     document.SetOrigin(origin);
+    // DocumentLoader::CalculateOrigin(): its parent's SecurityOrigin, which
+    // the two share, with the domain that document.domain sets on either,
+    // unless a sandbox makes its origin opaque. As an initial empty document,
+    // it has V8's own token.
+    if (parent_ && !origin_sandboxed_) {
+      document.AliasOriginOf(parent_->window_->GetDocument());
+    }
+    context()->UseDefaultSecurityToken();
     document.SetSandboxFlags(sandbox);
     document.SetCredentialless(credentialless);
     document.SetInCredentiallessPartition(in_partition);
@@ -849,6 +869,8 @@ void PageFrame::CommitReplacement(std::u16string source,
     source.erase(0, 1);
   }
   document->SetOrigin(origin);
+  document->CopyDomainOf(*old_document);
+  UpdateSecurityToken(*document);
   document->SetSandboxFlags(sandbox);
   document->SetCredentialless(credentialless);
   document->SetInCredentiallessPartition(credentialless_partition);
@@ -1078,9 +1100,27 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       origin, OriginAgentClusterValue::kAbsent, Top().browsing_instance_);
   const bool origin_keyed = agent_cluster.origin_keyed || origin.opaque() ||
                             agent_isolated || isolated_by_dip;
+  // DocumentLoader::CalculateOrigin() of CalculateOwnerFrame(): a srcdoc, or
+  // an about:blank whose initiator is of its parent's origin, shares its
+  // parent's SecurityOrigin, with the domain that document.domain sets on
+  // either, unless a sandbox makes its origin opaque, and only where the
+  // parent is a LocalFrame of the process that commits it, as one that
+  // Document-Isolation-Policy isolates is not.
+  const RendererProcess process{origin, navigation.sandboxed_process,
+                                isolated_by_dip,
+                                agent_cluster.origin_keyed_process};
+  const bool shares_parent_origin =
+      parent_ && !committed.sandboxed_origin &&
+      IsInSameProcess(parent_->window_->Process(), process) &&
+      (url.IsAboutSrcdoc() ||
+       (url.IsAboutBlank() &&
+        origin.IsSameOriginWith(parent_->window_->GetSecurityOrigin())));
   const bool reuse_window =
       old_document.IsInitialEmptyDocument() &&
       old_document.GetOrigin().IsSameOriginWith(origin) &&
+      DomainsLetReuse(old_document, shares_parent_origin
+                                        ? &parent_->window_->GetDocument()
+                                        : nullptr) &&
       window_->AgentClusterOriginKeyed() == origin_keyed &&
       window_->CrossOriginIsolatedCapability() == isolated &&
       window_->IsolatedByDocumentPolicy() == isolated_by_dip &&
@@ -1174,6 +1214,10 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     document->LockCompatibilityMode();
   }
   document->SetOrigin(origin);
+  if (shares_parent_origin && parent_ && parent_->window_->HasDocument()) {
+    document->AliasOriginOf(parent_->window_->GetDocument());
+  }
+  UpdateSecurityToken(*document);
   document->SetSandboxFlags(navigation.sandbox);
   document->SetCredentialless(navigation.credentialless);
   document->SetInCredentiallessPartition(navigation.credentialless);
@@ -1474,6 +1518,14 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
   const url::Origin origin = old_document.GetOrigin();
   document->SetOrigin(origin);
+  // DocumentLoader::CalculateOrigin(): its parent's SecurityOrigin, with the
+  // domain that document.domain sets on either, unless a sandbox makes its
+  // origin opaque. It is no initial empty document, so it takes its origin's
+  // token unless the domain is set already.
+  if (parent_ && !origin_sandboxed_) {
+    document->AliasOriginOf(parent_->window_->GetDocument());
+  }
+  UpdateSecurityToken(*document);
   document->SetSandboxFlags(old_document.GetSandboxFlags());
   document->SetInSandboxedProcess(old_document.IsInSandboxedProcess());
   document->SetCanNavigateTop(old_document.CanNavigateTop());
@@ -4059,6 +4111,7 @@ Document& PageFrame::CommitDocument(
   const bool reuse_window =
       window_ && window_->GetDocument().IsInitialEmptyDocument() &&
       window_->GetDocument().GetOrigin().IsSameOriginWith(origin) &&
+      DomainsLetReuse(window_->GetDocument(), /*owner=*/nullptr) &&
       window_->AgentClusterOriginKeyed() == origin_keyed &&
       window_->CrossOriginIsolatedCapability() == isolated &&
       window_->IsolatedByDocumentPolicy() == isolated_by_dip &&
@@ -4128,6 +4181,9 @@ Document& PageFrame::CommitDocument(
   // The origin stays the one it was committed with, whatever URL an
   // about:blank frame that opens the document gives it, as Blink's does.
   document->SetOrigin(origin);
+  if (reuse_window) {
+    UpdateSecurityToken(*document);
+  }
   document->SetSandboxFlags(sandbox);
   document->SetCredentialless(credentialless);
   document->SetInCredentiallessPartition(credentialless);
@@ -4306,12 +4362,16 @@ v8::Local<v8::Context> PageFrame::NewContext(
         reporter.ContextCreated(context);
         InstallChromeObject(context, chrome_object_data);
       });
+  SetOriginSecurityToken(context, origin, isolated_by_document_policy);
+  return context;
+}
+
+void PageFrame::SetOriginSecurityToken(v8::Local<v8::Context> context,
+                                       const url::Origin& origin,
+                                       bool isolated_by_document_policy) const {
+  v8::Isolate* const isolate = runner_->isolate();
   // LocalWindowProxy::SetSecurityToken(): contexts of one origin share a
-  // token, so that V8 lets each reach the others' objects. Blink gives an
-  // initial empty document V8's own, its global object, so that each access
-  // asks its CanAccess(), which lets one of the same origin through and tells
-  // the browser: a Page has no browser to tell, and nothing yet that asks
-  // across origins (#286), so it shares its origin's token.
+  // token, so that V8 lets each reach the others' objects.
   // V8 compares tokens as objects, so the token is an internalized string,
   // the same object for the same text, as Blink's V8AtomicString is. One that
   // Document-Isolation-Policy isolates is in an agent cluster apart from the
@@ -4336,7 +4396,20 @@ v8::Local<v8::Context> PageFrame::NewContext(
     // another opaque origin keeps its own.
     context->SetSecurityToken(token);
   }
-  return context;
+}
+
+void PageFrame::UpdateSecurityToken(const Document& document) {
+  // LocalWindowProxy::SetSecurityToken() as a document commits in the window:
+  // V8's own token, the global object, for an initial empty document, so
+  // that each access asks its CanAccess(), which lets one of the same origin
+  // through and tells the browser, which a Page has none of, and for one
+  // whose domain document.domain set, else its origin's.
+  if (document.IsInitialEmptyDocument() || document.DomainSetInDom()) {
+    context()->UseDefaultSecurityToken();
+    return;
+  }
+  SetOriginSecurityToken(context(), document.GetOrigin(),
+                         window_->IsolatedByDocumentPolicy());
 }
 
 uint64_t PageFrame::SendDocumentCommitted(PageDocumentCommitted committed) {

@@ -92,6 +92,7 @@
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "third_party/icu/source/i18n/unicode/gregocal.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -389,10 +390,182 @@ url::Origin Document::GetOrigin() const {
   return *opaque_origin_;
 }
 
-// SecurityOrigin::Domain(): the host, which an opaque origin lacks.
+namespace {
+
+// What an OriginAccessEntry of a domain, which allows its subdomains, says of
+// an origin's host.
+enum class DomainMatch { kNoMatch, kMatch, kMatchButIsPublicSuffix };
+
+// network::cors::IsSubdomainOfHost().
+bool IsSubdomainOfHost(std::string_view subdomain, std::string_view host) {
+  return subdomain.length() > host.length() &&
+         subdomain[subdomain.length() - host.length() - 1] == '.' &&
+         subdomain.ends_with(host);
+}
+
+// The public suffix of `host`, of the private registries too and an unknown
+// one as its last label, as OriginAccessEntry takes it.
+std::optional<std::string_view> PublicSuffixOf(std::string_view host) {
+  return net::registry_controlled_domains::PermissiveGetHostRegistry(
+      host, net::registry_controlled_domains::INCLUDE_UNKNOWN_REGISTRIES,
+      net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+}
+
+// OriginAccessEntry(origin whose domain is `domain`, kAllowSubdomains)
+// .MatchesOrigin(), of an origin of the same scheme and port whose host is
+// `host`: the same host, or else one under `domain`, which no IP address is,
+// and short of a public suffix.
+DomainMatch MatchDomain(const std::string& domain, const std::string& host) {
+  if (domain == host) {
+    return DomainMatch::kMatch;
+  }
+  if (url::HostIsIPAddress(domain) || !IsSubdomainOfHost(host, domain)) {
+    return DomainMatch::kNoMatch;
+  }
+  size_t public_suffix_length =
+      PublicSuffixOf(domain).transform(&std::string_view::size).value_or(0);
+  if (public_suffix_length == 0) {
+    public_suffix_length = domain.length();
+  }
+  if (domain.length() <= public_suffix_length + 1) {
+    return DomainMatch::kMatchButIsPublicSuffix;
+  }
+  // IsPublicSuffixSubdomainOfHost(): the host's public suffix is longer than
+  // the domain.
+  const std::optional<std::string_view> host_suffix = PublicSuffixOf(host);
+  if (host_suffix && !host_suffix->empty() &&
+      IsSubdomainOfHost(*host_suffix, domain)) {
+    return DomainMatch::kMatchButIsPublicSuffix;
+  }
+  return DomainMatch::kMatch;
+}
+
+}  // namespace
+
 std::u16string Document::Domain() const {
-  const url::Origin origin = GetOrigin();
+  if (window_ && !IsCurrentDocumentOfItsWindow()) {
+    return std::u16string();
+  }
+  const Window* const window = ExecutionContextWindow();
+  if (!window || !window->HasDocument()) {
+    return std::u16string();
+  }
+  const Document& document = window->GetDocument();
+  if (const std::string* const domain = document.DomainSetInDom()) {
+    return base::UTF8ToUTF16(*domain);
+  }
+  const url::Origin origin = document.GetOrigin();
   return origin.opaque() ? std::u16string() : base::UTF8ToUTF16(origin.host());
+}
+
+void Document::SetDomain(const std::u16string& raw_domain,
+                         bindings::ExceptionState& exception_state) {
+  // Blink's document has its window until it shuts down, as when its frame's
+  // next document replaces it or its frame goes.
+  if (!window_ || !IsCurrentDocumentOfItsWindow() || window_->LostFrame()) {
+    exception_state.ThrowDOMException(
+        "SecurityError", "A browsing context is required to set a domain.");
+    return;
+  }
+  // A Page has no fenced frame, nor a WebUI scheme, for which Chrome forbids
+  // relaxing the domain.
+  if (IsSandboxed(SandboxFlags::kDocumentDomain)) {
+    exception_state.ThrowDOMException(
+        "SecurityError", "Assignment is forbidden for sandboxed iframes.");
+    return;
+  }
+  // SecurityOrigin::CanonicalizeHost(): as a file: URL's host for a file:
+  // origin, and else as a special URL's, which an opaque origin's empty
+  // scheme gives too.
+  const url::Origin origin = GetOrigin();
+  url::RawCanonOutputT<char> output;
+  url::Component host;
+  const std::u16string_view view(raw_domain);
+  const bool success =
+      origin.scheme() == url::kFileScheme
+          ? url::CanonicalizeFileHost(view, url::Component(view), output, host)
+          : url::CanonicalizeSpecialHost(view, url::Component(view), output,
+                                         host);
+  if (!success) {
+    exception_state.ThrowDOMException(
+        "SecurityError", base::StrCat({"'", base::UTF16ToUTF8(raw_domain),
+                                       "' could not be parsed properly."}));
+    return;
+  }
+  const std::string new_domain(output.view());
+  if (new_domain.empty()) {
+    exception_state.ThrowDOMException("SecurityError",
+                                      "'' is an empty domain.");
+    return;
+  }
+  switch (MatchDomain(new_domain, origin.host())) {
+    case DomainMatch::kNoMatch:
+      exception_state.ThrowDOMException(
+          "SecurityError",
+          base::StrCat({"'", new_domain, "' is not a suffix of '",
+                        base::UTF16ToUTF8(Domain()), "'."}));
+      return;
+    case DomainMatch::kMatchButIsPublicSuffix:
+      exception_state.ThrowDOMException(
+          "SecurityError",
+          base::StrCat({"'", new_domain, "' is a top-level domain."}));
+      return;
+    case DomainMatch::kMatch:
+      break;
+  }
+  // Ignored where the agent cluster is cross-origin isolated, which an
+  // isolation by COOP and COEP or by Document-Isolation-Policy makes it, of a
+  // concrete key where Chrome isolates processes, and else where it is keyed
+  // by the origin, each with its warning.
+  if (window_->AgentCrossOriginIsolated() ||
+      window_->IsolatedByDocumentPolicy()) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "document.domain mutation is ignored because the surrounding agent "
+        "cluster is cross-origin isolated.");
+    return;
+  }
+  if (bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->features()
+          .IsEnabled(bindings::RuntimeFeature::kOriginIsolationHeader) &&
+      window_->AgentClusterOriginKeyed()) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "document.domain mutation is ignored because the surrounding agent "
+        "cluster is origin-keyed.");
+    return;
+  }
+  if (!dom_domain_) {
+    dom_domain_ = base::MakeRefCounted<
+        base::RefCountedData<std::optional<std::string>>>();
+  }
+  dom_domain_->data = new_domain;
+  // LocalWindowProxy::UpdateSecurityOrigin(): its context takes V8's own
+  // token, so that V8 asks Window::CanAccess() of each access between it and
+  // another context, which compares the domains. Those of the other
+  // documents that share the domain keep theirs, as in Blink, where an
+  // initial empty document has V8's own token already.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  v8::Local<v8::Context> context;
+  if (ExecutionContext::V8ContextOf(isolate, window_.Get()).ToLocal(&context)) {
+    context->UseDefaultSecurityToken();
+  }
+}
+
+void Document::AliasOriginOf(Document& owner) {
+  if (!owner.dom_domain_) {
+    owner.dom_domain_ = base::MakeRefCounted<
+        base::RefCountedData<std::optional<std::string>>>();
+  }
+  dom_domain_ = owner.dom_domain_;
+}
+
+void Document::CopyDomainOf(const Document& old) {
+  if (const std::string* const domain = old.DomainSetInDom()) {
+    dom_domain_ =
+        base::MakeRefCounted<base::RefCountedData<std::optional<std::string>>>(
+            *domain);
+  }
 }
 
 // Blink's setDesignMode(): "on" or "off" in any case, and nothing for others.
@@ -2616,6 +2789,16 @@ void Document::Open(Window* entered_window,
     if (entered_window != window_) {
       if (NavigationClient* const client = window_->GetNavigationClient()) {
         client->DidOpenDocument(*entered_window);
+      }
+      // Its window takes the entered window's SecurityOrigin, which the two
+      // then share, so that a domain that document.domain sets on one is the
+      // other's too, unless DocumentOpenOriginAliasRemoval is on, as it is
+      // not in Chrome 157.
+      if (!bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+               ->features()
+               .IsEnabled(
+                   bindings::RuntimeFeature::kDocumentOpenOriginAliasRemoval)) {
+        AliasOriginOf(entered_window->GetDocument());
       }
     }
   }

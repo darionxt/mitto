@@ -64,6 +64,7 @@
 #include "mitto/dom/viewport.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window_tasks.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/persistent.h"
@@ -75,6 +76,20 @@
 #include "v8/include/v8-promise.h"
 
 namespace mitto {
+
+namespace {
+
+// The host of SiteInfo::GetSiteForOrigin(): the registrable domain, or the
+// host where there is none, such as an IP address or a public suffix, as
+// AgentClusterKeyFor() keys a site-keyed agent cluster, without making its URL.
+std::string SiteHostOf(const url::Origin& origin) {
+  std::string site = net::registry_controlled_domains::GetDomainAndRegistry(
+      origin.host(),
+      net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+  return site.empty() ? origin.host() : site;
+}
+
+}  // namespace
 
 // static
 Window* Window::Create() {
@@ -136,15 +151,77 @@ bool Window::AccessCheckCallback(v8::Local<v8::Context> accessing_context,
 }
 
 bool Window::CanAccess(const Window& accessing, const Window& target) {
-  // SecurityOrigin::CanAccess(): of the same origin, and of the same agent
-  // cluster, which for windows of one origin, whose agent cluster is of their
-  // own origin, is to be keyed alike and alike isolated by
-  // Document-Isolation-Policy, without working out a site for each check.
-  return accessing.GetSecurityOrigin() == target.GetSecurityOrigin() &&
-         accessing.AgentClusterOriginKeyed() ==
-             target.AgentClusterOriginKeyed() &&
-         accessing.IsolatedByDocumentPolicy() ==
-             target.IsolatedByDocumentPolicy();
+  // SecurityOrigin::CanAccess(): of the same origin-domain, and of the same
+  // agent cluster.
+  const std::string* const accessing_domain =
+      accessing.GetDocument().DomainSetInDom();
+  const std::string* const target_domain =
+      target.GetDocument().DomainSetInDom();
+  if (!accessing_domain && !target_domain) {
+    // Of the same origin, whose agent clusters are of their own origin, so
+    // to be keyed alike and alike isolated by Document-Isolation-Policy,
+    // without working out a site for each check.
+    return accessing.GetSecurityOrigin() == target.GetSecurityOrigin() &&
+           accessing.AgentClusterOriginKeyed() ==
+               target.AgentClusterOriginKeyed() &&
+           accessing.IsolatedByDocumentPolicy() ==
+               target.IsolatedByDocumentPolicy();
+  }
+  // Where document.domain set either, both must have set the same domain, in
+  // origins of the same scheme, whatever their hosts and ports, as
+  // IsSameOriginDomainWith() has it; an opaque origin never sets one. Their
+  // agent clusters must be one: alike keyed and isolated, of the same origin
+  // where keyed by it, and else of one site, which two hosts that set one
+  // domain need not be, as a host that is a public suffix itself, such as
+  // s3.amazonaws.com, is its own site and may set amazonaws.com. The site is
+  // worked out only for two hosts.
+  const url::Origin accessing_origin = accessing.GetSecurityOrigin();
+  const url::Origin target_origin = target.GetSecurityOrigin();
+  if (!accessing_domain || !target_domain ||
+      *accessing_domain != *target_domain || accessing_origin.opaque() ||
+      target_origin.opaque() ||
+      accessing_origin.scheme() != target_origin.scheme() ||
+      accessing.AgentClusterOriginKeyed() != target.AgentClusterOriginKeyed() ||
+      accessing.IsolatedByDocumentPolicy() !=
+          target.IsolatedByDocumentPolicy()) {
+    return false;
+  }
+  if (accessing.AgentClusterOriginKeyed()) {
+    return accessing_origin == target_origin;
+  }
+  return accessing_origin.host() == target_origin.host() ||
+         SiteHostOf(accessing_origin) == SiteHostOf(target_origin);
+}
+
+// static
+bool Window::CanAccessFrame(const Window& accessing, const Window& target) {
+  return CanAccessFrame(accessing, target, /*viewer=*/accessing);
+}
+
+// static
+bool Window::CanAccessFrame(const Window& accessing,
+                            const Window& target,
+                            const Window& viewer) {
+  // A domain that either shows `viewer` leaves CanAccess() to decide, which
+  // refuses where the other is in another process and so has none there.
+  if (accessing.DomainSeenFrom(viewer) || target.DomainSeenFrom(viewer)) {
+    return accessing.HasDocument() && target.HasDocument() &&
+           IsInSameProcess(accessing.Process(), target.Process()) &&
+           CanAccess(accessing, target);
+  }
+  return accessing.GetSecurityOrigin().IsSameOriginWith(
+      target.GetSecurityOrigin());
+}
+
+bool Window::CanAccessOriginOf(const GURL& url) const {
+  return !(HasDocument() && GetDocument().DomainSetInDom()) &&
+         GetSecurityOrigin().IsSameOriginWith(url::Origin::Create(url));
+}
+
+const std::string* Window::DomainSeenFrom(const Window& accessing) const {
+  return HasDocument() && IsInSameProcess(accessing.Process(), Process())
+             ? GetDocument().DomainSetInDom()
+             : nullptr;
 }
 
 // static
@@ -257,12 +334,41 @@ std::u16string Window::CrossDomainAccessErrorMessage(
                          u"\", the frame being accessed has a protocol of \"",
                          target_scheme, u"\". Protocols must match."});
   }
+  // The domains that document.domain set, which a frame in another process
+  // does not know of the target's, as Blink's RemoteDOMWindow's replicated
+  // origin has none.
+  const std::string* const accessing_domain =
+      accessing->GetDocument().DomainSetInDom();
+  const std::string* const target_domain = DomainSeenFrom(*accessing);
+  if (accessing_domain && target_domain) {
+    return base::StrCat(
+        {message, u"The frame requesting access set \"document.domain\" to \"",
+         base::UTF8ToUTF16(*accessing_domain),
+         u"\", the frame being accessed set it to \"",
+         base::UTF8ToUTF16(*target_domain),
+         u"\". Both must set \"document.domain\" to the same value to allow "
+         u"access."});
+  }
+  if (accessing_domain) {
+    return base::StrCat(
+        {message, u"The frame requesting access set \"document.domain\" to \"",
+         base::UTF8ToUTF16(*accessing_domain),
+         u"\", but the frame being accessed did not. Both must set "
+         u"\"document.domain\" to the same value to allow access."});
+  }
+  if (target_domain) {
+    return base::StrCat(
+        {message, u"The frame being accessed set \"document.domain\" to \"",
+         base::UTF8ToUTF16(*target_domain),
+         u"\", but the frame requesting access did not. Both must set "
+         u"\"document.domain\" to the same value to allow access."});
+  }
   if (cross_document_access == CrossDocumentAccessPolicy::kDisallowed) {
     return base::StrCat(
         {message, u"The document-access policy denied access."});
   }
-  // Without document.domain (#286), an origin that may reach the other's is
-  // the same, and the agent clusters differ.
+  // With no domain that document.domain set, an origin that may reach the
+  // other's is the same, and the agent clusters differ.
   if (accessing_origin.IsSameOriginWith(target_origin)) {
     return base::StrCat(
         {message,
@@ -815,6 +921,10 @@ size_t Window::OriginChangesToTop() const {
 bool Window::IsCrossOriginToTop() const {
   return frame_ && !GetSecurityOrigin().IsSameOriginWith(
                        frame_->Top().DomWindow()->GetSecurityOrigin());
+}
+
+bool Window::CanAccessTop() const {
+  return !frame_ || CanAccessFrame(*this, *frame_->Top().DomWindow());
 }
 
 bool Window::CanExecuteScripts(bool about_to_execute) {

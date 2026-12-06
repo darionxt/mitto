@@ -98,6 +98,12 @@ class EventListenerEntry final
   // And that of the callback's relevant realm as it was given, which a
   // WindowProxy's creation context does not keep once its frame navigates.
   ExecutionContext* relevant() const { return relevant_.Get(); }
+  // Whether the incumbent realm could access the relevant one as the callback
+  // was given, which Blink's CallbackInterfaceBase keeps the relevant realm
+  // for, whatever document.domain changes later.
+  bool incumbent_reaches_relevant() const {
+    return incumbent_reaches_relevant_;
+  }
   // Takes both from the current call, which gave `callback`.
   void TakeRealms(v8::Isolate* isolate, v8::Local<v8::Object> callback);
   // The raw uncompiled handler that an event handler content attribute set,
@@ -108,6 +114,7 @@ class EventListenerEntry final
     raw_handler_ = handler;
     incumbent_ = nullptr;
     relevant_ = nullptr;
+    incumbent_reaches_relevant_ = true;
   }
 
   // The next listener of the target, in the order they were added.
@@ -134,6 +141,7 @@ class EventListenerEntry final
   cppgc::Member<RawEventHandler> raw_handler_;
   cppgc::Member<ExecutionContext> incumbent_;
   cppgc::Member<ExecutionContext> relevant_;
+  bool incumbent_reaches_relevant_ = true;
 };
 
 class EventTarget : public bindings::ScriptWrappable {

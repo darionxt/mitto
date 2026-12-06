@@ -112,11 +112,30 @@ class Window final : public WindowProperties, public ExecutionContext {
                                   v8::Local<v8::Object> accessed_object,
                                   v8::Local<v8::Value> data);
   // BindingSecurity::CanAccessWindow(): whether a script of `accessing` may
-  // reach `target`, which needs its origin and its agent cluster, as
+  // reach `target`, which needs its origin-domain and its agent cluster, as
   // SecurityOrigin::CanAccess() compares their agent cluster IDs, and Chrome
-  // has a window of another one in another process. Without document.domain
-  // (#286), the same origin is all that an origin needs.
+  // has a window of another one in another process. Its origin-domain is
+  // its origin, or once document.domain set the domain of either, the
+  // scheme and the domain, which both must have set alike.
   static bool CanAccess(const Window& accessing, const Window& target);
+  // SecurityOrigin::CanAccess() of the origins of the frames of `accessing`
+  // and `target`, which Blink asks of a frame that it may have only
+  // replicated from another process, whose origin has no domain that
+  // document.domain set (DomainSeenFrom()): the same origin where neither
+  // set one, else CanAccess(). It sees both from the process of `viewer`,
+  // whose script asks, or of `accessing` without one.
+  static bool CanAccessFrame(const Window& accessing, const Window& target);
+  static bool CanAccessFrame(const Window& accessing,
+                             const Window& target,
+                             const Window& viewer);
+  // SecurityOrigin::CanAccess() of a SecurityOrigin that Blink makes for
+  // `url`, which has no domain: of this window's origin, unless
+  // document.domain set this window's.
+  bool CanAccessOriginOf(const GURL& url) const;
+  // The domain that document.domain set on this window's origin, as a script
+  // of `accessing` sees it: none for a window in another process, whose
+  // origin Blink has only replicated, or of no document yet.
+  const std::string* DomainSeenFrom(const Window& accessing) const;
   // BindingSecurity::FailedAccessCheckFor(): throws the SecurityError that a
   // script of the current context gets for a property of the window that
   // `holder`, its global proxy, wraps, as the cross-origin interceptors throw
@@ -442,8 +461,13 @@ class Window final : public WindowProperties, public ExecutionContext {
   // How many times the origin changes from its document's up to the top-level
   // frame's, through each frame between.
   size_t OriginChangesToTop() const;
-  // Frame::IsCrossOriginToOutermostMainFrame().
+  // LocalFrame::IsSameOrigin() negated: whether its origin differs from the
+  // top-level frame's.
   bool IsCrossOriginToTop() const;
+  // Frame::IsCrossOriginToOutermostMainFrame() negated: whether its origin
+  // may access the top-level frame's (CanAccessFrame()), which
+  // document.domain changes.
+  bool CanAccessTop() const;
   // The process that Chrome has its document in.
   RendererProcess Process() const;
   // What a navigation of the window's frame to another document asks the

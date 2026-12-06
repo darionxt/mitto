@@ -146,10 +146,11 @@ bool IsDataUrlMimeTypeSupported(const GURL& url) {
   return IsSupportedMimeType(mime_type.empty() ? "text/plain" : mime_type);
 }
 
-// Whether a document of another origin than `window`'s starts a navigation.
+// Whether a document whose origin may not access `window`'s starts a
+// navigation, as Blink asks SecurityOrigin::CanAccess(), which document.domain
+// changes.
 bool IsOfAnotherOrigin(const Window* origin_window, const Window& window) {
-  return origin_window && !origin_window->GetSecurityOrigin().IsSameOriginWith(
-                              window.GetSecurityOrigin());
+  return origin_window && !Window::CanAccessFrame(*origin_window, window);
 }
 
 // Whether that document is in another process, where `window`'s frame is a
@@ -253,12 +254,12 @@ void DispatchOwnerLoad(cppgc::WeakPersistent<Document> document,
 }
 
 // DocumentLoader::CommitSameDocumentNavigationInternal() for a navigation of
-// the window's document to `url`, its own but for the fragment, which a
-// document of another origin started if `cross_origin`.
+// the window's document to `url`, its own but for the fragment, which the
+// document of `origin_window` started, if any.
 void CommitFragment(Window& window,
                     const GURL& url,
                     FrameLoadType type,
-                    bool cross_origin) {
+                    const Window* origin_window) {
   Document& document = window.GetDocument();
   MaybeEnqueueHashChange(window, url, GURL(document.UrlForBinding()));
   UpdateForSameDocumentNavigation(window, url, /*history_item=*/nullptr,
@@ -270,8 +271,13 @@ void CommitFragment(Window& window,
   }
   // The frame's element hears load of it, as of a document that it would have
   // loaded, so the initiator cannot tell the URL by it: once for what comes
-  // within the delay.
-  if (cross_origin && !document.LoadEventStillNeeded() && window.GetFrame() &&
+  // within the delay. Blink asks whether the initiator may access the frame's
+  // origin again after the events, where document.domain may have changed it,
+  // as the frame's process has the initiator's origin: without its domain
+  // where the browser brought the navigation from another process.
+  if (origin_window &&
+      !Window::CanAccessFrame(*origin_window, window, /*viewer=*/window) &&
+      !document.LoadEventStillNeeded() && window.GetFrame() &&
       window.GetFrame()->Owner() && window.GetTasks()) {
     window.GetTasks()->PostDelayedTask(
         TaskType::kInternalLoading,
@@ -309,9 +315,8 @@ void CommitSameDocumentNavigation(Window& window,
       Navigation::DispatchResult::kContinue) {
     return;
   }
-  const bool cross_origin = IsOfAnotherOrigin(request.origin_window, window);
-  if (!cross_origin || from_browser) {
-    CommitFragment(window, url, type, cross_origin);
+  if (!IsOfAnotherOrigin(request.origin_window, window) || from_browser) {
+    CommitFragment(window, url, type, request.origin_window);
     return;
   }
   // From a task of its own for a document of another origin, which would time
@@ -320,15 +325,17 @@ void CommitSameDocumentNavigation(Window& window,
     window.GetTasks()->PostTask(
         TaskType::kInternalLoading,
         base::BindOnce(
-            [](cppgc::WeakPersistent<Document> document, const GURL& url,
+            [](cppgc::WeakPersistent<Document> document,
+               cppgc::Persistent<Window> origin_window, const GURL& url,
                FrameLoadType type) {
               Window& window = Window::Current();
               if (document && window.HasDocument() &&
                   &window.GetDocument() == document.Get()) {
-                CommitFragment(window, url, type, /*cross_origin=*/true);
+                CommitFragment(window, url, type, origin_window.Get());
               }
             },
-            cppgc::WeakPersistent<Document>(&window.GetDocument()), url, type));
+            cppgc::WeakPersistent<Document>(&window.GetDocument()),
+            cppgc::Persistent<Window>(request.origin_window), url, type));
   }
 }
 

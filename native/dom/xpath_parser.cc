@@ -666,9 +666,15 @@ std::optional<std::u16string> Parser::LookupNamespaceURI(
   // Blink's CallbackInterfaceBase gives a resolver that is not callable a
   // realm only if the incumbent realm may access it, as a window of another
   // origin may not, and otherwise throws its SecurityError from C++, which no
-  // one hears. Entering its realm first would read its member as its own.
-  if (!resolver_->IsCallable() && !IncumbentMayAccess(context)) {
-    return std::nullopt;
+  // one hears. Entering its realm first would read its member as its own. It
+  // decides that once, before the first lookup, and keeps it for the rest.
+  if (!resolver_->IsCallable()) {
+    if (!resolver_reachable_) {
+      resolver_reachable_ = IncumbentMayAccess(context);
+    }
+    if (!*resolver_reachable_) {
+      return std::nullopt;
+    }
   }
   // Blink's generated XPathNSResolver checks next that the resolver may still
   // run: one of a realm, or given by a script of one, whose context has gone

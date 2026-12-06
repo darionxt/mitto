@@ -108,6 +108,11 @@ class DOMTimerCoordinator {
   int32_t Install(std::unique_ptr<Action> action,
                   int32_t timeout,
                   bool single_shot);
+  // Whether the entered window may access this context's window, as Blink's
+  // ScheduledAction asks before it keeps a handler, which a window's script
+  // that took this window's setTimeout() may no longer do once
+  // document.domain parted the two. True for a worker's context.
+  bool EnteredMayAccess() const;
   int32_t NextId();
   // Takes the timer with ID `id` out of the list, if there is one.
   std::unique_ptr<DOMTimer> Take(int32_t id);
