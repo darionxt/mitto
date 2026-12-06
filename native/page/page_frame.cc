@@ -1116,7 +1116,6 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     document = Document::CreateHTML();
     window_->SetDocument(document);
   }
-  RetellAttributesOnSwap(old_process, !old_document_was_initial_or_synchronous);
   current_.reset();
   replacement_has_record_ = false;
   const v8::Context::Scope context_scope(context());
@@ -1134,6 +1133,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetCredentialless(navigation.credentialless);
   document->SetInCredentiallessPartition(navigation.credentialless);
   document->SetInSandboxedProcess(navigation.sandboxed_process);
+  RetellAttributesOnSwap(old_process, !old_document_was_initial_or_synchronous);
   document->SetCanNavigateTop(CanNavigateTop(origin, navigation.sandbox));
   ApplyPermissionsPolicy(*document, url, navigation.container_policy);
   // NavigationPolicyContainerBuilder::IncorporateDeliveredPoliciesForLocalURL():

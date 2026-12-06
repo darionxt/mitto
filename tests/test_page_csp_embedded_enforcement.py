@@ -117,19 +117,31 @@ def _invalid_csp_frame(host: str, second: str, adauctionheaders: bool = False) -
 
     The page then navigates the frame by its name, which leaves the element as it is, to a child with `second` in its
     query, and, after the element's adauctionheaders comes if `adauctionheaders`, to a child that does not take the
-    required policy.
+    required policy: once the second has loaded, or a while after a 204, which commits nothing.
     """
     child = f"http://{{{host}}}/child?"
-    third = "f.setAttribute('adauctionheaders', ''); " if adauctionheaders else ""
+    third = (
+        ("f.setAttribute('adauctionheaders', ''); " if adauctionheaders else "")
+        + "setTimeout(() => { window.open('"
+        + child
+        + "name=third', 'fr'); }, 100);"
+    )
+    commits = "status=204" not in second
     return (
         _frame(host, "name=first&acf=*", fid="f")
         .replace("<iframe id=f", "<iframe id=f name=fr")
         .replace("onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'")
         + "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
         " if (loads === 1) setTimeout(() => { f.setAttribute('csp', \"img-src 'none', x\");"
-        f" window.open('{child}name=second&{second}', 'fr');"
-        f" setTimeout(() => {{ {third}setTimeout(() => {{ window.open('{child}name=third', 'fr'); }}, 100);"
-        " }, 700); }, 200); };</script>"
+        " window.open('"
+        + child
+        + "name=second&"
+        + second
+        + "', 'fr');"
+        + ("" if commits else " setTimeout(() => { " + third + " }, 700);")
+        + " }, 200);"
+        + (" else if (loads === 2) setTimeout(() => { " + third + " }, 200);" if commits else "")
+        + " };</script>"
     )
 
 
@@ -214,6 +226,21 @@ _CASES["invalid-kept"] = (_invalid_csp_frame("A", "acf=*&status=204"), 2000)
 _CASES["invalid-then-adauctionheaders"] = (_invalid_csp_frame("A", "acf=*&status=204", adauctionheaders=True), 2000)
 _CASES["invalid-then-commit"] = (_invalid_csp_frame("A", "acf=*"), 2000)
 _CASES["invalid-then-commit-cross-site"] = (_invalid_csp_frame("B", "acf=*"), 2000)
+# A frame of another site that turns to a srcdoc, of its parent's origin, swaps into the parent's process.
+_CASES["invalid-then-srcdoc-cross-site"] = (
+    _invalid_csp_frame("B", "acf=*").replace(
+        "window.open('http://{B}/child?name=second&acf=*', 'fr');", "f.srcdoc = '<p>srcdoc</p>';"
+    ),
+    2000,
+)
+# A javascript: URL's result takes the place of the frame's initial about:blank with no commit of the browser, so
+# the frame's next document commits with no new frame.
+_CASES["invalid-after-javascript-url"] = (
+    _invalid_csp_frame("A", "acf=*").replace(
+        "src='http://{A}/child?name=first&acf=*'", "src=\"javascript:'<p>first</p>'\""
+    ),
+    2000,
+)
 _CASES["about-blank"] = (_ABOUT_BLANK_FRAMES, 600)
 # A form's POST to a frame sends the required policy after its Origin.
 _CASES["form-post"] = (

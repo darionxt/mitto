@@ -683,9 +683,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // RenderFrameHostImpl hears them.
   void SendFrameAttributes(bool downloads_sandboxed);
   // FrameSwapScope, as a document of the frame has committed after one in
-  // `old_process`, which the browser committed if `old_committed`: the
-  // element tells the browser of its attributes again where its renderer
-  // swaps in a new frame.
+  // `old_process`, which is neither the frame's initial about:blank nor its
+  // synchronous one if `old_committed`: the element tells the browser of its
+  // attributes again where its renderer swaps in a new frame.
   void RetellAttributesOnSwap(const RendererProcess& old_process,
                               bool old_committed);
   // IsDocumentToCommitAnonymous(): whether a document that the frame
