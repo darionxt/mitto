@@ -134,7 +134,8 @@ class PageRecord:
         known_gaps: The members whose behaviour the Runtime lacks that each document reached, in order, likewise.
         ended: How the Page ended, once its event has come.
         navigated: How the navigation that opened the Page went, once its event has come.
-        loaded: Whether the window's load event of a document of the Page has been dispatched.
+        loaded: Whether a top-level document of the Page has stopped loading as PageLoaded says: its window's load
+            event has been dispatched, or window.stop() or a dropped navigation ended its loading first.
         stopped_loading: Whether a document stopped loading before it had loaded, with no new document to load after it:
             a navigation that it started ended with no document of its own, or the back/forward cache restored the
             document before it.

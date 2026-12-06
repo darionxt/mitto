@@ -222,7 +222,7 @@ bool IsKnown(uint32_t type) {
          type == static_cast<uint32_t>(PageMessage::kPermissionsPolicy) ||
          type == static_cast<uint32_t>(PageMessage::kIsolation) ||
          (type >= static_cast<uint32_t>(PageMessage::kRedirect) &&
-          type <= static_cast<uint32_t>(PageMessage::kFollowRedirect));
+          type <= static_cast<uint32_t>(PageMessage::kViolation));
 }
 
 // The frame of a message that names `document`, which comes first.
@@ -1104,6 +1104,43 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
   return "a request of an unknown kind";
 }
 
+// A violation: its document, whether its policy only reports, its directive,
+// effective directive, console message, blocked URL, header and source URL,
+// each after its size, and the source's line and column.
+base::expected<PageViolation, std::string> ReadViolation(
+    std::string_view bytes) {
+  if (bytes.size() < 9) {
+    return base::unexpected(WrongSize("violation", bytes.size()));
+  }
+  PageViolation violation;
+  violation.document = DecodeUint64(bytes.substr(0, 8));
+  const uint8_t report_only = static_cast<uint8_t>(bytes[8]);
+  bytes.remove_prefix(9);
+  std::string_view parts[6];
+  for (std::string_view& part : parts) {
+    if (!TakeSized(bytes, part)) {
+      return base::unexpected("a violation that does not hold what it says");
+    }
+  }
+  if (bytes.size() != 8 || report_only > 1 ||
+      violation.document == kNoDocument) {
+    return base::unexpected("a violation that does not hold what it says");
+  }
+  if (!std::ranges::all_of(parts, IsText)) {
+    return base::unexpected("a violation that is not UTF-8");
+  }
+  violation.report_only = report_only == 1;
+  violation.directive = std::string(parts[0]);
+  violation.effective_directive = std::string(parts[1]);
+  violation.console_message = std::string(parts[2]);
+  violation.blocked_url = std::string(parts[3]);
+  violation.header = std::string(parts[4]);
+  violation.source_url = std::string(parts[5]);
+  violation.source_line = DecodeUint32(bytes.substr(0, 4));
+  violation.source_column = DecodeUint32(bytes.substr(4, 4));
+  return violation;
+}
+
 base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   // The number, the kind, the flags, the mode, the credentials mode, the
   // referrer policy, the priority, whether it is incremental, the cache mode,
@@ -1157,16 +1194,32 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   std::string_view method;
   std::string_view headers;
   std::string_view referrer;
+  std::string_view source_url;
   if (!TakeSized(bytes, url) || !TakeSized(bytes, method) ||
       !TakeSized(bytes, headers) || !TakeSized(bytes, referrer) ||
       !TakeExpectedPublicKeys(bytes, request.expected_public_keys) ||
-      bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
+      bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  // A navigation's: whether a form's submission starts it, and where it
+  // started.
+  request.form_submission = bytes[0] == 1;
+  bytes.remove_prefix(1);
+  if (!TakeSized(bytes, source_url) || bytes.size() < 8) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.source_line = DecodeUint32(bytes.substr(0, 4));
+  request.source_column = DecodeUint32(bytes.substr(4, 4));
+  bytes.remove_prefix(8);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
   }
-  if (!IsText(url) || !IsText(referrer)) {
-    return base::unexpected("a request whose URL or referrer is not UTF-8");
+  if (!IsText(url) || !IsText(referrer) || !IsText(source_url)) {
+    return base::unexpected(
+        "a request whose URL, referrer or source is not UTF-8");
   }
+  request.source_url = std::string(source_url);
   request.url = std::string(url);
   request.referrer = std::string(referrer);
   if (!IsHttpToken(method) || IsForbiddenMethod(method)) {
@@ -1222,7 +1275,9 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
       request.method != "HEAD" && request.method != "POST") {
     return base::unexpected("a request of mode no-cors with another method");
   }
-  if (!navigates && (request.user_activation || request.reload)) {
+  if (!navigates && (request.user_activation || request.reload ||
+                     request.form_submission || !request.source_url.empty() ||
+                     request.source_line != 0 || request.source_column != 0)) {
     return base::unexpected(
         "a request that is not a navigation with a navigation's flags");
   }
@@ -2075,6 +2130,13 @@ bool IsSniffedMimeType(std::string_view type) {
          });
 }
 
+PageViolation::PageViolation() = default;
+PageViolation::PageViolation(const PageViolation&) = default;
+PageViolation::PageViolation(PageViolation&&) = default;
+PageViolation& PageViolation::operator=(const PageViolation&) = default;
+PageViolation& PageViolation::operator=(PageViolation&&) = default;
+PageViolation::~PageViolation() = default;
+
 PageRequest::PageRequest() = default;
 PageRequest::PageRequest(PageRequest&&) = default;
 PageRequest& PageRequest::operator=(PageRequest&&) = default;
@@ -2417,6 +2479,7 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
       static_cast<char>(request.redirect_mode),
   };
   const char has_body = !request.body ? 0 : request.reports_upload ? 2 : 1;
+  const char form_submission = request.form_submission ? 1 : 0;
   return EncodeDocumentFrame(
       PageMessage::kRequest, document,
       base::StrCat(
@@ -2425,7 +2488,10 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
            EncodeSized(request.method), EncodeSized(request.headers),
            EncodeSized(request.referrer),
            EncodeExpectedPublicKeys(request.expected_public_keys),
-           std::string_view(&has_body, 1), request.body.value_or("")}));
+           std::string_view(&form_submission, 1),
+           EncodeSized(request.source_url), EncodeUint32(request.source_line),
+           EncodeUint32(request.source_column), std::string_view(&has_body, 1),
+           request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {
@@ -2460,6 +2526,35 @@ std::string EncodeRedirect(const PageRedirect& redirect) {
 
 std::string EncodeFollowRedirect(uint64_t number) {
   return EncodeFrame(PageMessage::kFollowRedirect, EncodeUint64(number));
+}
+
+std::string EncodePolicyAdded(uint64_t document, std::string_view content) {
+  return EncodeDocumentFrame(PageMessage::kPolicyAdded, document, content);
+}
+
+std::string EncodeViolation(const PageViolation& violation) {
+  const char report_only = violation.report_only ? 1 : 0;
+  return EncodeFrame(
+      PageMessage::kViolation,
+      base::StrCat(
+          {EncodeUint64(violation.document), std::string_view(&report_only, 1),
+           EncodeSized(violation.directive),
+           EncodeSized(violation.effective_directive),
+           EncodeSized(violation.console_message),
+           EncodeSized(violation.blocked_url), EncodeSized(violation.header),
+           EncodeSized(violation.source_url),
+           EncodeUint32(violation.source_line),
+           EncodeUint32(violation.source_column)}));
+}
+
+bool ViolationFits(const PageViolation& violation) {
+  // The document, the byte, six sizes, the line and the column.
+  constexpr size_t kFixed = 8 + 1 + 6 * 4 + 4 + 4;
+  const size_t parts =
+      violation.directive.size() + violation.effective_directive.size() +
+      violation.console_message.size() + violation.blocked_url.size() +
+      violation.header.size() + violation.source_url.size();
+  return parts <= kMaxPayloadSize - kFixed;
 }
 
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy) {
@@ -2763,10 +2858,12 @@ std::string EncodeSameDocumentNavigation(uint64_t document,
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
                                        PageLocalNavigationKind kind,
+                                       uint32_t policy_count,
                                        std::string_view url) {
   DCHECK_EQ(LocalNavigationNamesUrl(kind), !url.empty());
   std::string payload = EncodeUint64(initiator);
   payload += static_cast<char>(kind);
+  payload += EncodeUint32(policy_count);
   payload += url;
   return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
                              payload);
@@ -2844,6 +2941,7 @@ bool NamesDocument(PageMessage type) {
     case PageMessage::kStorageBuckets:
     case PageMessage::kNetworkHint:
     case PageMessage::kFrameAttributes:
+    case PageMessage::kPolicyAdded:
       return true;
     default:
       return false;
@@ -3128,6 +3226,12 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.redirect_followed = DecodeUint64(payload);
       return frame;
+    case PageMessage::kPolicyAdded:
+      if (!IsText(payload)) {
+        return base::unexpected("a policy that is not UTF-8");
+      }
+      frame.policy_added = std::move(payload);
+      return frame;
     case PageMessage::kKnownGap:
       if (!IsText(payload)) {
         return base::unexpected("a Known Gap that is not UTF-8");
@@ -3253,14 +3357,13 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.same_document_url = std::move(payload);
       return frame;
     case PageMessage::kAboutBlankNavigation: {
-      if (payload.size() < 9) {
+      if (payload.size() < 13) {
         return base::unexpected(
             WrongSize("about:blank navigation", payload.size()));
       }
       frame.about_blank_initiator = DecodeUint64(payload.substr(0, 8));
       const uint8_t kind = static_cast<uint8_t>(payload[8]);
-      if (kind >
-          static_cast<uint8_t>(PageLocalNavigationKind::kBlobUrlNotFound)) {
+      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kSrcdoc)) {
         return base::unexpected("a local navigation of no kind");
       }
       frame.local_navigation_kind = static_cast<PageLocalNavigationKind>(kind);
@@ -3269,14 +3372,15 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
           (frame.about_blank_initiator == kNoDocument)) {
         return base::unexpected("an about:blank started by no document");
       }
+      frame.local_navigation_policy_count = DecodeUint32(payload.substr(9, 4));
       // A blob: one names its URL, the rest of the payload, and no other
       // names one.
       if (LocalNavigationNamesUrl(frame.local_navigation_kind) !=
-          (payload.size() > 9)) {
+          (payload.size() > 13)) {
         return base::unexpected(
             WrongSize("about:blank navigation", payload.size()));
       }
-      frame.local_navigation_url = std::move(payload).substr(9);
+      frame.local_navigation_url = std::move(payload).substr(13);
       if (!IsText(frame.local_navigation_url)) {
         return base::unexpected("a local navigation's URL that is not UTF-8");
       }
@@ -3450,6 +3554,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kIsolation:
     case PageMessage::kRestore:
     case PageMessage::kRedirect:
+    case PageMessage::kViolation:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -3652,6 +3757,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.redirect.number = DecodeUint64(payload);
       frame.redirect.new_url = payload.substr(8);
       return frame;
+    case PageMessage::kViolation: {
+      base::expected<PageViolation, std::string> violation =
+          ReadViolation(payload);
+      if (!violation.has_value()) {
+        return base::unexpected(std::move(violation).error());
+      }
+      frame.violation = *std::move(violation);
+      return frame;
+    }
     case PageMessage::kStorageEntries: {
       base::expected<PageStorageEntries, std::string> entries =
           ReadStorageEntries(payload);
@@ -3719,6 +3833,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kDocumentRestored:
     case PageMessage::kDocumentEvicted:
     case PageMessage::kFrameAttributes:
+    case PageMessage::kPolicyAdded:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

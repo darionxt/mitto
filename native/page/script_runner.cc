@@ -18,8 +18,12 @@
 #include "base/task/current_thread.h"
 #include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/content_security_policy.h"
+#include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/window.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_requests.h"
@@ -389,6 +393,35 @@ void ScriptRunner::OnRestore(uint64_t number) {
 void ScriptRunner::OnPermissionsPolicy(PagePermissionsPolicy policy) {
   RunTask(base::BindOnce(&PageRequests::OnPermissionsPolicy,
                          base::Unretained(requests_.get()), std::move(policy)));
+}
+
+void ScriptRunner::OnViolation(PageViolation violation) {
+  RunTask(base::BindOnce(&ScriptRunner::ReportViolation, base::Unretained(this),
+                         std::move(violation)));
+}
+
+void ScriptRunner::ReportViolation(const PageViolation& found) {
+  // A document that has gone hears nothing.
+  PageFrame* const frame = frame_->FindFrameOfDocument(found.document);
+  Window* const window = frame ? frame->DomWindow() : nullptr;
+  if (!window || !window->HasContext()) {
+    return;
+  }
+  const v8::Context::Scope context_scope(frame->context());
+  network::CSPViolation violation;
+  violation.directive = found.directive;
+  violation.effective_directive = found.effective_directive;
+  violation.console_message = found.console_message;
+  violation.blocked_url = GURL(found.blocked_url);
+  violation.header = found.header;
+  violation.type = found.report_only
+                       ? network::ContentSecurityPolicyType::kReport
+                       : network::ContentSecurityPolicyType::kEnforce;
+  violation.source_location.url = found.source_url;
+  violation.source_location.line = found.source_line;
+  violation.source_location.column = found.source_column;
+  window->GetDocument().GetContentSecurityPolicy()->ReportBrowserViolation(
+      violation);
 }
 
 void ScriptRunner::RunTask(base::OnceClosure task) {

@@ -1052,6 +1052,7 @@ source_set("dom") {
     "//crypto",
     "//mitto:header_rules",
     "//mitto:mime_types",
+    "//mitto:navigation_csp",
     "//mitto:string_hasher",
     "//mitto:url_user_info",
     "//mitto/encoding",
