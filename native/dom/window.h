@@ -126,6 +126,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // or the caller, has lost its frame.
   static void FailedAccessCheckFor(v8::Isolate* isolate,
                                    v8::Local<v8::Object> holder);
+  // The same for `target`, as for the window of a Location that `holder` is.
+  static void FailedAccessCheckFor(v8::Isolate* isolate, const Window& target);
 
   Window();
   ~Window() override;

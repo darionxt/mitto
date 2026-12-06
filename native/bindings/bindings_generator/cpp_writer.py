@@ -240,14 +240,8 @@ _RECEIVER_REALM = ["const ReceiverRealmScope receiver_realm(isolate, info.This()
 _CURRENT_REALM = ["const ReceiverRealmScope current_realm(isolate);"]
 
 # The interfaces whose objects give a caller of another origin their [CrossOrigin] members through the interceptors of
-# their access check, as bind_gen's make_cross_origin_property_callbacks_and_install_node() writes them for Window and
-# Location. A Location checks no caller of its own yet, so Window alone.
-_CROSS_ORIGIN_INTERFACES = frozenset({"Window"})
-
-# The [CrossOrigin] attributes that a caller of another origin does not reach yet, which kCrossOriginProperties names
-# so that they throw for it rather than give a child frame of the name: a window's location, as a Location checks no
-# caller of its own yet.
-_WITHHELD_ACROSS_ORIGINS = frozenset({("Window", "location")})
+# their access check, as bind_gen's make_cross_origin_property_callbacks_and_install_node() writes them.
+_CROSS_ORIGIN_INTERFACES = frozenset({"Window", "Location"})
 
 
 def condition_test(condition: Condition, where: str) -> str | None:
@@ -496,6 +490,8 @@ class _InterfaceWriter:
         self.known_gap_indexes: dict[Property, int] = {}
         # The callback that installs each property of the instance template, a getter's for an attribute, by name.
         self.instance_callbacks: dict[str, tuple[str, Property]] = {}
+        # The setters' callbacks of the attributes that the instance holds, by name.
+        self.instance_setters: dict[str, str] = {}
         # kCrossOriginAttributeTable, kCrossOriginOperationTable and kCrossOriginProperties, after kKnownGapMembers.
         self.cross_origin_table: list[str] = []
         self.cls = f"mitto::{interface.name}"
@@ -517,7 +513,7 @@ class _InterfaceWriter:
     # The callbacks.
 
     def _receiver(self, member: Attribute | OperationGroup | None = None) -> list[str]:
-        realm = _CURRENT_REALM if member is not None and self._is_reached_across_origins(member) else _RECEIVER_REALM
+        realm = _CURRENT_REALM if member is not None and self._has_no_receivers_realm(member) else _RECEIVER_REALM
         return [
             f"{self.cls}* const impl = ReceiverOf<{self.cls}>(info, {self.v8_class}::kWrapperTypeInfo);",
             "if (!impl) {",
@@ -2073,9 +2069,12 @@ class _InterfaceWriter:
                 install = "InstallWindowProxyCachedAttribute"
             if property_.target == "instance" and not on_objects:
                 self.instance_callbacks[member.name] = (getter, property_)
+                if property_.setter:
+                    self.instance_setters[member.name] = setter
             return [
                 f"{install}({first}, {target}, {signature}, {_quote(member.name)}, kInterfaceName, {getter}, "
-                f"{setter}, {attributes}, {side_effect}, {self._receiver_check(property_)}{data});"
+                f"{setter}, {attributes}, {side_effect}, {self._receiver_check(property_)}, "
+                f"{self._setter_check(property_)}{data});"
             ]
         if isinstance(member, Constant):
             if on_objects:
@@ -2113,19 +2112,49 @@ class _InterfaceWriter:
             unchecked |= self._is_reached_across_origins(member)
         return f"CrossOriginCheck::{'kDoNotCheck' if unchecked else 'kCheck'}"
 
+    def _setter_check(self, property_: Property) -> str:
+        """Whether V8 checks the access to the receiver of an attribute's setter, as bind_gen's cross_origin_check says
+        for one: not for a static attribute, or for one that [CrossOrigin=Setter] lets another origin set."""
+        member = property_.member
+        unchecked = property_.target == "interface" or (
+            isinstance(member, Attribute) and self._is_set_across_origins(member)
+        )
+        return f"CrossOriginCheck::{'kDoNotCheck' if unchecked else 'kCheck'}"
+
     def _is_reached_across_origins(self, member: Attribute | OperationGroup) -> bool:
         """Whether [CrossOrigin] lets a caller of another origin call an attribute's getter or an operation."""
         if isinstance(member, OperationGroup):
             return any("CrossOrigin" in overload.extended_attributes for overload in member.overloads)
-        if (self.interface.name, member.name) in _WITHHELD_ACROSS_ORIGINS:
-            return False
         values = member.extended_attributes.values_of("CrossOrigin")
         return "CrossOrigin" in member.extended_attributes and (not values or "Getter" in values)
+
+    @staticmethod
+    def _is_set_across_origins(attribute: Attribute) -> bool:
+        """Whether [CrossOrigin=Setter] lets a caller of another origin set an attribute."""
+        return "Setter" in attribute.extended_attributes.values_of("CrossOrigin")
+
+    @staticmethod
+    def _wraps_in_receivers_realm(member: Attribute | OperationGroup) -> bool:
+        """Whether a member that another origin may reach gives what it returns in its receiver's relevant realm all the
+        same: a window's Location, which bind_gen's V8SetReturnValue() of kMaybeCrossOrigin wraps in the creation
+        context of the window, so that it is of the window's realm whoever reads it first, and V8 asks its access check
+        of each caller of another origin."""
+        return (
+            isinstance(member, Attribute)
+            and member.idl_type.kind is TypeKind.INTERFACE
+            and member.idl_type.name == "Location"
+        )
+
+    def _has_no_receivers_realm(self, member: Attribute | OperationGroup) -> bool:
+        """Whether a call of a member has no realm of its receiver's, which may be a window of another origin: one that
+        another origin may reach, but for one that wraps in its receiver's realm all the same."""
+        return self._is_reached_across_origins(member) and not self._wraps_in_receivers_realm(member)
 
     def _cross_origin_getter(self, attribute: Attribute) -> str:
         """bind_gen's attribute getter named "...CrossOrigin": what a caller of another origin's read of the property
         calls, as a named property getter of the access check's interceptors, with the object that holds the property
-        as its receiver. It makes its wrappers in the current realm, as the getter that the caller may call does."""
+        as its receiver. It makes its wrappers in the current realm, as the getter that the caller may call does, but a
+        window's Location, in the holder's (_wraps_in_receivers_realm())."""
         where = f"attribute {self.where(attribute.name)}"
         name = f"{function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
         raises = attribute.extended_attributes.values_of("RaisesException")
@@ -2141,6 +2170,11 @@ class _InterfaceWriter:
             raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
         self.callback_names.add(name)
         call = f"impl->{self.method_name(attribute)}()"
+        realm = (
+            ["const ReceiverRealmScope receiver_realm(isolate, info.Holder());"]
+            if self._wraps_in_receivers_realm(attribute)
+            else _CURRENT_REALM
+        )
         self.callbacks.append(
             "\n".join(
                 [
@@ -2152,8 +2186,82 @@ class _InterfaceWriter:
                     "  if (!impl) {",
                     "    return v8::Intercepted::kNo;",
                     "  }",
-                    *_indent(_CURRENT_REALM),
+                    *_indent(realm),
                     f"  info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, call)});",
+                    "  return v8::Intercepted::kYes;",
+                    "}",
+                ]
+            )
+        )
+        return name
+
+    def _cross_origin_setter(self, attribute: Attribute) -> str:
+        """bind_gen's attribute setter named "...CrossOrigin": what a caller of another origin's write of the property
+        calls, as a named property setter of the access check's interceptors, with the object that holds the property
+        as its receiver: [PutForwards]'s steps (make_steps_of_put_forwards()), which set the forwarded attribute
+        through V8, or the class's setter of the value converted in the current realm."""
+        where = f"attribute {self.where(attribute.name)}"
+        name = f"{function_name(attribute.name)}AttributeSetCallbackCrossOrigin"
+        extended = attribute.extended_attributes
+        if name in self.callback_names:
+            raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
+        if "PutForwards" in extended:
+            forward = extended.value_of("PutForwards")
+            body = [
+                "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
+                "v8::Local<v8::Value> target;",
+                f'if (!info.Holder()->Get(context, v8::String::NewFromUtf8Literal(isolate, "{attribute.name}"))',
+                "         .ToLocal(&target)) {",
+                "  return v8::Intercepted::kYes;",
+                "}",
+                "if (!target->IsObject()) {",
+                '  ThrowTypeError(isolate, "The attribute value is not an object");',
+                "  return v8::Intercepted::kYes;",
+                "}",
+                "bool did_set;",
+                "std::ignore = target.As<v8::Object>()",
+                f'                  ->Set(context, v8::String::NewFromUtf8Literal(isolate, "{forward}"), v8_value)',
+                "                  .To(&did_set);",
+            ]
+        else:
+            if (
+                not self._has_attribute_behaviour(attribute, None)
+                or attribute.is_readonly
+                or reflected_attribute(attribute) is not None
+                or any(
+                    key in extended
+                    for key in ("Replaceable", "LegacyLenientSetter", "LegacyLenientThis", "CEReactions")
+                )
+                or self.types.reduce(attribute.idl_type).kind is TypeKind.ENUMERATION
+            ):
+                raise UnhandledError(f"{where}: the C++ writer sets only a plain setter of the class across origins")
+            site = Site(fail="return v8::Intercepted::kYes;")
+            raises = extended.values_of("RaisesException")
+            call_arguments = (
+                "value, exception_state"
+                if "RaisesException" in extended and (not raises or "Setter" in raises)
+                else "value"
+            )
+            body = [
+                f"{self.cls}* const impl =",
+                f"    ToWrappableOf<{self.cls}>(isolate, {self.v8_class}::kWrapperTypeInfo, info.Holder());",
+                "if (!impl) {",
+                "  return v8::Intercepted::kNo;",
+                "}",
+                *_CURRENT_REALM,
+                self._exception_state(),
+                *self.types.from_v8(attribute.idl_type, "v8_value", "value", site, where),
+                f"impl->Set{self.method_name(attribute)}({call_arguments});",
+            ]
+        self.callback_names.add(name)
+        self.callbacks.append(
+            "\n".join(
+                [
+                    f"v8::Intercepted {name}(v8::Local<v8::Name> property,",
+                    f"{' ' * (len(name) + 17)}v8::Local<v8::Value> v8_value,",
+                    f"{' ' * (len(name) + 17)}const v8::PropertyCallbackInfo<v8::Boolean>& info) {{",
+                    "  [[maybe_unused]] v8::Isolate* const isolate = info.GetIsolate();",
+                    *_indent(body),
                     "  return v8::Intercepted::kYes;",
                     "}",
                 ]
@@ -2164,30 +2272,37 @@ class _InterfaceWriter:
     def cross_origin_properties(self) -> None:
         """Writes kCrossOriginProperties, which the access check's interceptors read, as bind_gen's
         make_cross_origin_property_callbacks_and_install_node() writes its tables: the attributes with [CrossOrigin]
-        in the order of the interface, each with its getter's callback and the one that a read calls, the operations
-        by name, and a window's children, which its indexed and named getters give. The names of attributes withheld
-        across origins (_WITHHELD_ACROSS_ORIGINS) go in a table of their own, which bind_gen has no need of."""
+        in the order of the interface, each with the callbacks of the getter and the setter that another origin may
+        reach and the "...CrossOrigin" ones that a read and a write call, the operations by name, and a window's
+        children, which its indexed and named getters give."""
         interface = self.interface
         attributes: list[str] = []
-        withheld: list[str] = []
         for attribute in interface.attributes:
             if "CrossOrigin" not in attribute.extended_attributes:
                 continue
-            if (interface.name, attribute.name) in _WITHHELD_ACROSS_ORIGINS:
-                withheld.append(f'    "{attribute.name}",')
-                continue
             where = f"attribute {self.where(attribute.name)}"
-            if "Setter" in attribute.extended_attributes.values_of("CrossOrigin"):
-                raise UnhandledError(f"{where}: the C++ writer does not set an attribute across origins yet")
+            if attribute.name not in self.instance_callbacks:
+                raise UnhandledError(f"{where}: a [CrossOrigin] member that the instance does not hold")
             getter, _ = self.instance_callbacks[attribute.name]
-            if getter.startswith("&KnownGap"):
-                raise UnhandledError(f"{where}: a Known Gap's getter across origins")
-            get_value = self._cross_origin_getter(attribute)
-            attributes.append(f'    {{"{attribute.name}", {getter}, nullptr, {get_value}, nullptr}},')
+            setter = self.instance_setters.get(attribute.name, "nullptr")
+            get_function = get_value = set_function = set_value = "nullptr"
+            if self._is_reached_across_origins(attribute):
+                if getter.startswith("&KnownGap"):
+                    raise UnhandledError(f"{where}: a Known Gap's getter across origins")
+                get_function, get_value = getter, self._cross_origin_getter(attribute)
+            if self._is_set_across_origins(attribute):
+                if setter == "nullptr" or setter.startswith("&KnownGap"):
+                    raise UnhandledError(f"{where}: a Known Gap's setter, or none, across origins")
+                set_function, set_value = setter, self._cross_origin_setter(attribute)
+            attributes.append(f'    {{"{attribute.name}", {get_function}, {set_function}, {get_value}, {set_value}}},')
         operations: list[str] = []
         for group in sorted(interface.operation_groups, key=lambda group: group.name):
             if not self._is_reached_across_origins(group):
                 continue
+            if group.name not in self.instance_callbacks:
+                raise UnhandledError(
+                    f"operation {self.where(group.name)}: a [CrossOrigin] member that the instance does not hold"
+                )
             callback, property_ = self.instance_callbacks[group.name]
             known_gap = (
                 f"&kKnownGapMembers[{self._known_gap_index(property_)}]"
@@ -2217,7 +2332,6 @@ class _InterfaceWriter:
         for entry, table, rows in (
             ("CrossOriginAttributeTableEntry", "kCrossOriginAttributeTable", attributes),
             ("CrossOriginOperationTableEntry", "kCrossOriginOperationTable", operations),
-            ("const char* const", "kCrossOriginWithheldNames", withheld),
         ):
             if rows:
                 tables += [f"constexpr {entry} {table}[] = {{", *rows, "};", ""]
@@ -2310,11 +2424,12 @@ class _InterfaceWriter:
                 "  instance_template->SetImmutableProto();",
                 "  prototype_template->SetImmutableProto();",
             ]
-        if interface.name == "Window":
-            # As bind_gen's V8Window has it: V8 asks for each access to a window whose security token is another, and
-            # gives a caller that it refuses the window's [CrossOrigin] members through the interceptors.
+        if interface.name in _CROSS_ORIGIN_INTERFACES:
+            # As bind_gen's V8Window and V8Location have it: V8 asks for each access to an object whose creation
+            # context's security token is another, and gives a caller that it refuses the object's [CrossOrigin]
+            # members through the interceptors.
             lines.append(
-                "  InstallCrossOriginProperties(isolate, instance_template, &Window::AccessCheckCallback, "
+                f"  InstallCrossOriginProperties(isolate, instance_template, &{self.cls}::AccessCheckCallback, "
                 "kCrossOriginProperties);"
             )
         if "Global" in interface.extended_attributes:
