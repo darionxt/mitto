@@ -637,6 +637,28 @@
    ],
    "console": []
   },
+  "keepalive-redirect-credentials": {
+   "said": [
+    "beacon true",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://u:p@b.test:H/x%3Fn%3Dfetch"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://u:p@b.test:H/b%3Fn%3Dbeacon"
+    ]
+   ],
+   "console": []
+  },
   "upgrades-response-url": {
    "said": [
     "fetch http://b.test:S/x?n=url false",

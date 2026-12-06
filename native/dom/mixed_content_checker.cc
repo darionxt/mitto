@@ -334,6 +334,13 @@ bool MixedContentChecker::ShouldBlockFetch(ExecutionContext& context,
 }
 
 // static
+bool MixedContentChecker::ShouldBlockFetchKeepAlive(Window& window,
+                                                    const GURL& url) {
+  return InWhichFrameIsContentMixed(window, url) &&
+         !network::IsUrlLocalNetworkRequest(url);
+}
+
+// static
 bool MixedContentChecker::UpgradeInsecureRequest(ExecutionContext& context,
                                                  RequestContext request_context,
                                                  GURL& url,

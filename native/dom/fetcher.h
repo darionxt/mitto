@@ -288,6 +288,9 @@ struct FetchRedirectChecks {
   // settings, whose policies are its creator's: the request of a module of
   // the worker's top-level graph.
   bool outside_settings = false;
+  // Whether it outlives its document, whose redirects a window's Session
+  // follows as Chrome's browser does.
+  bool keepalive = false;
 };
 FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
 

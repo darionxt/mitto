@@ -318,6 +318,15 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _STRICT,
         600,
     ),
+    # A beacon and a keepalive fetch() whose redirects go so, which Chrome's browser, as it follows them, blocks as mixed
+    # content without a word, before anything goes there.
+    "keepalive-redirect-credentials": (
+        "<script>log('beacon ' + navigator.sendBeacon('{PAGE}/redirect?to=http://u:p@b.test:{H}/b%3Fn%3Dbeacon', 'x'));"
+        " ask('fetch', fetch('{PAGE}/redirect?to=http://u:p@b.test:{H}/x%3Fn%3Dfetch',"
+        " {keepalive: true, mode: 'no-cors'}));</script>",
+        _STRICT,
+        600,
+    ),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
