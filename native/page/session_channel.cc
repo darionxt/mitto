@@ -252,6 +252,24 @@ class SessionLink final : public PageChannel::Delegate
             base::BindOnce(&SessionLink::ResponseOnMainThread,
                            base::Unretained(this), *std::move(frame)));
         return;
+      case PageMessage::kViolation:
+        if (!started_) {
+          Refuse("a violation came before the start");
+          return;
+        }
+        if (!sender_->Named(frame->violation.document)) {
+          Refuse(base::StrCat({"a violation for document ",
+                               base::NumberToString(frame->violation.document),
+                               ", which the Page never named"}));
+          return;
+        }
+        // In order with the responses, before the end of the navigation that
+        // it refuses.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
       case PageMessage::kPermissionsPolicy:
         if (!started_) {
           Refuse("a permissions policy came before the start");
@@ -417,6 +435,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kDocumentRestored:
       case PageMessage::kDocumentEvicted:
       case PageMessage::kFrameAttributes:
+      case PageMessage::kPolicyAdded:
         // Handled above, or refused by ReadFrameFromSession().
         NOTREACHED();
     }
@@ -539,6 +558,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kRestore:
         runner_->OnRestore(frame.restore);
+        return;
+      case PageMessage::kViolation:
+        runner_->OnViolation(std::move(frame.violation));
         return;
       default:
         NOTREACHED();

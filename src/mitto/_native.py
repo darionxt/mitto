@@ -828,7 +828,9 @@ class PageUrlChanged:
 
 @dataclass(frozen=True, slots=True)
 class PageLoaded:
-    """The window's load event has been dispatched: the document and its classic scripts have loaded and run."""
+    """The top-level document has stopped loading, as Chrome's browser hears it: its window's load event has been
+    dispatched, as the document and its classic scripts have loaded and run, or window.stop(), or a navigation that it
+    started and that Chrome's browser dropped, ended its loading first."""
 
 
 NativePageEvent = (
