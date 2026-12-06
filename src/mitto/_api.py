@@ -229,9 +229,11 @@ class Session:
 
         The Page navigates to `url` through this Session, as `self.get(url)` sends it, follows its redirects, and loads the
         response as its document, whose classic scripts run in document order. This returns once the document has stopped
-        loading, as Chrome's browser hears it: its window's load event has fired, or window.stop() ended its loading first. The Page's requests and document.cookie are this Session's, and its requests run no timers, as Chrome's
-        have none. "about:blank" navigates nowhere, as a new tab's first document needs no request. Starting the Page's
-        process takes a few milliseconds. Closing the Session ends the Page, which still needs closing.
+        loading, as Chrome's browser hears it: its window's load event has fired, or window.stop(), or a navigation that
+        it started and that Chrome's browser dropped, such as a form's submission that form-action refuses, ended its
+        loading first. The Page's requests and document.cookie are this Session's, and its requests run no timers, as
+        Chrome's have none. "about:blank" navigates nowhere, as a new tab's first document needs no request. Starting the
+        Page's process takes a few milliseconds. Closing the Session ends the Page, which still needs closing.
 
         Args:
             url: Where the Page navigates.

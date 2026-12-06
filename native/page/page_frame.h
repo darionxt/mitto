@@ -31,6 +31,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -111,6 +112,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // The context of the frame's current window, or an empty one before
   // Start().
   v8::Local<v8::Context> context() const;
+  // The frame among this one and those under it whose window's document the
+  // Session knows as `document`, or null.
+  PageFrame* FindFrameOfDocument(uint64_t document);
 
   // Has the navigation that the Session makes when the Page opens load the
   // frame's document, if it makes one.
@@ -147,6 +151,9 @@ class PageFrame final : public NavigationClient, public Frame {
   void NavigateBackForward(int offset) override;
   void NavigateToNavigationApiKey(const std::u16string& key) override;
   void DidOpenDocument(const Window& opener) override;
+  void DidAddContentSecurityPolicy(const Window& window,
+                                   std::string_view content) override;
+  void DidDropNavigation() override;
   bool HasProvisionalNavigation() const override;
   void CancelClientNavigation() override;
   void StopAllLoaders(bool reopens) override;
@@ -156,6 +163,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // subtree's.
   void StopFetching();
   void StopFetchingSubtree();
+  // FrameLoader::StopAllLoaders() with abort_client, as the frame goes: the
+  // ongoing navigate event of each window of the subtree in the frame's
+  // process aborts, its frames' first, such as one of a navigation that
+  // Chrome's browser dropped, which stays ongoing until then.
+  void InformSubtreeAboutCanceledNavigation();
 
   // What a loader of the frame calls.
   //

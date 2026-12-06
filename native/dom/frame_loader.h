@@ -31,6 +31,7 @@ namespace mitto {
 
 class Element;
 struct HistoryItem;
+struct NavigationRequest;
 class Window;
 
 // Blink's WebFrameLoadType, which the session history and the Navigation API
@@ -110,6 +111,15 @@ bool NavigationShouldReplaceCurrentHistoryEntry(
 void StartNavigation(Window& window,
                      const FrameLoadRequest& request,
                      FrameLoadType type);
+
+// NavigationRequest::CheckContentSecurityPolicy() at the response of the
+// navigation of `window`'s frame to `request.url`, a data: or blob: URL that
+// the Page answers itself: the parent's frame-src as the navigation started,
+// whose violations the parent hears of once more, so that a report-only
+// policy reports it twice. Whether the frame may commit the response; one
+// that it may not ends with ERR_BLOCKED_BY_CSP.
+bool AllowsLocalNavigationResponse(const Window& window,
+                                   const NavigationRequest& request);
 
 // FrameLoader::ResourceRequestForReload(): what location.reload() and
 // history.go(0) start: the document's URL, or the form's POST that its

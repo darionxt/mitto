@@ -19,11 +19,26 @@ fetch(), keepalive or not, XMLHttpRequests, an EventSource, sendBeacon(), script
 images, to another origin and back, report-only, with a source's path; a worker's script, fetch() and importScripts();
 a fetch() that a window borrows from another, held to the policies of the window it is called on; a JSON module of a
 module worker, held to its creator's; and a keepalive fetch() that window.stop() lets go of, whose redirect, which the
-server answers only once the page has stopped, is followed. The expected values in tests/data/csp_requests_cases.json, which
-holds each case's pages too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice:
-what each request came to, the fields of each securitypolicyviolation event, the page's console lines, its uncaught
-errors where a case has them, and the methods and paths that each origin was asked for, so that a request that a policy
-refuses never reaches a server.
+server answers only once the page has stopped, is followed. Navigation cases hold frames' navigations to frame-src and
+child-src, as they start and at each redirect, from header lines, report-only, a meta element that a script adds before
+or while one waits on its redirect, an object's and an embed's, and frames under a srcdoc and an initial about:blank;
+srcdoc frames that a script appends just before and just after it adds a meta element's form-action, whose forms'
+submissions their policies as their navigations started hold, and a frame's about:blank and data: URL documents that
+take their initiator's policies as they were before the frame's navigate event, whose listener adds a meta element's
+form-action; a meta element's policy whose ignored directive name
+holds a noncharacter, which a frame's violation names whole; forms' submissions to form-action, of the top-level frame
+and of a frame, whose navigate event stays open, and of the top-level frame while the page parses, after a navigation
+to the network that the submission cancels too, and from a frame that the page removes before the library refuses it; a blob: or
+data: URL's, which the Page holds itself, with both directives at once; a mailto: URL's, of a form and of a frame, and
+frames of a revoked blob: URL and of a data: URL that does not parse, which have no response to check again; keepalive requests, sendBeacon() and
+fetchLater(), whose redirects Chrome's browser holds to connect-src; and the same frames, forms and keepalive requests
+with no policy, the guard. The expected values in tests/data/csp_requests_cases.json, which holds each case's pages
+too, are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same twice: what each request came
+to, the fields of each securitypolicyviolation event, the page's console lines, its uncaught errors where a case has
+them, and the methods and paths that each origin was asked for, so that a request that a policy refuses never reaches a
+server. Chrome's "Failed to load resource" lines, such as those of keepalive requests whose redirects its browser
+refuses, are left out: DevTools alone hears them, as FrameConsole::DidFailLoading() keeps them in the console's storage,
+no page's script sees them, and a Page logs none.
 """
 
 from __future__ import annotations
@@ -49,6 +64,8 @@ _TIMEOUT_SECONDS = 120
 _SETTLE_SECONDS = 0.5
 # How long a page that waits for other paths to be asked for waits at most.
 _GATE_SECONDS = 10.0
+# How long opening a page whose navigation form-action drops may take: much less than a timeout.
+_DROP_SECONDS = 10.0
 _DATA: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "csp_requests_cases.json").read_text(encoding="utf-8")
 )
@@ -147,8 +164,11 @@ def page_program(native_library: Any) -> None:
 
 
 @contextlib.contextmanager
-def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str], set[tuple[str, str, str]]]]:
-    """Open the page of `case` on {A}, beside {B}, and give its Page, the two origins and what they were asked for."""
+def _page_of(
+    case: dict[str, Any], timeout: float = _TIMEOUT_SECONDS
+) -> Generator[tuple[Any, dict[str, str], set[tuple[str, str, str]]]]:
+    """Open the page of `case` on {A}, beside {B}, waiting `timeout` seconds at most for it to stop loading, and give
+    its Page, the two origins and what they were asked for."""
     origins: dict[str, str] = {}
     hits: set[tuple[str, str, str]] = set()
     seen = threading.Condition()
@@ -161,7 +181,7 @@ def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str], set[t
         with (
             mitto.Session() as session,
             session._open_page(  # pyright: ignore[reportPrivateUsage]
-                f"http://{origins['{A}']}{case['start']}", timeout=_TIMEOUT_SECONDS
+                f"http://{origins['{A}']}{case['start']}", timeout=timeout
             ) as page,
         ):
             yield page, origins, hits
@@ -172,8 +192,9 @@ def _page_of(case: dict[str, Any]) -> Generator[tuple[Any, dict[str, str], set[t
 
 
 def _out_of(page: Any) -> Any:
-    """What the page's script wrote, or None before it has run."""
-    return json.loads(page.evaluate("JSON.stringify(window.out ?? null)", timeout=_TIMEOUT_SECONDS))
+    """What the page's script wrote, or None before it has run, with each blob: URL's UUID as {uuid}."""
+    found = page.evaluate("JSON.stringify(window.out ?? null)", timeout=_TIMEOUT_SECONDS)
+    return json.loads(_BLOB.sub("blob:http://{A}/{uuid}", found))
 
 
 def _as_recorded(text: str, origins: dict[str, str]) -> str:
@@ -236,3 +257,32 @@ def test_a_socket_that_its_policy_allows_reports_its_connection_as_a_known_gap(n
     assert found is not None
     assert found.get("done")
     assert gaps == reported
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(
+    "name",
+    [
+        "navigation-form-action-drop-start",
+        "navigation-form-action-drop-redirect",
+        "navigation-form-action-drop-blob",
+        "navigation-form-action-drop-blob-after-network",
+        "navigation-form-action-drop-removed-child",
+    ],
+)
+def test_a_submission_that_form_action_drops_ends_the_wait_for_the_page_s_load(name: str) -> None:
+    # The page's script submits a form to the top-level frame while the page parses, which aborts its document, whose
+    # load event then never fires, and form-action refuses the navigation, as it starts or at its redirect in the
+    # library, or as the Page checks a blob: URL itself, after a navigation to the network that it cancels in one case.
+    # In another, a frame submits it while an image keeps the page from its load event, and the page removes the frame
+    # before the library refuses it at its redirect. Chrome's browser hears that the page stopped loading once it drops the navigation, and so does the caller:
+    # opening the Page returns well before its timeout.
+    with _page_of(_CASES[name], timeout=_DROP_SECONDS) as (page, _, _):
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        found = _out_of(page)
+        while (found is None or not found.get("done")) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            found = _out_of(page)
+    assert found is not None
+    assert found == _AS_CHROME[name]["value"]
+    assert "load" not in found["order"]
