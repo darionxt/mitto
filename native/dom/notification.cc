@@ -145,9 +145,12 @@ std::u16string Notification::Permission() {
   // Blink answers "denied" in a context that is not secure without asking the
   // browser, whose answer elsewhere is the content setting's default, ask,
   // which a context with no frame, as a worker's, also reads as "denied", as a
-  // frame of another origin than the top-level one's does.
-  return MayAsk() && ExecutionContext::Current().IsWindow() ? u"default"
-                                                            : u"denied";
+  // frame of another origin than the top-level one's does, and one that may
+  // not access the top-level frame's origin, which document.domain parts.
+  return MayAsk() && ExecutionContext::Current().IsWindow() &&
+                 Window::Current().CanAccessTop()
+             ? u"default"
+             : u"denied";
 }
 
 // static

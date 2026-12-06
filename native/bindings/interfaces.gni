@@ -445,7 +445,7 @@ mitto_bindings_interfaces = [
       "evaluate",
       "currentScript",
       "implementation",
-      "get domain",
+      "domain",
       "designMode",
       "scrollingElement",
       "activeElement",

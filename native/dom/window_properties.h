@@ -30,15 +30,14 @@ class WindowProperties : public EventTarget {
 
   // What a caller of another origin gets of the named getter, through the
   // cross-origin interceptors (cross_origin_properties.h): the child frame of
-  // the name alone, unless its document is of another origin than this
-  // window's and the name is not its element's name attribute, or empty.
+  // the name alone, unless this window may not access its document
+  // (Window::CanAccessFrame()) and the name is not its element's name
+  // attribute, or empty.
   // Blink's AnonymousNamedGetter() gives such a caller no more, as it asks
   // BindingSecurity::ShouldAllowAccessTo() before the document's elements,
   // which also refuses a caller that reaches the getter itself once
-  // document.domain has parted their windows. Without document.domain
-  // (#286), a caller that reaches it itself may access the window, so that
-  // the getter, which a page calls for each name that its window lacks,
-  // asks nothing.
+  // document.domain has parted their windows, which the getter asks only
+  // where a domain was set, as it runs for each name that a window lacks.
   v8::Local<v8::Value> ChildFrameNamed(const std::u16string& name);
 
  protected:

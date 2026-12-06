@@ -432,8 +432,7 @@ bool HTMLPlugInElement::AllowedToLoadFrameUrl() const {
   const Window* const window = GetDocument().ContextWindow();
   const Window* const frame_window = frame->DomWindow();
   return window && frame_window &&
-         window->GetSecurityOrigin().IsSameOriginWith(
-             frame_window->GetSecurityOrigin());
+         Window::CanAccessFrame(*window, *frame_window);
 }
 
 bool HTMLPlugInElement::IsImageType() const {

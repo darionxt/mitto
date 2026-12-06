@@ -550,15 +550,15 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
       loading && base::EqualsCaseInsensitiveASCII(*loading, u"lazy");
   // IsFrameLazyLoadable(): an HTTP or HTTPS URL, from a document that runs
   // scripts, of loading=lazy, or one that Blink's automatic lazy loading would
-  // take, of another origin than the document's where it may.
+  // take, of an origin that the document's may not access where it may, as
+  // after document.domain set its own, whatever the URL's.
   Window* const window = GetDocument().DefaultView();
   if (!url.SchemeIsHTTPOrHTTPS() || !window ||
       !window->CanExecuteScripts(/*about_to_execute=*/false)) {
     return false;
   }
-  if (!loading_lazy && (!should_lazy_load_children_ ||
-                        window->GetSecurityOrigin().IsSameOriginWith(
-                            url::Origin::Create(url)))) {
+  if (!loading_lazy &&
+      (!should_lazy_load_children_ || window->CanAccessOriginOf(url))) {
     return false;
   }
   should_lazy_load_children_ = false;

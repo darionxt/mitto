@@ -5,6 +5,7 @@
 #include <variant>
 
 #include "base/check.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -429,6 +430,16 @@ void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
   relevant_ = callback->GetCreationContext(isolate).ToLocal(&creation_context)
                   ? ExecutionContext::From(isolate, creation_context)
                   : nullptr;
+  // BindingSecurity's check of the two windows, by their origin-domains.
+  incumbent_reaches_relevant_ = true;
+  if (incumbent_ && incumbent_->IsWindow() && relevant_ &&
+      relevant_->IsWindow()) {
+    const Window& incumbent = static_cast<const Window&>(*incumbent_);
+    const Window& relevant = static_cast<const Window&>(*relevant_);
+    incumbent_reaches_relevant_ = incumbent.HasDocument() &&
+                                  relevant.HasDocument() &&
+                                  Window::CanAccess(incumbent, relevant);
+  }
 }
 
 void EventListenerEntry::set_signal(AbortSignal* signal) {
@@ -915,18 +926,12 @@ bool EventTarget::FireEventListeners(Event* event) {
         continue;
       }
     } else if (!entry->attribute_handler() &&
-               !listener.As<v8::Object>()->IsCallable() && entry->incumbent() &&
-               entry->incumbent()->IsWindow()) {
-      // Nor one that the incumbent realm that added it could not reach, as
-      // one of another origin, by BindingSecurity's check.
-      const Window* const listener_window =
-          Window::From(isolate, listener_context);
-      if (listener_window &&
-          !Window::CanAccess(*static_cast<Window*>(entry->incumbent()),
-                             *listener_window)) {
-        fired = true;
-        continue;
-      }
+               !listener.As<v8::Object>()->IsCallable() &&
+               !entry->incumbent_reaches_relevant()) {
+      // Nor one that the incumbent realm that added it could not reach then,
+      // as one of another origin.
+      fired = true;
+      continue;
     }
     const v8::Context::Scope listener_scope(listener_context);
     Window* const window = Window::From(isolate, listener_context);
@@ -941,6 +946,23 @@ bool EventTarget::FireEventListeners(Event* event) {
         !target_context->HasContext()) {
       fired = true;
       continue;
+    }
+    // Nor one of another window than the target's that may no longer access
+    // it, as document.domain may have parted them since it was added, which
+    // BindingSecurity checks before the event gets its wrapper there, with a
+    // console message of the listener's window of why.
+    if (window && listener_execution_context != target_context &&
+        target_context->IsWindow()) {
+      const Window& target_window = static_cast<const Window&>(*target_context);
+      if (window->HasDocument() && target_window.HasDocument() &&
+          !Window::CanAccess(*window, target_window)) {
+        window->AddConsoleMessage(
+            ConsoleLevel::kError,
+            base::UTF16ToUTF8(target_window.CrossDomainAccessErrorMessage(
+                window, Window::CrossDocumentAccessPolicy::kDisallowed)));
+        fired = true;
+        continue;
+      }
     }
     const v8::Local<v8::Value> current_target = ToV8(isolate);
     const v8::Local<v8::Value> event_wrapper = event->ToV8(isolate);

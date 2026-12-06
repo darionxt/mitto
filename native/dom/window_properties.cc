@@ -24,18 +24,24 @@ v8::Local<v8::Value> WindowProperties::ChildFrameNamed(
     return v8::Local<v8::Value>();
   }
   // The document-tree child navigable target name property set: the child
-  // frame of that name, unless its document is of another origin than this
-  // window's and the name is not its element's name attribute.
+  // frame of that name, unless this window's origin may not access its
+  // document's and the name is not its element's name attribute. Blink
+  // compares the origins of the two frames as the current window's process
+  // has them, where a frame of another process has no domain.
   if (Frame* const frame = window->GetFrame()) {
     if (Frame* const child = frame->ScopedChild(name)) {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      const Window* const current =
+          Window::From(isolate, isolate->GetCurrentContext());
       Window* const child_window = child->DomWindow();
       HTMLFrameOwnerElement* const owner = child->Owner();
       const std::u16string* const owner_name =
           owner ? owner->FindAttribute(u"name") : nullptr;
-      if (child_window && (window->GetSecurityOrigin().IsSameOriginWith(
-                               child_window->GetSecurityOrigin()) ||
-                           (owner_name && *owner_name == name))) {
-        return child_window->ToV8(v8::Isolate::GetCurrent());
+      if (child_window &&
+          (Window::CanAccessFrame(*window, *child_window,
+                                  current ? *current : *window) ||
+           (owner_name && *owner_name == name))) {
+        return child_window->ToV8(isolate);
       }
     }
   }
@@ -55,6 +61,18 @@ v8::Local<v8::Value> WindowProperties::AnonymousNamedGetter(
   }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   Document& document = window->GetDocument();
+  // BindingSecurity::ShouldAllowAccessTo() of the current window, which V8
+  // let through on a security token that the two share: one that it refuses
+  // has a domain that document.domain set, which the other's document.open()
+  // aliasing gave it after their tokens were made.
+  if (Window* const current =
+          Window::From(isolate, isolate->GetCurrentContext());
+      current && current != window &&
+      (document.DomainSetInDom() ||
+       (current->HasDocument() && current->GetDocument().DomainSetInDom())) &&
+      !(current->HasDocument() && Window::CanAccess(*current, *window))) {
+    return v8::Local<v8::Value>();
+  }
   if (!document.IsHTMLDocument()) {
     return v8::Local<v8::Value>();
   }
