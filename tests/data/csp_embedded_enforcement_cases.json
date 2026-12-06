@@ -792,11 +792,69 @@
     "Loading the image 'http://{A}/pixel' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked."
    ]
   },
-  "invalid-then-adauctionheaders": {
+  "invalid-kept": {
    "said": [
     "frame load f /child?name=first&acf=*",
     "parent load",
     "frame load f cross",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran first eval refused http://{A}"
+   ],
+   "asked": [
+    [
+     "{A}",
+     "first",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "second",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "third",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "'csp' attribute is invalid: img-src 'none', x",
+    "Refused to display 'http://{A}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "invalid-then-adauctionheaders": {
+   "said": [
+    "frame load f /child?name=first&acf=*",
+    "parent load",
     "frame load f /child?name=third",
     "at end f /child?name=third"
    ],
@@ -841,9 +899,138 @@
     ]
    ],
    "console": [
-    "'csp' attribute is invalid: img-src 'none', x",
-    "Refused to display 'http://{A}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+    "'csp' attribute is invalid: img-src 'none', x"
    ]
+  },
+  "invalid-then-commit": {
+   "said": [
+    "frame load f /child?name=first&acf=*",
+    "parent load",
+    "frame load f /child?name=second&acf=*",
+    "frame load f /child?name=third",
+    "at end f /child?name=third"
+   ],
+   "ran": [
+    "child ran first eval refused http://{A}",
+    "child ran second eval refused http://{A}",
+    "child ran third eval ran http://{A}"
+   ],
+   "asked": [
+    [
+     "{A}",
+     "first",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "second",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "third",
+     null,
+     []
+    ]
+   ],
+   "console": [
+    "'csp' attribute is invalid: img-src 'none', x"
+   ]
+  },
+  "invalid-then-commit-cross-site": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "frame load f cross",
+    "frame load f cross",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran first eval refused http://{B}",
+    "child ran second eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "first",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{B}",
+     "second",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{B}",
+     "third",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "'csp' attribute is invalid: img-src 'none', x",
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
+  },
+  "about-blank": {
+   "said": [
+    "initial f eval ran",
+    "initial g eval ran",
+    "parent load",
+    "loaded f eval ran",
+    "loaded g eval ran",
+    "navigated h eval refused",
+    "at end f about:blank",
+    "at end g about:blank",
+    "at end h about:blank"
+   ],
+   "ran": [],
+   "asked": [],
+   "console": []
   },
   "form-post": {
    "said": [

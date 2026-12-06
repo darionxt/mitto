@@ -105,18 +105,48 @@ _TRAVERSAL_FRAME = (
     " f.setAttribute('csp', \"script-src 'unsafe-inline'; img-src 'none'\"); f.contentWindow.history.back(); }, 200);"
     " };</script>"
 )
-# An invalid csp attribute leaves the element none, which its frame's navigation hears of only once the element's
-# attributes change again, as its adauctionheaders comes in a secure context.
-_ADAUCTION_FRAME = (
-    _frame("A", "name=first&acf=*", fid="f").replace(
-        "onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'"
+
+
+# An invalid csp attribute leaves the element none, which the browser hears of only once the element tells it of its
+# attributes again: the second navigation of the frame, which nothing in the element starts, takes the last valid one,
+# and so does the third, unless the element's adauctionheaders came in a secure context between, or the second
+# committed a document where the parent's renderer swaps in a new frame for it, as RenderDocument has it, for one in its
+# own process, but not for one of another site, whose process swaps it.
+def _invalid_csp_frame(host: str, second: str, adauctionheaders: bool = False) -> str:
+    """The page's frame at `host`, whose csp attribute turns invalid after its first load.
+
+    The page then navigates the frame by its name, which leaves the element as it is, to a child with `second` in its
+    query, and, after the element's adauctionheaders comes if `adauctionheaders`, to a child that does not take the
+    required policy.
+    """
+    child = f"http://{{{host}}}/child?"
+    third = "f.setAttribute('adauctionheaders', ''); " if adauctionheaders else ""
+    return (
+        _frame(host, "name=first&acf=*", fid="f")
+        .replace("<iframe id=f", "<iframe id=f name=fr")
+        .replace("onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'")
+        + "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
+        " if (loads === 1) setTimeout(() => { f.setAttribute('csp', \"img-src 'none', x\");"
+        f" window.open('{child}name=second&{second}', 'fr');"
+        f" setTimeout(() => {{ {third}setTimeout(() => {{ window.open('{child}name=third', 'fr'); }}, 100);"
+        " }, 700); }, 200); };</script>"
     )
-    + "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
-    " if (loads === 1) setTimeout(() => { f.setAttribute('csp', \"img-src 'none', x\");"
-    " f.src = '/child?name=second'; }, 200);"
-    " else if (loads === 2) setTimeout(() => { f.setAttribute('adauctionheaders', '');"
-    " setTimeout(() => { f.src = '/child?name=third'; }, 100); }, 200);"
-    " };</script>"
+
+
+# How a frame's about:blank document holds its required policy: one that the frame commits as its element goes in
+# and one that a later navigation commits.
+_EVAL_IN = (
+    "<script>const evalIn = (f) => { try { f.contentWindow.eval('1'); return 'eval ran'; }"
+    " catch (e) { return 'eval refused'; } };</script>"
+)
+_ABOUT_BLANK_FRAMES = (
+    _EVAL_IN
+    + f'<iframe id=f csp="{_REQUIRED}"></iframe>'
+    + f'<iframe id=g csp="{_REQUIRED}" src="about:blank"></iframe>'
+    + f'<iframe id=h csp="{_REQUIRED}" src="about:blank"></iframe>'
+    + "<script>log('initial f ' + evalIn(f)); log('initial g ' + evalIn(g));"
+    " addEventListener('load', () => { log('loaded f ' + evalIn(f)); log('loaded g ' + evalIn(g));"
+    " h.onload = () => log('navigated h ' + evalIn(h)); h.contentWindow.location.href = 'about:blank'; });</script>"
 )
 # Each case's markup of the page, with {A} and {B} for the two origins, and how long it waits after its load event.
 _CASES: dict[str, tuple[str, int]] = {
@@ -180,7 +210,11 @@ _CASES: dict[str, tuple[str, int]] = {
         1200,
     ),
 }
-_CASES["invalid-then-adauctionheaders"] = (_ADAUCTION_FRAME, 1500)
+_CASES["invalid-kept"] = (_invalid_csp_frame("A", "acf=*&status=204"), 2000)
+_CASES["invalid-then-adauctionheaders"] = (_invalid_csp_frame("A", "acf=*&status=204", adauctionheaders=True), 2000)
+_CASES["invalid-then-commit"] = (_invalid_csp_frame("A", "acf=*"), 2000)
+_CASES["invalid-then-commit-cross-site"] = (_invalid_csp_frame("B", "acf=*"), 2000)
+_CASES["about-blank"] = (_ABOUT_BLANK_FRAMES, 600)
 # A form's POST to a frame sends the required policy after its Origin.
 _CASES["form-post"] = (
     '<iframe id=f name=t csp="' + _REQUIRED + '" onload="log(\'frame load f \' + where(this))"></iframe>'

@@ -954,6 +954,25 @@ void PageFrame::SendFrameAttributes(bool downloads_sandboxed) {
                             downloads_sandboxed, sent_csp_attribute_));
 }
 
+void PageFrame::RetellAttributesOnSwap(const RendererProcess& old_process,
+                                       bool old_committed) {
+  if (!parent_ || !parent_->window_ || !window_) {
+    return;
+  }
+  // RenderDocument gives a document a new RenderFrameHost once the old one has
+  // committed a navigation, and another process does too. The parent's
+  // renderer swaps in a new frame where the old document or the new one is
+  // in its process, whose FrameSwapScope calls DidChangeAttributes(), while a
+  // swap in another process tells nothing, as RemoteFrameOwner hears of none.
+  const RendererProcess& new_process = window_->Process();
+  const RendererProcess& parent_process = parent_->window_->Process();
+  if ((old_committed || !IsInSameProcess(old_process, new_process)) &&
+      (IsInSameProcess(old_process, parent_process) ||
+       IsInSameProcess(new_process, parent_process))) {
+    DidChangeIframeAttributes();
+  }
+}
+
 bool PageFrame::WaitsForJavaScriptUrls(base::OnceClosure again) {
   if (!window_ || !window_->HasDocument() ||
       !window_->GetDocument().HasPendingJavaScriptUrls()) {
@@ -1059,6 +1078,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   const url::Origin old_origin = old_document.GetOrigin();
   const bool old_document_was_initial_or_synchronous =
       old_document.IsInitialOrSynchronousAboutBlank();
+  const RendererProcess old_process = window_->Process();
   origin_sandboxed_ = navigation.origin_sandboxed;
   response_sandboxed_ = navigation.response_sandboxed;
   Document* document = nullptr;
@@ -1096,6 +1116,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     document = Document::CreateHTML();
     window_->SetDocument(document);
   }
+  RetellAttributesOnSwap(old_process, !old_document_was_initial_or_synchronous);
   current_.reset();
   replacement_has_record_ = false;
   const v8::Context::Scope context_scope(context());
@@ -3098,6 +3119,7 @@ Document* PageFrame::CommitNavigation(
   const base::TimeTicks unload_event_start = old_document.UnloadEventStart();
   const base::TimeTicks unload_event_end = old_document.UnloadEventEnd();
   const RendererProcess old_process = Window::Current().Process();
+  const bool old_committed = !old_document.IsInitialOrSynchronousAboutBlank();
   if (store) {
     StoreDocument(std::exchange(current_, std::move(committing)));
   } else {
@@ -3113,6 +3135,7 @@ Document* PageFrame::CommitNavigation(
   Document& document =
       CommitDocument(current_->number(), url, navigation_start, connection,
                      isolation, policy_headers, xml_content_type);
+  RetellAttributesOnSwap(old_process, old_committed);
   if (!parent_) {
     browsing_instance_ = next_browsing_instance;
     browsing_instances_[document.DefaultView()->DocumentId()] =

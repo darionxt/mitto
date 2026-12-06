@@ -682,6 +682,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // last told of them, and whether its sandbox withholds downloads, as
   // RenderFrameHostImpl hears them.
   void SendFrameAttributes(bool downloads_sandboxed);
+  // FrameSwapScope, as a document of the frame has committed after one in
+  // `old_process`, which the browser committed if `old_committed`: the
+  // element tells the browser of its attributes again where its renderer
+  // swaps in a new frame.
+  void RetellAttributesOnSwap(const RendererProcess& old_process,
+                              bool old_committed);
   // IsDocumentToCommitAnonymous(): whether a document that the frame
   // navigates to now is credentialless, as its element is, or its parent's
   // document.
