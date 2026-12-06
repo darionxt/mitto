@@ -233,6 +233,19 @@ _CASES["invalid-then-srcdoc-cross-site"] = (
     ),
     2000,
 )
+# A change of the element's src after its csp attribute turned invalid navigates the frame before the element tells the
+# browser of its attributes again, as Blink's ParseAttribute() has it, so that navigation takes the last valid one, and
+# the next, which a later change of its src starts, none.
+_CASES["invalid-then-src"] = (
+    _frame("A", "name=first&acf=*", fid="f").replace(
+        "onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'"
+    )
+    + "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
+    " if (loads === 1) setTimeout(() => { f.setAttribute('csp', \"img-src 'none', x\");"
+    " f.src = 'http://{A}/child?name=second&acf=*'; }, 200);"
+    " else if (loads === 2) setTimeout(() => { f.src = 'http://{A}/child?name=third&acf=*'; }, 200); };</script>",
+    2000,
+)
 # A javascript: URL's result takes the place of the frame's initial about:blank in the renderer alone, and the frame's
 # next document, which the browser commits, still tells it of the element's attributes again, as Chrome's does.
 _CASES["invalid-after-javascript-url"] = (

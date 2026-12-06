@@ -1,0 +1,89 @@
+// Mixed content, as Blink's renderer holds a request of a secure context's to
+// it: which requests of a window or a worker go to an insecure URL from a
+// page loaded over HTTPS, which of them Chrome blocks, which it upgrades to
+// HTTPS of itself, as an image, and which upgrade-insecure-requests upgrades.
+// Chrome's browser holds a frame's navigations to the same, which the Session
+// does.
+//
+// Chrome's settings are its defaults: no insecure content runs, as
+// allowRunningOfInsecureContent is false, and nothing makes the checks
+// stricter than a policy's block-all-mixed-content does.
+//
+// Upstream: third_party/blink/renderer/core/loader/mixed_content_checker.cc
+// Upstream: third_party/blink/renderer/platform/loader/mixed_content.cc
+
+#ifndef MITTO_DOM_MIXED_CONTENT_CHECKER_H_
+#define MITTO_DOM_MIXED_CONTENT_CHECKER_H_
+
+#include "mitto/dom/content_security_policy.h"
+#include "url/gurl.h"
+#include "url/origin.h"
+
+namespace mitto {
+
+class ExecutionContext;
+class Window;
+
+class MixedContentChecker final {
+ public:
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  using ReportingDisposition = ContentSecurityPolicy::ReportingDisposition;
+
+  MixedContentChecker() = delete;
+
+  // IsMixedContent(): whether a request of a document of `origin`, or of a
+  // document of an opaque origin made for it, to `url` is mixed content: the
+  // origin is HTTPS's and the URL is not potentially trustworthy.
+  static bool IsMixedContent(const url::Origin& origin, const GURL& url);
+
+  // Chrome's browser's ShouldBlockFetchKeepAlive() of a redirect of a keepalive
+  // request of `window`, a fetch's or a beacon's, which is blockable: whether
+  // `url` is mixed content that it blocks, as InWhichFrameIsContentMixed() has
+  // it, but of a host of a local network, with no violation and no console
+  // message.
+  static bool ShouldBlockFetchKeepAlive(Window& window, const GURL& url);
+
+  // ShouldBlockFetch() of a window's request, ShouldBlockFetchOnWorker() of a
+  // worker's: whether Chrome blocks a request of `request_context` to `url`,
+  // as it starts, or at a redirect, with the URL it started at. A mixed one
+  // first reports a violation of the URL it started at to each policy of the
+  // context's that has block-all-mixed-content, whatever `reporting` says,
+  // and then the console says what came of it, unless `reporting` suppresses
+  // that. `outside_settings` asks of a worker's outside settings, its
+  // creator's, which its top-level module graph is fetched with.
+  static bool ShouldBlockFetch(ExecutionContext& context,
+                               RequestContext request_context,
+                               const GURL& url_before_redirects,
+                               const GURL& url,
+                               ReportingDisposition reporting,
+                               bool outside_settings = false);
+
+  // UpgradeInsecureRequest() of a request of `request_context` that is no
+  // navigation, frame type kNone: makes an http: `url` https:, keeping a port
+  // other than 80, under the context's upgrade-insecure-requests, or as
+  // Chrome upgrades an image of itself (ShouldAutoupgrade()), whose upgrade
+  // the console says. Returns whether the request's redirects are upgraded
+  // too: network::ResourceRequest's upgrade_if_insecure, which an https: URL
+  // of either gets as well. Blink makes it between the request's report-only
+  // and enforced policies.
+  static bool UpgradeInsecureRequest(ExecutionContext& context,
+                                     RequestContext request_context,
+                                     GURL& url,
+                                     bool outside_settings = false);
+
+  // IsWebSocketAllowed(): whether a context may connect to `url`, a ws: or
+  // wss: URL after its upgrade, as WebSocketChannelImpl::Connect() asks, with
+  // the console's error for one that it may not.
+  static bool IsWebSocketAllowed(ExecutionContext& context, const GURL& url);
+
+  // IsMixedFormAction(): whether a form of `window`'s that submits to `url`
+  // is mixed, which never blocks it, with the console's warning, unless
+  // `reporting` suppresses that.
+  static bool IsMixedFormAction(Window& window,
+                                const GURL& url,
+                                ReportingDisposition reporting);
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_MIXED_CONTENT_CHECKER_H_

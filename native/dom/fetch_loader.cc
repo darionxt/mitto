@@ -40,18 +40,25 @@
 namespace mitto {
 namespace {
 
-// The Response of `type` that `head` starts, with `headers` and `body`.
+// The Response of `type` that `head` starts, with `headers` and `body`. Its
+// URL is the last of the fetch's URL list, as FetchManager::Loader keeps it:
+// `request_url`, the request's own, until a redirect adds another, though
+// upgrade-insecure-requests sent the request to https:.
 Response* CreateResponse(Response::ResponseType type,
                          const FetchResponseHead& head,
+                         const GURL& request_url,
                          Headers* headers,
                          BodyStreamBuffer* body) {
+  const GURL url =
+      head.redirected || !request_url.is_valid() ? GURL(head.url) : request_url;
   // The getter of Response's url leaves out the fragment that the response
-  // keeps. No script reads an opaque one's.
+  // keeps. No script reads an opaque one's, which Cache Storage keeps of the
+  // response behind it, fragment and all.
   Response* const response = Response::CreateFetched(
       type, head.status, head.status_text,
       base::UTF8ToUTF16(type == Response::ResponseType::kOpaque
-                            ? head.url
-                            : GURL(head.url).GetWithoutRef().spec()),
+                            ? url.spec()
+                            : url.GetWithoutRef().spec()),
       head.redirected, headers, body);
   response->SetPadding(head.padding);
   return response;
@@ -93,7 +100,8 @@ class IntegrityVerifier final
     Response::ResponseType type = Response::ResponseType::kBasic;
     FetchResponseHead head;
     std::u16string integrity;
-    // The request's, which the console names.
+    // The request's, which the console names, and the Response's unless it
+    // was redirected.
     GURL url;
   };
 
@@ -271,8 +279,8 @@ class IntegrityVerifier final
         bindings::MakeGarbageCollected<FormDataBytesConsumer>(
             std::move(buffer_)),
         signal_.Get());
-    Response* const response =
-        CreateResponse(pending_.type, pending_.head, headers_.Get(), body);
+    Response* const response = CreateResponse(
+        pending_.type, pending_.head, pending_.url, headers_.Get(), body);
     const v8::Local<v8::Promise::Resolver> resolver = resolver_.Get(isolate_);
     Done();
     std::ignore =
@@ -509,7 +517,7 @@ void FetchLoader::OnResponseStarted(const FetchResponseHead& head) {
     }
     BodyStreamBuffer* const body =
         BodyStreamBuffer::Create(isolate_, body_consumer, signal_.Get());
-    Response* const response = CreateResponse(type, head, headers, body);
+    Response* const response = CreateResponse(type, head, url_, headers, body);
     std::ignore = resolver_.Get(isolate_)->Resolve(
         context, bindings::ToV8(isolate_, response));
     resolver_.Reset();

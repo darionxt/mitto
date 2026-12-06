@@ -501,6 +501,10 @@ class PageFrame final : public NavigationClient, public Frame {
   bool CanNavigateTop(const url::Origin& origin, SandboxFlags sandbox) const;
   // Warns of a sandbox that its frame's document can take away.
   void WarnIfSandboxIneffective();
+  // DocumentLoader::InitializeWindow(): a frame's window takes its parent's
+  // insecure request policy and upgrade insecure navigations set as its new
+  // document commits, before the document's own policies add to them.
+  void InheritInsecureRequestPolicy();
   // Gives the current context's window its timers, what its fetch() goes
   // through, and what it reads of the browser and the machine, with
   // `connection` for its document, and the ID of its document, which it tells

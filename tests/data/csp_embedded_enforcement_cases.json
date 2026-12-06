@@ -1054,6 +1054,59 @@
     "'csp' attribute is invalid: img-src 'none', x"
    ]
   },
+  "invalid-then-src": {
+   "said": [
+    "frame load f /child?name=first&acf=*",
+    "parent load",
+    "frame load f /child?name=second&acf=*",
+    "frame load f /child?name=third&acf=*",
+    "at end f /child?name=third&acf=*"
+   ],
+   "ran": [
+    "child ran first eval refused http://{A}",
+    "child ran second eval refused http://{A}",
+    "child ran third eval ran http://{A}"
+   ],
+   "asked": [
+    [
+     "{A}",
+     "first",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "second",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ],
+    [
+     "{A}",
+     "third",
+     null,
+     []
+    ]
+   ],
+   "console": [
+    "'csp' attribute is invalid: img-src 'none', x"
+   ]
+  },
   "invalid-after-javascript-url": {
    "said": [
     "frame load f about:blank",

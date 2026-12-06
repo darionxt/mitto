@@ -2,7 +2,8 @@
 
 namespace mitto {
 
-bool RequestClient::HoldsRedirect(const GURL& new_url) {
+bool RequestClient::HoldsRedirect(const GURL& new_url,
+                                  bool insecure_scheme_was_upgraded) {
   return false;
 }
 

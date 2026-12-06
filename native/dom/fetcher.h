@@ -228,8 +228,9 @@ struct FetchRequestData {
   // beacon, as Blink's request context BEACON says.
   bool is_beacon = false;
   // Whether it is a hyperlink's ping, which the Session sends as a ping, as
-  // Blink's request context PING says.
+  // Blink's request context PING says, and whether it sends Ping-From.
   bool is_ping = false;
+  bool ping_from = false;
   // Whether it is fetchLater()'s, keepalive too, which the Session holds
   // until FetchController::SendDeferred(), its document goes or its Page
   // ends, and whose client hears nothing of its response.
@@ -260,6 +261,12 @@ struct FetchRequestData {
   // its creator's: a module of the worker's top-level graph, whatever its
   // module type makes its destination.
   bool csp_outside_settings = false;
+  // Whether a srcset or a picture element chose an image's URL, whose
+  // request context is IMAGE_SET, which mixed content blocks.
+  bool image_set = false;
+  // Whether the Session upgrades its redirects to http: URLs, as
+  // MixedContentChecker::UpgradeInsecureRequest() said.
+  bool upgrade_if_insecure = false;
 };
 
 // What a redirect of a request is held to, which its fetcher keeps from its
@@ -281,17 +288,23 @@ struct FetchRedirectChecks {
   // settings, whose policies are its creator's: the request of a module of
   // the worker's top-level graph.
   bool outside_settings = false;
+  // Whether it outlives its document, whose redirects a window's Session
+  // follows as Chrome's browser does.
+  bool keepalive = false;
 };
 FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
 
 // ResourceLoader::WillFollowRedirect(): whether the policies of `context`, or
 // of its outside settings, let a request of `checks` follow its redirect to
 // `new_url`: the report-only ones first, which report nothing for an unused
-// preload, then the enforced ones, as CanRequest() asks them with the
-// redirect's info.
+// preload, and which see the URL with http: back if
+// `insecure_scheme_was_upgraded` says that the Session upgraded it, then the
+// enforced ones, as CanRequest() asks them with the redirect's info, and then
+// mixed content, as CanRequest() does after them.
 bool AllowsRedirect(ExecutionContext& context,
                     const FetchRedirectChecks& checks,
                     const GURL& new_url,
+                    bool insecure_scheme_was_upgraded,
                     bool unused_preload);
 
 // The request context of `data`, as Blink's ResourceRequest has it, which

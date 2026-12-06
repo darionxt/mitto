@@ -160,6 +160,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 mitto::IsFrameNavigationKind(frame->request.kind));
           CHECK(base::IsStringUTF8AllowingNoncharacters(
               frame->request.source_url));
+          // A navigation's redirects are the Session's to upgrade.
+          CHECK(!frame->request.upgrade_if_insecure ||
+                (frame->request.kind != mitto::PageRequestKind::kNavigation &&
+                 !mitto::IsFrameNavigationKind(frame->request.kind)));
+          // Only a ping says whether it sends Ping-From.
+          CHECK(!frame->request.ping_from ||
+                frame->request.kind == mitto::PageRequestKind::kPing);
           // Read back, it is the same frame.
           CHECK_EQ(mitto::EncodeRequest(frame->document, frame->request)
                        .substr(mitto::kFrameHeaderSize),

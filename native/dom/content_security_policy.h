@@ -118,6 +118,12 @@ class ContentSecurityPolicy final
   void ReportReportOnlyInMeta(std::u16string_view header);
   void ReportMetaOutsideHead(std::u16string_view header);
 
+  // ReportMixedContent(): reports a violation of each policy, enforced or
+  // report-only, that has block-all-mixed-content, of a request that started
+  // at `blocked_url` and is mixed content, with no line in the console.
+  // Blink takes the redirect's status too, which its report leaves out.
+  void ReportMixedContent(const GURL& blocked_url);
+
   // Writes `message` to the console as an error, or keeps it until bound.
   void LogToConsole(std::string message);
   // Writes `message` to the console as information, as Blink's
@@ -170,6 +176,8 @@ class ContentSecurityPolicy final
     kObject,
     kFavicon,
     kImage,
+    // An image that a srcset or a picture element chose.
+    kImageSet,
     kFont,
     kScript,
     kXslt,
@@ -431,6 +439,10 @@ class ContentSecurityPolicy final
 
   void ComputeInternalStateForParsedPolicy(
       const network::ContentSecurityPolicy& policy);
+  // ApplyPolicySideEffectsToDelegate()'s ApplyInsecureRequestPolicy(): gives
+  // the delegate's context the bits of upgrade-insecure-requests and of an
+  // enforced block-all-mixed-content, if these are its policies.
+  void ApplyInsecureRequestPolicyToDelegate();
   // Gives the delegate's context ShouldCheckEval(), as Blink's
   // LocalWindowProxy::Initialize() and ApplyPolicySideEffectsToDelegate()'s
   // DisableEval() do, if these are its policies, and not, for a worker, those
@@ -446,6 +458,8 @@ class ContentSecurityPolicy final
   std::vector<std::string> console_messages_;
   bool header_delivered_ = false;
   bool require_trusted_types_ = false;
+  // The bits of Blink's insecure_request_policy_ (kUpgradeInsecureRequests).
+  uint8_t insecure_request_policy_ = 0;
   // Whether a policy's directive for scripts lacks 'unsafe-eval'.
   bool should_check_eval_ = false;
   // The messages of the first policy that disables eval, or WebAssembly, as

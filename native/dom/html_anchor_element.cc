@@ -56,12 +56,14 @@
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/navigation_policy.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/url_constants.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
@@ -214,10 +216,10 @@ class PingClient final : public FetchClient {
 // of "PING" as text/ping, with Cache-Control: max-age=0 and Ping-To, the URL
 // that the link goes to, of request context PING and initiator type "ping",
 // with credentials, in mode no-cors and with no referrer, through the window's
-// ResourceFetcher. Blink also sends Ping-From, the window's URL, from an http:
-// window or to a URL of an origin that the window can reach, which the Session
-// works out from the URL that it knows the window's document at, so the Page
-// names only where the link goes.
+// ResourceFetcher. Blink also sends Ping-From, the document's URL, from an
+// http: document or to a URL of an origin that the window's can access, which
+// the Page decides of the URL before any upgrade, and the Session writes, as
+// it knows the URL of the window's document.
 // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
 void SendLinkAuditPing(Window& window,
                        const GURL& ping_url,
@@ -234,14 +236,24 @@ void SendLinkAuditPing(Window& window,
   if (!IsValidHeaderValue(destination)) {
     return;
   }
-  // ResourceFetcher::PrepareRequest() holds it to the window's policies, and
-  // asks FrameFetchContext::CanRequest(), which blocks one that they refuse,
-  // and then a URL with a user or a password, each with an entry of its own.
-  if (!window.AllowedByCSPForRequest(
-          ContentSecurityPolicy::RequestContext::kPing, ping_url) ||
-      window.BlocksCredentialedSubresource(ping_url)) {
-    window.AddBlockedResourceTiming(ping_url, u"ping",
-                                    /*render_blocking=*/false);
+  // ResourceFetcher::PrepareRequest() holds it to the window's report-only
+  // policies, upgrades it under upgrade-insecure-requests, and asks
+  // FrameFetchContext::CanRequest(), which blocks one that the enforced ones
+  // refuse, then a URL with a user or a password, mixed content, and last a
+  // URL that may be dangling markup, each with an entry of its own.
+  window.CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kPing,
+                            ping_url);
+  GURL url = ping_url;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      window, ContentSecurityPolicy::RequestContext::kPing, url);
+  if (!window.AllowedByEnforcedCSP(ContentSecurityPolicy::RequestContext::kPing,
+                                   url) ||
+      window.BlocksCredentialedSubresource(url) ||
+      MixedContentChecker::ShouldBlockFetch(
+          window, ContentSecurityPolicy::RequestContext::kPing, url, url,
+          ContentSecurityPolicy::ReportingDisposition::kReport) ||
+      ExecutionContext::BlocksDanglingMarkup(url)) {
+    window.AddBlockedResourceTiming(url, u"ping", /*render_blocking=*/false);
     return;
   }
   // It goes from the link's window, whose frame's ResourceFetcher Blink
@@ -256,7 +268,13 @@ void SendLinkAuditPing(Window& window,
   }
   FetchRequestData request;
   request.method = "POST";
-  request.url = ping_url.spec();
+  request.url = url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
+  // SecurityOrigin::CanAccess() of a fresh origin of the ping's own URL: the
+  // same origin, which an opaque one never is, and no domain that
+  // document.domain set, which the fresh one has none of.
+  request.ping_from = GURL(window.Url()).SchemeIs(url::kHttpScheme) ||
+                      window.CanAccessOriginOf(ping_url);
   request.headers = base::StrCat(
       {kPingContentType, "\n", kPingToHeader, ": ", destination, "\n"});
   request.body = kPingBody;

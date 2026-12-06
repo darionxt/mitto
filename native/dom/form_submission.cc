@@ -54,6 +54,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
+#include "mitto/is_potentially_trustworthy.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -201,8 +202,18 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
       document.CompleteUrl(copied_attributes.action.empty()
                                ? std::u16string_view(document.UrlForBinding())
                                : std::u16string_view(copied_attributes.action));
-  // The document's upgrade-insecure-requests, which would make an http:
-  // action https:, is not a Page's: a Known Gap of #503.
+  // The window's upgrade-insecure-requests makes an insecure http: action
+  // https:, whose port, if it gives one other than 80, stays.
+  if ((window->InsecureRequestPolicy() & kUpgradeInsecureRequests) &&
+      action_url.SchemeIs(url::kHttpScheme) &&
+      !network::IsUrlPotentiallyTrustworthy(action_url)) {
+    GURL::Replacements upgrade;
+    upgrade.SetSchemeStr(url::kHttpsScheme);
+    if (action_url.IntPort() == 80) {
+      upgrade.SetPortStr("443");
+    }
+    action_url = action_url.ReplaceComponents(upgrade);
+  }
 
   const bool is_mailto_form = action_url.SchemeIs(url::kMailToScheme);
   bool is_multi_part_form = false;

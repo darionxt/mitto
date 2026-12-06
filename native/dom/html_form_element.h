@@ -197,6 +197,12 @@ class HTMLFormElement final : public HTMLElement {
   // as Blink's HandleLocalEvents() has it.
   void RemovedFrom(Node& insertion_point) override;
   void HandleLocalEvents(Event& event) override;
+  // Element: an action that targets an insecure endpoint from a secure page,
+  // unless upgrade-insecure-requests upgrades it, warns, as Blink's
+  // ParseAttribute() asks MixedContentChecker::IsMixedFormAction().
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
 
  private:
   // Blink's ValidateInteractively(): whether none of its submittable

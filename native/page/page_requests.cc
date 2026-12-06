@@ -33,7 +33,8 @@
 
 namespace mitto {
 
-bool PageRequests::Client::AllowsRedirect(const GURL& new_url) {
+bool PageRequests::Client::AllowsRedirect(const GURL& new_url,
+                                          bool insecure_scheme_was_upgraded) {
   return true;
 }
 
@@ -982,7 +983,8 @@ void PageRequests::ProcessRedirect(const PageRedirect& redirect) {
   const RequestContextScope context_scope(
       isolate, open.timed ? &open.timed->context : nullptr);
   Client* const client = open.client;
-  if (client->AllowsRedirect(GURL(redirect.new_url))) {
+  if (client->AllowsRedirect(GURL(redirect.new_url),
+                             redirect.insecure_scheme_was_upgraded)) {
     sender_->SendForRequest(redirect.number,
                             EncodeFollowRedirect(redirect.number));
     return;

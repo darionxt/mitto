@@ -413,6 +413,7 @@ void PageFrame::Start(const PageConnection& connection) {
     // again.
     document.SetReferrerPolicy(creator.GetReferrerPolicy());
     document.SetEmbedderPolicyIsolates(creator.EmbedderPolicyIsolates());
+    InheritInsecureRequestPolicy();
     document.InitContentSecurityPolicies(
         creator.GetContentSecurityPolicy()->GetParsedPolicies());
     // Its document.cookie and storage are its origin's, for one of an HTTP or
@@ -884,6 +885,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   // It keeps the old document's Content-Security-Policies as its unload
   // listeners left them, as Blink's CreateCSP() takes them from the previous
   // window's policy container.
+  InheritInsecureRequestPolicy();
   document->InitContentSecurityPolicies(
       old_document->GetContentSecurityPolicy()->GetParsedPolicies());
   document->SetHttpStatusCode(old_document->HttpStatusCode());
@@ -1231,6 +1233,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   if (required_csp_) {
     navigation.content_security_policies.push_back(*required_csp_);
   }
+  InheritInsecureRequestPolicy();
   document->InitContentSecurityPolicies(
       std::move(navigation.content_security_policies));
   DidShowDocument(*window_);
@@ -1544,6 +1547,7 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   document->SetCookieUrl(old_document.CookieUrl());
   document->SetReferrerPolicy(old_document.GetReferrerPolicy());
   document->SetEmbedderPolicyIsolates(old_document.EmbedderPolicyIsolates());
+  InheritInsecureRequestPolicy();
   document->InitContentSecurityPolicies(
       old_document.GetContentSecurityPolicy()->GetParsedPolicies());
   // IsDocumentToCommitAnonymous(): it keeps the initial document's
@@ -4219,6 +4223,7 @@ Document& PageFrame::CommitDocument(
   // of its permissions policy and before the sandbox's warning, as Blink's
   // DidInstallNewDocument() binds them, and the policy that it is required
   // to enforce.
+  InheritInsecureRequestPolicy();
   document->InitContentSecurityPolicies(
       current_->TakeContentSecurityPolicies());
   required_csp_ = current_->TakeRequiredCsp();
@@ -4540,6 +4545,15 @@ void PageFrame::AttachWindow(const PageConnection& connection,
       },
       runner_->send()));
   window.GetDocument().GetContentSecurityPolicy()->BindToDelegate(window);
+}
+
+void PageFrame::InheritInsecureRequestPolicy() {
+  // A parent in another process replicates its policy and set to the frame's,
+  // as RemoteSecurityContext has them. A top-level frame's initial about:blank
+  // would take its opener's, but a Page opens no new window.
+  if (parent_) {
+    window_->InheritInsecureRequestPolicy(*parent_->window_);
+  }
 }
 
 void PageFrame::EndOldDocumentInWindow() {

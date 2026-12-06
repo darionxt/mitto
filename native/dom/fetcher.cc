@@ -8,8 +8,11 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
+#include "mitto/url_user_info.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -175,6 +178,9 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   if (data.is_ping) {
     return RequestContext::kPing;
   }
+  if (data.image_set) {
+    return RequestContext::kImageSet;
+  }
   return RequestContextOf(data.destination);
 }
 
@@ -226,12 +232,14 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
   checks.integrity = data.csp_integrity;
   checks.parser_disposition = data.csp_parser_disposition;
   checks.outside_settings = data.csp_outside_settings;
+  checks.keepalive = data.keepalive;
   return checks;
 }
 
 bool AllowsRedirect(ExecutionContext& context,
                     const FetchRedirectChecks& checks,
                     const GURL& new_url,
+                    bool insecure_scheme_was_upgraded,
                     bool unused_preload) {
   // Don't send security violation reports for unused preloads.
   const RequestCSPOptions options{
@@ -252,12 +260,51 @@ bool AllowsRedirect(ExecutionContext& context,
           ? static_cast<WorkerGlobalScope&>(context)
                 .OutsideContentSecurityPolicy()
           : context.GetContentSecurityPolicy();
+  // The network stack might have upgraded to https an http URL. Report-only
+  // CSP must be checked with the url prior to that upgrade.
+  GURL new_url_prior_upgrade = new_url;
+  if (insecure_scheme_was_upgraded && new_url.SchemeIs(url::kHttpsScheme)) {
+    GURL::Replacements replacements;
+    replacements.SetSchemeStr(url::kHttpScheme);
+    new_url_prior_upgrade = new_url.ReplaceComponents(replacements);
+  }
   // CanRequest() checks only enforced CSP, so check report-only here to
   // ensure that violations are sent.
-  ExecutionContext::CheckCSPForRequest(csp, checks.request_context, new_url,
-                                       options);
-  return ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
-                                                new_url, options);
+  ExecutionContext::CheckCSPForRequest(csp, checks.request_context,
+                                       new_url_prior_upgrade, options);
+  if (!ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
+                                              new_url, options)) {
+    return false;
+  }
+  // Then CanRequest() blocks a URL with a user or a password, which the
+  // Session ends once the Page lets the redirect go, before mixed content,
+  // which then says nothing of it, but not an XMLHttpRequest's, which
+  // ShouldBlockFetchAsCredentialedSubresource() leaves to the CORS check. A
+  // module worker's top-level graph is held to its creator's URL.
+  bool credentialed = false;
+  if (checks.request_context !=
+      ContentSecurityPolicy::RequestContext::kXmlHttpRequest) {
+    if (checks.outside_settings && !context.IsWindow()) {
+      const WorkerGlobalScope& worker =
+          static_cast<WorkerGlobalScope&>(context);
+      credentialed = IsBlockedCredentialedSubresource(
+          new_url, UserInfoOf(worker.OutsideUrl()), worker.OutsideOrigin());
+    } else {
+      credentialed = context.BlocksCredentialedSubresource(new_url);
+    }
+  }
+  if (!credentialed) {
+    return !MixedContentChecker::ShouldBlockFetch(
+        context, checks.request_context, checks.url_before_redirects, new_url,
+        options.reporting, checks.outside_settings);
+  }
+  // But the Session follows a window's keepalive request to that URL before
+  // it ends it, as Chrome's browser follows it, which holds it first to mixed
+  // content without a word (KeepAliveURLLoader::WillFollowRedirect()), as the
+  // Session does not yet, so the Page refuses an insecure one itself.
+  return !checks.keepalive || !context.IsWindow() ||
+         !MixedContentChecker::ShouldBlockFetchKeepAlive(
+             static_cast<Window&>(context), new_url);
 }
 
 FetchRequestData::FetchRequestData() = default;

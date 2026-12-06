@@ -70,12 +70,13 @@ class PageRequests {
     // permissions policy, which the Session says just before the response
     // starts.
     virtual void OnPermissionsPolicy(PermissionsPolicyHeaders headers) {}
-    // A redirect to `new_url` that the Session would follow, which the client
-    // checks as Blink's ResourceLoader::WillFollowRedirect() does: true
-    // follows it, and false refuses it, which ends the request with
-    // net::ERR_ABORTED, as CancelForRedirectAccessCheckError() fails it.
-    // Not for a navigation.
-    virtual bool AllowsRedirect(const GURL& new_url);
+    // A redirect to `new_url` that the Session would follow, and whether the
+    // Session upgraded it from http:, which the client checks as Blink's
+    // ResourceLoader::WillFollowRedirect() does: true follows it, and false
+    // refuses it, which ends the request with net::ERR_ABORTED, as
+    // CancelForRedirectAccessCheckError() fails it. Not for a navigation.
+    virtual bool AllowsRedirect(const GURL& new_url,
+                                bool insecure_scheme_was_upgraded);
 
    protected:
     virtual ~Client() = default;

@@ -77,6 +77,7 @@
 namespace mitto {
 
 class Document;
+class ExecutionContext;
 class Window;
 struct FetchResponseHead;
 
@@ -96,10 +97,10 @@ Window* ExecutionContextWindowOf(const Document& document);
 // `base` is no URL.
 GURL ResolveAgainst(const GURL& base, std::string_view relative);
 // BaseFetchContext::CanRequest() for mode same-origin: a URL of another origin
-// than `window`'s document's is refused, with the console error of
-// PrintAccessDeniedMessage(). A data: URL would be allowed, but the Session
-// takes none.
-bool CanRequestInModeSameOrigin(Window& window, const GURL& url);
+// than `context`'s is refused, with the console error of
+// PrintAccessDeniedMessage(), which names the URL of a window's document or of
+// a worker. A data: URL would be allowed, but the Session takes none.
+bool CanRequestInModeSameOrigin(ExecutionContext& context, const GURL& url);
 
 // SecurityOrigin::Create() of a URL that a request names: a blob:null URL's
 // is the origin of the context that made it, while it is registered, as

@@ -16,6 +16,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/image_header.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/window.h"
 #include "mitto/encoding/content_type.h"
@@ -117,6 +118,8 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
   }
   // DownloadCurrentCandidateOrAskFaviconService(): an icon that the service
   // has ends the search, and one that failed is skipped.
+  GURL request_url;
+  bool upgrade_if_insecure = false;
   for (; index < candidates.size(); ++index) {
     const std::string& url = candidates[index].spec();
     if (Fetched().images.contains(url)) {
@@ -137,45 +140,56 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
     }
     // Its download, MultiResolutionImageResourceFetcher's request of context
     // FAVICON, goes through the window's ResourceFetcher, which holds it to
-    // the report-only policies, and then CanRequest() to the enforced ones,
-    // which refuse an icon link's that they refuse, with an entry of its own,
-    // as the next is tried. ImageDownloader reads a data: URL with no request,
-    // and a blob: URL's goes as any other.
-    if (!candidates[index].SchemeIs(url::kDataScheme)) {
+    // the report-only policies, upgrades it under upgrade-insecure-requests,
+    // and then CanRequest() to the enforced ones, which refuse an icon link's
+    // that they refuse, with an entry of its own, as the next is tried.
+    // ImageDownloader reads a data: URL with no request, and a blob: URL's
+    // goes as any other.
+    request_url = candidates[index];
+    upgrade_if_insecure = false;
+    if (!request_url.SchemeIs(url::kDataScheme)) {
       active->CheckCSPForRequest(
-          ContentSecurityPolicy::RequestContext::kFavicon, candidates[index]);
+          ContentSecurityPolicy::RequestContext::kFavicon, request_url);
+      upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+          *active, ContentSecurityPolicy::RequestContext::kFavicon,
+          request_url);
       // CanRequest() refuses one that the window may not show before it asks
       // the enforced policies, which then report nothing of it.
-      if (CanDisplaySubresource(active->GetSecurityOrigin(),
-                                candidates[index]) &&
+      if (CanDisplaySubresource(active->GetSecurityOrigin(), request_url) &&
           !active->AllowedByEnforcedCSP(
-              ContentSecurityPolicy::RequestContext::kFavicon,
-              candidates[index])) {
-        active->AddBlockedResourceTiming(candidates[index], kInitiatorType,
+              ContentSecurityPolicy::RequestContext::kFavicon, request_url)) {
+        active->AddBlockedResourceTiming(request_url, kInitiatorType,
                                          /*render_blocking=*/false);
         continue;
       }
     }
-    if (!active->BlocksCredentialedSubresource(candidates[index])) {
+    // Then a URL with a user or a password, mixed content, and last a URL
+    // that may be dangling markup.
+    if (!active->BlocksCredentialedSubresource(request_url) &&
+        !MixedContentChecker::ShouldBlockFetch(
+            *active, ContentSecurityPolicy::RequestContext::kFavicon,
+            request_url, request_url,
+            ContentSecurityPolicy::ReportingDisposition::kReport) &&
+        !ExecutionContext::BlocksDanglingMarkup(request_url)) {
       break;
     }
     // Another document may take it, which the favicon service has heard
     // nothing of.
-    active->AddBlockedResourceTiming(candidates[index], kInitiatorType,
+    active->AddBlockedResourceTiming(request_url, kInitiatorType,
                                      /*render_blocking=*/false);
   }
   if (index >= candidates.size()) {
     return;
   }
-  const GURL url = candidates[index];
   // ImageDownloader reads a data: URL in the renderer, with no request.
-  if (!url.SchemeIsHTTPOrHTTPS()) {
-    Fetched().images.insert(url.spec());
+  if (!request_url.SchemeIsHTTPOrHTTPS()) {
+    Fetched().images.insert(request_url.spec());
     return;
   }
   FetchRequestData request;
   request.method = "GET";
-  request.url = url.spec();
+  request.url = request_url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
   request.destination = FetchDestination::kFavicon;
   request.initiator_type = kInitiatorType;
   fetcher->Fetch(std::move(request),

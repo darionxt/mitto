@@ -141,8 +141,9 @@ source_set("policy_allowlist") {
 
 # A Content-Security-Policy as Chrome's network service parses and matches it,
 # which the library holds a frame's response to and the Page its documents,
-# with the sandbox flags that its sandbox directive withholds and whether a URL
-# is potentially trustworthy. The Page program links no more of //net.
+# with the sandbox flags that its sandbox directive withholds, whether a URL is
+# potentially trustworthy and the address space that its host names. The Page
+# program links no more of //net.
 source_set("content_security_policy") {
   sources = [
     "content_security_policy.cc",
@@ -153,6 +154,8 @@ source_set("content_security_policy") {
     "csp_source_list.h",
     "dom/sandbox_flags.cc",
     "dom/sandbox_flags.h",
+    "ip_address_space.cc",
+    "ip_address_space.h",
     "is_potentially_trustworthy.cc",
     "is_potentially_trustworthy.h",
   ]

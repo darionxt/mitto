@@ -548,6 +548,8 @@ source_set("dom") {
     "mime_type_array.h",
     "miscellaneous_operations.cc",
     "miscellaneous_operations.h",
+    "mixed_content_checker.cc",
+    "mixed_content_checker.h",
     "modulator.cc",
     "modulator.h",
     "module_map.cc",

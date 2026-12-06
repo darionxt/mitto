@@ -89,6 +89,9 @@ struct PreloadRequest {
   // as of a script that the parser inserted.
   std::u16string nonce;
   bool from_insertion_scanner = false;
+  // ResourceFetcher::kImageIsImageSet, for an image that a picture picked or
+  // that has a srcset candidate.
+  bool image_set = false;
   // Its initiator's name, as InitiatorFor() gives it: the element's tag,
   // "image" for SVG's image, or "css" for an import.
   std::u16string initiator_name;
