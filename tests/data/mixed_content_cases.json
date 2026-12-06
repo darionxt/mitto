@@ -528,6 +528,53 @@
    ],
    "console": []
   },
+  "upgrades-redirect-report-only": {
+   "said": [
+    "img load",
+    "load",
+    "violation img-src data report",
+    "violation img-src https://a.test:S/redirect?to=http://a.test:S/pixel%3Fn%3Dreport report"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/pixel?n=report"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://a.test:S/pixel%3Fn%3Dreport"
+    ]
+   ],
+   "console": [
+    "Loading the image 'data:,' violates the following Content Security Policy directive: \"img-src https:\". The policy is report-only, so the violation has been logged but no further action has been taken.",
+    "Loading the image 'http://a.test:S/pixel?n=report' violates the following Content Security Policy directive: \"img-src https:\". The policy is report-only, so the violation has been logged but no further action has been taken."
+   ]
+  },
+  "upgrades-ping": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=own",
+     "Ping-From https://a.test:S/upgrades-ping"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=twin"
+    ]
+   ],
+   "console": []
+  },
   "upgrades-response-url": {
    "said": [
     "fetch http://b.test:S/x?n=url false",

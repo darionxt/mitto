@@ -1048,7 +1048,8 @@ class RequestJob final : public net::URLRequest::Delegate,
     // A Page checks a redirect of its own request before the request follows
     // it, as Chrome's network service waits for the renderer's
     // FollowRedirect(). Any other client lets it go on at once.
-    if (client_->HoldsRedirect(redirect_info.new_url)) {
+    if (client_->HoldsRedirect(redirect_info.new_url,
+                               redirect_info.insecure_scheme_was_upgraded)) {
       held_redirect_.emplace(redirect_info);
       return;
     }

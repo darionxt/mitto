@@ -1805,12 +1805,13 @@ class PageHost::Request final : public RequestClient {
   // ResourceLoader::WillFollowRedirect() does while the network service
   // waits for the renderer. A navigation's redirects are Chrome's browser's
   // to check.
-  bool HoldsRedirect(const GURL& new_url) override {
+  bool HoldsRedirect(const GURL& new_url,
+                     bool insecure_scheme_was_upgraded) override {
     if (is_navigation()) {
       return false;
     }
     holds_redirect_ = true;
-    host_->SendRedirect(number_, new_url);
+    host_->SendRedirect(number_, new_url, insecure_scheme_was_upgraded);
     return true;
   }
   net::IOBuffer* read_buffer() override { return buffer_.get(); }
@@ -2487,13 +2488,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   }
   // PingLoader::SendLinkAuditPing(): a ping says where the link was followed
   // from, the window's URL, only from an http: window or to a URL of an origin
-  // that the window can reach. The library knows that URL, as the document's,
-  // or what a navigation within it or document.open() gave it, so the Page
-  // never names it.
+  // that the window can access, which the Page decides of the URL before any
+  // upgrade. The library knows that URL, as the document's, or what a
+  // navigation within it or document.open() gave it, so the Page never names
+  // it.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
   if (asked.kind == PageRequestKind::kPing) {
-    if (context.url.SchemeIs(url::kHttpScheme) ||
-        context.origin.IsSameOriginWith(url)) {
+    if (asked.ping_from) {
       headers.SetHeader(kPingFromHeader, context.url.spec());
     } else {
       headers.RemoveHeader(kPingFromHeader);
@@ -2738,9 +2739,12 @@ void PageHost::SendDeferredRequests(const std::set<uint64_t>* ids) {
   }
 }
 
-void PageHost::SendRedirect(uint64_t number, const GURL& new_url) {
+void PageHost::SendRedirect(uint64_t number,
+                            const GURL& new_url,
+                            bool insecure_scheme_was_upgraded) {
   PageRedirect redirect;
   redirect.number = number;
+  redirect.insecure_scheme_was_upgraded = insecure_scheme_was_upgraded;
   redirect.new_url = new_url.spec();
   channel_->Send(EncodeRedirect(redirect));
 }

@@ -5,7 +5,7 @@ both take by its key's hash, and its requests go to http: URLs of b.test and c.l
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
 it. The page logs what each request came to, and its securitypolicyviolation events, and the servers keep each request
-that reached them, with whether it came over TLS. The expected values in tests/data/mixed_content_cases.json are what
+that reached them, with whether it came over TLS and a ping's Ping-From. The expected values in tests/data/mixed_content_cases.json are what
 headless Chrome for Testing 157.0.8103.79 gave for the same pages, with the same host rules and the same certificate
 key, the same twice, with the console of the page and of its workers. Chrome's "Failed to load resource" lines are left
 out: DevTools alone hears them, as FrameConsole::DidFailLoading() keeps them in the console's storage, no page's script
@@ -254,6 +254,21 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         1000,
     ),
+    # An image whose redirect goes to the page's http: twin, which the policy upgrades, and which the report-only policy
+    # sees as it was before the upgrade.
+    "upgrades-redirect-report-only": (
+        _img("img", "{PAGE}/redirect?to={PAGEINS}/pixel%3Fn%3Dreport"),
+        [*_UIR, ("Content-Security-Policy-Report-Only", "img-src https:")],
+        600,
+    ),
+    # A ping to the page's http: twin, which the policy upgrades, says where it was followed from only as Chrome decides
+    # it of the URL before the upgrade, and one to the page's own origin does.
+    "upgrades-ping": (
+        "<a id=a ping='{PAGEINS}/p?n=twin {PAGE}/p?n=own' href='#done'>a</a>"
+        "<script>addEventListener('load', () => a.click());</script>",
+        _UIR,
+        600,
+    ),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -388,14 +403,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
         if path[1:] not in _CASES:
-            servers.asked.append(
-                [
-                    "tls" if self.server.is_tls else "plain",
-                    self.command,
-                    servers.clean(self.headers["Host"]),
-                    servers.clean(self.path),
-                ]
-            )
+            asked = [
+                "tls" if self.server.is_tls else "plain",
+                self.command,
+                servers.clean(self.headers["Host"]),
+                servers.clean(self.path),
+            ]
+            # Where a ping says that its link was followed from.
+            if (ping_from := self.headers["Ping-From"]) is not None:
+                asked.append("Ping-From " + servers.clean(ping_from))
+            servers.asked.append(asked)
         lines: list[tuple[str, str]] = [("Access-Control-Allow-Origin", "*")]
         status = 200
         content_type = "text/plain"

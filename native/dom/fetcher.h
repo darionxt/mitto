@@ -228,8 +228,9 @@ struct FetchRequestData {
   // beacon, as Blink's request context BEACON says.
   bool is_beacon = false;
   // Whether it is a hyperlink's ping, which the Session sends as a ping, as
-  // Blink's request context PING says.
+  // Blink's request context PING says, and whether it sends Ping-From.
   bool is_ping = false;
+  bool ping_from = false;
   // Whether it is fetchLater()'s, keepalive too, which the Session holds
   // until FetchController::SendDeferred(), its document goes or its Page
   // ends, and whose client hears nothing of its response.
@@ -293,13 +294,14 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
 // ResourceLoader::WillFollowRedirect(): whether the policies of `context`, or
 // of its outside settings, let a request of `checks` follow its redirect to
 // `new_url`: the report-only ones first, which report nothing for an unused
-// preload, then the enforced ones, as CanRequest() asks them with the
-// redirect's info, and then mixed content, as CanRequest() does after them.
-// Known Gap: the report-only ones hold an https: URL that the Session
-// upgraded from an http: one as it is, where Blink puts http: back first.
+// preload, and which see the URL with http: back if
+// `insecure_scheme_was_upgraded` says that the Session upgraded it, then the
+// enforced ones, as CanRequest() asks them with the redirect's info, and then
+// mixed content, as CanRequest() does after them.
 bool AllowsRedirect(ExecutionContext& context,
                     const FetchRedirectChecks& checks,
                     const GURL& new_url,
+                    bool insecure_scheme_was_upgraded,
                     bool unused_preload);
 
 // The request context of `data`, as Blink's ResourceRequest has it, which

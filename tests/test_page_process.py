@@ -252,6 +252,7 @@ def _fetch_request(
     referrer: str = "",
     keys: bytes = b"\x00",
     upgrade: int = 0,
+    ping_from: int = 0,
     body: bytes | None = None,
 ) -> str:
     """The Python expression of a Request's payload, with `body` or none, from `document`, which a fake Page program
@@ -260,14 +261,15 @@ def _fetch_request(
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
     their count and each one's size and bytes. No form submission and no source location follow them, then `upgrade`,
-    the byte that says whether the Session upgrades its redirects to `http:` URLs."""
+    the byte that says whether the Session upgrades its redirects to `http:` URLs, and `ping_from`, the byte that says
+    whether a ping sends Ping-From."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
         f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
         f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) "
-        f"+ {bytes([upgrade])!r} "
+        f"+ {bytes([upgrade])!r} + {bytes([ping_from])!r} "
         f"+ {b'\x00' if body is None else b'\x01' + body!r}"
     )
 
@@ -452,6 +454,18 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', upgrade=2)})",
             "the library refused a message from the Page: a request that does not hold what it says",
             id="upgrade-of-two",
+        ),
+        pytest.param(
+            "ping-from-of-a-fetch",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', ping_from=1)})",
+            "the library refused a message from the Page: a request that is not a ping with Ping-From",
+            id="ping-from-of-a-fetch",
+        ),
+        pytest.param(
+            "ping-from-of-two",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', ping_from=2)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="ping-from-of-two",
         ),
         pytest.param(
             "navigation-post-of-no-form-s-type",

@@ -208,10 +208,12 @@ class PageFetcher::Request final : public PageRequests::Client,
   void OnUploadProgress(uint64_t position, uint64_t size) override {
     CallClient([&] { client_->OnUploadProgress(position, size); });
   }
-  bool AllowsRedirect(const GURL& new_url) override {
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
     ExecutionContext* const context = context_.Get();
     return !context ||
            ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                   insecure_scheme_was_upgraded,
                                    client_->IsUnusedPreload());
   }
 
@@ -542,6 +544,7 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   page_request.cache_mode = ToPageCacheMode(data.cache_mode);
   page_request.redirect_mode = ToPageRedirectMode(data.redirect_mode);
   page_request.upgrade_if_insecure = data.upgrade_if_insecure;
+  page_request.ping_from = data.ping_from;
   return page_request;
 }
 
@@ -620,10 +623,12 @@ class SynchronousClient final : public PageRequests::Client {
     }
     client_->OnResponseEnded(net_error);
   }
-  bool AllowsRedirect(const GURL& new_url) override {
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
     ExecutionContext* const context = context_.Get();
     return !context ||
            ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                   insecure_scheme_was_upgraded,
                                    client_->IsUnusedPreload());
   }
 

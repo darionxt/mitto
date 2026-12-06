@@ -695,9 +695,11 @@ class ImportedScriptClient final : public PageRequests::Client {
     net_error_ = net_error;
     ended_ = true;
   }
-  bool AllowsRedirect(const GURL& new_url) override {
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
     ExecutionContext* const scope = scope_.Get();
     return !scope || ::mitto::AllowsRedirect(*scope, redirect_checks_, new_url,
+                                             insecure_scheme_was_upgraded,
                                              /*unused_preload=*/false);
   }
 

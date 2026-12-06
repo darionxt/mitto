@@ -51,8 +51,11 @@ class RequestClient {
   // go on at once. True holds the redirect, with the request's timers
   // stopped, until RunningRequest::FollowRedirect() or the request's end.
   // Called once CheckResponse() and OnResponseEvent() have had the redirect's
-  // event, with where it goes.
-  virtual bool HoldsRedirect(const GURL& new_url);
+  // event, with where it goes, and whether //net upgraded its http: URL to
+  // https: for upgrade_if_insecure (RedirectInfo's
+  // insecure_scheme_was_upgraded).
+  virtual bool HoldsRedirect(const GURL& new_url,
+                             bool insecure_scheme_was_upgraded);
 
   // What the next read of the body goes into, and how many bytes it may take
   // at most. Nothing else touches the buffer during a read.

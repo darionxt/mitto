@@ -1216,6 +1216,11 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   request.upgrade_if_insecure = bytes[0] == 1;
   bytes.remove_prefix(1);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.ping_from = bytes[0] == 1;
+  bytes.remove_prefix(1);
   if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
@@ -1288,6 +1293,9 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   if (navigates && request.upgrade_if_insecure) {
     return base::unexpected("a navigation that asks to upgrade its redirects");
+  }
+  if (request.ping_from && request.kind != PageRequestKind::kPing) {
+    return base::unexpected("a request that is not a ping with Ping-From");
   }
   if (request.keepalive && request.kind != PageRequestKind::kFetch &&
       request.kind != PageRequestKind::kBeacon &&
@@ -2489,6 +2497,7 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
   const char has_body = !request.body ? 0 : request.reports_upload ? 2 : 1;
   const char form_submission = request.form_submission ? 1 : 0;
   const char upgrade_if_insecure = request.upgrade_if_insecure ? 1 : 0;
+  const char ping_from = request.ping_from ? 1 : 0;
   return EncodeDocumentFrame(
       PageMessage::kRequest, document,
       base::StrCat(
@@ -2501,7 +2510,8 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
            EncodeSized(request.source_url), EncodeUint32(request.source_line),
            EncodeUint32(request.source_column),
            std::string_view(&upgrade_if_insecure, 1),
-           std::string_view(&has_body, 1), request.body.value_or("")}));
+           std::string_view(&ping_from, 1), std::string_view(&has_body, 1),
+           request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {
@@ -2529,8 +2539,10 @@ std::string EncodeIsolation(const PageIsolation& isolation) {
 }
 
 std::string EncodeRedirect(const PageRedirect& redirect) {
+  const char upgraded = redirect.insecure_scheme_was_upgraded ? 1 : 0;
   return EncodeFrame(PageMessage::kRedirect,
                      base::StrCat({EncodeUint64(redirect.number),
+                                   std::string_view(&upgraded, 1),
                                    std::string_view(redirect.new_url)}));
 }
 
@@ -3777,11 +3789,16 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.restore = DecodeUint64(payload);
       return frame;
     case PageMessage::kRedirect:
-      if (payload.size() <= 8 || !IsText(payload.substr(8))) {
+      if (payload.size() <= 9 || !IsText(payload.substr(9))) {
         return base::unexpected("a redirect that names no URL in UTF-8");
       }
+      if (payload[8] != 0 && payload[8] != 1) {
+        return base::unexpected(
+            "a redirect whose upgrade byte is neither 0 nor 1");
+      }
       frame.redirect.number = DecodeUint64(payload);
-      frame.redirect.new_url = payload.substr(8);
+      frame.redirect.insecure_scheme_was_upgraded = payload[8] == 1;
+      frame.redirect.new_url = payload.substr(9);
       return frame;
     case PageMessage::kViolation: {
       base::expected<PageViolation, std::string> violation =

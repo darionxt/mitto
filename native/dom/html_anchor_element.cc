@@ -63,6 +63,7 @@
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/url_constants.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
@@ -215,10 +216,10 @@ class PingClient final : public FetchClient {
 // of "PING" as text/ping, with Cache-Control: max-age=0 and Ping-To, the URL
 // that the link goes to, of request context PING and initiator type "ping",
 // with credentials, in mode no-cors and with no referrer, through the window's
-// ResourceFetcher. Blink also sends Ping-From, the window's URL, from an http:
-// window or to a URL of an origin that the window can reach, which the Session
-// works out from the URL that it knows the window's document at, so the Page
-// names only where the link goes.
+// ResourceFetcher. Blink also sends Ping-From, the document's URL, from an
+// http: document or to a URL of an origin that the window's can access, which
+// the Page decides of the URL before any upgrade, and the Session writes, as
+// it knows the URL of the window's document.
 // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
 void SendLinkAuditPing(Window& window,
                        const GURL& ping_url,
@@ -269,6 +270,11 @@ void SendLinkAuditPing(Window& window,
   request.method = "POST";
   request.url = url.spec();
   request.upgrade_if_insecure = upgrade_if_insecure;
+  // SecurityOrigin::CanAccess() of a fresh origin of the ping's own URL: the
+  // same origin, which an opaque one never is.
+  request.ping_from = GURL(window.Url()).SchemeIs(url::kHttpScheme) ||
+                      window.GetSecurityOrigin().IsSameOriginWith(
+                          url::Origin::Create(ping_url));
   request.headers = base::StrCat(
       {kPingContentType, "\n", kPingToHeader, ": ", destination, "\n"});
   request.body = kPingBody;

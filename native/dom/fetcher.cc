@@ -236,6 +236,7 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
 bool AllowsRedirect(ExecutionContext& context,
                     const FetchRedirectChecks& checks,
                     const GURL& new_url,
+                    bool insecure_scheme_was_upgraded,
                     bool unused_preload) {
   // Don't send security violation reports for unused preloads.
   const RequestCSPOptions options{
@@ -256,10 +257,18 @@ bool AllowsRedirect(ExecutionContext& context,
           ? static_cast<WorkerGlobalScope&>(context)
                 .OutsideContentSecurityPolicy()
           : context.GetContentSecurityPolicy();
+  // The network stack might have upgraded to https an http URL. Report-only
+  // CSP must be checked with the url prior to that upgrade.
+  GURL new_url_prior_upgrade = new_url;
+  if (insecure_scheme_was_upgraded && new_url.SchemeIs(url::kHttpsScheme)) {
+    GURL::Replacements replacements;
+    replacements.SetSchemeStr(url::kHttpScheme);
+    new_url_prior_upgrade = new_url.ReplaceComponents(replacements);
+  }
   // CanRequest() checks only enforced CSP, so check report-only here to
   // ensure that violations are sent.
-  ExecutionContext::CheckCSPForRequest(csp, checks.request_context, new_url,
-                                       options);
+  ExecutionContext::CheckCSPForRequest(csp, checks.request_context,
+                                       new_url_prior_upgrade, options);
   return ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
                                                 new_url, options) &&
          !MixedContentChecker::ShouldBlockFetch(
