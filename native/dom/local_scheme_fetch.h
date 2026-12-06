@@ -3,10 +3,13 @@
 // own, and a blob: URL, which the browser's BlobURLLoader answers from the
 // blob's bytes, after a hop to the browser and back, a data pipe's worth at a
 // time. A Page holds the blobs itself, so it posts the same tasks. Neither
-// adds an entry to the Performance Timeline, as in Chrome.
+// adds an entry to the Performance Timeline, as in Chrome. It also fails a
+// fetch() that its context refused before it went, from a task, as Blink's
+// Resource posts the failure of a raw resource that failed as it started.
 //
 // Upstream: third_party/blink/renderer/core/fetch/fetch_manager.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: storage/browser/blob/blob_url_loader.cc
 // Upstream: storage/browser/blob/mojo_blob_reader.cc
 
@@ -82,6 +85,9 @@ class LocalSchemeFetch final : public FetchController {
 
   // ERR_FAILED, as a blob: URL of another origin gives.
   static Answer AnswerRefusedBlobUrl();
+  // ERR_ABORTED, as ResourceFetcher::ResourceForBlockedRequest() fails a
+  // request that the context refused.
+  static Answer AnswerBlocked();
 
   // Answers `client` with `answer`, from tasks of `context`. It owns itself
   // until the client's end, or until the context goes, which destroys the

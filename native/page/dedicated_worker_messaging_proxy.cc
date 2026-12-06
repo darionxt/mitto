@@ -273,12 +273,15 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   }
   // The browser's WorkerScriptFetcher: destination worker, mode same-origin,
   // the credentials of `new Worker()`'s options, the creator's referrer policy,
-  // and the entry that WorkerMainScriptLoader adds to the creator's
-  // Performance Timeline.
+  // redirects upgraded under the creator's upgrade-insecure-requests, and the
+  // entry that WorkerMainScriptLoader adds to the creator's Performance
+  // Timeline.
   PageRequest request;
   request.kind = PageRequestKind::kWorker;
   request.url = url.spec();
   request.referrer_policy = ToPageReferrerPolicy(params_.referrer_policy);
+  request.upgrade_if_insecure =
+      (params_.outside_insecure_request_policy & kUpgradeInsecureRequests) != 0;
   switch (options.credentials) {
     case FetchCredentialsMode::kOmit:
       request.credentials = PageCredentialsMode::kOmit;

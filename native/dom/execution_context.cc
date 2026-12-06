@@ -803,13 +803,15 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     // ResourceFetcher holds a data: or blob: URL's fetch to the report-only
     // policies again too, before it answers it, and CanRequest() blocks it if
     // it is mixed content, as a worker's blob: URL of an opaque origin is,
-    // which is not potentially trustworthy: a network error.
+    // which is not potentially trustworthy: a blocked request, with an entry
+    // of its own.
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
     if (url.SchemeIsBlob() &&
         MixedContentChecker::ShouldBlockFetch(
             *this, ContentSecurityPolicy::RequestContext::kFetch, url, url,
             ContentSecurityPolicy::ReportingDisposition::kReport)) {
-      LocalSchemeFetch::Start(LocalSchemeFetch::AnswerRefusedBlobUrl(),
+      AddBlockedResourceTiming(url, u"fetch", /*render_blocking=*/false);
+      LocalSchemeFetch::Start(LocalSchemeFetch::AnswerBlocked(),
                               std::move(loader), *this);
       return resolver->GetPromise();
     }
@@ -923,8 +925,9 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   // A URL of a scheme that the Fetch API does not support never reaches it.
   // Then upgrade-insecure-requests upgrades it, and CanRequest() blocks it
   // if it is mixed content, and last if it may be dangling markup, which
-  // fails it as a blocked request. A preload matches the URL that the
-  // request goes to.
+  // fails it as a blocked request: its entry comes now, and its failure from
+  // a task, which an abort right after it beats. A preload matches the URL
+  // that the request goes to.
   GURL upgraded = url;
   if (url.SchemeIsHTTPOrHTTPS()) {
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
@@ -935,8 +938,9 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
             *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded,
             upgraded, ContentSecurityPolicy::ReportingDisposition::kReport) ||
         BlocksDanglingMarkup(upgraded)) {
-      data.blocked = true;
-      fetcher->Fetch(std::move(data), std::move(loader));
+      AddBlockedResourceTiming(upgraded, u"fetch", /*render_blocking=*/false);
+      LocalSchemeFetch::Start(LocalSchemeFetch::AnswerBlocked(),
+                              std::move(loader), *this);
       return resolver->GetPromise();
     }
   }

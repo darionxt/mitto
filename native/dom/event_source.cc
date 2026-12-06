@@ -269,7 +269,9 @@ void EventSource::Connect() {
                  url, url,
                  ContentSecurityPolicy::ReportingDisposition::kReport)) {
     // Mixed content, as a worker's blob: URL of an opaque origin is, which
-    // is not potentially trustworthy.
+    // is not potentially trustworthy, with an entry of its own.
+    context->AddBlockedResourceTiming(url, u"other",
+                                      /*render_blocking=*/false);
     fail_later();
   } else if (current_url_.SchemeIs(url::kDataScheme)) {
     LocalSchemeFetch::Start(

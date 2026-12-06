@@ -147,16 +147,16 @@ std::string MessageAboutWebSocket(std::string_view main_resource_url,
 
 // What a worker's request goes through: its own fetch client settings, or
 // its outside settings, its creator's, which its top-level module graph is
-// fetched with.
+// fetched with. Made on the stack for one check, it borrows what the worker
+// holds.
 struct WorkerSettings {
   bool https_state_modern = false;
   uint8_t insecure_request_policy = 0;
-  // A garbage-collected object, which the struct, made on the stack for one
-  // check, never outlives.
+  // A garbage-collected object.
   RAW_PTR_EXCLUSION ContentSecurityPolicy* csp = nullptr;
   // FetchClientSettingsObject::GlobalObjectUrl(): the worker's URL, or its
-  // creator's.
-  GURL url;
+  // creator's, which a data: worker's script makes long.
+  RAW_PTR_EXCLUSION const GURL* url = nullptr;
 };
 
 WorkerSettings SettingsOf(WorkerGlobalScope& worker, bool outside_settings) {
@@ -164,12 +164,12 @@ WorkerSettings SettingsOf(WorkerGlobalScope& worker, bool outside_settings) {
     return {.https_state_modern = worker.OutsideHttpsStateModern(),
             .insecure_request_policy = worker.OutsideInsecureRequestPolicy(),
             .csp = worker.OutsideContentSecurityPolicy(),
-            .url = worker.OutsideUrl()};
+            .url = &worker.OutsideUrl()};
   }
   return {.https_state_modern = worker.HttpsStateModern(),
           .insecure_request_policy = worker.InsecureRequestPolicy(),
           .csp = worker.GetContentSecurityPolicy(),
-          .url = worker.GetUrl()};
+          .url = &worker.GetUrl()};
 }
 
 // ShouldBlockFetch() of a window's request.
@@ -230,7 +230,7 @@ bool ShouldBlockFetchOnWorker(
   if (reporting == ContentSecurityPolicy::ReportingDisposition::kReport) {
     worker.AddConsoleMessage(
         ConsoleLevel::kError,
-        MessageAboutFetch(ElidedUrl(settings.url), url, request_context,
+        MessageAboutFetch(ElidedUrl(*settings.url), url, request_context,
                           /*allowed=*/false));
   }
   return true;

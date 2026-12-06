@@ -236,6 +236,43 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         300,
     ),
+    # An XSLT import of the page's http: twin, which the policy upgrades before the fetcher asks whether its origin is
+    # the page's.
+    "upgrades-xslt-twin": (
+        "<script>{ const p = new XSLTProcessor(); p.importStylesheet(new DOMParser().parseFromString("
+        '\'<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">\''
+        " + '<xsl:import href=\"{PAGEINS}/s.xsl?n=import\"/></xsl:stylesheet>', 'text/xml'));"
+        " const out = p.transformToFragment(new DOMParser().parseFromString('<r/>', 'text/xml'), document);"
+        " log('import ' + (out ? out.textContent : out)); }</script>",
+        _UIR,
+        300,
+    ),
+    # A worker's script whose redirect goes to the page's http: twin, which its creator's policy upgrades.
+    "upgrades-worker-redirect": (
+        "<script>const w = new Worker('{PAGE}/redirect?to={PAGEINS}/w.js%3Fn%3Dworker');"
+        " w.onmessage = ({data}) => log('worker ' + data); w.onerror = () => log('worker error');</script>",
+        _UIR,
+        1000,
+    ),
+    # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
+    "upgrades-response-url": (
+        "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
+        " fetch('{UPG}/redirect?to={UPG}/x%3Fn%3Dafter').then((r) => log('redirect ' + r.url + ' ' + r.redirected));"
+        "</script>",
+        _UIR,
+        600,
+    ),
+    # A blocked fetch() fails from a task of its own, so an abort right after it gives the abort's reason.
+    "fetch-blocked-abort": (
+        "<script>const c = new AbortController(); const p = fetch('{INS}/x?n=abort', {signal: c.signal});"
+        " c.abort('why'); p.then((r) => log('fetch ' + r.status), (e) => log('fetch ' + e));"
+        " const d = new AbortController(); const q = fetch('{SEC}/x?n=dangling\\n<', {signal: d.signal});"
+        " d.abort('also'); q.then((r) => log('dangling ' + r.status), (e) => log('dangling ' + e));"
+        " setTimeout(() => log('entries ' + performance.getEntriesByType('resource')"
+        ".filter((e) => e.initiatorType === 'fetch').length), 100);</script>",
+        [],
+        600,
+    ),
     "worker": (_worker("plain"), [], 1000),
     "worker-upgrades": (_worker("upgrades"), [], 1000),
     # A data: worker of the page has an opaque origin, whose own blob: URLs are not potentially trustworthy.
@@ -247,6 +284,19 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         " + \"const s = new EventSource(e); s.onmessage = ({data}) => { postMessage('es message ' + data); s.close(); };\""
         " + \"s.onerror = () => { postMessage('es error ' + s.readyState); s.close(); };\""
         " + \"try { importScripts(u); } catch (x) { postMessage('import ' + x.name + ': ' + x.message); }\""
+        ")).onmessage = ({data}) => log('worker ' + data);</script>",
+        [],
+        1000,
+    ),
+    # And what the worker's Performance Timeline holds of those requests.
+    "worker-data-blob-entries": (
+        "<script>new Worker('data:text/javascript,' + encodeURIComponent("
+        "\"const u = URL.createObjectURL(new Blob(['postMessage(1);'], {type: 'text/javascript'}));\""
+        " + \"const e = URL.createObjectURL(new Blob(['data: hi\\\\n\\\\n'], {type: 'text/event-stream'}));\""
+        ' + "fetch(u).catch(() => {}); const s = new EventSource(e); s.onerror = () => s.close();"'
+        ' + "try { importScripts(u); } catch (x) {}"'
+        " + \"setTimeout(() => postMessage('entries ' + performance.getEntriesByType('resource')"
+        ".map((r) => r.initiatorType + ' ' + r.name).join(', ')), 300);\""
         ")).onmessage = ({data}) => log('worker ' + data);</script>",
         [],
         1000,

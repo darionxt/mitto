@@ -490,6 +490,84 @@
     "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
    ]
   },
+  "upgrades-xslt-twin": {
+   "said": [
+    "import imported",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/s.xsl?n=import"
+    ]
+   ],
+   "console": [
+    "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
+   ]
+  },
+  "upgrades-worker-redirect": {
+   "said": [
+    "load",
+    "worker import ran"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://a.test:S/w.js%3Fn%3Dworker"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/w.js?n=worker"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-response-url": {
+   "said": [
+    "fetch http://b.test:S/x?n=url false",
+    "load",
+    "redirect https://b.test:S/x?n=after true"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://b.test:S/x%3Fn%3Dafter"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=after"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=url"
+    ]
+   ],
+   "console": []
+  },
+  "fetch-blocked-abort": {
+   "said": [
+    "dangling also",
+    "entries 2",
+    "fetch why",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/fetch-blocked-abort' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=abort'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
   "worker": {
    "said": [
     "load",
@@ -549,6 +627,18 @@
     "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(%22import%20ran%22)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).then((r)%20%3D%3E%20postMessage('fetch%20'%20%2B%20r.status)%2C%20(x)%20%3D%3E%20postMessage('fetch%20'%20%2B%20x.name))%3Bconst%20s%20%3D%20new%20EventSource(e)%3B%20s.onmessage%20%3D%20(%7Bdata%7D)%20%3D%3E%20%7B%20postMessage('es%20message%20'%20%2B%20data)%3B%20s.close()%3B%20%7D%3Bs.onerror%20%3D%20()%20%3D%3E%20%7B%20postMessage('es%20error%20'%20%2B%20s.readyState)%3B%20s.close()%3B%20%7D%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%20postMessage('import%20'%20%2B%20x.name%20%2B%20'%3A%20'%20%2B%20x.message)%3B%20%7D' was loaded over HTTPS, but requested an insecure EventSource endpoint 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
     "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(%22import%20ran%22)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).then((r)%20%3D%3E%20postMessage('fetch%20'%20%2B%20r.status)%2C%20(x)%20%3D%3E%20postMessage('fetch%20'%20%2B%20x.name))%3Bconst%20s%20%3D%20new%20EventSource(e)%3B%20s.onmessage%20%3D%20(%7Bdata%7D)%20%3D%3E%20%7B%20postMessage('es%20message%20'%20%2B%20data)%3B%20s.close()%3B%20%7D%3Bs.onerror%20%3D%20()%20%3D%3E%20%7B%20postMessage('es%20error%20'%20%2B%20s.readyState)%3B%20s.close()%3B%20%7D%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%20postMessage('import%20'%20%2B%20x.name%20%2B%20'%3A%20'%20%2B%20x.message)%3B%20%7D' was loaded over HTTPS, but requested an insecure resource 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
     "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(%22import%20ran%22)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).then((r)%20%3D%3E%20postMessage('fetch%20'%20%2B%20r.status)%2C%20(x)%20%3D%3E%20postMessage('fetch%20'%20%2B%20x.name))%3Bconst%20s%20%3D%20new%20EventSource(e)%3B%20s.onmessage%20%3D%20(%7Bdata%7D)%20%3D%3E%20%7B%20postMessage('es%20message%20'%20%2B%20data)%3B%20s.close()%3B%20%7D%3Bs.onerror%20%3D%20()%20%3D%3E%20%7B%20postMessage('es%20error%20'%20%2B%20s.readyState)%3B%20s.close()%3B%20%7D%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%20postMessage('import%20'%20%2B%20x.name%20%2B%20'%3A%20'%20%2B%20x.message)%3B%20%7D' was loaded over HTTPS, but requested an insecure script 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "worker-data-blob-entries": {
+   "said": [
+    "load",
+    "worker entries fetch blob:null/UUID, other blob:null/UUID, other blob:null/UUID"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(1)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).catch(()%20%3D%3E%20%7B%7D)%3B%20const%20s%20%3D%20new%20EventSource(e)%3B%20s.onerror%20%3D%20()%20%3D%3E%20s.close()%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%7DsetTimeout(()%20%3D%3E%20postMessage('entries%20'%20%2B%20performance.getEntriesByType('resource').map((r)%20%3D%3E%20r.initiatorType%20%2B%20'%20'%20%2B%20r.name).join('%2C%20'))%2C%20300)%3B' was loaded over HTTPS, but requested an insecure EventSource endpoint 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(1)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).catch(()%20%3D%3E%20%7B%7D)%3B%20const%20s%20%3D%20new%20EventSource(e)%3B%20s.onerror%20%3D%20()%20%3D%3E%20s.close()%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%7DsetTimeout(()%20%3D%3E%20postMessage('entries%20'%20%2B%20performance.getEntriesByType('resource').map((r)%20%3D%3E%20r.initiatorType%20%2B%20'%20'%20%2B%20r.name).join('%2C%20'))%2C%20300)%3B' was loaded over HTTPS, but requested an insecure resource 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(1)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).catch(()%20%3D%3E%20%7B%7D)%3B%20const%20s%20%3D%20new%20EventSource(e)%3B%20s.onerror%20%3D%20()%20%3D%3E%20s.close()%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%7DsetTimeout(()%20%3D%3E%20postMessage('entries%20'%20%2B%20performance.getEntriesByType('resource').map((r)%20%3D%3E%20r.initiatorType%20%2B%20'%20'%20%2B%20r.name).join('%2C%20'))%2C%20300)%3B' was loaded over HTTPS, but requested an insecure script 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
   "dangling-markup": {

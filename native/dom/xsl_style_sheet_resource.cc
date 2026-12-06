@@ -107,31 +107,27 @@ Window* FetchingWindowOf(Document& document) {
   return window;
 }
 
-// Whether `window`'s upgrade-insecure-requests has the Session upgrade the
-// redirects of a request of `request_context` to `url`, as
-// MixedContentChecker::UpgradeInsecureRequest() marks it. Its URL stays the
-// one that CanRequestForXml() let go.
-bool UpgradesRedirects(Window& window,
-                       ContentSecurityPolicy::RequestContext request_context,
-                       const GURL& url) {
-  GURL upgraded = url;
-  return MixedContentChecker::UpgradeInsecureRequest(window, request_context,
-                                                     upgraded);
-}
+// What CanRequestForXml() let go: the URL that the request goes to, which
+// upgrade-insecure-requests may have upgraded, and whether the Session
+// upgrades its redirects too, as MixedContentChecker::UpgradeInsecureRequest()
+// marks it.
+struct XmlRequest {
+  GURL url;
+  bool upgrade_if_insecure = false;
+};
 
-// RawResource::FetchSynchronously() of `url` for `window`, in mode same-origin
+// RawResource::FetchSynchronously() of `xml` for `window`, in mode same-origin
 // with credentials, of destination empty and request context SUBRESOURCE,
 // with the initiator type "xml".
-void FetchRaw(Window& window, const GURL& url, Collector& collector) {
+void FetchRaw(Window& window, const XmlRequest& xml, Collector& collector) {
   FetchRequestData request;
   request.method = "GET";
-  request.url = url.spec();
+  request.url = xml.url.spec();
   request.destination = FetchDestination::kEmpty;
   request.mode = FetchMode::kSameOrigin;
   request.credentials = FetchCredentialsMode::kInclude;
   request.initiator_type = u"xml";
-  request.upgrade_if_insecure = UpgradesRedirects(
-      window, ContentSecurityPolicy::RequestContext::kSubresource, url);
+  request.upgrade_if_insecure = xml.upgrade_if_insecure;
   window.GetFetcher()->FetchSynchronously(std::move(request), base::TimeDelta(),
                                           collector);
 }
@@ -179,35 +175,46 @@ bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
 }
 
 // What the ResourceFetcher of `window` asks before it fetches what XSLT and
-// the XML parser load: the window's report-only policies first, for an XSLT
-// style sheet, then
-// CanRequest(), which refuses a URL of another origin in mode same-origin and
-// one that the enforced policies refuse, with an entry of its own.
-bool CanRequestForXml(Window& window,
-                      const GURL& url,
-                      ContentSecurityPolicy::RequestContext request_context) {
+// the XML parser load, as PrepareResourceRequestForCacheAccess() does: the
+// window's report-only policies first, for an XSLT style sheet, then
+// upgrade-insecure-requests upgrades its URL, and CanRequest() refuses the
+// upgraded URL of another origin in mode same-origin and one that the
+// enforced policies refuse, with an entry of its own.
+std::optional<XmlRequest> CanRequestForXml(
+    Window& window,
+    const GURL& url,
+    ContentSecurityPolicy::RequestContext request_context) {
   // A RawResource's request has no context yet, as FetchSynchronously()
   // names none, so no report-only policy holds it.
   if (request_context != ContentSecurityPolicy::RequestContext::kSubresource) {
     window.CheckCSPForRequest(request_context, url);
   }
+  XmlRequest request{.url = url};
+  request.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      window, request_context, request.url);
+  const GURL& upgraded = request.url;
   // A document that freezes refuses it first, with an entry of its own, as
   // the ResourceFetcher does.
-  if (window.GetDocument().RefusesRequestWhileFreezing(url)) {
-    window.AddBlockedResourceTiming(url, u"xml", /*render_blocking=*/false);
-    return false;
+  if (window.GetDocument().RefusesRequestWhileFreezing(upgraded)) {
+    window.AddBlockedResourceTiming(upgraded, u"xml",
+                                    /*render_blocking=*/false);
+    return std::nullopt;
   }
   // CanRequest() asks no mode of a data: URL, so the enforced policies hold
   // one before the Page refuses it for its origin.
-  const bool data_url = url.SchemeIs(url::kDataScheme);
-  if (!data_url && !CanRequestInModeSameOrigin(window, url)) {
-    return false;
+  const bool data_url = upgraded.SchemeIs(url::kDataScheme);
+  if (!data_url && !CanRequestInModeSameOrigin(window, upgraded)) {
+    return std::nullopt;
   }
-  if (!window.AllowedByEnforcedCSP(request_context, url)) {
-    window.AddBlockedResourceTiming(url, u"xml", /*render_blocking=*/false);
-    return false;
+  if (!window.AllowedByEnforcedCSP(request_context, upgraded)) {
+    window.AddBlockedResourceTiming(upgraded, u"xml",
+                                    /*render_blocking=*/false);
+    return std::nullopt;
   }
-  return !data_url || CanRequestInModeSameOrigin(window, url);
+  if (data_url && !CanRequestInModeSameOrigin(window, upgraded)) {
+    return std::nullopt;
+  }
+  return request;
 }
 
 std::u16string DecodeXslStyleSheet(const FetchResponseHead& head,
@@ -245,19 +252,21 @@ std::optional<LoadedXslStyleSheet> FetchXslStyleSheetSynchronously(
     Document& document,
     const GURL& url) {
   Window* const window = FetchingWindowOf(document);
+  if (!window || !url.is_valid()) {
+    return std::nullopt;
+  }
   // A request of context XSLT, which script-src holds.
-  if (!window || !url.is_valid() ||
-      !CanRequestForXml(*window, url,
-                        ContentSecurityPolicy::RequestContext::kXslt)) {
+  const std::optional<XmlRequest> xml = CanRequestForXml(
+      *window, url, ContentSecurityPolicy::RequestContext::kXslt);
+  if (!xml) {
     return std::nullopt;
   }
   FetchRequestData request;
   request.method = "GET";
-  request.url = url.spec();
+  request.url = xml->url.spec();
   request.destination = FetchDestination::kXslt;
   request.initiator_type = u"xml";
-  request.upgrade_if_insecure = UpgradesRedirects(
-      *window, ContentSecurityPolicy::RequestContext::kXslt, url);
+  request.upgrade_if_insecure = xml->upgrade_if_insecure;
   Collector collector;
   window->GetFetcher()->FetchSynchronously(std::move(request),
                                            base::TimeDelta(), collector);
@@ -277,13 +286,16 @@ std::optional<std::string> FetchRawSynchronously(Document& document,
                                                  const GURL& url) {
   // A RawResource's request of context SUBRESOURCE, which connect-src holds.
   Window* const window = FetchingWindowOf(document);
-  if (!window || !url.is_valid() ||
-      !CanRequestForXml(*window, url,
-                        ContentSecurityPolicy::RequestContext::kSubresource)) {
+  if (!window || !url.is_valid()) {
+    return std::nullopt;
+  }
+  const std::optional<XmlRequest> xml = CanRequestForXml(
+      *window, url, ContentSecurityPolicy::RequestContext::kSubresource);
+  if (!xml) {
     return std::nullopt;
   }
   Collector collector;
-  FetchRaw(*window, url, collector);
+  FetchRaw(*window, *xml, collector);
   if (!collector.ok() || collector.body().empty()) {
     return std::nullopt;
   }
@@ -310,14 +322,18 @@ std::optional<std::string> FetchXmlExternalResourceSynchronously(
     CanRequestInModeSameOrigin(*context, url);
     return std::nullopt;
   }
-  // XMLDocumentParser's ShouldAllowExternalLoad() asks the origin first.
-  if (!CanRequestInModeSameOrigin(*window, url) ||
-      !CanRequestForXml(*window, url,
-                        ContentSecurityPolicy::RequestContext::kSubresource)) {
+  // XMLDocumentParser's ShouldAllowExternalLoad() asks the origin first, of
+  // the URL before any upgrade.
+  if (!CanRequestInModeSameOrigin(*window, url)) {
+    return std::nullopt;
+  }
+  const std::optional<XmlRequest> xml = CanRequestForXml(
+      *window, url, ContentSecurityPolicy::RequestContext::kSubresource);
+  if (!xml) {
     return std::nullopt;
   }
   Collector collector;
-  FetchRaw(*window, url, collector);
+  FetchRaw(*window, *xml, collector);
   if (!collector.ok()) {
     return std::nullopt;
   }
