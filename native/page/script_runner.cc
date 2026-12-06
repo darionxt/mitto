@@ -424,6 +424,31 @@ void ScriptRunner::ReportViolation(const PageViolation& found) {
       violation);
 }
 
+void ScriptRunner::OnMixedContentFound(PageMixedContent found) {
+  RunTask(base::BindOnce(&ScriptRunner::ReportMixedContentFound,
+                         base::Unretained(this), std::move(found)));
+}
+
+void ScriptRunner::ReportMixedContentFound(const PageMixedContent& found) {
+  // A document that has gone hears nothing, nor does one that makes it mixed
+  // content and has gone, whose frame's documents have gone with it.
+  PageFrame* const frame = frame_->FindFrameOfDocument(found.document);
+  PageFrame* const mixed =
+      frame_->FindFrameOfDocument(found.mixed_content_document);
+  Window* const window = frame ? frame->DomWindow() : nullptr;
+  const Window* const mixed_window = mixed ? mixed->DomWindow() : nullptr;
+  if (!window || !window->HasContext() || !mixed_window) {
+    return;
+  }
+  const v8::Context::Scope context_scope(frame->context());
+  if (!frame->MixedContentFound(found, *mixed_window)) {
+    refuse_.Run(base::StrCat(
+        {"mixed content of request ", base::NumberToString(found.navigation),
+         ", which was never a navigation of the frame of document ",
+         base::NumberToString(found.document)}));
+  }
+}
+
 void ScriptRunner::RunTask(base::OnceClosure task) {
   // Start() failed, and the Page is about to end.
   if (!started_) {

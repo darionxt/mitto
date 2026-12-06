@@ -116,18 +116,26 @@ std::string MainResourceUrlForFrame(const Window& mixed, const Window& window) {
   return ElidedUrl(GURL(mixed.GetSecurityOrigin().Serialize()));
 }
 
-// CreateConsoleMessageAboutFetch().
+// CreateConsoleMessageAboutFetch(), of a request that the console calls
+// `context_name`.
+std::string MessageAboutFetch(std::string_view main_resource_url,
+                              const GURL& url,
+                              std::string_view context_name,
+                              bool allowed) {
+  return base::StrCat(
+      {"Mixed Content: The page at '", main_resource_url,
+       "' was loaded over HTTPS, but requested an insecure ", context_name,
+       " '", ElidedUrl(url), "'. ",
+       allowed ? "This content should also be served over HTTPS."
+               : "This request has been blocked; the content must be served "
+                 "over HTTPS."});
+}
 std::string MessageAboutFetch(std::string_view main_resource_url,
                               const GURL& url,
                               RequestContext request_context,
                               bool allowed) {
-  return base::StrCat(
-      {"Mixed Content: The page at '", main_resource_url,
-       "' was loaded over HTTPS, but requested an insecure ",
-       RequestContextName(request_context), " '", ElidedUrl(url), "'. ",
-       allowed ? "This content should also be served over HTTPS."
-               : "This request has been blocked; the content must be served "
-                 "over HTTPS."});
+  return MessageAboutFetch(main_resource_url, url,
+                           RequestContextName(request_context), allowed);
 }
 
 // CreateConsoleMessageAboutWebSocket().
@@ -403,6 +411,22 @@ bool MixedContentChecker::IsWebSocketAllowed(ExecutionContext& context,
       allowed ? ConsoleLevel::kWarning : ConsoleLevel::kError,
       MessageAboutWebSocket(main_resource_url, url, allowed));
   return allowed;
+}
+
+// static
+void MixedContentChecker::MixedContentFound(Window& window,
+                                            const Window& mixed,
+                                            const GURL& url,
+                                            std::string_view context,
+                                            bool allowed,
+                                            const GURL& url_before_redirects) {
+  window.AddConsoleMessage(
+      allowed ? ConsoleLevel::kWarning : ConsoleLevel::kError,
+      MessageAboutFetch(MainResourceUrlForFrame(mixed, window), url, context,
+                        allowed));
+  if (ContentSecurityPolicy* const csp = window.GetContentSecurityPolicy()) {
+    csp->ReportMixedContent(url_before_redirects);
+  }
 }
 
 // static

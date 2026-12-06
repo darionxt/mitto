@@ -85,6 +85,9 @@ struct NavigationRequest {
   // A form's submission, whose initiator's form-action Chrome's browser holds
   // it to as it starts and at each redirect.
   bool form_submission = false;
+  // A link's, of request context HYPERLINK, which Chrome's browser names in
+  // what it tells the frame of mixed content that the navigation finds.
+  bool hyperlink = false;
   // Where it started, as Blink's FrameLoadRequest captured it, which a
   // violation that Chrome's browser finds of it names.
   network::SourceLocation source_location;

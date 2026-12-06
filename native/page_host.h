@@ -661,6 +661,29 @@ class PageHost final : public PageChannel::Delegate {
   // reports one to its frame, but to a document that is not its frame's any
   // longer.
   void SendViolations(std::vector<NavigationCspViolation> violations);
+  // What MixedContentNavigationThrottle tells the frame of mixed content that
+  // a navigation numbered `navigation` of the frame of `document`, whose
+  // parent's document is `parent`, finds, but for its URL: the document that
+  // makes it mixed content, as the browser's InWhichFrameIsContentMixed()
+  // finds it, the root's, then the parent's, whose origin restricts mixed
+  // content, and where the navigation started, which the frame hears of only
+  // if `document` is of its origin. None where neither document restricts it.
+  std::optional<PageMixedContent> FrameMixedContentOf(
+      uint64_t document,
+      uint64_t parent,
+      uint64_t navigation,
+      const std::string& source_url,
+      uint32_t source_line,
+      uint32_t source_column) const;
+  // MixedContentNavigationThrottle::WillStartRequest() of a frame's
+  // navigation to `url`, of which `frame` says what the frame hears: sends
+  // the mixed content that it finds, and returns whether it is blocked.
+  bool BlocksMixedContentNavigation(
+      const std::optional<PageMixedContent>& frame,
+      const GURL& url);
+  // Sends `found` to its document, if it is still the frame's
+  // (MixedContentFound()).
+  void SendMixedContent(std::optional<PageMixedContent> found);
   // The origins that the documents from `parent` up last committed, an opaque
   // one where a response's Content-Security-Policy sandboxed it.
   std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
@@ -806,6 +829,10 @@ class PageHost final : public PageChannel::Delegate {
     // https: origin, which InsecureFormNavigationThrottle ends at a 307 or a
     // 308 of its POST to an insecure URL.
     bool secure_form_submission = false;
+    // A frame's navigation, a traversal's too: what the frame hears of mixed
+    // content that it finds as it starts and at each redirect, but for the
+    // URL (FrameMixedContentOf()).
+    std::optional<PageMixedContent> frame_mixed_content;
   };
 
   // Starts a request numbered `number`, whose client is a Request that

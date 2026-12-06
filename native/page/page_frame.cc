@@ -43,6 +43,7 @@
 #include "mitto/dom/idle_task_controller.h"
 #include "mitto/dom/indexed_db_host.h"
 #include "mitto/dom/memory_info.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
@@ -1912,6 +1913,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // its number once the request has it.
   provisional_->SetNumber(runner_->requests().StartNavigation(
       request.initiator, std::move(page_request), *provisional_));
+  navigation_numbers_.push_back(provisional_->number());
 }
 
 bool PageFrame::MayShowSrcdoc(const NavigationRequest& request) const {
@@ -2695,6 +2697,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   provisional_->SetNumber(
       runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  navigation_numbers_.push_back(provisional_->number());
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
@@ -2731,6 +2734,34 @@ PageFrame* PageFrame::FindFrameOfDocument(uint64_t document) {
     }
   }
   return nullptr;
+}
+
+bool PageFrame::MixedContentFound(const PageMixedContent& found,
+                                  const Window& mixed_content) {
+  // The frame numbers its navigations in the order it starts them.
+  if (!std::ranges::binary_search(navigation_numbers_, found.navigation)) {
+    return false;
+  }
+  if (!provisional_ || provisional_->number() != found.navigation) {
+    return true;
+  }
+  // The request context that Chrome's browser names, Blink's of the
+  // navigation's type in a frame: a form's FORM, its POST's reload and
+  // traversal too, a link's HYPERLINK, a reload's and a traversal's INTERNAL,
+  // and any other's IFRAME, as a location change's LOCATION becomes.
+  // Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
+  std::string_view context = "frame";
+  if (traversal_item_) {
+    context = traversal_item_->form_data ? "form action" : "resource";
+  } else if (provisional_request_.form_submission) {
+    context = "form action";
+  } else if (provisional_request_.hyperlink || provisional_request_.reload) {
+    context = "resource";
+  }
+  MixedContentChecker::MixedContentFound(
+      *window_, mixed_content, GURL(found.mixed_content_url), context,
+      found.allowed, GURL(found.url_before_redirects));
+  return true;
 }
 
 uint64_t PageFrame::HistoryParentId() const {
@@ -2889,6 +2920,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
   }
   provisional_->SetNumber(
       runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  navigation_numbers_.push_back(provisional_->number());
   dispatch_navigate_event();
   return true;
 }

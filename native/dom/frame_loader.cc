@@ -914,6 +914,7 @@ void StartNavigation(Window& window,
   navigation.post_body = request.post_body;
   navigation.post_content_type = request.post_content_type;
   navigation.form_submission = is_form_submission;
+  navigation.hyperlink = request.reason == ClientNavigationReason::kAnchorClick;
   navigation.source_location = source_location;
   // NavigationRequest::CheckContentSecurityPolicy() of a navigation to a URL
   // that is neither HTTP nor HTTPS, as Chrome's browser checks it here, where

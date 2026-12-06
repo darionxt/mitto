@@ -15,6 +15,8 @@
 #ifndef MITTO_DOM_MIXED_CONTENT_CHECKER_H_
 #define MITTO_DOM_MIXED_CONTENT_CHECKER_H_
 
+#include <string_view>
+
 #include "mitto/dom/content_security_policy.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -75,6 +77,19 @@ class MixedContentChecker final {
   static bool IsMixedFormAction(Window& window,
                                 const GURL& url,
                                 ReportingDisposition reporting);
+
+  // MixedContentFound(): what `window` hears of a navigation of its frame to
+  // `url` that Chrome's browser found to be mixed content in `mixed`'s
+  // document, whose request `context` names: the console's error, or its
+  // warning where the navigation goes on, and a violation of each policy of
+  // the window with block-all-mixed-content, of the URL that the navigation
+  // started at. The console's line has no place, as none of the Page's has.
+  static void MixedContentFound(Window& window,
+                                const Window& mixed,
+                                const GURL& url,
+                                std::string_view context,
+                                bool allowed,
+                                const GURL& url_before_redirects);
 };
 
 }  // namespace mitto

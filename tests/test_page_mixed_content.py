@@ -124,7 +124,25 @@ _FRAMES: dict[str, str] = {
         '<img srcset="{UPG}/pixel?n=frame-srcset 1x" onload="tell(\'frame img load\')"'
         " onerror=\"tell('frame img error')\">"
     ),
+    # A frame of another site whose own frame goes to an insecure URL.
+    "nest": (
+        "<!doctype html><script>const tell = (text) => parent.postMessage(String(text), '*');</script>"
+        '<iframe id=i onload="let h; try { h = i.contentWindow.location.href; } catch (e) { h = e.name; }'
+        " tell('inner load ' + h)\"></iframe>"
+        "<script>setTimeout(() => { i.src = '{INS}/x?n=nested'; }, 100);</script>"
+    ),
 }
+# A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
+# page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
+# NAVIGATE takes it elsewhere 100 ms after the page's load.
+_FRAME = (
+    "<body><script>let loads = 0; const i = document.createElement('iframe'); i.name = 't'; document.body.append(i);"
+    " i.contentDocument.addEventListener('securitypolicyviolation', (e) => log("
+    "'frame violation ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.disposition));"
+    " i.onload = () => { let href; try { href = i.contentWindow.location.href; } catch (e) { href = e.name; }"
+    " log('frame load ' + ++loads + ' ' + href); };"
+    " addEventListener('load', () => setTimeout(() => { NAVIGATE }, 100));</script>"
+)
 _WEBSOCKET = (
     "<script>try {{ const ws = new WebSocket('{url}'); log('ws url ' + ws.url);"
     " ws.onopen = () => log('ws open'); ws.onmessage = ({{data}}) => log('ws message ' + data);"
@@ -402,6 +420,41 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         600,
     ),
+    # Chrome's browser blocks a frame's navigation to an insecure URL from an https: page, as it starts and at a
+    # redirect, the frame's own location's too, and the frame keeps its document, with no load: the console names a
+    # frame, a link's resource or a form's action, and block-all-mixed-content reports it at the frame's document.
+    "frame-src": (_FRAME.replace("NAVIGATE", "i.src = '{INS}/x?n=src';"), [], 1500),
+    "frame-redirect": (_FRAME.replace("NAVIGATE", "i.src = '{PAGE}/redirect?to={INS}/x%3Fn%3Dredirect';"), [], 1500),
+    "frame-strict": (_FRAME.replace("NAVIGATE", "i.src = '{INS}/x?n=strict';"), _STRICT, 1500),
+    "frame-location": (_FRAME.replace("NAVIGATE", "i.contentWindow.location.href = '{INS}/x?n=location';"), [], 1500),
+    "frame-link": (
+        _FRAME.replace("NAVIGATE", "a.click();") + "<a id=a target=t href='{INS}/x?n=link'>a</a>",
+        [],
+        1500,
+    ),
+    "frame-form": (
+        _FRAME.replace("NAVIGATE", "f.submit();")
+        + "<form id=f target=t method=post action='{INS}/x?n=form'><input name=v value=1></form>",
+        [],
+        1500,
+    ),
+    # But not one to a host of a local network, with a warning.
+    "frame-local": (_FRAME.replace("NAVIGATE", "i.src = '{LOCAL}/x?n=local';"), [], 1500),
+    # A frame of another site's frame, whose console names the page by its origin alone.
+    "frame-nested": (
+        "<iframe src='{SEC}/frame?n=nest' onload=\"log('outer load')\"></iframe>"
+        "<script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        2500,
+    ),
+    # The page's upgrade-insecure-requests upgrades a frame's navigation as it starts, and the Session the redirect of
+    # one, whose report-only frame-src sees the http: URL each time.
+    "frame-upgraded": (_FRAME.replace("NAVIGATE", "i.src = '{UPG}/x?n=upgraded';"), _UIR, 1500),
+    "frame-upgraded-redirect": (
+        _FRAME.replace("NAVIGATE", "i.src = '{UPG}/redirect?to={UPG}/x%3Fn%3Dafter';"),
+        [*_UIR, ("Content-Security-Policy-Report-Only", "frame-src https:")],
+        1500,
+    ),
 }
 # Top-level form submissions from the page's load event, which leave the page, so each case says how the navigation
 # ended, with the URL and the status of the document that it loaded or the net error that ended it. A form of an https:
@@ -511,7 +564,14 @@ class _Server(QuietServer):
         if tls:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(PRIVATE_CERTIFICATE)
-            self.socket = context.wrap_socket(self.socket, server_side=True)
+            self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        # Each connection's TLS handshake is on its own thread, so that one that never starts it, as a connection that
+        # Chrome makes ahead to the http: URL of this port that a policy upgrades, holds up no other.
+        if self.is_tls:
+            request.do_handshake()
+        super().finish_request(request, client_address)
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

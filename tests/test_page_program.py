@@ -2066,6 +2066,44 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     assert session.refusal() == why
 
 
+# Mixed content that the Session found of a frame's navigation (native/page_messages.h).
+_MIXED_CONTENT_FOUND = 324
+
+
+def _mixed_content(document: int, navigation: int, flags: int = 0) -> bytes:
+    """A message of mixed content for `document`, which its own document makes mixed content, of navigation
+    `navigation`, with `flags`, an insecure URL, the same before redirects, and no source location."""
+    url = _sized(b"http://www.example.test/frame")
+    return struct.pack("<QQQB", document, document, navigation, flags) + url + url + _sized(b"") + bytes(8)
+
+
+@pytest.mark.parametrize(
+    ("payload", "why"),
+    [
+        pytest.param(_mixed_content(2, 7)[:24], "a mixed content message of 24 bytes", id="short"),
+        pytest.param(_mixed_content(2, 7, flags=4), "mixed content that does not hold what it says", id="unknown-flag"),
+        pytest.param(_mixed_content(2, 7) + b"x", "mixed content that does not hold what it says", id="trailing-byte"),
+        pytest.param(
+            _mixed_content(99, 7), "mixed content for document 99, which the Page never named", id="unknown-document"
+        ),
+        pytest.param(
+            _mixed_content(2, 7),
+            "mixed content of request 7, which was never a navigation of the frame of document 2",
+            id="never-a-navigation",
+        ),
+    ],
+)
+def test_a_page_refuses_mixed_content_that_no_navigation_of_its_frame_found(
+    session: _Session, payload: bytes, why: str
+) -> None:
+    session.start()
+    _loaded(session)
+
+    session.send(_MIXED_CONTENT_FOUND, payload)
+
+    assert session.refusal() == why
+
+
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:
     session.start()
 

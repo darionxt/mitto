@@ -964,6 +964,146 @@
     ]
    ],
    "console": []
+  },
+  "frame-src": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-src' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=src'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-redirect": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dredirect"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-redirect' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=redirect'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-strict": {
+   "said": [
+    "frame violation block-all-mixed-content http://b.test:H/x?n=strict enforce",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-strict' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=strict'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-location": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-location' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=location'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-link": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-link' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=link'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-form": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over HTTPS, but requested an insecure form action 'http://b.test:H/x?n=form'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/x?n=form'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/x?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "frame-local": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "c.local:H",
+     "/x?n=local"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-local' was loaded over HTTPS, but requested an insecure frame 'http://c.local:H/x?n=local'. This content should also be served over HTTPS."
+   ]
+  },
+  "frame-nested": {
+   "said": [
+    "load",
+    "message inner load about:blank",
+    "outer load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=nest"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=nested'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-upgraded": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=upgraded"
+    ]
+   ],
+   "console": []
+  },
+  "frame-upgraded-redirect": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load",
+    "violation frame-src http://b.test:S report",
+    "violation frame-src http://b.test:S report"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://b.test:S/x%3Fn%3Dafter"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=after"
+    ]
+   ],
+   "console": [
+    "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
+    "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
+   ]
   }
  }
 }

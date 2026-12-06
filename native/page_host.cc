@@ -549,6 +549,30 @@ bool RestrictsMixedContent(const url::Origin& origin) {
          url::kHttpsScheme;
 }
 
+// MixedContentChecker::ShouldBlockNavigation() of a frame's navigation to
+// `url`, as it starts or at a redirect, from `frame`, what the frame hears of
+// the mixed content that the navigation finds but for the URL: none for a URL
+// that is potentially trustworthy. Every frame's navigation is blockable, so
+// it is blocked, block-all-mixed-content or not, but for one to a host of a
+// local network, which Local Network Access lets go.
+// Upstream: content/browser/renderer_host/mixed_content_checker.cc
+std::optional<PageMixedContent> MixedContentOfNavigation(
+    const std::optional<PageMixedContent>& frame,
+    const GURL& url,
+    const GURL& url_before_redirects,
+    bool for_redirect) {
+  if (!frame || !url.SchemeIsHTTPOrHTTPS() ||
+      net::IsUrlPotentiallyTrustworthy(url)) {
+    return std::nullopt;
+  }
+  PageMixedContent found = *frame;
+  found.allowed = network::IsUrlLocalNetworkRequest(url);
+  found.had_redirect = for_redirect;
+  found.mixed_content_url = url.spec();
+  found.url_before_redirects = url_before_redirects.spec();
+  return found;
+}
+
 // IsInsecureFormAction(), as Chrome's InsecureFormNavigationThrottle asks it
 // of where a top-level navigation of a form's submission from a secure
 // document goes: a URL that is not potentially trustworthy, but for a
@@ -1129,6 +1153,11 @@ class PageHost::ResponseChecks {
   std::vector<NavigationCspViolation> TakeViolations() {
     return std::exchange(violations_, {});
   }
+  // The mixed content that a frame's navigation found at the last redirect,
+  // for the frame to hear of.
+  std::optional<PageMixedContent> TakeMixedContent() {
+    return std::exchange(mixed_content_, std::nullopt);
+  }
   // The net error that ends the request once the Page lets the redirect that
   // the last check passed go (kFollowRedirect), or net::OK to follow it: the
   // checks that Blink makes of a redirect after its own of the document's
@@ -1200,6 +1229,17 @@ class PageHost::ResponseChecks {
          event.status == net::HTTP_PERMANENT_REDIRECT) &&
         IsInsecureFormAction(GURL(event.new_url))) {
       return net::ERR_BLOCKED_BY_CLIENT;
+    }
+    // MixedContentNavigationThrottle::WillRedirectRequest(): a frame's
+    // navigation that a redirect takes to mixed content is canceled there,
+    // once the frame has heard of it, and the frame keeps its document.
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED) {
+      mixed_content_ = MixedContentOfNavigation(checks_.frame_mixed_content,
+                                                GURL(event.new_url), first_url_,
+                                                /*for_redirect=*/true);
+      if (mixed_content_ && !mixed_content_->allowed) {
+        return net::ERR_ABORTED;
+      }
     }
     if (!AllowsByCors(event) || !AllowsRedirectLocation(event)) {
       return net::ERR_FAILED;
@@ -1398,6 +1438,7 @@ class PageHost::ResponseChecks {
   // Whether the renderer would block a redirect.
   bool redirect_blocked_ = false;
   std::vector<NavigationCspViolation> violations_;
+  std::optional<PageMixedContent> mixed_content_;
   int follow_error_ = net::OK;
   bool detached_ = false;
 };
@@ -1834,6 +1875,7 @@ class PageHost::Request final : public RequestClient {
     // The violations that a navigation's redirect found go to their
     // documents before the navigation's end.
     host_->SendViolations(response_checks_.TakeViolations());
+    host_->SendMixedContent(response_checks_.TakeMixedContent());
     // Chrome's browser warns the parent's console of it.
     if (response_checks_.credentialed_redirect()) {
       host_->WarnOfCredentialedSubresource();
@@ -2443,6 +2485,22 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     required_csp = SetUpRequiredCsp(asked.target, frame_parent, url,
                                     /*tells_parent=*/true);
   }
+  // Then WillStartRequest(), whose MixedContentNavigationThrottle cancels a
+  // frame's navigation to mixed content, which the frame hears of first, and
+  // the frame keeps its document.
+  std::optional<PageMixedContent> frame_mixed_content;
+  if (frame_parent != kNoDocument) {
+    frame_mixed_content = FrameMixedContentOf(
+        asked.target, frame_parent, asked.number, asked.source_url,
+        asked.source_line, asked.source_column);
+  }
+  if (BlocksMixedContentNavigation(frame_mixed_content, url)) {
+    PageResponseEnded ended;
+    ended.number = asked.number;
+    ended.net_error = net::ERR_ABORTED;
+    channel_->Send(EncodeResponseEnded(ended));
+    return;
+  }
   // A deferred request that would take what the Session holds past its cap,
   // as a long method, which no quota counts, may, is dropped without a word,
   // as if it went, before the Session copies it into a request of its own:
@@ -2719,7 +2777,8 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       .parent_origin = std::move(parent_origin),
       .parent_committed_url = std::move(parent_committed_url),
       .navigation_csp = std::move(navigation_csp),
-      .secure_form_submission = secure_form_submission};
+      .secure_form_submission = secure_form_submission,
+      .frame_mixed_content = std::move(frame_mixed_content)};
   // KeepAliveURLLoader holds the redirects that Chrome's browser follows of a
   // document's keepalive request, a deferred one's too, to the document's
   // policy container.
@@ -3490,6 +3549,58 @@ void PageHost::SendViolations(std::vector<NavigationCspViolation> violations) {
     if (ViolationFits(sent)) {
       channel_->Send(EncodeViolation(sent));
     }
+  }
+}
+
+std::optional<PageMixedContent> PageHost::FrameMixedContentOf(
+    uint64_t document,
+    uint64_t parent,
+    uint64_t navigation,
+    const std::string& source_url,
+    uint32_t source_line,
+    uint32_t source_column) const {
+  // MixedContentChecker::InWhichFrameIsContentMixed(): the root first, then
+  // the parent.
+  const uint64_t root = TopDocumentOf(parent);
+  PageMixedContent found;
+  if (RestrictsMixedContent(LastCommittedOriginOf(root))) {
+    found.mixed_content_document = root;
+  } else if (RestrictsMixedContent(LastCommittedOriginOf(parent))) {
+    found.mixed_content_document = parent;
+  } else {
+    return std::nullopt;
+  }
+  found.document = document;
+  found.navigation = navigation;
+  // UpdateRendererOnMixedContentFound(): where the navigation started, which
+  // may be in another process, goes only to a frame of its origin.
+  if (LastCommittedOriginOf(document).IsSameOriginWith(GURL(source_url))) {
+    found.source_url = source_url;
+    found.source_line = source_line;
+    found.source_column = source_column;
+  }
+  return found;
+}
+
+bool PageHost::BlocksMixedContentNavigation(
+    const std::optional<PageMixedContent>& frame,
+    const GURL& url) {
+  std::optional<PageMixedContent> found =
+      MixedContentOfNavigation(frame, url, url, /*for_redirect=*/false);
+  const bool blocked = found && !found->allowed;
+  SendMixedContent(std::move(found));
+  return blocked;
+}
+
+void PageHost::SendMixedContent(std::optional<PageMixedContent> found) {
+  // UpdateRendererOnMixedContentFound() tells the frame's current document,
+  // so one that has gone, or that the back/forward cache keeps, hears nothing.
+  if (!found || !channel_ || !contexts_.contains(found->document) ||
+      !contexts_.contains(found->mixed_content_document)) {
+    return;
+  }
+  if (MixedContentFits(*found)) {
+    channel_->Send(EncodeMixedContentFound(*found));
   }
 }
 
@@ -5857,6 +5968,17 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // now, as for any navigation of the frame.
   std::optional<network::ContentSecurityPolicy> required_csp =
       SetUpRequiredCsp(document, parent, url, /*tells_parent=*/true);
+  // And mixed content, with no place that it began.
+  std::optional<PageMixedContent> frame_mixed_content =
+      FrameMixedContentOf(document, parent, traversal.number,
+                          /*source_url=*/std::string(), 0, 0);
+  if (BlocksMixedContentNavigation(frame_mixed_content, url)) {
+    PageResponseEnded ended;
+    ended.number = traversal.number;
+    ended.net_error = net::ERR_ABORTED;
+    channel_->Send(EncodeResponseEnded(ended));
+    return;
+  }
   if (required_csp) {
     SetHeaderAfterUserAgent(headers, kSecRequiredCspHeader,
                             required_csp->header.header_value);
@@ -5880,7 +6002,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
           .parent_embedder_policy = std::move(parent_embedder_policy),
           .parent_origin = std::move(parent_origin),
           .parent_committed_url = contexts_.at(parent).LastCommittedUrl(),
-          .navigation_csp = std::move(navigation_csp)});
+          .navigation_csp = std::move(navigation_csp),
+          .frame_mixed_content = std::move(frame_mixed_content)});
 }
 
 void PageHost::KeepRecord(uint64_t document,
@@ -6638,6 +6761,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kRestore:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
+    case PageMessage::kMixedContentFound:
       // ReadFrameFromPage() refuses these.
       NOTREACHED();
   }
