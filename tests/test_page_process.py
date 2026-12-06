@@ -860,6 +860,22 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="worker-of-another-origin",
         ),
         pytest.param(
+            # A worker of a blob:null URL that the initial about:blank, of an opaque origin, started, which the library
+            # takes, as the refusal of what it sent next shows.
+            "blob-null-worker-of-an-opaque-creator",
+            f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 1, 2, 0, 0) + b'blob:null/1')"
+            "\nsend(10, struct.pack('<QQ', 2, 1))",
+            "the library refused a message from the Page: message type 10 of a worker, which only a document sends",
+            id="blob-null-worker-of-an-opaque-creator",
+        ),
+        pytest.param(
+            # Any other blob: URL of an opaque origin, which no context makes, is refused to that creator too.
+            "opaque-blob-worker-of-an-opaque-creator",
+            f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 1, 2, 0, 0) + b'blob:data:1')",
+            "the library refused a message from the Page: a worker of a blob: URL of another origin than its creator's",
+            id="opaque-blob-worker-of-an-opaque-creator",
+        ),
+        pytest.param(
             "blob-worker-with-no-url",
             f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 1, 2, 0, 0))",
             "the library refused a message from the Page: a worker whose source does not match the rest",

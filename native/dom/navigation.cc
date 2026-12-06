@@ -786,12 +786,23 @@ void Navigation::TraverseCancelled(const std::u16string& key,
   if (NavigationApiMethodTracker* const tracker =
           TakeUpcomingTraverseTracker(key)) {
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-    tracker->RejectFinished(
-        reason == TraverseCancelledReason::kNotFound
-            ? NewDOMException(isolate, u"InvalidStateError", u"Invalid key")
-            : NewDOMException(isolate, u"AbortError",
-                              u"Navigation was aborted"));
-    return;
+    switch (reason) {
+      case TraverseCancelledReason::kNotFound:
+        tracker->RejectFinished(
+            NewDOMException(isolate, u"InvalidStateError", u"Invalid key"));
+        return;
+      case TraverseCancelledReason::kSandboxViolation:
+        tracker->RejectFinished(NewDOMException(
+            isolate, u"SecurityError",
+            base::StrCat({u"Navigating to key ", key,
+                          u" would require a navigation that violates this "
+                          u"frame's sandbox policy"})));
+        return;
+      case TraverseCancelledReason::kAbortedBeforeCommit:
+        tracker->RejectFinished(
+            NewDOMException(isolate, u"AbortError", u"Navigation was aborted"));
+        return;
+    }
   }
 }
 

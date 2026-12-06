@@ -680,6 +680,20 @@ def test_a_blob_urls_document_is_tied_to_a_navigation_of_its_initiators_origin(
     assert output == f"the library refused a message from the Page: {printed}"
 
 
+def test_a_worker_of_a_blob_null_url_is_refused_to_a_creator_of_a_tuple_origin(tmp_path: Path, top: _Server) -> None:
+    # A blob:null URL is of an opaque origin, which only a context of an opaque origin makes, and whose worker takes
+    # that context's origin, but the top-level document is of the server's.
+    program = _FAKE_PAGE_OF_A_BLOB_URL.format(
+        python=sys.executable, steps='send(100, struct.pack("<QQBBQ", 3, 2, 2, 0, 0) + b"blob:null/1")'
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == (
+        "the library refused a message from the Page: a worker of a blob: URL of another origin than its creator's"
+    )
+
+
 def test_a_deferred_request_past_what_the_session_holds_goes_nowhere(tmp_path: Path, top: _Server) -> None:
     # A document queues no more than the 512 KiB that Blink's quota gives a top-level control document, counted as
     # FetchLaterUtil counts each request, a string body by its UTF-16 length, so the Session holds no more than three

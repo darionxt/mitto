@@ -341,6 +341,7 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetModule(params_.module);
   scope_->SetOutsideReferrerPolicy(params_.referrer_policy);
   scope_->SetOutsideOrigin(params_.outside_origin);
+  scope_->SetProcess(params_.process);
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
   scope_->SetAgentClusterOriginKeyed(params_.agent_cluster_origin_keyed);
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);

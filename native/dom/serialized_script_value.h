@@ -43,6 +43,7 @@
 namespace mitto {
 
 class MessagePort;
+class MessagePortChannel;
 class ReadableStream;
 class TransformStream;
 class WritableStream;
@@ -122,6 +123,12 @@ class SerializedScriptValue {
 
   // The bytes, which another process reads with FromWireData().
   const std::vector<uint8_t>& wire_data() const { return data_; }
+  // The value that another process reads, FromWireData() of the bytes and the
+  // blobs that they name, which it takes from this one.
+  SerializedScriptValue WireDataOnly() &&;
+  // The other ends of the ports of the streams that it transferred, while no
+  // copy has taken them, or null.
+  const std::vector<MessagePortChannel>* stream_channels() const;
   // The blobs that the bytes name, by their UUIDs.
   const BlobDataHandleMap& blob_data_handles() const {
     return blob_data_handles_;
