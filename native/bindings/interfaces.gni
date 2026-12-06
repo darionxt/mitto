@@ -3535,7 +3535,7 @@ mitto_bindings_interfaces = [
       "originAgentCluster",
       "offscreenBuffering",
       "crashReport",
-      "get location",
+      "location",
       "history",
       "locationbar",
       "menubar",

@@ -1226,8 +1226,8 @@ def test_a_frame_s_cookie_store_and_its_parent_s_each_hear_of_changes(page_url: 
 @pytest.mark.usefixtures("page_program")
 def test_a_page_s_own_members_do_not_reach_a_frame_of_another_origin(page_url: str) -> None:
     # A getter, a setter or a method of the page's window, called on the window of a frame of another origin, throws, as
-    # in Chrome 157 but for the members that another origin may reach. Chrome lets it have the Location, whose members
-    # it then refuses: a Known Gap, where the Location would refuse nothing.
+    # in Chrome 157 but for the members that another origin may reach, such as `location`, which gives the frame's
+    # Location, whose own members other than `href`'s setter and replace() refuse the page in turn.
     script = """
       (async () => {
         const threw = (f) => { try { f(); return false; } catch (e) { return true; } };
@@ -1239,7 +1239,7 @@ def test_a_page_s_own_members_do_not_reach_a_frame_of_another_origin(page_url: s
         const get = (name) => Object.getOwnPropertyDescriptor(window, name).get.call(w);
         const set = (name, value) => Object.getOwnPropertyDescriptor(window, name).set.call(w, value);
         const refused = {
-          document: () => get('document'), reflect: () => Reflect.get(window, 'document', w), location: () => get('location'),
+          document: () => get('document'), reflect: () => Reflect.get(window, 'document', w), href: () => get('location').href,
           localStorage: () => get('localStorage'), name: () => get('name'), origin: () => get('origin'), navigator: () => get('navigator'),
           frameElement: () => get('frameElement'), onload: () => get('onload'), setName: () => set('name', 'x'),
           setOnload: () => set('onload', () => 1), setSelf: () => set('self', 1), setOpener: () => set('opener', 1),
@@ -1250,6 +1250,7 @@ def test_a_page_s_own_members_do_not_reach_a_frame_of_another_origin(page_url: s
         };
         const reached = {
           window: () => get('window') === w, self: () => get('self') === w, frames: () => get('frames') === w,
+          location: () => get('location') === w.location,
           parent: () => get('parent') === window, top: () => get('top') === window, opener: () => get('opener') === null,
           length: () => get('length') === 0, closed: () => get('closed') === false,
           postMessage: () => postMessage.call(w, 1, '*') === undefined, blur: () => blur.call(w) === undefined,
