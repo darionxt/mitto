@@ -284,6 +284,16 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         600,
     ),
+    # A ping to the page's own origin says where it was followed from until document.domain sets the domain of the
+    # page's origin, which the ping URL's fresh origin lacks, as Chrome decides it.
+    "ping-document-domain": (
+        "<a id=a ping='{PAGE}/p?n=before' href='javascript:void 0'>a</a>"
+        "<a id=b ping='{PAGE}/p?n=after' href='javascript:void 0'>b</a>"
+        "<script>addEventListener('load', () => { a.click(); document.domain = 'a.test';"
+        " log('domain ' + document.domain); b.click(); });</script>",
+        [("Origin-Agent-Cluster", "?0")],
+        600,
+    ),
     # A ping from an about:srcdoc frame of an http: page, which has the page's origin and policy, to that origin, which
     # the policy upgrades, says where it was followed from, as Chrome decides it of the URL before the upgrade, and one
     # to another origin does not.

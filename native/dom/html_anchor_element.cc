@@ -271,10 +271,10 @@ void SendLinkAuditPing(Window& window,
   request.url = url.spec();
   request.upgrade_if_insecure = upgrade_if_insecure;
   // SecurityOrigin::CanAccess() of a fresh origin of the ping's own URL: the
-  // same origin, which an opaque one never is.
+  // same origin, which an opaque one never is, and no domain that
+  // document.domain set, which the fresh one has none of.
   request.ping_from = GURL(window.Url()).SchemeIs(url::kHttpScheme) ||
-                      window.GetSecurityOrigin().IsSameOriginWith(
-                          url::Origin::Create(ping_url));
+                      window.CanAccessOriginOf(ping_url);
   request.headers = base::StrCat(
       {kPingContentType, "\n", kPingToHeader, ": ", destination, "\n"});
   request.body = kPingBody;

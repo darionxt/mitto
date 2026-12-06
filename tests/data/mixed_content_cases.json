@@ -575,6 +575,28 @@
    ],
    "console": []
   },
+  "ping-document-domain": {
+   "said": [
+    "domain a.test",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=after"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=before",
+     "Ping-From https://a.test:S/ping-document-domain"
+    ]
+   ],
+   "console": []
+  },
   "upgrades-ping-srcdoc": {
    "said": [
     "load"
