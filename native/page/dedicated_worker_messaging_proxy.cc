@@ -162,6 +162,7 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   params_.outside_insecure_request_policy = context.InsecureRequestPolicy();
   params_.outside_url = GURL(context.Url());
   params_.agent_cluster_origin = context.AgentClusterOrigin();
+  params_.agent_cluster_origin_keyed = context.AgentClusterOriginKeyed();
   params_.isolated_by_document_policy = context.IsolatedByDocumentPolicy();
   params_.storage_key = context.StorageKey();
   params_.name = options.name;

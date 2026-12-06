@@ -8,6 +8,7 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
+#include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -15,6 +16,7 @@
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/html_image_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/svg_image_element.h"
@@ -189,10 +191,13 @@ class ImageLoader::DecodeRequest final
 };
 
 ImageLoader::ImageLoader(HTMLImageElement& element)
-    : element_(&element), svg_image_(false) {}
+    : element_(&element), kind_(ElementKind::kImg) {}
 
 ImageLoader::ImageLoader(SVGImageElement& element)
-    : element_(&element), svg_image_(true) {}
+    : element_(&element), kind_(ElementKind::kSvgImage) {}
+
+ImageLoader::ImageLoader(HTMLInputElement& element)
+    : element_(&element), kind_(ElementKind::kInput) {}
 
 ImageLoader::~ImageLoader() = default;
 
@@ -217,20 +222,33 @@ bool ImageLoader::HasPendingActivity() const {
 }
 
 std::optional<std::u16string> ImageLoader::ImageSourceURL() const {
-  if (svg_image_) {
-    return static_cast<const SVGImageElement&>(*element_).ImageSourceURL();
+  switch (kind_) {
+    case ElementKind::kImg:
+      return static_cast<const HTMLImageElement&>(*element_).ImageSourceURL();
+    case ElementKind::kSvgImage:
+      return static_cast<const SVGImageElement&>(*element_).ImageSourceURL();
+    case ElementKind::kInput: {
+      // Element::ImageSourceURL(): src.
+      const std::u16string* const src = element_->FindAttribute(u"src");
+      return src ? std::optional<std::u16string>(*src) : std::nullopt;
+    }
   }
-  return static_cast<const HTMLImageElement&>(*element_).ImageSourceURL();
+  NOTREACHED();
 }
 
 bool ImageLoader::HasLazyLoadingAttribute() const {
   // LazyImageHelper defers an img alone.
-  return !svg_image_ && static_cast<const HTMLImageElement&>(*element_)
-                            .HasLazyLoadingAttribute();
+  return kind_ == ElementKind::kImg &&
+         static_cast<const HTMLImageElement&>(*element_)
+             .HasLazyLoadingAttribute();
 }
 
 void ImageLoader::DispatchLoadEvent() {
-  if (svg_image_) {
+  if (kind_ == ElementKind::kInput) {
+    static_cast<HTMLInputElement&>(*element_).DispatchLoadEvent();
+    return;
+  }
+  if (kind_ == ElementKind::kSvgImage) {
     // SVGImageLoader::DispatchLoadEvent(): error for an image that failed,
     // and SVG's load event otherwise.
     if (image_content_->ErrorOccurred()) {
@@ -245,7 +263,11 @@ void ImageLoader::DispatchLoadEvent() {
 }
 
 void ImageLoader::DispatchErrorEvent() {
-  if (svg_image_) {
+  if (kind_ == ElementKind::kInput) {
+    static_cast<HTMLInputElement&>(*element_).DispatchErrorEvent();
+    return;
+  }
+  if (kind_ == ElementKind::kSvgImage) {
     static_cast<SVGImageElement&>(*element_).DispatchErrorEvent();
     return;
   }
@@ -514,6 +536,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
       }
       QueuePendingErrorEvent();
     }
+    NoImageResourceToLoad();
   }
   Resource* const old_image_content = image_content_.Get();
   if (old_image_content != new_image_content) {
@@ -579,6 +602,17 @@ void ImageLoader::ClearImage() {
   SetImageWithoutConsideringPendingLoadEvent(nullptr);
 }
 
+void ImageLoader::NoImageResourceToLoad() {
+  // HTMLImageLoader::NoImageResourceToLoad(): an input of no alt text keeps
+  // its primary content.
+  if (kind_ == ElementKind::kInput) {
+    auto& input = static_cast<HTMLInputElement&>(*element_);
+    if (!input.AltTextIsEmpty()) {
+      input.EnsureFallbackContent();
+    }
+  }
+}
+
 void ImageLoader::NotifyFinished(Resource& resource) {
   const ScopedKeepAliveUpdate keep_alive_update(*this);
   if (&resource != image_content_.Get() || image_complete_) {
@@ -603,6 +637,16 @@ void ImageLoader::NotifyFinished(Resource& resource) {
     QueuePendingLoadEvent();
   }
   delay_until_image_notify_finished_.reset();
+  // HTMLImageLoader::ImageNotifyFinished(): an image input shows its alt text
+  // for an image that failed, and the image otherwise.
+  if (kind_ == ElementKind::kInput) {
+    auto& input = static_cast<HTMLInputElement&>(*element_);
+    if (resource.ErrorOccurred()) {
+      input.EnsureFallbackContent();
+    } else {
+      input.EnsurePrimaryContent();
+    }
+  }
 }
 
 void ImageLoader::QueuePendingErrorEvent() {

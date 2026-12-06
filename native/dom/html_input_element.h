@@ -39,6 +39,7 @@ class FormData;
 class HTMLDataListElement;
 class HTMLFormElement;
 class HTMLInputElement;
+class ImageLoader;
 class InputType;
 class OpaqueRange;
 
@@ -174,8 +175,8 @@ class HTMLInputElement final : public TextControlElement {
   void SetFormMethod(const std::u16string& method);
   std::u16string IDLExposedAutofillValue() const;
   void SetIDLExposedAutofillValue(const std::u16string& value);
-  // An image button's size from its content attribute, as ImageInputType
-  // gives it with no layout box, and 0 for any other type.
+  // An image button's size, as ImageInputType gives it with no layout box: its
+  // content attribute, else its image's natural size; 0 for any other type.
   uint32_t Width() const;
   void SetWidth(uint32_t width);
   uint32_t Height() const;
@@ -210,6 +211,7 @@ class HTMLInputElement final : public TextControlElement {
   void SetActivatedSubmit(bool flag) override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
   // Element:
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
@@ -301,6 +303,30 @@ class HTMLInputElement final : public TextControlElement {
     return radio_button_group_form_.Get();
   }
 
+  // Blink's image loader of an image button, which it keeps through changes
+  // of type, made on first use.
+  ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
+  ImageLoader& EnsureImageLoader();
+  // What ImageLoader fires and asks of it, as Blink's HTMLImageLoader does of
+  // an input: load and error, and its type's alt text or image.
+  void DispatchLoadEvent();
+  void DispatchErrorEvent();
+  void EnsureFallbackContent();
+  void EnsurePrimaryContent();
+  // Whether AltText() is empty: the alt attribute, else title, else value,
+  // else the locale's "Submit Query", which never is.
+  bool AltTextIsEmpty() const;
+  // Whether its type is image.
+  bool IsImageButton() const;
+  // The attachment of a layout object that Blink makes for a connected
+  // element at its next layout tree update, as on insertion, a new type or a
+  // new content, comes at its document's next layout tree update, once for
+  // all asked since, as for the plugin elements (PluginUpdates), and loads
+  // if the input is still connected then, in a laid out place of the flat
+  // tree (InputType::OnAttach()). One that a later slot assignment brings
+  // into the flat tree waits for its next attachment, a Known Gap.
+  void RequestAttach();
+
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the
   // indeterminate flag, as Blink's CloneNonAttributePropertiesFrom() has it.
@@ -314,6 +340,7 @@ class HTMLInputElement final : public TextControlElement {
 
  private:
   friend class HTMLFormElement;
+  friend class PluginUpdates;
 
   enum class CheckableType { kCheckbox, kRadio, kOther };
 
@@ -381,6 +408,12 @@ class HTMLInputElement final : public TextControlElement {
   size_t radio_button_place_ = 0;
   size_t radio_button_group_slot_ = 0;
   bool has_been_password_field_ = false;
+  cppgc::Member<ImageLoader> image_loader_;
+  // The attachment that RequestAttach() asked for, at the layout tree update.
+  void AttachLayoutTree();
+
+  // Whether an attachment waits in its document's layout tree update.
+  bool attach_requested_ = false;
 };
 
 }  // namespace mitto

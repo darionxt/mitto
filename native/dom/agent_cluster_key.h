@@ -2,6 +2,7 @@
 // Chrome's AgentClusterKey do.
 //
 // Upstream: content/browser/agent_cluster_key.h
+// Upstream: third_party/blink/renderer/core/execution_context/agent_cluster_key.h
 
 #ifndef MITTO_DOM_AGENT_CLUSTER_KEY_H_
 #define MITTO_DOM_AGENT_CLUSTER_KEY_H_
@@ -10,7 +11,9 @@
 
 namespace mitto {
 
-// An origin, as Chrome keys agent clusters by origin by default, and whether
+// An origin, for an origin-keyed agent cluster, or a site, for a site-keyed
+// one, as Chrome's browser commits a document with
+// AgentClusterKey::CreateAgentClusterKeyForNavigationCommit(), and whether
 // Document-Isolation-Policy isolates it, which gives it a
 // CrossOriginIsolationKey of that origin and keeps it apart from the agent
 // cluster of the same origin without one. One that isolates with
@@ -19,9 +22,19 @@ namespace mitto {
 struct AgentClusterKey {
   bool operator==(const AgentClusterKey&) const = default;
 
+  // The origin, or for a site-keyed agent cluster its site's, the scheme and
+  // the registrable domain, or the host where there is none, as the site URL
+  // that SiteInfo gives.
   url::Origin origin;
+  bool origin_keyed = true;
   bool isolated_by_document_policy = false;
 };
+
+// The key of an agent cluster of `origin`: keyed by the origin where
+// `origin_keyed`, which an opaque origin always is, or else by its site.
+AgentClusterKey AgentClusterKeyFor(const url::Origin& origin,
+                                   bool origin_keyed,
+                                   bool isolated_by_document_policy);
 
 }  // namespace mitto
 

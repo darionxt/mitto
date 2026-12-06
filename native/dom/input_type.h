@@ -206,6 +206,18 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // What a new multiple attribute does to the value, as the email type's
   // view has it.
   virtual void MultipleAttributeChanged();
+  // What its view does with a new src attribute, an attachment of a layout
+  // object (HTMLInputElement::RequestAttach()), and the alt text or the image
+  // that an image button shows, as only ImageInputType's view does anything
+  // with them.
+  virtual void SrcAttributeChanged();
+  virtual void OnAttach();
+  virtual void EnsureFallbackContent();
+  virtual void EnsurePrimaryContent();
+  // The element's width and height with no layout box: 0 but for an image
+  // button.
+  virtual uint32_t Width() const;
+  virtual uint32_t Height() const;
 
   // The files of a file input, which the others have none of: its FileList,
   // and taking `files` as its own, whether they differ from the ones before.

@@ -346,6 +346,7 @@ void DedicatedWorkerThread::Scope::Start() {
                                         params_.outside_insecure_request_policy,
                                         std::move(params_.outside_url));
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
+  scope_->SetAgentClusterOriginKeyed(params_.agent_cluster_origin_keyed);
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
   scope_->SetStorageKey(params_.storage_key);
   scope_->SetAllowsHighEntropyValues(params_.allows_high_entropy_values);

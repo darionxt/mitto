@@ -78,8 +78,10 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   using SelectOptionFlags = unsigned;
 
   // The select and optgroup that an option, optgroup or hr is related to,
-  // as Blink's SelectOptgroupDatalist has them, whose datalist comes with
-  // a datalist's options (#281).
+  // as Blink's SelectOptgroupDatalist has them. Blink's also has the
+  // datalist, which only the experimental CustomizableCombobox reads, and
+  // the select's child that holds an input, which only the experimental
+  // FilterableSelect reads.
   struct SelectOptgroupDatalist {
     raw_ptr<HTMLSelectElement> select = nullptr;
     raw_ptr<HTMLOptGroupElement> optgroup = nullptr;

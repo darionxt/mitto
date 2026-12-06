@@ -24,6 +24,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
 #include "mitto/page/favicon_loader.h"
+#include "mitto/page/origin_agent_cluster.h"
 #include "mitto/page/page_fetcher.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/resource_timing.h"
@@ -217,6 +218,13 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
                    document_kind == DocumentKind::kXml;
   // The document takes what it has of them.
   const PermissionsPolicyHeaders policy_headers = std::move(policy_headers_);
+  // network::PopulateParsedHeaders(): what the response asks of its agent
+  // cluster, which that of a local URL's document, which the Page answers,
+  // never does.
+  const OriginAgentClusterValue origin_agent_cluster =
+      answered_by_page_ ? OriginAgentClusterValue::kAbsent
+                        : ParseOriginAgentCluster(HeaderField(
+                              response.headers, "origin-agent-cluster"));
   // The frame's start of the navigation, or else the response's, on the
   // Session's base::TimeTicks, which the Page's clock shares.
   Document* const document = frame_->CommitNavigation(
@@ -224,7 +232,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
       navigation_start_.is_null()
           ? base::TimeTicks() + base::Microseconds(response.navigation_start)
           : navigation_start_,
-      response.connection, isolation_, policy_headers,
+      response.connection, isolation_, policy_headers, origin_agent_cluster,
       xml ? std::optional<std::u16string>(base::ASCIIToUTF16(mime_type))
           : std::nullopt);
   // The frame went as its old document unloaded, and this goes from a later
