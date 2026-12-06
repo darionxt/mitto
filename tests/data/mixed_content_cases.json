@@ -860,6 +860,20 @@
     "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=fetch'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
+  "fetch-later-redirect": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dlater"
+    ]
+   ],
+   "console": []
+  },
   "form-get": {
    "ended": {
     "net_error": -20
@@ -1046,6 +1060,34 @@
     "Mixed Content: The page at 'https://a.test:S/frame-local' was loaded over HTTPS, but requested an insecure frame 'http://c.local:H/x?n=local'. This content should also be served over HTTPS."
    ]
   },
+  "frame-local-form-back": {
+   "said": [
+    "frame load 1 SecurityError",
+    "frame load 2 https://a.test:S/x?n=next",
+    "frame load 3 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "POST",
+     "c.local:H",
+     "/x?n=form"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=next"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over HTTPS, but requested an insecure form action 'http://c.local:H/x?n=form'. This content should also be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over HTTPS, but requested an insecure resource 'http://c.local:H/x?n=form'. This content should also be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://c.local:H/x?n=form'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://c.local:H/x?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
   "frame-nested": {
    "said": [
     "load",
@@ -1074,7 +1116,8 @@
      "tls",
      "GET",
      "b.test:S",
-     "/x?n=upgraded"
+     "/x?n=upgraded&referer",
+     "Referer none"
     ]
    ],
    "console": []
@@ -1091,13 +1134,15 @@
      "tls",
      "GET",
      "b.test:S",
-     "/redirect?to=http://b.test:S/x%3Fn%3Dafter"
+     "/redirect?referer&to=http://b.test:S/x%3Fn%3Dafter%26referer",
+     "Referer none"
     ],
     [
      "tls",
      "GET",
      "b.test:S",
-     "/x?n=after"
+     "/x?n=after&referer",
+     "Referer none"
     ]
    ],
    "console": [

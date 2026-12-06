@@ -25,6 +25,7 @@
 #include "base/time/time.h"
 #include "base/values.h"
 #include "mitto/cross_origin_resource_policy.h"
+#include "mitto/fetch_rules.h"
 #include "mitto/frame_ancestors.h"
 #include "mitto/header_rules.h"
 #include "mitto/ip_address_space.h"
@@ -1264,13 +1265,18 @@ class PageHost::ResponseChecks {
     // the redirect goes, from the document's top-level document, then its
     // own, as InWhichFrameIsContentMixed() has it, but for a host of a local
     // network, with no word to the document: the request ends with ERR_FAILED
-    // once the Page lets the redirect go. Once the document has gone, there
+    // once the Page lets the redirect go, or at once for a deferred request,
+    // whose redirects no renderer hears of. Once the document has gone, there
     // is no such check.
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
-        checks_.keepalive_restricts_mixed_content && !detached_ &&
-        follow_error_ == net::OK &&
+        checks_.keepalive_restricts_mixed_content && follow_error_ == net::OK &&
         !net::IsUrlPotentiallyTrustworthy(GURL(event.new_url)) &&
-        !network::IsUrlLocalNetworkRequest(GURL(event.new_url))) {
+        !network::IsUrlLocalNetworkRequest(GURL(event.new_url)) &&
+        checks_.keepalive_document_lives &&
+        checks_.keepalive_document_lives.Run()) {
+      if (detached_) {
+        return net::ERR_FAILED;
+      }
       follow_error_ = net::ERR_FAILED;
     }
     // ResourceLoader::WillFollowRedirect(): FetchContext::CanRequest() blocks
@@ -2404,7 +2410,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // navigation that its parent's policies upgrade goes on at the new URL, as
   // if it had started there, and the network upgrades its redirects.
   int csp_error = net::OK;
-  bool upgraded_by_parent = false;
+  std::optional<GURL> url_before_upgrade;
   if (navigation_csp && url.is_valid() && url.SchemeIsHTTPOrHTTPS()) {
     NavigationCspCheck check =
         CheckNavigationCsp(*navigation_csp, url, url,
@@ -2414,8 +2420,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     SendViolations(std::move(check.violations));
     csp_error = NetErrorOf(check.result);
     if (check.upgraded_url) {
-      url = *std::move(check.upgraded_url);
-      upgraded_by_parent = true;
+      url_before_upgrade = std::exchange(url, *std::move(check.upgraded_url));
     }
   }
   // These fail as such a request fails in Chrome, and the Page goes on.
@@ -2589,8 +2594,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     options.follow_redirects = false;
   }
   ApplyPageRequest(asked, headers, options);
-  if (upgraded_by_parent) {
+  if (url_before_upgrade) {
     options.upgrade_if_insecure = true;
+    options.fetch->url_before_upgrade = std::move(url_before_upgrade);
   }
   if (context.is_worker) {
     PutOriginAfterUserAgent(headers);
@@ -2788,6 +2794,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
         RestrictsMixedContent(
             LastCommittedOriginOf(TopDocumentOf(context_id))) ||
         RestrictsMixedContent(LastCommittedOriginOf(context_id));
+    checks.keepalive_document_lives = base::BindRepeating(
+        [](const base::WeakPtr<PageHost>& host, uint64_t document) {
+          return host && (host->contexts_.contains(document) ||
+                          host->stored_documents_.contains(document));
+        },
+        GetWeakPtr(), context_id);
   }
   if (asked.deferred) {
     deferred_bytes_ += deferred_size;
@@ -3593,9 +3605,18 @@ bool PageHost::BlocksMixedContentNavigation(
 }
 
 void PageHost::SendMixedContent(std::optional<PageMixedContent> found) {
-  // UpdateRendererOnMixedContentFound() tells the frame's current document,
-  // so one that has gone, or that the back/forward cache keeps, hears nothing.
-  if (!found || !channel_ || !contexts_.contains(found->document) ||
+  if (!found) {
+    return;
+  }
+  // UpdateRendererOnMixedContentFound() tells the frame's current document:
+  // one that a javascript: URL's result replaced since the navigation began
+  // gives it its place, and one that has gone, or that the back/forward cache
+  // keeps, hears nothing.
+  if (const auto frame = frame_navigation_responses_.find(found->navigation);
+      frame != frame_navigation_responses_.end()) {
+    found->document = frame->second.target;
+  }
+  if (!channel_ || !contexts_.contains(found->document) ||
       !contexts_.contains(found->mixed_content_document)) {
     return;
   }
@@ -5875,6 +5896,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   RequestOptions options = navigation->options;
   *options.fetch = record.fetch;
+  // Its own upgrade, if any, comes below, from its parent's policies now.
+  options.fetch->url_before_upgrade.reset();
   net::HttpRequestHeaders headers = navigation->headers;
   std::optional<std::vector<char>> body;
   if (repeats_post) {
@@ -5961,7 +5984,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     return;
   }
   if (start.upgraded_url) {
-    url = *std::move(start.upgraded_url);
+    options.fetch->url_before_upgrade =
+        std::exchange(url, *std::move(start.upgraded_url));
     options.upgrade_if_insecure = true;
   }
   // SetupCSPEmbeddedEnforcement(), with the frame's csp attribute as it is
@@ -6048,9 +6072,11 @@ void PageHost::KeepFailedFrameNavigation(const Request& request,
   record.post = request.first_navigation_post();
   if (!fetch.no_referrer_source) {
     if (fetch.referrer_source) {
-      record.referrer = fetch.referrer_source->spec();
+      record.referrer =
+          ReferrerSourceOfUpgraded(fetch, *fetch.referrer_source).spec();
     } else if (fetch.initiator) {
-      record.referrer = fetch.initiator->spec();
+      record.referrer =
+          ReferrerSourceOfUpgraded(fetch, *fetch.initiator).spec();
     }
   }
   record.parent = frame.parent;

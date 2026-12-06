@@ -595,7 +595,8 @@ void PageFrame::CommitErrorPageOfSoon(
   // In the session history as the navigation that failed would have gone.
   navigation.replace = failed.replace;
   navigation.reload = failed.reload;
-  navigation.failed_url = failed.url;
+  navigation.failed_url =
+      failed.upgraded_url.is_valid() ? failed.upgraded_url : failed.url;
   navigation.traversed_entry = std::move(traversed_entry);
   navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
@@ -1834,11 +1835,14 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   // The Session makes the same of it, and tells the parent of an attribute
   // that it discards, after its own checks of the navigation's start.
+  const GURL upgraded_url = UpgradedByParent(request.url);
   provisional_->SetRequiredCsp(
-      SetUpRequiredCsp(request.url, /*tells_parent=*/false));
+      SetUpRequiredCsp(upgraded_url.is_valid() ? upgraded_url : request.url,
+                       /*tells_parent=*/false));
   traversal_item_.reset();
   traversal_record_.reset();
   provisional_request_ = request;
+  provisional_request_.upgraded_url = upgraded_url;
   ++provisional_request_serial_;
   navigation_began_at_ask_ = Top().traversal_asks_;
   provisional_sandbox_ = sandbox;
@@ -2676,10 +2680,14 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   // A history navigation of the frame takes the csp attribute that it has
   // now, as any navigation does.
-  provisional_->SetRequiredCsp(
-      SetUpRequiredCsp(target.url, /*tells_parent=*/false));
   provisional_request_ = NavigationRequest();
   provisional_request_.url = target.url;
+  provisional_request_.upgraded_url = UpgradedByParent(target.url);
+  provisional_->SetRequiredCsp(
+      SetUpRequiredCsp(provisional_request_.upgraded_url.is_valid()
+                           ? provisional_request_.upgraded_url
+                           : target.url,
+                       /*tells_parent=*/false));
   ++provisional_request_serial_;
   provisional_start_ = base::TimeTicks::Now();
   provisional_->SetNavigationStart(provisional_start_);
@@ -2745,14 +2753,17 @@ bool PageFrame::MixedContentFound(const PageMixedContent& found,
   if (!provisional_ || provisional_->number() != found.navigation) {
     return true;
   }
-  // The request context that Chrome's browser names, Blink's of the
-  // navigation's type in a frame: a form's FORM, its POST's reload and
-  // traversal too, a link's HYPERLINK, a reload's and a traversal's INTERNAL,
-  // and any other's IFRAME, as a location change's LOCATION becomes.
+  // The request context that Chrome's browser names: a traversal's LOCATION,
+  // as NavigationRequest::Create() gives a navigation that the browser
+  // starts, a POST's too, and for one that the frame started, Blink's of its
+  // navigation's type: a form's FORM, its POST's reload's too, a link's
+  // HYPERLINK, a reload's INTERNAL, and any other's IFRAME, as a location
+  // change's LOCATION becomes.
+  // Upstream: content/browser/renderer_host/navigation_request.cc
   // Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
   std::string_view context = "frame";
   if (traversal_item_) {
-    context = traversal_item_->form_data ? "form action" : "resource";
+    context = "resource";
   } else if (provisional_request_.form_submission) {
     context = "form action";
   } else if (provisional_request_.hyperlink || provisional_request_.reload) {
@@ -4044,6 +4055,21 @@ std::optional<network::ContentSecurityPolicy> PageFrame::SetUpRequiredCsp(
                                         std::move(setup.console_error));
   }
   return std::move(setup.required_csp);
+}
+
+GURL PageFrame::UpgradedByParent(const GURL& url) const {
+  if (!parent_ || !parent_->window_) {
+    return GURL();
+  }
+  const ContentSecurityPolicy* const policy =
+      parent_->window_->GetDocument().GetContentSecurityPolicy();
+  if (!policy ||
+      !network::ShouldUpgradeInsecureRequest(policy->GetParsedPolicies())) {
+    return GURL();
+  }
+  GURL upgraded = url;
+  network::UpgradeInsecureRequest(&upgraded);
+  return upgraded == url ? GURL() : upgraded;
 }
 
 Document& PageFrame::CommitDocument(

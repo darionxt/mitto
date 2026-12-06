@@ -88,6 +88,10 @@ struct NavigationRequest {
   // A link's, of request context HYPERLINK, which Chrome's browser names in
   // what it tells the frame of mixed content that the navigation finds.
   bool hyperlink = false;
+  // A frame's, which its parent's upgrade-insecure-requests took from `url`
+  // to this as it started, as the Session does, where an error page of it
+  // is, else empty. The frame sets it.
+  GURL upgraded_url;
   // Where it started, as Blink's FrameLoadRequest captured it, which a
   // violation that Chrome's browser finds of it names.
   network::SourceLocation source_location;

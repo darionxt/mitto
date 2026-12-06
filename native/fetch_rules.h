@@ -30,6 +30,13 @@ namespace mitto {
 // gets.
 void SetUpTopLevelNavigation(net::URLRequest& request);
 
+// What a navigation's Referer starts from, `source` but for a frame's
+// navigation that its parent's upgrade-insecure-requests upgraded as it
+// started: Blink's referrer for the URL that it asked for, under its policy,
+// which NavigationRequest sanitizes again for the upgraded URL.
+// Upstream: content/browser/renderer_host/navigation_request.cc
+GURL ReferrerSourceOfUpgraded(const FetchParams& params, const GURL& source);
+
 // What real Chrome does to a request because of the page it comes from, at its
 // start and on each hop. In Chrome this is spread over Blink, the browser
 // process and the network service, which the source export leaves out, so it is

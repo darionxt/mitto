@@ -362,6 +362,12 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         600,
     ),
+    # And a fetchLater() that goes while its page lives, whose redirect no renderer hears of.
+    "fetch-later-redirect": (
+        "<script>fetchLater('{PAGE}/redirect?to={INS}/x%3Fn%3Dlater', {activateAfter: 0});</script>",
+        [],
+        1000,
+    ),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -438,8 +444,20 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         1500,
     ),
-    # But not one to a host of a local network, with a warning.
+    # But not one to a host of a local network, with a warning, of a form's action, and of a resource as the browser
+    # goes back to the form's entry, which it has no response of. The frame goes back from a document of the page's
+    # process, whose console keeps the warning, where that of another site's process may go before it is read.
     "frame-local": (_FRAME.replace("NAVIGATE", "i.src = '{LOCAL}/x?n=local';"), [], 1500),
+    "frame-local-form-back": (
+        _FRAME.replace(
+            "NAVIGATE",
+            "f.submit(); setTimeout(() => { i.contentWindow.location = '{PAGE}/x?n=next';"
+            " setTimeout(() => history.back(), 600); }, 600);",
+        )
+        + "<form id=f target=t method=post action='{LOCAL}/x?n=form'><input name=v value=1></form>",
+        [],
+        2500,
+    ),
     # A frame of another site's frame, whose console names the page by its origin alone.
     "frame-nested": (
         "<iframe src='{SEC}/frame?n=nest' onload=\"log('outer load')\"></iframe>"
@@ -448,10 +466,11 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         2500,
     ),
     # The page's upgrade-insecure-requests upgrades a frame's navigation as it starts, and the Session the redirect of
-    # one, whose report-only frame-src sees the http: URL each time.
-    "frame-upgraded": (_FRAME.replace("NAVIGATE", "i.src = '{UPG}/x?n=upgraded';"), _UIR, 1500),
+    # one, whose report-only frame-src sees the http: URL each time. Neither sends a Referer, which the browser drops
+    # for the http: URL before the upgrade.
+    "frame-upgraded": (_FRAME.replace("NAVIGATE", "i.src = '{UPG}/x?n=upgraded&referer';"), _UIR, 1500),
     "frame-upgraded-redirect": (
-        _FRAME.replace("NAVIGATE", "i.src = '{UPG}/redirect?to={UPG}/x%3Fn%3Dafter';"),
+        _FRAME.replace("NAVIGATE", "i.src = '{UPG}/redirect?referer&to={UPG}/x%3Fn%3Dafter%26referer';"),
         [*_UIR, ("Content-Security-Policy-Report-Only", "frame-src https:")],
         1500,
     ),
@@ -600,6 +619,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             # Where a ping says that its link was followed from.
             if (ping_from := self.headers["Ping-From"]) is not None:
                 asked.append("Ping-From " + servers.clean(ping_from))
+            # The Referer that came, where a case asks for it.
+            if "referer" in q:
+                asked.append("Referer " + servers.clean(self.headers["Referer"] or "none"))
             servers.asked.append(asked)
         lines: list[tuple[str, str]] = [("Access-Control-Allow-Origin", "*")]
         status = 200

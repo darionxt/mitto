@@ -752,6 +752,11 @@ class PageFrame final : public NavigationClient, public Frame {
   std::optional<network::ContentSecurityPolicy> SetUpRequiredCsp(
       const GURL& url,
       bool tells_parent);
+  // NavigationRequest::CheckContentSecurityPolicy() as the frame's network
+  // navigation to `url` starts: the URL that its parent's
+  // upgrade-insecure-requests takes it to, as the Session takes it, which its
+  // csp attribute and an error page of it are held to, else none.
+  GURL UpgradedByParent(const GURL& url) const;
   // A child frame's navigation to a data: URL, which the Page answers itself
   // from a later task, through a DocumentLoader as a response.
   void BeginDataUrlNavigation(const NavigationRequest& request);

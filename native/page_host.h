@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "base/containers/circular_deque.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
@@ -825,6 +826,10 @@ class PageHost final : public PageChannel::Delegate {
     // content, which KeepAliveURLLoader::WillFollowRedirect() holds the
     // redirects to while the document lives.
     bool keepalive_restricts_mixed_content = false;
+    // Whether the document lives, as KeepAliveURLLoader's GetInitiator()
+    // finds it, in the back/forward cache too, which a deferred request asks
+    // as well once its job goes on without the Page.
+    base::RepeatingCallback<bool()> keepalive_document_lives;
     // A top-level navigation of a form's submission from a document of an
     // https: origin, which InsecureFormNavigationThrottle ends at a 307 or a
     // 308 of its POST to an insecure URL.
