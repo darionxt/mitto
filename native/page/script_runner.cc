@@ -440,6 +440,17 @@ void ScriptRunner::ReportMixedContentFound(const PageMixedContent& found) {
   if (!window || !window->HasContext() || !mixed_window) {
     return;
   }
+  // InWhichFrameIsContentMixed(): the Session finds it of a frame's
+  // navigation only, made mixed content by the root's document or the
+  // parent's.
+  if (!frame->Parent() || (mixed != frame->Parent() && mixed->Parent())) {
+    refuse_.Run(
+        base::StrCat({"mixed content for document ",
+                      base::NumberToString(found.document), ", which document ",
+                      base::NumberToString(found.mixed_content_document),
+                      " does not make mixed content"}));
+    return;
+  }
   const v8::Context::Scope context_scope(frame->context());
   if (!frame->MixedContentFound(found, *mixed_window)) {
     refuse_.Run(base::StrCat(

@@ -1746,20 +1746,6 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     CommitWithoutNetworkSoon(std::move(navigation));
     return;
   }
-  // The parent's upgrade-insecure-requests takes the URL to https: first, as
-  // WillStartRequest() comes after CheckContentSecurityPolicy().
-  const GURL upgraded_url = UpgradedByParent(request.url);
-  // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
-  // of the frame's ancestors' documents, but for the fragment, ends before
-  // its request, and the frame keeps its document, so that a document that
-  // embeds its own URL is in itself once and no more. A POST may, as some
-  // sites build their frames by POSTs to one URL.
-  if (!request.post_body &&
-      IsSelfReferential(upgraded_url.is_valid() ? upgraded_url : request.url)) {
-    CancelProvisionalNavigation();
-    CheckParentLoadSoon();
-    return;
-  }
   // Navigator::OnBeginNavigation(): the browser ignores a navigation that a
   // renderer starts without the user's activation while a history
   // navigation waits.
@@ -1773,6 +1759,19 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     StopLoaderAndNavigations();
     CommitLocalErrorPageSoon(request, PendingSandboxFlags(),
                              PendingContainerPolicy());
+    return;
+  }
+  // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
+  // of the frame's ancestors' documents, but for the fragment, ends before
+  // its request, and the frame keeps its document, so that a document that
+  // embeds its own URL is in itself once and no more. A POST may, as some
+  // sites build their frames by POSTs to one URL. The Session checks an HTTP
+  // or HTTPS URL, after the checks of CheckContentSecurityPolicy() and the
+  // upgrade between them, and the Page one that it answers itself.
+  if (!request.url.SchemeIsHTTPOrHTTPS() && !request.post_body &&
+      IsSelfReferential(request.url)) {
+    CancelProvisionalNavigation();
+    CheckParentLoadSoon();
     return;
   }
   // Chrome's browser answers a frame's data: URL itself.
@@ -1839,6 +1838,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   // The Session makes the same of it, and tells the parent of an attribute
   // that it discards, after its own checks of the navigation's start.
+  const GURL upgraded_url = UpgradedByParent(request.url);
   provisional_->SetRequiredCsp(
       SetUpRequiredCsp(upgraded_url.is_valid() ? upgraded_url : request.url,
                        /*tells_parent=*/false));

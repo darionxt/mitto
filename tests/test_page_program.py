@@ -2094,8 +2094,8 @@ def _mixed_content(document: int, navigation: int, flags: int = 0, mixed: int | 
         ),
         pytest.param(
             _mixed_content(2, 7),
-            "mixed content of request 7, which is no open navigation of the frame of document 2",
-            id="never-a-navigation",
+            "mixed content for document 2, which document 2 does not make mixed content",
+            id="of-the-top-level-document",
         ),
     ],
 )
@@ -2114,10 +2114,11 @@ _IFRAME_KIND = 11
 _ERR_ABORTED = -3
 
 
-@pytest.mark.parametrize("ended", [False, True], ids=["let-go", "ended"])
-def test_a_page_takes_mixed_content_of_a_navigation_only_until_its_end(session: _Session, ended: bool) -> None:
+@pytest.mark.parametrize("case", ["let-go", "ended", "never-a-navigation", "of-its-own-document"])
+def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(session: _Session, case: str) -> None:
     # A frame's navigation that a second one takes the place of, which the Page lets go of: mixed content of it is
-    # dropped until its end comes, and refused after, as the Session sends it before the end.
+    # dropped until its end comes, and refused after, as the Session sends it before the end, as is mixed content of a
+    # number that was never the frame's navigation, or that the frame's own document makes mixed content.
     session.start()
     _loaded(session)
     numbers: list[int] = []
@@ -2148,17 +2149,25 @@ def test_a_page_takes_mixed_content_of_a_navigation_only_until_its_end(session: 
         for document in session.documents
         if struct.unpack_from("<Q", document, 10)[0] == 2
     )
-    if ended:
+    if case == "ended":
         _end(session, numbers[0], _ERR_ABORTED)
+    number = numbers[1] + 100 if case == "never-a-navigation" else numbers[0]
 
-    session.send(_MIXED_CONTENT_FOUND, _mixed_content(frame, numbers[0], mixed=2))
+    session.send(
+        _MIXED_CONTENT_FOUND, _mixed_content(frame, number, mixed=frame if case == "of-its-own-document" else 2)
+    )
 
-    if ended:
-        assert session.refusal() == (
-            f"mixed content of request {numbers[0]}, which is no open navigation of the frame of document {frame}"
+    if case == "let-go":
+        assert session.evaluate("'alive'", call=3) == (False, '"alive"')
+    elif case == "of-its-own-document":
+        assert (
+            session.refusal()
+            == f"mixed content for document {frame}, which document {frame} does not make mixed content"
         )
     else:
-        assert session.evaluate("'alive'", call=3) == (False, '"alive"')
+        assert session.refusal() == (
+            f"mixed content of request {number}, which is no open navigation of the frame of document {frame}"
+        )
 
 
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:

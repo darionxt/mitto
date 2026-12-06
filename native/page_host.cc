@@ -588,6 +588,20 @@ bool IsInsecureFormAction(const GURL& action) {
   return !net::IsUrlPotentiallyTrustworthy(action);
 }
 
+// NavigationRequest::IsSelfReferentialURL(): whether a frame's navigation
+// goes to the URL of two of the frame's ancestors' documents, but for the
+// fragment, which WillStartRequest() and WillRedirectRequest() cancel, so
+// that a document that embeds its own URL is in itself once and no more. A
+// POST may go there, as some sites build their frames by POSTs to one URL.
+bool IsSelfReferential(const std::vector<GURL>& ancestor_urls,
+                       const GURL& url,
+                       std::string_view method) {
+  return method != "POST" &&
+         std::ranges::count_if(ancestor_urls, [&url](const GURL& ancestor) {
+           return ancestor.EqualsIgnoringRef(url);
+         }) >= 2;
+}
+
 }  // namespace
 
 PageRequestTemplate::PageRequestTemplate() = default;
@@ -1210,15 +1224,11 @@ class PageHost::ResponseChecks {
     }
     // NavigationRequest::WillRedirectRequest(): a frame's navigation that a
     // redirect takes to the URL of two of the frame's ancestors' documents,
-    // but for the fragment, is canceled there, as IsSelfReferentialURL() has
-    // it, and the frame keeps its document. A POST, which a 307 or a 308
-    // keeps, may go there.
+    // but for the fragment, is canceled there, and the frame keeps its
+    // document. A POST, which a 307 or a 308 keeps, may go there.
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
-        event.new_method != "POST" &&
-        std::ranges::count_if(checks_.frame_ancestor_urls,
-                              [to = GURL(event.new_url)](const GURL& url) {
-                                return url.EqualsIgnoringRef(to);
-                              }) >= 2) {
+        IsSelfReferential(checks_.frame_ancestor_urls, GURL(event.new_url),
+                          event.new_method)) {
       return net::ERR_ABORTED;
     }
     // InsecureFormNavigationThrottle::WillRedirectRequest(): a 307 or a 308
@@ -2490,9 +2500,22 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     required_csp = SetUpRequiredCsp(asked.target, frame_parent, url,
                                     /*tells_parent=*/true);
   }
-  // Then WillStartRequest(), whose MixedContentNavigationThrottle cancels a
-  // frame's navigation to mixed content, which the frame hears of first, and
-  // the frame keeps its document.
+  // Then WillStartRequest(), which cancels a frame's navigation to the URL
+  // of two of its ancestors' documents, the one that the parent's policies
+  // upgraded it to, after the checks of CheckContentSecurityPolicy() have
+  // reported what they found, and the frame keeps its document. The Page
+  // checks a URL that it answers itself.
+  if (frame_parent != kNoDocument &&
+      IsSelfReferential(frame_ancestor_urls, url, asked.method)) {
+    PageResponseEnded ended;
+    ended.number = asked.number;
+    ended.net_error = net::ERR_ABORTED;
+    channel_->Send(EncodeResponseEnded(ended));
+    return;
+  }
+  // Then its MixedContentNavigationThrottle cancels a frame's navigation to
+  // mixed content, which the frame hears of first, and the frame keeps its
+  // document.
   std::optional<PageMixedContent> frame_mixed_content;
   if (frame_parent != kNoDocument) {
     frame_mixed_content = FrameMixedContentOf(
