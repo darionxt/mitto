@@ -52,11 +52,12 @@ Response* CreateResponse(Response::ResponseType type,
   const GURL url =
       head.redirected || !request_url.is_valid() ? GURL(head.url) : request_url;
   // The getter of Response's url leaves out the fragment that the response
-  // keeps. No script reads an opaque one's.
+  // keeps. No script reads an opaque one's, which Cache Storage keeps of the
+  // response behind it, fragment and all.
   Response* const response = Response::CreateFetched(
       type, head.status, head.status_text,
       base::UTF8ToUTF16(type == Response::ResponseType::kOpaque
-                            ? head.url
+                            ? url.spec()
                             : url.GetWithoutRef().spec()),
       head.redirected, headers, body);
   response->SetPadding(head.padding);

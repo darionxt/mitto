@@ -2491,10 +2491,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // that the window can access, which the Page decides of the URL before any
   // upgrade. The library knows that URL, as the document's, or what a
   // navigation within it or document.open() gave it, so the Page never names
-  // it.
+  // it, and from a window that is not http: sends it only to a URL of the
+  // window's origin, whatever the Page says, as the Page's yes there is for
+  // an https: URL of that origin, which no upgrade changes.
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
   if (asked.kind == PageRequestKind::kPing) {
-    if (asked.ping_from) {
+    if (asked.ping_from && (context.url.SchemeIs(url::kHttpScheme) ||
+                            context.origin.IsSameOriginWith(url))) {
       headers.SetHeader(kPingFromHeader, context.url.spec());
     } else {
       headers.RemoveHeader(kPingFromHeader);

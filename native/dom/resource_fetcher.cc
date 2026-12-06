@@ -602,26 +602,30 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                        ? ContentSecurityPolicy::ReportingDisposition::kReport
                        : ContentSecurityPolicy::ReportingDisposition::
                              kSuppressReporting};
-  // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL without
-  // its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded() leaves
-  // it, which their console messages show, though the entry of a request that
-  // they block keeps it.
-  const GURL checked_url = WithoutFragment(params.url);
   // A prefetch has no request context yet, as LinkPrefetchResource::Fetch()
   // names none, so no report-only policy holds it, and Chrome upgrades none
   // of itself, though upgrade-insecure-requests upgrades it.
   if (params.type != ResourceType::kLinkPrefetch) {
-    window->CheckCSPForRequest(request_context, checked_url, csp_options);
+    // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL
+    // without its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded()
+    // leaves it, which their console messages show, though the entry of a
+    // request that they block keeps it.
+    window->CheckCSPForRequest(request_context, WithoutFragment(params.url),
+                               csp_options);
   }
   // PopulateResourceRequestBeforeCacheAccess(): the upgrade, which the rest
-  // of the request, its resource too, takes.
-  GURL url = params.url;
-  if (MixedContentChecker::UpgradeInsecureRequest(*window, request_context,
-                                                  url)) {
-    FetchParameters upgraded = params;
-    upgraded.url = std::move(url);
-    upgraded.upgrade_if_insecure = true;
-    return RequestUpgradedResource(upgraded, request_context, csp_options);
+  // of the request, its resource too, takes. Only a request that goes to the
+  // Session has redirects to upgrade, so a URL that the Page answers itself,
+  // such as a data: URL, which may be large, is neither copied nor changed.
+  if (params.url.SchemeIsHTTPOrHTTPS()) {
+    GURL url = params.url;
+    if (MixedContentChecker::UpgradeInsecureRequest(*window, request_context,
+                                                    url)) {
+      FetchParameters upgraded = params;
+      upgraded.url = std::move(url);
+      upgraded.upgrade_if_insecure = true;
+      return RequestUpgradedResource(upgraded, request_context, csp_options);
+    }
   }
   return RequestUpgradedResource(params, request_context, csp_options);
 }

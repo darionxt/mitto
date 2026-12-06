@@ -258,17 +258,21 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   const bool upgrade_if_insecure =
       context && MixedContentChecker::UpgradeInsecureRequest(
                      *context, request_context, url, outside_settings);
+  // Neither the enforced policies nor mixed content hold a URL that the
+  // settings may not show, which CanRequest() refuses first.
+  const bool displayable =
+      context &&
+      CanDisplaySubresource(
+          outside_settings
+              ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
+              : context->GetSecurityOrigin(),
+          url);
   bool blocked = false;
   if (checks_csp) {
-    const url::Origin& settings_origin =
-        outside_settings
-            ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
-            : context->GetSecurityOrigin();
-    blocked = CanDisplaySubresource(settings_origin, url) &&
-              !ExecutionContext::AllowedByEnforcedCSP(csp, request_context, url,
-                                                      csp_options);
+    blocked = displayable && !ExecutionContext::AllowedByEnforcedCSP(
+                                 csp, request_context, url, csp_options);
   }
-  if (!blocked && context) {
+  if (!blocked && displayable) {
     blocked = MixedContentChecker::ShouldBlockFetch(
                   *context, request_context, url, url,
                   ContentSecurityPolicy::ReportingDisposition::kReport,

@@ -264,12 +264,15 @@ void EventSource::Connect() {
                                       /*render_blocking=*/false);
     fail_later();
   } else if (current_url_.SchemeIsBlob() &&
+             CanDisplaySubresource(context->GetSecurityOrigin(), url) &&
              MixedContentChecker::ShouldBlockFetch(
                  *context, ContentSecurityPolicy::RequestContext::kEventSource,
                  url, url,
                  ContentSecurityPolicy::ReportingDisposition::kReport)) {
     // Mixed content, as a worker's blob: URL of an opaque origin is, which
-    // is not potentially trustworthy, with an entry of its own.
+    // is not potentially trustworthy, with an entry of its own, but not one
+    // of another origin, which the context may not show, as CanRequest()
+    // refuses that first.
     context->AddBlockedResourceTiming(url, u"other",
                                       /*render_blocking=*/false);
     fail_later();

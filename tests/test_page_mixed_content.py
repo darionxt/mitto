@@ -247,6 +247,18 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         300,
     ),
+    # An XSLT import whose URL held a line break and a "<", as dangling markup makes one.
+    "xslt-dangling": (
+        "<script>{ const p = new XSLTProcessor(); p.importStylesheet(new DOMParser().parseFromString("
+        '\'<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">\''
+        " + '<xsl:import href=\"{PAGE}/s.xsl?n=dangling&#10;&lt;\"/></xsl:stylesheet>', 'text/xml'));"
+        " const out = p.transformToFragment(new DOMParser().parseFromString('<r/>', 'text/xml'), document);"
+        " log('dangling ' + (out ? out.textContent : out)); }"
+        " setTimeout(() => log('entries ' + performance.getEntriesByType('resource')"
+        ".filter((e) => e.initiatorType === 'xml').length), 100);</script>",
+        [],
+        300,
+    ),
     # A worker's script whose redirect goes to the page's http: twin, which its creator's policy upgrades.
     "upgrades-worker-redirect": (
         "<script>const w = new Worker('{PAGE}/redirect?to={PAGEINS}/w.js%3Fn%3Dworker');"

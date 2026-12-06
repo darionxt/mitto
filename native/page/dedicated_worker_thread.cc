@@ -33,6 +33,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/mixed_content_checker.h"
@@ -746,11 +747,14 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   }
   // WorkerFetchContext::CanRequest(), which then blocks mixed content, a
   // blob: URL of an opaque origin's too, which is not potentially
-  // trustworthy, and last a URL that may be dangling markup.
+  // trustworthy, though not one of another origin, which the worker may not
+  // show and which it refuses first, and last a URL that may be dangling
+  // markup.
   if (scope_->BlocksCredentialedSubresource(url) ||
-      MixedContentChecker::ShouldBlockFetch(
-          *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
-          ContentSecurityPolicy::ReportingDisposition::kReport) ||
+      (CanDisplaySubresource(scope_->GetSecurityOrigin(), url) &&
+       MixedContentChecker::ShouldBlockFetch(
+           *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
+           ContentSecurityPolicy::ReportingDisposition::kReport)) ||
       ExecutionContext::BlocksDanglingMarkup(url)) {
     scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
                                      /*render_blocking=*/false);

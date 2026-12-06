@@ -30,6 +30,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/fetch_loader.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/headers.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/mixed_content_checker.h"
@@ -804,9 +805,10 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     // policies again too, before it answers it, and CanRequest() blocks it if
     // it is mixed content, as a worker's blob: URL of an opaque origin is,
     // which is not potentially trustworthy: a blocked request, with an entry
-    // of its own.
+    // of its own. It refuses first one of another origin, which the context
+    // may not show, so no mixed content holds that.
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
-    if (url.SchemeIsBlob() &&
+    if (url.SchemeIsBlob() && CanDisplaySubresource(GetSecurityOrigin(), url) &&
         MixedContentChecker::ShouldBlockFetch(
             *this, ContentSecurityPolicy::RequestContext::kFetch, url, url,
             ContentSecurityPolicy::ReportingDisposition::kReport)) {
