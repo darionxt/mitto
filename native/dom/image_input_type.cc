@@ -23,10 +23,13 @@
 #include "mitto/dom/image_input_type.h"
 
 #include "base/strings/strcat.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/image_loader.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -82,6 +85,74 @@ bool ImageInputType::CanBeSuccessfulSubmitButton() const {
 
 bool ImageInputType::SupportsValidation() const {
   return false;
+}
+
+void ImageInputType::SrcAttributeChanged() {
+  if (!GetElement().GetDocument().ExecutionContextWindow()) {
+    return;
+  }
+  GetElement().EnsureImageLoader().UpdateFromElement(
+      ImageLoader::kUpdateIgnorePreviousError);
+}
+
+void ImageInputType::OnAttach() {
+  if (use_fallback_content_) {
+    return;
+  }
+  GetElement().EnsureImageLoader().UpdateFromElement();
+}
+
+void ImageInputType::EnsureFallbackContent() {
+  // Its layout object is the alt text's, which loads nothing.
+  use_fallback_content_ = true;
+}
+
+void ImageInputType::EnsurePrimaryContent() {
+  if (!use_fallback_content_) {
+    return;
+  }
+  use_fallback_content_ = false;
+  // ReattachFallbackContent(): a connected one gets a layout object of the
+  // image, which loads it again.
+  if (GetElement().IsConnected()) {
+    GetElement().RequestAttach();
+  }
+}
+
+uint32_t ImageInputType::Width() const {
+  if (const std::u16string* const value =
+          GetElement().FindAttribute(u"width")) {
+    if (const std::optional<uint32_t> width =
+            ParseHTMLNonNegativeInteger(*value)) {
+      return *width;
+    }
+  }
+  const ImageLoader* const image_loader = GetElement().GetImageLoader();
+  if (!image_loader || !image_loader->GetContent()) {
+    return 0;
+  }
+  uint32_t width = 0;
+  uint32_t height = 0;
+  image_loader->DensityCorrectedNaturalSize(1, width, height);
+  return width;
+}
+
+uint32_t ImageInputType::Height() const {
+  if (const std::u16string* const value =
+          GetElement().FindAttribute(u"height")) {
+    if (const std::optional<uint32_t> height =
+            ParseHTMLNonNegativeInteger(*value)) {
+      return *height;
+    }
+  }
+  const ImageLoader* const image_loader = GetElement().GetImageLoader();
+  if (!image_loader || !image_loader->GetContent()) {
+    return 0;
+  }
+  uint32_t width = 0;
+  uint32_t height = 0;
+  image_loader->DensityCorrectedNaturalSize(1, width, height);
+  return height;
 }
 
 }  // namespace mitto

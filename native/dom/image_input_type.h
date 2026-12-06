@@ -30,13 +30,17 @@
 //
 // The input type image, as Blink's ImageInputType: a button whose value is
 // its value attribute, which dir=auto does not read, and which is not in a
-// form's elements.
+// form's elements, and whose image the element's ImageLoader loads, from src,
+// as Blink's view loads it on a new src and on the attachment of a layout
+// object that shows the image rather than the alt text.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/image_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 
 #ifndef MITTO_DOM_IMAGE_INPUT_TYPE_H_
 #define MITTO_DOM_IMAGE_INPUT_TYPE_H_
+
+#include <stdint.h>
 
 #include <optional>
 #include <string>
@@ -65,6 +69,23 @@ class ImageInputType final : public BaseButtonInputType {
   // handled, as Blink's does once it has prepared the submission, which
   // comes with submission (runtime.md).
   void HandleDOMActivateEvent(Event& event) override;
+  // A new src loads, for one of a document with a context, which Blink asks
+  // before it makes the loader.
+  void SrcAttributeChanged() override;
+  // OnAttachWithLayoutObject(): a layout object of the image loads it, and
+  // one of the alt text does nothing.
+  void OnAttach() override;
+  // Which the layout object shows: the alt text once no image loads or one
+  // fails, and the image once one loads, whose change Blink reattaches.
+  void EnsureFallbackContent() override;
+  void EnsurePrimaryContent() override;
+  // With no layout box: the attribute, as a non-negative integer, else the
+  // natural size of an image that it has.
+  uint32_t Width() const override;
+  uint32_t Height() const override;
+
+ private:
+  bool use_fallback_content_ = false;
 };
 
 }  // namespace mitto

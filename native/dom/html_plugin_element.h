@@ -35,6 +35,7 @@ class GURL;
 namespace mitto {
 
 class Document;
+class HTMLInputElement;
 
 class HTMLPlugInElement : public HTMLFrameOwnerElement {
  public:
@@ -60,6 +61,12 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // their layout objects anew at the next layout tree update, as Blink's
   // subtree reattach gives them, such as once a canvas becomes drawable.
   static void ReattachPluginElementsIn(Node& root);
+
+  // Whether `element` has a place that layout gives a layout object: in its
+  // document's flat tree, which a host's child that no slot takes is not, and
+  // under no ancestor whose layout lays none of its children out. Its style
+  // is a Known Gap until a Page has styles.
+  static bool IsInLaidOutFlatTree(const Element& element);
 
   // Node and Element:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -192,7 +199,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
 
 // The plugin updates of a document of a window, as Blink's Document and
 // LocalFrameView keep them, which the document makes once a plugin element is
-// inserted into it.
+// inserted into it, and the layout tree updates that attach its plugin
+// elements and image buttons.
 class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
  public:
   explicit PluginUpdates(Document& document);
@@ -204,10 +212,15 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   // tree update, which the next rendering opportunity runs if nothing else
   // does first.
   void ScheduleAttach(HTMLPlugInElement& element);
+  // An image button gets its layout object, anew if it has one, at the next
+  // layout tree update, as `element` asks once until then
+  // (HTMLInputElement::RequestAttach()).
+  void ScheduleImageInputAttach(HTMLInputElement& element);
   // `element` is laid out at the next layout.
   void ScheduleLayout(HTMLPlugInElement& element);
-  // The object and embed elements of `root`'s flat tree get their layout
-  // objects anew at the next layout tree update, which finds them then.
+  // The object, embed and image button elements of `root`'s flat tree get
+  // their layout objects anew at the next layout tree update, which finds
+  // them then.
   void ScheduleSubtreeAttach(Node& root);
   // LocalFrameView::AddPartToUpdate().
   void AddPartToUpdate(HTMLPlugInElement& element);
@@ -261,6 +274,7 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   cppgc::Member<Document> document_;
   WeakHeapVector<Node> awaiting_subtree_attach_;
   WeakHeapVector<HTMLPlugInElement> awaiting_attach_;
+  WeakHeapVector<HTMLInputElement> awaiting_image_input_attach_;
   WeakHeapVector<HTMLPlugInElement> awaiting_layout_;
   WeakHeapVector<HTMLPlugInElement> part_update_set_;
   bool delay_load_event_until_layout_tree_update_ = false;

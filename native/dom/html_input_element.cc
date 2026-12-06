@@ -28,6 +28,8 @@
 #include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/image_loader.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/window.h"
@@ -98,6 +100,7 @@ void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
   TextControlElement::Trace(visitor);
   visitor->Trace(input_type_);
   visitor->Trace(radio_button_group_form_);
+  visitor->Trace(image_loader_);
 }
 
 InputType& HTMLInputElement::GetInputType() const {
@@ -502,6 +505,8 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
     GetInputType().MultipleAttributeChanged();
   } else if (name.local_name == u"step") {
     GetInputType().StepAttributeChanged();
+  } else if (name.local_name == u"src") {
+    GetInputType().SrcAttributeChanged();
   }
 }
 
@@ -518,6 +523,11 @@ void HTMLInputElement::UpdateType() {
   // to the element, and false otherwise.
   const bool previously_selectable = GetInputType().SupportsSelectionAPI();
   input_type_ = new_type;
+  // SetForceReattachLayoutTree(): a connected one gets a layout object of
+  // its new type, which only an image button heeds.
+  if (IsConnected() && new_type_name == u"image") {
+    RequestAttach();
+  }
   const InputType::ValueMode new_value_mode = GetInputType().GetValueMode();
 
   // https://html.spec.whatwg.org/C/#input-type-change
@@ -706,6 +716,10 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
   if (insertion_point.IsConnected() && !Form()) {
     AddToRadioButtonGroup();
   }
+  // A connected one gets a layout object, which only an image button heeds.
+  if (insertion_point.IsConnected() && IsImageButton()) {
+    RequestAttach();
+  }
   return request;
 }
 
@@ -717,6 +731,72 @@ void HTMLInputElement::RemovedFrom(Node& insertion_point) {
     RemoveFromRadioButtonGroup();
   }
   TextControlElement::RemovedFrom(insertion_point);
+}
+
+void HTMLInputElement::DidMoveToNewDocument(Document& old_document) {
+  if (image_loader_) {
+    image_loader_->ElementDidMoveToNewDocument();
+  }
+  // The old document's layout tree update attaches nothing here.
+  attach_requested_ = false;
+  TextControlElement::DidMoveToNewDocument(old_document);
+}
+
+ImageLoader& HTMLInputElement::EnsureImageLoader() {
+  if (!image_loader_) {
+    image_loader_ = bindings::MakeGarbageCollected<ImageLoader>(*this);
+  }
+  return *image_loader_;
+}
+
+void HTMLInputElement::DispatchLoadEvent() {
+  bindings::EventInit init;
+  const cppgc::Persistent<Event> event(Event::Create(u"load", init));
+  event->SetTrusted(true);
+  DispatchEvent(event.Get());
+}
+
+void HTMLInputElement::DispatchErrorEvent() {
+  bindings::EventInit init;
+  const cppgc::Persistent<Event> event(Event::Create(u"error", init));
+  event->SetTrusted(true);
+  DispatchEvent(event.Get());
+}
+
+void HTMLInputElement::EnsureFallbackContent() {
+  GetInputType().EnsureFallbackContent();
+}
+
+void HTMLInputElement::EnsurePrimaryContent() {
+  GetInputType().EnsurePrimaryContent();
+}
+
+bool HTMLInputElement::AltTextIsEmpty() const {
+  for (const std::u16string_view name : {u"alt", u"title", u"value"}) {
+    if (const std::u16string* const text = FindAttribute(name)) {
+      return text->empty();
+    }
+  }
+  return false;
+}
+
+void HTMLInputElement::RequestAttach() {
+  Document& document = GetDocument();
+  if (attach_requested_ || !document.DefaultView()) {
+    return;
+  }
+  attach_requested_ = true;
+  document.GetPluginUpdates().ScheduleImageInputAttach(*this);
+}
+
+void HTMLInputElement::AttachLayoutTree() {
+  if (IsConnected() && HTMLPlugInElement::IsInLaidOutFlatTree(*this)) {
+    GetInputType().OnAttach();
+  }
+}
+
+bool HTMLInputElement::IsImageButton() const {
+  return input_type_ && input_type_->type() == InputType::Type::kImage;
 }
 
 void HTMLInputElement::RemoveFromRadioButtonGroup() {
@@ -806,6 +886,22 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   // gives it the value.
   input->input_type_ = InputType::Create(
       *input, InputType::NormalizeTypeName(input->FindAttribute(u"type")));
+  // The copy's src changes as it is copied, which loads an image only when
+  // the type attribute came before it and made the copy an image button.
+  bool type_seen = false;
+  for (const Attribute& attribute : input->attributes()) {
+    if (attribute.name.namespace_uri) {
+      continue;
+    }
+    if (attribute.name.local_name == u"type") {
+      type_seen = true;
+    } else if (attribute.name.local_name == u"src") {
+      if (type_seen) {
+        input->GetInputType().SrcAttributeChanged();
+      }
+      break;
+    }
+  }
   input->non_attribute_value_ = non_attribute_value_;
   input->has_dirty_value_ = has_dirty_value_;
   input->input_type_->CopyNonAttributeProperties(*this);
@@ -1149,11 +1245,7 @@ void HTMLInputElement::SetIDLExposedAutofillValue(const std::u16string& value) {
 }
 
 uint32_t HTMLInputElement::Width() const {
-  if (Type() != u"image") {
-    return 0;
-  }
-  const std::u16string* const value = FindAttribute(u"width");
-  return value ? ParseHTMLNonNegativeInteger(*value).value_or(0) : 0;
+  return GetInputType().Width();
 }
 
 void HTMLInputElement::SetWidth(uint32_t width) {
@@ -1161,11 +1253,7 @@ void HTMLInputElement::SetWidth(uint32_t width) {
 }
 
 uint32_t HTMLInputElement::Height() const {
-  if (Type() != u"image") {
-    return 0;
-  }
-  const std::u16string* const value = FindAttribute(u"height");
-  return value ? ParseHTMLNonNegativeInteger(*value).value_or(0) : 0;
+  return GetInputType().Height();
 }
 
 void HTMLInputElement::SetHeight(uint32_t height) {
