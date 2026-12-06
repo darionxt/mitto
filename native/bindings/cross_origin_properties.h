@@ -1,8 +1,8 @@
-// What a caller of another origin reaches of a window: the members that Web
-// IDL's [CrossOrigin] lets it reach, the HTML Standard's
-// CrossOriginPropertyFallback, and the window's children by index and by
-// name, as the WindowProxy exotic object gives them, with a SecurityError for
-// any other property.
+// What a caller of another origin reaches of a window or a Location: the
+// members that Web IDL's [CrossOrigin] lets it reach, the HTML Standard's
+// CrossOriginPropertyFallback, and a window's children by index and by name,
+// as the WindowProxy and Location exotic objects give them, with a
+// SecurityError for any other property.
 //
 // V8 asks for them through the interceptors that a template's access check
 // has beside its callback: once the callback has refused the caller, V8 calls
@@ -68,13 +68,9 @@ struct CrossOriginProperties {
   RAW_PTR_EXCLUSION const WrapperTypeInfo* wrapper_type_info;
   RAW_PTR_EXCLUSION base::span<const CrossOriginAttributeTableEntry> attributes;
   RAW_PTR_EXCLUSION base::span<const CrossOriginOperationTableEntry> operations;
-  // The names of [CrossOrigin] members that the bindings do not give a caller
-  // of another origin yet, which throw for it whatever the window holds, as no
-  // child of that name is reached across origins in their place: a window's
-  // "location", until a Location checks its callers.
-  RAW_PTR_EXCLUSION base::span<const char* const> withheld;
   // BindingSecurity::FailedAccessCheckFor(): throws the SecurityError of the
-  // current context's caller for `holder`.
+  // current context's caller for `holder`, of the window that it is or whose
+  // Location it is.
   void (*failed_access_check)(v8::Isolate* isolate,
                               v8::Local<v8::Object> holder);
   // A window's: the number of its frame's children, the window of the child of
@@ -91,12 +87,21 @@ struct CrossOriginProperties {
 
 // Sets `callback` as the access check of `instance_template`, with the
 // interceptors above for a caller that it refuses, as bind_gen's
-// make_cross_origin_property_callbacks_and_install_node() does.
+// make_cross_origin_property_callbacks_and_install_node() does, and
+// `properties` as the access check's data, as Blink's is the interface's
+// WrapperTypeInfo.
 void InstallCrossOriginProperties(
     v8::Isolate* isolate,
     v8::Local<v8::ObjectTemplate> instance_template,
     v8::AccessCheckCallback callback,
     const CrossOriginProperties& properties);
+
+// V8Initializer::FailedAccessCheckCallbackInMainThread(), for what V8 refuses
+// itself, such as [[SetPrototypeOf]]: the SecurityError of the interface whose
+// access check `data` is, InstallCrossOriginProperties()'s, for `holder`.
+void ReportFailedAccessCheck(v8::Isolate* isolate,
+                             v8::Local<v8::Object> holder,
+                             v8::Local<v8::Value> data);
 
 }  // namespace mitto::bindings
 

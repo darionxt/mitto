@@ -62,10 +62,10 @@ void InstallIllegalConstructor(
 // [CrossOrigin], and static ones, which take no receiver.
 enum class CrossOriginCheck { kCheck, kDoNotCheck };
 
-// `setter` is null for a read-only attribute, and is always checked.
-// `getter_check` and `check` are the getter's and the operation's. `data` is
-// what the callbacks get as their data, such as the member's entry of an
-// interface table.
+// `setter` is null for a read-only attribute. `getter_check`,
+// `setter_check` and `check` are the getter's, the setter's and the
+// operation's. `data` is what the callbacks get as their data, such as the
+// member's entry of an interface table.
 void InstallAttribute(v8::Isolate* isolate,
                       v8::Local<v8::Template> target,
                       v8::Local<v8::Signature> signature,
@@ -76,6 +76,7 @@ void InstallAttribute(v8::Isolate* isolate,
                       v8::PropertyAttribute attributes,
                       v8::SideEffectType getter_side_effect,
                       CrossOriginCheck getter_check,
+                      CrossOriginCheck setter_check,
                       v8::Local<v8::Value> data = {});
 
 // V8PrivateProperty::GetCachedAccessor(kWindowProxy): the private property of
@@ -97,7 +98,8 @@ void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
                                        v8::FunctionCallback setter,
                                        v8::PropertyAttribute attributes,
                                        v8::SideEffectType getter_side_effect,
-                                       CrossOriginCheck getter_check);
+                                       CrossOriginCheck getter_check,
+                                       CrossOriginCheck setter_check);
 
 void InstallOperation(v8::Isolate* isolate,
                       v8::Local<v8::Template> target,
@@ -123,6 +125,7 @@ void InstallAttributeOnObject(v8::Isolate* isolate,
                               v8::PropertyAttribute attributes,
                               v8::SideEffectType getter_side_effect,
                               CrossOriginCheck getter_check,
+                              CrossOriginCheck setter_check,
                               v8::Local<v8::Value> data = {});
 void InstallOperationOnObject(v8::Isolate* isolate,
                               v8::Local<v8::Context> context,

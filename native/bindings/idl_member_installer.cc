@@ -226,6 +226,7 @@ void InstallAttribute(v8::Isolate* isolate,
                       v8::PropertyAttribute attributes,
                       v8::SideEffectType getter_side_effect,
                       CrossOriginCheck getter_check,
+                      CrossOriginCheck setter_check,
                       v8::Local<v8::Value> data) {
   const v8::Local<v8::FunctionTemplate> getter_function =
       MemberFunction(isolate, getter, signature, base::StrCat({"get ", name}),
@@ -233,10 +234,10 @@ void InstallAttribute(v8::Isolate* isolate,
                      v8::ExceptionContext::kAttributeGet, getter_check, data);
   v8::Local<v8::FunctionTemplate> setter_function;
   if (setter) {
-    setter_function = MemberFunction(
-        isolate, setter, signature, base::StrCat({"set ", name}),
-        interface_name, 1, v8::SideEffectType::kHasSideEffect,
-        v8::ExceptionContext::kAttributeSet, CrossOriginCheck::kCheck, data);
+    setter_function =
+        MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
+                       interface_name, 1, v8::SideEffectType::kHasSideEffect,
+                       v8::ExceptionContext::kAttributeSet, setter_check, data);
   }
   target->SetAccessorProperty(ToV8StringFromUtf8(isolate, name),
                               getter_function, setter_function, attributes);
@@ -257,7 +258,8 @@ void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
                                        v8::FunctionCallback setter,
                                        v8::PropertyAttribute attributes,
                                        v8::SideEffectType getter_side_effect,
-                                       CrossOriginCheck getter_check) {
+                                       CrossOriginCheck getter_check,
+                                       CrossOriginCheck setter_check) {
   // IDLMemberInstaller's CreateFunctionTemplate() for a cached accessor.
   const v8::Local<v8::FunctionTemplate> getter_function =
       v8::FunctionTemplate::NewWithCache(
@@ -277,8 +279,8 @@ void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
     setter_function =
         MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
                        interface_name, 1, v8::SideEffectType::kHasSideEffect,
-                       v8::ExceptionContext::kAttributeSet,
-                       CrossOriginCheck::kCheck, v8::Local<v8::Value>());
+                       v8::ExceptionContext::kAttributeSet, setter_check,
+                       v8::Local<v8::Value>());
   }
   target->SetAccessorProperty(ToV8StringFromUtf8(isolate, name),
                               getter_function, setter_function, attributes);
@@ -313,6 +315,7 @@ void InstallAttributeOnObject(v8::Isolate* isolate,
                               v8::PropertyAttribute attributes,
                               v8::SideEffectType getter_side_effect,
                               CrossOriginCheck getter_check,
+                              CrossOriginCheck setter_check,
                               v8::Local<v8::Value> data) {
   const v8::Local<v8::Function> getter_function =
       MemberFunction(isolate, getter, signature, base::StrCat({"get ", name}),
@@ -325,8 +328,7 @@ void InstallAttributeOnObject(v8::Isolate* isolate,
     setter_function =
         MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
                        interface_name, 1, v8::SideEffectType::kHasSideEffect,
-                       v8::ExceptionContext::kAttributeSet,
-                       CrossOriginCheck::kCheck, data)
+                       v8::ExceptionContext::kAttributeSet, setter_check, data)
             ->GetFunction(context)
             .ToLocalChecked();
   }
