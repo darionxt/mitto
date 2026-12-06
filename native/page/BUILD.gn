@@ -69,6 +69,8 @@ executable("mitto_page") {
     "idle_helper.cc",
     "idle_helper.h",
     "mitto_page.cc",
+    "origin_agent_cluster.cc",
+    "origin_agent_cluster.h",
     "page_fetcher.cc",
     "page_fetcher.h",
     "page_frame.cc",

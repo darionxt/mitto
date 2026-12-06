@@ -26,16 +26,17 @@ class Window;
 // origin's own for the documents that a sandbox gives an opaque origin, or
 // its origin's own for one that Document-Isolation-Policy isolates, as the
 // AgentClusterKey of its SiteInfo is then keyed by its origin with a
-// CrossOriginIsolationKey.
+// CrossOriginIsolationKey, or its origin's own for one whose origin an
+// Origin-Agent-Cluster header gave an origin-keyed agent cluster in its
+// browsing instance, as SiteInfo then requires an origin-keyed process.
 struct RendererProcess {
   url::Origin origin;
   bool sandboxed = false;
   bool isolated_by_document_policy = false;
+  bool origin_keyed = false;
 };
 
-// Whether the two are one process. Known Gap: a document that asks for a
-// process of its origin's own, with an Origin-Agent-Cluster header, counts
-// with its site's.
+// Whether the two are one process.
 bool IsInSameProcess(const RendererProcess& a, const RendererProcess& b);
 
 // The window of a frame in the process `viewer`, which is not its own

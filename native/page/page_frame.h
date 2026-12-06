@@ -51,6 +51,7 @@
 #include "mitto/dom/navigation_rate_limiter.h"
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/page/origin_agent_cluster.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -175,10 +176,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // stops loading and unloads, and a new context's document at `url` takes
   // its place, which this returns: an XMLDocument of `xml_content_type`
   // where one is given, in a cross-origin isolated agent if
-  // `cross_origin_isolated`. `loader` becomes the document's. Null if a
-  // listener of the old document's unload events, or of its frames', took
-  // the frame away: the response goes, and so does `loader`, from a later
-  // task.
+  // `cross_origin_isolated`, in an agent cluster that its response's
+  // Origin-Agent-Cluster header, which asked for `origin_agent_cluster`, and
+  // the documents of its origin before it decide. `loader` becomes the
+  // document's. Null if a listener of the old document's unload events, or
+  // of its frames', took the frame away: the response goes, and so does
+  // `loader`, from a later task.
   Document* CommitNavigation(
       DocumentLoader& loader,
       const GURL& url,
@@ -186,6 +189,7 @@ class PageFrame final : public NavigationClient, public Frame {
       const PageConnection& connection,
       PageCrossOriginIsolation isolation,
       const PermissionsPolicyHeaders& policy_headers,
+      OriginAgentClusterValue origin_agent_cluster,
       const std::optional<std::u16string>& xml_content_type = std::nullopt);
   // `loader`'s navigation ended with no response, with `net_error`: the frame
   // keeps its document, or a child frame commits Chrome's error page for a
@@ -354,6 +358,26 @@ class PageFrame final : public NavigationClient, public Frame {
   // entry of its puts the new document in, as Chrome's entry keeps its
   // SiteInstance.
   uint64_t BrowsingInstanceOf(uint64_t document);
+  // NavigationRequest::CheckForIsolationOptIn() and
+  // AddOriginAgentClusterStateIfNecessary(), as a response of `url` starts in
+  // this frame in browsing instance `browsing_instance`, asking for
+  // `requested`: what the Page's OriginAgentClusters keeps for its URL's
+  // origin, whatever sandbox the document gets, where that origin may ask.
+  void RegisterOriginAgentClusterResponse(const GURL& url,
+                                          OriginAgentClusterValue requested,
+                                          uint64_t browsing_instance);
+  // What Chrome's NavigationRequest decides of the agent cluster of a
+  // document of `origin`, the one that it commits with, which a sandbox or a
+  // data: URL may have made opaque, that commits in this frame in browsing
+  // instance `browsing_instance` and asked for `requested`: none, keyed by its
+  // site, for an origin that IsValidOriginForOriginAgentClusterOptIn()
+  // refuses, in the process of its precursor's documents for an opaque one,
+  // where the renderer still keys an opaque one by itself, and otherwise what
+  // the Page's OriginAgentClusters gives.
+  OriginAgentClusterIsolation DecideOriginAgentCluster(
+      const url::Origin& origin,
+      OriginAgentClusterValue requested,
+      uint64_t browsing_instance);
   // The current window, whose document has had its pagehide,
   // visibilitychange and freeze, goes into the cache, frozen, with `loader`,
   // and the Session hears of it before the next document.
@@ -391,7 +415,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // response's headers say `policy_headers` of its permissions policy. With
   // `xml_content_type`, the document is an XMLDocument of that MIME type, as
   // Blink's DocumentInit makes one for an XML response, and otherwise an
-  // HTMLDocument.
+  // HTMLDocument. Its agent cluster is as `agent_cluster` says, which Chrome's
+  // browser decided of the response's Origin-Agent-Cluster header, which
+  // asked for `origin_agent_cluster`, and which the console warns of where
+  // the two differ.
   Document& CommitDocument(
       uint64_t navigation,
       const GURL& url,
@@ -399,6 +426,8 @@ class PageFrame final : public NavigationClient, public Frame {
       const PageConnection& connection,
       PageCrossOriginIsolation isolation,
       const PermissionsPolicyHeaders& policy_headers,
+      OriginAgentClusterValue origin_agent_cluster,
+      OriginAgentClusterIsolation agent_cluster,
       const std::optional<std::u16string>& xml_content_type);
   // Makes a window's context, with what Chrome's renderer adds to it, whose
   // time origin is `time_origin` and whose document's origin is `origin`,
@@ -918,6 +947,10 @@ class PageFrame final : public NavigationClient, public Frame {
   uint64_t browsing_instance_ = 1;
   uint64_t last_browsing_instance_ = 1;
   std::map<uint64_t, uint64_t> browsing_instances_;
+  // The isolation of each origin in each browsing instance, which the
+  // top-level frame keeps for the Page while its browsing instance is current
+  // or the records hold a document of it.
+  OriginAgentClusters origin_agent_clusters_;
   uint64_t traversal_browsing_instance_ = 1;
   base::WeakPtrFactory<PageFrame> weak_factory_{this};
 };

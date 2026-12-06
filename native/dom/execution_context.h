@@ -165,10 +165,12 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // an origin: a window's own, and for a worker its creator's, whose cluster
   // it is in whatever its own origin.
   virtual url::Origin AgentClusterOrigin() const = 0;
-  // Its agent cluster: of that origin, and apart from the rest of it where
-  // Document-Isolation-Policy isolates it.
+  // Its agent cluster: of that origin, or of its site where the cluster is
+  // site-keyed, and apart from the rest of it where Document-Isolation-Policy
+  // isolates it.
   AgentClusterKey AgentCluster() const {
-    return {AgentClusterOrigin(), isolated_by_document_policy_};
+    return AgentClusterKeyFor(AgentClusterOrigin(), agent_cluster_origin_keyed_,
+                              isolated_by_document_policy_);
   }
   // What its storage is keyed by (storage_key.h).
   virtual std::string StorageKey() const = 0;
@@ -452,6 +454,13 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
     isolated_by_document_policy_ = isolated;
   }
   bool IsolatedByDocumentPolicy() const { return isolated_by_document_policy_; }
+  // Whether the context's agent cluster is keyed by its origin rather than by
+  // its site, as the AgentClusterKey that Chrome's browser commits a document
+  // with says, and a dedicated worker's creator's.
+  void SetAgentClusterOriginKeyed(bool origin_keyed) {
+    agent_cluster_origin_keyed_ = origin_keyed;
+  }
+  bool AgentClusterOriginKeyed() const { return agent_cluster_origin_keyed_; }
   // ExecutionContext::SharedArrayBufferTransferAllowed(): whether the context
   // has SharedArrayBuffer and may post one. Chrome allows it beside
   // cross-origin isolation only through the reverse origin trial and the
@@ -524,6 +533,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   bool secure_context_ = true;
   bool cross_origin_isolated_capability_ = false;
   bool isolated_by_document_policy_ = false;
+  bool agent_cluster_origin_keyed_ = true;
   bool in_back_forward_cache_ = false;
   bool received_no_store_for_script_request_ = false;
   std::vector<HeldTask> held_tasks_;

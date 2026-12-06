@@ -24,6 +24,7 @@
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/message_event.h"
 #include "mitto/dom/message_port.h"
@@ -107,6 +108,7 @@ void DispatchPostMessage(Window& window,
                          std::vector<MessagePortChannel> channels,
                          Window* source,
                          const RendererProcess& source_process,
+                         const AgentClusterKey& source_agent_cluster,
                          const TargetOrigin& target,
                          UserActivation* user_activation,
                          SchedulerTaskContext* task_state) {
@@ -146,14 +148,16 @@ void DispatchPostMessage(Window& window,
     source = nullptr;
   }
   const std::u16string origin = base::UTF8ToUTF16(source_origin.Serialize());
-  // A value locked to its agent cluster, a SharedArrayBuffer's or a
-  // WebAssembly module's, is an error in another, and a window's cluster is
-  // keyed by its origin, as Chrome keys it, and by whether
+  // DispatchMessageEventWithOriginCheck(): a WebAssembly module is an error
+  // in a window of another origin than the sender's, an opaque one's own
+  // included, and a value locked to its agent cluster, a SharedArrayBuffer's
+  // or a module's, in another agent cluster, as Blink compares the sender's
+  // with the recipient's: keyed by origin or by site, and by whether
   // Document-Isolation-Policy isolates it.
-  if (data.IsLockedToAgentCluster() &&
-      (!source_origin.IsSameOriginWith(recipient) ||
-       source_process.isolated_by_document_policy !=
-           process.isolated_by_document_policy)) {
+  if ((data.IsOriginCheckRequired() &&
+       !source_origin.IsSameOriginWith(window.GetSecurityOrigin())) ||
+      (data.IsLockedToAgentCluster() &&
+       source_agent_cluster != window.AgentCluster())) {
     MessageEvent* const error = MessageEvent::CreateError(origin, source);
     error->SetRemoteSource(remote_source);
     error->SetSenderOrigin(source_origin);
@@ -215,18 +219,19 @@ void DoPostMessage(Window& window,
           [](cppgc::WeakPersistent<Window> window, SerializedScriptValue data,
              std::vector<MessagePortChannel> channels,
              cppgc::Persistent<Window> source, RendererProcess source_process,
-             TargetOrigin target,
+             AgentClusterKey source_agent_cluster, TargetOrigin target,
              cppgc::Persistent<UserActivation> user_activation,
              cppgc::Persistent<SchedulerTaskContext> task_state) {
             if (window) {
               DispatchPostMessage(*window, std::move(data), std::move(channels),
-                                  source.Get(), source_process, target,
+                                  source.Get(), source_process,
+                                  source_agent_cluster, target,
                                   user_activation.Get(), task_state.Get());
             }
           },
           cppgc::WeakPersistent<Window>(&window), std::move(data),
           *std::move(channels), cppgc::Persistent<Window>(&source),
-          source.Process(), *std::move(target),
+          source.Process(), source.AgentCluster(), *std::move(target),
           cppgc::Persistent<UserActivation>(user_activation),
           cppgc::Persistent<SchedulerTaskContext>(
               &source == &window ? SchedulerTaskContext::Current(isolate)
