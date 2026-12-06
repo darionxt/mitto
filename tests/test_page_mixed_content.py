@@ -112,6 +112,16 @@ _WORKERS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         _UIR,
     ),
 }
+# What each frame's document holds, which tells its page what came of its requests. Its response has no policy.
+_FRAMES: dict[str, str] = {
+    "upgrades": (
+        "<!doctype html><script>const tell = (text) => parent.postMessage(String(text), '*');"
+        " fetch('{UPG}/x?n=frame-fetch').then((r) => tell('frame fetch ' + r.status),"
+        " (e) => tell('frame fetch ' + e.name));</script>"
+        '<img srcset="{UPG}/pixel?n=frame-srcset 1x" onload="tell(\'frame img load\')"'
+        " onerror=\"tell('frame img error')\">"
+    ),
+}
 _WEBSOCKET = (
     "<script>try {{ const ws = new WebSocket('{url}'); log('ws url ' + ws.url);"
     " ws.onopen = () => log('ws open'); ws.onmessage = ({{data}}) => log('ws message ' + data);"
@@ -199,6 +209,13 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         "<script>document.forms[0].submit();</script>",
         _UIR,
         1000,
+    ),
+    # A frame's document takes its parent's upgrade-insecure-requests, though its own response has none.
+    "upgrades-frame": (
+        "<script>addEventListener('message', ({data}) => log(data));</script>"
+        "<iframe src='{SEC}/frame?n=upgrades'></iframe>",
+        _UIR,
+        600,
     ),
     "worker": (_worker("plain"), [], 1000),
     "worker-upgrades": (_worker("upgrades"), [], 1000),
@@ -303,6 +320,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             lines += worker_lines
             content_type = "text/javascript"
             body = servers.fill(source).encode()
+        elif path == "/frame":
+            content_type = "text/html; charset=utf-8"
+            body = servers.fill(_FRAMES[q["n"]]).encode()
         elif path == "/pixel":
             content_type = "image/gif"
             body = _PIXEL

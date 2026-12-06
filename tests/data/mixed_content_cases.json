@@ -424,6 +424,34 @@
    ],
    "console": []
   },
+  "upgrades-frame": {
+   "said": [
+    "frame fetch 200",
+    "frame img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=upgrades"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=frame-srcset"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=frame-fetch"
+    ]
+   ],
+   "console": []
+  },
   "worker": {
    "said": [
     "load",

@@ -482,8 +482,8 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // of `policy`, and for a window's document under upgrade-insecure-requests
   // its URL's host to the set.
   void ApplyInsecureRequestPolicy(uint8_t policy);
-  // DocumentLoader::InitializeWindow(): a frame's new document takes its
-  // parent's policy and set, and a popup's initial about:blank its opener's.
+  // DocumentLoader::InitializeWindow(): a frame's window takes its parent's
+  // policy and set as its new document commits.
   void InheritInsecureRequestPolicy(const ExecutionContext& from);
   // HttpsState::kModern: a window's whose origin is HTTPS's, or a worker's
   // whose origin is or else whose creator's state is.
