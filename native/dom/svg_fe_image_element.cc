@@ -29,46 +29,14 @@
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_path.h"
-#include "mitto/dom/html_names.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/svg_uri_reference.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
 #include "url/url_util.h"
 
 namespace mitto {
-namespace {
-
-// SVGURIReference::IsKnownAttribute(): href, or xlink:href.
-bool IsHrefAttribute(const QualifiedName& name) {
-  return name.local_name == u"href" &&
-         (!name.namespace_uri ||
-          *name.namespace_uri == html_names::kXlinkNamespace);
-}
-
-// SVGURIReference::HrefString(): href over the deprecated xlink:href, and
-// nothing for neither, as Blink's null string, which is not an empty one.
-std::optional<std::u16string> HrefString(const Element& element) {
-  if (std::optional<std::u16string> href =
-          element.GetAttributeNS(std::nullopt, u"href")) {
-    return href;
-  }
-  return element.GetAttributeNS(std::u16string(html_names::kXlinkNamespace),
-                                u"href");
-}
-
-// SVGURLReferenceResolver::IsLocal(): a URL that starts with '#', or that
-// resolves to the document's own URL but for its fragment, as an empty one
-// does, names an element of the document.
-bool IsLocalReference(const std::u16string& href, const Document& document) {
-  if (!href.empty() && href.front() == u'#') {
-    return true;
-  }
-  return document.CompleteUrl(href).GetWithoutRef() ==
-         GURL(document.url()).GetWithoutRef();
-}
-
-}  // namespace
 
 // SVGElementReferenceObserver: an element of the ID that the href names came
 // or went, so the element builds its resource again.
@@ -122,7 +90,7 @@ void SVGFEImageElement::RemovedFrom(Node& insertion_point) {
 }
 
 void SVGFEImageElement::SvgAttributeChanged(const QualifiedName& name) {
-  if (IsHrefAttribute(name)) {
+  if (IsSVGURIReferenceAttribute(name)) {
     BuildPendingResource();
   }
 }
@@ -135,8 +103,8 @@ void SVGFEImageElement::BuildPendingResource() {
   // A href that names an element of the document draws that element, which
   // Blink observes for its drawing, and loads nothing. No href is Blink's null
   // string, which names nothing of the document and completes to no URL.
-  const std::optional<std::u16string> href = HrefString(*this);
-  if (href && IsLocalReference(*href, GetDocument())) {
+  const std::optional<std::u16string> href = SVGHrefString(*this);
+  if (href && IsLocalSVGReference(*href, GetDocument())) {
     ObserveTarget(*href);
     return;
   }

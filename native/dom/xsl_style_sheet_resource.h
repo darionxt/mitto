@@ -72,6 +72,7 @@
 #include <string_view>
 
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace mitto {
 
@@ -99,6 +100,11 @@ GURL ResolveAgainst(const GURL& base, std::string_view relative);
 // PrintAccessDeniedMessage(). A data: URL would be allowed, but the Session
 // takes none.
 bool CanRequestInModeSameOrigin(Window& window, const GURL& url);
+
+// SecurityOrigin::Create() of a URL that a request names: a blob:null URL's
+// is the origin of the context that made it, while it is registered, as
+// BlobURLNullOriginMap keeps it.
+url::Origin RequestUrlOrigin(const GURL& url);
 // XSLStyleSheetResource's text: `body`, decoded as XML content is, with the
 // charset of `head`'s Content-Type over what the content declares.
 std::u16string DecodeXslStyleSheet(const FetchResponseHead& head,
