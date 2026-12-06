@@ -801,6 +801,19 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
     return DispatchResult::kContinue;
   }
   MakeEntries();
+  // Only an element whose document's window this window may access, as
+  // BindingSecurity::ShouldAllowAccessTo() has it, so not a link of another
+  // origin's, nor one of its own origin's once document.domain parted them,
+  // which Blink asks before the ongoing navigation's listeners run.
+  Element* source_element = nullptr;
+  if (params.source_element) {
+    const Window* const source_window =
+        params.source_element->GetDocument().DefaultView();
+    if (source_window && source_window->HasDocument() &&
+        window_->HasDocument() && Window::CanAccess(*window_, *source_window)) {
+      source_element = params.source_element;
+    }
+  }
   // A navigation that starts aborts the ongoing one first, whose listeners
   // may change the entries, so a traversal looks for its entry after.
   while (ongoing_navigate_event_) {
@@ -865,13 +878,7 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
                     !window_->GetFrame()->Parent());
   fields.hash_change = params.fragment && params.url != document_url &&
                        EqualIgnoringFragment(params.url, document_url);
-  // Only an element that the window's document may reach, as a link of another
-  // origin's is not.
-  if (params.source_element &&
-      window_->GetSecurityOrigin().IsSameOriginWith(
-          params.source_element->GetDocument().GetOrigin())) {
-    fields.source_element = params.source_element;
-  }
+  fields.source_element = source_element;
   // A navigation that a POST form or one of its controls starts has the
   // form's data, which runs its entry list again, as Blink's
   // FormData::Create() does, so a second formdata event fires, whose

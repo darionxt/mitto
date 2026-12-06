@@ -181,6 +181,10 @@ class Parser {
   size_t next_pos_ = 0;
   int last_token_type_ = kEnd;
   v8::Local<v8::Object> resolver_;
+  // Whether the incumbent realm may access the realm of a resolver that is not
+  // callable, decided once, as Blink's CallbackInterfaceBase decides it as the
+  // argument is converted, whatever document.domain changes in a lookup.
+  std::optional<bool> resolver_reachable_;
   bool got_namespace_error_ = false;
   cppgc::Persistent<ParseArena> arena_;
   // RAW_PTR_EXCLUSION: on the stack, and held by the arena.

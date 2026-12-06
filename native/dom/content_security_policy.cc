@@ -136,6 +136,16 @@ std::u16string SourceFileOf(const GURL& source_url) {
   return StripURLForUseInReport(source_url.ReplaceComponents(without_query));
 }
 
+// The options that V8's inspector takes a stack trace with, which Blink's
+// CaptureSourceLocation() asks it for: the frames of a context of another
+// security token too, such as a frame's initial empty document's, whose script
+// the page's runs.
+// Upstream: v8/src/inspector/v8-stack-trace-impl.cc
+constexpr v8::StackTrace::StackTraceOptions kSourceLocationOptions =
+    static_cast<v8::StackTrace::StackTraceOptions>(
+        v8::StackTrace::kDetailed |
+        v8::StackTrace::kExposeFramesAcrossSecurityOrigins);
+
 // Where the running script is, as Blink's CaptureSourceLocation() takes it of
 // the top of its stack: its script's URL, line and column. False without one.
 bool SetSourceLocation(bindings::SecurityPolicyViolationEventInit& init) {
@@ -145,7 +155,7 @@ bool SetSourceLocation(bindings::SecurityPolicyViolationEventInit& init) {
   }
   v8::HandleScope scope(isolate);
   const v8::Local<v8::StackTrace> trace =
-      v8::StackTrace::CurrentStackTrace(isolate, 1);
+      v8::StackTrace::CurrentStackTrace(isolate, 1, kSourceLocationOptions);
   if (trace->GetFrameCount() == 0) {
     return false;
   }
@@ -1746,7 +1756,7 @@ network::SourceLocation ContentSecurityPolicy::CaptureSourceLocation(
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
     const v8::HandleScope scope(isolate);
     const v8::Local<v8::StackTrace> trace =
-        v8::StackTrace::CurrentStackTrace(isolate, 1);
+        v8::StackTrace::CurrentStackTrace(isolate, 1, kSourceLocationOptions);
     const v8::Local<v8::StackFrame> frame = trace->GetFrame(isolate, 0);
     std::u16string script_url;
     const v8::Local<v8::String> name = frame->GetScriptNameOrSourceURL();

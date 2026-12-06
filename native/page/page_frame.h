@@ -455,6 +455,14 @@ class PageFrame final : public NavigationClient, public Frame {
   v8::Local<v8::Value> TokenOfOpaqueOrigin(
       const url::Origin& origin,
       bool isolated_by_document_policy) const;
+  // Gives `context` the security token of a document of `origin`, which
+  // contexts of one origin share.
+  void SetOriginSecurityToken(v8::Local<v8::Context> context,
+                              const url::Origin& origin,
+                              bool isolated_by_document_policy) const;
+  // Gives the frame's context the security token of `document`, which
+  // commits in its window, as Blink's window proxy takes it then.
+  void UpdateSecurityToken(const Document& document);
   // Whether a document of `origin` that the frame makes is cross-origin
   // isolated, CrossOriginIsolatedCapability(): its agent cluster is, as
   // `agent_isolated` says, and its permissions policy, of `container_policy`

@@ -207,10 +207,14 @@ int32_t DOMTimerCoordinator::SetTimeout(
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments) {
   auto action = std::make_unique<Action>();
-  action->function.Reset(isolate_, handler);
-  action->realms = CallbackRealms(isolate_, handler);
-  for (const v8::Local<v8::Value> argument : arguments) {
-    action->arguments.emplace_back(isolate_, argument);
+  // A handler that the entered window may not reach is dropped, and the timer
+  // runs nothing, as ScheduledAction leaves its function null.
+  if (EnteredMayAccess()) {
+    action->function.Reset(isolate_, handler);
+    action->realms = CallbackRealms(isolate_, handler);
+    for (const v8::Local<v8::Value> argument : arguments) {
+      action->arguments.emplace_back(isolate_, argument);
+    }
   }
   return Install(std::move(action), timeout, /*single_shot=*/true);
 }
@@ -222,7 +226,9 @@ int32_t DOMTimerCoordinator::SetTimeout(const std::u16string& handler,
     return 0;
   }
   auto action = std::make_unique<Action>();
-  action->code = handler;
+  if (EnteredMayAccess()) {
+    action->code = handler;
+  }
   return Install(std::move(action), timeout, /*single_shot=*/true);
 }
 
@@ -231,10 +237,12 @@ int32_t DOMTimerCoordinator::SetInterval(
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments) {
   auto action = std::make_unique<Action>();
-  action->function.Reset(isolate_, handler);
-  action->realms = CallbackRealms(isolate_, handler);
-  for (const v8::Local<v8::Value> argument : arguments) {
-    action->arguments.emplace_back(isolate_, argument);
+  if (EnteredMayAccess()) {
+    action->function.Reset(isolate_, handler);
+    action->realms = CallbackRealms(isolate_, handler);
+    for (const v8::Local<v8::Value> argument : arguments) {
+      action->arguments.emplace_back(isolate_, argument);
+    }
   }
   return Install(std::move(action), timeout, /*single_shot=*/false);
 }
@@ -245,8 +253,18 @@ int32_t DOMTimerCoordinator::SetInterval(const std::u16string& handler,
     return 0;
   }
   auto action = std::make_unique<Action>();
-  action->code = handler;
+  if (EnteredMayAccess()) {
+    action->code = handler;
+  }
   return Install(std::move(action), timeout, /*single_shot=*/false);
+}
+
+bool DOMTimerCoordinator::EnteredMayAccess() const {
+  const v8::HandleScope handle_scope(isolate_);
+  const Window* const target = Window::From(isolate_, context_->Get(isolate_));
+  const Window* const entered = Window::Entered();
+  return !target || !entered || entered == target || !target->HasDocument() ||
+         !entered->HasDocument() || Window::CanAccess(*entered, *target);
 }
 
 void DOMTimerCoordinator::Clear(int32_t id) {
@@ -337,6 +355,10 @@ void DOMTimerCoordinator::Execute(const Action& action) {
   // whose context has gone runs nothing, and throws an Error that no script
   // threw, which reaches no listener.
   if (!action.function.IsEmpty() && !action.realms.IsRunnable()) {
+    return;
+  }
+  // Nor one whose handler ScheduledAction dropped.
+  if (action.function.IsEmpty() && action.code.empty()) {
     return;
   }
   if (!action.function.IsEmpty()) {

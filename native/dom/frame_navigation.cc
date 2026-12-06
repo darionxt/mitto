@@ -51,11 +51,11 @@ void PrintNavigationErrorMessage(Window& window,
            reason, "\n"}));
 }
 
-// CanAccessAncestor(): whether `origin` is that of `target` or of one of its
-// ancestors.
-bool CanAccessAncestor(const url::Origin& origin, const Frame& target) {
+// CanAccessAncestor(): whether `window`'s origin may access that of `target`
+// or of one of its ancestors.
+bool CanAccessAncestor(const Window& window, const Frame& target) {
   for (const Frame* frame = &target; frame; frame = frame->Parent()) {
-    if (origin.IsSameOriginWith(frame->DomWindow()->GetSecurityOrigin())) {
+    if (Window::CanAccessFrame(window, *frame->DomWindow())) {
       return true;
     }
   }
@@ -119,14 +119,13 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
   }
   Window& window = *source.DomWindow();
   Window& target_window = *target.DomWindow();
-  const url::Origin origin = window.GetSecurityOrigin();
   const url::Origin target_origin = target_window.GetSecurityOrigin();
   const auto refuse = [&](std::string_view reason) {
     PrintNavigationErrorMessage(window, target_window, reason);
     return false;
   };
   if (url.SchemeIs(url::kJavaScriptScheme) &&
-      !origin.IsSameOriginWith(target_origin)) {
+      !Window::CanAccessFrame(window, target_window)) {
     return refuse(
         "The frame attempting navigation must be same-origin with the target "
         "if navigating to a javascript: url");
@@ -160,8 +159,9 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
     }
   }
   // A document navigates the frames under it, and more generally a frame that
-  // it is of the origin of, or of an ancestor of it.
-  if (CanAccessAncestor(origin, target)) {
+  // it may access the origin of, or that of an ancestor of it, as
+  // SecurityOrigin::CanAccess() has it, which document.domain changes.
+  if (CanAccessAncestor(window, target)) {
     return true;
   }
   if (!is_top) {
@@ -170,13 +170,20 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
         "target, nor is it the target's parent or opener.");
   }
   // The top-level frame, which opened the document, or which one that the
-  // document may navigate opened, or to its own site.
+  // document may navigate opened, or to its own origin, unless document.domain
+  // set its domain, or its own site.
   if (source.Opener() == &target ||
-      (target.Opener() && CanAccessAncestor(origin, *target.Opener())) ||
-      target_origin.IsSameOriginWith(url)) {
+      (target.Opener() && CanAccessAncestor(window, *target.Opener())) ||
+      (target_origin.IsSameOriginWith(url) &&
+       !target_window.DomainSeenFrom(window))) {
     return true;
   }
-  const std::string domain = DomainOf(target_origin.host());
+  // Or of its site, the registrable domain of the target's origin-domain as
+  // this frame's process sees it, the domain that document.domain set or else
+  // its host, which differ for a host that is a public suffix itself.
+  const std::string* const target_domain = target_window.DomainSeenFrom(window);
+  const std::string domain =
+      DomainOf(target_domain ? *target_domain : target_origin.host());
   if (!domain.empty() && domain == DomainOf(url.host()) &&
       target_origin.scheme() == url.scheme()) {
     return true;

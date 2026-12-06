@@ -9,6 +9,8 @@
 // Upstream: third_party/blink/renderer/core/dom/document.h
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/modules/storage_access/document_storage_access.cc
+// Upstream: third_party/blink/renderer/platform/weborigin/security_origin.cc
+// Upstream: services/network/public/cpp/cors/origin_access_entry.cc
 
 #ifndef MITTO_DOM_DOCUMENT_H_
 #define MITTO_DOM_DOCUMENT_H_
@@ -24,6 +26,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/time/time.h"
@@ -247,8 +250,40 @@ class Document : public Node {
   void ScheduleSelectionchangeEvent();
   // The window's location, and none for a document of no window.
   mitto::Location* Location() const;
-  // The host of the document's origin, and nothing for an opaque one.
+  // SecurityOrigin::Domain() of its execution context's origin, as Blink's
+  // domain() gives it: the domain that document.domain set, or else the host,
+  // and nothing for an opaque origin, or for a document of no live execution
+  // context, as one that its frame's next document replaced or whose frame
+  // went. A document of no window gives that of the window that made it.
   std::u16string Domain() const;
+  // Blink's setDomain(): sets its window's domain to a suffix of its host, for
+  // the access checks of its window, which then compare the domains that
+  // document.domain set, and no longer the hosts and ports, with those of the
+  // others. One of an agent cluster keyed by its origin, or cross-origin
+  // isolated, as Chrome keys one by default, ignores it with a warning.
+  void SetDomain(const std::u16string& domain,
+                 bindings::ExceptionState& exception_state);
+  // The domain that document.domain set on its origin, if it did, as
+  // SecurityOrigin::DomainWasSetInDOM() and Domain(). Documents that
+  // document.open() aliased share theirs, as Blink's windows share the
+  // SecurityOrigin then.
+  const std::string* DomainSetInDom() const {
+    return dom_domain_ && dom_domain_->data ? &*dom_domain_->data : nullptr;
+  }
+  // Has the document share `owner`'s domain from now on, as a document that
+  // takes its owner's origin shares its SecurityOrigin in Blink: a frame's
+  // initial empty document its parent's, a srcdoc its parent's, an about:blank
+  // its initiator's where that is its parent, and one that document.open()
+  // opened the entered window's.
+  void AliasOriginOf(Document& owner);
+  // Whether the document shares `other`'s origin, as AliasOriginOf() has it.
+  bool SharesOriginWith(const Document& other) const {
+    return dom_domain_ && dom_domain_ == other.dom_domain_;
+  }
+  // Has the document keep the domain that `old` set, but share it no more,
+  // as Blink commits the result of a javascript: URL or of an XSLT transform
+  // with SecurityOrigin::IsolatedCopy() of the document that it replaces.
+  void CopyDomainOf(const Document& old);
   // The document's origin: the one that a document made by new Document() or
   // DOMImplementation takes from the document that made it, as Blink's
   // DocumentInit::WithExecutionContext() gives it, or else its URL's. An
@@ -1190,6 +1225,9 @@ class Document : public Node {
   bool keeps_origin_of_earlier_url_ = false;
   // The first opaque origin that its URL gave, which it keeps.
   mutable std::optional<url::Origin> opaque_origin_;
+  // What document.domain set, shared with the documents that document.open()
+  // aliased; null until either happens.
+  scoped_refptr<base::RefCountedData<std::optional<std::string>>> dom_domain_;
   // UrlOrigin(), until the URL changes.
   mutable std::optional<std::u16string> url_origin_;
   std::u16string content_type_;
