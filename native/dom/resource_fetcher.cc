@@ -20,6 +20,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/window.h"
@@ -100,6 +101,8 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   using RequestContext = ContentSecurityPolicy::RequestContext;
   switch (params.type) {
     case ResourceType::kImage:
+      return params.image_set ? RequestContext::kImageSet
+                              : RequestContext::kImage;
     // SVGResourceDocumentContent::Fetch() sets an image's.
     case ResourceType::kSVGDocument:
       return RequestContext::kImage;
@@ -599,23 +602,49 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                        ? ContentSecurityPolicy::ReportingDisposition::kReport
                        : ContentSecurityPolicy::ReportingDisposition::
                              kSuppressReporting};
-  // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL without
-  // its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded() leaves
-  // it, which their console messages show, though the entry of a request that
-  // they block keeps it.
-  const GURL checked_url = WithoutFragment(params.url);
   // A prefetch has no request context yet, as LinkPrefetchResource::Fetch()
-  // names none, so no report-only policy holds it.
+  // names none, so no report-only policy holds it, and Chrome upgrades none
+  // of itself, though upgrade-insecure-requests upgrades it.
   if (params.type != ResourceType::kLinkPrefetch) {
-    window->CheckCSPForRequest(request_context, checked_url, csp_options);
+    // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL
+    // without its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded()
+    // leaves it, which their console messages show, though the entry of a
+    // request that they block keeps it.
+    window->CheckCSPForRequest(request_context, WithoutFragment(params.url),
+                               csp_options);
   }
+  // PopulateResourceRequestBeforeCacheAccess(): the upgrade, which the rest
+  // of the request, its resource too, takes. Only a request that goes to the
+  // Session has redirects to upgrade, so a URL that the Page answers itself,
+  // such as a data: URL, which may be large, is neither copied nor changed.
+  if (params.url.SchemeIsHTTPOrHTTPS()) {
+    GURL url = params.url;
+    if (MixedContentChecker::UpgradeInsecureRequest(*window, request_context,
+                                                    url)) {
+      FetchParameters upgraded = params;
+      upgraded.url = std::move(url);
+      upgraded.upgrade_if_insecure = true;
+      return RequestUpgradedResource(upgraded, request_context, csp_options);
+    }
+  }
+  return RequestUpgradedResource(params, request_context, csp_options);
+}
+
+Resource* ResourceFetcher::RequestUpgradedResource(
+    const FetchParameters& params,
+    ContentSecurityPolicy::RequestContext request_context,
+    const RequestCSPOptions& csp_options) {
+  Document* const document = document_.Get();
+  Window* const window = document->DefaultView();
+  const GURL checked_url = WithoutFragment(params.url);
   // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
   // for a preload, with ResourceForBlockedRequest(), and its entry: a request
   // in mode same-origin of another origin, but for a data: URL and one that
   // the document may not show, which CanRequest() refuses first, the enforced
   // policies' refusal, a use element's data: URL, as RemoveDataUrlInSvgUse
-  // has it, both of those with Chrome's console error of an access check, and
-  // a URL with a user or a password.
+  // has it, both of those with Chrome's console error of an access check, a
+  // URL with a user or a password, mixed content, and last a URL that may be
+  // dangling markup.
   // CanRequest() refuses a URL that the document may not show before it asks
   // the enforced policies, as SecurityOrigin::CanDisplay() refuses it, whose
   // direct-launch scheme holds navigations alone, so the policies report
@@ -632,7 +661,11 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
        IsStableFeatureEnabled(
            bindings::RuntimeFeature::kRemoveDataUrlInSvgUse) &&
        !CanRequestInModeSameOrigin(*window, checked_url)) ||
-      window->BlocksCredentialedSubresource(params.url)) {
+      window->BlocksCredentialedSubresource(params.url) ||
+      (displayable && MixedContentChecker::ShouldBlockFetch(
+                          *window, request_context, checked_url, checked_url,
+                          csp_options.reporting)) ||
+      ExecutionContext::BlocksDanglingMarkup(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
         params.type, params.url, params.mode, params.credentials);
     blocked->Block();
@@ -763,6 +796,8 @@ void ResourceFetcher::StartLoad(Resource& resource,
   request.csp_nonce = params.nonce;
   request.csp_integrity = params.integrity;
   request.csp_parser_disposition = params.parser_disposition;
+  request.image_set = params.image_set;
+  request.upgrade_if_insecure = params.upgrade_if_insecure;
   // A fetch of a type that blocks the load event holds it back, unless it is
   // a link preload or nothing lets it go.
   if (IsLoadEventBlockingResourceType(params.type) && params.load_blocking &&

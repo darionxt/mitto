@@ -240,6 +240,7 @@ void PreloadRequest::Start(Document& document) const {
   params.resource_height = resource_height;
   params.integrity = integrity;
   params.is_link_preload = request_type == RequestType::kLinkRelPreload;
+  params.image_set = image_set;
   // TextResourceDecoderOptions::CreateUTF8Decode() for a module script.
   if (module_script) {
     params.charset = "UTF-8";
@@ -584,6 +585,8 @@ class TokenPreloadScanner::StartTagScanner {
       source_size_set = picture_data.source_size_set;
       source_size = picture_data.source_size;
     }
+    const bool image_set =
+        picture_data.picked || !srcset_image_candidate_.IsEmpty();
     if (source_size_set) {
       // sizes overrides an explicit width.
       resource_width_ = source_size;
@@ -617,6 +620,7 @@ class TokenPreloadScanner::StartTagScanner {
     request->lazy = lazy_;
     request->resource_width = resource_width_;
     request->resource_height = resource_height_;
+    request->image_set = image_set && type == ResourceType::kImage;
     // RenderBlockingBehavior: a link preload blocks nothing, a module or lazy
     // script only with blocking=render, and a parser-blocking script or a
     // style sheet unless it is in the body.

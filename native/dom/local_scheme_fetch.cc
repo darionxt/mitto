@@ -172,6 +172,13 @@ LocalSchemeFetch::Answer LocalSchemeFetch::AnswerRefusedBlobUrl() {
 }
 
 // static
+LocalSchemeFetch::Answer LocalSchemeFetch::AnswerBlocked() {
+  Answer answer;
+  answer.net_error = kAborted;
+  return answer;
+}
+
+// static
 void LocalSchemeFetch::Start(Answer answer,
                              std::unique_ptr<FetchClient> client,
                              ExecutionContext& context) {

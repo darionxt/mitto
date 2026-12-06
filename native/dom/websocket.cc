@@ -51,8 +51,10 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/is_potentially_trustworthy.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -210,8 +212,17 @@ void WebSocket::Connect(const std::u16string& url,
     }
   }
 
-  // upgrade-insecure-requests, which turns ws: into wss: here, comes with
-  // mixed content.
+  // The context's upgrade-insecure-requests makes an insecure ws: URL wss:,
+  // and its port 80 443, before the connect-src check.
+  if (resolved.IsValid() &&
+      (execution_context->InsecureRequestPolicy() & kUpgradeInsecureRequests) &&
+      resolved.Protocol() == u"ws" &&
+      !network::IsUrlPotentiallyTrustworthy(GURL(resolved.GetString()))) {
+    resolved.SetProtocol(u"wss");
+    if (resolved.Port() == 80) {
+      resolved.SetPort(u"443");
+    }
+  }
 
   if (!resolved.IsValid()) {
     state_ = kClosed;
@@ -294,8 +305,27 @@ void WebSocket::Connect(const std::u16string& url,
     }
   }
 
-  // The channel's connection, and the mixed content check of an insecure
-  // socket that it begins with, are a Known Gap: the socket stays CONNECTING.
+  // WebSocketChannelImpl::Connect() begins with the mixed content check: an
+  // insecure socket of a secure context that it blocks never connects, and
+  // the constructor throws.
+  if (!MixedContentChecker::IsWebSocketAllowed(*execution_context, url_)) {
+    state_ = kClosed;
+    exception_state.ThrowDOMException(
+        "SecurityError",
+        "An insecure WebSocket connection may not be initiated from a page "
+        "loaded over HTTPS.");
+    return;
+  }
+  // One that it lets go, to a local network, is deprecated.
+  if (MixedContentChecker::IsMixedContent(
+          execution_context->GetSecurityOrigin(), url_)) {
+    execution_context->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "Connecting to a non-secure WebSocket server from a secure origin is "
+        "deprecated.");
+  }
+
+  // The channel's connection is a Known Gap: the socket stays CONNECTING.
   bindings::PerIsolateData::From(exception_state.GetIsolate())
       ->ReportKnownGapOfBehaviour("new WebSocket");
 }

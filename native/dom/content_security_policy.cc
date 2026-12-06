@@ -895,6 +895,7 @@ std::optional<CSPDirectiveName> GetDirectiveTypeFromRequestContextType(
 
     case RequestContext::kFavicon:
     case RequestContext::kImage:
+    case RequestContext::kImageSet:
       return CSPDirectiveName::kImgSrc;
 
     case RequestContext::kFont:
@@ -1048,7 +1049,9 @@ void ContentSecurityPolicy::Trace(cppgc::Visitor* visitor) const {
 
 void ContentSecurityPolicy::BindToDelegate(ExecutionContext& context) {
   delegate_ = &context;
-  // ApplyPolicySideEffectsToDelegate(): what was kept goes to the console.
+  // ApplyPolicySideEffectsToDelegate(): the insecure request policy, and what
+  // was kept goes to the console.
+  ApplyInsecureRequestPolicyToDelegate();
   for (std::string& message : std::exchange(console_messages_, {})) {
     delegate_->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
   }
@@ -1069,7 +1072,33 @@ void ContentSecurityPolicy::AddPolicies(
     }
     policies_.push_back(std::move(policy));
   }
+  ApplyInsecureRequestPolicyToDelegate();
   UpdateCodeGenerationOfDelegate();
+}
+
+void ContentSecurityPolicy::ReportMixedContent(const GURL& blocked_url) {
+  if (!delegate_) {
+    return;
+  }
+  const std::u16string blocked_uri =
+      StripURLForUseInReport(delegate_->GetSecurityOrigin(), blocked_url,
+                             CSPDirectiveName::kBlockAllMixedContent);
+  const std::u16string directive =
+      DirectiveName(CSPDirectiveName::kBlockAllMixedContent);
+  for (const network::ContentSecurityPolicy& policy : policies_) {
+    if (policy.block_all_mixed_content) {
+      ReportViolation(policy, {.directive = directive,
+                               .blocked_uri = blocked_uri,
+                               .log_to_console = false});
+    }
+  }
+}
+
+void ContentSecurityPolicy::ApplyInsecureRequestPolicyToDelegate() {
+  if (!delegate_ || delegate_->GetContentSecurityPolicy() != this) {
+    return;
+  }
+  delegate_->ApplyInsecureRequestPolicy(insecure_request_policy_);
 }
 
 void ContentSecurityPolicy::ReportReportOnlyInMeta(std::u16string_view header) {
@@ -2147,6 +2176,14 @@ void ContentSecurityPolicy::ComputeInternalStateForParsedPolicy(
     const network::ContentSecurityPolicy& policy) {
   if (policy.header.source == network::ContentSecurityPolicySource::kHTTP) {
     header_delivered_ = true;
+  }
+  // EnforceStrictMixedContentChecking() and UpgradeInsecureRequests(); the
+  // parser keeps upgrade-insecure-requests of no report-only policy.
+  if (policy.block_all_mixed_content && !IsReportOnly(policy)) {
+    insecure_request_policy_ |= kBlockAllMixedContent;
+  }
+  if (policy.upgrade_insecure_requests) {
+    insecure_request_policy_ |= kUpgradeInsecureRequests;
   }
   // CSPDirectiveListRequiresTrustedTypes(): enforcing or not.
   if (policy.require_trusted_types_for ==

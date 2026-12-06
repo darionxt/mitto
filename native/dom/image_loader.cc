@@ -505,6 +505,13 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         break;
     }
     params.referrer_policy = ReferrerPolicyOf(*element_);
+    // An img in a picture or with a srcset, whose request context is
+    // IMAGE_SET.
+    const Node* const parent = element_->ParentNode();
+    params.image_set =
+        (parent && parent->IsElementNode() &&
+         static_cast<const Element*>(parent)->HasHTMLTagName(u"picture")) ||
+        element_->HasAttribute(u"srcset");
     params.initiator_name = element_->LocalName();
     params.priority_hint = FetchPriorityOf(*element_);
     // A once-deferred lazy image does not hold the load event back, as

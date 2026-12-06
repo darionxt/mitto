@@ -19,6 +19,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -522,18 +523,23 @@ bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
   if (IsJavaAppletMimeType(mime_type)) {
     return false;
   }
+  Window* const window = GetDocument().ExecutionContextWindow();
+  if (!window) {
+    return true;
+  }
   // ContentSecurityPolicy::AllowObjectFromSource(): the document's object-src
   // allows the URL, or reports its violation and refuses it.
-  if (Window* const window = GetDocument().ExecutionContextWindow()) {
-    if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
-        csp && !csp->AllowObjectFromSource(url)) {
-      return false;
-    }
+  if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
+      csp && !csp->AllowObjectFromSource(url)) {
+    return false;
   }
-  // MixedContentChecker::ShouldBlockFetch() of the request context OBJECT,
-  // which is blockable: no request of a Page is held to mixed content yet,
-  // a Known Gap of #503's.
-  return true;
+  // A type with no URL may still make a plugin. Otherwise mixed content of
+  // the request context OBJECT, which is blockable, is refused, as the URL
+  // is before upgrade-insecure-requests.
+  return (!mime_type.empty() && url.is_empty()) ||
+         !MixedContentChecker::ShouldBlockFetch(
+             *window, ContentSecurityPolicy::RequestContext::kObject, url, url,
+             ContentSecurityPolicy::ReportingDisposition::kReport);
 }
 
 PluginUpdates::PluginUpdates(Document& document) : document_(&document) {

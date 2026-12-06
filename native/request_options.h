@@ -202,6 +202,12 @@ struct RequestOptions {
   // it.
   int64_t upload_identifier = 0;
 
+  // A Page's request whose redirects to an http: URL go to https: in its
+  // place, as Chrome's network service follows a ResourceRequest's
+  // upgrade_if_insecure: //net's URLRequest::set_upgrade_if_insecure(). No
+  // option of the C API's sets it.
+  bool upgrade_if_insecure = false;
+
   // A Page's synchronous request, which goes past the limits of connections,
   // since the Page's thread, which waits for it, may be what holds them:
   // //net's LOAD_IGNORE_LIMITS, at `priority` HIGHEST. No option of the C API's

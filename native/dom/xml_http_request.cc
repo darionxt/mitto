@@ -33,6 +33,7 @@
 #include "mitto/dom/html_document.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/page_dismissal_scope.h"
 #include "mitto/dom/parsed_content_type.h"
 #include "mitto/dom/public_url_manager.h"
@@ -1044,29 +1045,42 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   // else, a data: or blob: URL too.
   context->CheckCSPForRequest(
       ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_);
+  // Then upgrade-insecure-requests upgrades it, which leaves url_ as open()
+  // gave it.
+  GURL request_url = url_;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      *context, ContentSecurityPolicy::RequestContext::kXmlHttpRequest,
+      request_url);
   // ResourceFetcher refuses a request while the window's document freezes,
   // with Chrome's console error, and it fails as a network error, from a task
   // that waits for the document to come back.
   if (context->IsWindow() &&
       static_cast<Window*>(context)->GetDocument().RefusesRequestWhileFreezing(
-          url_)) {
+          request_url)) {
     FailLoader();
     return;
   }
-  // CanRequest() then holds it to the enforced ones, as a network error too,
-  // with an entry of its own, but not a URL that the context may not show,
-  // which it refuses first.
-  if (CanDisplaySubresource(context->GetSecurityOrigin(), url_) &&
-      !context->AllowedByEnforcedCSP(
-          ContentSecurityPolicy::RequestContext::kXmlHttpRequest, url_)) {
-    context->AddBlockedResourceTiming(url_, u"xmlhttprequest",
+  // CanRequest() then holds it to the enforced ones, and blocks it if it is
+  // mixed content, and last if it may be dangling markup, as a network error
+  // too, with an entry of its own, but not a URL that the context may not
+  // show, which it refuses first.
+  if (CanDisplaySubresource(context->GetSecurityOrigin(), request_url) &&
+      (!context->AllowedByEnforcedCSP(
+           ContentSecurityPolicy::RequestContext::kXmlHttpRequest,
+           request_url) ||
+       MixedContentChecker::ShouldBlockFetch(
+           *context, ContentSecurityPolicy::RequestContext::kXmlHttpRequest,
+           request_url, request_url,
+           ContentSecurityPolicy::ReportingDisposition::kReport) ||
+       ExecutionContext::BlocksDanglingMarkup(request_url))) {
+    context->AddBlockedResourceTiming(request_url, u"xmlhttprequest",
                                       /*render_blocking=*/false);
     // The blob that open() resolved goes, as nothing reads it.
     blob_url_entry_.reset();
     FailLoader();
     return;
   }
-  if (Resource* const preload = MatchPreload()) {
+  if (Resource* const preload = MatchPreload(request_url)) {
     loader_->Start(*preload);
     return;
   }
@@ -1114,7 +1128,8 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   FetchRequestData data;
   data.destination = FetchDestination::kXhr;
   data.method = method_;
-  data.url = url_.spec();
+  data.url = request_url.spec();
+  data.upgrade_if_insecure = upgrade_if_insecure;
   for (const auto& [name, value] : request_headers_) {
     base::StrAppend(&data.headers, {name, ": ", value, "\n"});
   }
@@ -1142,7 +1157,7 @@ void XMLHttpRequest::StartLoader(std::optional<std::string> body,
   });
 }
 
-Resource* XMLHttpRequest::MatchPreload() {
+Resource* XMLHttpRequest::MatchPreload(const GURL& request_url) {
   // Blink downloads a blob: response to a blob, but a data: URL's, which no
   // preload has.
   if (!async_ || (response_type_ == ResponseTypeCode::kBlob &&
@@ -1150,7 +1165,7 @@ Resource* XMLHttpRequest::MatchPreload() {
     return nullptr;
   }
   return GetExecutionContext()->MatchFetchPreload(
-      method_, url_, FetchMode::kCors,
+      method_, request_url, FetchMode::kCors,
       with_credentials_ ? FetchCredentialsMode::kInclude
                         : FetchCredentialsMode::kSameOrigin,
       [this](std::string_view name) {

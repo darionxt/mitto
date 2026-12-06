@@ -47,9 +47,10 @@ inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 // referrer, public keys, source URL and body: the document's ID, the number,
 // nine bytes of kind, flags, modes, policy, priority and the cache and
 // redirect modes, the target, four sizes, the count of keys, the byte of a
-// form's submission, the source URL's size, its line and column, and the byte
-// that says whether a body follows.
-inline constexpr size_t kRequestOverhead = 64;
+// form's submission, the source URL's size, its line and column, the bytes of
+// upgrade_if_insecure and ping_from, and the byte that says whether a body
+// follows.
+inline constexpr size_t kRequestOverhead = 66;
 
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
@@ -854,6 +855,18 @@ struct PageRequest {
   std::string source_url;
   uint32_t source_line = 0;
   uint32_t source_column = 0;
+  // Whether the Session upgrades each redirect of it to an http: URL to
+  // https:, as Blink sets network::ResourceRequest's upgrade_if_insecure for
+  // a request of a context under upgrade-insecure-requests and for an image
+  // that it upgrades of itself, or might have, as mixed content. Never for a
+  // navigation, whose redirects Chrome's browser upgrades by rules of its
+  // own.
+  bool upgrade_if_insecure = false;
+  // Whether a ping sends Ping-From, as Blink's PingLoader::SendLinkAuditPing()
+  // decides it of the URL before any upgrade: from an http: document, or to a
+  // URL of an origin that the window's can access. The Session writes the
+  // window's URL, which it knows. Never for any other kind.
+  bool ping_from = false;
 };
 
 // How much more of a request's body a Page has taken, or, for a body that
@@ -938,10 +951,16 @@ struct PageIsolation {
 };
 
 // A redirect of request `number` of the Page, to `new_url`, which the Session
-// holds until the Page answers. Its payload is the number, and the new URL in
-// UTF-8 as the rest.
+// holds until the Page answers. Its payload is the number, a byte, 1 if the
+// Session upgraded the redirect's http: URL to https: for the request's
+// upgrade_if_insecure, as net's RedirectInfo says, and 0 otherwise, and the
+// new URL in UTF-8 as the rest.
 struct PageRedirect {
   uint64_t number = 0;
+  // Whether the Session made `new_url` https: from http:, as Blink's
+  // ResourceLoader::WillFollowRedirect() hears it, which puts http: back for
+  // the report-only policies.
+  bool insecure_scheme_was_upgraded = false;
   std::string new_url;
 };
 

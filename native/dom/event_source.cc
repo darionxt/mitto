@@ -56,6 +56,7 @@
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_event.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/encoding/content_type.h"
@@ -229,21 +230,23 @@ void EventSource::Connect() {
   starting_ = true;
   auto client = std::make_unique<RequestClient>(this, request_number_);
   // ResourceFetcher holds the request to the context's policies, a data: or
-  // blob: URL's too: to the report-only ones first, and then, in
+  // blob: URL's too: to the report-only ones first, and then, once
+  // upgrade-insecure-requests has upgraded it, in
   // FrameFetchContext::CanRequest(), to the enforced ones, before it holds a
-  // URL with a user or a password.
+  // URL with a user or a password, and then blocks mixed content and a URL
+  // that may be dangling markup.
   context->CheckCSPForRequest(
       ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
+  GURL url = current_url_;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      *context, ContentSecurityPolicy::RequestContext::kEventSource, url);
   // A URL that the context may not show is refused before them.
   const bool refused_by_policy =
-      CanDisplaySubresource(context->GetSecurityOrigin(), current_url_) &&
+      CanDisplaySubresource(context->GetSecurityOrigin(), url) &&
       !context->AllowedByEnforcedCSP(
-          ContentSecurityPolicy::RequestContext::kEventSource, current_url_);
-  if (refused_by_policy) {
-    // An entry of its own, whatever its scheme, and the end of the request
-    // from a later task, as a URL with a user or a password has below.
-    context->AddBlockedResourceTiming(current_url_, u"other",
-                                      /*render_blocking=*/false);
+          ContentSecurityPolicy::RequestContext::kEventSource, url);
+  // The end of the request from a later task.
+  const auto fail_later = [&] {
     PostTaskInContext(
         context, TaskType::kNetworking,
         base::BindOnce(
@@ -253,6 +256,26 @@ void EventSource::Connect() {
               }
             },
             cppgc::Persistent<EventSource>(this), request_number_));
+  };
+  if (refused_by_policy) {
+    // An entry of its own, whatever its scheme, as a URL with a user or a
+    // password has below.
+    context->AddBlockedResourceTiming(url, u"other",
+                                      /*render_blocking=*/false);
+    fail_later();
+  } else if (current_url_.SchemeIsBlob() &&
+             CanDisplaySubresource(context->GetSecurityOrigin(), url) &&
+             MixedContentChecker::ShouldBlockFetch(
+                 *context, ContentSecurityPolicy::RequestContext::kEventSource,
+                 url, url,
+                 ContentSecurityPolicy::ReportingDisposition::kReport)) {
+    // Mixed content, as a worker's blob: URL of an opaque origin is, which
+    // is not potentially trustworthy, with an entry of its own, but not one
+    // of another origin, which the context may not show, as CanRequest()
+    // refuses that first.
+    context->AddBlockedResourceTiming(url, u"other",
+                                      /*render_blocking=*/false);
+    fail_later();
   } else if (current_url_.SchemeIs(url::kDataScheme)) {
     LocalSchemeFetch::Start(
         LocalSchemeFetch::AnswerDataUrl(current_url_, "GET"), std::move(client),
@@ -273,25 +296,23 @@ void EventSource::Connect() {
                        std::nullopt)
                  : LocalSchemeFetch::AnswerRefusedBlobUrl(),
         std::move(client), *context);
-  } else if (!current_url_.SchemeIsHTTPOrHTTPS() ||
-             context->BlocksCredentialedSubresource(current_url_)) {
+  } else if (!url.SchemeIsHTTPOrHTTPS() ||
+             context->BlocksCredentialedSubresource(url) ||
+             MixedContentChecker::ShouldBlockFetch(
+                 *context, ContentSecurityPolicy::RequestContext::kEventSource,
+                 url, url,
+                 ContentSecurityPolicy::ReportingDisposition::kReport) ||
+             ExecutionContext::BlocksDanglingMarkup(url)) {
     // CORS refuses any other scheme, as an access check that fails, which
     // the network service tells of from a later task, and so does
-    // FrameFetchContext::CanRequest() a URL with a user or a password, with
-    // an entry of its own.
-    if (current_url_.SchemeIsHTTPOrHTTPS()) {
-      context->AddBlockedResourceTiming(current_url_, u"other",
+    // FrameFetchContext::CanRequest() a URL with a user or a password, mixed
+    // content, or a URL that may be dangling markup, with an entry of its
+    // own.
+    if (url.SchemeIsHTTPOrHTTPS()) {
+      context->AddBlockedResourceTiming(url, u"other",
                                         /*render_blocking=*/false);
     }
-    PostTaskInContext(
-        context, TaskType::kNetworking,
-        base::BindOnce(
-            [](cppgc::Persistent<EventSource> source, uint64_t number) {
-              if (source->loading_ && source->request_number_ == number) {
-                source->EndRequest(kFailed);
-              }
-            },
-            cppgc::Persistent<EventSource>(this), request_number_));
+    fail_later();
   } else if (Fetcher* const fetcher = context->GetFetcher()) {
     // EventSource::Connect(): a GET of text/event-stream, of request context
     // EVENT_SOURCE, in mode cors, with credentials as withCredentials says,
@@ -300,7 +321,8 @@ void EventSource::Connect() {
     // the lines that CORS takes no notice of.
     FetchRequestData request;
     request.method = "GET";
-    request.url = current_url_.spec();
+    request.url = url.spec();
+    request.upgrade_if_insecure = upgrade_if_insecure;
     if (parser_ && !parser_->LastEventId().empty()) {
       request.headers =
           base::StrCat({kLastEventIdHeader, ": ",

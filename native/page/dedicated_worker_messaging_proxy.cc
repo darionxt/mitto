@@ -159,6 +159,9 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   // GlobalScopeCreationParams: what the worker takes of its creator.
   params_.origin = context.GetSecurityOrigin();
   params_.outside_origin = context.GetSecurityOrigin();
+  params_.outside_https_state_modern = context.HttpsStateModern();
+  params_.outside_insecure_request_policy = context.InsecureRequestPolicy();
+  params_.outside_url = GURL(context.Url());
   params_.agent_cluster_origin = context.AgentClusterOrigin();
   params_.agent_cluster_origin_keyed = context.AgentClusterOriginKeyed();
   params_.isolated_by_document_policy = context.IsolatedByDocumentPolicy();
@@ -279,12 +282,15 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   }
   // The browser's WorkerScriptFetcher: destination worker, mode same-origin,
   // the credentials of `new Worker()`'s options, the creator's referrer policy,
-  // and the entry that WorkerMainScriptLoader adds to the creator's
-  // Performance Timeline.
+  // redirects upgraded under the creator's upgrade-insecure-requests, and the
+  // entry that WorkerMainScriptLoader adds to the creator's Performance
+  // Timeline.
   PageRequest request;
   request.kind = PageRequestKind::kWorker;
   request.url = url.spec();
   request.referrer_policy = ToPageReferrerPolicy(params_.referrer_policy);
+  request.upgrade_if_insecure =
+      (params_.outside_insecure_request_policy & kUpgradeInsecureRequests) != 0;
   switch (options.credentials) {
     case FetchCredentialsMode::kOmit:
       request.credentials = PageCredentialsMode::kOmit;

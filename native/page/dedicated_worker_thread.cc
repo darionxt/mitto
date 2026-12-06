@@ -33,8 +33,10 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/module_script_loader.h"
@@ -341,6 +343,9 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetModule(params_.module);
   scope_->SetOutsideReferrerPolicy(params_.referrer_policy);
   scope_->SetOutsideOrigin(params_.outside_origin);
+  scope_->SetOutsideFetchClientSettings(params_.outside_https_state_modern,
+                                        params_.outside_insecure_request_policy,
+                                        std::move(params_.outside_url));
   scope_->SetProcess(params_.process);
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
   scope_->SetAgentClusterOriginKeyed(params_.agent_cluster_origin_keyed);
@@ -692,9 +697,11 @@ class ImportedScriptClient final : public PageRequests::Client {
     net_error_ = net_error;
     ended_ = true;
   }
-  bool AllowsRedirect(const GURL& new_url) override {
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
     ExecutionContext* const scope = scope_.Get();
     return !scope || ::mitto::AllowsRedirect(*scope, redirect_checks_, new_url,
+                                             insecure_scheme_was_upgraded,
                                              /*unused_preload=*/false);
   }
 
@@ -718,15 +725,38 @@ class ImportedScriptClient final : public PageRequests::Client {
 };
 
 std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
-    const GURL& url) {
+    const GURL& script_url) {
   if (shut_down_) {
     return std::nullopt;
   }
   // WorkerFetchContext's ResourceFetcher holds it to the worker's policies
-  // again, a data: or blob: URL too, as a script that no parser inserted.
-  if (!scope_->AllowedByCSPForRequest(
-          ContentSecurityPolicy::RequestContext::kScript, url,
-          {.parser_disposition = ParserDisposition::kNotParserInserted})) {
+  // again, a data: or blob: URL too, as a script that no parser inserted:
+  // the report-only ones, and then, once upgrade-insecure-requests has
+  // upgraded it, the enforced ones.
+  const RequestCSPOptions options{.parser_disposition =
+                                      ParserDisposition::kNotParserInserted};
+  scope_->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kScript,
+                             script_url, options);
+  GURL url = script_url;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      *scope_, ContentSecurityPolicy::RequestContext::kScript, url);
+  if (!scope_->AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kScript, url, options)) {
+    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
+                                     /*render_blocking=*/false);
+    return std::nullopt;
+  }
+  // WorkerFetchContext::CanRequest(), which then blocks mixed content, a
+  // blob: URL of an opaque origin's too, which is not potentially
+  // trustworthy, though not one of another origin, which the worker may not
+  // show and which it refuses first, and last a URL that may be dangling
+  // markup.
+  if (scope_->BlocksCredentialedSubresource(url) ||
+      (CanDisplaySubresource(scope_->GetSecurityOrigin(), url) &&
+       MixedContentChecker::ShouldBlockFetch(
+           *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
+           ContentSecurityPolicy::ReportingDisposition::kReport)) ||
+      ExecutionContext::BlocksDanglingMarkup(url)) {
     scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
                                      /*render_blocking=*/false);
     return std::nullopt;
@@ -768,12 +798,6 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   if (!url.SchemeIsHTTPOrHTTPS()) {
     return std::nullopt;
   }
-  // WorkerFetchContext::CanRequest().
-  if (scope_->BlocksCredentialedSubresource(url)) {
-    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
-                                     /*render_blocking=*/false);
-    return std::nullopt;
-  }
   // WorkerClassicScriptLoader::LoadSynchronously(): destination script, of
   // mode no-cors and credentials include, which a script's Request Kind has,
   // at the highest priority, as Blink gives a synchronous request. It loads
@@ -781,6 +805,7 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   PageRequest request;
   request.kind = PageRequestKind::kScript;
   request.url = url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
   request.referrer_policy = ToPageReferrerPolicy(scope_->GetReferrerPolicy());
   request.priority = kHighestPriority;
   request.incremental = kIncremental;

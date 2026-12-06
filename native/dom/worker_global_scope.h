@@ -13,6 +13,8 @@
 #ifndef MITTO_DOM_WORKER_GLOBAL_SCOPE_H_
 #define MITTO_DOM_WORKER_GLOBAL_SCOPE_H_
 
+#include <stdint.h>
+
 #include <string>
 #include <string_view>
 #include <utility>
@@ -151,6 +153,24 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   ContentSecurityPolicy* OutsideContentSecurityPolicy() const {
     return outside_content_security_policy_.Get();
   }
+  // What the worker's fetch client settings and its outside settings, its
+  // creator's, say of mixed content, as Blink's FetchClientSettingsObject
+  // snapshot of the creator's: the creator's HttpsState, which the worker's
+  // own is where its origin is not HTTPS's, the creator's insecure request
+  // policy and its URL, which the console names.
+  void SetOutsideFetchClientSettings(bool https_state_modern,
+                                     uint8_t insecure_request_policy,
+                                     GURL url) {
+    outside_https_state_modern_ = https_state_modern;
+    outside_insecure_request_policy_ = insecure_request_policy;
+    outside_url_ = std::move(url);
+  }
+  bool OutsideHttpsStateModern() const { return outside_https_state_modern_; }
+  uint8_t OutsideInsecureRequestPolicy() const {
+    return outside_insecure_request_policy_;
+  }
+  const GURL& OutsideUrl() const { return outside_url_; }
+  bool HttpsStateModern() const override;
   // Its creator's origin, that of the same outside settings, which may read
   // its creator's blob: URLs where a worker of an opaque origin may not.
   void SetOutsideOrigin(url::Origin origin) {
@@ -201,6 +221,9 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   cppgc::Member<ContentSecurityPolicy> outside_content_security_policy_;
   GURL url_;
   url::Origin origin_;
+  bool outside_https_state_modern_ = false;
+  uint8_t outside_insecure_request_policy_ = 0;
+  GURL outside_url_;
   raw_ptr<ImportedScriptLoader> imported_script_loader_ = nullptr;
   raw_ptr<CacheStorageHost> cache_storage_host_ = nullptr;
   raw_ptr<IndexedDbHost> indexed_db_host_ = nullptr;

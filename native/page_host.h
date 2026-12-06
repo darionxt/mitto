@@ -497,9 +497,12 @@ class PageHost final : public PageChannel::Delegate {
   void OnSetCookie(const std::string& line, const CookieContext& context);
   void OnCancel(uint64_t number);
   void OnSendDeferredRequest(uint64_t number);
-  // A redirect of request `number`, which the Page answers with
-  // kFollowRedirect, or kCancel to refuse it (Request::HoldsRedirect()).
-  void SendRedirect(uint64_t number, const GURL& new_url);
+  // A redirect of request `number`, and whether //net upgraded it, which the
+  // Page answers with kFollowRedirect, or kCancel to refuse it
+  // (Request::HoldsRedirect()).
+  void SendRedirect(uint64_t number,
+                    const GURL& new_url,
+                    bool insecure_scheme_was_upgraded);
   void OnFollowRedirect(uint64_t number);
   // A fetch()'s body that streams from the Page, which a request of
   // `options.stream_body` reads.

@@ -16,6 +16,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource.h"
@@ -234,28 +235,49 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
           ? static_cast<WorkerGlobalScope*>(context)
                 ->OutsideContentSecurityPolicy()
           : context->GetContentSecurityPolicy();
-  // The report-only ones first, and the enforced ones after CanRequest() has
-  // refused a URL that the fetch client settings may not show. Without
-  // policies, it copies no URL.
-  bool blocked = false;
-  if (csp && !csp->GetParsedPolicies().empty()) {
-    const GURL checked = WithoutUserInfo(request.url);
-    const ContentSecurityPolicy::RequestContext request_context =
-        RequestContextOf(
-            DestinationOf(request.expected_module_type, request.destination));
-    const RequestCSPOptions csp_options{
-        .nonce = options_.nonce,
-        .integrity_metadata = &options_.integrity_metadata,
-        .parser_disposition = options_.parser_state};
-    ExecutionContext::CheckCSPForRequest(csp, request_context, checked,
+  // The report-only ones first, then upgrade-insecure-requests of the same
+  // settings upgrades it, and the enforced ones hold it after CanRequest()
+  // has refused a URL that the fetch client settings may not show, before it
+  // blocks mixed content, and last a URL that may be dangling markup.
+  // Without policies, it copies no URL.
+  const bool outside_settings =
+      request.destination == FetchDestination::kWorker;
+  const ContentSecurityPolicy::RequestContext request_context =
+      RequestContextOf(
+          DestinationOf(request.expected_module_type, request.destination));
+  const RequestCSPOptions csp_options{
+      .nonce = options_.nonce,
+      .integrity_metadata = &options_.integrity_metadata,
+      .parser_disposition = options_.parser_state};
+  const bool checks_csp = csp && !csp->GetParsedPolicies().empty();
+  GURL url = WithoutUserInfo(request.url);
+  if (checks_csp) {
+    ExecutionContext::CheckCSPForRequest(csp, request_context, url,
                                          csp_options);
-    const url::Origin& settings_origin =
-        request.destination == FetchDestination::kWorker
-            ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
-            : context->GetSecurityOrigin();
-    blocked = CanDisplaySubresource(settings_origin, checked) &&
-              !ExecutionContext::AllowedByEnforcedCSP(csp, request_context,
-                                                      checked, csp_options);
+  }
+  const bool upgrade_if_insecure =
+      context && MixedContentChecker::UpgradeInsecureRequest(
+                     *context, request_context, url, outside_settings);
+  // Neither the enforced policies nor mixed content hold a URL that the
+  // settings may not show, which CanRequest() refuses first.
+  const bool displayable =
+      context &&
+      CanDisplaySubresource(
+          outside_settings
+              ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
+              : context->GetSecurityOrigin(),
+          url);
+  bool blocked = false;
+  if (checks_csp) {
+    blocked = displayable && !ExecutionContext::AllowedByEnforcedCSP(
+                                 csp, request_context, url, csp_options);
+  }
+  if (!blocked && displayable) {
+    blocked = MixedContentChecker::ShouldBlockFetch(
+                  *context, request_context, url, url,
+                  ContentSecurityPolicy::ReportingDisposition::kReport,
+                  outside_settings) ||
+              ExecutionContext::BlocksDanglingMarkup(url);
   }
   // A worker's data: URL is answered in the Page, with no request, as
   // Blink's ResourceFetcher answers one from its static data, and one that
@@ -308,7 +330,8 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   FetchRequestData data;
   data.method = "GET";
   // FetchParameters::SetCrossOriginAccessControl().
-  data.url = WithoutUserInfo(request.url).spec();
+  data.url = url.spec();
+  data.upgrade_if_insecure = upgrade_if_insecure;
   data.destination =
       DestinationOf(request.expected_module_type, request.destination);
   data.is_module = true;
@@ -340,7 +363,7 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   data.csp_nonce = options_.nonce;
   data.csp_integrity = options_.integrity_metadata;
   data.csp_parser_disposition = options_.parser_state;
-  data.csp_outside_settings = request.destination == FetchDestination::kWorker;
+  data.csp_outside_settings = outside_settings;
   fetcher->Fetch(std::move(data), std::make_unique<FetchClient>(*this));
 }
 

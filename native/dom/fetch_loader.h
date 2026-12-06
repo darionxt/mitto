@@ -56,7 +56,8 @@ class FetchLoader final : public FetchClient, public BodyLoader {
 
   // FetchClient:
   // A fetch()'s redirect mode and integrity metadata, and its URL, which a
-  // failed integrity check names.
+  // failed integrity check names and which is the Response's unless it was
+  // redirected.
   void SetModes(FetchRedirectMode redirect_mode,
                 std::u16string integrity,
                 GURL url);
