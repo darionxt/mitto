@@ -77,6 +77,13 @@ def _local_frame(source: str) -> str:
     return f'<iframe id=f csp="{_REQUIRED}" {source} onload="log(\'frame load f \' + where(this))"></iframe>'
 
 
+# What a document between the page and a child says: what it hears, and its own frames' load events.
+_MID_HEAD = (
+    "<script>const log = (text) => postMessage.call(parent, 'via mid ' + text, '*');"
+    "onmessage = ({data}) => log(data);"
+    "const where = (frame) => { try { return frame.contentWindow.location.href.replace("
+    "/^http:\\/\\/[^/]*/, ''); } catch (e) { return 'cross'; } };</script>"
+)
 _DATA_URL = "data:text/html," + _Q(_child_script("data"))
 _BLOB_FRAME = (
     "<script>addEventListener('DOMContentLoaded', () => {"
@@ -160,6 +167,24 @@ _CASES: dict[str, tuple[str, int]] = {
         1200,
     ),
 }
+# A form's POST to a frame sends the required policy after its Origin.
+_CASES["form-post"] = (
+    '<iframe id=f name=t csp="' + _REQUIRED + '" onload="log(\'frame load f \' + where(this))"></iframe>'
+    "<form method=post target=t action='http://{B}/child?name=post&acf=*'><input name=a value=1></form>"
+    "<script>document.forms[0].submit();</script>",
+    1200,
+)
+# A srcdoc whose required policy sandboxes its origin has an opaque origin, which an Allow-CSP-From of the page's
+# origin does not name, so its frame, which takes its required policy, is blocked. The srcdoc's own origin, which a Page
+# leaves the page's (Known Gap), is not looked at.
+_CASES["sandboxed-srcdoc-nested"] = (
+    '<iframe csp="'
+    + _REQUIRED
+    + '; sandbox allow-scripts" srcdoc="'
+    + html.escape(_MID_HEAD + _frame("B", "name=deep&acf=" + _Q("http://{A}"), csp=None, fid="g"))
+    + '" onload="log(\'frame load srcdoc\')"></iframe>',
+    1500,
+)
 # The lines of the page's own response.
 _PAGE_LINES = {"sandboxed-parent-srcdoc": [("Content-Security-Policy", "sandbox allow-scripts")]}
 _PIXEL = bytes.fromhex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b")
@@ -215,12 +240,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 lines.append(("Location", "/child?" + after))
                 body = ""
             elif "mid" in q:
-                body = (
-                    "<!doctype html><script>const log = (text) => postMessage.call(parent, 'via mid ' + text, '*');"
-                    "onmessage = ({data}) => log(data);"
-                    "const where = (frame) => { try { return frame.contentWindow.location.href.replace("
-                    "/^http:\\/\\/[^/]*/, ''); } catch (e) { return 'cross'; } };</script>"
-                ) + self.server.fill(q["mid"])
+                body = "<!doctype html>" + _MID_HEAD + self.server.fill(q["mid"])
             elif status == 204:
                 body = ""
             else:
@@ -244,6 +264,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.do_GET()
 
     def log_message(self, format: str, *args: Any) -> None:
         pass

@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <optional>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "base/containers/flat_set.h"
@@ -153,6 +155,8 @@ std::vector<CSPSource> IntersectSources(
     }
   }
 
+  std::set<std::tuple<std::string, std::string, int, std::string, bool, bool>>
+      seen;
   for (const CSPSource& source_a :
        ExpandSchemeStarAndSelf(source_list_a, self)) {
     if (schemes.contains(source_a.scheme)) {
@@ -170,7 +174,11 @@ std::vector<CSPSource> IntersectSources(
       // a list too long to hold. The subsumption that follows is the same.
       if (std::optional<CSPSource> local_match =
               CSPSourcesIntersect(source_a, source_b);
-          local_match && !std::ranges::contains(normalized, *local_match)) {
+          local_match && seen.emplace(local_match->scheme, local_match->host,
+                                      local_match->port, local_match->path,
+                                      local_match->is_host_wildcard,
+                                      local_match->is_port_wildcard)
+                             .second) {
         normalized.push_back(std::move(*local_match));
       }
     }

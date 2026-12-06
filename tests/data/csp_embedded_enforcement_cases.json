@@ -791,6 +791,66 @@
    "console": [
     "Loading the image 'http://{A}/pixel' violates the following Content Security Policy directive: \"img-src 'self'\". The action has been blocked."
    ]
+  },
+  "form-post": {
+   "said": [
+    "frame load f about:blank",
+    "parent load",
+    "frame load f cross",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran post eval refused http://{B}"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "post",
+     "script-src 'unsafe-inline'",
+     [
+      "Host",
+      "Connection",
+      "Content-Length",
+      "Cache-Control",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "Content-Type",
+      "User-Agent",
+      "Origin"
+     ]
+    ]
+   ],
+   "console": []
+  },
+  "sandboxed-srcdoc-nested": {
+   "said": [
+    "frame load srcdoc",
+    "parent load"
+   ],
+   "ran": [
+    "via mid frame load g cross"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "deep",
+     "script-src 'unsafe-inline'; sandbox allow-scripts",
+     [
+      "Host",
+      "Connection",
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "Upgrade-Insecure-Requests",
+      "User-Agent"
+     ]
+    ]
+   ],
+   "console": [
+    "Refused to display 'http://{B}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'script-src 'unsafe-inline'; sandbox allow-scripts'. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
   }
  }
 }

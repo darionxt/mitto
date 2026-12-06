@@ -433,21 +433,33 @@ void ApplyPageRequest(const PageRequest& asked,
 }
 
 // NavigationRequest::SetRequestHeader() of a line that the browser adds to a
-// navigation's request, which Chrome sends right after User-Agent, as
-// Sec-Required-CSP goes, or last where there is none.
+// navigation's request after its own, as Sec-Required-CSP goes: Chrome sends
+// it right after User-Agent, or after the Origin that follows User-Agent, a
+// POST's, as AddAdditionalRequestHeaders() set that before, or last where
+// there is no User-Agent.
 void SetHeaderAfterUserAgent(net::HttpRequestHeaders& headers,
                              std::string_view name,
                              std::string_view value) {
   headers.RemoveHeader(name);
   net::HttpRequestHeaders placed;
+  bool after_user_agent = false;
   bool set = false;
   for (const net::HttpRequestHeaders::HeaderKeyValuePair& line :
        headers.GetHeaderVector()) {
-    placed.SetHeader(line.key, line.value);
-    if (!set && base::EqualsCaseInsensitiveASCII(
-                    line.key, net::HttpRequestHeaders::kUserAgent)) {
+    if (after_user_agent && !base::EqualsCaseInsensitiveASCII(
+                                line.key, net::HttpRequestHeaders::kOrigin)) {
       placed.SetHeader(name, value);
+      after_user_agent = false;
       set = true;
+    }
+    placed.SetHeader(line.key, line.value);
+    if (after_user_agent) {
+      placed.SetHeader(name, value);
+      after_user_agent = false;
+      set = true;
+    } else if (!set && base::EqualsCaseInsensitiveASCII(
+                           line.key, net::HttpRequestHeaders::kUserAgent)) {
+      after_user_agent = true;
     }
   }
   if (!set) {
@@ -4927,6 +4939,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.coep = parent.coep;
         context.dip = parent.dip;
         context.cookie_url = CookieUrlOf(parent);
+        context.response_sandboxed_origin =
+            started->second.response_sandboxed_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
         context.required_csp = std::move(started->second.required_csp);
@@ -5400,6 +5414,10 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
           LastCommittedOriginOf(parent), local_url,
           /*allow_csp_from=*/nullptr, *started.required_csp);
       started.policies.push_back(*started.required_csp);
+      // Its sandbox withholds the document's origin as a response's does.
+      started.response_sandboxed_origin =
+          started.response_sandboxed_origin ||
+          PolicySandboxesOrigin(started.required_csp->header.header_value);
     }
   }
   // IsDocumentToCommitAnonymous(), as the navigation starts.
