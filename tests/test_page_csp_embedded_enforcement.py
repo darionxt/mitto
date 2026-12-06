@@ -233,8 +233,8 @@ _CASES["invalid-then-srcdoc-cross-site"] = (
     ),
     2000,
 )
-# A javascript: URL's result takes the place of the frame's initial about:blank with no commit of the browser, so
-# the frame's next document commits with no new frame.
+# A javascript: URL's result takes the place of the frame's initial about:blank in the renderer alone, and the frame's
+# next document, which the browser commits, still tells it of the element's attributes again, as Chrome's does.
 _CASES["invalid-after-javascript-url"] = (
     _invalid_csp_frame("A", "acf=*").replace(
         "src='http://{A}/child?name=first&acf=*'", "src=\"javascript:'<p>first</p>'\""
