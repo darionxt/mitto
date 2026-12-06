@@ -8,10 +8,14 @@
 
 #include "mitto/navigation_csp.h"
 
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/memory/raw_ref.h"
+#include "base/strings/strcat.h"
 #include "mitto/content_security_policy.h"
 
 namespace mitto {
@@ -174,6 +178,98 @@ bool IsKeepaliveRedirectAllowedByCsp(
       policies, CSPDirectiveName::kConnectSrc, url, url_before_redirects,
       has_followed_redirect, network::SourceLocation(),
       CSPContext::CheckCSPDisposition::kCheckAllCsp));
+}
+
+RequiredCspSetup::RequiredCspSetup() = default;
+RequiredCspSetup::RequiredCspSetup(RequiredCspSetup&&) = default;
+RequiredCspSetup& RequiredCspSetup::operator=(RequiredCspSetup&&) = default;
+RequiredCspSetup::~RequiredCspSetup() = default;
+
+RequiredCspSetup SetupCSPEmbeddedEnforcement(
+    std::string_view csp_attribute,
+    const network::ContentSecurityPolicy* parent_required_csp,
+    const GURL& url) {
+  // HTMLIFrameElement::DidChangeAttributes(): Blink's parse of the attribute,
+  // with no URL, as its 'self' is the frame's, at most one policy.
+  std::vector<network::ContentSecurityPolicy> parsed =
+      network::ParseContentSecurityPolicies(
+          csp_attribute, network::ContentSecurityPolicyType::kEnforce,
+          network::ContentSecurityPolicySource::kHTTP, GURL());
+  std::optional<network::ContentSecurityPolicy> frame_csp_attribute;
+  if (!parsed.empty()) {
+    frame_csp_attribute = std::move(parsed[0]);
+    frame_csp_attribute->self_origin =
+        network::CSPSource(url.GetScheme(), url.GetHost(),
+                           url.EffectiveIntPort(), "", false, false);
+  }
+
+  RequiredCspSetup setup;
+  std::string error_message;
+  if (network::IsValidRequiredCSPAttr(frame_csp_attribute, parent_required_csp,
+                                      error_message)) {
+    setup.required_csp = std::move(frame_csp_attribute);
+    return setup;
+  }
+
+  if (frame_csp_attribute) {
+    setup.console_error =
+        base::StrCat({"The frame 'csp' attribute ('",
+                      frame_csp_attribute->header.header_value,
+                      "') is invalid and will be discarded: ", error_message});
+  }
+
+  if (parent_required_csp) {
+    setup.required_csp = *parent_required_csp;
+  }
+  return setup;
+}
+
+EmbeddedEnforcementCheck::EmbeddedEnforcementCheck() = default;
+EmbeddedEnforcementCheck::EmbeddedEnforcementCheck(EmbeddedEnforcementCheck&&) =
+    default;
+EmbeddedEnforcementCheck& EmbeddedEnforcementCheck::operator=(
+    EmbeddedEnforcementCheck&&) = default;
+EmbeddedEnforcementCheck::~EmbeddedEnforcementCheck() = default;
+
+EmbeddedEnforcementCheck CheckCSPEmbeddedEnforcement(
+    network::ContentSecurityPolicy required_csp,
+    const url::Origin& parent_origin,
+    const GURL& url,
+    const GURL& first_url,
+    const std::optional<network::OriginOrWildcardHeaderValue>& allow_csp_from,
+    base::span<const network::ContentSecurityPolicy> response_policies) {
+  EmbeddedEnforcementCheck check;
+  check.required_csp = std::move(required_csp);
+  if (network::AllowsBlanketEnforcementOfRequiredCSP(
+          parent_origin, url, allow_csp_from ? &*allow_csp_from : nullptr,
+          check.required_csp)) {
+    check.blanket = true;
+    return check;
+  }
+
+  const std::string sanitized_blocked_url =
+      first_url.DeprecatedGetOriginAsURL().spec();
+  if (allow_csp_from && allow_csp_from->is_error_message()) {
+    check.deferred_console.push_back(base::StrCat(
+        {"The value of the 'Allow-CSP-From' response header returned by ",
+         sanitized_blocked_url,
+         " is invalid: ", allow_csp_from->error_message}));
+  }
+
+  if (network::Subsumes(check.required_csp, response_policies)) {
+    return check;
+  }
+
+  check.blocked = true;
+  check.deferred_console.push_back(base::StrCat(
+      {"Refused to display '", sanitized_blocked_url,
+       "' in a frame. The embedder requires it to enforce the following "
+       "Content Security Policy: '",
+       check.required_csp.header.header_value,
+       "'. However, the frame neither accepts that policy using the "
+       "Allow-CSP-From header nor delivers a Content Security Policy which is "
+       "at least as strong as that one."}));
+  return check;
 }
 
 }  // namespace mitto

@@ -6,6 +6,7 @@
 
 #include "mitto/csp_source.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -205,6 +206,104 @@ bool CheckCSPSource(const CSPSource& source,
          SourceAllowHost(source, url) &&
          port_result != PortMatchingResult::kNotMatching &&
          SourceAllowPath(source, url, has_followed_redirect);
+}
+
+std::optional<CSPSource> CSPSourcesIntersect(const CSPSource& source_a,
+                                             const CSPSource& source_b) {
+  CSPSource result;
+  if (MatchScheme(source_a.scheme, source_b.scheme) !=
+      SchemeMatchingResult::kNotMatching) {
+    result.scheme = source_b.scheme;
+  } else if (MatchScheme(source_b.scheme, source_a.scheme) !=
+             SchemeMatchingResult::kNotMatching) {
+    result.scheme = source_a.scheme;
+  } else {
+    return std::nullopt;
+  }
+
+  if (CSPSourceIsSchemeOnly(source_a)) {
+    CSPSource new_result = source_b;
+    new_result.scheme = result.scheme;
+    return new_result;
+  }
+  if (CSPSourceIsSchemeOnly(source_b)) {
+    CSPSource new_result = source_a;
+    new_result.scheme = result.scheme;
+    return new_result;
+  }
+
+  const std::string host_a =
+      base::StrCat({source_a.is_host_wildcard ? "*." : "", source_a.host});
+  const std::string host_b =
+      base::StrCat({source_b.is_host_wildcard ? "*." : "", source_b.host});
+  if (SourceAllowHost(source_a, host_b)) {
+    result.host = source_b.host;
+    result.is_host_wildcard = source_b.is_host_wildcard;
+  } else if (SourceAllowHost(source_b, host_a)) {
+    result.host = source_a.host;
+    result.is_host_wildcard = source_a.is_host_wildcard;
+  } else {
+    return std::nullopt;
+  }
+
+  if (source_b.is_port_wildcard) {
+    result.port = source_a.port;
+    result.is_port_wildcard = source_a.is_port_wildcard;
+  } else if (source_a.is_port_wildcard) {
+    result.port = source_b.port;
+  } else if (SourceAllowPort(source_a, source_b.port, source_b.scheme) !=
+                 PortMatchingResult::kNotMatching &&
+             // A port that `source_a` names is stricter than one that
+             // `source_b` leaves out.
+             !(source_a.port != url::PORT_UNSPECIFIED &&
+               source_b.port == url::PORT_UNSPECIFIED)) {
+    result.port = source_b.port;
+  } else if (SourceAllowPort(source_b, source_a.port, source_a.scheme) !=
+             PortMatchingResult::kNotMatching) {
+    result.port = source_a.port;
+  } else {
+    return std::nullopt;
+  }
+
+  if (SourceAllowPath(source_a, source_b.path)) {
+    result.path = source_b.path;
+  } else if (SourceAllowPath(source_b, source_a.path)) {
+    result.path = source_a.path;
+  } else {
+    return std::nullopt;
+  }
+
+  return result;
+}
+
+bool CSPSourceSubsumes(const CSPSource& source_a, const CSPSource& source_b) {
+  if (MatchScheme(source_a.scheme, source_b.scheme) ==
+      SchemeMatchingResult::kNotMatching) {
+    return false;
+  }
+
+  if (CSPSourceIsSchemeOnly(source_a)) {
+    return true;
+  }
+  if (CSPSourceIsSchemeOnly(source_b)) {
+    return false;
+  }
+
+  if (!SourceAllowHost(source_a,
+                       base::StrCat({source_b.is_host_wildcard ? "*." : "",
+                                     source_b.host}))) {
+    return false;
+  }
+
+  if (source_b.is_port_wildcard && !source_a.is_port_wildcard) {
+    return false;
+  }
+  if (SourceAllowPort(source_a, source_b.port, source_b.scheme) ==
+      PortMatchingResult::kNotMatching) {
+    return false;
+  }
+
+  return SourceAllowPath(source_a, source_b.path);
 }
 
 std::string ToString(const CSPSource& source) {

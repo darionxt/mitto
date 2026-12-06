@@ -25,6 +25,7 @@
 #include "mitto/csp_source.h"
 #include "mitto/csp_source_list.h"
 #include "mitto/is_potentially_trustworthy.h"
+#include "url/origin.h"
 #include "url/url_constants.h"
 #include "url/url_util.h"
 
@@ -1507,6 +1508,203 @@ std::string ToString(CSPDirectiveName name) {
       return "";
   }
   NOTREACHED();
+}
+
+namespace {
+
+// The source list that `policy` gives `directive`, its own or a fallback's,
+// with the directive that it is of, or kUnknown and null for none.
+std::pair<CSPDirectiveName, const CSPSourceList*> GetSourceList(
+    CSPDirectiveName directive,
+    const ContentSecurityPolicy& policy) {
+  for (CSPDirectiveName effective_directive = directive;
+       effective_directive != CSPDirectiveName::kUnknown;
+       effective_directive =
+           CSPFallbackDirective(effective_directive, directive)) {
+    const auto value = policy.directives.find(effective_directive);
+    if (value != policy.directives.end()) {
+      return std::make_pair(effective_directive, &value->second);
+    }
+  }
+  return std::make_pair(CSPDirectiveName::kUnknown, nullptr);
+}
+
+}  // namespace
+
+OriginOrWildcardHeaderValue::OriginOrWildcardHeaderValue() = default;
+OriginOrWildcardHeaderValue::OriginOrWildcardHeaderValue(
+    const OriginOrWildcardHeaderValue&) = default;
+OriginOrWildcardHeaderValue::OriginOrWildcardHeaderValue(
+    OriginOrWildcardHeaderValue&&) = default;
+OriginOrWildcardHeaderValue& OriginOrWildcardHeaderValue::operator=(
+    const OriginOrWildcardHeaderValue&) = default;
+OriginOrWildcardHeaderValue& OriginOrWildcardHeaderValue::operator=(
+    OriginOrWildcardHeaderValue&&) = default;
+OriginOrWildcardHeaderValue::~OriginOrWildcardHeaderValue() = default;
+
+// static
+OriginOrWildcardHeaderValue OriginOrWildcardHeaderValue::NewAllowStar() {
+  OriginOrWildcardHeaderValue value;
+  value.tag = Tag::kAllowStar;
+  return value;
+}
+
+// static
+OriginOrWildcardHeaderValue OriginOrWildcardHeaderValue::NewOrigin(
+    url::Origin origin) {
+  OriginOrWildcardHeaderValue value;
+  value.tag = Tag::kOrigin;
+  value.origin = std::move(origin);
+  return value;
+}
+
+// static
+OriginOrWildcardHeaderValue OriginOrWildcardHeaderValue::NewErrorMessage(
+    std::string message) {
+  OriginOrWildcardHeaderValue value;
+  value.tag = Tag::kErrorMessage;
+  value.error_message = std::move(message);
+  return value;
+}
+
+std::optional<OriginOrWildcardHeaderValue> ParseAllowCSPFromHeader(
+    const std::optional<std::string>& allow_csp_from) {
+  if (!allow_csp_from) {
+    return std::nullopt;
+  }
+
+  const std::string_view trimmed =
+      base::TrimWhitespaceASCII(*allow_csp_from, base::TRIM_ALL);
+
+  if (trimmed == "*") {
+    return OriginOrWildcardHeaderValue::NewAllowStar();
+  }
+
+  const GURL parsed_url(trimmed);
+  if (!parsed_url.is_valid()) {
+    return OriginOrWildcardHeaderValue::NewErrorMessage(
+        "The 'Allow-CSP-From' header contains neither '*' nor a valid origin.");
+  }
+  return OriginOrWildcardHeaderValue::NewOrigin(
+      url::Origin::Create(parsed_url));
+}
+
+bool IsValidRequiredCSPAttr(const std::optional<ContentSecurityPolicy>& policy,
+                            const ContentSecurityPolicy* context,
+                            std::string& error_message) {
+  if (!policy) {
+    return false;
+  }
+
+  if (!policy->report_endpoints.empty() ||
+      // No report directive at all, even without valid endpoints.
+      policy->raw_directives.contains(CSPDirectiveName::kReportURI) ||
+      policy->raw_directives.contains(CSPDirectiveName::kReportTo)) {
+    error_message =
+        "The csp attribute cannot contain the directives 'report-to' or "
+        "'report-uri'.";
+    return false;
+  }
+
+  if (context && !Subsumes(*context, base::span_from_ref(*policy))) {
+    error_message =
+        "The csp attribute Content-Security-Policy is not subsumed by the "
+        "frame's parent csp attribute Content-Security-Policy.";
+    return false;
+  }
+
+  return true;
+}
+
+bool Subsumes(const ContentSecurityPolicy& policy_a,
+              base::span<const ContentSecurityPolicy> policies_b) {
+  if (policy_a.header.type == ContentSecurityPolicyType::kReport) {
+    return true;
+  }
+
+  if (policy_a.directives.empty()) {
+    return true;
+  }
+
+  if (policies_b.empty()) {
+    return false;
+  }
+
+  // The self_origin of each of `policies_b`.
+  const CSPSource* origin_b = &policies_b[0].self_origin;
+
+  // The directives of source lists that subsumption looks at.
+  // https://w3c.github.io/webappsec-csp/#framework-directive-source-list
+  static constexpr CSPDirectiveName kDirectives[] = {
+      CSPDirectiveName::kChildSrc,       CSPDirectiveName::kConnectSrc,
+      CSPDirectiveName::kFontSrc,        CSPDirectiveName::kFrameSrc,
+      CSPDirectiveName::kImgSrc,         CSPDirectiveName::kManifestSrc,
+      CSPDirectiveName::kMediaSrc,       CSPDirectiveName::kObjectSrc,
+      CSPDirectiveName::kScriptSrc,      CSPDirectiveName::kScriptSrcAttr,
+      CSPDirectiveName::kScriptSrcElem,  CSPDirectiveName::kStyleSrc,
+      CSPDirectiveName::kStyleSrcAttr,   CSPDirectiveName::kStyleSrcElem,
+      CSPDirectiveName::kWorkerSrc,      CSPDirectiveName::kBaseURI,
+      CSPDirectiveName::kFrameAncestors, CSPDirectiveName::kFormAction,
+      CSPDirectiveName::kFencedFrameSrc};
+
+  return std::ranges::all_of(kDirectives, [&](CSPDirectiveName directive) {
+    const auto required = GetSourceList(directive, policy_a);
+    if (!required.second) {
+      return true;
+    }
+
+    // The source lists that the enforced policies of `policies_b` give the
+    // directive, their own or a fallback's, such as default-src.
+    std::vector<const CSPSourceList*> returned;
+    for (const ContentSecurityPolicy& policy_b : policies_b) {
+      if (policy_b.header.type == ContentSecurityPolicyType::kReport) {
+        continue;
+      }
+
+      const auto source_list = GetSourceList(directive, policy_b);
+      if (source_list.second) {
+        returned.push_back(source_list.second);
+      }
+    }
+    // Upstream leaves sandbox and disown-opener out too.
+    return CSPSourceListSubsumes(*required.second, returned, required.first,
+                                 origin_b);
+  });
+}
+
+bool AllowCspFromAllowOrigin(
+    const url::Origin& request_origin,
+    const OriginOrWildcardHeaderValue* allow_csp_from) {
+  if (!allow_csp_from) {
+    return false;
+  }
+
+  if (allow_csp_from->is_allow_star()) {
+    return true;
+  }
+
+  return allow_csp_from->is_origin() &&
+         request_origin.IsSameOriginWith(allow_csp_from->origin);
+}
+
+bool AllowsBlanketEnforcementOfRequiredCSP(
+    const url::Origin& request_origin,
+    const GURL& response_url,
+    const OriginOrWildcardHeaderValue* allow_csp_from,
+    ContentSecurityPolicy& required_csp) {
+  if (response_url.SchemeIs(url::kAboutScheme) ||
+      response_url.SchemeIs(url::kDataScheme) || response_url.SchemeIsFile() ||
+      response_url.SchemeIsFileSystem() || response_url.SchemeIsBlob()) {
+    required_csp.self_origin = ComputeSelfOrigin(request_origin.GetURL());
+    return true;
+  }
+
+  if (AllowCspFromAllowOrigin(request_origin, allow_csp_from)) {
+    required_csp.self_origin = ComputeSelfOrigin(response_url);
+    return true;
+  }
+
+  return false;
 }
 
 }  // namespace mitto::network
