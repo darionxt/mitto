@@ -221,8 +221,9 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
     return;
   }
   // HTMLIFrameElement::ParseAttribute() tells the browser of the element's
-  // attributes again when its src, id or name changes, and when its csp or
-  // credentialless attribute does.
+  // attributes again when its src, id or name changes, when its csp or
+  // credentialless attribute does, and when its adauctionheaders comes or
+  // goes in a secure context.
   bool did_change_attributes =
       HasHTMLTagName(u"iframe") &&
       (name.local_name == u"src" || name.local_name == u"id" ||
@@ -311,6 +312,16 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
     const bool credentialless = new_value != nullptr;
     if (credentialless != credentialless_) {
       credentialless_ = credentialless;
+      did_change_attributes = true;
+    }
+  } else if (name.local_name == u"adauctionheaders" &&
+             HasHTMLTagName(u"iframe")) {
+    // HTMLIFrameElement::ParseAttribute(): the browser hears of the element's
+    // attributes again, so of a csp attribute that a value since found
+    // invalid took away.
+    Window* const window = GetDocument().ContextWindow();
+    if (window && window->IsSecureContext() &&
+        (old_value == nullptr) != (new_value == nullptr)) {
       did_change_attributes = true;
     }
   }

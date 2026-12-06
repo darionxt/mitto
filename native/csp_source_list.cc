@@ -104,6 +104,30 @@ base::flat_set<std::string> IntersectSchemesOnly(
   return intersection;
 }
 
+using SourceKey =
+    std::tuple<std::string, std::string, int, std::string, bool, bool>;
+
+SourceKey KeyOf(const CSPSource& source) {
+  return {source.scheme,
+          source.host,
+          source.port,
+          source.path,
+          source.is_host_wildcard,
+          source.is_port_wildcard};
+}
+
+// Each source of `sources` once, in its first place.
+std::vector<CSPSource> UniqueSources(const std::vector<CSPSource>& sources) {
+  std::set<SourceKey> seen;
+  std::vector<CSPSource> unique;
+  for (const CSPSource& source : sources) {
+    if (seen.insert(KeyOf(source)).second) {
+      unique.push_back(source);
+    }
+  }
+  return unique;
+}
+
 // The list's sources with `self`'s scheme where they have none, and *, and
 // 'self' but for an opaque origin, as sources.
 std::vector<CSPSource> ExpandSchemeStarAndSelf(const CSPSourceList& source_list,
@@ -155,30 +179,27 @@ std::vector<CSPSource> IntersectSources(
     }
   }
 
-  std::set<std::tuple<std::string, std::string, int, std::string, bool, bool>>
-      seen;
+  // Each source once and each intersection once, where upstream takes each
+  // pair and keeps what each makes: the next policy's intersection would
+  // otherwise take each copy again, so that a few policies of overlapping
+  // sources would make a list too long to hold, and repeated sources would
+  // make many pairs of one. The subsumption that follows is the same.
+  std::set<SourceKey> seen;
+  const std::vector<CSPSource> sources_b = UniqueSources(source_list_b);
   for (const CSPSource& source_a :
-       ExpandSchemeStarAndSelf(source_list_a, self)) {
+       UniqueSources(ExpandSchemeStarAndSelf(source_list_a, self))) {
     if (schemes.contains(source_a.scheme)) {
       continue;
     }
 
-    for (const CSPSource& source_b : source_list_b) {
+    for (const CSPSource& source_b : sources_b) {
       // A host source that its scheme's source subsumes adds nothing.
       if (schemes.contains(source_b.scheme)) {
         continue;
       }
-      // Each intersection once, where upstream keeps one for each pair that
-      // makes it: the next policy's intersection would otherwise take each
-      // copy again, so that a few policies of overlapping sources would make
-      // a list too long to hold. The subsumption that follows is the same.
       if (std::optional<CSPSource> local_match =
               CSPSourcesIntersect(source_a, source_b);
-          local_match && seen.emplace(local_match->scheme, local_match->host,
-                                      local_match->port, local_match->path,
-                                      local_match->is_host_wildcard,
-                                      local_match->is_port_wildcard)
-                             .second) {
+          local_match && seen.insert(KeyOf(*local_match)).second) {
         normalized.push_back(std::move(*local_match));
       }
     }

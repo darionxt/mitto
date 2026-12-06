@@ -29,7 +29,7 @@ from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 120
 _AS_CHROME: dict[str, Any] = json.loads(
-    (Path(__file__).parent / "data" / "csp_embedded_enforcement_cases.json").read_text()
+    (Path(__file__).parent / "data" / "csp_embedded_enforcement_cases.json").read_text(encoding="utf-8")
 )["record"]
 _HEAD = """<!doctype html><link rel=icon href="data:,"><script>
 const said = [];
@@ -105,6 +105,19 @@ _TRAVERSAL_FRAME = (
     " f.setAttribute('csp', \"script-src 'unsafe-inline'; img-src 'none'\"); f.contentWindow.history.back(); }, 200);"
     " };</script>"
 )
+# An invalid csp attribute leaves the element none, which its frame's navigation hears of only once the element's
+# attributes change again, as its adauctionheaders comes in a secure context.
+_ADAUCTION_FRAME = (
+    _frame("A", "name=first&acf=*", fid="f").replace(
+        "onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'"
+    )
+    + "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
+    " if (loads === 1) setTimeout(() => { f.setAttribute('csp', \"img-src 'none', x\");"
+    " f.src = '/child?name=second'; }, 200);"
+    " else if (loads === 2) setTimeout(() => { f.setAttribute('adauctionheaders', '');"
+    " setTimeout(() => { f.src = '/child?name=third'; }, 100); }, 200);"
+    " };</script>"
+)
 # Each case's markup of the page, with {A} and {B} for the two origins, and how long it waits after its load event.
 _CASES: dict[str, tuple[str, int]] = {
     "blocked": (_frame("B", "name=blocked"), 1200),
@@ -167,6 +180,7 @@ _CASES: dict[str, tuple[str, int]] = {
         1200,
     ),
 }
+_CASES["invalid-then-adauctionheaders"] = (_ADAUCTION_FRAME, 1500)
 # A form's POST to a frame sends the required policy after its Origin.
 _CASES["form-post"] = (
     '<iframe id=f name=t csp="' + _REQUIRED + '" onload="log(\'frame load f \' + where(this))"></iframe>'
