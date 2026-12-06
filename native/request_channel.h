@@ -50,6 +50,9 @@ struct RequestEvent {
   // method of the next hop.
   std::string new_url;
   std::string new_method;
+  // Whether //net made `new_url` https: from http: for the request's
+  // upgrade_if_insecure, as net::RedirectInfo's insecure_scheme_was_upgraded.
+  bool insecure_scheme_was_upgraded = false;
   // How the hop went, for a Page's Performance Timeline, as Chrome's network
   // service gives Blink a response's load timing: //net's times of the hop,
   // the bytes received so far, and whether the cache had the response

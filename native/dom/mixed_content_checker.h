@@ -36,13 +36,6 @@ class MixedContentChecker final {
   // origin is HTTPS's and the URL is not potentially trustworthy.
   static bool IsMixedContent(const url::Origin& origin, const GURL& url);
 
-  // Chrome's browser's ShouldBlockFetchKeepAlive() of a redirect of a keepalive
-  // request of `window`, a fetch's or a beacon's, which is blockable: whether
-  // `url` is mixed content that it blocks, as InWhichFrameIsContentMixed() has
-  // it, but of a host of a local network, with no violation and no console
-  // message.
-  static bool ShouldBlockFetchKeepAlive(Window& window, const GURL& url);
-
   // ShouldBlockFetch() of a window's request, ShouldBlockFetchOnWorker() of a
   // worker's: whether Chrome blocks a request of `request_context` to `url`,
   // as it starts, or at a redirect, with the URL it started at. A mixed one

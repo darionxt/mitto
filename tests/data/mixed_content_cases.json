@@ -834,6 +834,136 @@
    "console": [
     "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
    ]
+  },
+  "keepalive-redirect": {
+   "said": [
+    "beacon true",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dfetch"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/b%3Fn%3Dbeacon"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure Beacon endpoint 'http://b.test:H/b?n=beacon'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=fetch'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "form-get": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form-get' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form-get' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=get'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-post": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form-post' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=post'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form-post' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=post'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-post-307": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?status=307&to=http://b.test:H/landing%3Fn%3D307"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-308": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?status=308&to=http://b.test:H/landing%3Fn%3D308"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-302": {
+   "ended": {
+    "url": "http://b.test:H/landing?n=302",
+    "status": 200
+   },
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "b.test:H",
+     "/landing?n=302"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/landing%3Fn%3D302"
+    ]
+   ],
+   "console": []
+  },
+  "form-get-307": {
+   "ended": {
+    "url": "http://b.test:H/landing?n=get307",
+    "status": 200
+   },
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "b.test:H",
+     "/landing?n=get307"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?status=307&to=http%3A%2F%2Fb.test%3AH%2Flanding%3Fn%3Dget307"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-upgraded": {
+   "ended": {
+    "url": "https://b.test:S/landing?n=upgraded",
+    "status": 200
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "b.test:S",
+     "/landing?n=upgraded"
+    ]
+   ],
+   "console": []
   }
  }
 }

@@ -27,6 +27,7 @@
 #include "mitto/cross_origin_resource_policy.h"
 #include "mitto/frame_ancestors.h"
 #include "mitto/header_rules.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/mime_types.h"
 #include "mitto/mitto.h"
 #include "mitto/page_cache_storage.h"
@@ -61,6 +62,7 @@
 #include "net/cookies/site_for_cookies.h"
 #include "net/http/http_content_disposition.h"
 #include "net/http/http_response_headers.h"
+#include "net/http/http_status_code.h"
 #include "net/http/http_util.h"
 #include "url/origin.h"
 #include "url/scheme_host_port.h"
@@ -536,6 +538,29 @@ bool BlocksCredentialedSubresource(const GURL& url, const GURL& parent_url) {
   return !url::IsSameOriginWith(parent_url, url) ||
          parent_url.username() != url.username() ||
          parent_url.password() != url.password();
+}
+
+// The browser's MixedContentChecker: whether a document of `origin` restricts
+// mixed content, as one of an https: origin does, or of an opaque origin made
+// from one.
+// Upstream: content/browser/renderer_host/mixed_content_checker.cc
+bool RestrictsMixedContent(const url::Origin& origin) {
+  return origin.GetTupleOrPrecursorTupleIfOpaque().scheme() ==
+         url::kHttpsScheme;
+}
+
+// IsInsecureFormAction(), as Chrome's InsecureFormNavigationThrottle asks it
+// of where a top-level navigation of a form's submission from a secure
+// document goes: a URL that is not potentially trustworthy, but for a
+// javascript:, a blob: or a filesystem: URL, which never reach the network.
+// Upstream: components/security_interstitials/core/insecure_form_util.cc
+bool IsInsecureFormAction(const GURL& action) {
+  if (action.SchemeIs(url::kJavaScriptScheme) ||
+      action.SchemeIs(url::kBlobScheme) ||
+      action.SchemeIs(url::kFileSystemScheme)) {
+    return false;
+  }
+  return !net::IsUrlPotentiallyTrustworthy(action);
 }
 
 }  // namespace
@@ -1136,7 +1161,9 @@ class PageHost::ResponseChecks {
     if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED && checks_.navigation_csp) {
       NavigationCspCheck csp = CheckNavigationCsp(
           *checks_.navigation_csp, GURL(event.new_url), first_url_,
-          /*has_followed_redirect=*/true, /*is_response_check=*/false);
+          /*has_followed_redirect=*/true,
+          /*url_upgraded_after_redirect=*/event.insecure_scheme_was_upgraded,
+          /*is_response_check=*/false);
       std::ranges::move(csp.violations, std::back_inserter(violations_));
       if (csp.result != NavigationCspResult::kAllowed) {
         return NetErrorOf(csp.result);
@@ -1164,6 +1191,16 @@ class PageHost::ResponseChecks {
                               }) >= 2) {
       return net::ERR_ABORTED;
     }
+    // InsecureFormNavigationThrottle::WillRedirectRequest(): a 307 or a 308
+    // that keeps a top-level form's POST, which would send the form's data to
+    // an insecure URL, ends the navigation there.
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
+        checks_.secure_form_submission && event.new_method == "POST" &&
+        (event.status == net::HTTP_TEMPORARY_REDIRECT ||
+         event.status == net::HTTP_PERMANENT_REDIRECT) &&
+        IsInsecureFormAction(GURL(event.new_url))) {
+      return net::ERR_BLOCKED_BY_CLIENT;
+    }
     if (!AllowsByCors(event) || !AllowsRedirectLocation(event)) {
       return net::ERR_FAILED;
     }
@@ -1182,6 +1219,19 @@ class PageHost::ResponseChecks {
         return net::ERR_BLOCKED_BY_CSP;
       }
       follow_error_ = net::ERR_BLOCKED_BY_CSP;
+    }
+    // Then, while the document lives, ShouldBlockFetchKeepAlive() of where
+    // the redirect goes, from the document's top-level document, then its
+    // own, as InWhichFrameIsContentMixed() has it, but for a host of a local
+    // network, with no word to the document: the request ends with ERR_FAILED
+    // once the Page lets the redirect go. Once the document has gone, there
+    // is no such check.
+    if (event.type == MITTO_EVENT_REDIRECT_FOLLOWED &&
+        checks_.keepalive_restricts_mixed_content && !detached_ &&
+        follow_error_ == net::OK &&
+        !net::IsUrlPotentiallyTrustworthy(GURL(event.new_url)) &&
+        !network::IsUrlLocalNetworkRequest(GURL(event.new_url))) {
+      follow_error_ = net::ERR_FAILED;
     }
     // ResourceLoader::WillFollowRedirect(): FetchContext::CanRequest() blocks
     // a redirect of a subresource's as it blocks its first URL, after the
@@ -2300,17 +2350,31 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       return;
     }
   }
+  // InsecureFormNavigationThrottle holds a top-level navigation of a form's
+  // submission from a document of an https: origin, an opaque one's made from
+  // one included, as it starts and at each redirect
+  // (IsInsecureFormActionOnSecureSource()).
+  const bool secure_form_submission = top_level && asked.form_submission &&
+                                      RestrictsMixedContent(document_origin);
   // NavigationRequest::BeginNavigationImpl(): CheckContentSecurityPolicy() as
   // the navigation starts, before CheckCredentialedSubresource(), whose
-  // violations go to their documents before the navigation's end.
+  // violations go to their documents before the navigation's end. A frame's
+  // navigation that its parent's policies upgrade goes on at the new URL, as
+  // if it had started there, and the network upgrades its redirects.
   int csp_error = net::OK;
+  bool upgraded_by_parent = false;
   if (navigation_csp && url.is_valid() && url.SchemeIsHTTPOrHTTPS()) {
     NavigationCspCheck check =
         CheckNavigationCsp(*navigation_csp, url, url,
                            /*has_followed_redirect=*/false,
+                           /*url_upgraded_after_redirect=*/false,
                            /*is_response_check=*/false);
     SendViolations(std::move(check.violations));
     csp_error = NetErrorOf(check.result);
+    if (check.upgraded_url) {
+      url = *std::move(check.upgraded_url);
+      upgraded_by_parent = true;
+    }
   }
   // These fail as such a request fails in Chrome, and the Page goes on.
   int net_error = net::OK;
@@ -2330,6 +2394,10 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     // document, as the parent's console is warned.
     WarnOfCredentialedSubresource();
     net_error = net::ERR_ABORTED;
+  } else if (secure_form_submission && IsInsecureFormAction(url)) {
+    // InsecureFormNavigationThrottle::WillStartRequest(), whose request never
+    // goes, as Chrome's browser commits its warning in its place.
+    net_error = net::ERR_BLOCKED_BY_CLIENT;
   } else if (!request_template) {
     net_error = net::ERR_NOT_IMPLEMENTED;
   } else if (document_origin.opaque() && !context.is_worker &&
@@ -2463,6 +2531,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     options.follow_redirects = false;
   }
   ApplyPageRequest(asked, headers, options);
+  if (upgraded_by_parent) {
+    options.upgrade_if_insecure = true;
+  }
   if (context.is_worker) {
     PutOriginAfterUserAgent(headers);
   }
@@ -2647,12 +2718,17 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       .parent_embedder_policy = std::move(parent_embedder_policy),
       .parent_origin = std::move(parent_origin),
       .parent_committed_url = std::move(parent_committed_url),
-      .navigation_csp = std::move(navigation_csp)};
+      .navigation_csp = std::move(navigation_csp),
+      .secure_form_submission = secure_form_submission};
   // KeepAliveURLLoader holds the redirects that Chrome's browser follows of a
   // document's keepalive request, a deferred one's too, to the document's
   // policy container.
   if (checks.browser_follows_redirects) {
     checks.keepalive_policies = context.policy_container;
+    checks.keepalive_restricts_mixed_content =
+        RestrictsMixedContent(
+            LastCommittedOriginOf(TopDocumentOf(context_id))) ||
+        RestrictsMixedContent(LastCommittedOriginOf(context_id));
   }
   if (asked.deferred) {
     deferred_bytes_ += deferred_size;
@@ -3340,7 +3416,8 @@ bool PageHost::BlocksNavigationResponseByCsp(Request& request,
   }
   NavigationCspCheck check = CheckNavigationCsp(
       *csp, GURL(event.url), request.first_url(),
-      /*has_followed_redirect=*/event.redirected, /*is_response_check=*/true);
+      /*has_followed_redirect=*/event.redirected,
+      /*url_upgraded_after_redirect=*/false, /*is_response_check=*/true);
   SendViolations(std::move(check.violations));
   if (check.result == NavigationCspResult::kAllowed) {
     return false;
@@ -5609,7 +5686,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     return;
   }
   const NavigationRecord& record = found->second;
-  const GURL url(traversal.url);
+  GURL url(traversal.url);
   // The caller hears of the top-level frame's navigations, not a frame's.
   if (top_level) {
     PageEvent started;
@@ -5755,12 +5832,13 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   // CheckContentSecurityPolicy() holds a history navigation of a frame to its
   // parent's frame-src as it starts, and at each redirect and its response,
-  // with no place that it began.
+  // with no place that it began, and the parent's upgrade-insecure-requests
+  // upgrades it as it does any navigation of the frame.
   NavigationCsp navigation_csp;
   navigation_csp.parent = NavigationCspDocumentOf(parent);
-  NavigationCspCheck start = CheckNavigationCsp(navigation_csp, url, url,
-                                                /*has_followed_redirect=*/false,
-                                                /*is_response_check=*/false);
+  NavigationCspCheck start = CheckNavigationCsp(
+      navigation_csp, url, url, /*has_followed_redirect=*/false,
+      /*url_upgraded_after_redirect=*/false, /*is_response_check=*/false);
   SendViolations(std::move(start.violations));
   error_page_console_.erase(document);
   failed_frame_navigations_.erase(document);
@@ -5770,6 +5848,10 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     ended.net_error = NetErrorOf(start.result);
     channel_->Send(EncodeResponseEnded(ended));
     return;
+  }
+  if (start.upgraded_url) {
+    url = *std::move(start.upgraded_url);
+    options.upgrade_if_insecure = true;
   }
   // SetupCSPEmbeddedEnforcement(), with the frame's csp attribute as it is
   // now, as for any navigation of the frame.

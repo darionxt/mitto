@@ -570,6 +570,7 @@ NavigationCspResult CheckLocalNavigationCsp(
   }
   NavigationCspCheck check =
       CheckNavigationCsp(csp, url, url, /*has_followed_redirect=*/false,
+                         /*url_upgraded_after_redirect=*/false,
                          /*is_response_check=*/false);
   ReportBrowserViolations(check.violations, &origin_window, parent);
   return check.result;
@@ -953,9 +954,9 @@ bool AllowsLocalNavigationResponse(const Window& window,
   csp.parent = NavigationCspDocumentOf(
       *parent, kParent, *request.parent_content_security_policies);
   csp.source_location = request.source_location;
-  NavigationCspCheck check = CheckNavigationCsp(csp, request.url, request.url,
-                                                /*has_followed_redirect=*/false,
-                                                /*is_response_check=*/true);
+  NavigationCspCheck check = CheckNavigationCsp(
+      csp, request.url, request.url, /*has_followed_redirect=*/false,
+      /*url_upgraded_after_redirect=*/false, /*is_response_check=*/true);
   ReportBrowserViolations(check.violations, /*initiator=*/nullptr, parent);
   return check.result == NavigationCspResult::kAllowed;
 }

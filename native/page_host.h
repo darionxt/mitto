@@ -798,6 +798,14 @@ class PageHost final : public PageChannel::Delegate {
     // connect-src KeepAliveURLLoader::WillFollowRedirect() holds each of them
     // to, as the container is then.
     scoped_refptr<PolicyContainer> keepalive_policies;
+    // Whether the document's top-level document or its own restricts mixed
+    // content, which KeepAliveURLLoader::WillFollowRedirect() holds the
+    // redirects to while the document lives.
+    bool keepalive_restricts_mixed_content = false;
+    // A top-level navigation of a form's submission from a document of an
+    // https: origin, which InsecureFormNavigationThrottle ends at a 307 or a
+    // 308 of its POST to an insecure URL.
+    bool secure_form_submission = false;
   };
 
   // Starts a request numbered `number`, whose client is a Request that

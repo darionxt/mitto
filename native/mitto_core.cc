@@ -1036,6 +1036,8 @@ class RequestJob final : public net::URLRequest::Delegate,
     RequestEvent redirect = ResponseEvent(MITTO_EVENT_REDIRECT_FOLLOWED);
     redirect.new_url = redirect_info.new_url.spec();
     redirect.new_method = redirect_info.new_method;
+    redirect.insecure_scheme_was_upgraded =
+        redirect_info.insecure_scheme_was_upgraded;
     if (const int error = client_->CheckResponse(redirect); error != net::OK) {
       Finish(error);
       return;

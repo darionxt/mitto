@@ -337,6 +337,13 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _STRICT,
         600,
     ),
+    # And ones whose redirects go to an insecure URL with no user or password.
+    "keepalive-redirect": (
+        "<script>log('beacon ' + navigator.sendBeacon('{PAGE}/redirect?to={INS}/b%3Fn%3Dbeacon', 'x'));"
+        " ask('fetch', fetch('{PAGE}/redirect?to={INS}/x%3Fn%3Dfetch', {keepalive: true, mode: 'no-cors'}));</script>",
+        [],
+        600,
+    ),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -396,6 +403,50 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         600,
     ),
 }
+# Top-level form submissions from the page's load event, which leave the page, so each case says how the navigation
+# ended, with the URL and the status of the document that it loaded or the net error that ended it. A form of an https:
+# page that goes to an insecure URL, or that a 307 or a 308 keeps a POST of and takes there, never sends that request:
+# Chrome shows its warning in the page's place, ERR_BLOCKED_BY_CLIENT, where a Page keeps the form's document. A 302
+# that makes the POST a GET, and a GET that a 307 takes there, go.
+_SUBMIT = "<script>addEventListener('load', () => document.getElementById('f').submit());</script>"
+_FORMS: dict[str, tuple[str, list[tuple[str, str]], int]] = {
+    "form-get": ("<form id=f action='{INS}/landing'><input name=n value=get></form>" + _SUBMIT, [], 0),
+    "form-post": (
+        "<form id=f method=post action='{INS}/landing?n=post'><input name=v value=1></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-post-307": (
+        "<form id=f method=post action='{PAGE}/redirect?status=307&to={INS}/landing%3Fn%3D307'>"
+        "<input name=v value=1></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-post-308": (
+        "<form id=f method=post action='{PAGE}/redirect?status=308&to={INS}/landing%3Fn%3D308'>"
+        "<input name=v value=1></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-post-302": (
+        "<form id=f method=post action='{PAGE}/redirect?to={INS}/landing%3Fn%3D302'><input name=v value=1></form>"
+        + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-get-307": (
+        "<form id=f action='{PAGE}/redirect'><input name=status value=307>"
+        "<input name=to value='{INS}/landing?n=get307'></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    # The page's policy upgrades the action, so the form goes to https:.
+    "form-post-upgraded": (
+        "<form id=f method=post action='{UPG}/landing?n=upgraded'><input name=v value=1></form>" + _SUBMIT,
+        _UIR,
+        0,
+    ),
+}
 # The cases whose page is of http://x.test.
 _HTTP_PAGES = frozenset({"upgrades-ping-srcdoc", "upgrades-same-origin"})
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -441,8 +492,9 @@ class Servers:
         )
 
     def clean(self, text: str) -> str:
-        """`text` with each server's port as S or H, and a blob: URL's random UUID as UUID."""
+        """`text` with each server's port as S or H, a form's encoded one too, and a blob: URL's random UUID as UUID."""
         text = text.replace(f":{self.s}", ":S").replace(f":{self.h}", ":H")
+        text = text.replace(f"%3A{self.s}", "%3AS").replace(f"%3A{self.h}", "%3AH")
         return _BLOB_UUID.sub("UUID", text)
 
     def close(self) -> None:
@@ -477,7 +529,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         servers = self.server.servers
         path, _, query = self.path.partition("?")
         q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
-        if path[1:] not in _CASES:
+        page = _CASES.get(path[1:]) or _FORMS.get(path[1:])
+        if page is None:
             asked = [
                 "tls" if self.server.is_tls else "plain",
                 self.command,
@@ -492,8 +545,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         status = 200
         content_type = "text/plain"
         body = b"ok"
-        if path[1:] in _CASES:
-            markup, case_lines, wait = _CASES[path[1:]]
+        if page is not None:
+            markup, case_lines, wait = page
             lines += [(name, servers.fill(value)) for name, value in case_lines]
             content_type = "text/html; charset=utf-8"
             body = (_HEAD.replace("WAIT", str(wait)) + servers.fill(markup)).encode()
@@ -509,9 +562,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             content_type = "image/gif"
             body = _PIXEL
         elif path == "/redirect":
-            status = 302
+            status = int(q.get("status", "302"))
             lines.append(("Location", q["to"]))
             body = b""
+        elif path == "/landing":
+            content_type = "text/html; charset=utf-8"
+            body = b'<!doctype html><link rel=icon href="data:,"><title>landed</title>'
         elif path == "/s.js":
             content_type = "text/javascript"
             body = b"log('script ran');"
@@ -603,4 +659,21 @@ def test_mixed_content_is_held_to_as_chrome_holds_it(name: str) -> None:
         asked = sorted(servers.asked)
     assert said == [line for line in expected["said"] if not line.startswith(_CONNECTED)]
     assert asked == [line for line in expected["asked"] if line[3] != "/ws"]
+    assert console == expected["console"]
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("name", list(_FORMS))
+def test_a_top_level_form_to_an_insecure_url_goes_as_in_chrome(name: str) -> None:
+    expected = _AS_CHROME[name]
+    with _page_of(name) as (page, servers):
+        try:
+            navigation = page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+            ended: dict[str, Any] = {"url": servers.clean(navigation.url), "status": navigation.status}
+        except mitto.RequestError as error:
+            ended = {"net_error": error.net_error}
+        console = sorted(servers.clean(message.text) for message in page.console_messages)
+        asked = sorted(servers.asked)
+    assert ended == expected["ended"]
+    assert asked == expected["asked"]
     assert console == expected["console"]
