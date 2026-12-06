@@ -2898,12 +2898,14 @@ std::string EncodeDocumentEvicted(uint64_t document) {
 
 std::string EncodeFrameAttributes(uint64_t document,
                                   bool credentialless,
-                                  bool downloads_sandboxed) {
+                                  bool downloads_sandboxed,
+                                  std::string_view csp_attribute) {
   const char attributes = static_cast<char>(
       (credentialless ? kCredentiallessAttribute : 0) |
       (downloads_sandboxed ? kDownloadsSandboxedAttribute : 0));
-  return EncodeDocumentFrame(PageMessage::kFrameAttributes, document,
-                             std::string_view(&attributes, 1));
+  return EncodeDocumentFrame(
+      PageMessage::kFrameAttributes, document,
+      base::StrCat({std::string_view(&attributes, 1), csp_attribute}));
 }
 
 bool NamesDocument(PageMessage type) {
@@ -3424,8 +3426,8 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       return frame;
     }
-    case PageMessage::kFrameAttributes:
-      if (payload.size() != 1) {
+    case PageMessage::kFrameAttributes: {
+      if (payload.empty()) {
         return base::unexpected(
             WrongSize("frame's attributes", payload.size()));
       }
@@ -3437,7 +3439,21 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
           (static_cast<uint8_t>(payload[0]) & kCredentiallessAttribute) != 0;
       frame.frame_downloads_sandboxed = (static_cast<uint8_t>(payload[0]) &
                                          kDownloadsSandboxedAttribute) != 0;
+      // RenderFrameHostImpl::DidChangeIframeAttributes(): the csp attribute
+      // goes out as Sec-Required-CSP, so the browser takes none that is no
+      // header value of ASCII (ValidateIframeAttributeHeaderValue()).
+      const std::string_view csp_attribute =
+          std::string_view(payload).substr(1);
+      if (!base::IsStringASCII(csp_attribute) ||
+          !IsValidHeaderValue(csp_attribute) ||
+          csp_attribute.size() > kMaxCspAttributeSize) {
+        return base::unexpected(
+            "a frame's csp attribute that is not a header value of ASCII of "
+            "at most 4096 bytes");
+      }
+      frame.frame_csp_attribute = std::string(csp_attribute);
       return frame;
+    }
     case PageMessage::kDocumentStored:
     case PageMessage::kDocumentRestored:
     case PageMessage::kDocumentEvicted:

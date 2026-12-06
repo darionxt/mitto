@@ -136,7 +136,7 @@ class PageFrame final : public NavigationClient, public Frame {
                          bool replace_current_item) override;
   void Detach() override;
   NavigationRateLimiter& GetNavigationRateLimiter() override;
-  void DidChangeCredentialless() override;
+  void DidChangeIframeAttributes() override;
   void CommitXsltResult(std::u16string source,
                         const std::u16string& mime_type,
                         const std::optional<std::u16string>& encoding) override;
@@ -660,8 +660,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // Whether the frame's element is credentialless now.
   bool OwnerCredentialless() const;
   // Tells the Session the frame's attributes, which its next navigation takes:
-  // whether its element is credentialless, and whether its sandbox withholds
-  // downloads, as RenderFrameHostImpl hears them.
+  // its element's csp value and whether it is credentialless, as the element
+  // last told of them, and whether its sandbox withholds downloads, as
+  // RenderFrameHostImpl hears them.
   void SendFrameAttributes(bool downloads_sandboxed);
   // IsDocumentToCommitAnonymous(): whether a document that the frame
   // navigates to now is credentialless, as its element is, or its parent's
@@ -782,6 +783,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // Whether the frame's sandbox withholds downloads, as the Session last
   // heard it, which it hears of before a navigation whose sandbox differs.
   bool sent_downloads_sandboxed_ = false;
+  // The csp value of the frame's element in UTF-8, empty for none, and whether
+  // it is credentialless, as the element last told the browser of them
+  // (HTMLIFrameElement::DidChangeAttributes()). An invalid csp value leaves
+  // the element none but tells of it only with its next change.
+  std::string sent_csp_attribute_;
+  bool sent_credentialless_ = false;
   // Whether a sandbox, its frame's or its response's, gives the document an
   // opaque origin in Chrome. The Page makes the frame's own; a response's is a
   // Known Gap, which only the Session's isolation tells of.

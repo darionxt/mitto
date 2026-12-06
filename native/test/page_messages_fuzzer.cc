@@ -349,11 +349,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
               payload);
           break;
         case mitto::PageMessage::kFrameAttributes:
-          CHECK_EQ(mitto::EncodeFrameAttributes(
-                       frame->document, frame->frame_credentialless,
-                       frame->frame_downloads_sandboxed)
-                       .substr(mitto::kFrameHeaderSize),
-                   payload);
+          CHECK(base::IsStringASCII(frame->frame_csp_attribute));
+          CHECK(mitto::IsValidHeaderValue(frame->frame_csp_attribute));
+          CHECK_LE(frame->frame_csp_attribute.size(),
+                   mitto::kMaxCspAttributeSize);
+          CHECK_EQ(
+              mitto::EncodeFrameAttributes(
+                  frame->document, frame->frame_credentialless,
+                  frame->frame_downloads_sandboxed, frame->frame_csp_attribute)
+                  .substr(mitto::kFrameHeaderSize),
+              payload);
           break;
         case mitto::PageMessage::kDocumentStored:
         case mitto::PageMessage::kDocumentRestored:

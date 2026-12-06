@@ -3,10 +3,13 @@
 // document that has a frame, it makes a child frame of that frame, named by
 // its name, and navigates it to its src, or to about:blank; a change of its src
 // navigates the frame again; and once it leaves the document, the frame goes.
-// Its load event fires once its frame's window's has.
+// Its load event fires once its frame's window's has. An iframe keeps its csp
+// attribute as HTMLIFrameElement checks it.
 //
 // Upstream: third_party/blink/renderer/core/html/html_frame_owner_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element_base.cc
+// Upstream: third_party/blink/renderer/core/html/html_iframe_element.cc
+// Upstream: third_party/blink/renderer/platform/network/content_security_policy_parsers.cc
 
 #ifndef MITTO_DOM_HTML_FRAME_OWNER_ELEMENT_H_
 #define MITTO_DOM_HTML_FRAME_OWNER_ELEMENT_H_
@@ -79,6 +82,12 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // Whether it is an iframe whose credentialless attribute makes the documents
   // that its frame navigates to credentialless.
   bool IsCredentialless() const { return credentialless_; }
+  // An iframe's csp attribute, the policy that it requires the documents that
+  // its frame navigates to to enforce, or nullopt for none or for a value that
+  // Blink refuses.
+  const std::optional<std::u16string>& RequiredCsp() const {
+    return required_csp_;
+  }
   // What it lets a document that its frame navigates to inherit of its own
   // document's permissions policy, which an iframe's allow says.
   const ParsedPolicy& GetContainerPolicy() const { return container_policy_; }
@@ -179,6 +188,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::u16string frame_name_;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
   bool credentialless_ = false;
+  std::optional<std::u16string> required_csp_;
   ParsedPolicy container_policy_;
   // An iframe's featurePolicy.
   cppgc::Member<PermissionsPolicy> feature_policy_;

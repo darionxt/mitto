@@ -390,9 +390,7 @@ void PageFrame::Start(const PageConnection& connection) {
   AttachWindow(connection, committed);
   // HTMLFrameOwnerElement::LoadOrRedirectSubframe() tells the browser of the
   // element's attributes once the frame is made.
-  if (OwnerCredentialless()) {
-    DidChangeCredentialless();
-  }
+  DidChangeIframeAttributes();
 }
 
 v8::Local<v8::Context> PageFrame::context() const {
@@ -590,9 +588,22 @@ bool PageFrame::PendingCredentialless() const {
           parent_->window_->GetDocument().InCredentiallessPartition());
 }
 
-void PageFrame::DidChangeCredentialless() {
+void PageFrame::DidChangeIframeAttributes() {
   // RenderFrameHostImpl::DidChangeIframeAttributes(), which the frame's next
-  // navigation takes, not its document now.
+  // navigation takes, not its document now. The Session hears of a change of
+  // what it keeps only.
+  const HTMLFrameOwnerElement* const owner = owner_.Get();
+  std::string csp_attribute;
+  if (owner && owner->RequiredCsp()) {
+    csp_attribute = base::UTF16ToUTF8(*owner->RequiredCsp());
+  }
+  const bool credentialless = OwnerCredentialless();
+  if (csp_attribute == sent_csp_attribute_ &&
+      credentialless == sent_credentialless_) {
+    return;
+  }
+  sent_csp_attribute_ = std::move(csp_attribute);
+  sent_credentialless_ = credentialless;
   SendFrameAttributes(sent_downloads_sandboxed_);
 }
 
@@ -938,8 +949,8 @@ void PageFrame::SendFrameAttributes(bool downloads_sandboxed) {
   sent_downloads_sandboxed_ = downloads_sandboxed;
   runner_->sender()->SendFromContext(
       window_->DocumentId(),
-      EncodeFrameAttributes(window_->DocumentId(), OwnerCredentialless(),
-                            downloads_sandboxed));
+      EncodeFrameAttributes(window_->DocumentId(), sent_credentialless_,
+                            downloads_sandboxed, sent_csp_attribute_));
 }
 
 bool PageFrame::WaitsForJavaScriptUrls(base::OnceClosure again) {
