@@ -11,6 +11,7 @@
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
+#include "mitto/url_user_info.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -269,8 +270,28 @@ bool AllowsRedirect(ExecutionContext& context,
   // ensure that violations are sent.
   ExecutionContext::CheckCSPForRequest(csp, checks.request_context,
                                        new_url_prior_upgrade, options);
-  return ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
-                                                new_url, options) &&
+  if (!ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
+                                              new_url, options)) {
+    return false;
+  }
+  // Then CanRequest() blocks a URL with a user or a password, which the
+  // Session ends once the Page lets the redirect go, before mixed content,
+  // which then says nothing of it, but not an XMLHttpRequest's, which
+  // ShouldBlockFetchAsCredentialedSubresource() leaves to the CORS check. A
+  // module worker's top-level graph is held to its creator's URL.
+  bool credentialed = false;
+  if (checks.request_context !=
+      ContentSecurityPolicy::RequestContext::kXmlHttpRequest) {
+    if (checks.outside_settings && !context.IsWindow()) {
+      const WorkerGlobalScope& worker =
+          static_cast<WorkerGlobalScope&>(context);
+      credentialed = IsBlockedCredentialedSubresource(
+          new_url, UserInfoOf(worker.OutsideUrl()), worker.OutsideOrigin());
+    } else {
+      credentialed = context.BlocksCredentialedSubresource(new_url);
+    }
+  }
+  return credentialed ||
          !MixedContentChecker::ShouldBlockFetch(
              context, checks.request_context, checks.url_before_redirects,
              new_url, options.reporting, checks.outside_settings);

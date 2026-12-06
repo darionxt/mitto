@@ -4,8 +4,8 @@ Each case is a page of https://a.test, served over TLS with the private test cer
 both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
-it. One case is a page of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and the
-TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server. The page
+it. Two cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
+the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server. The page
 logs what each request came to, and its securitypolicyviolation events, and the servers keep each request that reached
 them, with whether it came over TLS and a ping's Ping-From. The expected values in tests/data/mixed_content_cases.json are what
 headless Chrome for Testing 157.0.8103.79 gave for the same pages, with the same host rules and the same certificate
@@ -135,7 +135,8 @@ _WEBSOCKET = (
 # Each case's markup of the page, with {INS} for an insecure origin that a request reaches in the clear, {UPG} for one
 # that a request reaches only once upgraded, {SEC} for that one's https: origin, {LOCAL} for an insecure one of a local
 # network, {PAGE} and {PAGEINS} for the page's own origin and its http: twin, and {WS}, {UWS} and {LWS} for the ws: URLs
-# of the first two and the last, the lines of its response, and how long it waits after its load event.
+# of the first two and the last, the lines of its response, whose values take the same, and how long it waits after
+# its load event.
 _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     # Chrome upgrades an image of itself, but not one that a srcset or a picture element chose, which it blocks, and
     # whose preload, which the preload scanner makes of an image in a picture element, is an image's.
@@ -292,6 +293,31 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _UIR,
         600,
     ),
+    # A fetch() and a beacon that connect-src lets go as they are, which the policy upgrades to URLs that it refuses, as
+    # a source of an http: URL with a port of its own matches no https: URL.
+    "upgrades-connect-src": (
+        "<script>ask('fetch', fetch('{UPG}/x?n=fetch'));"
+        " log('beacon ' + navigator.sendBeacon('{UPG}/b?n=beacon', 'x'));"
+        " setTimeout(() => log('entries ' + performance.getEntriesByType('resource')"
+        ".map((e) => e.initiatorType + ' ' + e.name).sort().join(', ')), 300);</script>",
+        [*_UIR, ("Content-Security-Policy", "connect-src {UPG}")],
+        600,
+    ),
+    # A fetch() of mode same-origin from an http: page to a URL of its origin, which the policy upgrades to another.
+    "upgrades-same-origin": (
+        "<script>ask('fetch', fetch('/x?n=same', {mode: 'same-origin'}));"
+        " setTimeout(() => log('entries ' + performance.getEntriesByType('resource')"
+        ".map((e) => e.initiatorType + ' ' + e.name).sort().join(', ')), 300);</script>",
+        _UIR,
+        600,
+    ),
+    # A script whose redirect goes to an insecure URL with a user and a password, which Chrome blocks for those before
+    # it asks whether it is mixed content, so block-all-mixed-content reports nothing.
+    "script-redirect-credentials": (
+        _script("script", "{PAGE}/redirect?to=http://u:p@b.test:{H}/s.js%3Fn%3Dcredentials"),
+        _STRICT,
+        600,
+    ),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -352,7 +378,7 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     ),
 }
 # The cases whose page is of http://x.test.
-_HTTP_PAGES = frozenset({"upgrades-ping-srcdoc"})
+_HTTP_PAGES = frozenset({"upgrades-ping-srcdoc", "upgrades-same-origin"})
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,
@@ -449,7 +475,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         body = b"ok"
         if path[1:] in _CASES:
             markup, case_lines, wait = _CASES[path[1:]]
-            lines += case_lines
+            lines += [(name, servers.fill(value)) for name, value in case_lines]
             content_type = "text/html; charset=utf-8"
             body = (_HEAD.replace("WAIT", str(wait)) + servers.fill(markup)).encode()
         elif path == "/worker.js":

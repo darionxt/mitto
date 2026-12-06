@@ -546,10 +546,14 @@ bool Navigator::SendBeacon(const std::u16string& url_string,
   const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
       window, ContentSecurityPolicy::RequestContext::kBeacon, request_url);
   // ResourceFetcher::PrepareRequest() asks FrameFetchContext::CanRequest()
-  // before StartLoad() holds the request to the keepalive quota: one whose URL
-  // has a user or a password is blocked, then mixed content, and last a URL
-  // that may be dangling markup, with an entry of its own.
-  if (window.BlocksCredentialedSubresource(request_url) ||
+  // before StartLoad() holds the request to the keepalive quota: the enforced
+  // policies again, of the URL that the upgrade may have changed, which a
+  // source of an http: URL with its port refuses (CheckCSPSource()), then one
+  // whose URL has a user or a password is blocked, then mixed content, and
+  // last a URL that may be dangling markup, with an entry of its own.
+  if (!window.AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kBeacon, request_url) ||
+      window.BlocksCredentialedSubresource(request_url) ||
       MixedContentChecker::ShouldBlockFetch(
           window, ContentSecurityPolicy::RequestContext::kBeacon, request_url,
           request_url, ContentSecurityPolicy::ReportingDisposition::kReport) ||

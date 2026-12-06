@@ -596,6 +596,47 @@
    ],
    "console": []
   },
+  "upgrades-connect-src": {
+   "said": [
+    "beacon false",
+    "entries beacon https://b.test:S/b?n=beacon, fetch https://b.test:S/x?n=fetch",
+    "fetch TypeError: Failed to fetch",
+    "load",
+    "violation connect-src https://b.test:S/b?n=beacon enforce",
+    "violation connect-src https://b.test:S/x?n=fetch enforce"
+   ],
+   "asked": [],
+   "console": [
+    "Connecting to 'https://b.test:S/b?n=beacon' violates the following Content Security Policy directive: \"connect-src http://b.test:S\". The action has been blocked.",
+    "Connecting to 'https://b.test:S/x?n=fetch' violates the following Content Security Policy directive: \"connect-src http://b.test:S\". The action has been blocked."
+   ]
+  },
+  "upgrades-same-origin": {
+   "said": [
+    "entries fetch https://x.test/x?n=same",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Unsafe attempt to load URL https://x.test/x?n=same from frame with URL http://x.test/upgrades-same-origin. Domains, protocols and ports must match.\n"
+   ]
+  },
+  "script-redirect-credentials": {
+   "said": [
+    "load",
+    "script error"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://u:p@b.test:H/s.js%3Fn%3Dcredentials"
+    ]
+   ],
+   "console": []
+  },
   "upgrades-response-url": {
    "said": [
     "fetch http://b.test:S/x?n=url false",

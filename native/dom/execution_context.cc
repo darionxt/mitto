@@ -47,6 +47,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/url_user_info.h"
 #include "url/url_constants.h"
 #include "v8/include/v8-context.h"
@@ -923,20 +924,28 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   loader->SetModes(request->redirect_mode(), request->integrity(),
                    request->url());
   // Its ResourceFetcher holds it to the report-only policies again before
-  // anything else, a preload's match too; the enforced ones have let it go.
-  // A URL of a scheme that the Fetch API does not support never reaches it.
-  // Then upgrade-insecure-requests upgrades it, and CanRequest() blocks it
-  // if it is mixed content, and last if it may be dangling markup, which
-  // fails it as a blocked request: its entry comes now, and its failure from
-  // a task, which an abort right after it beats. A preload matches the URL
-  // that the request goes to.
+  // anything else, a preload's match too. A URL of a scheme that the Fetch
+  // API does not support never reaches it. Then upgrade-insecure-requests
+  // upgrades it, and CanRequest() holds the URL that it goes to to the mode
+  // same-origin and to the enforced policies again, which an upgraded URL may
+  // fail where its http: URL passed, as an http: URL of the context's origin
+  // goes to another, and a source of an http: URL with its port matches no
+  // https: URL of that port (CheckCSPSource()). Then it blocks it if it is
+  // mixed content, and last if it may be dangling markup. Each fails it as a
+  // blocked request: its entry comes now, and its failure from a task, which
+  // an abort right after it beats. A preload matches the URL that the
+  // request goes to.
   GURL upgraded = url;
   if (url.SchemeIsHTTPOrHTTPS()) {
     CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
     data.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
         *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded);
     data.url = upgraded.spec();
-    if (MixedContentChecker::ShouldBlockFetch(
+    if ((request->mode() == FetchMode::kSameOrigin &&
+         !CanRequestInModeSameOrigin(*this, upgraded)) ||
+        !AllowedByEnforcedCSP(ContentSecurityPolicy::RequestContext::kFetch,
+                              upgraded) ||
+        MixedContentChecker::ShouldBlockFetch(
             *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded,
             upgraded, ContentSecurityPolicy::ReportingDisposition::kReport) ||
         BlocksDanglingMarkup(upgraded)) {

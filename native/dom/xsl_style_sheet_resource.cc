@@ -159,17 +159,17 @@ url::Origin RequestUrlOrigin(const GURL& url) {
                             : url::Origin::Create(url);
 }
 
-bool CanRequestInModeSameOrigin(Window& window, const GURL& url) {
+bool CanRequestInModeSameOrigin(ExecutionContext& context, const GURL& url) {
   // SecurityOrigin::CanRequest(): an opaque origin may request a blob:null
   // URL that it made.
-  if (RequestUrlOrigin(url).IsSameOriginWith(window.GetSecurityOrigin())) {
+  if (RequestUrlOrigin(url).IsSameOriginWith(context.GetSecurityOrigin())) {
     return true;
   }
-  const GURL document_url(window.GetDocument().UrlForBinding());
-  window.AddConsoleMessage(
+  const GURL context_url(context.Url());
+  context.AddConsoleMessage(
       ConsoleLevel::kError,
       base::StrCat({"Unsafe attempt to load URL ", ElidedUrl(url),
-                    " from frame with URL ", ElidedUrl(document_url),
+                    " from frame with URL ", ElidedUrl(context_url),
                     ". Domains, protocols and ports must match.\n"}));
   return false;
 }
