@@ -116,6 +116,12 @@ _WORKERS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         _UIR,
     ),
 }
+# The head of a frame under block-all-mixed-content, of a meta element, that tells its page of each violation it sees.
+_CLIENT_REDIRECT_FRAME = (
+    "<!doctype html><meta http-equiv='Content-Security-Policy' content='block-all-mixed-content'>"
+    "<script>document.addEventListener('securitypolicyviolation', (e) => parent.postMessage("
+    "'frame violation ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.disposition, '*'));</script>"
+)
 # What each frame's document holds, which tells its page what came of its requests. Its response has no policy.
 _FRAMES: dict[str, str] = {
     "upgrades": (
@@ -154,6 +160,14 @@ _FRAMES: dict[str, str] = {
         " f.location.href = 'javascript:\"<iframe src=\\'{INS}/x?n=replaced\\'></iframe>\"';"
         " setTimeout(() => parent.postMessage('url ' + f.document.URL, '*'), 500); });</script>"
     ),
+    # A frame of the page's origin under block-all-mixed-content, of a meta element, that tells its page of each
+    # violation that it sees, and goes to an insecure URL from its refresh, location.replace() or location.href after
+    # its load: the first two are client redirects, whose redirect chain starts at the frame's own URL.
+    "refresh": _CLIENT_REDIRECT_FRAME + "<meta http-equiv='refresh' content='0; url={INS}/x?n=refresh'>",
+    "replace": _CLIENT_REDIRECT_FRAME
+    + "<script>addEventListener('load', () => setTimeout(() => location.replace('{INS}/x?n=replace')));</script>",
+    "assign": _CLIENT_REDIRECT_FRAME
+    + "<script>addEventListener('load', () => setTimeout(() => { location.href = '{INS}/x?n=assign'; }));</script>",
 }
 # A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
 # page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
@@ -521,6 +535,23 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         " addEventListener('load', () => frames[1].postMessage('go', '*'));</script>",
         [],
         2500,
+    ),
+    # A frame's client redirect to an insecure URL, which Chrome blocks: block-all-mixed-content reports the frame's
+    # own URL, which heads the redirect chain, and a frame's location.href after its load, no client redirect, the URL.
+    "frame-refresh": (
+        "<iframe src='{PAGE}/frame?n=refresh'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
+    ),
+    "frame-replace": (
+        "<iframe src='{PAGE}/frame?n=replace'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
+    ),
+    "frame-assign": (
+        "<iframe src='{PAGE}/frame?n=assign'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
     ),
     # The page's upgrade-insecure-requests upgrades a frame's navigation as it starts, and the Session the redirect of
     # one, whose report-only frame-src sees the http: URL each time. Neither sends a Referer, which the browser drops

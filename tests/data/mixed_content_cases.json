@@ -1172,6 +1172,57 @@
     "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replaced'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
+  "frame-refresh": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content https://a.test:S/frame?n=refresh enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=refresh"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-refresh' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=refresh'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-replace": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content https://a.test:S/frame?n=replace enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=replace"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-replace' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replace'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-assign": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content http://b.test:H/x?n=assign enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=assign"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-assign' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=assign'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
   "frame-upgraded": {
    "said": [
     "frame load 1 SecurityError",

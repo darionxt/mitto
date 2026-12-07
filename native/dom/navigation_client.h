@@ -88,6 +88,12 @@ struct NavigationRequest {
   // A link's, of request context HYPERLINK, which Chrome's browser names in
   // what it tells the frame of mixed content that the navigation finds.
   bool hyperlink = false;
+  // A client redirect's: the URL of the frame's document as the navigation
+  // began, which RenderFrameImpl::BeginNavigationInternal() names as
+  // client_side_redirect_url and Chrome's browser puts first in the
+  // navigation's redirect chain, the URL before redirects of the mixed
+  // content that it tells the frame of.
+  std::optional<GURL> client_redirect_url;
   // A frame's, which its parent's upgrade-insecure-requests took from `url`
   // to this as it started, as the Session does, where an error page of it
   // is, else empty. The frame sets it.

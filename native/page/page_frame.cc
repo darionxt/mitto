@@ -2843,10 +2843,16 @@ bool PageFrame::MixedContentFound(const PageMixedContent& found,
   } else if (provisional_request_.hyperlink || provisional_request_.reload) {
     context = "resource";
   }
-  MixedContentChecker::MixedContentFound(
-      *window_, mixed_content, GURL(found.mixed_content_document_url),
-      GURL(found.mixed_content_url), context, found.allowed,
-      GURL(found.url_before_redirects));
+  // GetRedirectChain()[0]: a client redirect's chain starts at the URL of
+  // the frame's document as it began, not at the request's first URL.
+  // Upstream: content/browser/renderer_host/navigation_request.cc
+  const GURL url_before_redirects =
+      provisional_request_.client_redirect_url.value_or(
+          GURL(found.url_before_redirects));
+  MixedContentChecker::MixedContentFound(*window_, mixed_content,
+                                         GURL(found.mixed_content_document_url),
+                                         GURL(found.mixed_content_url), context,
+                                         found.allowed, url_before_redirects);
   return true;
 }
 

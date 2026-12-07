@@ -17,6 +17,7 @@
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -202,6 +203,33 @@ bool ShouldReplaceCurrentEntry(Window& window,
   return !document.LoadEventFinished() &&
          request.reason != ClientNavigationReason::kNone &&
          request.reason != ClientNavigationReason::kAnchorClick;
+}
+
+// CalculateClientRedirectPolicy(): a navigation away from a document other
+// than the initial about:blank is a client redirect, but for a link's, a
+// form's, one of window.open() and a script's that does not replace the
+// current entry.
+// Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
+bool IsClientRedirect(const Document& document,
+                      ClientNavigationReason reason,
+                      FrameLoadType type) {
+  if (document.IsInitialEmptyDocument()) {
+    return false;
+  }
+  switch (reason) {
+    case ClientNavigationReason::kNone:
+    case ClientNavigationReason::kAnchorClick:
+    case ClientNavigationReason::kFormSubmissionGet:
+    case ClientNavigationReason::kFormSubmissionPost:
+      return false;
+    case ClientNavigationReason::kFrameNavigation:
+      return type == FrameLoadType::kReplaceCurrentItem;
+    case ClientNavigationReason::kReload:
+    case ClientNavigationReason::kMetaTagRefresh:
+    case ClientNavigationReason::kHttpHeaderRefresh:
+      return true;
+  }
+  NOTREACHED();
 }
 
 // Fires hashchange at the current window, from its task.
@@ -915,6 +943,9 @@ void StartNavigation(Window& window,
   navigation.post_content_type = request.post_content_type;
   navigation.form_submission = is_form_submission;
   navigation.hyperlink = request.reason == ClientNavigationReason::kAnchorClick;
+  if (IsClientRedirect(document, request.reason, type)) {
+    navigation.client_redirect_url = GURL(document.UrlForBinding());
+  }
   navigation.source_location = source_location;
   // NavigationRequest::CheckContentSecurityPolicy() of a navigation to a URL
   // that is neither HTTP nor HTTPS, as Chrome's browser checks it here, where
