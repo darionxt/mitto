@@ -44,6 +44,11 @@ _CONTENT_LENGTH = "content-length"
 _SEC_FETCH_MODE = "Sec-Fetch-Mode"
 _ORIGIN = "Origin"
 _ORIGIN_PLACEHOLDER = "<origin>"
+_ACCEPT = "Accept"
+# PrefetchURLLoader's Accept for a prefetch in mode cors, in Chrome 155 to 157, in place of the frame's, which is longer
+# than CORS safelists, so that it needs no preflight.
+# Upstream: content/browser/loader/prefetch_url_loader.cc
+_CORS_PREFETCH_ACCEPT = "application/signed-exchange;v=b3;q=0.7,*/*;q=0.8"
 
 _CREDENTIALS = frozenset({"omit", "same-origin", "include"})
 _MODES = frozenset({"cors", "no-cors", "same-origin"})
@@ -120,8 +125,9 @@ class RequestOptions(BodyOptions, total=False):
         credentials: "omit", "same-origin" or "include", as fetch()'s `credentials` says whether cookies go and are kept,
             in place of the kind's own. A navigation's are always included, so it takes only "include".
         mode: "cors", "no-cors" or "same-origin", as fetch()'s `mode` says, in place of the kind's own, which Sec-Fetch-Mode
-            says. An element in cors mode, as `crossorigin` puts it, sends Origin as a font does. A navigation takes none,
-            a worker's script only "same-origin", and "no-cors" only GET, HEAD and POST.
+            says. An element in cors mode, as `crossorigin` puts it, sends Origin as a font does, and a prefetch in cors
+            mode the shorter Accept that Chrome gives one. A navigation takes none, a worker's script only
+            "same-origin", and "no-cors" only GET, HEAD and POST.
     """
 
     params: QueryParams | None
@@ -304,7 +310,8 @@ def _with_fetch(
 ) -> RequestDefaults:
     """Return what a kind sends with the credentials mode and the mode that a caller gives in place of the kind's own.
 
-    A mode keeps its line's place, and an element in cors mode gets the Origin that Blink puts first in its map.
+    A mode keeps its line's place, and an element in cors mode gets the Origin that Blink puts first in its map. A
+    prefetch in cors mode gets PrefetchURLLoader's Accept in the place of the Persona's.
 
     Raises:
         ValueError: If `credentials` or `mode` is none of its values, or one that `kind` or `method` cannot have.
@@ -330,8 +337,13 @@ def _with_fetch(
         lines = defaults["headers"]
     else:
         lines = tuple((name, mode if name == _SEC_FETCH_MODE else value) for name, value in defaults["headers"])
-        if mode == _CORS and fetch.destination != "empty" and all(name != _ORIGIN for name, _ in lines):
+        # A prefetch is a link's, which Blink gives an Origin as it gives any element's, though its destination is
+        # empty as that of a fetch(), which gets none here.
+        element = fetch.destination != "empty" or kind is RequestKind.PREFETCH
+        if mode == _CORS and element and all(name != _ORIGIN for name, _ in lines):
             lines = ((_ORIGIN, _ORIGIN_PLACEHOLDER), *lines)
+    if kind is RequestKind.PREFETCH and (mode or fetch.mode) == _CORS:
+        lines = tuple((name, _CORS_PREFETCH_ACCEPT if name == _ACCEPT else value) for name, value in lines)
     return RequestDefaults(
         headers=lines,
         priority=defaults["priority"],

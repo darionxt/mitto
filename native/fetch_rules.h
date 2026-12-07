@@ -177,9 +177,10 @@ class FetchRules {
 
   // Whether Blink holds the Origin line in its HTTPHeaderMap, with the page's
   // origin as its value: FetchParameters::SetCrossOriginAccessControl() sets it
-  // for an element in cors mode, such as a font or a module script. A fetch()
-  // and an XMLHttpRequest, whose destination is empty, get theirs from
-  // CorsURLLoader only where it needs one.
+  // for an element in cors mode, such as a font, a module script or a link's
+  // prefetch, though a prefetch's destination is empty. A fetch() and an
+  // XMLHttpRequest, whose destination is empty, get theirs from CorsURLLoader
+  // only where it needs one.
   bool OriginIsBlinksLine() const;
 
   // url_loader_util::SetRequestCredentials(). The decision not to send

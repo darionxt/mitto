@@ -2659,9 +2659,11 @@ void Document::DispatchLoadEventAndFinalize() {
     } else {
       window->DispatchEventWithTarget(event, this);
     }
-    // Then the load event of the element that holds the window's frame,
-    // which only that element gets.
+    // Then, while the window has its frame, the navigation's entry for the
+    // observers of its type, and the load event of the element that holds
+    // the window's frame, which only that element gets.
     if (Frame* const frame = window->GetFrame()) {
+      window->Performance()->NotifyNavigationTimingToObservers();
       if (HTMLFrameOwnerElement* const owner = frame->Owner()) {
         owner->DispatchLoad();
       }

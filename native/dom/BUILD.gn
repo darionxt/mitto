@@ -659,6 +659,8 @@ source_set("dom") {
     "performance_navigation_timing.h",
     "performance_observer.cc",
     "performance_observer.h",
+    "performance_observer_entry_list.cc",
+    "performance_observer_entry_list.h",
     "performance_resource_timing.cc",
     "performance_resource_timing.h",
     "performance_server_timing.cc",

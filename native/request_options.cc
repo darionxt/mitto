@@ -140,6 +140,9 @@ std::optional<RequestContext> ParseRequestContext(const base::Value& value) {
   if (value.is_string() && value.GetString() == "event-source") {
     return RequestContext::kEventSource;
   }
+  if (value.is_string() && value.GetString() == "prefetch") {
+    return RequestContext::kPrefetch;
+  }
   return std::nullopt;
 }
 

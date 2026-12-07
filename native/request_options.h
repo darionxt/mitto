@@ -59,6 +59,9 @@ enum class RequestContext {
   // lines that come with the request, as the network service sends a line
   // that CORS takes no notice of.
   kEventSource,
+  // A link's prefetch, whose destination is empty, and whose Origin in cors
+  // mode Blink sets as it sets an element's.
+  kPrefetch,
 };
 
 // What a page's request says of itself, in the terms of Chrome's
