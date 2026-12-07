@@ -807,6 +807,7 @@ _UPLOAD_PROGRESS = 221
 _UPLOAD_PROGRESS_TAKEN = 222
 _PERMISSIONS_POLICY = 251
 _ISOLATION = 300
+_AGENT_CLUSTER_REQUEST = 301
 _REDIRECT = 320
 _BODY_WINDOW = 64 * 1024
 _SCRIPT_KIND = 1
@@ -887,6 +888,16 @@ def _timing(
     return struct.pack("<10q7BqI3qq", *times, *flags, posted, received_bytes, redirect_count, *ends, padding)
 
 
+def _agent_cluster_request(number: int, url: str, value: int = 0) -> bytes:
+    """The payload of an Agent cluster request: the navigation, the Origin-Agent-Cluster that its response asks for in
+    the low two bits (none, ?1 or ?0), and 4 if the Session refused it after it picked the frame host, then its URL."""
+    return struct.pack("<QB", number, value) + url.encode()
+
+
+def _ask_for_agent_cluster(session: _Session, number: int, url: str, value: int = 0) -> None:
+    session.send(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(number, url, value))
+
+
 def _respond(
     session: _Session,
     number: int,
@@ -902,9 +913,16 @@ def _respond(
     timing: bytes | None = None,
     referrer: str = "",
     sniffed_mime_type: str = "",
+    navigation: bool | None = None,
+    agent_cluster: int = 0,
 ) -> None:
     """Send the start of a response: for the navigation, `connection` is the rtt and downlink of its document, and
-    `referrer` the Referer that its last hop sent; `sniffed_mime_type` the type that the Session sniffed, if any."""
+    `referrer` the Referer that its last hop sent; `sniffed_mime_type` the type that the Session sniffed, if any.
+
+    A navigation's response, which request 0 is unless `navigation` says otherwise, comes after its agent cluster
+    request, whose byte is `agent_cluster`."""
+    if number == 0 if navigation is None else navigation:
+        _ask_for_agent_cluster(session, number, url, agent_cluster)
     lines = f"Content-Type: {content_type}\n{headers}".encode()
     session.send(
         _RESPONSE_STARTED,
@@ -1033,6 +1051,7 @@ _FETCH_KIND = 2
 _NAVIGATION_KIND = 3
 _CANCEL = 17
 _ERR_ABORTED = -3
+_ERR_BLOCKED_BY_RESPONSE = -20
 
 
 def _loaded(session: _Session, url: str = _DOCUMENT_URL, connection: tuple[int, float] = (0, 0.0)) -> None:
@@ -2006,6 +2025,42 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
             _ISOLATION, struct.pack("<QB", 5, 1), "a cross-origin isolation of 9 bytes", id="isolation-too-short"
         ),
         pytest.param(
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(5, _DOCUMENT_URL, 1),
+            "an agent cluster request of request 5, which is not in progress",
+            id="agent-cluster-request-of-no-request",
+        ),
+        *(
+            pytest.param(
+                _AGENT_CLUSTER_REQUEST,
+                _agent_cluster_request(0, _DOCUMENT_URL, value),
+                f"an agent cluster request of the unknown value {value}",
+                id=f"agent-cluster-request-of-value-{value}",
+            )
+            for value in (3, 7, 8, 0x80)
+        ),
+        pytest.param(
+            _AGENT_CLUSTER_REQUEST,
+            struct.pack("<QB", 0, 1),
+            "an agent cluster request that names no URL in UTF-8",
+            id="agent-cluster-request-without-url",
+        ),
+        pytest.param(
+            _AGENT_CLUSTER_REQUEST,
+            struct.pack("<QB", 0, 1) + b"http://\xff/",
+            "an agent cluster request that names no URL in UTF-8",
+            id="agent-cluster-request-of-a-url-not-utf-8",
+        ),
+        *(
+            pytest.param(
+                _AGENT_CLUSTER_REQUEST,
+                _agent_cluster_request(0, url, 1),
+                "an agent cluster request of request 0 at a URL that is not valid",
+                id=f"agent-cluster-request-at-{name}",
+            )
+            for name, url in (("an-invalid-url", "http://"), ("a-data-url", "data:text/html,x"), ("a-path", "/page"))
+        ),
+        pytest.param(
             _RESPONSE_STARTED,
             _started_with_digests(b"\x03"),
             "a response that does not hold what it says",
@@ -2064,6 +2119,166 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     session.send(message_type, payload)
 
     assert session.refusal() == why
+
+
+_ISOLATION_OF_NAVIGATION = struct.pack("<QBB", 0, 0, 0)
+_POLICY_OF_NAVIGATION = struct.pack("<QIIII", 0, 0, 0, 0, 0)
+_NOT_THE_FIRST_SAID = (
+    "an agent cluster request of request 0, which is not a navigation whose response has yet to start and has said "
+    "nothing yet"
+)
+_ISOLATION_OUT_OF_TURN = (
+    "a cross-origin isolation of request 0, which is not a navigation whose response has yet to start, that the "
+    "Session has not refused, after its agent cluster request"
+)
+_POLICY_OUT_OF_TURN = (
+    "a permissions policy of request 0, which is not a navigation whose response has yet to start, that the Session "
+    "has not refused, after its agent cluster request"
+)
+
+
+@pytest.mark.parametrize(
+    ("before", "message_type", "payload", "why"),
+    [
+        pytest.param(
+            [(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL))],
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(0, _DOCUMENT_URL),
+            _NOT_THE_FIRST_SAID,
+            id="second-agent-cluster-request",
+        ),
+        pytest.param(
+            [
+                (_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL)),
+                (_ISOLATION, _ISOLATION_OF_NAVIGATION),
+            ],
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(0, _DOCUMENT_URL),
+            _NOT_THE_FIRST_SAID,
+            id="agent-cluster-request-after-isolation",
+        ),
+        pytest.param(
+            [
+                (_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL)),
+                (_PERMISSIONS_POLICY, _POLICY_OF_NAVIGATION),
+            ],
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(0, _DOCUMENT_URL),
+            _NOT_THE_FIRST_SAID,
+            id="agent-cluster-request-after-permissions-policy",
+        ),
+        pytest.param([], _ISOLATION, _ISOLATION_OF_NAVIGATION, _ISOLATION_OUT_OF_TURN, id="isolation-before-it"),
+        *(
+            pytest.param(
+                [(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL, value))],
+                _ISOLATION,
+                _ISOLATION_OF_NAVIGATION,
+                _ISOLATION_OUT_OF_TURN,
+                id=f"isolation-after-refusal-{value}",
+            )
+            for value in (4, 5, 6)
+        ),
+        pytest.param(
+            [], _PERMISSIONS_POLICY, _POLICY_OF_NAVIGATION, _POLICY_OUT_OF_TURN, id="permissions-policy-before-it"
+        ),
+        pytest.param(
+            [(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL, 6))],
+            _PERMISSIONS_POLICY,
+            _POLICY_OF_NAVIGATION,
+            _POLICY_OUT_OF_TURN,
+            id="permissions-policy-after-refusal",
+        ),
+    ],
+)
+def test_a_page_refuses_what_a_session_says_of_a_navigation_out_of_turn(
+    session: _Session, before: list[tuple[int, bytes]], message_type: int, payload: bytes, why: str
+) -> None:
+    session.start()
+    for said in before:
+        session.send(*said)
+
+    session.send(message_type, payload)
+
+    assert session.refusal() == why
+
+
+@pytest.mark.parametrize(
+    ("value", "why"),
+    [
+        pytest.param(None, "a response of navigation 0 before its agent cluster request", id="before-it"),
+        *(
+            pytest.param(value, "a response of navigation 0, which the Session said it refused", id=f"refused-{value}")
+            for value in (4, 5, 6)
+        ),
+    ],
+)
+def test_a_page_refuses_a_navigation_response_that_its_agent_cluster_request_does_not_let_come(
+    session: _Session, value: int | None, why: str
+) -> None:
+    session.start()
+    if value is not None:
+        _ask_for_agent_cluster(session, 0, _DOCUMENT_URL, value)
+
+    _respond(session, 0, _DOCUMENT_URL, "text/html", navigation=False)
+
+    assert session.refusal() == why
+
+
+def test_a_page_refuses_an_agent_cluster_request_after_the_response(session: _Session) -> None:
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+
+    session.send(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL))
+
+    assert session.refusal() == _NOT_THE_FIRST_SAID
+
+
+def test_a_page_refuses_an_agent_cluster_request_of_a_request_that_is_not_a_navigation(session: _Session) -> None:
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/a'); null")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, "null")
+
+    session.send(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(1, "http://www.example.test/a"))
+
+    assert session.refusal() == (
+        "an agent cluster request of request 1, which is not a navigation whose response has yet to start and has "
+        "said nothing yet"
+    )
+
+
+@pytest.mark.parametrize("value", [4, 5, 6])
+def test_a_page_lets_go_of_a_navigation_that_the_session_refused_after_its_agent_cluster_request(
+    session: _Session, value: int
+) -> None:
+    session.start()
+
+    # The Session refused the response after Chrome would have picked the frame host for it, and ends the navigation
+    # with the error, of which nothing comes.
+    _ask_for_agent_cluster(session, 0, _DOCUMENT_URL, value)
+    _end(session, 0, _ERR_BLOCKED_BY_RESPONSE)
+
+    assert session.evaluate("document.URL") == (False, '"about:blank"')
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(("value", "line", "expected"), [(0, "?0", "true"), (1, "?0", "true"), (2, "?1", "false")])
+def test_a_document_keys_its_agent_cluster_by_what_the_session_says_its_response_asked_for(
+    session: _Session, value: int, line: str, expected: str
+) -> None:
+    session.start()
+
+    # The Session reads Origin-Agent-Cluster, and the Page goes by what it says, not by the line, which here says
+    # otherwise. A potentially trustworthy origin that asks for nothing is origin-keyed, as in Chrome.
+    _respond(session, 0, _SECURE_URL, "text/html", headers=f"Origin-Agent-Cluster: {line}\n", agent_cluster=value)
+    _body(session, 0, b"<link rel=icon href='data:,'><p>keyed")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    assert session.evaluate("originAgentCluster") == (False, expected)
+    assert session.close() == 0
 
 
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:
@@ -2611,7 +2826,7 @@ def test_a_document_starts_a_navigation_that_its_session_makes_and_whose_respons
     assert session.evaluated() == (1, False, '"set"')
 
     document = b"<title>Next</title>"
-    _respond(session, 1, "http://www.example.test/next", "text/html")
+    _respond(session, 1, "http://www.example.test/next", "text/html", navigation=True)
     _body(session, 1, document)
     # The back/forward cache keeps the document that the next one takes the place of.
     assert session.receive() == (_DOCUMENT_STORED, _DOCUMENT)

@@ -62,6 +62,7 @@
 #include "net/http/http_content_disposition.h"
 #include "net/http/http_response_headers.h"
 #include "net/http/http_util.h"
+#include "net/http/structured_headers.h"
 #include "url/origin.h"
 #include "url/scheme_host_port.h"
 #include "url/url_constants.h"
@@ -763,6 +764,27 @@ std::optional<std::string> HeaderValue(std::string_view lines,
   return value;
 }
 
+// network::PopulateParsedHeaders() and ParseOriginAgentCluster(): what a
+// response's Origin-Agent-Cluster lines ask of its document's agent cluster, a
+// Structured Field Item that is a Boolean, with any parameters, and nothing
+// for anything else, two lines too, which their join makes no Item.
+// Upstream: services/network/public/cpp/origin_agent_cluster_parser.cc
+OriginAgentClusterValue OriginAgentClusterOf(std::string_view lines) {
+  const std::optional<std::string> value =
+      HeaderValue(lines, "Origin-Agent-Cluster");
+  if (!value) {
+    return OriginAgentClusterValue::kAbsent;
+  }
+  const std::optional<net::structured_headers::ParameterizedItem> item =
+      net::structured_headers::ParseItem(*value);
+  const bool* const boolean = item ? item->item.GetIfBoolean() : nullptr;
+  if (!boolean) {
+    return OriginAgentClusterValue::kAbsent;
+  }
+  return *boolean ? OriginAgentClusterValue::kTrue
+                  : OriginAgentClusterValue::kFalse;
+}
+
 // The lines of a response that its cross-origin policies come from.
 PolicyHeaders PolicyHeadersOf(std::string_view lines) {
   PolicyHeaders headers;
@@ -1402,6 +1424,11 @@ class PageHost::Request final : public RequestClient {
   // download manager reads it.
   bool keeps_document() const { return keeps_document_; }
   void set_keeps_document() { keeps_document_ = true; }
+  // Whether the Page has heard what a navigation's final response asks of
+  // its agent cluster, which it hears once. True the first time.
+  bool TakeAgentClusterRequest() {
+    return !std::exchange(agent_cluster_request_sent_, true);
+  }
   // An object's navigation whose response falls back: the library reads its
   // body to its end and drops it, as Chrome's
   // ObjectNavigationFallbackBodyLoader drains it, then tells the Page.
@@ -1904,6 +1931,7 @@ class PageHost::Request final : public RequestClient {
   std::optional<NavigationPost> navigation_post_;
   std::optional<NavigationPost> first_navigation_post_;
   bool keeps_document_ = false;
+  bool agent_cluster_request_sent_ = false;
   // Whether the job holds a redirect for the Page to answer.
   bool holds_redirect_ = false;
   bool drains_for_fallback_ = false;
@@ -2954,6 +2982,14 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   // the object's fallback content would drain its body, as
   // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
   if (request.is_navigation() && !MakesDocument(event)) {
+    // A download that fails renders Chrome's error page, for which
+    // SelectFrameHostForOnResponseStarted() picks the frame host before it
+    // fails, but for an object's, whose fallback content shows instead.
+    SendAgentClusterRequest(
+        request, event,
+        /*refused_after_frame_host_picked=*/!IsSuccessfulStatus(
+            event.status) &&
+            !RendersObjectFallback(request, event));
     if (!IsSuccessfulStatus(event.status)) {
       FailDownloadNavigation(request, event);
     } else if (!BlocksNavigationResponseByCsp(request, event)) {
@@ -2966,6 +3002,7 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   // One whose type the network service sniffs is decided once it has.
   if (RendersObjectFallback(request, event) &&
       !ShouldSniffContent(event, MimeTypeOf(event))) {
+    SendAgentClusterRequest(request, event);
     if (!BlocksNavigationResponseByCsp(request, event)) {
       DrainForFallback(request);
     }
@@ -3023,6 +3060,21 @@ bool PageHost::RendersObjectFallback(const Request& request,
   return frame != frame_navigation_responses_.end() &&
          frame->second.kind == PageRequestKind::kObject &&
          !IsSuccessfulStatus(event.status);
+}
+
+void PageHost::SendAgentClusterRequest(Request& request,
+                                       const RequestEvent& event,
+                                       bool refused_after_frame_host_picked) {
+  if (!request.is_navigation() || !request.TakeAgentClusterRequest() ||
+      !channel_) {
+    return;
+  }
+  PageAgentClusterRequest sent;
+  sent.navigation = request.number();
+  sent.requested = OriginAgentClusterOf(event.headers);
+  sent.refused_after_frame_host_picked = refused_after_frame_host_picked;
+  sent.url = event.url;
+  channel_->Send(EncodeAgentClusterRequest(sent));
 }
 
 void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
@@ -3129,6 +3181,12 @@ void PageHost::FinishSniffing(Request& request) {
                                   !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
+    // As for one that is not sniffed.
+    SendAgentClusterRequest(
+        request, sniffing.response,
+        /*refused_after_frame_host_picked=*/!IsSuccessfulStatus(
+            sniffing.response.status) &&
+            !RendersObjectFallback(request, sniffing.response));
     if (!IsSuccessfulStatus(sniffing.response.status)) {
       FailDownloadNavigation(request, sniffing.response);
     } else if (!BlocksNavigationResponseByCsp(request, sniffing.response)) {
@@ -3138,6 +3196,7 @@ void PageHost::FinishSniffing(Request& request) {
   }
   if (RendersObjectFallback(request, sniffing.response)) {
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
+    SendAgentClusterRequest(request, sniffing.response);
     if (!BlocksNavigationResponseByCsp(request, sniffing.response)) {
       DrainForFallback(request);
     }
@@ -3345,6 +3404,12 @@ bool PageHost::BlocksNavigationResponseByCsp(Request& request,
   if (check.result == NavigationCspResult::kAllowed) {
     return false;
   }
+  // NavigationRequest::SelectFrameHostForOnResponseStarted() checks it after
+  // it picked the frame host, for a response that it renders: the Page hears
+  // so first. One that makes no document, for which none is picked, has told
+  // the Page already.
+  SendAgentClusterRequest(request, event,
+                          /*refused_after_frame_host_picked=*/true);
   BlockFrameNavigation(request, NetErrorOf(check.result));
   return true;
 }
@@ -3485,11 +3550,15 @@ bool PageHost::StartResponse(Request& request,
     const CrossOriginEmbedderPolicy coep =
         FrameEmbedderPolicyOf(frame->second.parent, event);
     if (BlocksFrameNavigation(request, event, coep)) {
+      // NavigationRequest::OnResponseStarted(): EnforceCOEP() fails it after
+      // CheckForIsolationOptIn(), before a frame host is picked.
+      SendAgentClusterRequest(request, event);
       BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
       return false;
     }
-    // NavigationRequest::OnResponseStarted(): CheckContentSecurityPolicy()
-    // of the response, after the embedder policy and before the throttles.
+    // NavigationRequest::SelectFrameHostForOnResponseStarted():
+    // CheckContentSecurityPolicy() of the response, after the embedder policy
+    // and the frame host's pick, and before the throttles.
     if (BlocksNavigationResponseByCsp(request, event)) {
       return false;
     }
@@ -3505,6 +3574,8 @@ bool PageHost::StartResponse(Request& request,
     if (ancestors_check.blocked) {
       std::ranges::move(ancestors_check.document_errors,
                         std::back_inserter(frame->second.console_errors));
+      SendAgentClusterRequest(request, event,
+                              /*refused_after_frame_host_picked=*/true);
       BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
       return false;
     }
@@ -3559,6 +3630,9 @@ bool PageHost::StartResponse(Request& request,
     script->second.coep = EmbedderPolicyOf(PolicyHeadersOf(event.headers));
   }
   if (request.is_navigation()) {
+    // Before anything else of the response, as for one that makes no
+    // document.
+    SendAgentClusterRequest(request, event);
     // What its document's headers declare, which its context keeps too.
     PagePermissionsPolicy policy;
     policy.navigation = request.number();
@@ -6566,6 +6640,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kUploadProgress:
     case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
+    case PageMessage::kAgentClusterRequest:
     case PageMessage::kRestore:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:

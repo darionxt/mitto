@@ -172,6 +172,19 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // What a loader of the frame calls.
   //
+  // NavigationRequest::CheckForIsolationOptIn(), as the final response of a
+  // navigation of the frame, at `url`, asks for `requested` and Chrome's
+  // browser has yet to decide what comes of it: the first time that the
+  // response's origin, where it may ask, asks for either agent cluster, each
+  // browsing instance where a document of the origin committed keeps the
+  // default isolation for it. And AddOriginAgentClusterStateIfNecessary() of
+  // a response that the Session refuses after Chrome's browser would have
+  // picked the frame host that commits it, if
+  // `refused_after_frame_host_picked`: the browsing instance keeps what it
+  // asked for, as for one that commits.
+  void RecordOriginAgentClusterRequest(const GURL& url,
+                                       OriginAgentClusterValue requested,
+                                       bool refused_after_frame_host_picked);
   // The response of `loader`'s navigation has come: the frame's document
   // stops loading and unloads, and a new context's document at `url` takes
   // its place, which this returns: an XMLDocument of `xml_content_type`
@@ -375,11 +388,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // entry of its puts the new document in, as Chrome's entry keeps its
   // SiteInstance.
   uint64_t BrowsingInstanceOf(uint64_t document);
-  // NavigationRequest::CheckForIsolationOptIn() and
-  // AddOriginAgentClusterStateIfNecessary(), as a response of `url` starts in
-  // this frame in browsing instance `browsing_instance`, asking for
-  // `requested`: what the Page's OriginAgentClusters keeps for its URL's
-  // origin, whatever sandbox the document gets, where that origin may ask.
+  // AddOriginAgentClusterStateIfNecessary(), as a response of `url`, which
+  // asked for `requested`, commits in this frame in browsing instance
+  // `browsing_instance`: what the Page's OriginAgentClusters keeps for its
+  // URL's origin, whatever sandbox the document gets, where that origin may
+  // ask.
   void RegisterOriginAgentClusterResponse(const GURL& url,
                                           OriginAgentClusterValue requested,
                                           uint64_t browsing_instance);

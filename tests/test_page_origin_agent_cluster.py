@@ -7,7 +7,9 @@ first document of an origin fixes it for the later ones, also one under a sandbo
 that asked for a site-keyed agent cluster, whether a WebAssembly.Module goes between frames, or from a data: URL's
 document to itself, and what touching another frame's document says, which names the frame's origin only where it is in
 another process, as a data: URL's document under a frame that asked for an origin-keyed agent cluster is. A top-level
-document asks too, at http://127.0.0.1 and at an insecure name.
+document asks too, at http://127.0.0.1 and at an insecure name. tests/origin_agent_cluster_no_document.js asks in frames
+whose response makes no document, or that X-Frame-Options or frame-ancestors refuses, and then in a later document of
+the same origin.
 
 tests/data/origin_agent_cluster_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same, with
 every host mapped to 127.0.0.1: each record, and the console's lines that name an agent cluster, sorted, with origins
@@ -34,6 +36,7 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 120
 _TESTS = Path(__file__).parent
 _CASES = (_TESTS / "origin_agent_cluster_cases.js").read_text()
+_NO_DOCUMENT_CASES = (_TESTS / "origin_agent_cluster_no_document.js").read_text()
 _FRAME_SCRIPT = (_TESTS / "origin_agent_cluster_frame.js").read_bytes()
 _FRAME = b'<!doctype html><title>oac</title><body><script src="/oac.js"></script>'
 _BLANK = b"<!doctype html><title>t</title><body>"
@@ -51,32 +54,58 @@ def page_program(native_library: Any) -> None:
         pytest.skip("no Page program beside the library")
 
 
+class _Server(QuietServer):
+    """A server of _Handler, which notes the IDs of the frames that it answered in a set that all the servers share."""
+
+    def __init__(self, served: set[str]) -> None:
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.served = served
+
+
+# The lines of a frame's response that a query names.
+_LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-Security-Policy"}
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
-    """Answers /oac?h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
-    Origin-Agent-Cluster line H N times, /top?h=H&n=N with an empty one so, and any other path with an empty
-    document."""
+    """Answers /oac?id=I&h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
+    Origin-Agent-Cluster line H N times, and the status S and the lines that s=S, cd, x and csp name, for frame I,
+    /served?I with whether a server answered frame I, /top?h=H&n=N with an empty document so, and any other path with an
+    empty document."""
 
     protocol_version = "HTTP/1.1"
+
+    def _served(self) -> set[str]:
+        assert isinstance(self.server, _Server)
+        return self.server.served
 
     def do_GET(self) -> None:
         path, _, query = self.path.partition("?")
         params = urllib.parse.parse_qs(query)
         values = [params["h"][0]] * int(params.get("n", ["1"])[0]) if "h" in params else []
         headers = [("Origin-Agent-Cluster", value) for value in values]
-        body, content_type = _BLANK, "text/html"
+        body, content_type, status = _BLANK, "text/html", 200
         if path == "/oac.js":
             body, content_type, headers = _FRAME_SCRIPT, "text/javascript", []
+        elif path == "/served":
+            body, content_type, headers = b"yes" if query in self._served() else b"no", "text/plain", []
         elif path == "/oac":
-            body = _FRAME
+            body, status = _FRAME, int(params.get("s", ["200"])[0])
+            headers += [(name, params[key][0]) for key, name in _LINES.items() if key in params]
+            if status in (204, 205):
+                body = b""
         elif path != "/top":
             headers = []
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         for name, value in headers:
             self.send_header(name, value)
-        self.send_header("Content-Length", str(len(body)))
+        if status != 204:
+            self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+        self.wfile.flush()
+        if path == "/oac" and "id" in params:
+            self._served().add(params["id"][0])
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
@@ -85,7 +114,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 @contextlib.contextmanager
 def _serving(count: int) -> Generator[list[int]]:
     """The ports of `count` servers of _Handler on 127.0.0.1, which poll often, so that they all shut down quickly."""
-    servers = [QuietServer(("127.0.0.1", 0), _Handler) for _ in range(count)]
+    served: set[str] = set()
+    servers = [_Server(served) for _ in range(count)]
     for server in servers:
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     try:
@@ -157,6 +187,23 @@ def test_frames_take_chrome_s_agent_clusters(ports: list[int]) -> None:
     # The console's message of each read by a removed frame's function: Blink's document-access policy for a frame in
     # the page's process, and the origins for one in a process of its origin's own.
     assert uncaught == expected["uncaught"]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_whose_response_makes_no_document_leave_chrome_s_agent_clusters() -> None:
+    expected = _AS_CHROME["frames without a document"]
+    with (
+        _serving(7) as ports,
+        _session() as session,
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            f"http://127.0.0.1:{ports[0]}/app/page?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS
+        ) as page,
+    ):
+        record = page.evaluate(_NO_DOCUMENT_CASES, timeout=_TIMEOUT_SECONDS)
+        warnings = _warnings(page, _names(ports))
+
+    assert record == expected["record"]
+    assert warnings == expected["console"]
 
 
 @pytest.mark.usefixtures("page_program")

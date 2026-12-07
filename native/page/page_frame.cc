@@ -3682,10 +3682,10 @@ uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
                                             : ++last_browsing_instance_;
 }
 
-void PageFrame::RegisterOriginAgentClusterResponse(
+void PageFrame::RecordOriginAgentClusterRequest(
     const GURL& url,
     OriginAgentClusterValue requested,
-    uint64_t browsing_instance) {
+    bool refused_after_frame_host_picked) {
   const url::Origin origin = url::Origin::Create(url);
   if (!MayAskForOriginAgentCluster(origin)) {
     return;
@@ -3711,7 +3711,21 @@ void PageFrame::RegisterOriginAgentClusterResponse(
       }
     }
   }
-  clusters.RegisterResponse(browsing_instance, origin, requested);
+  // Only a frame's response is refused so, in its page's browsing instance.
+  if (refused_after_frame_host_picked && parent_) {
+    clusters.RegisterResponse(top.browsing_instance_, origin, requested);
+  }
+}
+
+void PageFrame::RegisterOriginAgentClusterResponse(
+    const GURL& url,
+    OriginAgentClusterValue requested,
+    uint64_t browsing_instance) {
+  const url::Origin origin = url::Origin::Create(url);
+  if (MayAskForOriginAgentCluster(origin)) {
+    Top().origin_agent_clusters_.RegisterResponse(browsing_instance, origin,
+                                                  requested);
+  }
 }
 
 OriginAgentClusterIsolation PageFrame::DecideOriginAgentCluster(

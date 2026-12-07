@@ -120,5 +120,32 @@
    "The page requested an origin-keyed agent cluster using the Origin-Agent-Cluster header, but could not be origin-keyed since the origin 'A.OAC.TEST' had previously been placed in a site-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
   ],
   "uncaught": []
+ },
+ "frames without a document": {
+  "record": {
+   "204 ?0 then none, ?0": [
+    true,
+    true
+   ],
+   "205 ?0 then none, ?0": [
+    true,
+    true
+   ],
+   "download ?0 then none, ?0": [
+    true,
+    true
+   ],
+   "failed download ?0 then none, ?0": [
+    false,
+    false
+   ],
+   "X-Frame-Options ?0 then none": false,
+   "frame-ancestors ?0 then none": false
+  },
+  "console": [
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP1' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP2' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP3' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
+  ]
  }
 }

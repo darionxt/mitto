@@ -220,7 +220,8 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kDocumentEvicted)) ||
          type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
          type == static_cast<uint32_t>(PageMessage::kPermissionsPolicy) ||
-         type == static_cast<uint32_t>(PageMessage::kIsolation) ||
+         (type >= static_cast<uint32_t>(PageMessage::kIsolation) &&
+          type <= static_cast<uint32_t>(PageMessage::kAgentClusterRequest)) ||
          (type >= static_cast<uint32_t>(PageMessage::kRedirect) &&
           type <= static_cast<uint32_t>(PageMessage::kViolation));
 }
@@ -1905,6 +1906,29 @@ base::expected<PageIsolation, std::string> ReadIsolation(
   return isolation;
 }
 
+base::expected<PageAgentClusterRequest, std::string> ReadAgentClusterRequest(
+    std::string_view payload) {
+  if (payload.size() <= 9 || !IsText(payload.substr(9))) {
+    return base::unexpected(
+        "an agent cluster request that names no URL in UTF-8");
+  }
+  // Bits 0 and 1 for what the response asks for, and bit 2 for a refusal
+  // after the frame host was picked.
+  const uint8_t value = static_cast<uint8_t>(payload[8]);
+  if ((value & 3) > static_cast<uint8_t>(OriginAgentClusterValue::kFalse) ||
+      value > 7) {
+    return base::unexpected(
+        base::StrCat({"an agent cluster request of the unknown value ",
+                      base::NumberToString(value)}));
+  }
+  PageAgentClusterRequest request;
+  request.navigation = DecodeUint64(payload.substr(0, 8));
+  request.requested = static_cast<OriginAgentClusterValue>(value & 3);
+  request.refused_after_frame_host_picked = (value & 4) != 0;
+  request.url = payload.substr(9);
+  return request;
+}
+
 bool ReadPolicyNode(MessageReader& reader, PolicyNode& node) {
   uint32_t count = 0;
   if (!reader.U32(count)) {
@@ -2536,6 +2560,15 @@ std::string EncodeIsolation(const PageIsolation& isolation) {
       PageMessage::kIsolation,
       base::StrCat({EncodeUint64(isolation.navigation),
                     std::string_view(values.data(), values.size())}));
+}
+
+std::string EncodeAgentClusterRequest(const PageAgentClusterRequest& request) {
+  const char value =
+      static_cast<char>(static_cast<uint8_t>(request.requested) |
+                        (request.refused_after_frame_host_picked ? 4 : 0));
+  return EncodeFrame(PageMessage::kAgentClusterRequest,
+                     base::StrCat({EncodeUint64(request.navigation),
+                                   std::string_view(&value, 1), request.url}));
 }
 
 std::string EncodeRedirect(const PageRedirect& redirect) {
@@ -3590,6 +3623,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kUploadProgress:
     case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
+    case PageMessage::kAgentClusterRequest:
     case PageMessage::kRestore:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
@@ -3780,6 +3814,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(std::move(isolation).error());
       }
       frame.isolation = *isolation;
+      return frame;
+    }
+    case PageMessage::kAgentClusterRequest: {
+      base::expected<PageAgentClusterRequest, std::string> request =
+          ReadAgentClusterRequest(payload);
+      if (!request.has_value()) {
+        return base::unexpected(std::move(request).error());
+      }
+      frame.agent_cluster_request = *std::move(request);
       return frame;
     }
     case PageMessage::kRestore:

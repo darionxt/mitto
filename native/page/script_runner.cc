@@ -385,6 +385,12 @@ void ScriptRunner::OnIsolation(PageIsolation isolation) {
                          base::Unretained(requests_.get()), isolation));
 }
 
+void ScriptRunner::OnAgentClusterRequest(PageAgentClusterRequest request) {
+  RunTask(base::BindOnce(&PageRequests::OnAgentClusterRequest,
+                         base::Unretained(requests_.get()),
+                         std::move(request)));
+}
+
 void ScriptRunner::OnRestore(uint64_t number) {
   RunTask(base::BindOnce(&PageRequests::OnRestore,
                          base::Unretained(requests_.get()), number));

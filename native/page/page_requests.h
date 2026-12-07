@@ -62,6 +62,14 @@ class PageRequests {
     // isolated, and its embedder policy, which the Session says just before
     // the response starts.
     virtual void OnIsolation(const PageIsolation& isolation) {}
+    // For a navigation: what its final response, at `url`, asks of its
+    // document's agent cluster, which the Session says first, before anything
+    // else of the response, also for one that makes no document or that the
+    // Session refuses, and whether the Session refuses it after Chrome's
+    // browser would have picked the frame host that commits it.
+    virtual void OnAgentClusterRequest(const GURL& url,
+                                       OriginAgentClusterValue requested,
+                                       bool refused_after_frame_host_picked) {}
     // For a traversal to the entry of a document that the back/forward cache
     // keeps: the Session restores that document, in place of a response.
     // Nothing more comes.
@@ -235,6 +243,7 @@ class PageRequests {
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
   void OnIsolation(const PageIsolation& isolation);
+  void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
   // Answers each redirect, as its client's AllowsRedirect() says.
@@ -303,8 +312,12 @@ class PageRequests {
     // For a request of the Page's, not the navigation.
     std::optional<Timed> timed;
     // A navigation, the Session's or a document's, and whether the Session
-    // has said whether its document is cross-origin isolated.
+    // has said what its final response asks of its agent cluster, whether the
+    // Session refuses that response, and whether it has said whether its
+    // document is cross-origin isolated.
     bool navigation = false;
+    bool agent_cluster_said = false;
+    bool refused_after_frame_host_picked = false;
     bool isolation_said = false;
     bool policy_said = false;
     // Whether its response counts as a script's request's here: the favicon.

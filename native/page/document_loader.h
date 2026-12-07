@@ -127,6 +127,9 @@ class DocumentLoader final : public PageRequests::Client,
   void StopLoading();
 
   // PageRequests::Client, for the navigation:
+  void OnAgentClusterRequest(const GURL& url,
+                             OriginAgentClusterValue requested,
+                             bool refused_after_frame_host_picked) override;
   void OnIsolation(const PageIsolation& isolation) override;
   void OnPermissionsPolicy(PermissionsPolicyHeaders headers) override;
   void OnResponseStarted(const PageResponseStarted& response) override;
@@ -184,6 +187,11 @@ class DocumentLoader final : public PageRequests::Client,
   // says, and whether by its page's agent cluster or its own document
   // isolation policy.
   PageCrossOriginIsolation isolation_ = PageCrossOriginIsolation::kNone;
+  // What its final response asks of its agent cluster, as the Session parsed
+  // its Origin-Agent-Cluster header, and nothing for one that the Page
+  // answers.
+  OriginAgentClusterValue origin_agent_cluster_ =
+      OriginAgentClusterValue::kAbsent;
   PermissionsPolicyHeaders policy_headers_;
   // Whether its embedder policy is compatible with cross-origin isolation.
   bool embedder_policy_isolates_ = false;

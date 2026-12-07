@@ -846,6 +846,21 @@ class PageHost final : public PageChannel::Delegate {
   // What a Request hears of its job.
   void OnResponseStarted(Request& request, RequestEvent event);
   void OnBodyRead(Request& request, size_t size);
+  // NavigationRequest::CheckForIsolationOptIn(): the Page hears what a
+  // navigation's final response asks of its document's agent cluster, once,
+  // as Chrome's browser records it as the response reaches it, after CSP
+  // Embedded Enforcement and before anything else decides what comes of the
+  // response: whether it makes a document, and whether its parent's embedder
+  // policy, its parent's frame-src, its frame-ancestors or its
+  // X-Frame-Options refuse it. `refused_after_frame_host_picked` for one that
+  // Chrome renders, and then refuses once
+  // SelectFrameHostForOnResponseStarted() has registered the request in the
+  // browsing instance: a download that fails, outside an object, the parent's
+  // frame-src, and frame-ancestors or X-Frame-Options, which AncestorThrottle
+  // checks.
+  void SendAgentClusterRequest(Request& request,
+                               const RequestEvent& event,
+                               bool refused_after_frame_host_picked = false);
   // A navigation whose response the Page makes no document of: it keeps its
   // document, and the library reads the body to its end and drops it.
   void DropNavigation(Request& request, const RequestEvent& event);

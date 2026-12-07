@@ -281,6 +281,17 @@ class SessionLink final : public PageChannel::Delegate
             base::BindOnce(&SessionLink::ResponseOnMainThread,
                            base::Unretained(this), *std::move(frame)));
         return;
+      case PageMessage::kAgentClusterRequest:
+        if (!started_) {
+          Refuse("an agent cluster request came before the start");
+          return;
+        }
+        // As for an isolation, which it comes before.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
       case PageMessage::kIsolation:
         if (!started_) {
           Refuse("a cross-origin isolation came before the start");
@@ -555,6 +566,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kIsolation:
         runner_->OnIsolation(frame.isolation);
+        return;
+      case PageMessage::kAgentClusterRequest:
+        runner_->OnAgentClusterRequest(std::move(frame.agent_cluster_request));
         return;
       case PageMessage::kRestore:
         runner_->OnRestore(frame.restore);
