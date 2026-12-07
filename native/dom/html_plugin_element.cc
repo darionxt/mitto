@@ -1,5 +1,7 @@
 #include "mitto/dom/html_plugin_element.h"
 
+#include <stdint.h>
+
 #include <algorithm>
 #include <map>
 #include <string>
@@ -711,8 +713,9 @@ void PluginUpdates::UpdateLayoutTree() {
   // does, has the elements that the fallback shows attach in this pass, in
   // their places, as HTMLObjectElement::ReattachFallbackContent() reattaches
   // nothing in a style recalc, whose course lays that content out. Each place
-  // is worked out once, until a script may have moved a node.
+  // is worked out once, until the flat tree changes.
   ChildPlaces places;
+  uint64_t flat_tree_version = document_->FlatTreeVersion();
   std::multimap<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>
       queue;
   // Those queued or attached, which `attached` holds while their addresses
@@ -743,13 +746,13 @@ void PluginUpdates::UpdateLayoutTree() {
     cppgc::Persistent<HTMLPlugInElement>& element =
         attached.emplace_back(std::move(queue.begin()->second));
     queue.erase(queue.begin());
-    const bool had_frame = element->ContentFrame();
     element->AttachLayoutTree();
-    if (had_frame && !element->ContentFrame()) {
-      // The frame that an object's fallback content takes away runs its
-      // unload handlers, the only script that an attach runs, which may move
-      // or remove those still queued, or change what a slot takes: they take
-      // their places anew, and those that left the document go.
+    if (document_->FlatTreeVersion() != flat_tree_version) {
+      // The unload handlers of the frame that an object's fallback content
+      // takes away, the only script that an attach runs, moved or removed a
+      // node, or changed a shadow host or what a slot takes: those still
+      // queued take their places anew, and those that left the document go.
+      flat_tree_version = document_->FlatTreeVersion();
       places = ChildPlaces();
       std::vector<cppgc::Persistent<HTMLPlugInElement>> pending;
       for (auto& [key, queued] : queue) {

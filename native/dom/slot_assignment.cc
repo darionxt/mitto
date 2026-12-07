@@ -68,6 +68,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
@@ -525,6 +526,7 @@ void SlotAttributeChanged(Element& element,
   if (!shadow_root) {
     return;
   }
+  element.GetDocument().IncFlatTreeVersion();
   // Blink's DidChangeHostChildSlotName(): the slots of the old name and the
   // new, by its map.
   for (const std::u16string& name :
@@ -548,6 +550,7 @@ void SlotNameChanged(HTMLSlotElement& slot,
   if (!shadow_root) {
     return;
   }
+  slot.GetDocument().IncFlatTreeVersion();
   shadow_root->ClearFirstSlotCache();
   // Blink's DidRenameSlot(): a removal from the old name, then an addition
   // to the new one, which may be the same once null is "".
