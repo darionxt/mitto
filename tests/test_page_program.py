@@ -2424,6 +2424,24 @@ def test_a_frame_s_late_refusal_fixes_its_agent_cluster_in_its_old_page_s_browsi
 
 
 _ERR_CONNECTION_REFUSED = -102
+_ERR_INVALID_RESPONSE = -320
+
+
+def _add_failing_frame(session: _Session, call: int, url: str) -> int:
+    """Add a frame at `url`, whose navigation the caller fails, and return the navigation's number."""
+    return _run_for_request(
+        session,
+        call,
+        f"failing = document.createElement('iframe'); failing.src = '{url}';"
+        "failing.loaded = new Promise((resolve) => failing.addEventListener('load', resolve, { once: true }));"
+        "document.body.append(failing); 'added'",
+    )
+
+
+def _wait_for_error_page(session: _Session, call: int) -> None:
+    """Wait until the frame that _add_failing_frame() added has loaded its error page."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + b"failing.loaded.then(() => 'loaded')")
+    _types_until_evaluated(session, call)
 
 
 def test_a_frame_s_error_page_comes_of_the_url_that_its_parent_s_policy_upgraded(session: _Session) -> None:
@@ -2433,21 +2451,29 @@ def test_a_frame_s_error_page_comes_of_the_url_that_its_parent_s_policy_upgraded
     assert session.receive()[0] == _CREDIT
     _end(session, 0)
     assert session.receive() == (_LOADED, _DOCUMENT)
-    insecure = _FRAME_ORIGIN.replace("https:", "http:")
-    failing = _run_for_request(
-        session,
-        1,
-        f"failing = document.createElement('iframe'); failing.src = '{insecure}/fails';"
-        "failing.loaded = new Promise((resolve) => failing.addEventListener('load', resolve, { once: true }));"
-        "document.body.append(failing); 'added'",
-    )
+    failing = _add_failing_frame(session, 1, f"{_FRAME_ORIGIN.replace('https:', 'http:')}/fails")
     _end(session, failing, _ERR_CONNECTION_REFUSED)
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"failing.loaded.then(() => 'loaded')")
-    _types_until_evaluated(session, 2)
+    _wait_for_error_page(session, 2)
 
     # The page's policy upgraded the frame's navigation to https:, where it failed, so its error page's opaque origin
     # comes of the https: URL, as NavigationRequest::GetURL() has it, and the walk of the frames that a later frame's
     # request of that origin makes finds it: the later frame, which asks for ?0, is origin-keyed all the same.
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == "true"
+    assert session.close() == 0
+
+
+def test_a_frame_s_error_page_comes_of_its_final_response_s_url(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    failing = _add_failing_frame(session, 1, "https://c.example.test/start")
+    # A redirect took the navigation to _FRAME_ORIGIN, where its response was a download that failed, which the
+    # Session refused after Chrome's browser picked the frame host.
+    _ask_for_agent_cluster(session, failing, f"{_FRAME_ORIGIN}/final", 4)
+    _end(session, failing, _ERR_INVALID_RESPONSE)
+    _wait_for_error_page(session, 2)
+
+    # The error page's opaque origin comes of the final response's URL, as NavigationRequest::GetURL() has it after
+    # the redirect, so the walk finds it there: a later frame that asks for ?0 is origin-keyed all the same.
     assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == "true"
     assert session.close() == 0
 

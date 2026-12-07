@@ -802,7 +802,7 @@ void PageRequests::OnAgentClusterRequest(
                                  *open->frame_browsing_instance);
   }
   if (open->client) {
-    open->client->OnAgentClusterRequest(request.requested);
+    open->client->OnAgentClusterRequest(url, request.requested);
   }
 }
 

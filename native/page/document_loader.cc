@@ -67,7 +67,9 @@ void DocumentLoader::TookBody(size_t size) {
   }
 }
 
-void DocumentLoader::OnAgentClusterRequest(OriginAgentClusterValue requested) {
+void DocumentLoader::OnAgentClusterRequest(const GURL& url,
+                                           OriginAgentClusterValue requested) {
+  final_response_url_ = url;
   // The document commits with it, as the top-level frame has recorded it.
   origin_agent_cluster_ = requested;
 }
