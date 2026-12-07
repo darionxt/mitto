@@ -4,7 +4,7 @@ Each case is a page of https://a.test, served over TLS with the private test cer
 both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
-it. Four cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
+it. Five cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
 the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server, and a
 frame of https: is the one that makes its frame's navigation mixed content. The page
 logs what each request came to, and its securitypolicyviolation events, and the servers keep each request that reached
