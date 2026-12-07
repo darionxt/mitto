@@ -73,6 +73,10 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   void Deliver(std::optional<uint64_t> dropped_entries_count);
   // Its execution context while it has one: null once that has gone.
   ExecutionContext* GetExecutionContext() const;
+  // Whether it waits for its Performance's next delivery, which takes it
+  // once, as Blink's set of active observers holds it.
+  bool IsActive() const { return is_active_; }
+  void SetActive(bool active) { is_active_ = active; }
 
  private:
   // Which form of observe() it took first, which it keeps.
@@ -86,7 +90,7 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   const cppgc::WeakMember<ExecutionContext> context_;
   const cppgc::Member<Performance> performance_;
   HeapVector<PerformanceEntry> entries_;
-  // What the last takeRecords() took, until the next.
+  // What the last takeRecords() took, until the observer is next used.
   HeapVector<PerformanceEntry> taken_entries_;
   uint32_t filter_options_ = 0;
   Type type_ = Type::kUnknown;
@@ -95,6 +99,7 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   double duration_threshold_ = 104;
   bool is_registered_ = false;
   bool requires_dropped_entries_ = false;
+  bool is_active_ = false;
 };
 
 }  // namespace mitto

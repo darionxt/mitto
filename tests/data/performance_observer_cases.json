@@ -124,6 +124,13 @@
     "Uncaught Error: thrown by first"
    ]
   },
+  "incumbent": {
+   "said": [
+    "source parent"
+   ],
+   "console": [],
+   "uncaught": []
+  },
   "worker": {
    "said": [
     "supported mark,measure,resource",

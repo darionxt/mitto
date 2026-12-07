@@ -163,6 +163,7 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
       context->AddConsoleMessage(ConsoleLevel::kWarning, message);
     }
   };
+  taken_entries_.clear();
   const uint32_t supported_types = SupportedEntryTypeMask();
   bool is_buffered = false;
   if (init.entry_types) {
@@ -252,6 +253,7 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
 }
 
 void PerformanceObserver::Disconnect() {
+  taken_entries_.clear();
   entries_.clear();
   performance_->UnregisterPerformanceObserver(*this);
   is_registered_ = false;
@@ -260,7 +262,8 @@ void PerformanceObserver::Disconnect() {
 
 std::vector<PerformanceEntry*> PerformanceObserver::TakeRecords() {
   // The bindings make the entries' wrappers once this returns, which can run
-  // the collector, so the entries stay traced until the next take.
+  // the collector, so the entries stay traced until the observer is next
+  // used, by which time their wrappers hold them.
   taken_entries_.clear();
   for (PerformanceEntry* const entry : entries_.ToVector()) {
     taken_entries_.push_back(entry);
@@ -277,12 +280,14 @@ bool PerformanceObserver::CanObserve(const PerformanceEntry& entry) const {
 }
 
 void PerformanceObserver::EnqueuePerformanceEntry(PerformanceEntry& entry) {
+  taken_entries_.clear();
   entries_.push_back(&entry);
   performance_->ActivateObserver(*this);
 }
 
 void PerformanceObserver::Deliver(
     std::optional<uint64_t> dropped_entries_count) {
+  taken_entries_.clear();
   if (!GetExecutionContext() || entries_.empty()) {
     return;
   }
@@ -326,6 +331,14 @@ void PerformanceObserver::Deliver(
   const v8::Local<v8::Value> receiver = ToV8(isolate);
   v8::Local<v8::Value> arguments[] = {entry_list->ToV8(isolate), receiver,
                                       options};
+  // CallbackInvokeHelper backs up the incumbent realm that gave the callback,
+  // around the microtasks that it runs once it returns, as a timer does.
+  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+  if (v8::Local<v8::Context> incumbent_context;
+      ExecutionContext::V8ContextOf(isolate, incumbent_.Get())
+          .ToLocal(&incumbent_context)) {
+    incumbent_scope.emplace(incumbent_context);
+  }
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kRunMicrotasks);
   const v8::TryCatch try_catch(isolate);

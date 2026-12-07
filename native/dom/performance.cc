@@ -634,13 +634,8 @@ void Performance::AddVisibilityStateEntry(bool visible) {
 }
 
 void Performance::RegisterPerformanceObserver(PerformanceObserver& observer) {
+  // An observer registers once, until it disconnects.
   observer_filter_options_ |= observer.FilterOptions();
-  // A linked set: one already there keeps its place.
-  for (size_t index = 0; index < observers_.size(); ++index) {
-    if (observers_[index] == &observer) {
-      return;
-    }
-  }
   observers_.push_back(&observer);
 }
 
@@ -686,12 +681,11 @@ void Performance::ActivateObserver(PerformanceObserver& observer) {
                           },
                           cppgc::Persistent<Performance>(this)));
   }
-  for (size_t index = 0; index < active_observers_.size(); ++index) {
-    if (active_observers_[index] == &observer) {
-      return;
-    }
+  // A linked set: one that already waits keeps its place.
+  if (!observer.IsActive()) {
+    observer.SetActive(true);
+    active_observers_.push_back(&observer);
   }
-  active_observers_.push_back(&observer);
 }
 
 void Performance::DeliverObservations() {
@@ -699,6 +693,7 @@ void Performance::DeliverObservations() {
   // stay held while the callbacks run, which can run the collector.
   std::vector<cppgc::Persistent<PerformanceObserver>> observers;
   for (PerformanceObserver* const observer : active_observers_.ToVector()) {
+    observer->SetActive(false);
     observers.emplace_back(observer);
   }
   active_observers_.clear();

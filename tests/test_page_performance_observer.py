@@ -240,6 +240,24 @@ afterLoad(() => {
 });
 """
 
+# The incumbent realm of a callback that runs no script of its own: the parent's, which made a frame's observer with a
+# bound native function of the frame, so the message that the callback posts comes from the parent.
+_INCUMBENT = """
+afterLoad(() => {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const inner = frame.contentWindow;
+  inner.addEventListener('message', (e) => {
+    log('source ' + (e.source === window ? 'parent' : e.source === inner ? 'frame' : String(e.source)));
+    finish(100);
+  });
+  const callback = inner.Reflect.apply.bind(null, inner.postMessage, inner, ['posted', '*']);
+  const observer = new inner.PerformanceObserver(callback);
+  observer.observe({type: 'mark'});
+  inner.performance.mark('m');
+});
+"""
+
 # An observer in a dedicated worker, which observes marks, measures and resources alone.
 _WORKER_SCRIPT = """
 const said = [];
@@ -307,6 +325,7 @@ CASES: dict[str, tuple[str, str]] = {
     "take-records": ("", _TAKE_RECORDS),
     "entry-list": ("", _ENTRY_LIST),
     "callback": ("", _CALLBACK),
+    "incumbent": ("", _INCUMBENT),
     "worker": ("", _WORKER),
     "prefetch-allowed": ("allowed", _PREFETCH),
     "prefetch-blocked": ("blocked", _PREFETCH),
