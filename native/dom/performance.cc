@@ -697,11 +697,17 @@ void Performance::DeliverObservations() {
     observers.emplace_back(observer);
   }
   active_observers_.clear();
+  // A callback that V8 terminated, as a worker's forced termination does,
+  // ends the batch, so that no other runs before the worker shuts down, as
+  // event dispatch stops.
   for (const cppgc::Persistent<PerformanceObserver>& observer : observers) {
-    observer->Deliver(observer->RequiresDroppedEntries()
-                          ? std::optional<uint64_t>(GetDroppedEntriesForTypes(
-                                observer->FilterOptions()))
-                          : std::nullopt);
+    if (!observer->Deliver(
+            observer->RequiresDroppedEntries()
+                ? std::optional<uint64_t>(
+                      GetDroppedEntriesForTypes(observer->FilterOptions()))
+                : std::nullopt)) {
+      break;
+    }
   }
 }
 

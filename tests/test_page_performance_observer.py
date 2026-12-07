@@ -68,7 +68,8 @@ afterLoad(() => {
 });
 """
 
-# Buffered entries: sorted by start time with what waits, and given in the order the observers began to wait.
+# Buffered entries: sorted by start time with what waits, and given in the order the observers began to wait. The live
+# mark comes after observe(), with a time of its own, so that a list's sort puts it last however soon the page loads.
 _BUFFERED = """
 afterLoad(() => {
   performance.mark('late', {startTime: 5});
@@ -81,7 +82,7 @@ afterLoad(() => {
   const unbuffered = new PerformanceObserver((list, observer, options) =>
     log('unbuffered ' + names(list.getEntries()) + ' ' + json(options)));
   unbuffered.observe({type: 'mark'});
-  performance.mark('now');
+  performance.mark('now', {startTime: 50});
   const visibility = new PerformanceObserver((list) =>
     log('visibility ' + list.getEntries().map((e) => e.name + ' ' + e.startTime).join(',')));
   visibility.observe({type: 'visibility-state', buffered: true});

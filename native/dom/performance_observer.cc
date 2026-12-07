@@ -294,11 +294,11 @@ void PerformanceObserver::EnqueuePerformanceEntry(PerformanceEntry& entry) {
   }
 }
 
-void PerformanceObserver::Deliver(
+bool PerformanceObserver::Deliver(
     std::optional<uint64_t> dropped_entries_count) {
   taken_entries_.clear();
   if (!GetExecutionContext() || entries_.empty()) {
-    return;
+    return true;
   }
   // The entries go to the list before the observer lets them go, and the
   // list stays held while its wrapper is made, which can run the collector.
@@ -313,14 +313,14 @@ void PerformanceObserver::Deliver(
   const v8::Local<v8::Function> callback = callback_.Get(isolate);
   v8::Local<v8::Context> context;
   if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
-    return;
+    return true;
   }
   const v8::Context::Scope context_scope(context);
   // InvokeAndReportException(): a callback of a realm, or given by one,
   // whose context has gone runs nothing, and its entries are lost, as Blink
   // swaps them out before it.
   if (!realms_.IsRunnable()) {
-    return;
+    return true;
   }
   // The callback with the list, the observer and its options, whose
   // droppedEntriesCount comes only when it has a value, and the observer as
@@ -334,7 +334,7 @@ void PerformanceObserver::Deliver(
               v8::Number::New(isolate,
                               static_cast<double>(*dropped_entries_count)))
           .IsNothing()) {
-    return;
+    return true;
   }
   const v8::Local<v8::Value> receiver = ToV8(isolate);
   v8::Local<v8::Value> arguments[] = {entry_list->ToV8(isolate), receiver,
@@ -352,9 +352,15 @@ void PerformanceObserver::Deliver(
   const v8::TryCatch try_catch(isolate);
   if (callback->Call(context, receiver, std::size(arguments), arguments)
           .IsEmpty() &&
-      try_catch.HasCaught() && try_catch.CanContinue()) {
+      try_catch.HasCaught()) {
+    // The TryCatch would let a termination go once it ends, as no script is
+    // running beneath it, so the caller hears of it here.
+    if (!try_catch.CanContinue()) {
+      return false;
+    }
     bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
   }
+  return true;
 }
 
 }  // namespace mitto

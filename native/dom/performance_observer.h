@@ -69,8 +69,10 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   bool CanObserve(const PerformanceEntry& entry) const;
   void EnqueuePerformanceEntry(PerformanceEntry& entry);
   // Hands the callback the entries that came since the last, if any, with
-  // `dropped_entries_count` if it has a value.
-  void Deliver(std::optional<uint64_t> dropped_entries_count);
+  // `dropped_entries_count` if it has a value. Returns false if V8 terminated
+  // the callback, as a worker's forced termination does, after which no other
+  // observer's callback runs.
+  bool Deliver(std::optional<uint64_t> dropped_entries_count);
   // Its execution context while it has one: null once that has gone.
   ExecutionContext* GetExecutionContext() const;
   // Whether it waits for its Performance's next delivery, which takes it
