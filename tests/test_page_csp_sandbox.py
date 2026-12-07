@@ -3,8 +3,8 @@
 Each case is a page of one origin (A) whose own response sandboxes it, or that frames a child, of A or of another
 origin (B), whose response does, or whose element's csp attribute requires a sandbox of it, and frames under those.
 The page logs its frames' load events and where they ended, and each document that runs says its origin and what
-`document.domain = document.domain` did. The server keeps the Sec-Fetch-Site of each request for a child or a download,
-and whether the client read each download or closed its connection before its end. The expected values in
+`document.domain = document.domain` did. The server keeps the Sec-Fetch-Site of each request for a child, a download or
+a 304, and whether the client read each download or closed its connection before its end. The expected values in
 tests/data/csp_sandbox_cases.json are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same
 twice, with the console of every frame of the page.
 """
@@ -118,16 +118,62 @@ _BLOB_FRAME = (
 _TOP_TO_ATTACHMENT = (
     "<script>addEventListener('load', () => setTimeout(() => { location.href = '/attachment?top'; }, 300));</script>"
 )
+# A child that, once it has loaded, navigates itself to a 304, or to a blob: URL that is a download.
+_TO_UNCHANGED = "<script>onload = () => setTimeout(() => { location.href = '/unchanged'; }, 300);</script>"
+_TO_BLOB = (
+    "<script>onload = () => setTimeout(() => { location.href = URL.createObjectURL("
+    "new Blob(['data'], {type: 'application/octet-stream'})); }, 300);</script>"
+)
+# A top-level child that goes back once it has loaded, with no favicon to ask for.
+_BACK = '<link rel=icon href="data:,"><script>onload = () => setTimeout(() => history.back(), 100);</script>'
+# What a child says of its agent cluster.
+_SAY_AGENT_CLUSTER = "<script>postMessage.call(parent, 'via agent cluster NAME ' + originAgentCluster, '*');</script>"
+# A worker of a blob: URL, which says its origin.
+_BLOB_WORKER = (
+    "<script>const worker = new Worker(URL.createObjectURL(new Blob(['postMessage(self.origin)'])));"
+    " worker.onmessage = ({data}) => log('via worker ' + data);</script>"
+)
+# The page goes to a document whose own response sandboxes its origin, which goes back, and the back/forward cache
+# restores the page, which then makes a frame whose element requires a sandbox, which the response lets the page's
+# origin enforce.
+_RESTORED = (
+    "<script>addEventListener('pageshow', (event) => {"
+    " if (!event.persisted) {"
+    "  if (!sessionStorage.getItem('went')) {"
+    "   sessionStorage.setItem('went', '1');"
+    "   setTimeout(() => { location.href = '/child?name=top&back=1&csp=" + _Q("sandbox allow-scripts") + "'; }, 100);"
+    "  }"
+    "  return;"
+    " }"
+    " log('restored');"
+    f" const r = document.createElement('iframe'); r.id = 'r'; r.setAttribute('csp', '{_SANDBOX}');"
+    " r.onload = () => log('frame load r ' + where(r));"
+    " r.src = 'http://{A}/child?name=restored&acf=http://{A}';"
+    " document.body.append(r);"
+    "});</script>"
+)
+# A frame of B whose response sandboxes its origin goes once it has loaded, and then the page frames B again.
+_AGENT_CLUSTER_AFTER = (
+    "<iframe id=f src='http://{B}/child?name=gone&csp=" + _Q("sandbox allow-scripts") + "'"
+    " onload=\"log('frame load f ' + where(this)); this.remove();\"></iframe>"
+    "<script>addEventListener('load', () => {"
+    " const g = document.createElement('iframe'); g.id = 'g'; g.onload = () => log('frame load g ' + where(g));"
+    " g.src = 'http://{B}/child?name=later&oac=%3F0'; document.body.append(g); });</script>"
+)
 # Each case's markup of the page, with {A} and {B} for the two origins, and how long it waits after its load event.
 _CASES: dict[str, tuple[str, int]] = {
     # The page's own response sandboxes it: the document keeps its origin, or has an opaque one, which a srcdoc of it
-    # takes, and its frames inherit its sandbox. A request of a top-level document of an opaque origin, which has no
-    # Initiator to give, goes as its URL's origin (Known Gap), which no case looks at.
+    # takes, and its frames inherit its sandbox. One of an opaque origin asks as that origin, and its worker of a
+    # blob:null URL has it.
     "top-same-origin": (
         _SELF + '<iframe id=s srcdoc="' + html.escape(_child_script("srcdoc")) + '"></iframe>' + _frame("A", "name=a"),
         1200,
     ),
     "top-opaque": (_SELF + '<iframe id=s srcdoc="' + html.escape(_child_script("srcdoc")) + '"></iframe>', 1200),
+    "top-opaque-requests": (_SELF + _BLOB_WORKER + _frame("A", "name=a"), 1500),
+    # A page that the back/forward cache restores from under a document of an opaque origin is of its own origin
+    # again, which a frame's Allow-CSP-From may name.
+    "restored-required": (_RESTORED, 2500),
     # A frame's response sandboxes it.
     "frame-no-scripts": (_frame("A", "name=none&csp=sandbox"), 1200),
     "frame-scripts": (_frame("A", "name=scripts&csp=" + _Q("sandbox allow-scripts")), 1200),
@@ -188,11 +234,19 @@ _CASES: dict[str, tuple[str, int]] = {
         _frame("A", "name=one&go=1&csp=" + _Q(_SANDBOX)) + _frame("A", "name=two&go=1&csp=" + _Q(_SANDBOX), fid="g"),
         2500,
     ),
+    # A 304 is no download, and a blob: URL's download warns as a response's does.
+    "download-304": (_frame("A", "name=unchanged&unchanged=1&csp=" + _Q(_SANDBOX)), 1500),
+    "download-blob": (_frame("A", "name=blob&blob=1&csp=" + _Q(_SANDBOX)), 1500),
+    # A frame's document whose response sandboxes its origin is in an agent cluster of that opaque origin, whatever
+    # its response asks for, and leaves its URL's origin free to ask for one of its site later.
+    "agent-cluster-opaque": (_frame("B", "name=opaque&oac=%3F0&csp=" + _Q("sandbox allow-scripts")), 1200),
+    "agent-cluster-after-opaque": (_AGENT_CLUSTER_AFTER, 1500),
 }
 # The lines of the page's own response.
 _PAGE_LINES: dict[str, list[tuple[str, str]]] = {
     "top-same-origin": [("Content-Security-Policy", _SANDBOX)],
     "top-opaque": [("Content-Security-Policy", "sandbox allow-scripts")],
+    "top-opaque-requests": [("Content-Security-Policy", "sandbox allow-scripts")],
     "download-top": [("Content-Security-Policy", _SANDBOX)],
 }
 
@@ -229,13 +283,21 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
         lines: list[tuple[str, str]] = []
         status = 200
-        if path in ("/child", "/attachment"):
+        if path in ("/child", "/attachment", "/unchanged"):
             with self.server.observed:
                 self.server.asked.append(
-                    [self.server.clean(self.headers["Host"]), self.path, self.headers.get("Sec-Fetch-Site")]
+                    [
+                        self.server.clean(self.headers["Host"]),
+                        self.server.clean(self.path),
+                        self.headers.get("Sec-Fetch-Site"),
+                    ]
                 )
         if path == "/attachment":
             self._send_in_halves(query)
+            return
+        if path == "/unchanged":
+            self.send_response(304)
+            self.end_headers()
             return
         if path == "/child":
             if "csp" in q:
@@ -244,6 +306,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 lines.append(("Content-Security-Policy-Report-Only", q["cspro"]))
             if "acf" in q:
                 lines.append(("Allow-CSP-From", self.server.fill(q["acf"])))
+            if "oac" in q:
+                lines.append(("Origin-Agent-Cluster", q["oac"]))
             name = q.get("name", "")
             body = "<!doctype html>"
             if "meta" in q:
@@ -255,6 +319,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 body += _JAVASCRIPT_URL.replace("REPLACEMENT", json.dumps(_SAY_BODY.replace("NAME", name + "-js")))
             if "go" in q:
                 body += _TO_ATTACHMENT.replace("NAME", name)
+            if "unchanged" in q:
+                body += _TO_UNCHANGED
+            if "blob" in q:
+                body += _TO_BLOB
+            if "back" in q:
+                body += _BACK
+            if "oac" in q:
+                body += _SAY_AGENT_CLUSTER.replace("NAME", name)
         elif path[1:] in _CASES:
             markup, wait = _CASES[path[1:]]
             lines = _PAGE_LINES.get(path[1:], [])
@@ -301,6 +373,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def _siblings_in_any_order(said: list[str]) -> list[str]:
+    """What the page said, with its frames' load events before its own sorted, as sibling frames load in any order."""
+    end = said.index("parent load") if "parent load" in said else 0
+    if all(line.startswith("frame load ") for line in said[:end]):
+        return sorted(said[:end]) + said[end:]
+    return said
+
+
 @pytest.fixture
 def page_program(native_library: Any) -> None:
     """Skip if no Page program lies beside the library."""
@@ -337,7 +417,9 @@ def test_a_csp_sandbox_holds_as_chrome_s_does(name: str) -> None:
         server.wait_for(list(expected["downloads"]))
         console = sorted(server.clean(message.text) for message in page.console_messages)
         # What a child or a frame under one says comes before or after its frame's load event, as its own load ends.
-        assert [line for line in said if not line.startswith(("child ran", "via "))] == expected["said"]
+        assert _siblings_in_any_order(
+            [line for line in said if not line.startswith(("child ran", "via "))]
+        ) == _siblings_in_any_order(expected["said"])
         assert sorted(line for line in said if line.startswith(("child ran", "via "))) == expected["ran"]
         # The requests of different frames come in either order.
         with server.observed:

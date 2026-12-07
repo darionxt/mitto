@@ -307,6 +307,9 @@ struct PageFrame::StoredDocument {
   // that it had: a stored page has no frames, so nothing else of its browsing
   // instance has.
   bool opened_itself = false;
+  // Whether a sandbox made its origin opaque, which the frames that it makes
+  // once restored take.
+  bool origin_sandboxed = false;
   // The microtasks of the context, which wait in a queue of their own once the
   // task that stored it has ended, as kBackForwardCachePauseMicrotasks pauses
   // those of a frozen page's agent.
@@ -3326,9 +3329,10 @@ Document* PageFrame::CommitNavigation(
           : browsing_instance_;
   // What Chrome's browser keeps of the response's origin and decides of the
   // next document's agent cluster as the response starts, while the old
-  // document is still there, of the origin that it commits with: a data:
-  // URL's, which its initiator's makes, or one that the iframe's sandbox
-  // makes opaque.
+  // document is still there, of the origin that it commits with
+  // (GetOriginToCommit()): a data: URL's, which its initiator's makes, or one
+  // that a sandbox makes opaque, the iframe's or that of the document's
+  // policies.
   const uint64_t agent_browsing_instance =
       parent_ ? Top().browsing_instance_ : next_browsing_instance;
   RegisterOriginAgentClusterResponse(url, origin_agent_cluster,
@@ -3337,7 +3341,8 @@ Document* PageFrame::CommitNavigation(
       parent_ && url.SchemeIs(url::kDataScheme)
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
           : url::Origin::Create(url),
-      parent_ ? provisional_sandbox_ : SandboxFlags::kNone);
+      SandboxToCommit(parent_ ? provisional_sandbox_ : SandboxFlags::kNone,
+                      committing->content_security_policies()));
   const OriginAgentClusterIsolation agent_cluster = DecideOriginAgentCluster(
       committing_origin, origin_agent_cluster, agent_browsing_instance);
   const bool may_store = CanStoreDocument(old_document, next_browsing_instance);
@@ -3587,6 +3592,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   chrome_object_data_ = stored->chrome_object_data;
   name_ = std::move(stored->name);
   SetOpener(stored->opened_itself ? this : nullptr);
+  origin_sandboxed_ = stored->origin_sandboxed;
   current_ = std::move(stored->loader);
   replacement_has_record_ = false;
   browsing_instance_ = stored->browsing_instance;
@@ -3842,6 +3848,7 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   stored->entry = history().CurrentRootRef();
   stored->name = name_;
   stored->opened_itself = Opener() == this;
+  stored->origin_sandboxed = origin_sandboxed_;
   stored->context = std::move(context_);
   stored->window = window_.Get();
   window_ = nullptr;

@@ -699,6 +699,14 @@ class PageHost final : public PageChannel::Delegate {
   // Whether the response of `document`, or of a document above it, sandboxed
   // its origin, which its sandbox flags carry to each document under it.
   bool InheritsResponseSandbox(uint64_t document) const;
+  // Whether the active sandbox of `context`, a document, makes its origin
+  // opaque, as its frames take it: its frame's, which the Page says, or that
+  // of its policies, which the library reads itself.
+  static bool ContextSandboxesOrigin(const Context& context);
+  // Whether the active sandbox of `context`, a document, withholds downloads
+  // from the navigations that it starts, as its frames take it: its frame's,
+  // which the Page says, or that of its policies, which the library keeps.
+  static bool ContextWithholdsDownloads(const Context& context);
   // Whether `document`, or a replacement that took its place, is still the
   // Page's or in its back/forward cache, as Chrome's browser counts a
   // replacement as the same document (Context::replaced_first).
@@ -1162,6 +1170,8 @@ class PageHost final : public PageChannel::Delegate {
     // Whether the response of the initiator, or of a document above it,
     // sandboxed its origin, as the policy container that it takes says.
     bool response_sandboxed_origin = false;
+    // Whether a blob: URL's download is withheld, as a response's would be.
+    bool downloads_withheld = false;
     // The initiator's Content-Security-Policies as it started, which the
     // document takes, and a frame's required policy after them.
     std::vector<network::ContentSecurityPolicy> policies;

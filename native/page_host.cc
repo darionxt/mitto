@@ -2321,14 +2321,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // starts it withholds downloads, as Chrome's renderer has it: its frame's,
   // which the Page says, or the sandbox directive of its policies, which the
   // library keeps.
-  bool downloads_withheld =
-      context.downloads_sandboxed ||
-      std::ranges::any_of(
-          context.policy_container->data,
-          [](const network::ContentSecurityPolicy& policy) {
-            return (policy.sandbox & SandboxFlags::kDownloads) !=
-                   SandboxFlags::kNone;
-          });
+  bool downloads_withheld = ContextWithholdsDownloads(context);
   if (IsFrameNavigationKind(asked.kind)) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
@@ -2342,7 +2335,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     // The frame's sandbox holds its parent's, which the library knows.
     downloads_withheld = downloads_withheld ||
                          target->second.frame_downloads_sandboxed ||
-                         contexts_.at(frame_parent).downloads_sandboxed;
+                         ContextWithholdsDownloads(contexts_.at(frame_parent));
   }
   // The URLs that the frame's ancestors' documents last committed, which
   // document.open() does not change, and which IsSelfReferentialURL()
@@ -2482,11 +2475,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   } else if (!request_template) {
     net_error = net::ERR_NOT_IMPLEMENTED;
   } else if (document_origin.opaque() && !context.is_worker &&
-             context.parent == kNoDocument) {
+             context.parent == kNoDocument &&
+             !context.response_sandboxed_origin) {
     // The Page's first document, about:blank, which the Session did not load,
     // has no Initiator that a request can name. A frame's document of an
     // opaque origin, such as a data: URL's or Chrome's error page, asks as
-    // that origin, as a worker of a data: URL does.
+    // that origin, as a worker of a data: URL does, and so does a document
+    // whose policies sandbox the origin of its URL.
     net_error = net::ERR_ACCESS_DENIED;
   } else if (asked.mode == PageRequestMode::kSameOrigin &&
              !document_origin.IsSameOriginWith(url)) {
@@ -3242,8 +3237,10 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
     channel_->Send(EncodeResponseEnded(ended));
   }
   request.ReadIfCredited();
+  // A 204 or a 205 is no download, nor is a 304, which
+  // AbortNotModifiedNavigation() drops before anything decides that.
   if (request.checks().downloads_withheld && event.status != 204 &&
-      event.status != 205) {
+      event.status != 205 && event.status != 304) {
     WarnOfDownloadInSandbox();
     // The body reads on, as the network service's URLLoader fills its pipe,
     // until the browser's cancel reaches it.
@@ -3458,6 +3455,22 @@ bool PageHost::InheritsResponseSandbox(uint64_t document) const {
     }
   }
   return false;
+}
+
+// static
+bool PageHost::ContextSandboxesOrigin(const Context& context) {
+  return context.sandboxed_origin || context.response_sandboxed_origin;
+}
+
+// static
+bool PageHost::ContextWithholdsDownloads(const Context& context) {
+  return context.downloads_sandboxed ||
+         std::ranges::any_of(
+             context.policy_container->data,
+             [](const network::ContentSecurityPolicy& policy) {
+               return (policy.sandbox & SandboxFlags::kDownloads) !=
+                      SandboxFlags::kNone;
+             });
 }
 
 bool PageHost::BrowserDocumentLives(uint64_t document) const {
@@ -5391,17 +5404,18 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     context.sandboxed_origin = true;
     context.origin = context.origin.DeriveNewOpaqueOrigin();
-  } else if (!top_level && contexts_.at(committed.parent).sandboxed_origin) {
+  } else if (!top_level &&
+             ContextSandboxesOrigin(contexts_.at(committed.parent))) {
+    // A frame's sandbox takes its parent's active sandbox flags, those of
+    // its policies too.
     Refuse("a document outside the sandbox of its parent");
     return;
   }
-  // So do the policies that sandbox the origin of a frame's document, its
-  // response's or the one that its parent required of it, or an
-  // about:blank's initiator's, as the policy container that it takes has
-  // them, and as the Page gives it: its requests go as that origin's. A
-  // top-level document's go as its URL's, since a request of an opaque one
-  // has no Initiator to give.
-  if (!top_level && committed.source != PageDocumentSource::kReplacement &&
+  // So do the policies that sandbox the origin of a document, its response's
+  // or the one that its parent required of it, or an about:blank's
+  // initiator's, as the policy container that it takes has them, and as the
+  // Page gives it: it asks as that origin, a top-level document too.
+  if (committed.source != PageDocumentSource::kReplacement &&
       context.response_sandboxed_origin && !context.origin.opaque()) {
     context.origin = context.origin.DeriveNewOpaqueOrigin();
   }
@@ -5411,7 +5425,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     return;
   }
   if (!committed.downloads_sandboxed && !top_level &&
-      contexts_.at(committed.parent).downloads_sandboxed) {
+      ContextWithholdsDownloads(contexts_.at(committed.parent))) {
     Refuse("a document outside the sandbox of its parent");
     return;
   }
@@ -5647,6 +5661,13 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
         PushNavigated(ended->second.url.spec(), 0, net::ERR_ABORTED);
       }
     }
+    // A blob: URL's download that a sandbox withholds warns as a response's
+    // does (DropNavigation()). A data: URL's ends with no word of whether it
+    // was a download (Known Gap).
+    if (kind == PageLocalNavigationKind::kDownloaded &&
+        ended->second.downloads_withheld) {
+      WarnOfDownloadInSandbox();
+    }
     about_blank_navigations_.erase(ended);
     return;
   }
@@ -5715,6 +5736,14 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.url = url;
   started.origin = initiator->second.origin;
   started.response_sandboxed_origin = InheritsResponseSandbox(initiator_id);
+  // What withholds a blob: URL's download, as OnRequest() works it out for a
+  // frame's navigation: the initiator's sandbox, the frame's element's and
+  // its parent's.
+  const Context& current = contexts_.at(document);
+  started.downloads_withheld =
+      ContextWithholdsDownloads(initiator->second) ||
+      (!top_level && (current.frame_downloads_sandboxed ||
+                      ContextWithholdsDownloads(contexts_.at(current.parent))));
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
   started.cookie_url = CookieUrlOf(initiator->second);
@@ -6126,7 +6155,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       FetchChecks{
           .is_navigation = true,
           .downloads_withheld = context.frame_downloads_sandboxed ||
-                                contexts_.at(parent).downloads_sandboxed,
+                                ContextWithholdsDownloads(contexts_.at(parent)),
           .embedder_policy = contexts_.at(parent).coep,
           .document_isolation_policy = contexts_.at(parent).dip,
           .frame_ancestor_urls = std::move(frame_ancestor_urls),

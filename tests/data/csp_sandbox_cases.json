@@ -530,6 +530,149 @@
     "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
     "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
    ]
+  },
+  "top-opaque-requests": {
+   "said": [
+    "page null SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes.",
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran a null SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes.",
+    "via worker null"
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=a",
+     "cross-site"
+    ]
+   ],
+   "downloads": {},
+   "console": []
+  },
+  "download-304": {
+   "said": [
+    "frame load f /child?name=unchanged&unchanged=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "at end f /child?name=unchanged&unchanged=1&csp=sandbox%20allow-scripts%20allow-same-origin"
+   ],
+   "ran": [
+    "child ran unchanged http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=unchanged&unchanged=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/unchanged",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+   ]
+  },
+  "download-blob": {
+   "said": [
+    "frame load f /child?name=blob&blob=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "at end f /child?name=blob&blob=1&csp=sandbox%20allow-scripts%20allow-same-origin"
+   ],
+   "ran": [
+    "child ran blob http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=blob&blob=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
+   ]
+  },
+  "agent-cluster-opaque": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran opaque null SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes.",
+    "via agent cluster opaque true"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "/child?name=opaque&oac=%3F0&csp=sandbox%20allow-scripts",
+     "cross-site"
+    ]
+   ],
+   "downloads": {},
+   "console": []
+  },
+  "agent-cluster-after-opaque": {
+   "said": [
+    "frame load f cross",
+    "parent load",
+    "frame load g cross",
+    "at end g cross"
+   ],
+   "ran": [
+    "child ran gone null SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes.",
+    "child ran later http://{B} domain set",
+    "via agent cluster later false"
+   ],
+   "asked": [
+    [
+     "{B}",
+     "/child?name=gone&csp=sandbox%20allow-scripts",
+     "cross-site"
+    ],
+    [
+     "{B}",
+     "/child?name=later&oac=%3F0",
+     "cross-site"
+    ]
+   ],
+   "downloads": {},
+   "console": []
+  },
+  "restored-required": {
+   "said": [
+    "parent load",
+    "restored",
+    "frame load r /child?name=restored&acf=http://{A}",
+    "at end r /child?name=restored&acf=http://{A}"
+   ],
+   "ran": [
+    "child ran restored http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=restored&acf=http://{A}",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/child?name=top&back=1&csp=sandbox%20allow-scripts",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+   ]
   }
  }
 }
