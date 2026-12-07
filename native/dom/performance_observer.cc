@@ -128,7 +128,7 @@ PerformanceObserver::PerformanceObserver(ExecutionContext* execution_context,
                                          Performance* performance,
                                          v8::Local<v8::Function> callback)
     : callback_(v8::Isolate::GetCurrent(), callback),
-      incumbent_(ExecutionContext::Incumbent(v8::Isolate::GetCurrent())),
+      realms_(v8::Isolate::GetCurrent(), callback),
       context_(execution_context),
       performance_(performance) {}
 
@@ -141,7 +141,6 @@ const bindings::WrapperTypeInfo* PerformanceObserver::GetWrapperTypeInfo()
 
 void PerformanceObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(callback_);
-  visitor->Trace(incumbent_);
   visitor->Trace(context_);
   visitor->Trace(performance_);
   entries_.Trace(visitor);
@@ -310,8 +309,7 @@ void PerformanceObserver::Deliver(
   // InvokeAndReportException(): a callback of a realm, or given by one,
   // whose context has gone runs nothing, and its entries are lost, as Blink
   // swaps them out before it.
-  if (!ExecutionContext::IsCallbackRunnable(isolate, context,
-                                            incumbent_.Get())) {
+  if (!realms_.IsRunnable()) {
     return;
   }
   // The callback with the list, the observer and its options, whose
@@ -335,7 +333,7 @@ void PerformanceObserver::Deliver(
   // around the microtasks that it runs once it returns, as a timer does.
   std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
   if (v8::Local<v8::Context> incumbent_context;
-      ExecutionContext::V8ContextOf(isolate, incumbent_.Get())
+      ExecutionContext::V8ContextOf(isolate, realms_.incumbent())
           .ToLocal(&incumbent_context)) {
     incumbent_scope.emplace(incumbent_context);
   }

@@ -16,6 +16,7 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -30,7 +31,6 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
-class ExecutionContext;
 class Performance;
 class PerformanceEntry;
 
@@ -83,9 +83,10 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   enum class Type { kUnknown, kEntryTypesObserver, kTypeObserver };
 
   v8::TracedReference<v8::Function> callback_;
-  // The execution context of the incumbent realm that gave the callback,
-  // which it runs only while that has its context.
-  const cppgc::Member<ExecutionContext> incumbent_;
+  // The callback's realm and the incumbent realm that gave it, which it runs
+  // only while those have their contexts, held weakly, so that an observer
+  // that a removed frame made keeps no window of it alive.
+  const CallbackRealms realms_;
   // Weak, as Blink's lifecycle observer holds it.
   const cppgc::WeakMember<ExecutionContext> context_;
   const cppgc::Member<Performance> performance_;
