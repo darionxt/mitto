@@ -224,6 +224,9 @@ class PageRequests {
   void DeliverHeld(uint64_t number);
   // Whether a request of `context` is still open.
   bool IsLoading(const ExecutionContext& context) const;
+  // Whether request `number` is still open: its end has not come, though the
+  // Page may have let it go.
+  bool IsOpen(uint64_t number) const { return open_.contains(number); }
   // Cancels each request of `context`, as when the back/forward cache drops
   // its window, which hears nothing more of them.
   void CancelAllOf(const ExecutionContext& context);

@@ -17,6 +17,7 @@
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -202,6 +203,39 @@ bool ShouldReplaceCurrentEntry(Window& window,
   return !document.LoadEventFinished() &&
          request.reason != ClientNavigationReason::kNone &&
          request.reason != ClientNavigationReason::kAnchorClick;
+}
+
+// CalculateClientRedirectPolicy(): a navigation away from a document other
+// than the initial about:blank, or the synchronous one, until document.open()
+// (FrameLoader::IsOnInitialEmptyDocument()), is a client redirect, but for a
+// link's, a form's, one of window.open() and a script's that does not replace
+// the current entry. A document of another process asks Chrome's browser,
+// which starts the navigation with no client_side_redirect_url
+// (RemoteFrame::Navigate(), NavigationRequest::Create()).
+// Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
+// Upstream: content/browser/renderer_host/navigation_request.cc
+bool IsClientRedirect(const Window& window,
+                      const FrameLoadRequest& request,
+                      FrameLoadType type) {
+  const Document& document = window.GetDocument();
+  if ((document.IsInitialOrSynchronousAboutBlank() && !document.WasOpened()) ||
+      IsOfAnotherProcess(request.origin_window, window)) {
+    return false;
+  }
+  switch (request.reason) {
+    case ClientNavigationReason::kNone:
+    case ClientNavigationReason::kAnchorClick:
+    case ClientNavigationReason::kFormSubmissionGet:
+    case ClientNavigationReason::kFormSubmissionPost:
+      return false;
+    case ClientNavigationReason::kFrameNavigation:
+      return type == FrameLoadType::kReplaceCurrentItem;
+    case ClientNavigationReason::kReload:
+    case ClientNavigationReason::kMetaTagRefresh:
+    case ClientNavigationReason::kHttpHeaderRefresh:
+      return true;
+  }
+  NOTREACHED();
 }
 
 // Fires hashchange at the current window, from its task.
@@ -570,6 +604,7 @@ NavigationCspResult CheckLocalNavigationCsp(
   }
   NavigationCspCheck check =
       CheckNavigationCsp(csp, url, url, /*has_followed_redirect=*/false,
+                         /*url_upgraded_after_redirect=*/false,
                          /*is_response_check=*/false);
   ReportBrowserViolations(check.violations, &origin_window, parent);
   return check.result;
@@ -913,6 +948,12 @@ void StartNavigation(Window& window,
   navigation.post_body = request.post_body;
   navigation.post_content_type = request.post_content_type;
   navigation.form_submission = is_form_submission;
+  navigation.hyperlink = request.reason == ClientNavigationReason::kAnchorClick;
+  navigation.from_another_process =
+      IsOfAnotherProcess(request.origin_window, window);
+  if (IsClientRedirect(window, request, type)) {
+    navigation.client_redirect_url = GURL(document.UrlForBinding());
+  }
   navigation.source_location = source_location;
   // NavigationRequest::CheckContentSecurityPolicy() of a navigation to a URL
   // that is neither HTTP nor HTTPS, as Chrome's browser checks it here, where
@@ -953,9 +994,9 @@ bool AllowsLocalNavigationResponse(const Window& window,
   csp.parent = NavigationCspDocumentOf(
       *parent, kParent, *request.parent_content_security_policies);
   csp.source_location = request.source_location;
-  NavigationCspCheck check = CheckNavigationCsp(csp, request.url, request.url,
-                                                /*has_followed_redirect=*/false,
-                                                /*is_response_check=*/true);
+  NavigationCspCheck check = CheckNavigationCsp(
+      csp, request.url, request.url, /*has_followed_redirect=*/false,
+      /*url_upgraded_after_redirect=*/false, /*is_response_check=*/true);
   ReportBrowserViolations(check.violations, /*initiator=*/nullptr, parent);
   return check.result == NavigationCspResult::kAllowed;
 }

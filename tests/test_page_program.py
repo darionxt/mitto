@@ -2066,6 +2066,202 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     assert session.refusal() == why
 
 
+# Mixed content that the Session found of a frame's navigation (native/page_messages.h).
+_MIXED_CONTENT_FOUND = 324
+
+
+def _mixed_content(
+    document: int,
+    navigation: int,
+    flags: int = 0,
+    mixed: int | None = None,
+    *,
+    committed: bytes | None = b"https://www.example.test/",
+) -> bytes:
+    """A message of mixed content for `document`, which document `mixed`, or its own, makes mixed content, of
+    navigation `navigation`, with `flags`, an insecure URL, the same before redirects, no source location and
+    `committed`, the URL that the browser last committed for the mixed document, unless None."""
+    url = _sized(b"http://www.example.test/frame")
+    return (
+        struct.pack("<QQQB", document, document if mixed is None else mixed, navigation, flags)
+        + url
+        + url
+        + _sized(b"")
+        + (b"" if committed is None else _sized(committed))
+        + bytes(8)
+    )
+
+
+@pytest.mark.parametrize(
+    ("payload", "why"),
+    [
+        pytest.param(_mixed_content(2, 7)[:24], "a mixed content message of 24 bytes", id="short"),
+        pytest.param(_mixed_content(2, 7, flags=4), "mixed content that does not hold what it says", id="unknown-flag"),
+        pytest.param(_mixed_content(2, 7) + b"x", "mixed content that does not hold what it says", id="trailing-byte"),
+        pytest.param(
+            _mixed_content(2, 7, committed=None),
+            "mixed content that does not hold what it says",
+            id="no-committed-url",
+        ),
+        pytest.param(
+            _mixed_content(2, 7, committed=b"not a url"),
+            "mixed content of a page whose URL is not valid",
+            id="invalid-committed-url",
+        ),
+        pytest.param(
+            _mixed_content(2, 7, committed=b""),
+            "mixed content of a page whose URL is not valid",
+            id="empty-committed-url",
+        ),
+        pytest.param(
+            _mixed_content(99, 7), "mixed content for document 99, which the Page never named", id="unknown-document"
+        ),
+        pytest.param(
+            _mixed_content(2, 7),
+            "mixed content for document 2, which document 2 does not make mixed content",
+            id="of-the-top-level-document",
+        ),
+    ],
+)
+def test_a_page_refuses_mixed_content_that_no_navigation_of_its_frame_found(
+    session: _Session, payload: bytes, why: str
+) -> None:
+    session.start()
+    _loaded(session)
+
+    session.send(_MIXED_CONTENT_FOUND, payload)
+
+    assert session.refusal() == why
+
+
+_IFRAME_KIND = 11
+
+
+@pytest.mark.parametrize("case", ["let-go", "ended", "never-a-navigation", "of-its-own-document"])
+def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(session: _Session, case: str) -> None:
+    # A frame's navigation that a second one takes the place of, which the Page lets go of: mixed content of it is
+    # dropped until its end comes, and refused after, as the Session sends it before the end, as is mixed content of a
+    # number that was never the frame's navigation, or that the frame's own document makes mixed content.
+    session.start()
+    _loaded(session)
+    numbers: list[int] = []
+    cancelled: list[int] = []
+    for call, script in enumerate(
+        (
+            "const f = document.createElement('iframe'); document.body.append(f); f.src = '/first'; 1",
+            "f.src = '/second'; 2",
+        ),
+        start=1,
+    ):
+        session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+        # The frame's request, and the script's result, in either order.
+        answered = False
+        while len(numbers) < call or not answered:
+            message_type, payload = session.receive()
+            if message_type == _REQUEST and payload[16] == _IFRAME_KIND:
+                numbers.append(struct.unpack_from("<Q", payload, 8)[0])
+            elif message_type == _CANCEL:
+                cancelled.append(struct.unpack("<Q", payload)[0])
+            elif message_type == _EVALUATED:
+                assert struct.unpack_from("<QB", payload) == (call, 0), payload
+                answered = True
+    assert cancelled == numbers[:1]
+    # The frame's initial about:blank, whose parent is the page's document.
+    frame = next(
+        struct.unpack_from("<Q", document)[0]
+        for document in session.documents
+        if struct.unpack_from("<Q", document, 10)[0] == 2
+    )
+    if case == "ended":
+        _end(session, numbers[0], _ERR_ABORTED)
+    number = numbers[1] + 100 if case == "never-a-navigation" else numbers[0]
+
+    session.send(
+        _MIXED_CONTENT_FOUND, _mixed_content(frame, number, mixed=frame if case == "of-its-own-document" else 2)
+    )
+
+    if case == "let-go":
+        assert session.evaluate("'alive'", call=3) == (False, '"alive"')
+    elif case == "of-its-own-document":
+        assert (
+            session.refusal()
+            == f"mixed content for document {frame}, which document {frame} does not make mixed content"
+        )
+    else:
+        assert session.refusal() == (
+            f"mixed content of request {number}, which is no open navigation of the frame of document {frame}"
+        )
+
+
+def _next(session: _Session, message_type: int) -> bytes:
+    """Return the payload of the next message of `message_type`, passing over others but console messages, which go to
+    `reports`."""
+    while True:
+        received, payload = session.receive()
+        if received == message_type and (message_type != _REQUEST or payload[16] == _IFRAME_KIND):
+            return payload
+        if received == _CONSOLE:
+            session.reports.append((received, payload))
+
+
+def _frames_request_and_result(session: _Session, call: int, script: str) -> int:
+    """Evaluate `script` as `call`, which starts a frame's request, and return the request's number, whether it comes
+    before the result or after it."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    number = None
+    answered = False
+    while number is None or not answered:
+        message_type, payload = session.receive()
+        if message_type == _REQUEST and payload[16] == _IFRAME_KIND:
+            number = struct.unpack_from("<Q", payload, 8)[0]
+        elif message_type == _CONSOLE:
+            session.reports.append((message_type, payload))
+        elif message_type == _EVALUATED:
+            assert struct.unpack_from("<QB", payload) == (call, 0), payload
+            answered = True
+    return number
+
+
+def test_a_page_names_an_opaque_mixed_page_of_another_process_by_no_url(session: _Session) -> None:
+    # Where an http: page's sandboxed frame of HTTPS makes its own frame's navigation mixed content, and that frame is of
+    # another site, so of another process, Chrome's browser names the sandboxed frame's document by its origin's URL,
+    # which Origin::GetURL() makes empty for an opaque origin. The page asked the browser for that navigation, which
+    # the console names a resource.
+    session.start()
+    _loaded(session)
+    middle_request = _frames_request_and_result(
+        session,
+        1,
+        "const f = document.createElement('iframe'); f.sandbox = 'allow-scripts';"
+        " f.src = 'https://www.example.test/frame'; document.body.append(f); 1",
+    )
+    _respond(session, middle_request, "https://www.example.test/frame", "text/html")
+    _body(session, middle_request, b"<iframe src='https://elsewhere.test/inner'></iframe>")
+    inner_request = struct.unpack_from("<Q", _next(session, _REQUEST), 8)[0]
+    _end(session, middle_request)
+    _respond(session, inner_request, "https://elsewhere.test/inner", "text/html")
+    _body(session, inner_request, b"<p>inner</p>")
+    _end(session, inner_request)
+    # The inner frame loads first, as its parent's load waits for it.
+    (inner,) = struct.unpack("<Q", _next(session, _LOADED))
+    (middle,) = struct.unpack("<Q", _next(session, _LOADED))
+    navigation = _frames_request_and_result(
+        session, 2, "frames[0][0].location.href = 'http://www.example.test/frame'; 2"
+    )
+
+    session.send(
+        _MIXED_CONTENT_FOUND,
+        _mixed_content(inner, navigation, mixed=middle, committed=b"https://www.example.test/frame"),
+    )
+
+    assert session.evaluate("'heard'", call=3) == (False, '"heard"')
+    assert (
+        _CONSOLE,
+        b"\x05Mixed Content: The page at '' was loaded over HTTPS, but requested an insecure resource"
+        b" 'http://www.example.test/frame'. This request has been blocked; the content must be served over HTTPS.",
+    ) in session.reports
+
+
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:
     session.start()
 

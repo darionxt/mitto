@@ -353,6 +353,11 @@ enum class PageMessage : uint32_t {
   // LocalFrame::ReportContentSecurityPolicyViolation(). It comes before the
   // end of a navigation that it refuses.
   kViolation = 323,
+  // To the Page: mixed content that the Session found as a frame's navigation
+  // started or followed a redirect, as PageMixedContent says, which Chrome's
+  // browser tells the navigating frame of with MixedContentFound(), whether
+  // it blocked the navigation or not. It comes before the navigation's end.
+  kMixedContentFound = 324,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -991,6 +996,39 @@ struct PageViolation {
   std::string header;
   // Where the navigation started, as much of it as the document may see.
   std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
+};
+
+// Mixed content that the Session found of a frame's navigation, as Chrome's
+// MixedContentNavigationThrottle tells the navigating frame of it.
+struct PageMixedContent {
+  PageMixedContent();
+  PageMixedContent(const PageMixedContent&);
+  PageMixedContent(PageMixedContent&&);
+  PageMixedContent& operator=(const PageMixedContent&);
+  PageMixedContent& operator=(PageMixedContent&&);
+  ~PageMixedContent();
+
+  // The navigating frame's current document, which hears of it.
+  uint64_t document = 0;
+  // The document that makes it mixed content: the root's or the parent's.
+  uint64_t mixed_content_document = 0;
+  // The number of the navigation, a request's of the document or a
+  // traversal's, from which the Page names the request's context.
+  uint64_t navigation = 0;
+  // Whether the navigation goes on, as one to a host of a local network does.
+  bool allowed = false;
+  // Whether the navigation had followed a redirect.
+  bool had_redirect = false;
+  // In UTF-8: the URL that is mixed content, the navigation's URL before its
+  // redirects, where the navigation started, empty for none, and the URL that
+  // Chrome's browser last committed for the document that makes it mixed
+  // content, which document.open() leaves.
+  std::string mixed_content_url;
+  std::string url_before_redirects;
+  std::string source_url;
+  std::string mixed_content_document_url;
   uint32_t source_line = 0;
   uint32_t source_column = 0;
 };
@@ -1685,6 +1723,8 @@ struct FrameFromSession {
   PageRedirect redirect;
   // kViolation.
   PageViolation violation;
+  // kMixedContentFound.
+  PageMixedContent mixed_content;
   // kPermissionsPolicy.
   PagePermissionsPolicy permissions_policy;
   // kStorageEntries.
@@ -1751,6 +1791,9 @@ std::string EncodePolicyAdded(uint64_t document, std::string_view content);
 // Whether `violation` fits in a frame, which EncodeViolation() needs.
 bool ViolationFits(const PageViolation& violation);
 std::string EncodeViolation(const PageViolation& violation);
+// Whether `found` fits in a frame, which EncodeMixedContentFound() needs.
+bool MixedContentFits(const PageMixedContent& found);
+std::string EncodeMixedContentFound(const PageMixedContent& found);
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy);
 std::string EncodeGetCookies(uint64_t document, uint64_t question);
 // `line` is at most kMaxCookieLineSize bytes.

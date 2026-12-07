@@ -119,6 +119,7 @@ class ScriptRunner final : public base::TaskObserver {
   // LocalFrameMojoHandler::ReportContentSecurityPolicyViolation(): the window
   // whose document the violation names reports it, while it is its frame's.
   void OnViolation(PageViolation violation);
+  void OnMixedContentFound(PageMixedContent found);
 
   // Runs `task` with a handle scope, in no context: what it runs enters the
   // context it belongs to. What Blink does after each task follows once the
@@ -173,6 +174,8 @@ class ScriptRunner final : public base::TaskObserver {
  private:
   // OnViolation()'s task.
   void ReportViolation(const PageViolation& found);
+  // OnMixedContentFound()'s task.
+  void ReportMixedContentFound(const PageMixedContent& found);
   // What Blink does after each task: a microtask checkpoint, then a task that
   // reports the promises rejected with no handler, and the results that the
   // tasks settled once those reports have gone, so that the Session hears of a

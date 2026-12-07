@@ -109,6 +109,13 @@ struct FetchParams {
   // SecurityPolicy::GenerateReferrer() gives none for an empty one.
   bool no_referrer_source = false;
 
+  // A frame's navigation that its parent's upgrade-insecure-requests took to
+  // https: as it started: the URL that it asked for, which Referer and
+  // Origin are held to first, as NavigationRequest sanitizes the referrer
+  // and computes Origin for the URL it starts with, and the referrer again
+  // once CheckContentSecurityPolicy() has upgraded it.
+  std::optional<GURL> url_before_upgrade;
+
   // For a request of a Page's frame, or a frame's navigation, whose top-level
   // frame is not the initiator: the top-level frame's origin, which
   // partitions the request and gives it its site for cookies, as Chrome's

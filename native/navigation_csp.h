@@ -110,19 +110,28 @@ struct NavigationCspCheck {
 
   NavigationCspResult result = NavigationCspResult::kAllowed;
   std::vector<NavigationCspViolation> violations;
+  // As a frame's navigation starts under a parent whose policies upgrade
+  // insecure requests: the URL that the upgrade made of it between the
+  // report-only and the enforced checks, the same for one that was not
+  // http:, which the navigation goes to from then on and starts at, with
+  // upgrade_if_insecure set, so that the network upgrades its redirects too.
+  std::optional<GURL> upgraded_url;
 };
 
 // NavigationRequest::CheckContentSecurityPolicy() of a navigation to `url`,
 // one that is not to an about: URL, which started at `url_before_redirects`:
 // as it starts, with `has_followed_redirect` false, at each redirect, and at
 // its response (`is_response_check`), which form-action no longer holds. The
-// report-only policies first, then the enforced ones. The upgrade that the
-// parent's upgrade-insecure-requests makes between them is not made here.
+// report-only policies first, then the enforced ones. Between them, as a
+// frame's navigation starts, its parent's upgrade-insecure-requests upgrades
+// it. At a redirect whose http: URL the network upgraded for that
+// (`url_upgraded_after_redirect`), the report-only policies see it as http:.
 // Upstream: content/browser/renderer_host/navigation_request.cc
 NavigationCspCheck CheckNavigationCsp(const NavigationCsp& csp,
                                       const GURL& url,
                                       const GURL& url_before_redirects,
                                       bool has_followed_redirect,
+                                      bool url_upgraded_after_redirect,
                                       bool is_response_check);
 
 // KeepAliveURLLoader's IsRedirectAllowedByCSP(): whether the policies of the

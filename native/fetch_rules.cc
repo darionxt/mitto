@@ -180,6 +180,17 @@ url::Origin SanitizeOriginForRequest(const GURL& url,
 
 }  // namespace
 
+GURL ReferrerSourceOfUpgraded(const FetchParams& params, const GURL& source) {
+  // So an https: page's Referer to its frame's http: URL stays dropped once
+  // the URL is upgraded.
+  if (!params.url_before_upgrade || !source.is_valid()) {
+    return source;
+  }
+  return net::URLRequestJob::ComputeReferrerForPolicy(
+      params.referrer_policy.value_or(kDefaultReferrerPolicy), source,
+      *params.url_before_upgrade);
+}
+
 void SetUpTopLevelNavigation(net::URLRequest& request) {
   // What NavigationRequest gives a navigation in the top frame. //net then
   // moves all three to the next URL on each hop, and takes a kMainFrame request
@@ -277,7 +288,10 @@ void FetchRules::ConfigureSiteAndReferrer(net::URLRequest& request) {
         params_.no_referrer_source
             ? std::string()
             : net::URLRequestJob::ComputeReferrerForPolicy(
-                  policy, params_.referrer_source.value_or(page_), url)
+                  policy,
+                  ReferrerSourceOfUpgraded(
+                      params_, params_.referrer_source.value_or(page_)),
+                  url)
                   .spec());
   }
 }
@@ -301,14 +315,15 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
     std::optional<std::string> origin;
     if (params_.mode == RequestMode::kNavigate) {
       // AddAdditionalRequestHeaders() in NavigationRequest, under the
-      // navigation's referrer policy: a form's POST from a document of
+      // navigation's referrer policy, for the URL that it started with, before
+      // any upgrade of its parent's: a form's POST from a document of
       // no-referrer sends `null`. A navigation that the browser started has
       // an opaque origin.
       if (NeedsHTTPOrigin(request.method())) {
         origin =
             initiator_
                 ? SanitizeOriginForRequest(
-                      url, *initiator_,
+                      params_.url_before_upgrade.value_or(url), *initiator_,
                       params_.referrer_policy.value_or(kDefaultReferrerPolicy))
                       .Serialize()
                 : url::Origin().Serialize();

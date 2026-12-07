@@ -26,6 +26,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/message_coding.h"
 #include "mitto/page_protocol_version.h"
+#include "url/gurl.h"
 
 namespace mitto {
 namespace {
@@ -39,6 +40,11 @@ constexpr std::string_view kMemoryKey = "memory";
 constexpr std::string_view kScaleKey = "scale";
 constexpr std::string_view kNavigatorKey = "navigator";
 constexpr std::string_view kConnectionKey = "connection";
+// The flags of kMixedContentFound.
+constexpr uint8_t kMixedContentAllowed = 1;
+constexpr uint8_t kMixedContentHadRedirect = 2;
+constexpr uint8_t kMixedContentFlags =
+    kMixedContentAllowed | kMixedContentHadRedirect;
 constexpr std::string_view kFeaturesKey = "features";
 constexpr std::string_view kMediaDevicesKey = "media_devices";
 constexpr std::string_view kAudioInputKey = "audio_input";
@@ -222,7 +228,7 @@ bool IsKnown(uint32_t type) {
          type == static_cast<uint32_t>(PageMessage::kPermissionsPolicy) ||
          type == static_cast<uint32_t>(PageMessage::kIsolation) ||
          (type >= static_cast<uint32_t>(PageMessage::kRedirect) &&
-          type <= static_cast<uint32_t>(PageMessage::kViolation));
+          type <= static_cast<uint32_t>(PageMessage::kMixedContentFound));
 }
 
 // The frame of a message that names `document`, which comes first.
@@ -1139,6 +1145,49 @@ base::expected<PageViolation, std::string> ReadViolation(
   violation.source_line = DecodeUint32(bytes.substr(0, 4));
   violation.source_column = DecodeUint32(bytes.substr(4, 4));
   return violation;
+}
+
+base::expected<PageMixedContent, std::string> ReadMixedContentFound(
+    std::string_view bytes) {
+  // The two documents, the navigation and the flags.
+  constexpr size_t kFixed = 8 + 8 + 8 + 1;
+  if (bytes.size() < kFixed) {
+    return base::unexpected(WrongSize("mixed content message", bytes.size()));
+  }
+  PageMixedContent found;
+  found.document = DecodeUint64(bytes.substr(0, 8));
+  found.mixed_content_document = DecodeUint64(bytes.substr(8, 8));
+  found.navigation = DecodeUint64(bytes.substr(16, 8));
+  const uint8_t flags = static_cast<uint8_t>(bytes[24]);
+  bytes.remove_prefix(kFixed);
+  std::string_view parts[4];
+  for (std::string_view& part : parts) {
+    if (!TakeSized(bytes, part)) {
+      return base::unexpected("mixed content that does not hold what it says");
+    }
+  }
+  if (bytes.size() != 8 || (flags & ~kMixedContentFlags) != 0 ||
+      found.document == kNoDocument ||
+      found.mixed_content_document == kNoDocument) {
+    return base::unexpected("mixed content that does not hold what it says");
+  }
+  if (!std::ranges::all_of(parts, IsText)) {
+    return base::unexpected("mixed content that is not UTF-8");
+  }
+  // The URL that the browser last committed for the document that makes it
+  // mixed content, which the console names the page by.
+  if (!GURL(parts[3]).is_valid()) {
+    return base::unexpected("mixed content of a page whose URL is not valid");
+  }
+  found.allowed = (flags & kMixedContentAllowed) != 0;
+  found.had_redirect = (flags & kMixedContentHadRedirect) != 0;
+  found.mixed_content_url = std::string(parts[0]);
+  found.url_before_redirects = std::string(parts[1]);
+  found.source_url = std::string(parts[2]);
+  found.mixed_content_document_url = std::string(parts[3]);
+  found.source_line = DecodeUint32(bytes.substr(0, 4));
+  found.source_column = DecodeUint32(bytes.substr(4, 4));
+  return found;
 }
 
 base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
@@ -2153,6 +2202,14 @@ PageViolation& PageViolation::operator=(const PageViolation&) = default;
 PageViolation& PageViolation::operator=(PageViolation&&) = default;
 PageViolation::~PageViolation() = default;
 
+PageMixedContent::PageMixedContent() = default;
+PageMixedContent::PageMixedContent(const PageMixedContent&) = default;
+PageMixedContent::PageMixedContent(PageMixedContent&&) = default;
+PageMixedContent& PageMixedContent::operator=(const PageMixedContent&) =
+    default;
+PageMixedContent& PageMixedContent::operator=(PageMixedContent&&) = default;
+PageMixedContent::~PageMixedContent() = default;
+
 PageRequest::PageRequest() = default;
 PageRequest::PageRequest(PageRequest&&) = default;
 PageRequest& PageRequest::operator=(PageRequest&&) = default;
@@ -2577,6 +2634,33 @@ bool ViolationFits(const PageViolation& violation) {
       violation.console_message.size() + violation.blocked_url.size() +
       violation.header.size() + violation.source_url.size();
   return parts <= kMaxPayloadSize - kFixed;
+}
+
+bool MixedContentFits(const PageMixedContent& found) {
+  // The two documents, the navigation, the flags, four sizes, the line and
+  // the column.
+  constexpr size_t kFixed = 8 + 8 + 8 + 1 + 4 * 4 + 4 + 4;
+  const size_t parts =
+      found.mixed_content_url.size() + found.url_before_redirects.size() +
+      found.source_url.size() + found.mixed_content_document_url.size();
+  return parts <= kMaxPayloadSize - kFixed;
+}
+
+std::string EncodeMixedContentFound(const PageMixedContent& found) {
+  const char flags =
+      static_cast<char>((found.allowed ? kMixedContentAllowed : 0) |
+                        (found.had_redirect ? kMixedContentHadRedirect : 0));
+  return EncodeFrame(
+      PageMessage::kMixedContentFound,
+      base::StrCat({EncodeUint64(found.document),
+                    EncodeUint64(found.mixed_content_document),
+                    EncodeUint64(found.navigation), std::string_view(&flags, 1),
+                    EncodeSized(found.mixed_content_url),
+                    EncodeSized(found.url_before_redirects),
+                    EncodeSized(found.source_url),
+                    EncodeSized(found.mixed_content_document_url),
+                    EncodeUint32(found.source_line),
+                    EncodeUint32(found.source_column)}));
 }
 
 std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy) {
@@ -3593,6 +3677,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kRestore:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
+    case PageMessage::kMixedContentFound:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -3807,6 +3892,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(std::move(violation).error());
       }
       frame.violation = *std::move(violation);
+      return frame;
+    }
+    case PageMessage::kMixedContentFound: {
+      base::expected<PageMixedContent, std::string> found =
+          ReadMixedContentFound(payload);
+      if (!found.has_value()) {
+        return base::unexpected(std::move(found).error());
+      }
+      frame.mixed_content = *std::move(found);
       return frame;
     }
     case PageMessage::kStorageEntries: {
