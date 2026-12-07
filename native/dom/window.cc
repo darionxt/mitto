@@ -888,6 +888,9 @@ void Window::AddPolicyMessage(ConsoleLevel level,
 }
 
 RendererProcess Window::Process() const {
+  if (process_) {
+    return *process_;
+  }
   return {GetSecurityOrigin(),
           HasDocument() && GetDocument().IsInSandboxedProcess(),
           IsolatedByDocumentPolicy(), in_origin_keyed_process_};

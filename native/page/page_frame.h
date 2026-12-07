@@ -664,8 +664,9 @@ class PageFrame final : public NavigationClient, public Frame {
     // initiator.
     PageDocumentCommitted committed;
     // Its document's origin and referrer policy, the parent document's for a
-    // srcdoc, the initiator's for an about:blank, and an opaque origin and
-    // the default for an error page, and its referrer, none for an error page.
+    // srcdoc, the initiator's for an about:blank, and an opaque origin that
+    // comes of the URL that failed and the default for an error page, and its
+    // referrer, none for an error page.
     url::Origin origin;
     FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
     // What the sandbox withholds from it, and whether its origin was
@@ -736,13 +737,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // A traversal's, to `traversed_entry` of the entry at `traversed_index`,
   // commits in that entry. With `repeats_request`, for a navigation whose
   // request failed, a new entry holds the error page as the record that a
-  // traversal to it repeats.
+  // traversal to it repeats. `final_response_url` is the URL of the final
+  // response of one that failed after its response came, if it did.
   void CommitErrorPageSoon(
       SandboxFlags sandbox,
       ParsedPolicy container_policy,
       scoped_refptr<FrameNavigationEntry> traversed_entry = nullptr,
       std::optional<size_t> traversed_index = std::nullopt,
-      bool repeats_request = false);
+      bool repeats_request = false,
+      const GURL& final_response_url = GURL());
   // The same for `failed`, a navigation that the frame began and that failed
   // without the network, such as a srcdoc that may not show or a blob: URL of
   // no Blob, whose entry repeats nothing.
@@ -755,7 +758,8 @@ class PageFrame final : public NavigationClient, public Frame {
       ParsedPolicy container_policy,
       scoped_refptr<FrameNavigationEntry> traversed_entry,
       std::optional<size_t> traversed_index,
-      bool repeats_request);
+      bool repeats_request,
+      const GURL& final_response_url);
   // NavigationRequest::CheckResponseAdherenceToCoep(): whether the frame's
   // parent has an embedder policy that is compatible with cross-origin
   // isolation and a document that the frame makes without the network would

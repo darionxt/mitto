@@ -573,10 +573,11 @@ void PageFrame::CommitErrorPageSoon(
     ParsedPolicy container_policy,
     scoped_refptr<FrameNavigationEntry> traversed_entry,
     std::optional<size_t> traversed_index,
-    bool repeats_request) {
+    bool repeats_request,
+    const GURL& final_response_url) {
   CommitErrorPageOfSoon(provisional_request_, sandbox,
                         std::move(container_policy), std::move(traversed_entry),
-                        traversed_index, repeats_request);
+                        traversed_index, repeats_request, final_response_url);
 }
 
 void PageFrame::CommitLocalErrorPageSoon(const NavigationRequest& failed,
@@ -588,7 +589,8 @@ void PageFrame::CommitLocalErrorPageSoon(const NavigationRequest& failed,
   CommitErrorPageOfSoon(failed, sandbox, std::move(container_policy),
                         /*traversed_entry=*/nullptr,
                         /*traversed_index=*/std::nullopt,
-                        /*repeats_request=*/false);
+                        /*repeats_request=*/false,
+                        /*final_response_url=*/GURL());
 }
 
 void PageFrame::CommitErrorPageOfSoon(
@@ -597,7 +599,8 @@ void PageFrame::CommitErrorPageOfSoon(
     ParsedPolicy container_policy,
     scoped_refptr<FrameNavigationEntry> traversed_entry,
     std::optional<size_t> traversed_index,
-    bool repeats_request) {
+    bool repeats_request,
+    const GURL& final_response_url) {
   // NavigationRequest::MaybeCancelFailedNavigation(): an object's navigation
   // that fails shows the object's fallback content in place of an error page.
   if (const HTMLFrameOwnerElement* const owner = owner_.Get();
@@ -610,11 +613,24 @@ void PageFrame::CommitErrorPageOfSoon(
   // credentialless.
   LocalNavigation navigation;
   navigation.url = GURL(kErrorPageUrl);
+  // The URL that the navigation failed at, the one that its parent's policy
+  // upgraded to if it did, as NavigationRequest::GetURL() has it.
+  navigation.failed_url =
+      failed.upgraded_url.is_valid() ? failed.upgraded_url : failed.url;
+  // NavigationRequest::GetOriginForURLLoaderFactoryUnchecked(): an opaque
+  // origin that comes of the navigation's URL as it failed, that of its final
+  // response where one came, as ComputeErrorPageProcess() gives a frame's
+  // error page kIsolatedProcess with kIsolateSubframeErrorPages, before it
+  // would keep that of a request that was blocked in the frame's process with
+  // an opaque origin of none. Of one that failed before a response, the Page
+  // has not heard of redirects.
+  navigation.origin =
+      url::Origin::Create(final_response_url.is_valid() ? final_response_url
+                                                        : navigation.failed_url)
+          .DeriveNewOpaqueOrigin();
   // In the session history as the navigation that failed would have gone.
   navigation.replace = failed.replace;
   navigation.reload = failed.reload;
-  navigation.failed_url =
-      failed.upgraded_url.is_valid() ? failed.upgraded_url : failed.url;
   navigation.traversed_entry = std::move(traversed_entry);
   navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
@@ -1126,15 +1142,20 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       origin, OriginAgentClusterValue::kAbsent, Top().browsing_instance_);
   const bool origin_keyed = agent_cluster.origin_keyed || origin.opaque() ||
                             agent_isolated || isolated_by_dip;
+  // A frame's error page is in Chrome's process of error pages, which none of
+  // its other documents shares.
+  const bool error_page = committed.source == PageDocumentSource::kErrorPage;
+  const RendererProcess process =
+      error_page ? RendererProcess{.error_pages = true}
+                 : RendererProcess{origin, navigation.sandboxed_process,
+                                   isolated_by_dip,
+                                   agent_cluster.origin_keyed_process};
   // DocumentLoader::CalculateOrigin() of CalculateOwnerFrame(): a srcdoc, or
   // an about:blank whose initiator is of its parent's origin, shares its
   // parent's SecurityOrigin, with the domain that document.domain sets on
   // either, unless a sandbox makes its origin opaque, and only where the
   // parent is a LocalFrame of the process that commits it, as one that
   // Document-Isolation-Policy isolates is not.
-  const RendererProcess process{origin, navigation.sandboxed_process,
-                                isolated_by_dip,
-                                agent_cluster.origin_keyed_process};
   const bool shares_parent_origin =
       parent_ && !committed.sandboxed_origin &&
       IsInSameProcess(parent_->window_->Process(), process) &&
@@ -1226,6 +1247,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     const v8::Context::Scope context_scope(context);
     document = Document::CreateHTML();
     window_->SetDocument(document);
+  }
+  if (error_page) {
+    window_->SetProcess(process);
   }
   current_.reset();
   replacement_has_record_ = false;
@@ -4088,7 +4112,7 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
   if (parent_ && net_error != kNetErrorAborted && net_error != kNetOk) {
     CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_,
                         std::move(traversed_entry), traversed_index,
-                        /*repeats_request=*/true);
+                        /*repeats_request=*/true, loader.final_response_url());
     return;
   }
   // The browser drops one that ends with ERR_ABORTED, one that a policy

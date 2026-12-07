@@ -34,6 +34,9 @@ struct RendererProcess {
   bool sandboxed = false;
   bool isolated_by_document_policy = false;
   bool origin_keyed = false;
+  // Chrome's process of frames' error pages, which ComputeErrorPageProcess()
+  // gives each of them with kIsolateSubframeErrorPages, and no other document.
+  bool error_pages = false;
 };
 
 // Whether the two are one process.

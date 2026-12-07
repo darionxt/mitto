@@ -62,12 +62,13 @@ class PageRequests {
     // isolated, and its embedder policy, which the Session says just before
     // the response starts.
     virtual void OnIsolation(const PageIsolation& isolation) {}
-    // For a navigation: what its final response asks of its document's agent
-    // cluster, which the Session says first, before anything else of the
-    // response, also for one that makes no document or that the Session
-    // refuses. The recorder that SetAgentClusterRecorder() gives has heard it
-    // already.
-    virtual void OnAgentClusterRequest(OriginAgentClusterValue requested) {}
+    // For a navigation: the URL of its final response, after any redirects,
+    // and what that response asks of its document's agent cluster, which the
+    // Session says first, before anything else of the response, also for one
+    // that makes no document or that the Session refuses. The recorder that
+    // SetAgentClusterRecorder() gives has heard it already.
+    virtual void OnAgentClusterRequest(const GURL& url,
+                                       OriginAgentClusterValue requested) {}
     // For a traversal to the entry of a document that the back/forward cache
     // keeps: the Session restores that document, in place of a response.
     // Nothing more comes.

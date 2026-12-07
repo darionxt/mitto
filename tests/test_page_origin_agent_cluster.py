@@ -11,11 +11,14 @@ document asks too, at http://127.0.0.1 and at an insecure name. tests/origin_age
 whose response makes no document, or that the browser refuses, an MHTML archive's that fails or one that
 X-Frame-Options or frame-ancestors refuses, and then in a later document of the same origin, in a page whose
 report-only policy reports each frame's request and response, also where a listener of the report of a response removes
-a sandboxed frame of its origin.
+a sandboxed frame of its origin. tests/origin_agent_cluster_error_pages.js has frames commit Chrome's error page, of a
+download that fails and of a navigation that the page's frame-src refuses, then asks in a later document of the same
+origin, and reads each error page's document, which the console's message says of only where it is in the page's
+process.
 
 tests/data/origin_agent_cluster_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same, with
 every host mapped to 127.0.0.1: each record, and the console's lines that name an agent cluster, sorted, with origins
-named as the record names them.
+named as the record names them, and of the error pages the console's uncaught errors in order.
 """
 
 import contextlib
@@ -39,6 +42,7 @@ _TIMEOUT_SECONDS = 120
 _TESTS = Path(__file__).parent
 _CASES = (_TESTS / "origin_agent_cluster_cases.js").read_text()
 _NO_DOCUMENT_CASES = (_TESTS / "origin_agent_cluster_no_document.js").read_text()
+_ERROR_PAGE_CASES = (_TESTS / "origin_agent_cluster_error_pages.js").read_text()
 _FRAME_SCRIPT = (_TESTS / "origin_agent_cluster_frame.js").read_bytes()
 _FRAME = b'<!doctype html><title>oac</title><body><script src="/oac.js"></script>'
 _BLANK = b"<!doctype html><title>t</title><body>"
@@ -58,6 +62,8 @@ def page_program(native_library: Any) -> None:
 
 # The line of a page whose report-only policy reports each frame's request and response.
 _REPORTS_FRAMES = ("Content-Security-Policy-Report-Only", "frame-src 'none'")
+# The line of a page whose policy lets frames go to 127.0.0.1 and to /oac at a.localhost, and refuses the rest.
+_REFUSES_FRAMES = ("Content-Security-Policy", "frame-src http://127.0.0.1:* http://a.localhost:*/oac")
 # The lines of a frame's response that a query names.
 _LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-Security-Policy"}
 
@@ -66,7 +72,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     """Answers /oac?id=I&h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
     Origin-Agent-Cluster line H N times, and the status S, the Content-Type T and the lines that s=S, ct=T, cd, x and csp
     name, for frame I, /top?h=H&n=N with an empty document so, /reported with an empty document whose report-only
-    policy reports each frame, and any other path with an empty document."""
+    policy reports each frame, /refusing with one whose policy refuses frames but at 127.0.0.1 and /oac at a.localhost,
+    and any other path with an empty document."""
 
     protocol_version = "HTTP/1.1"
 
@@ -86,6 +93,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 body = b""
         elif path == "/reported":
             headers = [_REPORTS_FRAMES]
+        elif path == "/refusing":
+            headers = [_REFUSES_FRAMES]
         elif path != "/top":
             headers = []
         self.send_response(status)
@@ -134,6 +143,15 @@ def _names(ports: list[int]) -> dict[str, str]:
     names[f"http://127.0.0.1:{ports[0]}"] = "PAGE"
     for host in _HOSTS:
         names[f"http://{host}:{ports[0]}"] = host.upper()
+    return names
+
+
+def _error_page_names(ports: list[int]) -> dict[str, str]:
+    """The names of tests/origin_agent_cluster_error_pages.js's origins."""
+    names = {f"http://127.0.0.1:{ports[0]}": "PAGE"}
+    for n, port in enumerate(ports[1:], start=1):
+        names[f"http://127.0.0.1:{port}"] = f"IP{n}"
+        names[f"http://a.localhost:{port}"] = f"A{n}"
     return names
 
 
@@ -192,6 +210,31 @@ def test_frames_whose_response_makes_no_document_leave_chrome_s_agent_clusters()
         warnings = _warnings(page, _names(ports))
 
     assert record == expected["record"]
+    assert warnings == expected["console"]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_error_pages_come_of_chrome_s_origins_in_chrome_s_processes() -> None:
+    expected = _AS_CHROME["error pages"]
+    with (
+        _serving(4) as ports,
+        _session() as session,
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            f"http://127.0.0.1:{ports[0]}/refusing?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS
+        ) as page,
+    ):
+        record = page.evaluate(_ERROR_PAGE_CASES, timeout=_TIMEOUT_SECONDS)
+        end = time.monotonic() + 15
+        while len(page.uncaught_errors) < len(expected["uncaught"]) and time.monotonic() < end:
+            time.sleep(0.05)
+        names = _error_page_names(ports)
+        uncaught = [_named(text, names) for text in page.uncaught_errors]
+        warnings = _warnings(page, names)
+
+    assert record == expected["record"]
+    # Each error page is in a process of error pages, so the read of its document names no protocol of it, where one in
+    # the page's process would name chrome-error, even of the page's site.
+    assert uncaught == expected["uncaught"]
     assert warnings == expected["console"]
 
 

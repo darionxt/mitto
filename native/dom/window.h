@@ -21,6 +21,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,6 +33,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/window_properties.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -78,7 +80,6 @@ class Navigation;
 class NavigationClient;
 class Navigator;
 class Performance;
-struct RendererProcess;
 class Scheduler;
 class Screen;
 class StyleMedia;
@@ -470,6 +471,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   bool CanAccessTop() const;
   // The process that Chrome has its document in.
   RendererProcess Process() const;
+  // Puts its document in `process`, another than its origin's, as Chrome puts
+  // a frame's error page in its process of error pages.
+  void SetProcess(RendererProcess process) { process_ = std::move(process); }
   // What a navigation of the window's frame to another document asks the
   // Session through. Without one, as in the Page program given a script or
   // once the context is gone, such a navigation does not start.
@@ -563,6 +567,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<IDBFactory> indexed_db_;
   bool agent_cross_origin_isolated_ = false;
   bool in_origin_keyed_process_ = false;
+  std::optional<RendererProcess> process_;
   cppgc::Member<mitto::Storage> local_storage_;
   cppgc::Member<mitto::Storage> session_storage_;
   cppgc::Member<DocumentLoadTiming> document_load_timing_;

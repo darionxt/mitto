@@ -2344,8 +2344,9 @@ def _run_for_request(session: _Session, call: int, script: str) -> int:
     return number
 
 
-def _later_frame_s_agent_cluster(session: _Session, call: int) -> str:
-    """Add a frame at _FRAME_ORIGIN whose response asks for nothing, and return its originAgentCluster, as JSON."""
+def _later_frame_s_agent_cluster(session: _Session, call: int, agent_cluster: int = 0) -> str:
+    """Add a frame at _FRAME_ORIGIN whose response asks for nothing, or what the byte `agent_cluster` says, and return
+    its originAgentCluster, as JSON."""
     number = _run_for_request(
         session,
         call,
@@ -2353,7 +2354,7 @@ def _later_frame_s_agent_cluster(session: _Session, call: int) -> str:
         f"later = document.createElement('iframe'); later.src = '{_FRAME_ORIGIN}/later';"
         "document.body.append(later); 'added'",
     )
-    _respond(session, number, f"{_FRAME_ORIGIN}/later", "text/html", navigation=True)
+    _respond(session, number, f"{_FRAME_ORIGIN}/later", "text/html", navigation=True, agent_cluster=agent_cluster)
     _body(session, number, _TELLS_AGENT_CLUSTER)
     _end(session, number)
     session.send(
@@ -2419,6 +2420,61 @@ def test_a_frame_s_late_refusal_fixes_its_agent_cluster_in_its_old_page_s_browsi
     _end(session, asking, _ERR_BLOCKED_BY_RESPONSE)
 
     assert _later_frame_s_agent_cluster(session, 3) == "true"
+    assert session.close() == 0
+
+
+_ERR_CONNECTION_REFUSED = -102
+_ERR_INVALID_RESPONSE = -320
+
+
+def _add_failing_frame(session: _Session, call: int, url: str) -> int:
+    """Add a frame at `url`, whose navigation the caller fails, and return the navigation's number."""
+    return _run_for_request(
+        session,
+        call,
+        f"failing = document.createElement('iframe'); failing.src = '{url}';"
+        "failing.loaded = new Promise((resolve) => failing.addEventListener('load', resolve, { once: true }));"
+        "document.body.append(failing); 'added'",
+    )
+
+
+def _wait_for_error_page(session: _Session, call: int) -> None:
+    """Wait until the frame that _add_failing_frame() added has loaded its error page."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + b"failing.loaded.then(() => 'loaded')")
+    _types_until_evaluated(session, call)
+
+
+def test_a_frame_s_error_page_comes_of_the_url_that_its_parent_s_policy_upgraded(session: _Session) -> None:
+    session.start()
+    _respond(session, 0, _SECURE_URL, "text/html", headers="Content-Security-Policy: upgrade-insecure-requests\n")
+    _body(session, 0, b"<link rel=icon href='data:,'><p>upgrades")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    failing = _add_failing_frame(session, 1, f"{_FRAME_ORIGIN.replace('https:', 'http:')}/fails")
+    _end(session, failing, _ERR_CONNECTION_REFUSED)
+    _wait_for_error_page(session, 2)
+
+    # The page's policy upgraded the frame's navigation to https:, where it failed, so its error page's opaque origin
+    # comes of the https: URL, as NavigationRequest::GetURL() has it, and the walk of the frames that a later frame's
+    # request of that origin makes finds it: the later frame, which asks for ?0, is origin-keyed all the same.
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == "true"
+    assert session.close() == 0
+
+
+def test_a_frame_s_error_page_comes_of_its_final_response_s_url(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    failing = _add_failing_frame(session, 1, "https://c.example.test/start")
+    # A redirect took the navigation to _FRAME_ORIGIN, where its response was a download that failed, which the
+    # Session refused after Chrome's browser picked the frame host.
+    _ask_for_agent_cluster(session, failing, f"{_FRAME_ORIGIN}/final", 4)
+    _end(session, failing, _ERR_INVALID_RESPONSE)
+    _wait_for_error_page(session, 2)
+
+    # The error page's opaque origin comes of the final response's URL, as NavigationRequest::GetURL() has it after
+    # the redirect, so the walk finds it there: a later frame that asks for ?0 is origin-keyed all the same.
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == "true"
     assert session.close() == 0
 
 
