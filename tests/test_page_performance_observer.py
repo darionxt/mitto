@@ -287,6 +287,38 @@ afterLoad(() => {
 });
 """
 
+
+def _terminated(first: str) -> str:
+    """A worker whose first observer's callback does `first`, which runs forever until terminate() stops it.
+
+    The window terminates the worker once the callback has said so, and the script still running 2 s later is stopped,
+    as Blink's forced termination does. The batch goes on: the next observer's callback runs and says so on a
+    BroadcastChannel, which the window still hears, and a microtask that the stopped callback queued runs after it.
+    """
+    worker = (
+        "const channel = new BroadcastChannel('c');"
+        f"new PerformanceObserver(() => {{ {first} }}).observe({{type: 'mark'}});"
+        "new PerformanceObserver(() => channel.postMessage('second')).observe({type: 'mark'});"
+        "performance.mark('x');"
+    )
+    return f"""
+afterLoad(() => {{
+  new BroadcastChannel('c').onmessage = (e) => log(e.data);
+  const worker = new Worker(URL.createObjectURL(new Blob([{json.dumps(worker)}], {{type: 'text/javascript'}})));
+  worker.onmessage = (e) => {{
+    log(e.data);
+    worker.terminate();
+    finish(4000);
+  }};
+}});
+"""
+
+
+_TERMINATED_CALLBACK = _terminated(
+    "Promise.resolve().then(() => channel.postMessage('micro')); postMessage('looping'); for (;;) {}"
+)
+_TERMINATED_MICROTASK = _terminated("Promise.resolve().then(() => { postMessage('looping'); for (;;) {} });")
+
 # A link prefetch that the policy allows or blocks, as content-security-policy/resource-hints/ tries one: the resource
 # entry that an observer gets says whether it was fetched. Its events come in any order, so the log is sorted, once the
 # link's event and the entry have come and a task after them has run, by which time a violation, queued before the
@@ -334,6 +366,8 @@ CASES: dict[str, tuple[str, str]] = {
     "callback": ("", _CALLBACK),
     "incumbent": ("", _INCUMBENT),
     "worker": ("", _WORKER),
+    "terminated-callback": ("", _TERMINATED_CALLBACK),
+    "terminated-microtask": ("", _TERMINATED_MICROTASK),
     "prefetch-allowed": ("allowed", _PREFETCH),
     "prefetch-blocked": ("blocked", _PREFETCH),
 }

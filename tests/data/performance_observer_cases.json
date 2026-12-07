@@ -142,6 +142,23 @@
    ],
    "uncaught": []
   },
+  "terminated-callback": {
+   "said": [
+    "looping",
+    "second",
+    "micro"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "terminated-microtask": {
+   "said": [
+    "looping",
+    "second"
+   ],
+   "console": [],
+   "uncaught": []
+  },
   "prefetch-allowed": {
    "said": [
     "entry link true true 200",

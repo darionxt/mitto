@@ -294,11 +294,11 @@ void PerformanceObserver::EnqueuePerformanceEntry(PerformanceEntry& entry) {
   }
 }
 
-bool PerformanceObserver::Deliver(
+void PerformanceObserver::Deliver(
     std::optional<uint64_t> dropped_entries_count) {
   taken_entries_.clear();
   if (!GetExecutionContext() || entries_.empty()) {
-    return true;
+    return;
   }
   // The entries go to the list before the observer lets them go, and the
   // list stays held while its wrapper is made, which can run the collector.
@@ -313,14 +313,14 @@ bool PerformanceObserver::Deliver(
   const v8::Local<v8::Function> callback = callback_.Get(isolate);
   v8::Local<v8::Context> context;
   if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
-    return true;
+    return;
   }
   const v8::Context::Scope context_scope(context);
   // InvokeAndReportException(): a callback of a realm, or given by one,
   // whose context has gone runs nothing, and its entries are lost, as Blink
   // swaps them out before it.
   if (!realms_.IsRunnable()) {
-    return true;
+    return;
   }
   // The callback with the list, the observer and its options, whose
   // droppedEntriesCount comes only when it has a value, and the observer as
@@ -334,7 +334,7 @@ bool PerformanceObserver::Deliver(
               v8::Number::New(isolate,
                               static_cast<double>(*dropped_entries_count)))
           .IsNothing()) {
-    return true;
+    return;
   }
   const v8::Local<v8::Value> receiver = ToV8(isolate);
   v8::Local<v8::Value> arguments[] = {entry_list->ToV8(isolate), receiver,
@@ -347,20 +347,18 @@ bool PerformanceObserver::Deliver(
           .ToLocal(&incumbent_context)) {
     incumbent_scope.emplace(incumbent_context);
   }
+  // The TryCatch is outside the microtasks, as Blink's InvokeAndReportException
+  // is outside the scope that V8ScriptRunner::CallFunction() runs them from: a
+  // termination that it holds keeps the callback's microtasks for the next
+  // checkpoint, which the next observer's callback runs before.
+  const v8::TryCatch try_catch(isolate);
   const v8::MicrotasksScope microtasks_scope(
       context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate);
   if (callback->Call(context, receiver, std::size(arguments), arguments)
           .IsEmpty() &&
-      try_catch.HasCaught()) {
-    // The TryCatch would let a termination go once it ends, as no script is
-    // running beneath it, so the caller hears of it here.
-    if (!try_catch.CanContinue()) {
-      return false;
-    }
+      try_catch.HasCaught() && try_catch.CanContinue()) {
     bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
   }
-  return true;
 }
 
 }  // namespace mitto
