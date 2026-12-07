@@ -35,6 +35,7 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
@@ -86,6 +87,8 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     url::Origin agent_cluster_origin;
     bool agent_cluster_origin_keyed = true;
     bool isolated_by_document_policy = false;
+    // The process that Chrome runs it in, its creator's.
+    RendererProcess process;
     // What its storage is keyed by: its creator's key, or its own opaque
     // origin's.
     std::string storage_key;

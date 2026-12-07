@@ -1406,6 +1406,15 @@ SerializedScriptValue SerializedScriptValue::FromWireData(
   return serialized;
 }
 
+SerializedScriptValue SerializedScriptValue::WireDataOnly() && {
+  return FromWireData(std::move(data_), std::move(blob_data_handles_));
+}
+
+const std::vector<MessagePortChannel>* SerializedScriptValue::stream_channels()
+    const {
+  return streams_ ? &streams_->channels : nullptr;
+}
+
 SerializedScriptValue::SerializedScriptValue() = default;
 SerializedScriptValue::SerializedScriptValue(const SerializedScriptValue&) =
     default;

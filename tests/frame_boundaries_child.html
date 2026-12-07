@@ -1,0 +1,15 @@
+<!doctype html>
+<title>child</title>
+<script>
+// The frame's document of tests/frame_boundaries_cases.js. It runs the script that its parent sends and answers with
+// what the script gives, transferring a port that it gives.
+addEventListener('message', (event) => {
+  if (typeof event.data !== 'object' || event.data === null || !('run' in event.data)) return;
+  const reply = (value) =>
+    event.source.postMessage({reply: event.data.reply, value}, '*', value instanceof MessagePort ? [value] : []);
+  Promise.resolve()
+    .then(() => (0, eval)(event.data.run))
+    .then(reply, (error) => reply(`threw ${error.name}: ${error.message}`));
+});
+parent.postMessage({loaded: true}, '*');
+</script>

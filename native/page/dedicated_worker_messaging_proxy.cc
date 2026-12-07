@@ -23,6 +23,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker.h"
+#include "mitto/dom/worker_global_scope.h"
 #include "mitto/page/page_fetcher.h"
 #include "mitto/url_user_info.h"
 #include "url/origin.h"
@@ -164,6 +165,10 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   params_.agent_cluster_origin = context.AgentClusterOrigin();
   params_.agent_cluster_origin_keyed = context.AgentClusterOriginKeyed();
   params_.isolated_by_document_policy = context.IsolatedByDocumentPolicy();
+  params_.process =
+      context.IsWindow()
+          ? static_cast<const Window&>(context).Process()
+          : static_cast<const WorkerGlobalScope&>(context).Process();
   params_.storage_key = context.StorageKey();
   params_.name = options.name;
   params_.script_url = url;
@@ -226,12 +231,16 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   }
   // A blob: URL's script comes from the blob that it names now, as Blink
   // resolves the URL to a token when the Worker is made, which the browser's
-  // BlobURLLoader then reads, so revoking the URL after does not stop it. A
-  // blob:null URL's worker, of an opaque origin, is a Known Gap.
+  // BlobURLLoader then reads, so revoking the URL after does not stop it. The
+  // worker has its creator's origin and storage key, as Blink's takes the
+  // starter's url::Origin, nonce and all, so that a blob:null URL, which only
+  // a context of an opaque origin may read, gives a worker of that origin.
   if (url.SchemeIsBlob()) {
     std::optional<BlobUrlRegistry::Entry> entry =
         PublicUrlManager::Resolve(context, url);
-    if (!entry || !entry->blob || url::Origin::Create(url).opaque()) {
+    if (!entry || !entry->blob ||
+        (url::Origin::Create(url).opaque() &&
+         !context.GetSecurityOrigin().opaque())) {
       EventLoop::Get()
           ->TaskRunner(TaskType::kInternalLoading)
           ->PostTask(FROM_HERE,

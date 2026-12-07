@@ -27,6 +27,7 @@
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/remote_window.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -176,6 +177,9 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
     outside_origin_ = std::move(origin);
   }
   const url::Origin& OutsideOrigin() const { return outside_origin_; }
+  // The process that Chrome runs it in, its creator's.
+  void SetProcess(RendererProcess process) { process_ = std::move(process); }
+  const RendererProcess& Process() const { return process_; }
   // Its creator's AgentClusterOrigin().
   void SetAgentClusterOrigin(url::Origin origin) {
     agent_cluster_origin_ = std::move(origin);
@@ -228,6 +232,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   FetchReferrerPolicy outside_referrer_policy_ = FetchReferrerPolicy::kDefault;
   url::Origin outside_origin_;
+  RendererProcess process_;
   url::Origin agent_cluster_origin_;
   std::string storage_key_;
   bool allows_high_entropy_values_ = true;

@@ -6216,9 +6216,22 @@ void PageHost::OnWorkerStarted(const PageWorkerStarted& started) {
       break;
     }
     case PageWorkerSource::kBlob: {
+      // A blob: URL of its creator's origin, or, of a creator of an opaque
+      // origin, a blob:null URL, which a context of an opaque origin makes.
+      // Either way the worker has its creator's origin, never one of its URL.
       const GURL url(started.url);
-      if (!url.is_valid() || !url.SchemeIsBlob() ||
-          !creator->origin.IsSameOriginWith(url::Origin::Create(url))) {
+      const bool of_its_origin = [&] {
+        if (!url.is_valid() || !url.SchemeIsBlob()) {
+          return false;
+        }
+        const url::Origin url_origin = url::Origin::Create(url);
+        if (url_origin.opaque()) {
+          return creator->origin.opaque() &&
+                 base::StartsWith(url.spec(), "blob:null/");
+        }
+        return creator->origin.IsSameOriginWith(url_origin);
+      }();
+      if (!of_its_origin) {
         Refuse("a worker of a blob: URL of another origin than its creator's");
         return;
       }

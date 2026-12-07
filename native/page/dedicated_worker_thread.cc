@@ -346,6 +346,7 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetOutsideFetchClientSettings(params_.outside_https_state_modern,
                                         params_.outside_insecure_request_policy,
                                         std::move(params_.outside_url));
+  scope_->SetProcess(params_.process);
   scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
   scope_->SetAgentClusterOriginKeyed(params_.agent_cluster_origin_keyed);
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);

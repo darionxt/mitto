@@ -2361,11 +2361,12 @@ bool PageFrame::TraversalWaits() const {
 
 void PageFrame::NavigateBackForward(int offset) {
   // The joint session history moves, which only its top-level frame has
-  // entries in so far.
-  if (parent_) {
-    Top().NavigateBackForward(offset);
-    return;
-  }
+  // entries in so far, for this frame, which asked.
+  Top().GoBackForward(offset, *this);
+}
+
+void PageFrame::GoBackForward(int offset, PageFrame& asker) {
+  CHECK(!parent_);
   // Nothing traverses while a new document commits, as FrameLoader's
   // FrameNavigationDisabler has it while the old document's frames unload.
   if (!IsNavigationAllowed()) {
@@ -2387,7 +2388,14 @@ void PageFrame::NavigateBackForward(int offset) {
   if (TraversalWaits()) {
     return;
   }
-  QueueTraversal(static_cast<size_t>(index), std::nullopt, nullptr);
+  const bool held = asker.SandboxedFromTop();
+  if (held && !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
+    // GoToIndex() discards the pending entry before it asks.
+    pending_traversal_index_.reset();
+    return;
+  }
+  QueueTraversal(static_cast<size_t>(index), std::nullopt,
+                 asker.weak_factory_.GetWeakPtr(), held);
 }
 
 void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
@@ -2401,28 +2409,38 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
   const std::optional<size_t> index =
       parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex())
               : history().IndexOfKey(key, CurrentEntryIndex());
-  if (!index) {
+  const auto cancel = [&](Navigation::TraverseCancelledReason reason) {
     PostHistoryTask(base::BindOnce(
-        [](std::u16string key) {
-          Window::Current().Navigation()->TraverseCancelled(
-              key, Navigation::TraverseCancelledReason::kNotFound);
+        [](std::u16string key, Navigation::TraverseCancelledReason reason) {
+          Window::Current().Navigation()->TraverseCancelled(key, reason);
         },
-        key));
+        key, reason));
+  };
+  if (!index) {
+    cancel(Navigation::TraverseCancelledReason::kNotFound);
     return;
   }
-  Top().QueueTraversal(*index, key, weak_factory_.GetWeakPtr());
+  const bool held = SandboxedFromTop();
+  if (held && !Top().TraversalStaysWithin(*this, *index)) {
+    // GoToIndex() discards the pending entry before it asks.
+    Top().pending_traversal_index_.reset();
+    cancel(Navigation::TraverseCancelledReason::kSandboxViolation);
+    return;
+  }
+  Top().QueueTraversal(*index, key, weak_factory_.GetWeakPtr(), held);
 }
 
 void PageFrame::QueueTraversal(size_t index,
                                std::optional<std::u16string> key,
-                               base::WeakPtr<PageFrame> asker) {
+                               base::WeakPtr<PageFrame> asker,
+                               bool held) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
   // Behind the tasks that the document has queued, hashchange among them, as
   // the browser's answer comes in Chrome.
   PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
                                  history().IdAt(index), std::move(key),
-                                 std::move(asker), ++traversal_asks_));
+                                 std::move(asker), held, ++traversal_asks_));
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
@@ -2448,6 +2466,7 @@ void PageFrame::RunInCurrentWindow(base::OnceClosure task) {
 void PageFrame::GoToEntry(uint64_t entry_id,
                           std::optional<std::u16string> key,
                           base::WeakPtr<PageFrame> asker,
+                          bool held,
                           uint64_t ask) {
   if (--waiting_traversals_ == 0) {
     pending_traversal_index_.reset();
@@ -2461,6 +2480,17 @@ void PageFrame::GoToEntry(uint64_t entry_id,
   }
   const std::optional<size_t> index = history().IndexOfId(entry_id);
   if (!index) {
+    if (key && asker) {
+      asker->CancelTraverseTo(*key);
+    }
+    return;
+  }
+  // A frame that its sandbox held to itself and the frames under it as it
+  // asked still is: the traversal goes nowhere once the frame has gone, or
+  // once it would navigate outside the frame, as after its parent made an
+  // entry meanwhile, where Chrome's controller goes on with the loads that it
+  // found as the ask came.
+  if (held && (!asker || !TraversalStaysWithin(*asker, *index))) {
     if (key && asker) {
       asker->CancelTraverseTo(*key);
     }
@@ -2498,6 +2528,36 @@ void PageFrame::CancelTraverseTo(std::u16string key) {
   const v8::Context::Scope context_scope(context());
   window_->Navigation()->TraverseCancelled(
       key, Navigation::TraverseCancelledReason::kAbortedBeforeCommit);
+}
+
+bool PageFrame::SandboxedFromTop() const {
+  return window_ && window_->HasDocument() &&
+         window_->GetDocument().IsSandboxed(SandboxFlags::kTopNavigation);
+}
+
+bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
+  CHECK(!parent_);
+  if (&frame == this) {
+    return true;
+  }
+  // FindFramesToNavigate()'s loads, of frames that are there, or else the
+  // top-level frame's.
+  const SessionHistory::FramesToNavigate frames =
+      history().FramesToNavigateTo(index);
+  if (frames.root) {
+    return false;
+  }
+  bool any = false;
+  for (const auto& [frame_id, entry] : frames.frames) {
+    if (!FindFrame(frame_id)) {
+      continue;
+    }
+    if (!frame.FindFrame(frame_id)) {
+      return false;
+    }
+    any = true;
+  }
+  return any;
 }
 
 bool PageFrame::GoToIndex(size_t index) {
