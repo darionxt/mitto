@@ -4,8 +4,9 @@ Each case is a page of https://a.test, served over TLS with the private test cer
 both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
-it. Two cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
-the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server. The page
+it. Three cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
+the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server, and a
+frame of https: is the one that makes its frame's navigation mixed content. The page
 logs what each request came to, and its securitypolicyviolation events, and the servers keep each request that reached
 them, with whether it came over TLS and a ping's Ping-From. The expected values in tests/data/mixed_content_cases.json are what
 headless Chrome for Testing 157.0.8103.79 gave for the same pages, with the same host rules and the same certificate
@@ -137,6 +138,14 @@ _FRAMES: dict[str, str] = {
         "<!doctype html><script>fetch('{PAGE}/redirect?delay=1&to={INS}/x%3Fn%3Dreplaced',"
         " {keepalive: true, mode: 'no-cors'}).catch(() => {});"
         " setTimeout(() => { location.href = \"javascript:'replaced'\"; }, 100);</script>"
+    ),
+    # A frame whose document the next frame, of its origin, opens once its page says so, which gives it that frame's
+    # URL, and writes a frame into that goes to an insecure URL.
+    "opened": "<!doctype html><title>opened</title>",
+    "opener": (
+        "<!doctype html><script>addEventListener('message', () => { const d = parent.frames[0].document; d.open();"
+        ' d.write(\'<!doctype html><script>parent.postMessage("url " + document.URL, "*");</\' + \'script>'
+        '<iframe src="{INS}/x?n=opened"></iframe>\'); d.close(); });</script>'
     ),
 }
 # A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
@@ -475,6 +484,15 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         2500,
     ),
+    # Two frames of another site under a page of http:, whose second opens the first's document: the console names the
+    # page of the first by the URL that the browser last committed for it, not the one that document.open() gave it.
+    "frame-opened": (
+        "<iframe src='{SEC}/frame?n=opened'></iframe><iframe src='{SEC}/frame?n=opener'></iframe>"
+        "<script>addEventListener('message', (e) => log('message ' + e.data));"
+        " addEventListener('load', () => frames[1].postMessage('go', '*'));</script>",
+        [],
+        2500,
+    ),
     # The page's upgrade-insecure-requests upgrades a frame's navigation as it starts, and the Session the redirect of
     # one, whose report-only frame-src sees the http: URL each time. Neither sends a Referer, which the browser drops
     # for the http: URL before the upgrade.
@@ -542,7 +560,7 @@ _FORMS: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     ),
 }
 # The cases whose page is of http://x.test.
-_HTTP_PAGES = frozenset({"upgrades-ping-srcdoc", "upgrades-same-origin"})
+_HTTP_PAGES = frozenset({"frame-opened", "upgrades-ping-srcdoc", "upgrades-same-origin"})
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,

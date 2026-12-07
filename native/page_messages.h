@@ -1022,10 +1022,13 @@ struct PageMixedContent {
   // Whether the navigation had followed a redirect.
   bool had_redirect = false;
   // In UTF-8: the URL that is mixed content, the navigation's URL before its
-  // redirects, and where the navigation started, empty for none.
+  // redirects, where the navigation started, empty for none, and the URL that
+  // Chrome's browser last committed for the document that makes it mixed
+  // content, which document.open() leaves.
   std::string mixed_content_url;
   std::string url_before_redirects;
   std::string source_url;
+  std::string mixed_content_document_url;
   uint32_t source_line = 0;
   uint32_t source_column = 0;
 };

@@ -1126,6 +1126,29 @@
     "Mixed Content: The page at 'https://a.test:S/' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=nested'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
+  "frame-opened": {
+   "said": [
+    "load",
+    "message url https://b.test:S/frame?n=opener"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opened"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opener"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=opened'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
   "frame-upgraded": {
    "said": [
     "frame load 1 SecurityError",

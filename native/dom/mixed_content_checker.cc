@@ -106,14 +106,21 @@ Window* InWhichFrameIsContentMixed(Window& window, const GURL& url) {
 }
 
 // MainResourceUrlForFrame(): what the console calls the page of the mixed
-// frame in `window`'s: its document's URL, or for a frame in another process,
-// a RemoteFrame there, its origin's.
-std::string MainResourceUrlForFrame(const Window& mixed, const Window& window) {
+// frame in `window`'s: `mixed_url`, or for a frame in another process, a
+// RemoteFrame there, its origin's.
+std::string MainResourceUrlForFrame(const Window& mixed,
+                                    const GURL& mixed_url,
+                                    const Window& window) {
   if (IsInSameProcess(mixed.Process(), window.Process())) {
-    return ElidedUrl(GURL(mixed.Url()));
+    return ElidedUrl(mixed_url);
   }
   // KURL(NullURL(), origin.ToString()).
   return ElidedUrl(GURL(mixed.GetSecurityOrigin().Serialize()));
+}
+
+// Of the URL of the mixed frame's document, as its renderer has it.
+std::string MainResourceUrlForFrame(const Window& mixed, const Window& window) {
+  return MainResourceUrlForFrame(mixed, GURL(mixed.Url()), window);
 }
 
 // CreateConsoleMessageAboutFetch(), of a request that the console calls
@@ -416,14 +423,15 @@ bool MixedContentChecker::IsWebSocketAllowed(ExecutionContext& context,
 // static
 void MixedContentChecker::MixedContentFound(Window& window,
                                             const Window& mixed,
+                                            const GURL& mixed_url,
                                             const GURL& url,
                                             std::string_view context,
                                             bool allowed,
                                             const GURL& url_before_redirects) {
   window.AddConsoleMessage(
       allowed ? ConsoleLevel::kWarning : ConsoleLevel::kError,
-      MessageAboutFetch(MainResourceUrlForFrame(mixed, window), url, context,
-                        allowed));
+      MessageAboutFetch(MainResourceUrlForFrame(mixed, mixed_url, window), url,
+                        context, allowed));
   if (ContentSecurityPolicy* const csp = window.GetContentSecurityPolicy()) {
     csp->ReportMixedContent(url_before_redirects);
   }

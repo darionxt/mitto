@@ -2070,15 +2070,19 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
 _MIXED_CONTENT_FOUND = 324
 
 
-def _mixed_content(document: int, navigation: int, flags: int = 0, mixed: int | None = None) -> bytes:
+def _mixed_content(
+    document: int, navigation: int, flags: int = 0, mixed: int | None = None, *, committed: bool = True
+) -> bytes:
     """A message of mixed content for `document`, which document `mixed`, or its own, makes mixed content, of
-    navigation `navigation`, with `flags`, an insecure URL, the same before redirects, and no source location."""
+    navigation `navigation`, with `flags`, an insecure URL, the same before redirects, no source location and, unless
+    not `committed`, the URL that the browser last committed for the mixed document."""
     url = _sized(b"http://www.example.test/frame")
     return (
         struct.pack("<QQQB", document, document if mixed is None else mixed, navigation, flags)
         + url
         + url
         + _sized(b"")
+        + (_sized(b"https://www.example.test/") if committed else b"")
         + bytes(8)
     )
 
@@ -2089,6 +2093,11 @@ def _mixed_content(document: int, navigation: int, flags: int = 0, mixed: int | 
         pytest.param(_mixed_content(2, 7)[:24], "a mixed content message of 24 bytes", id="short"),
         pytest.param(_mixed_content(2, 7, flags=4), "mixed content that does not hold what it says", id="unknown-flag"),
         pytest.param(_mixed_content(2, 7) + b"x", "mixed content that does not hold what it says", id="trailing-byte"),
+        pytest.param(
+            _mixed_content(2, 7, committed=False),
+            "mixed content that does not hold what it says",
+            id="no-committed-url",
+        ),
         pytest.param(
             _mixed_content(99, 7), "mixed content for document 99, which the Page never named", id="unknown-document"
         ),

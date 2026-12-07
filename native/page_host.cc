@@ -3661,6 +3661,11 @@ void PageHost::SendMixedContent(std::optional<PageMixedContent> found) {
       !contexts_.contains(found->mixed_content_document)) {
     return;
   }
+  // The mixed content frame's GetLastCommittedURL() as the check runs, which
+  // the frame's document names it by where it shares its process, and its
+  // origin otherwise.
+  found->mixed_content_document_url =
+      contexts_.at(found->mixed_content_document).LastCommittedUrl().spec();
   if (MixedContentFits(*found)) {
     channel_->Send(EncodeMixedContentFound(*found));
   }

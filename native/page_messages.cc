@@ -1159,7 +1159,7 @@ base::expected<PageMixedContent, std::string> ReadMixedContentFound(
   found.navigation = DecodeUint64(bytes.substr(16, 8));
   const uint8_t flags = static_cast<uint8_t>(bytes[24]);
   bytes.remove_prefix(kFixed);
-  std::string_view parts[3];
+  std::string_view parts[4];
   for (std::string_view& part : parts) {
     if (!TakeSized(bytes, part)) {
       return base::unexpected("mixed content that does not hold what it says");
@@ -1178,6 +1178,7 @@ base::expected<PageMixedContent, std::string> ReadMixedContentFound(
   found.mixed_content_url = std::string(parts[0]);
   found.url_before_redirects = std::string(parts[1]);
   found.source_url = std::string(parts[2]);
+  found.mixed_content_document_url = std::string(parts[3]);
   found.source_line = DecodeUint32(bytes.substr(0, 4));
   found.source_column = DecodeUint32(bytes.substr(4, 4));
   return found;
@@ -2630,12 +2631,12 @@ bool ViolationFits(const PageViolation& violation) {
 }
 
 bool MixedContentFits(const PageMixedContent& found) {
-  // The two documents, the navigation, the flags, three sizes, the line and
+  // The two documents, the navigation, the flags, four sizes, the line and
   // the column.
-  constexpr size_t kFixed = 8 + 8 + 8 + 1 + 3 * 4 + 4 + 4;
-  const size_t parts = found.mixed_content_url.size() +
-                       found.url_before_redirects.size() +
-                       found.source_url.size();
+  constexpr size_t kFixed = 8 + 8 + 8 + 1 + 4 * 4 + 4 + 4;
+  const size_t parts =
+      found.mixed_content_url.size() + found.url_before_redirects.size() +
+      found.source_url.size() + found.mixed_content_document_url.size();
   return parts <= kMaxPayloadSize - kFixed;
 }
 
@@ -2651,6 +2652,7 @@ std::string EncodeMixedContentFound(const PageMixedContent& found) {
                     EncodeSized(found.mixed_content_url),
                     EncodeSized(found.url_before_redirects),
                     EncodeSized(found.source_url),
+                    EncodeSized(found.mixed_content_document_url),
                     EncodeUint32(found.source_line),
                     EncodeUint32(found.source_column)}));
 }

@@ -2844,8 +2844,9 @@ bool PageFrame::MixedContentFound(const PageMixedContent& found,
     context = "resource";
   }
   MixedContentChecker::MixedContentFound(
-      *window_, mixed_content, GURL(found.mixed_content_url), context,
-      found.allowed, GURL(found.url_before_redirects));
+      *window_, mixed_content, GURL(found.mixed_content_document_url),
+      GURL(found.mixed_content_url), context, found.allowed,
+      GURL(found.url_before_redirects));
   return true;
 }
 
