@@ -54,8 +54,9 @@ class OriginAgentClusters {
   // RegisterExistingOriginAsHavingDefaultIsolation() walks the session
   // history, where Chrome keeps the entry of a frame that went too, and the
   // caller registers its frames whose document's opaque origin has it as its
-  // precursor, as that walk of the frames compares precursors. Known Gap: a
-  // document whose entry Chrome let go of still counts.
+  // precursor, as that walk of the frames compares precursors, and those
+  // whose navigation has reached a response of it that has yet to commit.
+  // Known Gap: a document whose entry Chrome let go of still counts.
   bool RecordRequest(const url::Origin& origin);
   // AddOriginAgentClusterStateIfNecessary() and
   // RecordDefaultOriginAgentClusterOriginIfNew(), as a response of `origin`,

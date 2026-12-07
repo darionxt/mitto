@@ -32,6 +32,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -127,6 +128,12 @@ class DocumentLoader final : public PageRequests::Client,
   // the Session names in its agent cluster request, or an empty one before
   // that, as for a navigation that fails before a response.
   const GURL& final_response_url() const { return url_; }
+  // NavigationRequest::HasCommittingOrigin(): whether the navigation has
+  // reached its response, which has yet to commit, at a URL of `origin`, as
+  // Chrome's browser counts one from WILL_PROCESS_RESPONSE on: from the
+  // Session's agent cluster request of it until its document commits, or the
+  // navigation ends without one, which lets this go.
+  bool HasCommittingOrigin(const url::Origin& origin) const;
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
   }
@@ -182,6 +189,8 @@ class DocumentLoader final : public PageRequests::Client,
   std::vector<network::ContentSecurityPolicy> content_security_policies_;
   std::optional<network::ContentSecurityPolicy> required_csp_;
   bool response_started_ = false;
+  // Whether the Session's agent cluster request of the navigation has come.
+  bool agent_cluster_said_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;
   // Whether the response came after a redirect.

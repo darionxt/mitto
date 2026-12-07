@@ -3816,6 +3816,21 @@ uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
                                             : ++last_browsing_instance_;
 }
 
+bool PageFrame::HasCommittingNavigationFor(const url::Origin& origin) const {
+  if ((opening_ && opening_->HasCommittingOrigin(origin)) ||
+      (provisional_ && provisional_->HasCommittingOrigin(origin))) {
+    return true;
+  }
+  // A navigation that failed, whose error page waits to commit, as Chrome's
+  // counts from WILL_FAIL_REQUEST on, at the URL that it failed at, which the
+  // error page's opaque origin comes of.
+  const LocalNavigation* const pending = pending_local_navigation_.get();
+  return pending &&
+         pending->committed.source == PageDocumentSource::kErrorPage &&
+         pending->origin.GetTupleOrPrecursorTupleIfOpaque() ==
+             origin.GetTupleOrPrecursorTupleIfOpaque();
+}
+
 void PageFrame::RecordOriginAgentClusterRequest(
     const GURL& url,
     OriginAgentClusterValue requested) {
@@ -3837,6 +3852,13 @@ void PageFrame::RecordOriginAgentClusterRequest(
       const url::Origin& shown = frame->window_->GetSecurityOrigin();
       if (shown.opaque() && shown.GetTupleOrPrecursorTupleIfOpaque() ==
                                 origin.GetTupleOrPrecursorTupleIfOpaque()) {
+        clusters.RegisterDefault(top.browsing_instance_, origin);
+      }
+      // So does a navigation of the frame other than the one that asks, which
+      // has reached its response at a URL of the origin, from its own agent
+      // cluster request on, and has yet to commit, as the walk asks each
+      // frame's navigation whether it HasCommittingOrigin().
+      if (frame->HasCommittingNavigationFor(origin)) {
         clusters.RegisterDefault(top.browsing_instance_, origin);
       }
       for (const std::unique_ptr<PageFrame>& child : frame->children_) {

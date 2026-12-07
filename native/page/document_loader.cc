@@ -71,8 +71,14 @@ void DocumentLoader::OnAgentClusterRequest(const GURL& url,
                                            OriginAgentClusterValue requested) {
   // The response that starts, if one does, is at the same URL.
   url_ = url;
+  agent_cluster_said_ = true;
   // The document commits with it, as the top-level frame has recorded it.
   origin_agent_cluster_ = requested;
+}
+
+bool DocumentLoader::HasCommittingOrigin(const url::Origin& origin) const {
+  return agent_cluster_said_ && !response_started_ &&
+         origin == url::Origin::Create(url_);
 }
 
 void DocumentLoader::OnIsolation(const PageIsolation& isolation) {

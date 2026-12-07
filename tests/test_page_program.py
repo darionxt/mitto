@@ -2423,6 +2423,67 @@ def test_a_frame_s_late_refusal_fixes_its_agent_cluster_in_its_old_page_s_browsi
     assert session.close() == 0
 
 
+@pytest.mark.parametrize(
+    ("case", "counts"),
+    [
+        pytest.param("response-waits", True, id="response-waits"),
+        pytest.param("redirected-to-the-origin", True, id="redirected-to-the-origin"),
+        pytest.param("xml-response-waits-for-its-body", True, id="xml-response-waits-for-its-body"),
+        pytest.param("redirected-away", False, id="redirected-away"),
+        pytest.param("no-response-yet", False, id="no-response-yet"),
+        pytest.param("ended-without-a-document", False, id="ended-without-a-document"),
+    ],
+)
+def test_a_frame_s_navigation_counts_for_its_response_s_origin_from_its_agent_cluster_request_until_it_commits(
+    session: _Session, case: str, counts: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    start = "https://c.example.test/start" if case == "redirected-to-the-origin" else f"{_FRAME_ORIGIN}/start"
+    waiting = _run_for_request(
+        session,
+        1,
+        f"waiting = document.createElement('iframe'); waiting.src = '{start}'; document.body.append(waiting); 'added'",
+    )
+    final = "https://c.example.test/final" if case == "redirected-away" else f"{_FRAME_ORIGIN}/final"
+    if case != "no-response-yet":
+        _ask_for_agent_cluster(session, waiting, final)
+    if case == "xml-response-waits-for-its-body":
+        _respond(session, waiting, final, "text/xml", navigation=False)
+    if case == "ended-without-a-document":
+        _end(session, waiting, _ERR_ABORTED)
+
+    # A later frame's response of _FRAME_ORIGIN asks for ?0, the origin's first request, and the walk of the frames
+    # finds the waiting frame's navigation where its response at a URL of the origin has reached Chrome's browser and
+    # has yet to commit, as NavigationRequest::HasCommittingOrigin() has it: the browsing instance keeps the default
+    # for the origin, so the later frame is origin-keyed all the same. A navigation whose response has not come, is at
+    # another origin, or made no document, does not count.
+    assert _later_frame_s_agent_cluster(session, 2, agent_cluster=2) == json.dumps(counts)
+    assert session.close() == 0
+
+
+def test_the_page_s_opening_navigation_counts_for_its_response_s_origin_until_it_commits(session: _Session) -> None:
+    session.start()
+    # The response of the navigation that opens the Page, which asks for nothing, has reached Chrome's browser at
+    # _FRAME_ORIGIN, and waits there.
+    _ask_for_agent_cluster(session, 0, f"{_FRAME_ORIGIN}/page")
+
+    # A frame that a script of the initial about:blank adds asks for ?0, the origin's first request, which the
+    # waiting navigation counts for, so the frame is origin-keyed all the same, and so is the document that the
+    # navigation commits.
+    assert _later_frame_s_agent_cluster(session, 1, agent_cluster=2) == "true"
+    _respond(session, 0, f"{_FRAME_ORIGIN}/page", "text/html", navigation=False)
+    _body(session, 0, b"<link rel=icon href='data:,'><p>opened")
+    _end(session, 0)
+    while session.receive()[0] != _LOADED:
+        pass
+    session.send(_EVALUATE, struct.pack("<Q", 3) + b"originAgentCluster")
+    while (message := session.receive())[0] != _EVALUATED:
+        pass
+    assert message[1] == struct.pack("<QB", 3, 0) + b"true"
+    assert session.close() == 0
+
+
 _ERR_CONNECTION_REFUSED = -102
 _ERR_INVALID_RESPONSE = -320
 

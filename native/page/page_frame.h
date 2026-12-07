@@ -185,9 +185,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // navigation in the top-level frame's tree at `url` asks for `requested`
   // and Chrome's browser has yet to decide what comes of it: the first time
   // that the response's origin, where it may ask, asks for either agent
-  // cluster, each browsing instance where a document of the origin committed
-  // keeps the default isolation for it. Of the top-level frame, which hears
-  // it whether or not the navigating frame is there still.
+  // cluster, each browsing instance where a document of the origin committed,
+  // or where another navigation's response of it waits to commit, keeps the
+  // default isolation for it. Of the top-level frame, which hears it whether
+  // or not the navigating frame is there still.
   void RecordOriginAgentClusterRequest(const GURL& url,
                                        OriginAgentClusterValue requested);
   // AddOriginAgentClusterStateIfNecessary(), as Chrome's browser picks the
@@ -410,6 +411,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // entry of its puts the new document in, as Chrome's entry keeps its
   // SiteInstance.
   uint64_t BrowsingInstanceOf(uint64_t document);
+  // RenderFrameHostImpl::HasCommittingNavigationRequestForOrigin() and
+  // NavigationRequest::HasCommittingOrigin(), of the frame's navigation that
+  // the Session makes as the Page opens or that a document started: whether
+  // one has reached its response at a URL of `origin`, which has yet to
+  // commit, or failed there and its error page has yet to commit.
+  bool HasCommittingNavigationFor(const url::Origin& origin) const;
   // What Chrome's NavigationRequest decides of the agent cluster of a
   // document of `origin`, the one that it commits with, which a sandbox or a
   // data: URL may have made opaque, that commits in this frame in browsing
