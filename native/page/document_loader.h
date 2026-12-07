@@ -122,7 +122,7 @@ class DocumentLoader final : public PageRequests::Client,
   // The URL of the navigation's final response, after any redirects, which
   // the Session names in its agent cluster request, or an empty one before
   // that, as for a navigation that fails before a response.
-  const GURL& final_response_url() const { return final_response_url_; }
+  const GURL& final_response_url() const { return url_; }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
   }
@@ -195,7 +195,6 @@ class DocumentLoader final : public PageRequests::Client,
   // answers.
   OriginAgentClusterValue origin_agent_cluster_ =
       OriginAgentClusterValue::kAbsent;
-  GURL final_response_url_;
   PermissionsPolicyHeaders policy_headers_;
   // Whether its embedder policy is compatible with cross-origin isolation.
   bool embedder_policy_isolates_ = false;
