@@ -8,8 +8,8 @@ that asked for a site-keyed agent cluster, whether a WebAssembly.Module goes bet
 document to itself, and what touching another frame's document says, which names the frame's origin only where it is in
 another process, as a data: URL's document under a frame that asked for an origin-keyed agent cluster is. A top-level
 document asks too, at http://127.0.0.1 and at an insecure name. tests/origin_agent_cluster_no_document.js asks in frames
-whose response makes no document, or that X-Frame-Options or frame-ancestors refuses, and then in a later document of
-the same origin.
+whose response makes no document, or that the browser refuses, an MHTML archive's that fails or one that
+X-Frame-Options or frame-ancestors refuses, and then in a later document of the same origin.
 
 tests/data/origin_agent_cluster_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same, with
 every host mapped to 127.0.0.1: each record, and the console's lines that name an agent cluster, sorted, with origins
@@ -68,9 +68,9 @@ _LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-S
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     """Answers /oac?id=I&h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
-    Origin-Agent-Cluster line H N times, and the status S and the lines that s=S, cd, x and csp name, for frame I,
-    /served?I with whether a server answered frame I, /top?h=H&n=N with an empty document so, and any other path with an
-    empty document."""
+    Origin-Agent-Cluster line H N times, and the status S, the Content-Type T and the lines that s=S, ct=T, cd, x and csp
+    name, for frame I, /served?I with whether a server answered frame I, /top?h=H&n=N with an empty document so, and any
+    other path with an empty document."""
 
     protocol_version = "HTTP/1.1"
 
@@ -90,6 +90,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             body, content_type, headers = b"yes" if query in self._served() else b"no", "text/plain", []
         elif path == "/oac":
             body, status = _FRAME, int(params.get("s", ["200"])[0])
+            content_type = params.get("ct", [content_type])[0]
             headers += [(name, params[key][0]) for key, name in _LINES.items() if key in params]
             if status in (204, 205):
                 body = b""
@@ -193,7 +194,7 @@ def test_frames_take_chrome_s_agent_clusters(ports: list[int]) -> None:
 def test_frames_whose_response_makes_no_document_leave_chrome_s_agent_clusters() -> None:
     expected = _AS_CHROME["frames without a document"]
     with (
-        _serving(11) as ports,
+        _serving(12) as ports,
         _session() as session,
         session._open_page(  # pyright: ignore[reportPrivateUsage]
             f"http://127.0.0.1:{ports[0]}/app/page?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS

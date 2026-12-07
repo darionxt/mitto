@@ -138,10 +138,14 @@ std::optional<std::string> ScriptRunner::Start(
   session_history_ = std::make_unique<SessionHistory>();
   // The top-level frame is the Page's first.
   frame_ = std::make_unique<PageFrame>(*this, /*id=*/1);
-  // The browser's record of each navigation's agent cluster request, for the
-  // whole tree.
-  requests_->SetAgentClusterRecorder(base::BindRepeating(
-      &PageFrame::RecordOriginAgentClusterRequest, frame_->GetWeakPtr()));
+  // The browser's record of each navigation's agent cluster request, and of
+  // each frame's response that it picked the frame host of, for the whole
+  // tree.
+  requests_->SetAgentClusterRecorders(
+      base::BindRepeating(&PageFrame::RecordOriginAgentClusterRequest,
+                          frame_->GetWeakPtr()),
+      base::BindRepeating(&PageFrame::RegisterOriginAgentClusterResponse,
+                          frame_->GetWeakPtr()));
   frame_->ExpectOpeningNavigation();
   // As Blink sets the time zone that its browser process reads.
   // Upstream: third_party/blink/renderer/core/timezone/timezone_controller.cc

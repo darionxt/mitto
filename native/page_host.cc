@@ -2983,7 +2983,7 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
   if (request.is_navigation() && !MakesDocument(event)) {
     if (!IsSuccessfulStatus(event.status)) {
-      FailDownload(request, event);
+      FailDownload(request, event, MimeTypeOf(event));
       return;
     }
     SendAgentClusterRequest(request, event);
@@ -3099,16 +3099,21 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   }
 }
 
-void PageHost::FailDownload(Request& request, const RequestEvent& event) {
-  // An object's fallback content gets no frame host, and no embedder policy
-  // checks it.
+void PageHost::FailDownload(Request& request,
+                            const RequestEvent& event,
+                            std::string_view mime_type) {
+  // An object's fallback content gets no frame host, and nothing checks it
+  // for one.
   const bool rendered = !RendersObjectFallback(request, event);
+  // A frame's MHTML archive, as an MHTML document is never framed into
+  // another, then EnforceCOEP() and CheckResponseAdherenceToCoep(), before
+  // the frame host is picked.
   if (const auto frame = frame_navigation_responses_.find(request.number());
       rendered && frame != frame_navigation_responses_.end() &&
-      BlocksFrameNavigation(
-          request, event, FrameEmbedderPolicyOf(frame->second.parent, event))) {
-    // EnforceCOEP() and CheckResponseAdherenceToCoep(), before the frame host
-    // is picked.
+      (MustDownloadMimeType(mime_type) ||
+       BlocksFrameNavigation(
+           request, event,
+           FrameEmbedderPolicyOf(frame->second.parent, event)))) {
     SendAgentClusterRequest(request, event);
     BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
     return;
@@ -3196,7 +3201,7 @@ void PageHost::FinishSniffing(Request& request) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     if (!IsSuccessfulStatus(sniffing.response.status)) {
-      FailDownload(request, sniffing.response);
+      FailDownload(request, sniffing.response, sniffing.sniffed);
       return;
     }
     SendAgentClusterRequest(request, sniffing.response);

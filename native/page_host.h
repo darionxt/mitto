@@ -869,12 +869,16 @@ class PageHost final : public PageChannel::Delegate {
   // ERR_INVALID_RESPONSE, so that a frame commits Chrome's error page, and the
   // request goes with no download.
   void FailDownloadNavigation(Request& request, const RequestEvent& event);
-  // NavigationRequest::OnResponseStarted() of such a response, which Chrome
-  // renders as its error page, but for an object's, which shows its fallback
-  // content: the parent's embedder policy checks it first, as one that makes
-  // a document, before SelectFrameHostForOnResponseStarted() picks the frame
-  // host and fails it. The Page hears its agent cluster request first.
-  void FailDownload(Request& request, const RequestEvent& event);
+  // NavigationRequest::OnResponseStarted() of such a response, of
+  // `mime_type` as the browser sees it, which Chrome renders as its error
+  // page, but for an object's, which shows its fallback content. A frame
+  // refuses it before SelectFrameHostForOnResponseStarted() picks the frame
+  // host if it is MHTML, which no frame takes, or else if the parent's
+  // embedder policy refuses it, as one that makes a document; the frame host
+  // picked, it fails. The Page hears its agent cluster request first.
+  void FailDownload(Request& request,
+                    const RequestEvent& event,
+                    std::string_view mime_type);
   // A navigation whose response is a 304, which aborts as one that is no
   // document, before anything decides whether it is a download, and whose
   // request the browser cancels.

@@ -1912,7 +1912,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // its number once the request has it.
   provisional_->SetNumber(runner_->requests().StartNavigation(
       request.initiator, std::move(page_request), *provisional_,
-      /*of_frame=*/parent_ != nullptr));
+      FrameBrowsingInstance()));
 }
 
 bool PageFrame::MayShowSrcdoc(const NavigationRequest& request) const {
@@ -2755,7 +2755,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
     SendFrameAttributes(WithholdsDownloads(provisional_sandbox_));
   }
   provisional_->SetNumber(runner_->requests().StartTraversal(
-      std::move(traversal), *provisional_, /*of_frame=*/parent_ != nullptr));
+      std::move(traversal), *provisional_, FrameBrowsingInstance()));
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
@@ -2949,7 +2949,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
     EvictBrowsingInstance(traversal_browsing_instance_);
   }
   provisional_->SetNumber(runner_->requests().StartTraversal(
-      std::move(traversal), *provisional_, /*of_frame=*/parent_ != nullptr));
+      std::move(traversal), *provisional_, FrameBrowsingInstance()));
   dispatch_navigate_event();
   return true;
 }
@@ -3677,6 +3677,11 @@ bool PageFrame::CanStoreDocument(const Document& document,
          !(cookie_store && cookie_store->IsObserving());
 }
 
+std::optional<uint64_t> PageFrame::FrameBrowsingInstance() {
+  return parent_ ? std::optional<uint64_t>(Top().browsing_instance_)
+                 : std::nullopt;
+}
+
 uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
   const auto found = browsing_instances_.find(document);
   return found != browsing_instances_.end() ? found->second
@@ -3685,9 +3690,7 @@ uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
 
 void PageFrame::RecordOriginAgentClusterRequest(
     const GURL& url,
-    OriginAgentClusterValue requested,
-    bool refused_after_frame_host_picked,
-    bool of_frame) {
+    OriginAgentClusterValue requested) {
   const url::Origin origin = url::Origin::Create(url);
   if (!MayAskForOriginAgentCluster(origin)) {
     return;
@@ -3712,12 +3715,6 @@ void PageFrame::RecordOriginAgentClusterRequest(
         frames.push_back(child.get());
       }
     }
-  }
-  // A frame's response, in its page's browsing instance. The top-level frame
-  // keeps its document where Chrome would commit its error page, and so its
-  // browsing instance.
-  if (refused_after_frame_host_picked && of_frame) {
-    clusters.RegisterResponse(top.browsing_instance_, origin, requested);
   }
 }
 

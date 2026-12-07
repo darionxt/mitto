@@ -1,9 +1,9 @@
 // What the Origin-Agent-Cluster header of a frame's response that makes no document leaves to the later documents of its
 // origin, in a page at http://127.0.0.1 whose query names the ports of more servers of
 // tests/origin_agent_cluster_frame.js's documents: a 204, a 205, a download and one that fails, which the browser takes
-// in before it decides that the response makes no document, and one that X-Frame-Options or frame-ancestors refuses,
-// which it refuses after it picked the frame's process. Each at an origin of its own, IP<n> for http://127.0.0.1 at the
-// nth port of the query, whose first is the page's.
+// in before it decides that the response makes no document, an MHTML archive's download that fails, which no frame
+// takes, and one that X-Frame-Options or frame-ancestors refuses, which it refuses after it picked the frame's process.
+// Each at an origin of its own, IP<n> for http://127.0.0.1 at the nth port of the query, whose first is the page's.
 (async () => {
   const ports = location.search.slice(1).split(",");
   const ip = (n) => `http://127.0.0.1:${ports[n]}`;
@@ -55,7 +55,11 @@
     ["205", { s: 205 }],
     ["download", { cd: "attachment" }],
   ];
-  for (const [name, params] of [...noDocument, ["failed download", { cd: "attachment", s: 404 }]]) {
+  for (const [name, params] of [
+    ...noDocument,
+    ["failed download", { cd: "attachment", s: 404 }],
+    ["failed MHTML download", { ct: "multipart/related", s: 404 }],
+  ]) {
     const origin = ip(port++);
     await answered(origin, { h: "?0", ...params });
     record[`${name} ?0 then none, ?0`] = [(await open(origin)).oac, (await open(origin, "?0")).oac];

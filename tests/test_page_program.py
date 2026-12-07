@@ -2323,6 +2323,105 @@ def test_a_document_keys_its_agent_cluster_by_what_the_session_says_its_response
     assert session.close() == 0
 
 
+# A frame's document at an origin of the page's site, which tells the page its originAgentCluster.
+_FRAME_ORIGIN = "https://a.example.test"
+_TELLS_AGENT_CLUSTER = b"<script>parent.postMessage(originAgentCluster, '*')</script>"
+
+
+def _run_for_request(session: _Session, call: int, script: str) -> int:
+    """Run `script`, which starts a navigation, and return the navigation's number, once both have come."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    number = None
+    evaluated = False
+    while number is None or not evaluated:
+        message_type, payload = session.receive()
+        if message_type == _REQUEST:
+            assert number is None, payload
+            (number,) = struct.unpack("<Q", payload[8:16])
+        elif message_type == _EVALUATED:
+            assert struct.unpack("<QB", payload[:9]) == (call, 0), payload
+            evaluated = True
+    return number
+
+
+def _later_frame_s_agent_cluster(session: _Session, call: int) -> str:
+    """Add a frame at _FRAME_ORIGIN whose response asks for nothing, and return its originAgentCluster, as JSON."""
+    number = _run_for_request(
+        session,
+        call,
+        "addEventListener('message', (event) => { window.told = event.data; });"
+        f"later = document.createElement('iframe'); later.src = '{_FRAME_ORIGIN}/later';"
+        "document.body.append(later); 'added'",
+    )
+    _respond(session, number, f"{_FRAME_ORIGIN}/later", "text/html", navigation=True)
+    _body(session, number, _TELLS_AGENT_CLUSTER)
+    _end(session, number)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", call + 1)
+        + b"new Promise((resolve) => { const tell = () => window.told === undefined ? setTimeout(tell, 10) : "
+        b"resolve(window.told); tell(); })",
+    )
+    while (message := session.receive())[0] != _EVALUATED:
+        pass
+    assert struct.unpack("<QB", message[1][:9]) == (call + 1, 0), message
+    return message[1][9:].decode()
+
+
+def test_a_frame_s_response_fixes_its_agent_cluster_once_it_starts_whether_or_not_the_frame_is_there(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    asking = _run_for_request(
+        session,
+        1,
+        f"asking = document.createElement('iframe'); asking.src = '{_FRAME_ORIGIN}/asks';"
+        "document.body.append(asking); 'added'",
+    )
+    session.send(_EVALUATE, struct.pack("<Q", 2) + b"asking.remove(); 'removed'")
+    assert _CANCEL in _types_until_evaluated(session, 2)
+
+    # The Session had passed the response, which asks for ?0, before it heard that the frame went: Chrome's browser
+    # picked its frame host, and its browsing instance keeps ?0 for the origin, so a later frame that asks for nothing
+    # is site-keyed.
+    _respond(session, asking, f"{_FRAME_ORIGIN}/asks", "text/html", navigation=True, agent_cluster=2)
+    _end(session, asking, _ERR_ABORTED)
+
+    assert _later_frame_s_agent_cluster(session, 3) == "false"
+    assert session.close() == 0
+
+
+def test_a_frame_s_late_refusal_fixes_its_agent_cluster_in_its_old_page_s_browsing_instance(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    asking = _run_for_request(
+        session,
+        1,
+        f"asking = document.createElement('iframe'); asking.src = '{_FRAME_ORIGIN}/asks';"
+        "document.body.append(asking); 'added'",
+    )
+    # A navigation of the page to another URL, which goes to another browsing instance, as Chrome swaps it.
+    navigation = _run_for_request(session, 2, "location.href = '/next'; 'set'")
+    document = b"<title>Next</title>"
+    _respond(session, navigation, "https://www.example.test/next", "text/html", navigation=True)
+    _body(session, navigation, document)
+    _end(session, navigation)
+    while session.receive()[0] != _LOADED:
+        pass
+
+    # The Session refused the old page's frame's response, which asks for ?0, after Chrome's browser picked its frame
+    # host, before it heard that the frame went. That was in the old page's browsing instance, so a frame of the new
+    # page that asks for nothing is origin-keyed, as the origin has asked.
+    _ask_for_agent_cluster(session, asking, f"{_FRAME_ORIGIN}/asks", 6)
+    _end(session, asking, _ERR_BLOCKED_BY_RESPONSE)
+
+    assert _later_frame_s_agent_cluster(session, 3) == "true"
+    assert session.close() == 0
+
+
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:
     session.start()
 

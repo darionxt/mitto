@@ -188,20 +188,22 @@ uint64_t PageRequests::StartWorkerScript(PageRequest request,
   return number;
 }
 
-uint64_t PageRequests::StartNavigation(uint64_t initiator,
-                                       PageRequest request,
-                                       Client& client,
-                                       bool of_frame) {
+uint64_t PageRequests::StartNavigation(
+    uint64_t initiator,
+    PageRequest request,
+    Client& client,
+    std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t number = Send(initiator, request);
   open_[number].client = &client;
   open_[number].navigation = true;
-  open_[number].of_frame = of_frame;
+  open_[number].frame_browsing_instance = frame_browsing_instance;
   return number;
 }
 
-uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
-                                      Client& client,
-                                      bool of_frame) {
+uint64_t PageRequests::StartTraversal(
+    PageTraversalRequest traversal,
+    Client& client,
+    std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t context = Window::Current().DocumentId();
   const uint64_t number = sender_->SendRequest(
       context,
@@ -214,7 +216,7 @@ uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
   // of first, as of any navigation, or which it answers with a restore.
   open_[number].client = &client;
   open_[number].navigation = true;
-  open_[number].of_frame = of_frame;
+  open_[number].frame_browsing_instance = frame_browsing_instance;
   open_[number].may_restore = traversal.stored_document != kNoDocument;
   return number;
 }
@@ -784,13 +786,20 @@ void PageRequests::OnAgentClusterRequest(
   }
   open->agent_cluster_said = true;
   open->agent_cluster_url = request.url;
+  open->agent_cluster_requested = request.requested;
   open->refused_after_frame_host_picked =
       request.refused_after_frame_host_picked;
-  // Chrome's browser took it in, whatever became of the frame since.
+  // Chrome's browser took it in, whatever became of the frame since, and of a
+  // frame's response that it refused, it had picked the frame host. The
+  // top-level frame keeps its document where Chrome would commit its error
+  // page, and so its browsing instance.
   if (agent_cluster_recorder_) {
-    agent_cluster_recorder_.Run(url, request.requested,
-                                request.refused_after_frame_host_picked,
-                                open->of_frame);
+    agent_cluster_recorder_.Run(url, request.requested);
+  }
+  if (request.refused_after_frame_host_picked &&
+      open->frame_browsing_instance && agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(url, request.requested,
+                                 *open->frame_browsing_instance);
   }
   if (open->client) {
     open->client->OnAgentClusterRequest(request.requested);
@@ -869,6 +878,14 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
     return;
   }
   open->started = true;
+  // SelectFrameHostForOnResponseStarted() picked the frame host of a frame's
+  // response that the Session passed, whatever became of the frame since.
+  if (open->navigation && open->frame_browsing_instance &&
+      agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(GURL(open->agent_cluster_url),
+                                 open->agent_cluster_requested,
+                                 *open->frame_browsing_instance);
+  }
   // ThreadableLoader::ResponseReceived(): a script's request that gets a
   // response with Cache-Control: no-store keeps a no-store page of its
   // context out of the back/forward cache.

@@ -171,21 +171,23 @@ class PageFrame final : public NavigationClient, public Frame {
   void InformSubtreeAboutCanceledNavigation();
 
   // NavigationRequest::CheckForIsolationOptIn(), as the final response of a
-  // navigation in the top-level frame's tree, a frame's if `of_frame`, at
-  // `url`, asks for `requested` and Chrome's browser has yet to decide what
-  // comes of it: the first time that the response's origin, where it may ask,
-  // asks for either agent cluster, each browsing instance where a document of
-  // the origin committed keeps the default isolation for it. And
-  // AddOriginAgentClusterStateIfNecessary() of a frame's response that the
-  // Session refuses after Chrome's browser would have picked the frame host
-  // that commits it, if `refused_after_frame_host_picked`: the browsing
-  // instance keeps what it asked for, as for one that commits. Of the
-  // top-level frame, which hears it whether or not the navigating frame is
-  // there still.
+  // navigation in the top-level frame's tree at `url` asks for `requested`
+  // and Chrome's browser has yet to decide what comes of it: the first time
+  // that the response's origin, where it may ask, asks for either agent
+  // cluster, each browsing instance where a document of the origin committed
+  // keeps the default isolation for it. Of the top-level frame, which hears
+  // it whether or not the navigating frame is there still.
   void RecordOriginAgentClusterRequest(const GURL& url,
-                                       OriginAgentClusterValue requested,
-                                       bool refused_after_frame_host_picked,
-                                       bool of_frame);
+                                       OriginAgentClusterValue requested);
+  // AddOriginAgentClusterStateIfNecessary(), as Chrome's browser picks the
+  // frame host of a response of `url`, which asked for `requested`, in
+  // browsing instance `browsing_instance`: what the Page's
+  // OriginAgentClusters keeps for its URL's origin, whatever sandbox the
+  // document gets, where that origin may ask. Of the top-level frame too, for
+  // a frame's response, whether or not the frame is there still.
+  void RegisterOriginAgentClusterResponse(const GURL& url,
+                                          OriginAgentClusterValue requested,
+                                          uint64_t browsing_instance);
   base::WeakPtr<PageFrame> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
   // What a loader of the frame calls.
@@ -335,6 +337,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // frames have entries of their own.
   SessionHistory& history() const;
   PageFrame& Top();
+  // For a frame, the browsing instance of its page, where Chrome's browser
+  // picks the frame host of its navigation's response; none for the
+  // top-level frame, whose next document may go to another.
+  std::optional<uint64_t> FrameBrowsingInstance();
   // A traversal to `entry`, of entry `index`, of another document: the
   // document's beforeunload, then its navigate event for an entry of its
   // origin, which the page can neither cancel nor intercept, then the Session
@@ -393,14 +399,6 @@ class PageFrame final : public NavigationClient, public Frame {
   // entry of its puts the new document in, as Chrome's entry keeps its
   // SiteInstance.
   uint64_t BrowsingInstanceOf(uint64_t document);
-  // AddOriginAgentClusterStateIfNecessary(), as a response of `url`, which
-  // asked for `requested`, commits in this frame in browsing instance
-  // `browsing_instance`: what the Page's OriginAgentClusters keeps for its
-  // URL's origin, whatever sandbox the document gets, where that origin may
-  // ask.
-  void RegisterOriginAgentClusterResponse(const GURL& url,
-                                          OriginAgentClusterValue requested,
-                                          uint64_t browsing_instance);
   // What Chrome's NavigationRequest decides of the agent cluster of a
   // document of `origin`, the one that it commits with, which a sandbox or a
   // data: URL may have made opaque, that commits in this frame in browsing

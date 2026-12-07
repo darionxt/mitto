@@ -139,6 +139,10 @@
     false,
     false
    ],
+   "failed MHTML download ?0 then none, ?0": [
+    true,
+    true
+   ],
    "X-Frame-Options ?0 then none": false,
    "frame-ancestors ?0 then none": false,
    "sandboxed none removed then ?0": [
@@ -161,9 +165,10 @@
   "console": [
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP1' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP10' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP11' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP2' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP3' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
-   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP8' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP5' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP9' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
   ]
  }

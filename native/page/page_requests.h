@@ -106,16 +106,23 @@ class PageRequests {
 
   // What hears each navigation's agent cluster request, whether or not its
   // client is there still, as Chrome's browser took the request in when the
-  // response reached it: the response's URL, what it asks for, whether the
-  // Session refused it after the frame host would have been picked, and
-  // whether it is a frame's navigation, not the top-level frame's.
+  // response reached it: the response's URL and what it asks for.
   using AgentClusterRecorder =
       base::RepeatingCallback<void(const GURL& url,
+                                   OriginAgentClusterValue requested)>;
+  // What hears a frame's response once Chrome's browser would have picked its
+  // frame host, whether or not the frame is there still: as the response
+  // starts, or as the Session says it refused it after that. The response's
+  // URL, what it asked for, and the browsing instance of the frame's page as
+  // its navigation started, where the browser picked the frame host.
+  using AgentClusterRegistrar =
+      base::RepeatingCallback<void(const GURL& url,
                                    OriginAgentClusterValue requested,
-                                   bool refused_after_frame_host_picked,
-                                   bool of_frame)>;
-  void SetAgentClusterRecorder(AgentClusterRecorder recorder) {
+                                   uint64_t browsing_instance)>;
+  void SetAgentClusterRecorders(AgentClusterRecorder recorder,
+                                AgentClusterRegistrar registrar) {
     agent_cluster_recorder_ = std::move(recorder);
+    agent_cluster_registrar_ = std::move(registrar);
   }
 
   // Asks the Session for a request of `kind` for `url`, from the current
@@ -175,19 +182,20 @@ class PageRequests {
   }
 
   // Asks the Session for `request`, a navigation that document `initiator`
-  // starts, of a frame if `of_frame`, whose number this sets, and returns it.
-  // Its response is a document's, which gets no entry in the Performance
-  // Timeline of the window that asked.
+  // starts, whose number this sets, and returns it: of a frame whose page is
+  // in browsing instance `frame_browsing_instance`, or of the top-level frame
+  // if none. Its response is a document's, which gets no entry in the
+  // Performance Timeline of the window that asked.
   uint64_t StartNavigation(uint64_t initiator,
                            PageRequest request,
                            Client& client,
-                           bool of_frame);
+                           std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of the session history to an entry of another
   // document, which the Session makes from what it kept of the navigation it
   // repeats.
   uint64_t StartTraversal(PageTraversalRequest traversal,
                           Client& client,
-                          bool of_frame);
+                          std::optional<uint64_t> frame_browsing_instance);
 
   // Tells the Session that request `number` is no longer wanted. Its client
   // hears nothing more of it.
@@ -331,11 +339,15 @@ class PageRequests {
     // Session refuses that response, and whether it has said whether its
     // document is cross-origin isolated.
     bool navigation = false;
-    // A frame's navigation, not the top-level frame's.
-    bool of_frame = false;
+    // For a frame's navigation, not the top-level frame's, the browsing
+    // instance of its page as it started.
+    std::optional<uint64_t> frame_browsing_instance;
     bool agent_cluster_said = false;
-    // The URL of the final response that the agent cluster request is of.
+    // The URL of the final response that the agent cluster request is of, and
+    // what it asks for.
     std::string agent_cluster_url;
+    OriginAgentClusterValue agent_cluster_requested =
+        OriginAgentClusterValue::kAbsent;
     bool refused_after_frame_host_picked = false;
     bool isolation_said = false;
     bool policy_said = false;
@@ -406,6 +418,7 @@ class PageRequests {
   raw_ptr<base::WaitableEvent> abort_synchronous_requests_ = nullptr;
   raw_ptr<Client> navigation_client_ = nullptr;
   AgentClusterRecorder agent_cluster_recorder_;
+  AgentClusterRegistrar agent_cluster_registrar_;
   bool navigation_seen_ = false;
 };
 
