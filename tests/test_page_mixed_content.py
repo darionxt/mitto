@@ -166,14 +166,18 @@ _FRAME = (
     " log('frame load ' + ++loads + ' ' + href); };"
     " addEventListener('load', () => setTimeout(() => { NAVIGATE }, 100));</script>"
 )
-# A frame of the page's own URL, NAME, whose own frame goes elsewhere and back 100 ms after the page's load, where a
-# redirect then takes it to TO, after which the page says where that frame is.
+# A frame of the page's own URL, NAME, whose own frame goes elsewhere after the page's load and back once there, where a
+# redirect then takes it to TO, after which the page says where that frame is and ends: AFTER the traversal, or at the
+# frame's load that it brings.
 _TRAVERSAL = (
     "<script>if (window === top) document.write(\"<iframe src='{PAGE}/NAME'></iframe>\");"
     " else if (parent === top) document.write(\"<iframe src='{PAGE}/then-redirect?n=b1&to=TO'></iframe>\");"
-    " if (window === top) addEventListener('load', () => setTimeout(() => {"
-    " frames[0].frames[0].location.href = '{PAGE}/x?n=b2'; setTimeout(() => history.back(), 600);"
-    " setTimeout(() => log('inner ' + frames[0].frames[0].location.href), 1600); }, 100));</script>"
+    " if (window === top) addEventListener('load', () => {"
+    " const i = frames[0].document.querySelector('iframe'); let loads = 0; let ended = false;"
+    " const end = () => { if (ended) return; ended = true;"
+    " log('inner ' + i.contentWindow.location.href); window.finished = true; };"
+    " i.onload = () => { if (++loads === 1) { history.back(); AFTER } else { end(); } };"
+    " i.contentWindow.location.href = '{PAGE}/x?n=b2'; });</script>"
 )
 _WEBSOCKET = (
     "<script>try {{ const ws = new WebSocket('{url}'); log('ws url ' + ws.url);"
@@ -540,16 +544,19 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         1500,
     ),
     # A frame started that traversal, so the browser holds it to the check of self-reference at its redirect: the frame
-    # keeps its document where the redirect goes to the page's own URL, and follows one that goes elsewhere.
+    # keeps its document where the redirect goes to the page's own URL, a second after the traversal, and follows one
+    # that goes elsewhere. Each case ends itself, well before its wait.
     "frame-traversal-self": (
-        _TRAVERSAL.replace("NAME", "frame-traversal-self").replace("TO", "{PAGE}/frame-traversal-self"),
+        _TRAVERSAL.replace("NAME", "frame-traversal-self")
+        .replace("TO", "{PAGE}/frame-traversal-self")
+        .replace("AFTER", "setTimeout(end, 1000);"),
         [],
-        2500,
+        20000,
     ),
     "frame-traversal-other": (
-        _TRAVERSAL.replace("NAME", "frame-traversal-other").replace("TO", "{PAGE}/x?n=b3"),
+        _TRAVERSAL.replace("NAME", "frame-traversal-other").replace("TO", "{PAGE}/x?n=b3").replace(" AFTER", ""),
         [],
-        2500,
+        20000,
     ),
 }
 # Top-level form submissions from the page's load event, which leave the page, so each case says how the navigation
