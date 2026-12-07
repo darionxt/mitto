@@ -111,7 +111,11 @@ class RequestKind(StrEnum):
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.
 _HEADER_ORDERS = {RequestKind.FETCH: "fetch", RequestKind.XHR: "xhr"}
 # The kinds that have rules of their own beside their lines, by Blink's request context.
-_REQUEST_CONTEXTS = {RequestKind.PING: "ping", RequestKind.EVENT_SOURCE: "event-source"}
+_REQUEST_CONTEXTS = {
+    RequestKind.PING: "ping",
+    RequestKind.EVENT_SOURCE: "event-source",
+    RequestKind.PREFETCH: "prefetch",
+}
 
 
 class RequestDefaults(TypedDict):

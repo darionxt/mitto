@@ -225,6 +225,12 @@ constexpr std::string_view kPingFromHeader = "Ping-From";
 // Enforcement requires of its document.
 constexpr std::string_view kSecRequiredCspHeader = "Sec-Required-CSP";
 constexpr std::string_view kSecFetchMode = "Sec-Fetch-Mode";
+// PrefetchURLLoader's Accept for a prefetch in mode cors, in Chrome 155 to 157,
+// in place of the frame's, which is longer than CORS safelists, so that it
+// needs no preflight.
+// Upstream: content/browser/loader/prefetch_url_loader.cc
+constexpr std::string_view kCorsPrefetchAccept =
+    "application/signed-exchange;v=b3;q=0.7,*/*;q=0.8";
 constexpr std::string_view kHeadersKey = "headers";
 constexpr std::string_view kOptionsKey = "options";
 
@@ -397,9 +403,10 @@ net::ReferrerPolicy ToNetReferrerPolicy(PageReferrerPolicy policy) {
 
 // Puts what a Page's request names in place of what its kind sends: its mode,
 // in the place of the kind's Sec-Fetch-Mode line, with an Origin line first
-// for an element in cors mode, where Blink puts it, its credentials mode, its
-// referrer policy and the URL that Referer starts from, and its priority, as
-// Python's build_request() does for a caller's credentials and mode.
+// for an element in cors mode, where Blink puts it, and PrefetchURLLoader's
+// Accept for a prefetch in cors mode, its credentials mode, its referrer policy
+// and the URL that Referer starts from, and its priority, as Python's
+// build_request() does for a caller's credentials and mode.
 void ApplyPageRequest(const PageRequest& asked,
                       net::HttpRequestHeaders& headers,
                       RequestOptions& options) {
@@ -410,13 +417,22 @@ void ApplyPageRequest(const PageRequest& asked,
     if (headers.HasHeader(kSecFetchMode)) {
       headers.SetHeader(kSecFetchMode, RequestModeToString(fetch.mode));
     }
-    if (fetch.mode == RequestMode::kCors && fetch.destination != "empty" &&
+    // A prefetch is a link's, which Blink's SetCrossOriginAccessControl()
+    // gives an Origin as any element's, though its destination is empty as
+    // that of a fetch(), which gets none here.
+    const bool element = fetch.destination != "empty" ||
+                         asked.kind == PageRequestKind::kPrefetch;
+    if (fetch.mode == RequestMode::kCors && element &&
         !headers.HasHeader(net::HttpRequestHeaders::kOrigin)) {
       net::HttpRequestHeaders with_origin;
       with_origin.SetHeader(net::HttpRequestHeaders::kOrigin, "null");
       with_origin.MergeFrom(headers);
       headers = std::move(with_origin);
     }
+  }
+  if (asked.kind == PageRequestKind::kPrefetch &&
+      fetch.mode == RequestMode::kCors) {
+    headers.SetHeader(net::HttpRequestHeaders::kAccept, kCorsPrefetchAccept);
   }
   if (asked.credentials != PageCredentialsMode::kKindDefault) {
     fetch.credentials_mode = ToCredentialsMode(asked.credentials);

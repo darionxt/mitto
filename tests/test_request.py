@@ -668,6 +668,24 @@ def test_a_kinds_own_mode_changes_nothing() -> None:
     )
 
 
+@pytest.mark.parametrize("persona", PERSONAS, ids=_persona_id)
+def test_a_prefetch_in_cors_mode_gets_an_origin_and_the_accept_that_chrome_gives_one(persona: Persona) -> None:
+    # Blink puts the Origin first, as for any element's, and PrefetchURLLoader of Chrome 155 to 157 puts the Accept in
+    # place of the frame's, which is longer than CORS safelists.
+    built = build_request(persona, "GET", URL, kind="prefetch", mode="cors", credentials="same-origin")
+    lines = persona.request_defaults(RequestKind.PREFETCH)["headers"]
+    changed = {"Accept": "application/signed-exchange;v=b3;q=0.7,*/*;q=0.8", "Sec-Fetch-Mode": "cors"}
+
+    assert built["headers"] == (("Origin", "<origin>"), *((name, changed.get(name, value)) for name, value in lines))
+    # So that the Session keeps that Origin of its own origin too, where CorsURLLoader would add none.
+    assert built["fetch"].request_context == "prefetch"
+    assert build_request(persona, "GET", URL, kind="prefetch", mode="no-cors") == build_request(
+        persona, "GET", URL, kind="prefetch"
+    )
+    mine = build_request(persona, "GET", URL, kind="prefetch", mode="cors", headers={"accept": "text/plain"})
+    assert dict(mine["headers"])["Accept"] == "text/plain"
+
+
 @pytest.mark.parametrize(
     ("kind", "method", "options", "message"),
     [

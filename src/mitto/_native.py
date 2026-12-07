@@ -946,7 +946,8 @@ class FetchParams:
             once `fixed_headers` names some of them, or None for the order they are in.
         request_context: "ping", for the rules of a hyperlink's ping: the order of its own lines, Ping-From from the
             Initiator, and no Referer; "event-source", for those of an EventSource's request: the order of its Accept,
-            cache mode no-store, no CORS preflight, and a Last-Event-ID only where given; or None for none.
+            cache mode no-store, no CORS preflight, and a Last-Event-ID only where given; "prefetch", for that of a link's
+            prefetch: the Origin that Blink sets in cors mode, as for an element's; or None for none.
     """
 
     mode: str

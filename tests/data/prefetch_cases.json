@@ -1,0 +1,107 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS in a profile of its own, a page at {A} adding the links once loaded, the other origin {B} on the same host, what each server got, the same twice",
+ "record": {
+  "/cross.txt": {
+   "event": "load",
+   "preflights": 0,
+   "requests": [
+    {
+     "names": [
+      "host",
+      "connection",
+      "origin",
+      "sec-ch-ua-platform",
+      "user-agent",
+      "sec-ch-ua",
+      "sec-purpose",
+      "sec-ch-ua-mobile",
+      "accept",
+      "sec-fetch-site",
+      "sec-fetch-mode",
+      "sec-fetch-dest",
+      "referer",
+      "accept-encoding",
+      "accept-language"
+     ],
+     "lines": {
+      "Accept": "application/signed-exchange;v=b3;q=0.7,*/*;q=0.8",
+      "Origin": "{A}",
+      "Referer": "{A}/",
+      "Sec-Fetch-Dest": "empty",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Site": "same-site",
+      "Sec-Purpose": "prefetch"
+     }
+    }
+   ]
+  },
+  "/same.txt": {
+   "event": "load",
+   "preflights": 0,
+   "requests": [
+    {
+     "names": [
+      "host",
+      "connection",
+      "origin",
+      "sec-ch-ua-platform",
+      "user-agent",
+      "sec-ch-ua",
+      "sec-purpose",
+      "sec-ch-ua-mobile",
+      "accept",
+      "sec-fetch-site",
+      "sec-fetch-mode",
+      "sec-fetch-dest",
+      "referer",
+      "accept-encoding",
+      "accept-language"
+     ],
+     "lines": {
+      "Accept": "application/signed-exchange;v=b3;q=0.7,*/*;q=0.8",
+      "Origin": "{A}",
+      "Referer": "{A}/",
+      "Sec-Fetch-Dest": "empty",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Purpose": "prefetch"
+     }
+    }
+   ]
+  },
+  "/no-cors.txt": {
+   "event": "load",
+   "preflights": 0,
+   "requests": [
+    {
+     "names": [
+      "host",
+      "connection",
+      "sec-ch-ua-platform",
+      "user-agent",
+      "sec-ch-ua",
+      "sec-purpose",
+      "sec-ch-ua-mobile",
+      "accept",
+      "sec-fetch-site",
+      "sec-fetch-mode",
+      "sec-fetch-dest",
+      "referer",
+      "accept-encoding",
+      "accept-language"
+     ],
+     "lines": {
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+      "Origin": null,
+      "Referer": "{A}/",
+      "Sec-Fetch-Dest": "empty",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Site": "same-site",
+      "Sec-Purpose": "prefetch"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -238,7 +238,9 @@ bool FetchRules::IsSubframeNavigation() const {
 }
 
 bool FetchRules::OriginIsBlinksLine() const {
-  return params_.mode == RequestMode::kCors && params_.destination != "empty";
+  return params_.mode == RequestMode::kCors &&
+         (params_.destination != "empty" ||
+          params_.request_context == RequestContext::kPrefetch);
 }
 
 FetchRules::~FetchRules() = default;
@@ -463,7 +465,8 @@ std::vector<std::string> FetchRules::ScriptHeadersInMap(
   // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
   // EventSource::Connect() sets its Accept the same way.
   // Upstream: third_party/blink/renderer/modules/eventsource/event_source.cc
-  if (params_.request_context != RequestContext::kOther) {
+  if (params_.request_context == RequestContext::kPing ||
+      params_.request_context == RequestContext::kEventSource) {
     const net::HttpRequestHeaders& headers = request.extra_request_headers();
     for (std::string_view name :
          params_.request_context == RequestContext::kPing

@@ -55,12 +55,14 @@ class Route:
 class RecordingServer:
     """A local server that records the header lines of each request it gets, in order, by path.
 
-    A path without a route gets a 404 of text.
+    A path without a route gets a 404 of text. A CORS preflight, an OPTIONS, is refused, and its path recorded in
+    `preflights`.
     """
 
     def __init__(self) -> None:
         self.routes: dict[str, Route] = {}
         self.requests: list[tuple[str, list[tuple[str, str]]]] = []
+        self.preflights: list[str] = []
         self.client_ports: list[tuple[str, int]] = []
         self.requested = threading.Condition()
         server = self
@@ -97,6 +99,14 @@ class RecordingServer:
                         route.read_hold.wait(TIMEOUT_SECONDS)
                     first = False
                 self.do_GET()
+
+            def do_OPTIONS(self) -> None:
+                with server.requested:
+                    server.preflights.append(self.path)
+                    server.requested.notify_all()
+                self.send_response(405)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
