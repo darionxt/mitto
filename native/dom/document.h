@@ -583,7 +583,9 @@ class Document : public Node {
   // is about:blank at least. URL and documentURI give about:blank all the
   // same, as Document::urlForBinding() does.
   bool UrlIsNull() const { return url_is_null_; }
-  void SetUrlIsNull() { url_is_null_ = true; }
+  // Makes it so for the tab's initial empty document, unless SetUrl() or
+  // document.open() gave it a URL since it was made.
+  void SetUrlIsNull() { url_is_null_ = !url_given_; }
   // The canonical name of the encoding that the document's body decodes with,
   // as text_encoding_registry.h has it: UTF-8 for a document that no body
   // has decoded into yet, as Blink's DocumentEncodingData starts.
@@ -1264,6 +1266,7 @@ class Document : public Node {
   bool compat_mode_locked_ = false;
   std::u16string url_ = u"about:blank";
   bool url_is_null_ = false;
+  bool url_given_ = false;
   std::string encoding_ = "UTF-8";
   bool encoding_detected_heuristically_ = false;
   bool saw_decoding_error_ = false;

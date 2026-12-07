@@ -2038,6 +2038,7 @@ std::u16string Document::NodeName() const {
 void Document::SetUrl(std::u16string url) {
   url_ = std::move(url);
   url_is_null_ = false;
+  url_given_ = true;
   url_origin_.reset();
   UpdateBaseUrl();
 }
@@ -2789,6 +2790,7 @@ void Document::Open(Window* entered_window,
       // Document::SetURL() gives a document of no URL about:blank, though that
       // is what it reports already, even where the opener has none either.
       url_is_null_ = false;
+      url_given_ = true;
     }
     // DidOpenDocumentInputStream(): the browser takes what the opener gave
     // the document.

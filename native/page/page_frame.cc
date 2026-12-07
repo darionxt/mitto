@@ -4082,6 +4082,7 @@ void PageFrame::EndRestore() {
 
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
+  const bool opening = opening_.get() == &loader;
   // The entry of the traversal that failed, which its error page takes.
   scoped_refptr<FrameNavigationEntry> traversed_entry;
   std::optional<size_t> traversed_index;
@@ -4118,6 +4119,14 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
   // The browser drops one that ends with ERR_ABORTED, one that a policy
   // refused, a 204, a 205 or a download, as it tells the frame.
   if (net_error == kNetErrorAborted) {
+    // The tab keeps the initial empty document that FrameLoader::Init()
+    // committed with an empty URL, which a top-level document does not take,
+    // so its Document::Url() is null, where a Page that opened at about:blank,
+    // which the Session sends no navigation of, has that URL, as Chrome's
+    // browser commits it.
+    if (opening && window_->GetDocument().IsInitialEmptyDocument()) {
+      window_->GetDocument().SetUrlIsNull();
+    }
     DidDropNavigation();
   }
   LetParentCheckCompleted();
@@ -4736,11 +4745,6 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetWorkerStarter(worker_starter_.get());
   if (source == PageDocumentSource::kInitialEmpty) {
     window.GetDocument().SetInitialEmptyDocument();
-    // FrameLoader::Init() commits it with an empty URL, which a child frame's
-    // document takes as about:blank, and a top-level one does not take.
-    if (!parent_) {
-      window.GetDocument().SetUrlIsNull();
-    }
     // The tab's initial entry, which the first navigation replaces, and a
     // child frame's own about:blank, which has none in the session history
     // until frames have entries of their own.

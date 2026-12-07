@@ -2479,10 +2479,11 @@ def test_a_frame_s_error_page_comes_of_its_final_response_s_url(session: _Sessio
 
 
 def _value_of(session: _Session, call: int, script: str) -> Any:
-    """Return the value of `script`, which succeeds, as JSON gives it; the uncaught errors before it go to `reports`."""
+    """Return the value of `script`, which succeeds, as JSON gives it; the console messages and uncaught errors before
+    it go to `reports`."""
     session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
     while (message := session.receive())[0] != _EVALUATED:
-        if message[0] == _UNCAUGHT_ERROR:
+        if message[0] in {_CONSOLE, _UNCAUGHT_ERROR}:
             session.reports.append(message)
     assert struct.unpack("<QB", message[1][:9]) == (call, 0), message
     return json.loads(message[1][9:])
