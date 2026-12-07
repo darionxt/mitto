@@ -909,9 +909,8 @@ class PageFrame final : public NavigationClient, public Frame {
   SandboxFlags provisional_sandbox_ = SandboxFlags::kNone;
   ParsedPolicy provisional_container_policy_;
   base::TimeTicks provisional_start_;
-  // Whether the frame's sandbox gave an opaque origin as the network navigation
-  // started, and whether its document is credentialless, as it started.
-  bool provisional_origin_sandboxed_ = false;
+  // Whether the document of the network navigation is credentialless, as it
+  // started.
   bool provisional_credentialless_ = false;
   // Whether the frame's sandbox withholds downloads, as the Session last
   // heard it, which it hears of before a navigation whose sandbox differs.
@@ -925,10 +924,14 @@ class PageFrame final : public NavigationClient, public Frame {
   // The policy that the frame's document is required to enforce, which a
   // document that the Page makes in its place without a navigation keeps.
   std::optional<network::ContentSecurityPolicy> required_csp_;
-  // Whether a sandbox, its frame's or its response's, gives the document an
-  // opaque origin in Chrome. The Page makes the frame's own; a response's is a
-  // Known Gap, which only the Session's isolation tells of.
+  // Whether a sandbox, its frame's or its policies', gives the document an
+  // opaque origin in Chrome.
   bool origin_sandboxed_ = false;
+  // What the Session heard of the frame's sandbox as the document committed,
+  // whether it withholds the origin and downloads, which a replacement of the
+  // document repeats.
+  bool committed_sandboxed_origin_ = false;
+  bool committed_downloads_sandboxed_ = false;
   // Whether that sandbox is its response's, which only the Session's isolation
   // tells of.
   bool response_sandboxed_ = false;
