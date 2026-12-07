@@ -24,7 +24,9 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/values.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/cross_origin_resource_policy.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "mitto/fetch_rules.h"
 #include "mitto/frame_ancestors.h"
 #include "mitto/header_rules.h"
@@ -526,6 +528,16 @@ constexpr std::string_view kCredentialedSubresourceBlocked =
     "Subresource requests whose URLs contain embedded credentials (e.g. "
     "`https://user:pass@host/`) are blocked. See "
     "https://www.chromestatus.com/feature/5669008342777856 for more details.";
+
+// The warning of Chrome's browser for a download that a sandbox withholds,
+// which UseCounterPageLoadMetricsObserver gives as it records
+// kDownloadInSandbox.
+// Upstream: components/page_load_metrics/browser/observers/use_counter_page_load_metrics_observer.cc
+constexpr std::string_view kDownloadInSandbox =
+    "Download is disallowed. The frame initiating or instantiating the "
+    "download is sandboxed, but the flag \u2018allow-downloads\u2019 is not "
+    "set. See https://www.chromestatus.com/feature/5706745674465280 for more "
+    "details.";
 
 // NavigationRequest::CheckCredentialedSubresource(): whether a frame's
 // navigation to `url`, whose parent's document is at `parent_url`, is blocked:
@@ -2305,7 +2317,18 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // document where its frame's element is credentialless as it starts, or its
   // parent's document is.
   bool credentialless_navigation = false;
-  bool downloads_withheld = context.downloads_sandboxed;
+  // A navigation downloads nothing where the sandbox of the document that
+  // starts it withholds downloads, as Chrome's renderer has it: its frame's,
+  // which the Page says, or the sandbox directive of its policies, which the
+  // library keeps.
+  bool downloads_withheld =
+      context.downloads_sandboxed ||
+      std::ranges::any_of(
+          context.policy_container->data,
+          [](const network::ContentSecurityPolicy& policy) {
+            return (policy.sandbox & SandboxFlags::kDownloads) !=
+                   SandboxFlags::kNone;
+          });
   if (IsFrameNavigationKind(asked.kind)) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
@@ -3221,6 +3244,7 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   request.ReadIfCredited();
   if (request.checks().downloads_withheld && event.status != 204 &&
       event.status != 205) {
+    WarnOfDownloadInSandbox();
     // The body reads on, as the network service's URLLoader fills its pipe,
     // until the browser's cancel reaches it.
     AbandonFromLaterTask(request.number());
@@ -3238,6 +3262,9 @@ void PageHost::FailDownloadNavigation(Request& request,
   // again, and the top-level frame keeps its document, where Chrome shows its
   // error page.
   request.set_keeps_document();
+  if (request.checks().downloads_withheld) {
+    WarnOfDownloadInSandbox();
+  }
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
     KeepFailedFrameNavigation(request, frame->second);
@@ -3457,6 +3484,26 @@ void PageHost::PushConsoleError(std::string message) {
 void PageHost::PushDeferredConsole(std::vector<std::string> messages) {
   for (std::string& message : messages) {
     PushConsoleError(std::move(message));
+  }
+}
+
+void PageHost::WarnOfDownloadInSandbox() {
+  // NavigationRequest records kDownloadInSandbox for a download that the
+  // sandbox withholds, and its page's use counters warn of a feature the
+  // first time in the page's life, which goes on in the back/forward cache.
+  for (auto& [id, context] : contexts_) {
+    if (context.parent != kNoDocument || context.is_worker) {
+      continue;
+    }
+    if (!context.warned_download_in_sandbox) {
+      context.warned_download_in_sandbox = true;
+      PageEvent event;
+      event.type = MITTO_PAGE_EVENT_CONSOLE;
+      event.level = static_cast<int32_t>(ConsoleLevel::kWarning);
+      event.message = std::string(kDownloadInSandbox);
+      PushReport(std::move(event));
+    }
+    return;
   }
 }
 
@@ -5347,6 +5394,16 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   } else if (!top_level && contexts_.at(committed.parent).sandboxed_origin) {
     Refuse("a document outside the sandbox of its parent");
     return;
+  }
+  // So do the policies that sandbox the origin of a frame's document, its
+  // response's or the one that its parent required of it, or an
+  // about:blank's initiator's, as the policy container that it takes has
+  // them, and as the Page gives it: its requests go as that origin's. A
+  // top-level document's go as its URL's, since a request of an opaque one
+  // has no Initiator to give.
+  if (!top_level && committed.source != PageDocumentSource::kReplacement &&
+      context.response_sandboxed_origin && !context.origin.opaque()) {
+    context.origin = context.origin.DeriveNewOpaqueOrigin();
   }
   // So does a sandbox that withholds downloads.
   if (committed.downloads_sandboxed && top_level) {

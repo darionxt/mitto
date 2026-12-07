@@ -400,9 +400,13 @@ class PageHost final : public PageChannel::Delegate {
     // Whether a sandbox makes a document's origin opaque, and with it that of
     // each document under it.
     bool sandboxed_origin = false;
-    // Whether a document's sandbox withholds downloads, so that its
-    // navigations may start none.
+    // Whether a document's frame's sandbox withholds downloads, as the Page
+    // says, so that its navigations may start none, as the sandbox directive
+    // of its policies may say too.
     bool downloads_sandboxed = false;
+    // For a top-level document: whether its page has warned of a download
+    // that a sandbox withholds, which Chrome does once in the page's life.
+    bool warned_download_in_sandbox = false;
     // Its embedder policy, as the policy container that Chrome's browser
     // keeps for it holds it: a document's from its navigation's response, a
     // worker's from its script's, and a frame's initial about:blank's and a
@@ -448,9 +452,9 @@ class PageHost final : public PageChannel::Delegate {
     // Whether the Content-Security-Policy of a document's response sandboxes
     // its origin, or for an about:blank or a data: URL's document that of its
     // initiator or of a document above that, as the policy container that it
-    // takes says, which Chrome's browser commits opaque, though the Page does
-    // not yet, with each document under it: the frame-ancestors and
-    // X-Frame-Options of a frame under it hold them so.
+    // takes says, which Chrome's browser commits opaque, as the Page does,
+    // with each document under it: the frame-ancestors and X-Frame-Options of
+    // a frame under it hold them so.
     bool response_sandboxed_origin = false;
     // What the headers of a document's response say of its permissions policy,
     // which PermissionsPolicyHeaders::Allows() answers.
@@ -717,6 +721,9 @@ class PageHost final : public PageChannel::Delegate {
   void PushConsoleError(std::string message);
   // Pushes what was deferred to the console of a document as it commits.
   void PushDeferredConsole(std::vector<std::string> messages);
+  // Chrome's warning of a navigation's download that a sandbox withholds,
+  // the first in the life of the top-level document's page.
+  void WarnOfDownloadInSandbox();
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,

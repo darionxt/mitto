@@ -133,6 +133,21 @@ url::Origin SandboxedOrigin(const url::Origin& origin, SandboxFlags sandbox) {
   return IsOriginSandboxed(sandbox) ? origin.DeriveNewOpaqueOrigin() : origin;
 }
 
+// The frame's sandbox, which a document restricts further with the sandbox
+// directive of each of its Content-Security-Policies, the one that its parent
+// requires of it among them, as the browser's policy container has it. The
+// parser leaves a report-only policy and a meta element's without one.
+// Upstream: content/browser/renderer_host/navigation_policy_container_builder.cc
+SandboxFlags SandboxToCommit(
+    SandboxFlags frame_sandbox,
+    const std::vector<network::ContentSecurityPolicy>& policies) {
+  SandboxFlags sandbox = frame_sandbox;
+  for (const network::ContentSecurityPolicy& policy : policies) {
+    sandbox = sandbox | policy.sandbox;
+  }
+  return sandbox;
+}
+
 // Whether the domains of the window's initial empty document, `old_document`,
 // let a document of its origin that shares the origin of `owner`, if any,
 // reuse the window, as ShouldReuseDOMWindow() asks SecurityOrigin::CanAccess():
@@ -721,8 +736,10 @@ void PageFrame::CommitReplacement(std::u16string source,
   committed.reason = reason;
   committed.replaces = window_->DocumentId();
   committed.url = url.spec();
-  committed.sandboxed_origin = IsOriginSandboxed(sandbox);
-  committed.downloads_sandboxed = WithholdsDownloads(sandbox);
+  // What the Session heard of the frame's sandbox with the document that it
+  // replaces, whose sandbox the policies of a response may have restricted.
+  committed.sandboxed_origin = committed_sandboxed_origin_;
+  committed.downloads_sandboxed = committed_downloads_sandboxed_;
   // The partition that the Session holds the document to, which a frame's
   // initial about:blank takes from its parent, whatever its element says.
   committed.credentialless = credentialless_partition;
@@ -890,6 +907,8 @@ void PageFrame::CommitReplacement(std::u16string source,
   InheritInsecureRequestPolicy();
   document->InitContentSecurityPolicies(
       old_document->GetContentSecurityPolicy()->GetParsedPolicies());
+  // DidInstallNewDocument() warns of its sandbox as of a navigation's.
+  WarnIfSandboxIneffective();
   document->SetHttpStatusCode(old_document->HttpStatusCode());
   document->SetLoaderPost(post_body, std::string());
   // A srcdoc's or an about:blank's base URL stays its creator's, as the
@@ -1692,19 +1711,11 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
       navigation.about_base_url = request.initiator_base_url;
       navigation.cookie_url = request.initiator_cookie_url;
     }
-    // NavigationRequest::ComputeSandboxFlagsToCommit() and GetOriginToCommit():
-    // what the sandbox withholds now, and an opaque origin without
-    // allow-same-origin.
-    navigation.sandbox = PendingSandboxFlags();
+    const SandboxFlags frame_sandbox = PendingSandboxFlags();
     navigation.container_policy = PendingContainerPolicy();
-    navigation.sandboxed_process = request.url.IsAboutBlank()
-                                       ? request.initiator_in_sandboxed_process
-                                       : IsOriginSandboxed(navigation.sandbox);
-    navigation.origin = SandboxedOrigin(navigation.origin, navigation.sandbox);
-    navigation.committed.sandboxed_origin =
-        IsOriginSandboxed(navigation.sandbox);
+    navigation.committed.sandboxed_origin = IsOriginSandboxed(frame_sandbox);
     navigation.committed.downloads_sandboxed =
-        WithholdsDownloads(navigation.sandbox);
+        WithholdsDownloads(frame_sandbox);
     navigation.credentialless = PendingCredentialless();
     navigation.committed.credentialless = navigation.credentialless;
     // NavigationRequest::SetupCSPEmbeddedEnforcement(), then
@@ -1718,11 +1729,29 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
           ParentOrigin(), request.url, /*allow_csp_from=*/nullptr,
           *navigation.required_csp);
     }
+    // NavigationRequest::ComputeSandboxFlagsToCommit() and GetOriginToCommit():
+    // what the frame's sandbox withholds now, with what the policies that the
+    // document inherits and the one that its parent requires withhold on top
+    // of it, which the Session works out itself for the origin, and an opaque
+    // origin without allow-same-origin.
+    navigation.sandbox =
+        SandboxToCommit(frame_sandbox, navigation.content_security_policies);
+    if (navigation.required_csp) {
+      navigation.sandbox =
+          navigation.sandbox | navigation.required_csp->sandbox;
+    }
+    navigation.origin_sandboxed =
+        navigation.origin_sandboxed || IsOriginSandboxed(navigation.sandbox);
+    navigation.sandboxed_process = request.url.IsAboutBlank()
+                                       ? request.initiator_in_sandboxed_process
+                                       : IsOriginSandboxed(navigation.sandbox);
+    navigation.origin = SandboxedOrigin(navigation.origin, navigation.sandbox);
     StopLoaderAndNavigations();
-    // A srcdoc takes its parent's policy, which is compatible with itself.
+    // A srcdoc takes its parent's policy, which is compatible with itself. An
+    // error page has the frame's sandbox alone (ComputePoliciesForError()).
     if (IsBlockedByEmbedderPolicy(navigation.embedder_policy_isolates,
                                   navigation.credentialless)) {
-      CommitLocalErrorPageSoon(request, navigation.sandbox,
+      CommitLocalErrorPageSoon(request, frame_sandbox,
                                navigation.container_policy);
       return;
     }
@@ -1852,7 +1881,6 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_start_ = now;
   provisional_->SetNavigationStart(now);
-  provisional_origin_sandboxed_ = IsOriginSandboxed(sandbox);
   provisional_credentialless_ = parent_ && PendingCredentialless();
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
   PageRequest page_request;
@@ -2040,7 +2068,6 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   navigation_began_at_ask_ = Top().traversal_asks_;
   provisional_sandbox_ = parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
   provisional_container_policy_ = PendingContainerPolicy();
-  provisional_origin_sandboxed_ = IsOriginSandboxed(provisional_sandbox_);
   provisional_credentialless_ = parent_ && PendingCredentialless();
   provisional_start_ = base::TimeTicks::Now();
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
@@ -2765,7 +2792,6 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   provisional_->SetNavigationStart(provisional_start_);
   provisional_sandbox_ = PendingSandboxFlags();
   provisional_container_policy_ = PendingContainerPolicy();
-  provisional_origin_sandboxed_ = IsOriginSandboxed(provisional_sandbox_);
   provisional_credentialless_ = PendingCredentialless();
   provisional_cookie_writes_ = runner_->cookie_jar().cookie_writes();
   traversal_item_ = target;
@@ -4099,25 +4125,16 @@ url::Origin PageFrame::ParentOrigin() const {
     return url::Origin();
   }
   // RenderFrameHostImpl::GetLastCommittedOrigin(), which is opaque where a
-  // sandbox withholds the origin: the frame's, which the document has, or
-  // the one that the enforced policies of the document or of a document above
-  // it give, which the frames under it take with its active sandbox flags, as
-  // the Session holds them (PageHost::InheritsResponseSandbox()), where the
-  // Page leaves the document its origin (Known Gap). Report-only and meta
-  // policies have no sandbox.
+  // sandbox withholds the origin: the frame's or that of the document's
+  // policies, which the document has, or one above it, which the frames under
+  // it take with its active sandbox flags, as the Session holds them
+  // (PageHost::InheritsResponseSandbox()).
   const url::Origin origin = parent_->window_->GetSecurityOrigin();
   if (origin.opaque()) {
     return origin;
   }
   for (const PageFrame* frame = parent_; frame; frame = frame->parent_) {
-    if (frame->origin_sandboxed_ ||
-        (frame->window_ &&
-         std::ranges::any_of(frame->window_->GetDocument()
-                                 .GetContentSecurityPolicy()
-                                 ->GetParsedPolicies(),
-                             [](const network::ContentSecurityPolicy& policy) {
-                               return IsOriginSandboxed(policy.sandbox);
-                             }))) {
+    if (frame->origin_sandboxed_) {
       return origin.DeriveNewOpaqueOrigin();
     }
   }
@@ -4203,12 +4220,18 @@ Document& PageFrame::CommitDocument(
   } else if (parent_) {
     committed.replaces = window_->DocumentId();
   }
+  // NavigationRequest::ComputeSandboxFlagsToCommit(): the frame's sandbox as
+  // the navigation started, which the Session holds the document to, and what
+  // the document's own policies withhold on top of it, which the Session
+  // works out itself from the response for the origin.
+  const SandboxFlags frame_sandbox =
+      parent_ ? provisional_sandbox_ : SandboxFlags::kNone;
+  const SandboxFlags sandbox =
+      SandboxToCommit(frame_sandbox, current_->content_security_policies());
+  committed.sandboxed_origin = IsOriginSandboxed(frame_sandbox);
+  committed.downloads_sandboxed = WithholdsDownloads(frame_sandbox);
   // A data: URL's origin is opaque, made for its initiator's, in whose process
   // Chrome has it, and a sandboxed document's, made for its URL's.
-  const SandboxFlags sandbox =
-      parent_ ? provisional_sandbox_ : SandboxFlags::kNone;
-  committed.sandboxed_origin = IsOriginSandboxed(sandbox);
-  committed.downloads_sandboxed = WithholdsDownloads(sandbox);
   const url::Origin url_origin =
       committed.source == PageDocumentSource::kDataUrl
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
@@ -4239,7 +4262,7 @@ Document& PageFrame::CommitDocument(
       isolated_by_dip ||
       IsolatesDocument(agent_isolated, origin, container_policy, declared,
                        headerless, response_sandboxed);
-  origin_sandboxed_ = provisional_origin_sandboxed_ || response_sandboxed;
+  origin_sandboxed_ = IsOriginSandboxed(sandbox) || response_sandboxed;
   response_sandboxed_ = response_sandboxed;
   // is_origin_keyed_for_renderer: its agent cluster is keyed by its origin
   // where the browser decided so, and where its origin is opaque or its agent
@@ -4462,14 +4485,17 @@ void PageFrame::ApplyPermissionsPolicy(Document& document,
       std::move(declared));
 }
 
-// DocumentLoader::WarnIfSandboxIneffective().
+// DocumentLoader::WarnIfSandboxIneffective(): a sandbox with allow-scripts and
+// allow-same-origin of a document in a frame of the top-level frame of its
+// origin, or of the top-level document itself, a policy's, whose window is
+// its own parent.
 void PageFrame::WarnIfSandboxIneffective() {
   const SandboxFlags sandbox = window_->GetDocument().GetSandboxFlags();
   if (sandbox != SandboxFlags::kNone && !IsOriginSandboxed(sandbox) &&
-      (sandbox & SandboxFlags::kScripts) == SandboxFlags::kNone && parent_ &&
-      !parent_->parent_ &&
-      window_->GetSecurityOrigin().IsSameOriginWith(
-          parent_->window_->GetSecurityOrigin())) {
+      (sandbox & SandboxFlags::kScripts) == SandboxFlags::kNone &&
+      (!parent_ ||
+       (!parent_->parent_ && window_->GetSecurityOrigin().IsSameOriginWith(
+                                 parent_->window_->GetSecurityOrigin())))) {
     window_->AddConsoleMessage(
         ConsoleLevel::kWarning,
         "An iframe which has both allow-scripts and allow-same-origin for its "
@@ -4558,6 +4584,8 @@ void PageFrame::UpdateSecurityToken(const Document& document) {
 }
 
 uint64_t PageFrame::SendDocumentCommitted(PageDocumentCommitted committed) {
+  committed_sandboxed_origin_ = committed.sandboxed_origin;
+  committed_downloads_sandboxed_ = committed.downloads_sandboxed;
   // Documents and workers share the IDs, which the Session holds in order. A
   // frame's document comes under its parent's current document, in place of
   // the frame's document that it replaces, if any.
