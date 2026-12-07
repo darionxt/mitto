@@ -114,6 +114,7 @@ class ScriptRunner final : public base::TaskObserver {
   void OnUploadProgress(PageUploadProgress progress);
   void OnRedirect(PageRedirect redirect);
   void OnIsolation(PageIsolation isolation);
+  void OnAgentClusterRequest(PageAgentClusterRequest request);
   void OnRestore(uint64_t number);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
   // LocalFrameMojoHandler::ReportContentSecurityPolicyViolation(): the window

@@ -1919,7 +1919,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // A worker's thread may number a request in between, so the loader learns
   // its number once the request has it.
   provisional_->SetNumber(runner_->requests().StartNavigation(
-      request.initiator, std::move(page_request), *provisional_));
+      request.initiator, std::move(page_request), *provisional_,
+      FrameBrowsingInstance()));
   KeepNavigationNumber();
 }
 
@@ -2775,8 +2776,8 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   if (WithholdsDownloads(provisional_sandbox_) != sent_downloads_sandboxed_) {
     SendFrameAttributes(WithholdsDownloads(provisional_sandbox_));
   }
-  provisional_->SetNumber(
-      runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  provisional_->SetNumber(runner_->requests().StartTraversal(
+      std::move(traversal), *provisional_, FrameBrowsingInstance()));
   KeepNavigationNumber();
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
@@ -3011,8 +3012,8 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
     // the traversal goes into, this one's entry among them.
     EvictBrowsingInstance(traversal_browsing_instance_);
   }
-  provisional_->SetNumber(
-      runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  provisional_->SetNumber(runner_->requests().StartTraversal(
+      std::move(traversal), *provisional_, FrameBrowsingInstance()));
   KeepNavigationNumber();
   dispatch_navigate_event();
   return true;
@@ -3741,16 +3742,20 @@ bool PageFrame::CanStoreDocument(const Document& document,
          !(cookie_store && cookie_store->IsObserving());
 }
 
+std::optional<uint64_t> PageFrame::FrameBrowsingInstance() {
+  return parent_ ? std::optional<uint64_t>(Top().browsing_instance_)
+                 : std::nullopt;
+}
+
 uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
   const auto found = browsing_instances_.find(document);
   return found != browsing_instances_.end() ? found->second
                                             : ++last_browsing_instance_;
 }
 
-void PageFrame::RegisterOriginAgentClusterResponse(
+void PageFrame::RecordOriginAgentClusterRequest(
     const GURL& url,
-    OriginAgentClusterValue requested,
-    uint64_t browsing_instance) {
+    OriginAgentClusterValue requested) {
   const url::Origin origin = url::Origin::Create(url);
   if (!MayAskForOriginAgentCluster(origin)) {
     return;
@@ -3776,7 +3781,17 @@ void PageFrame::RegisterOriginAgentClusterResponse(
       }
     }
   }
-  clusters.RegisterResponse(browsing_instance, origin, requested);
+}
+
+void PageFrame::RegisterOriginAgentClusterResponse(
+    const GURL& url,
+    OriginAgentClusterValue requested,
+    uint64_t browsing_instance) {
+  const url::Origin origin = url::Origin::Create(url);
+  if (MayAskForOriginAgentCluster(origin)) {
+    Top().origin_agent_clusters_.RegisterResponse(browsing_instance, origin,
+                                                  requested);
+  }
 }
 
 OriginAgentClusterIsolation PageFrame::DecideOriginAgentCluster(

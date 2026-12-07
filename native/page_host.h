@@ -894,6 +894,21 @@ class PageHost final : public PageChannel::Delegate {
   // What a Request hears of its job.
   void OnResponseStarted(Request& request, RequestEvent event);
   void OnBodyRead(Request& request, size_t size);
+  // NavigationRequest::CheckForIsolationOptIn(): the Page hears what a
+  // navigation's final response asks of its document's agent cluster, once,
+  // as Chrome's browser records it as the response reaches it, after CSP
+  // Embedded Enforcement and before anything else decides what comes of the
+  // response: whether it makes a document, and whether its parent's embedder
+  // policy, its parent's frame-src, its frame-ancestors or its
+  // X-Frame-Options refuse it. `refused_after_frame_host_picked` for one that
+  // Chrome renders, and then refuses once
+  // SelectFrameHostForOnResponseStarted() has registered the request in the
+  // browsing instance: a download that fails, outside an object, the parent's
+  // frame-src, and frame-ancestors or X-Frame-Options, which AncestorThrottle
+  // checks.
+  void SendAgentClusterRequest(Request& request,
+                               const RequestEvent& event,
+                               bool refused_after_frame_host_picked = false);
   // A navigation whose response the Page makes no document of: it keeps its
   // document, and the library reads the body to its end and drops it.
   void DropNavigation(Request& request, const RequestEvent& event);
@@ -902,6 +917,16 @@ class PageHost final : public PageChannel::Delegate {
   // ERR_INVALID_RESPONSE, so that a frame commits Chrome's error page, and the
   // request goes with no download.
   void FailDownloadNavigation(Request& request, const RequestEvent& event);
+  // NavigationRequest::OnResponseStarted() of such a response, of
+  // `mime_type` as the browser sees it, which Chrome renders as its error
+  // page, but for an object's, which shows its fallback content. A frame
+  // refuses it before SelectFrameHostForOnResponseStarted() picks the frame
+  // host if it is MHTML, which no frame takes, or else if the parent's
+  // embedder policy refuses it, as one that makes a document; the frame host
+  // picked, it fails. The Page hears its agent cluster request first.
+  void FailDownload(Request& request,
+                    const RequestEvent& event,
+                    std::string_view mime_type);
   // A navigation whose response is a 304, which aborts as one that is no
   // document, before anything decides whether it is a download, and whose
   // request the browser cancels.

@@ -62,6 +62,12 @@ class PageRequests {
     // isolated, and its embedder policy, which the Session says just before
     // the response starts.
     virtual void OnIsolation(const PageIsolation& isolation) {}
+    // For a navigation: what its final response asks of its document's agent
+    // cluster, which the Session says first, before anything else of the
+    // response, also for one that makes no document or that the Session
+    // refuses. The recorder that SetAgentClusterRecorder() gives has heard it
+    // already.
+    virtual void OnAgentClusterRequest(OriginAgentClusterValue requested) {}
     // For a traversal to the entry of a document that the back/forward cache
     // keeps: the Session restores that document, in place of a response.
     // Nothing more comes.
@@ -97,6 +103,27 @@ class PageRequests {
   // Has `client` hear of the navigation that the Session makes when the Page
   // opens, if it makes one: its response is the Page's document.
   void SetNavigationClient(Client& client);
+
+  // What hears each navigation's agent cluster request, whether or not its
+  // client is there still, as Chrome's browser took the request in when the
+  // response reached it: the response's URL and what it asks for.
+  using AgentClusterRecorder =
+      base::RepeatingCallback<void(const GURL& url,
+                                   OriginAgentClusterValue requested)>;
+  // What hears a frame's response once Chrome's browser would have picked its
+  // frame host, whether or not the frame is there still: as the response
+  // starts, or as the Session says it refused it after that. The response's
+  // URL, what it asked for, and the browsing instance of the frame's page as
+  // its navigation started, where the browser picked the frame host.
+  using AgentClusterRegistrar =
+      base::RepeatingCallback<void(const GURL& url,
+                                   OriginAgentClusterValue requested,
+                                   uint64_t browsing_instance)>;
+  void SetAgentClusterRecorders(AgentClusterRecorder recorder,
+                                AgentClusterRegistrar registrar) {
+    agent_cluster_recorder_ = std::move(recorder);
+    agent_cluster_registrar_ = std::move(registrar);
+  }
 
   // Asks the Session for a request of `kind` for `url`, from the current
   // context, a document or a worker, from which the Session works out its
@@ -155,16 +182,20 @@ class PageRequests {
   }
 
   // Asks the Session for `request`, a navigation that document `initiator`
-  // starts, whose number this sets, and returns it. Its response is a
-  // document's, which gets no entry in the Performance Timeline of the window
-  // that asked.
+  // starts, whose number this sets, and returns it: of a frame whose page is
+  // in browsing instance `frame_browsing_instance`, or of the top-level frame
+  // if none. Its response is a document's, which gets no entry in the
+  // Performance Timeline of the window that asked.
   uint64_t StartNavigation(uint64_t initiator,
                            PageRequest request,
-                           Client& client);
+                           Client& client,
+                           std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of the session history to an entry of another
   // document, which the Session makes from what it kept of the navigation it
   // repeats.
-  uint64_t StartTraversal(PageTraversalRequest traversal, Client& client);
+  uint64_t StartTraversal(PageTraversalRequest traversal,
+                          Client& client,
+                          std::optional<uint64_t> frame_browsing_instance);
 
   // Tells the Session that request `number` is no longer wanted. Its client
   // hears nothing more of it.
@@ -238,6 +269,7 @@ class PageRequests {
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
   void OnIsolation(const PageIsolation& isolation);
+  void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
   // Answers each redirect, as its client's AllowsRedirect() says.
@@ -306,8 +338,20 @@ class PageRequests {
     // For a request of the Page's, not the navigation.
     std::optional<Timed> timed;
     // A navigation, the Session's or a document's, and whether the Session
-    // has said whether its document is cross-origin isolated.
+    // has said what its final response asks of its agent cluster, whether the
+    // Session refuses that response, and whether it has said whether its
+    // document is cross-origin isolated.
     bool navigation = false;
+    // For a frame's navigation, not the top-level frame's, the browsing
+    // instance of its page as it started.
+    std::optional<uint64_t> frame_browsing_instance;
+    bool agent_cluster_said = false;
+    // The URL of the final response that the agent cluster request is of, and
+    // what it asks for.
+    std::string agent_cluster_url;
+    OriginAgentClusterValue agent_cluster_requested =
+        OriginAgentClusterValue::kAbsent;
+    bool refused_after_frame_host_picked = false;
     bool isolation_said = false;
     bool policy_said = false;
     // Whether its response counts as a script's request's here: the favicon.
@@ -376,6 +420,8 @@ class PageRequests {
   size_t held_bytes_ = 0;
   raw_ptr<base::WaitableEvent> abort_synchronous_requests_ = nullptr;
   raw_ptr<Client> navigation_client_ = nullptr;
+  AgentClusterRecorder agent_cluster_recorder_;
+  AgentClusterRegistrar agent_cluster_registrar_;
   bool navigation_seen_ = false;
 };
 

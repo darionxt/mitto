@@ -443,6 +443,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kUploadProgress:
         case mitto::PageMessage::kPermissionsPolicy:
         case mitto::PageMessage::kIsolation:
+        case mitto::PageMessage::kAgentClusterRequest:
         case mitto::PageMessage::kRestore:
         case mitto::PageMessage::kRedirect:
         case mitto::PageMessage::kViolation:
