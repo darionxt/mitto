@@ -217,12 +217,14 @@ class Window final : public WindowProperties, public ExecutionContext {
   // DOMWindow::SanitizedCrossDomainAccessErrorMessage(): the message of the
   // SecurityError that a script of `accessing` gets for the window, which
   // names its own origin alone, or an empty one for a window that has lost its
-  // frame, which gets DOMException's default.
+  // frame, or for a caller whose document has no URL, which gets DOMException's
+  // default.
   std::u16string SanitizedCrossDomainAccessErrorMessage(
       const Window* accessing,
       CrossDocumentAccessPolicy cross_document_access) const;
   // DOMWindow::CrossDomainAccessErrorMessage(): what the console says of that
-  // error, which names both origins and why one may not reach the other.
+  // error, which names both origins and why one may not reach the other, or
+  // nothing where the one above is empty.
   std::u16string CrossDomainAccessErrorMessage(
       const Window* accessing,
       CrossDocumentAccessPolicy cross_document_access) const;
