@@ -1260,6 +1260,9 @@ HTMLSlotElement* Node::ManuallyAssignedSlot() const {
 }
 
 void Node::SetManuallyAssignedSlot(HTMLSlotElement* slot) {
+  if (manually_assigned_slot_ != slot) {
+    GetDocument().IncFlatTreeVersion();
+  }
   manually_assigned_slot_ = slot;
 }
 
@@ -1385,6 +1388,7 @@ void Node::LinkChild(Node& child, Node* next) {
   CHECK(!child.ParentNode());
   IncrementDomTreeVersion();
   GetDocument().IncDOMTreeVersion();
+  GetDocument().IncFlatTreeVersion();
   Document& new_document =
       IsDocumentNode() ? static_cast<Document&>(*this) : GetDocument();
   custom_element::TreeScopeMove registries(child, new_document, this);
@@ -1423,6 +1427,7 @@ void Node::UnlinkChild(Node& child) {
                                            /*new_tree=*/nullptr);
   IncrementDomTreeVersion();
   GetDocument().IncDOMTreeVersion();
+  GetDocument().IncFlatTreeVersion();
   if (AttachedTraversals* const traversals =
           GetDocument().ExistingTraversals()) {
     traversals->NodeWillBeRemoved(child);

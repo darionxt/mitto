@@ -517,6 +517,12 @@ class Document : public Node {
   // which an XPathResult's iterator compares.
   uint64_t DomTreeVersion() const { return dom_tree_version_; }
   void IncDOMTreeVersion() { ++dom_tree_version_; }
+  // A number that changes with each change that may move one of the
+  // document's nodes in flat tree order: to a child list, to a shadow host or
+  // to what a slot takes, which the plugin elements that a layout pass
+  // attaches compare, as a script that one's attach runs may move another.
+  uint64_t FlatTreeVersion() const { return flat_tree_version_; }
+  void IncFlatTreeVersion() { ++flat_tree_version_; }
   // Whether an XML declaration said standalone, as Blink's StandaloneStatus.
   enum class StandaloneStatus {
     kStandaloneUnspecified,
@@ -576,6 +582,16 @@ class Document : public Node {
   // the document, which keeps its origin, as Blink's window keeps its security
   // origin, though about:blank does not say it.
   void SetUrlKeepingOrigin(std::u16string url);
+  // Whether the document has no URL, as Blink's Document::Url() is null for a
+  // top-level document that commits with an empty one, which
+  // DocumentInit::ShouldSetURL() leaves unset: the initial empty document that
+  // FrameLoader::Init() commits, until Document::SetURL() gives it one, which
+  // is about:blank at least. URL and documentURI give about:blank all the
+  // same, as Document::urlForBinding() does.
+  bool UrlIsNull() const { return url_is_null_; }
+  // Makes it so for the tab's initial empty document, unless SetUrl() or
+  // document.open() gave it a URL since it was made.
+  void SetUrlIsNull() { url_is_null_ = !url_given_; }
   // The canonical name of the encoding that the document's body decodes with,
   // as text_encoding_registry.h has it: UTF-8 for a document that no body
   // has decoded into yet, as Blink's DocumentEncodingData starts.
@@ -1216,6 +1232,7 @@ class Document : public Node {
 
   const bool is_html_;
   uint64_t dom_tree_version_ = 0;
+  uint64_t flat_tree_version_ = 0;
   // The origin it took from the document that made it, if any.
   std::optional<url::Origin> origin_;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
@@ -1255,6 +1272,8 @@ class Document : public Node {
   CompatibilityMode compat_mode_ = CompatibilityMode::kNoQuirks;
   bool compat_mode_locked_ = false;
   std::u16string url_ = u"about:blank";
+  bool url_is_null_ = false;
+  bool url_given_ = false;
   std::string encoding_ = "UTF-8";
   bool encoding_detected_heuristically_ = false;
   bool saw_decoding_error_ = false;

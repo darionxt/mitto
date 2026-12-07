@@ -1024,7 +1024,10 @@ void AddStateObject(Window& window,
                     FrameLoadType type,
                     bindings::ExceptionState& exception_state) {
   Document& document = window.GetDocument();
-  const GURL document_url(document.UrlForBinding());
+  // The window's Url(), which is null for a document that has no URL, so that
+  // no URL can be its state's, and the message names none.
+  const GURL document_url =
+      document.UrlIsNull() ? GURL() : GURL(document.UrlForBinding());
   // History::UrlForState(): the document's URL for none or "", and otherwise
   // the URL resolved against the document's base URL, as KURL(base, url) does.
   GURL full_url = document_url;

@@ -1,0 +1,798 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, each case a top-level page at {A}, the same twice",
+ "record": {
+  "lines": {
+   "said": [
+    "embed load",
+    "embed-ext load",
+    "object load",
+    "object-ext load",
+    "window load",
+    "img end no document frames=0",
+    "object end no document frames=0",
+    "embed end no document frames=0",
+    "object-ext end no document frames=0",
+    "embed-ext end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/png?embed",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines"
+    ],
+    [
+     "A",
+     "/png?img",
+     "image",
+     "no-cors",
+     "same-origin",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/case?lines"
+    ],
+    [
+     "A",
+     "/png?object",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines"
+    ],
+    [
+     "A",
+     "/x/embed-ext.png",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines"
+    ],
+    [
+     "A",
+     "/x/object-ext.png",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines"
+    ]
+   ],
+   "console": []
+  },
+  "lines-cross-site": {
+   "said": [
+    "embed load",
+    "object load",
+    "window load",
+    "img end no document frames=0",
+    "object end no document frames=0",
+    "embed end no document frames=0"
+   ],
+   "asked": [
+    [
+     "B",
+     "/png?embed",
+     "embed",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/png?img",
+     "image",
+     "no-cors",
+     "cross-site",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/png?object",
+     "object",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ]
+   ],
+   "console": []
+  },
+  "lines-hints": {
+   "said": [
+    "embed load",
+    "object load",
+    "window load",
+    "img end no document frames=0",
+    "object end no document frames=0",
+    "embed end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/png?embed",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines-hints"
+    ],
+    [
+     "A",
+     "/png?img",
+     "image",
+     "no-cors",
+     "same-origin",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/case?lines-hints"
+    ],
+    [
+     "A",
+     "/png?object",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines-hints"
+    ]
+   ],
+   "console": []
+  },
+  "lines-attrs": {
+   "said": [
+    "embed-credentials load",
+    "embed-low load",
+    "object-anonymous load",
+    "object-anonymous-nocors error",
+    "object-high load",
+    "object-referrer load",
+    "window load",
+    "object-referrer end no document frames=1",
+    "object-high end no document frames=1",
+    "embed-low end no document frames=1",
+    "object-anonymous end no document frames=1",
+    "embed-credentials end no document frames=1",
+    "object-anonymous-nocors end no document frames=1"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?object-anonymous-nocors",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?lines-attrs"
+    ],
+    [
+     "A",
+     "/png?embed-low",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines-attrs"
+    ],
+    [
+     "A",
+     "/png?object-high",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?lines-attrs"
+    ],
+    [
+     "A",
+     "/png?object-referrer",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     ""
+    ],
+    [
+     "B",
+     "/png?embed-credentials&acao=1",
+     "embed",
+     "cors",
+     "cross-site",
+     "*/*",
+     true,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/png?object-anonymous&acao=1",
+     "object",
+     "cors",
+     "cross-site",
+     "*/*",
+     true,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/png?object-anonymous-nocors",
+     "object",
+     "cors",
+     "cross-site",
+     "*/*",
+     true,
+     "http://{A}/"
+    ]
+   ],
+   "console": []
+  },
+  "orb": {
+   "said": [
+    "embed-html error",
+    "embed-json error",
+    "object-html error",
+    "object-json error",
+    "window load",
+    "img-html end no document frames=2",
+    "object-html end no document frames=2",
+    "embed-html end no document frames=2",
+    "img-json end no document frames=2",
+    "object-json end no document frames=2",
+    "embed-json end no document frames=2"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?object-html",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?orb"
+    ],
+    [
+     "A",
+     "/fallback?object-json",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?orb"
+    ],
+    [
+     "B",
+     "/resp?status=200&type=application/json&n=embed-json",
+     "embed",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/resp?status=200&type=application/json&n=img-json",
+     "image",
+     "no-cors",
+     "cross-site",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/resp?status=200&type=application/json&n=object-json",
+     "object",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/resp?status=200&type=text/html&nosniff=1&n=embed-html",
+     "embed",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/resp?status=200&type=text/html&nosniff=1&n=img-html",
+     "image",
+     "no-cors",
+     "cross-site",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/resp?status=200&type=text/html&nosniff=1&n=object-html",
+     "object",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ]
+   ],
+   "console": []
+  },
+  "corp": {
+   "said": [
+    "embed-corp error",
+    "object-corp error",
+    "window load",
+    "img-corp end no document frames=1",
+    "object-corp end no document frames=1",
+    "embed-corp end no document frames=1"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?object-corp",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?corp"
+    ],
+    [
+     "B",
+     "/png?embed-corp&corp=same-origin",
+     "embed",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/png?img-corp&corp=same-origin",
+     "image",
+     "no-cors",
+     "cross-site",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/"
+    ],
+    [
+     "B",
+     "/png?object-corp&corp=same-origin",
+     "object",
+     "no-cors",
+     "cross-site",
+     "*/*",
+     false,
+     "http://{A}/"
+    ]
+   ],
+   "console": []
+  },
+  "object-responses": {
+   "said": [
+    "200-html load",
+    "200-octet error",
+    "200-svg load",
+    "200-text load",
+    "404-html error",
+    "404-png error",
+    "window load",
+    "404-png end no document frames=5",
+    "404-html end no document frames=5",
+    "200-html end text/html A/resp?status=200&type=text/html&n=200-html frames=5",
+    "200-text end text/plain A/resp?status=200&type=text/plain&n=200-text frames=5",
+    "200-octet end no document frames=5",
+    "200-svg end no document frames=5"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?200-octet",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/fallback?404-html",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/fallback?404-png",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=application/octet-stream&n=200-octet",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=image/svg%2Bxml&body=svg&n=200-svg",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=text/html&n=200-html",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=text/html&n=200-html",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=text/plain&n=200-text",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=text/plain&n=200-text",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=404&type=image/png&body=png&n=404-png",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=404&type=text/html&n=404-html",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-responses"
+    ],
+    [
+     "A",
+     "/resp?status=404&type=text/html&n=404-html",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?object-responses"
+    ]
+   ],
+   "console": []
+  },
+  "embed-responses": {
+   "said": [
+    "200-html error",
+    "200-octet error",
+    "200-text error",
+    "404-html error",
+    "404-png load",
+    "window load",
+    "404-png end no document frames=0",
+    "404-html end no document frames=0",
+    "200-html end no document frames=0",
+    "200-text end no document frames=0",
+    "200-octet end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/resp?status=200&type=application/octet-stream&n=200-octet",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?embed-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=text/html&n=200-html",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?embed-responses"
+    ],
+    [
+     "A",
+     "/resp?status=200&type=text/plain&n=200-text",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?embed-responses"
+    ],
+    [
+     "A",
+     "/resp?status=404&type=image/png&body=png&n=404-png",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?embed-responses"
+    ],
+    [
+     "A",
+     "/resp?status=404&type=text/html&n=404-html",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?embed-responses"
+    ]
+   ],
+   "console": []
+  },
+  "csp-blocked": {
+   "said": [
+    "embed error",
+    "object error",
+    "object-ext error",
+    "spv object-src A/png?embed enforce",
+    "spv object-src A/png?object enforce",
+    "spv object-src A/x/object-ext.png enforce",
+    "window load",
+    "spv object-src A/fallback?object enforce",
+    "spv object-src A/fallback?object-ext enforce",
+    "object end no document frames=0",
+    "embed end no document frames=0",
+    "object-ext end no document frames=0"
+   ],
+   "asked": [],
+   "console": [
+    "Loading plugin data from 'http://{A}/fallback?object' violates the following Content Security Policy directive: \"object-src 'none'\". The action has been blocked.",
+    "Loading plugin data from 'http://{A}/fallback?object-ext' violates the following Content Security Policy directive: \"object-src 'none'\". The action has been blocked.",
+    "Loading plugin data from 'http://{A}/png?embed' violates the following Content Security Policy directive: \"object-src 'none'\". The action has been blocked.",
+    "Loading plugin data from 'http://{A}/png?object' violates the following Content Security Policy directive: \"object-src 'none'\". The action has been blocked.",
+    "Loading plugin data from 'http://{A}/x/object-ext.png' violates the following Content Security Policy directive: \"object-src 'none'\". The action has been blocked."
+   ]
+  },
+  "csp-redirect": {
+   "said": [
+    "embed error",
+    "object error",
+    "spv object-src A/redirect?to=http://{B}/png%3Fembed-target enforce",
+    "spv object-src A/redirect?to=http://{B}/png%3Fobject-target enforce",
+    "window load",
+    "object end no document frames=1",
+    "embed end no document frames=1"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?object",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?csp-redirect"
+    ],
+    [
+     "A",
+     "/redirect?to=http://{B}/png%3Fembed-target",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?csp-redirect"
+    ],
+    [
+     "A",
+     "/redirect?to=http://{B}/png%3Fobject-target",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?csp-redirect"
+    ]
+   ],
+   "console": [
+    "Loading plugin data from 'http://{B}/png?embed-target' violates the following Content Security Policy directive: \"object-src 'self'\". The action has been blocked.",
+    "Loading plugin data from 'http://{B}/png?object-target' violates the following Content Security Policy directive: \"object-src 'self'\". The action has been blocked."
+   ]
+  },
+  "csp-img-none": {
+   "said": [
+    "embed load",
+    "object load",
+    "window load",
+    "object end no document frames=0",
+    "embed end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/png?embed",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?csp-img-none"
+    ],
+    [
+     "A",
+     "/png?object",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?csp-img-none"
+    ]
+   ],
+   "console": []
+  },
+  "load-delay": {
+   "said": [
+    "embed load",
+    "object load",
+    "window load",
+    "object end no document frames=0",
+    "embed end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/png?embed&delay=800",
+     "embed",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?load-delay"
+    ],
+    [
+     "A",
+     "/png?object&delay=800",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?load-delay"
+    ]
+   ],
+   "console": []
+  },
+  "object-malformed": {
+   "said": [
+    "embed error",
+    "object error",
+    "window load",
+    "object end no document frames=1",
+    "embed end no document frames=1"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?object",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-malformed"
+    ]
+   ],
+   "console": []
+  },
+  "reuse": {
+   "said": [
+    "embed load",
+    "object load",
+    "window load",
+    "img end no document frames=0",
+    "object end no document frames=0",
+    "embed end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/png?shared",
+     "image",
+     "no-cors",
+     "same-origin",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/case?reuse"
+    ],
+    [
+     "A",
+     "/png?shared",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?reuse"
+    ]
+   ],
+   "console": []
+  }
+ }
+}

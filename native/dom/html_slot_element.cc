@@ -37,6 +37,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_slot_element.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/mutation_observer.h"
@@ -182,6 +183,8 @@ void HTMLSlotElement::Assign(const std::vector<bindings::ElementOrText>& nodes,
   }
   ShadowRoot* const shadow_root = ContainingShadowRoot();
   if (updated) {
+    // What it takes may take other places in the flat tree.
+    GetDocument().IncFlatTreeVersion();
     for (Node* const node : current) {
       if (!added_set.contains(node)) {
         node->SetManuallyAssignedSlot(nullptr);

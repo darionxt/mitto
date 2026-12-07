@@ -1636,6 +1636,8 @@ ShadowRoot& Element::AttachShadowRootInternal(
   // CreateAndAttachShadowRoot(), and then the options.
   shadow_root_ =
       bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
+  // Its children leave the flat tree, but for those that a slot takes.
+  GetDocument().IncFlatTreeVersion();
   shadow_root_->SetDelegatesFocus(delegates_focus);
   shadow_root_->SetIsDeclarativeShadowRoot(false);
   shadow_root_->SetCustomElementRegistry(registry_assignment, registry);

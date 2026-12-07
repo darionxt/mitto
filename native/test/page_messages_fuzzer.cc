@@ -121,6 +121,22 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 ((frame->request.kind == mitto::PageRequestKind::kNavigation ||
                   frame->request.kind == mitto::PageRequestKind::kIframe) &&
                  frame->request.method == "POST" && frame->request.body));
+          // An object's or an embed's image goes as an image element's: in
+          // mode no-cors with credentials, or in mode cors with them or with
+          // those of the same origin.
+          CHECK((frame->request.kind != mitto::PageRequestKind::kObjectImage &&
+                 frame->request.kind != mitto::PageRequestKind::kEmbedImage) ||
+                (frame->request.mode == mitto::PageRequestMode::kCors
+                     ? frame->request.credentials !=
+                           mitto::PageCredentialsMode::kOmit
+                     : ((frame->request.mode ==
+                             mitto::PageRequestMode::kKindDefault ||
+                         frame->request.mode ==
+                             mitto::PageRequestMode::kNoCors) &&
+                        (frame->request.credentials ==
+                             mitto::PageCredentialsMode::kKindDefault ||
+                         frame->request.credentials ==
+                             mitto::PageCredentialsMode::kInclude))));
           // Only a fetch of mode same-origin asks the cache alone.
           CHECK(frame->request.cache_mode !=
                     mitto::PageCacheMode::kOnlyIfCached ||

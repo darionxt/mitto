@@ -243,6 +243,10 @@ _FRAME_OBJECT = _case("frame_object")
 _FRAME_OBJECT_CROSS_SITE = _case("frame_object_cross_site")
 _FRAME_EMBED = _case("frame_embed")
 _FRAME_EMBED_CROSS_SITE = _case("frame_embed_cross_site")
+# The images of an object and an embed element whose type is an image's, which Chrome's image loader asks for with no
+# frame, from the destinations object and embed.
+_OBJECT_IMAGE = _case("object_image")
+_EMBED_IMAGE = _case("embed_image")
 _FRAME_SCRIPT = _case("frame_script")
 _FRAME_IMAGE = _case("frame_image")
 _FRAME_FETCH = _case("frame_fetch")
@@ -450,6 +454,8 @@ DOCUMENT_CASES = (
     _FRAME_OBJECT_CROSS_SITE,
     _FRAME_EMBED,
     _FRAME_EMBED_CROSS_SITE,
+    _OBJECT_IMAGE,
+    _EMBED_IMAGE,
     _FRAME_SCRIPT,
     _FRAME_IMAGE,
     _FRAME_FETCH,
@@ -1435,6 +1441,8 @@ def _document_responses(
             f'<object data="{cross_site}{_FRAME_OBJECT_CROSS_SITE.path}" type="text/html"></object>',
             f'<embed src="{_FRAME_EMBED.path}" type="text/html">',
             f'<embed src="{cross_site}{_FRAME_EMBED_CROSS_SITE.path}" type="text/html">',
+            f'<object data="{_OBJECT_IMAGE.path}" type="image/png"></object>',
+            f'<embed src="{_EMBED_IMAGE.path}" type="image/png">',
             f'<iframe src="{XSLT_FRAME_PATH}"></iframe>',
             _link(DOCUMENT_PATH),
             script="""
@@ -1449,6 +1457,8 @@ def _document_responses(
         _FRAME_OBJECT_CROSS_SITE.path: frame,
         _FRAME_EMBED.path: frame,
         _FRAME_EMBED_CROSS_SITE.path: frame,
+        _OBJECT_IMAGE.path: image,
+        _EMBED_IMAGE.path: image,
         _FRAME_SCRIPT.path: script,
         _FRAME_IMAGE.path: image,
         _FRAME_FETCH.path: text,

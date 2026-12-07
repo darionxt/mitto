@@ -2573,6 +2573,82 @@ def test_a_frame_s_error_page_comes_of_its_final_response_s_url(session: _Sessio
     assert session.close() == 0
 
 
+def _value_of(session: _Session, call: int, script: str) -> Any:
+    """Return the value of `script`, which succeeds, as JSON gives it; the console messages and uncaught errors before
+    it go to `reports`."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    while (message := session.receive())[0] != _EVALUATED:
+        if message[0] in {_CONSOLE, _UNCAUGHT_ERROR}:
+            session.reports.append(message)
+    assert struct.unpack("<QB", message[1][:9]) == (call, 0), message
+    return json.loads(message[1][9:])
+
+
+# DOMException's default message for a SecurityError.
+_SECURITY_POLICY = "An attempt was made to break through the security policy of the user agent."
+_READ_DOCUMENT = f"SecurityError: Failed to read a named property 'document' from 'Window': {_SECURITY_POLICY}"
+
+
+def test_a_read_of_another_origin_s_frame_from_the_top_level_initial_about_blank_names_no_origin(
+    session: _Session,
+) -> None:
+    session.start()
+    # The first navigation's response was a 204, so the page keeps its initial about:blank, which Blink's
+    # FrameLoader::Init() commits with an empty URL, which a top-level document does not take.
+    _end(session, 0, _ERR_ABORTED)
+    failing = _add_failing_frame(session, 1, f"{_FRAME_ORIGIN}/fails")
+    _end(session, failing, _ERR_CONNECTION_REFUSED)
+    _wait_for_error_page(session, 2)
+    other = _run_for_request(
+        session,
+        3,
+        "other = document.createElement('iframe'); other.src = 'https://b.example.test/other';"
+        "other.loaded = new Promise((resolve) => other.addEventListener('load', resolve, { once: true }));"
+        "document.body.append(other); 'added'",
+    )
+    _respond(session, other, "https://b.example.test/other", "text/html", navigation=True)
+    _body(session, other, b"<p>other")
+    _end(session, other)
+    assert _value_of(session, 4, "other.loaded.then(() => 'loaded')") == "loaded"
+
+    # A document whose window's Url() is null gets DOMException's default message, which names no origin, for an error
+    # page and for another site's document alike, as DOMWindow::CrossDomainAccessErrorMessage() and its sanitized kin
+    # give none, and the console has no more of it, caught or not. Its history state can take no URL, as its own is
+    # null, and the message names none. Chrome for Testing 157 gave the same, twice alike.
+    read = "(frame) => { try { frame.contentWindow.document; return 'read'; } catch (e) { return `${e.name}: ${e.message}`; } }"
+    assert _value_of(session, 5, f"[location.href, document.URL, origin, ...[failing, other].map({read})]") == [
+        "about:blank",
+        "about:blank",
+        "null",
+        _READ_DOCUMENT,
+        _READ_DOCUMENT,
+    ]
+    thrown = "new Promise((resolve) => setTimeout(() => { setTimeout(resolve, 50, 'thrown'); FRAME.contentWindow.document; }))"
+    assert _value_of(session, 6, thrown.replace("FRAME", "failing")) == "thrown"
+    assert _value_of(session, 7, thrown.replace("FRAME", "other")) == "thrown"
+    assert session.reports == [(_UNCAUGHT_ERROR, f"Uncaught {_READ_DOCUMENT}".encode())] * 2
+    replace = (
+        "(args) => { try { history.replaceState(...args); return `replaced: ${location.href}`; }"
+        " catch (e) { return `${e.name}: ${e.message}`; } }"
+    )
+    refused = (
+        "SecurityError: Failed to execute 'replaceState' on 'History': A history state object with URL '{}' cannot"
+    )
+    assert _value_of(
+        session, 8, f"[[null, ''], [null, '', 'about:blank'], [null, '', 'about:blank#x']].map({replace})"
+    ) == [
+        f"{refused.format(url)} be created in a document with origin 'null' and URL ''."
+        for url in ("", "about:blank", "about:blank#x")
+    ]
+
+    # document.open() gives the document about:blank, as Document::SetURL() gives a URL that is empty, so that its
+    # history state can take that.
+    assert (
+        _value_of(session, 9, f"document.open(); document.close(); ({replace})([null, ''])") == "replaced: about:blank"
+    )
+    assert session.close() == 0
+
+
 # Mixed content that the Session found of a frame's navigation (native/page_messages.h).
 _MIXED_CONTENT_FOUND = 324
 

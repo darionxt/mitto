@@ -228,6 +228,10 @@ _KINDS = {
         hints_in_navigation_order=True,
         own="frame_embed",
     ),
+    # The image of an object or an embed element of an image's type goes as an image element's, but for its Accept and
+    # its destination.
+    "object_image": _KindSource(credentials_mode="include", lines="object_image", hints="client_hints_image"),
+    "embed_image": _KindSource(credentials_mode="include", lines="embed_image", hints="client_hints_image"),
 }
 
 KIND_CASES = {kind: source.own or kind for kind, source in _KINDS.items()}

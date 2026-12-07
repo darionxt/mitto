@@ -101,8 +101,13 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   using RequestContext = ContentSecurityPolicy::RequestContext;
   switch (params.type) {
     case ResourceType::kImage:
-      return params.image_set ? RequestContext::kImageSet
-                              : RequestContext::kImage;
+      if (params.image_set) {
+        return RequestContext::kImageSet;
+      }
+      if (params.plugin_destination) {
+        return RequestContextOf(*params.plugin_destination);
+      }
+      return RequestContext::kImage;
     // SVGResourceDocumentContent::Fetch() sets an image's.
     case ResourceType::kSVGDocument:
       return RequestContext::kImage;
@@ -474,7 +479,8 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
     return nullptr;
   }
   if (resource->Mode() != params.mode ||
-      resource->Credentials() != params.credentials) {
+      resource->Credentials() != params.credentials ||
+      resource->SkipsServiceWorker() != params.skip_service_worker) {
     return nullptr;
   }
   resource->SetIsUnusedPreload(false);
@@ -531,7 +537,8 @@ bool ResourceFetcher::CanUse(const Resource& existing,
                                      SpeculativePreloadType::kNotSpeculative);
   if (!preload_takes_preload &&
       (existing.Mode() != params.mode ||
-       existing.Credentials() != params.credentials)) {
+       existing.Credentials() != params.credentials ||
+       existing.SkipsServiceWorker() != params.skip_service_worker)) {
     return false;
   }
   // A load that failed, by a network error or by an error status of a type
@@ -722,6 +729,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
                                params.speculative_preload_type !=
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
+  resource->SetSkipsServiceWorker(params.skip_service_worker);
   resource->SetLastAsked(++asks_);
   resource->SetFetcher(this);
   // The memory cache let a revoked blob: URL's resources go, so a new one of
@@ -771,7 +779,8 @@ void ResourceFetcher::StartLoad(Resource& resource,
     request.mode = params.mode;
     request.credentials = params.credentials;
   } else {
-    request.destination = DestinationOf(params.type);
+    request.destination =
+        params.plugin_destination.value_or(DestinationOf(params.type));
     // Its modes go only where they are not its kind's own.
     const auto [kind_mode, kind_credentials] = KindModes(params.type);
     if (params.mode != kind_mode) {
