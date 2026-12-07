@@ -2829,14 +2829,15 @@ bool PageFrame::MixedContentFound(const PageMixedContent& found,
   }
   // The request context that Chrome's browser names: a traversal's LOCATION,
   // as NavigationRequest::Create() gives a navigation that the browser
-  // starts, a POST's too, and for one that the frame started, Blink's of its
-  // navigation's type: a form's FORM, its POST's reload's too, a link's
-  // HYPERLINK, a reload's INTERNAL, and any other's IFRAME, as a location
-  // change's LOCATION becomes.
+  // starts, a POST's too, and one that a document of another process asks
+  // the browser for, a form's too, and for one that the frame's process
+  // started, Blink's of its navigation's type: a form's FORM, its POST's
+  // reload's too, a link's HYPERLINK, a reload's INTERNAL, and any other's
+  // IFRAME, as a location change's LOCATION becomes.
   // Upstream: content/browser/renderer_host/navigation_request.cc
   // Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
   std::string_view context = "frame";
-  if (traversal_item_) {
+  if (traversal_item_ || provisional_request_.from_another_process) {
     context = "resource";
   } else if (provisional_request_.form_submission) {
     context = "form action";

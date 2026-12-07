@@ -168,6 +168,8 @@ _FRAMES: dict[str, str] = {
     + "<script>addEventListener('load', () => setTimeout(() => location.replace('{INS}/x?n=replace')));</script>",
     "assign": _CLIENT_REDIRECT_FRAME
     + "<script>addEventListener('load', () => setTimeout(() => { location.href = '{INS}/x?n=assign'; }));</script>",
+    # The same frame of another site, which its page's location.replace() sends to an insecure URL.
+    "remote": _CLIENT_REDIRECT_FRAME,
 }
 # A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
 # page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
@@ -550,6 +552,21 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     ),
     "frame-assign": (
         "<iframe src='{PAGE}/frame?n=assign'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
+    ),
+    # No client redirect either: the page's location.replace() of a frame on its synchronous about:blank, and of a frame
+    # of another site, whose page asks Chrome's browser for it.
+    "frame-blank-replace": (
+        _FRAME.replace("document.body.append(i);", "i.src = 'about:blank'; document.body.append(i);").replace(
+            "NAVIGATE", "i.contentWindow.location.replace('{INS}/x?n=blank');"
+        ),
+        _STRICT,
+        1500,
+    ),
+    "frame-remote-replace": (
+        "<iframe src='{SEC}/frame?n=remote'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));"
+        " addEventListener('load', () => frames[0].location.replace('{INS}/x?n=remote'));</script>",
         [],
         1500,
     ),

@@ -206,17 +206,23 @@ bool ShouldReplaceCurrentEntry(Window& window,
 }
 
 // CalculateClientRedirectPolicy(): a navigation away from a document other
-// than the initial about:blank is a client redirect, but for a link's, a
-// form's, one of window.open() and a script's that does not replace the
-// current entry.
+// than the initial about:blank, or the synchronous one, until document.open()
+// (FrameLoader::IsOnInitialEmptyDocument()), is a client redirect, but for a
+// link's, a form's, one of window.open() and a script's that does not replace
+// the current entry. A document of another process asks Chrome's browser,
+// which starts the navigation with no client_side_redirect_url
+// (RemoteFrame::Navigate(), NavigationRequest::Create()).
 // Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
-bool IsClientRedirect(const Document& document,
-                      ClientNavigationReason reason,
+// Upstream: content/browser/renderer_host/navigation_request.cc
+bool IsClientRedirect(const Window& window,
+                      const FrameLoadRequest& request,
                       FrameLoadType type) {
-  if (document.IsInitialEmptyDocument()) {
+  const Document& document = window.GetDocument();
+  if ((document.IsInitialOrSynchronousAboutBlank() && !document.WasOpened()) ||
+      IsOfAnotherProcess(request.origin_window, window)) {
     return false;
   }
-  switch (reason) {
+  switch (request.reason) {
     case ClientNavigationReason::kNone:
     case ClientNavigationReason::kAnchorClick:
     case ClientNavigationReason::kFormSubmissionGet:
@@ -943,7 +949,9 @@ void StartNavigation(Window& window,
   navigation.post_content_type = request.post_content_type;
   navigation.form_submission = is_form_submission;
   navigation.hyperlink = request.reason == ClientNavigationReason::kAnchorClick;
-  if (IsClientRedirect(document, request.reason, type)) {
+  navigation.from_another_process =
+      IsOfAnotherProcess(request.origin_window, window);
+  if (IsClientRedirect(window, request, type)) {
     navigation.client_redirect_url = GURL(document.UrlForBinding());
   }
   navigation.source_location = source_location;
