@@ -168,6 +168,8 @@ _CASES: dict[str, tuple[str, str]] = {
     ),
     "csp-img-none": ("csp-img-none", _object("object", "/png?object") + _embed("embed", "/png?embed")),
     "load-delay": ("", _object("object", "/png?object&delay=800") + _embed("embed", "/png?embed&delay=800")),
+    "object-malformed": ("", _object("object", "//[") + _embed("embed", "//[")),
+    "reuse": ("", _image("img", "/png?shared") + _object("object", "/png?shared") + _embed("embed", "/png?shared")),
 }
 # The request headers that the record keeps of each request.
 _KEPT = ("sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site", "accept")

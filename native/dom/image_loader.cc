@@ -498,6 +498,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
   const std::optional<std::u16string> source = ImageSourceURL();
   const GURL url = ImageSourceToUrl(source);
   Resource* new_image_content = nullptr;
+  bool failed_in_fetcher = false;
   if (url.is_valid() && !url.is_empty() && behavior != kUpdateForcedReload &&
       lazy_image_load_state_ != LazyImageLoadState::kFullImage &&
       HasLazyLoadingAttribute() && !IsLoadedInDocument(document, url)) {
@@ -545,8 +546,9 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         (parent && parent->IsElementNode() &&
          static_cast<const Element*>(parent)->HasHTMLTagName(u"picture")) ||
         element_->HasAttribute(u"srcset");
-    // An object's or an embed's, which none of those chose, has the element's
-    // destination and request context.
+    // An object's or an embed's skips service workers, and one that none of
+    // those chose has the element's destination and request context.
+    params.skip_service_worker = IsPluginElement();
     if (!params.image_set && IsPluginElement()) {
       params.plugin_destination = kind_ == ElementKind::kObject
                                       ? FetchDestination::kObject
@@ -572,6 +574,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         const std::string unresolved = document.UnresolvedUrlSpec(stripped);
         if (!unresolved.empty()) {
           failed_load_url_ = base::UTF8ToUTF16(unresolved);
+          failed_in_fetcher = true;
         }
       }
       QueuePendingErrorEvent();
@@ -595,6 +598,13 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
   }
   if (old_image_content) {
     old_image_content->RemoveClient(this);
+  }
+  // HTMLImageLoader::ImageNotifyFinished(): the resource that the fetcher
+  // failed for a URL that does not resolve has an object show its fallback
+  // content, as any failed load does.
+  if (failed_in_fetcher && kind_ == ElementKind::kObject) {
+    static_cast<HTMLObjectElement&>(*element_).RenderFallbackContent(
+        /*dispatch_error=*/false);
   }
 }
 

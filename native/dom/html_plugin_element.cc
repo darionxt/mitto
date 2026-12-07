@@ -1,6 +1,7 @@
 #include "mitto/dom/html_plugin_element.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,6 +28,7 @@
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
 #include "url/url_constants.h"
@@ -704,32 +706,39 @@ void PluginUpdates::CollectSubtreeAttaches() {
 
 void PluginUpdates::UpdateLayoutTree() {
   CollectSubtreeAttaches();
-  std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
-      InTreeOrder(awaiting_attach_, *document_);
-  awaiting_attach_.clear();
-  for (size_t i = 0; i < elements.size(); ++i) {
-    elements[i]->AttachLayoutTree();
-    if (awaiting_subtree_attach_.empty()) {
-      continue;
-    }
-    // HTMLObjectElement::ReattachFallbackContent() reattaches nothing in a
-    // style recalc, whose course lays out the fallback content of an object
-    // that turns to it there, as one whose image fails at once does: the
-    // elements that it shows attach in this pass, each once, in tree order.
-    CollectSubtreeAttaches();
-    for (size_t j = i + 1; j < elements.size(); ++j) {
-      awaiting_attach_.push_back(elements[j].Get());
-    }
-    elements.resize(i + 1);
-    for (cppgc::Persistent<HTMLPlugInElement>& element :
-         InTreeOrder(awaiting_attach_, *document_)) {
-      if (std::ranges::none_of(elements, [&element](const auto& attached) {
-            return attached.Get() == element.Get();
-          })) {
-        elements.push_back(std::move(element));
+  // The elements attach in flat tree order, each once. An object that turns
+  // to its fallback content as it attaches, as one whose image fails at once
+  // does, has the elements that the fallback shows attach in this pass, in
+  // their places, as HTMLObjectElement::ReattachFallbackContent() reattaches
+  // nothing in a style recalc, whose course lays that content out. No attach
+  // moves a node, so each place is worked out once.
+  ChildPlaces places;
+  std::multimap<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>
+      queue;
+  // Those queued or attached, which `attached` holds while their addresses
+  // name them here.
+  absl::flat_hash_set<const HTMLPlugInElement*> taken;
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> attached;
+  const auto take_awaiting = [this, &places, &queue, &taken] {
+    for (HTMLPlugInElement* const element : awaiting_attach_.ToVector()) {
+      if (element && element->IsConnected() &&
+          &element->GetDocument() == document_ &&
+          taken.insert(element).second) {
+        queue.emplace(TreeOrderKey(*element, places), element);
       }
     }
     awaiting_attach_.clear();
+  };
+  take_awaiting();
+  while (!queue.empty()) {
+    cppgc::Persistent<HTMLPlugInElement>& element =
+        attached.emplace_back(std::move(queue.begin()->second));
+    queue.erase(queue.begin());
+    element->AttachLayoutTree();
+    if (!awaiting_subtree_attach_.empty()) {
+      CollectSubtreeAttaches();
+      take_awaiting();
+    }
   }
   // An image button that asked here, and has not moved to another document
   // or been taken by an update since.

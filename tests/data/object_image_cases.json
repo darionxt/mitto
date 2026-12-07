@@ -738,6 +738,61 @@
     ]
    ],
    "console": []
+  },
+  "object-malformed": {
+   "said": [
+    "embed error",
+    "object error",
+    "window load",
+    "object end no document frames=1",
+    "embed end no document frames=1"
+   ],
+   "asked": [
+    [
+     "A",
+     "/fallback?object",
+     "object",
+     "navigate",
+     "same-origin",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+     false,
+     "http://{A}/case?object-malformed"
+    ]
+   ],
+   "console": []
+  },
+  "reuse": {
+   "said": [
+    "embed load",
+    "object load",
+    "window load",
+    "img end no document frames=0",
+    "object end no document frames=0",
+    "embed end no document frames=0"
+   ],
+   "asked": [
+    [
+     "A",
+     "/png?shared",
+     "image",
+     "no-cors",
+     "same-origin",
+     "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+     false,
+     "http://{A}/case?reuse"
+    ],
+    [
+     "A",
+     "/png?shared",
+     "object",
+     "no-cors",
+     "same-origin",
+     "*/*",
+     false,
+     "http://{A}/case?reuse"
+    ]
+   ],
+   "console": []
   }
  }
 }

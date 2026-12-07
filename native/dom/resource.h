@@ -168,6 +168,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // once a request takes it.
   bool IsLinkPreload() const { return is_link_preload_; }
   void SetIsLinkPreload(bool link_preload) { is_link_preload_ = link_preload; }
+  // Whether its request skipped service workers, as a plugin element's image
+  // does, which Blink's Resource::CanReuse() asks to match.
+  bool SkipsServiceWorker() const { return skips_service_worker_; }
+  void SetSkipsServiceWorker(bool skips) { skips_service_worker_ = skips; }
   // Whether the memory cache still has it, as Blink's MemoryCache keeps one
   // resource of a URL: a link preload whose place a newer resource of its URL
   // took is handed over once, by MatchPreload(), but no request after that
@@ -228,6 +232,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
+  bool skips_service_worker_ = false;
   bool in_memory_cache_ = true;
   uint64_t last_asked_ = 0;
   uint32_t blob_url_revokes_ = 0;
