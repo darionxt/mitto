@@ -956,10 +956,15 @@ bool EventTarget::FireEventListeners(Event* event) {
       const Window& target_window = static_cast<const Window&>(*target_context);
       if (window->HasDocument() && target_window.HasDocument() &&
           !Window::CanAccess(*window, target_window)) {
-        window->AddConsoleMessage(
-            ConsoleLevel::kError,
-            base::UTF16ToUTF8(target_window.CrossDomainAccessErrorMessage(
-                window, Window::CrossDocumentAccessPolicy::kDisallowed)));
+        // None of a window whose document has no URL, as
+        // LocalDOMWindow::PrintErrorMessage() prints no empty one.
+        const std::u16string message =
+            target_window.CrossDomainAccessErrorMessage(
+                window, Window::CrossDocumentAccessPolicy::kDisallowed);
+        if (!message.empty()) {
+          window->AddConsoleMessage(ConsoleLevel::kError,
+                                    base::UTF16ToUTF8(message));
+        }
         fired = true;
         continue;
       }
