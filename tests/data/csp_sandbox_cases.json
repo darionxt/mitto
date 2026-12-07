@@ -850,6 +850,32 @@
    "console": [
     "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
    ]
+  },
+  "download-204-unknown": {
+   "said": [
+    "frame load f /child?name=unknown&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "at end f /child?name=unknown&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin"
+   ],
+   "ran": [
+    "child ran unknown http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=unknown&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/nocontent?unknown",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+   ]
   }
  }
 }

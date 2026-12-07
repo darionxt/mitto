@@ -1089,13 +1089,21 @@ bool MakesDocument(const RequestEvent& event) {
 // NavigationRequest asks whether the status makes a document, so a 204 or a
 // 205 may be one too: an attachment, MHTML, or a type that Chrome does not
 // show. Any other response that the network service sniffs is decided by the
-// type that it sniffs (FinishSniffing()); a 204 or a 205 has no body to sniff.
+// type that it sniffs (FinishSniffing()); a 204's or a 205's by the type that
+// URLLoader::DidRead() sniffs from its empty body at its end, so one of an
+// unknown type is text/plain, and application/octet-stream stays.
 // Upstream: content/browser/loader/navigation_url_loader_impl.cc
+// Upstream: services/network/url_loader.cc
 bool IsDownload(const RequestEvent& event) {
-  const std::string mime_type = MimeTypeOf(event);
-  if (event.status != 204 && event.status != 205 &&
-      ShouldSniffContent(event, mime_type)) {
-    return false;
+  std::string mime_type = MimeTypeOf(event);
+  if (ShouldSniffContent(event, mime_type)) {
+    if (event.status != 204 && event.status != 205) {
+      return false;
+    }
+    std::string sniffed;
+    net::SniffMimeType(std::string_view(), GURL(event.url), mime_type,
+                       net::ForceSniffFileUrlsForHtml::kDisabled, &sniffed);
+    mime_type = std::move(sniffed);
   }
   return IsAttachment(event) ||
          (!mime_type.empty() &&
