@@ -26,6 +26,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/message_coding.h"
 #include "mitto/page_protocol_version.h"
+#include "url/gurl.h"
 
 namespace mitto {
 namespace {
@@ -1172,6 +1173,11 @@ base::expected<PageMixedContent, std::string> ReadMixedContentFound(
   }
   if (!std::ranges::all_of(parts, IsText)) {
     return base::unexpected("mixed content that is not UTF-8");
+  }
+  // The URL that the browser last committed for the document that makes it
+  // mixed content, which the console names the page by.
+  if (!GURL(parts[3]).is_valid()) {
+    return base::unexpected("mixed content of a page whose URL is not valid");
   }
   found.allowed = (flags & kMixedContentAllowed) != 0;
   found.had_redirect = (flags & kMixedContentHadRedirect) != 0;
