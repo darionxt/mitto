@@ -17,6 +17,8 @@
 #include "base/memory/raw_ref.h"
 #include "base/strings/strcat.h"
 #include "mitto/content_security_policy.h"
+#include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -154,17 +156,39 @@ NavigationCspCheck CheckNavigationCsp(const NavigationCsp& csp,
                                       const GURL& url,
                                       const GURL& url_before_redirects,
                                       bool has_followed_redirect,
+                                      bool url_upgraded_after_redirect,
                                       bool is_response_check) {
   NavigationCspCheck check;
   // NavigationRequest::CheckContentSecurityPolicy(): the report-only
   // policies, which allow what they report, then the enforced ones. No about:
-  // URL comes here, as none does there.
-  CheckCspDirectives(csp, check.violations, url, url_before_redirects,
-                     has_followed_redirect, is_response_check,
+  // URL comes here, as none does there. IsAllowedByCSPDirective() puts back
+  // the http: of a URL that the network upgraded at a redirect for the
+  // report-only ones.
+  GURL report_only_url = url;
+  if (url_upgraded_after_redirect && url.SchemeIs(url::kHttpsScheme)) {
+    GURL::Replacements replacements;
+    replacements.SetSchemeStr(url::kHttpScheme);
+    report_only_url = url.ReplaceComponents(replacements);
+  }
+  CheckCspDirectives(csp, check.violations, report_only_url,
+                     url_before_redirects, has_followed_redirect,
+                     is_response_check,
                      CSPContext::CheckCSPDisposition::kCheckReportOnlyCsp);
+  // Then, as a frame's navigation starts, the upgrade that its parent's
+  // policies ask for, after which the navigation starts at its new URL. A
+  // redirect's is the network's.
+  GURL enforced_url = url;
+  GURL enforced_url_before_redirects = url_before_redirects;
+  if (!has_followed_redirect && csp.parent &&
+      network::ShouldUpgradeInsecureRequest(csp.parent->policies)) {
+    network::UpgradeInsecureRequest(&enforced_url);
+    enforced_url_before_redirects = enforced_url;
+    check.upgraded_url = enforced_url;
+  }
   check.result = CheckCspDirectives(
-      csp, check.violations, url, url_before_redirects, has_followed_redirect,
-      is_response_check, CSPContext::CheckCSPDisposition::kCheckEnforcedCsp);
+      csp, check.violations, enforced_url, enforced_url_before_redirects,
+      has_followed_redirect, is_response_check,
+      CSPContext::CheckCSPDisposition::kCheckEnforcedCsp);
   return check;
 }
 

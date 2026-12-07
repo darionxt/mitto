@@ -85,6 +85,24 @@ struct NavigationRequest {
   // A form's submission, whose initiator's form-action Chrome's browser holds
   // it to as it starts and at each redirect.
   bool form_submission = false;
+  // A link's, of request context HYPERLINK, which Chrome's browser names in
+  // what it tells the frame of mixed content that the navigation finds.
+  bool hyperlink = false;
+  // One that a document of another process starts, which asks Chrome's
+  // browser for it (RemoteFrame::Navigate()), a form's too: the browser
+  // starts it as its own, with request context LOCATION
+  // (NavigationRequest::Create()), which it names in the same.
+  bool from_another_process = false;
+  // A client redirect's: the URL of the frame's document as the navigation
+  // began, which RenderFrameImpl::BeginNavigationInternal() names as
+  // client_side_redirect_url and Chrome's browser puts first in the
+  // navigation's redirect chain, the URL before redirects of the mixed
+  // content that it tells the frame of.
+  std::optional<GURL> client_redirect_url;
+  // A frame's, which its parent's upgrade-insecure-requests took from `url`
+  // to this as it started, as the Session does, where an error page of it
+  // is, else empty. The frame sets it.
+  GURL upgraded_url;
   // Where it started, as Blink's FrameLoadRequest captured it, which a
   // violation that Chrome's browser finds of it names.
   network::SourceLocation source_location;

@@ -447,6 +447,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kRestore:
         case mitto::PageMessage::kRedirect:
         case mitto::PageMessage::kViolation:
+        case mitto::PageMessage::kMixedContentFound:
           // Only a Session sends these.
           NOTREACHED();
       }

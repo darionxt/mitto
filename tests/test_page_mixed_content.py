@@ -4,8 +4,9 @@ Each case is a page of https://a.test, served over TLS with the private test cer
 both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
-it. Two cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
-the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server. The page
+it. Five cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
+the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server, and a
+frame of https: is the one that makes its frame's navigation mixed content. The page
 logs what each request came to, and its securitypolicyviolation events, and the servers keep each request that reached
 them, with whether it came over TLS and a ping's Ping-From. The expected values in tests/data/mixed_content_cases.json are what
 headless Chrome for Testing 157.0.8103.79 gave for the same pages, with the same host rules and the same certificate
@@ -115,6 +116,12 @@ _WORKERS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         _UIR,
     ),
 }
+# The head of a frame under block-all-mixed-content, of a meta element, that tells its page of each violation it sees.
+_CLIENT_REDIRECT_FRAME = (
+    "<!doctype html><meta http-equiv='Content-Security-Policy' content='block-all-mixed-content'>"
+    "<script>document.addEventListener('securitypolicyviolation', (e) => parent.postMessage("
+    "'frame violation ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.disposition, '*'));</script>"
+)
 # What each frame's document holds, which tells its page what came of its requests. Its response has no policy.
 _FRAMES: dict[str, str] = {
     "upgrades": (
@@ -124,7 +131,73 @@ _FRAMES: dict[str, str] = {
         '<img srcset="{UPG}/pixel?n=frame-srcset 1x" onload="tell(\'frame img load\')"'
         " onerror=\"tell('frame img error')\">"
     ),
+    # A frame of another site whose own frame goes to an insecure URL.
+    "nest": (
+        "<!doctype html><script>const tell = (text) => parent.postMessage(String(text), '*');</script>"
+        '<iframe id=i onload="let h; try { h = i.contentWindow.location.href; } catch (e) { h = e.name; }'
+        " tell('inner load ' + h)\"></iframe>"
+        "<script>setTimeout(() => { i.src = '{INS}/x?n=nested'; }, 100);</script>"
+    ),
+    # A frame whose keepalive fetch() is redirected to an insecure URL a second later, once a javascript: URL's string
+    # has taken the place of its document.
+    "keepalive-replaced": (
+        "<!doctype html><script>fetch('{PAGE}/redirect?delay=1&to={INS}/x%3Fn%3Dreplaced',"
+        " {keepalive: true, mode: 'no-cors'}).catch(() => {});"
+        " setTimeout(() => { location.href = \"javascript:'replaced'\"; }, 100);</script>"
+    ),
+    # A frame whose document the next frame, of its origin, opens once its page says so, which gives it that frame's
+    # URL, and writes a frame into that goes to an insecure URL.
+    "opened": "<!doctype html><title>opened</title>",
+    "opener": (
+        "<!doctype html><script>addEventListener('message', () => { const d = parent.frames[0].document; d.open();"
+        ' d.write(\'<!doctype html><script>parent.postMessage("url " + document.URL, "*");</\' + \'script>'
+        '<iframe src="{INS}/x?n=opened"></iframe>\'); d.close(); });</script>'
+    ),
+    # The same, but a javascript: URL's string, which holds the frame, then takes the place of the opened document.
+    "opener-replaces": (
+        "<!doctype html><script>addEventListener('message', () => { const f = parent.frames[0]; const d = f.document;"
+        " d.open(); d.write('opened'); d.close();"
+        " f.location.href = 'javascript:\"<iframe src=\\'{INS}/x?n=replaced\\'></iframe>\"';"
+        " setTimeout(() => parent.postMessage('url ' + f.document.URL, '*'), 500); });</script>"
+    ),
+    # A frame of the page's origin under block-all-mixed-content, of a meta element, that tells its page of each
+    # violation that it sees, and goes to an insecure URL from its refresh, location.replace() or location.href after
+    # its load: the first two are client redirects, whose redirect chain starts at the frame's own URL.
+    "refresh": _CLIENT_REDIRECT_FRAME + "<meta http-equiv='refresh' content='0; url={INS}/x?n=refresh'>",
+    "replace": _CLIENT_REDIRECT_FRAME
+    + "<script>addEventListener('load', () => setTimeout(() => location.replace('{INS}/x?n=replace')));</script>",
+    "assign": _CLIENT_REDIRECT_FRAME
+    + "<script>addEventListener('load', () => setTimeout(() => { location.href = '{INS}/x?n=assign'; }));</script>",
+    # The same frame of another site, which its page's location.replace() sends to an insecure URL.
+    "remote": _CLIENT_REDIRECT_FRAME,
+    # A sandboxed frame of HTTPS under an http: page, whose own frame is of another site, as is the process it goes to.
+    "sandboxed": "<iframe src='{SEC}/frame?n=sandboxed-inner'></iframe>",
+    "sandboxed-inner": "<p>inner</p>",
 }
+# A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
+# page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
+# NAVIGATE takes it elsewhere 100 ms after the page's load.
+_FRAME = (
+    "<body><script>let loads = 0; const i = document.createElement('iframe'); i.name = 't'; document.body.append(i);"
+    " i.contentDocument.addEventListener('securitypolicyviolation', (e) => log("
+    "'frame violation ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.disposition));"
+    " i.onload = () => { let href; try { href = i.contentWindow.location.href; } catch (e) { href = e.name; }"
+    " log('frame load ' + ++loads + ' ' + href); };"
+    " addEventListener('load', () => setTimeout(() => { NAVIGATE }, 100));</script>"
+)
+# A frame of the page's own URL, NAME, whose own frame goes elsewhere after the page's load and back once there, where a
+# redirect then takes it to TO, after which the page says where that frame is and ends: AFTER the traversal, or at the
+# frame's load that it brings.
+_TRAVERSAL = (
+    "<script>if (window === top) document.write(\"<iframe src='{PAGE}/NAME'></iframe>\");"
+    " else if (parent === top) document.write(\"<iframe src='{PAGE}/then-redirect?n=b1&to=TO'></iframe>\");"
+    " if (window === top) addEventListener('load', () => {"
+    " const i = frames[0].document.querySelector('iframe'); let loads = 0; let ended = false;"
+    " const end = () => { if (ended) return; ended = true;"
+    " log('inner ' + i.contentWindow.location.href); window.finished = true; };"
+    " i.onload = () => { if (++loads === 1) { history.back(); AFTER } else { end(); } };"
+    " i.contentWindow.location.href = '{PAGE}/x?n=b2'; });</script>"
+)
 _WEBSOCKET = (
     "<script>try {{ const ws = new WebSocket('{url}'); log('ws url ' + ws.url);"
     " ws.onopen = () => log('ws open'); ws.onmessage = ({{data}}) => log('ws message ' + data);"
@@ -337,6 +410,22 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _STRICT,
         600,
     ),
+    # And ones whose redirects go to an insecure URL with no user or password.
+    "keepalive-redirect": (
+        "<script>log('beacon ' + navigator.sendBeacon('{PAGE}/redirect?to={INS}/b%3Fn%3Dbeacon', 'x'));"
+        " ask('fetch', fetch('{PAGE}/redirect?to={INS}/x%3Fn%3Dfetch', {keepalive: true, mode: 'no-cors'}));</script>",
+        [],
+        600,
+    ),
+    # And a fetchLater() that goes while its page lives, whose redirect no renderer hears of.
+    "fetch-later-redirect": (
+        "<script>fetchLater('{PAGE}/redirect?to={INS}/x%3Fn%3Dlater', {activateAfter: 0});</script>",
+        [],
+        1000,
+    ),
+    # And a keepalive fetch() of a frame's document that a replacement took the place of, which Chrome's browser hears
+    # of as no navigation, so it holds the redirect to the same document still.
+    "keepalive-replaced": ("<iframe src='{PAGE}/frame?n=keepalive-replaced'></iframe>", [], 2500),
     # A fetch() that the policy upgraded keeps its own URL as its response's, until a redirect adds another.
     "upgrades-response-url": (
         "<script>fetch('{UPG}/x?n=url#f').then((r) => log('fetch ' + r.url + ' ' + r.redirected));"
@@ -395,9 +484,189 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         600,
     ),
+    # Chrome's browser blocks a frame's navigation to an insecure URL from an https: page, as it starts and at a
+    # redirect, the frame's own location's too, and the frame keeps its document, with no load: the console names a
+    # frame, a link's resource or a form's action, and block-all-mixed-content reports it at the frame's document.
+    "frame-src": (_FRAME.replace("NAVIGATE", "i.src = '{INS}/x?n=src';"), [], 1500),
+    "frame-redirect": (_FRAME.replace("NAVIGATE", "i.src = '{PAGE}/redirect?to={INS}/x%3Fn%3Dredirect';"), [], 1500),
+    "frame-strict": (_FRAME.replace("NAVIGATE", "i.src = '{INS}/x?n=strict';"), _STRICT, 1500),
+    "frame-location": (_FRAME.replace("NAVIGATE", "i.contentWindow.location.href = '{INS}/x?n=location';"), [], 1500),
+    "frame-link": (
+        _FRAME.replace("NAVIGATE", "a.click();") + "<a id=a target=t href='{INS}/x?n=link'>a</a>",
+        [],
+        1500,
+    ),
+    "frame-form": (
+        _FRAME.replace("NAVIGATE", "f.submit();")
+        + "<form id=f target=t method=post action='{INS}/x?n=form'><input name=v value=1></form>",
+        [],
+        1500,
+    ),
+    # But not one to a host of a local network, with a warning, of a form's action, and of a resource as the browser
+    # goes back to the form's entry, which it has no response of. The frame goes back from a document of the page's
+    # process, whose console keeps the warning, where that of another site's process may go before it is read.
+    "frame-local": (_FRAME.replace("NAVIGATE", "i.src = '{LOCAL}/x?n=local';"), [], 1500),
+    "frame-local-form-back": (
+        _FRAME.replace(
+            "NAVIGATE",
+            "f.submit(); setTimeout(() => { i.contentWindow.location = '{PAGE}/x?n=next';"
+            " setTimeout(() => history.back(), 600); }, 600);",
+        )
+        + "<form id=f target=t method=post action='{LOCAL}/x?n=form'><input name=v value=1></form>",
+        [],
+        2500,
+    ),
+    # A frame of another site's frame, whose console names the page by its origin alone.
+    "frame-nested": (
+        "<iframe src='{SEC}/frame?n=nest' onload=\"log('outer load')\"></iframe>"
+        "<script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        2500,
+    ),
+    # Two frames of another site under a page of http:, whose second opens the first's document: the console names the
+    # page of the first by the URL that the browser last committed for it, not the one that document.open() gave it.
+    "frame-opened": (
+        "<iframe src='{SEC}/frame?n=opened'></iframe><iframe src='{SEC}/frame?n=opener'></iframe>"
+        "<script>addEventListener('message', (e) => log('message ' + e.data));"
+        " addEventListener('load', () => frames[1].postMessage('go', '*'));</script>",
+        [],
+        2500,
+    ),
+    # And once a javascript: URL's string has then taken the place of the opened document, which the browser hears of
+    # as no navigation.
+    "frame-opened-replaced": (
+        "<iframe src='{SEC}/frame?n=opened'></iframe><iframe src='{SEC}/frame?n=opener-replaces'></iframe>"
+        "<script>addEventListener('message', (e) => log('message ' + e.data));"
+        " addEventListener('load', () => frames[1].postMessage('go', '*'));</script>",
+        [],
+        2500,
+    ),
+    # A frame's client redirect to an insecure URL, which Chrome blocks: block-all-mixed-content reports the frame's
+    # own URL, which heads the redirect chain, and a frame's location.href after its load, no client redirect, the URL.
+    "frame-refresh": (
+        "<iframe src='{PAGE}/frame?n=refresh'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
+    ),
+    "frame-replace": (
+        "<iframe src='{PAGE}/frame?n=replace'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
+    ),
+    "frame-assign": (
+        "<iframe src='{PAGE}/frame?n=assign'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));</script>",
+        [],
+        1500,
+    ),
+    # No client redirect either: the page's location.replace() of a frame on its synchronous about:blank, and of a frame
+    # of another site, whose page asks Chrome's browser for it.
+    "frame-blank-replace": (
+        _FRAME.replace("document.body.append(i);", "i.src = 'about:blank'; document.body.append(i);").replace(
+            "NAVIGATE", "i.contentWindow.location.replace('{INS}/x?n=blank');"
+        ),
+        _STRICT,
+        1500,
+    ),
+    # The page sends its sandboxed frame's own frame to an insecure URL: the sandboxed frame's document, of an opaque
+    # origin, makes it mixed content, and Chrome's browser names it by that origin's URL, which is empty, where the two
+    # frames' processes differ.
+    "frame-sandboxed": (
+        "<iframe sandbox='allow-scripts' src='{PAGE}/frame?n=sandboxed'></iframe><script>"
+        "addEventListener('load', () => { frames[0][0].location.href = '{INS}/x?n=sandboxed'; });</script>",
+        [],
+        1500,
+    ),
+    "frame-remote-replace": (
+        "<iframe src='{SEC}/frame?n=remote'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));"
+        " addEventListener('load', () => frames[0].location.replace('{INS}/x?n=remote'));</script>",
+        [],
+        1500,
+    ),
+    # The page's upgrade-insecure-requests upgrades a frame's navigation as it starts, and the Session the redirect of
+    # one, whose report-only frame-src sees the http: URL each time. Neither sends a Referer, which the browser drops
+    # for the http: URL before the upgrade.
+    "frame-upgraded": (_FRAME.replace("NAVIGATE", "i.src = '{UPG}/x?n=upgraded&referer';"), _UIR, 1500),
+    "frame-upgraded-redirect": (
+        _FRAME.replace("NAVIGATE", "i.src = '{UPG}/redirect?referer&to={UPG}/x%3Fn%3Dafter%26referer';"),
+        [*_UIR, ("Content-Security-Policy-Report-Only", "frame-src https:")],
+        1500,
+    ),
+    # A frame of the page's http: twin, upgraded to the page's own URL, which its own frame of it then names a third
+    # time: the browser finds that frame's navigation self-referential after the upgrade, so it ends before its request
+    # and that frame keeps its first document, once a report-only frame-src has seen the http: URL at each level. The
+    # page counts its frames of https: documents.
+    "frame-upgraded-self": (
+        "<iframe src='{PAGEINS}/frame-upgraded-self'></iframe><script>if (window === top) addEventListener('load', () => {"
+        " let w = window, depth = 0;"
+        " while (w.frames.length && w.frames[0].location.protocol === 'https:') { w = w.frames[0]; depth++; }"
+        " log('depth ' + depth + ' ' + (w.frames.length ? w.frames[0].location.href : 'none')); });</script>",
+        [*_UIR, ("Content-Security-Policy-Report-Only", "frame-src https:")],
+        1500,
+    ),
+    # A frame started that traversal, so the browser holds it to the check of self-reference at its redirect: the frame
+    # keeps its document where the redirect goes to the page's own URL, a second after the traversal, and follows one
+    # that goes elsewhere. Each case ends itself, well before its wait.
+    "frame-traversal-self": (
+        _TRAVERSAL.replace("NAME", "frame-traversal-self")
+        .replace("TO", "{PAGE}/frame-traversal-self")
+        .replace("AFTER", "setTimeout(end, 1000);"),
+        [],
+        20000,
+    ),
+    "frame-traversal-other": (
+        _TRAVERSAL.replace("NAME", "frame-traversal-other").replace("TO", "{PAGE}/x?n=b3").replace(" AFTER", ""),
+        [],
+        20000,
+    ),
+}
+# Top-level form submissions from the page's load event, which leave the page, so each case says how the navigation
+# ended, with the URL and the status of the document that it loaded or the net error that ended it. A form of an https:
+# page that goes to an insecure URL, or that a 307 or a 308 keeps a POST of and takes there, never sends that request:
+# Chrome shows its warning in the page's place, ERR_BLOCKED_BY_CLIENT, where a Page keeps the form's document. A 302
+# that makes the POST a GET, and a GET that a 307 takes there, go.
+_SUBMIT = "<script>addEventListener('load', () => document.getElementById('f').submit());</script>"
+_FORMS: dict[str, tuple[str, list[tuple[str, str]], int]] = {
+    "form-get": ("<form id=f action='{INS}/landing'><input name=n value=get></form>" + _SUBMIT, [], 0),
+    "form-post": (
+        "<form id=f method=post action='{INS}/landing?n=post'><input name=v value=1></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-post-307": (
+        "<form id=f method=post action='{PAGE}/redirect?status=307&to={INS}/landing%3Fn%3D307'>"
+        "<input name=v value=1></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-post-308": (
+        "<form id=f method=post action='{PAGE}/redirect?status=308&to={INS}/landing%3Fn%3D308'>"
+        "<input name=v value=1></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-post-302": (
+        "<form id=f method=post action='{PAGE}/redirect?to={INS}/landing%3Fn%3D302'><input name=v value=1></form>"
+        + _SUBMIT,
+        [],
+        0,
+    ),
+    "form-get-307": (
+        "<form id=f action='{PAGE}/redirect'><input name=status value=307>"
+        "<input name=to value='{INS}/landing?n=get307'></form>" + _SUBMIT,
+        [],
+        0,
+    ),
+    # The page's policy upgrades the action, so the form goes to https:.
+    "form-post-upgraded": (
+        "<form id=f method=post action='{UPG}/landing?n=upgraded'><input name=v value=1></form>" + _SUBMIT,
+        _UIR,
+        0,
+    ),
 }
 # The cases whose page is of http://x.test.
-_HTTP_PAGES = frozenset({"upgrades-ping-srcdoc", "upgrades-same-origin"})
+_HTTP_PAGES = frozenset(
+    {"frame-opened", "frame-opened-replaced", "frame-sandboxed", "upgrades-ping-srcdoc", "upgrades-same-origin"}
+)
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,
@@ -410,6 +679,8 @@ class Servers:
 
     def __init__(self) -> None:
         self.asked: list[list[str]] = []
+        # How many times each name of /then-redirect was asked for.
+        self.then_redirect: dict[str, int] = {}
         self.tls = _Server(self, tls=True)
         self.plain = _Server(self, tls=False)
         self.s = str(self.tls.server_port)
@@ -441,8 +712,9 @@ class Servers:
         )
 
     def clean(self, text: str) -> str:
-        """`text` with each server's port as S or H, and a blob: URL's random UUID as UUID."""
+        """`text` with each server's port as S or H, a form's encoded one too, and a blob: URL's random UUID as UUID."""
         text = text.replace(f":{self.s}", ":S").replace(f":{self.h}", ":H")
+        text = text.replace(f"%3A{self.s}", "%3AS").replace(f"%3A{self.h}", "%3AH")
         return _BLOB_UUID.sub("UUID", text)
 
     def close(self) -> None:
@@ -459,7 +731,14 @@ class _Server(QuietServer):
         if tls:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(PRIVATE_CERTIFICATE)
-            self.socket = context.wrap_socket(self.socket, server_side=True)
+            self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        # Each connection's TLS handshake is on its own thread, so that one that never starts it, as a connection that
+        # Chrome makes ahead to the http: URL of this port that a policy upgrades, holds up no other.
+        if self.is_tls:
+            request.do_handshake()
+        super().finish_request(request, client_address)
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -477,7 +756,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         servers = self.server.servers
         path, _, query = self.path.partition("?")
         q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
-        if path[1:] not in _CASES:
+        page = _CASES.get(path[1:]) or _FORMS.get(path[1:])
+        if page is None:
             asked = [
                 "tls" if self.server.is_tls else "plain",
                 self.command,
@@ -487,13 +767,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             # Where a ping says that its link was followed from.
             if (ping_from := self.headers["Ping-From"]) is not None:
                 asked.append("Ping-From " + servers.clean(ping_from))
+            # The Referer that came, where a case asks for it.
+            if "referer" in q:
+                asked.append("Referer " + servers.clean(self.headers["Referer"] or "none"))
             servers.asked.append(asked)
         lines: list[tuple[str, str]] = [("Access-Control-Allow-Origin", "*")]
         status = 200
         content_type = "text/plain"
         body = b"ok"
-        if path[1:] in _CASES:
-            markup, case_lines, wait = _CASES[path[1:]]
+        if page is not None:
+            markup, case_lines, wait = page
             lines += [(name, servers.fill(value)) for name, value in case_lines]
             content_type = "text/html; charset=utf-8"
             body = (_HEAD.replace("WAIT", str(wait)) + servers.fill(markup)).encode()
@@ -509,9 +792,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             content_type = "image/gif"
             body = _PIXEL
         elif path == "/redirect":
-            status = 302
+            time.sleep(float(q.get("delay", "0")))
+            status = int(q.get("status", "302"))
             lines.append(("Location", q["to"]))
             body = b""
+        elif path == "/then-redirect":
+            # The first request of a name is answered, and each later one redirected, as a traversal asks again.
+            count = servers.then_redirect.get(q["n"], 0)
+            servers.then_redirect[q["n"]] = count + 1
+            lines.append(("Cache-Control", "no-store"))
+            if count:
+                status = 302
+                lines.append(("Location", q["to"]))
+                body = b""
+        elif path == "/landing":
+            content_type = "text/html; charset=utf-8"
+            body = b'<!doctype html><link rel=icon href="data:,"><title>landed</title>'
         elif path == "/s.js":
             content_type = "text/javascript"
             body = b"log('script ran');"
@@ -603,4 +899,21 @@ def test_mixed_content_is_held_to_as_chrome_holds_it(name: str) -> None:
         asked = sorted(servers.asked)
     assert said == [line for line in expected["said"] if not line.startswith(_CONNECTED)]
     assert asked == [line for line in expected["asked"] if line[3] != "/ws"]
+    assert console == expected["console"]
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("name", list(_FORMS))
+def test_a_top_level_form_to_an_insecure_url_goes_as_in_chrome(name: str) -> None:
+    expected = _AS_CHROME[name]
+    with _page_of(name) as (page, servers):
+        try:
+            navigation = page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+            ended: dict[str, Any] = {"url": servers.clean(navigation.url), "status": navigation.status}
+        except mitto.RequestError as error:
+            ended = {"net_error": error.net_error}
+        console = sorted(servers.clean(message.text) for message in page.console_messages)
+        asked = sorted(servers.asked)
+    assert ended == expected["ended"]
+    assert asked == expected["asked"]
     assert console == expected["console"]

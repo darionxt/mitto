@@ -117,6 +117,17 @@ class PageFrame final : public NavigationClient, public Frame {
   // Session knows as `document`, or null.
   PageFrame* FindFrameOfDocument(uint64_t document);
 
+  // LocalFrameMojoHandler::MixedContentFound(): the frame hears of mixed
+  // content that Chrome's browser found of its navigation `found.navigation`,
+  // which `mixed_content`'s document makes mixed content: its window's
+  // console says so, at the place that it began, and each of its policies
+  // with block-all-mixed-content reports the URL that it started at. Nothing
+  // for a navigation that has ended or that the frame let go of, and false
+  // for a number that is no navigation of the frame whose request is still
+  // open, as the Session sends the message before the request's end.
+  bool MixedContentFound(const PageMixedContent& found,
+                         const Window& mixed_content);
+
   // Has the navigation that the Session makes when the Page opens load the
   // frame's document, if it makes one.
   void ExpectOpeningNavigation();
@@ -605,6 +616,8 @@ class PageFrame final : public NavigationClient, public Frame {
   // Whether two of the frame's ancestors' documents are at `url`, but for the
   // fragment.
   bool IsSelfReferential(const GURL& url) const;
+  // Keeps the number of the navigation that waits, in navigation_numbers_.
+  void KeepNavigationNumber();
   // The Session records a document that the frame commits without the network
   // at the bare about:blank or about:srcdoc, since message 70 names no URL,
   // so it hears the URL that the document committed at, such as
@@ -775,6 +788,11 @@ class PageFrame final : public NavigationClient, public Frame {
   std::optional<network::ContentSecurityPolicy> SetUpRequiredCsp(
       const GURL& url,
       bool tells_parent);
+  // NavigationRequest::CheckContentSecurityPolicy() as the frame's network
+  // navigation to `url` starts: the URL that its parent's
+  // upgrade-insecure-requests takes it to, as the Session takes it, which its
+  // csp attribute and an error page of it are held to, else none.
+  GURL UpgradedByParent(const GURL& url) const;
   // A child frame's navigation to a data: URL, which the Page answers itself
   // from a later task, through a DocumentLoader as a response.
   void BeginDataUrlNavigation(const NavigationRequest& request);
@@ -875,6 +893,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // and what RenderFrameImpl compares a new one with to drop it as the same.
   std::unique_ptr<DocumentLoader> provisional_;
   NavigationRequest provisional_request_;
+  // The number of each navigation that the frame has asked the Session for,
+  // in order, which a message of mixed content may name, while its end has
+  // not come, as the Session sends that message before the end.
+  std::vector<uint64_t> navigation_numbers_;
   // Counts the requests that have waited, so that a data: URL's navigation
   // lets its request go only while it is still the one that waits.
   uint64_t provisional_request_serial_ = 0;

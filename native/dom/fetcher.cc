@@ -9,7 +9,6 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/mixed_content_checker.h"
-#include "mitto/dom/window.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
 #include "mitto/url_user_info.h"
@@ -232,7 +231,6 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
   checks.integrity = data.csp_integrity;
   checks.parser_disposition = data.csp_parser_disposition;
   checks.outside_settings = data.csp_outside_settings;
-  checks.keepalive = data.keepalive;
   return checks;
 }
 
@@ -293,18 +291,10 @@ bool AllowsRedirect(ExecutionContext& context,
       credentialed = context.BlocksCredentialedSubresource(new_url);
     }
   }
-  if (!credentialed) {
-    return !MixedContentChecker::ShouldBlockFetch(
-        context, checks.request_context, checks.url_before_redirects, new_url,
-        options.reporting, checks.outside_settings);
-  }
-  // But the Session follows a window's keepalive request to that URL before
-  // it ends it, as Chrome's browser follows it, which holds it first to mixed
-  // content without a word (KeepAliveURLLoader::WillFollowRedirect()), as the
-  // Session does not yet, so the Page refuses an insecure one itself.
-  return !checks.keepalive || !context.IsWindow() ||
-         !MixedContentChecker::ShouldBlockFetchKeepAlive(
-             static_cast<Window&>(context), new_url);
+  return credentialed ||
+         !MixedContentChecker::ShouldBlockFetch(
+             context, checks.request_context, checks.url_before_redirects,
+             new_url, options.reporting, checks.outside_settings);
 }
 
 FetchRequestData::FetchRequestData() = default;

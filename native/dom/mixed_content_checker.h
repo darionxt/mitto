@@ -15,6 +15,8 @@
 #ifndef MITTO_DOM_MIXED_CONTENT_CHECKER_H_
 #define MITTO_DOM_MIXED_CONTENT_CHECKER_H_
 
+#include <string_view>
+
 #include "mitto/dom/content_security_policy.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -35,13 +37,6 @@ class MixedContentChecker final {
   // document of an opaque origin made for it, to `url` is mixed content: the
   // origin is HTTPS's and the URL is not potentially trustworthy.
   static bool IsMixedContent(const url::Origin& origin, const GURL& url);
-
-  // Chrome's browser's ShouldBlockFetchKeepAlive() of a redirect of a keepalive
-  // request of `window`, a fetch's or a beacon's, which is blockable: whether
-  // `url` is mixed content that it blocks, as InWhichFrameIsContentMixed() has
-  // it, but of a host of a local network, with no violation and no console
-  // message.
-  static bool ShouldBlockFetchKeepAlive(Window& window, const GURL& url);
 
   // ShouldBlockFetch() of a window's request, ShouldBlockFetchOnWorker() of a
   // worker's: whether Chrome blocks a request of `request_context` to `url`,
@@ -82,6 +77,23 @@ class MixedContentChecker final {
   static bool IsMixedFormAction(Window& window,
                                 const GURL& url,
                                 ReportingDisposition reporting);
+
+  // MixedContentFound(): what `window` hears of a navigation of its frame to
+  // `url` that Chrome's browser found to be mixed content in `mixed`'s
+  // document, whose request `context` names: the console's error, or its
+  // warning where the navigation goes on, which names the page by
+  // `mixed_url`, the URL that the browser last committed for that document,
+  // where the two frames share a process, and by its origin's URL otherwise,
+  // empty for an opaque origin, and a violation of each policy of the window
+  // with block-all-mixed-content, of `url_before_redirects`. The console's
+  // line has no place, as none of the Page's has.
+  static void MixedContentFound(Window& window,
+                                const Window& mixed,
+                                const GURL& mixed_url,
+                                const GURL& url,
+                                std::string_view context,
+                                bool allowed,
+                                const GURL& url_before_redirects);
 };
 
 }  // namespace mitto

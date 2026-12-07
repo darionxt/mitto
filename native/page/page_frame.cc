@@ -43,6 +43,7 @@
 #include "mitto/dom/idle_task_controller.h"
 #include "mitto/dom/indexed_db_host.h"
 #include "mitto/dom/memory_info.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
@@ -594,7 +595,8 @@ void PageFrame::CommitErrorPageOfSoon(
   // In the session history as the navigation that failed would have gone.
   navigation.replace = failed.replace;
   navigation.reload = failed.reload;
-  navigation.failed_url = failed.url;
+  navigation.failed_url =
+      failed.upgraded_url.is_valid() ? failed.upgraded_url : failed.url;
   navigation.traversed_entry = std::move(traversed_entry);
   navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
@@ -1744,16 +1746,6 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     CommitWithoutNetworkSoon(std::move(navigation));
     return;
   }
-  // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
-  // of the frame's ancestors' documents, but for the fragment, ends before
-  // its request, and the frame keeps its document, so that a document that
-  // embeds its own URL is in itself once and no more. A POST may, as some
-  // sites build their frames by POSTs to one URL.
-  if (!request.post_body && IsSelfReferential(request.url)) {
-    CancelProvisionalNavigation();
-    CheckParentLoadSoon();
-    return;
-  }
   // Navigator::OnBeginNavigation(): the browser ignores a navigation that a
   // renderer starts without the user's activation while a history
   // navigation waits.
@@ -1767,6 +1759,19 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     StopLoaderAndNavigations();
     CommitLocalErrorPageSoon(request, PendingSandboxFlags(),
                              PendingContainerPolicy());
+    return;
+  }
+  // NavigationRequest::IsSelfReferentialURL(): a navigation to the URL of two
+  // of the frame's ancestors' documents, but for the fragment, ends before
+  // its request, and the frame keeps its document, so that a document that
+  // embeds its own URL is in itself once and no more. A POST may, as some
+  // sites build their frames by POSTs to one URL. The Session checks an HTTP
+  // or HTTPS URL, after the checks of CheckContentSecurityPolicy() and the
+  // upgrade between them, and the Page one that it answers itself.
+  if (!request.url.SchemeIsHTTPOrHTTPS() && !request.post_body &&
+      IsSelfReferential(request.url)) {
+    CancelProvisionalNavigation();
+    CheckParentLoadSoon();
     return;
   }
   // Chrome's browser answers a frame's data: URL itself.
@@ -1833,11 +1838,14 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   // The Session makes the same of it, and tells the parent of an attribute
   // that it discards, after its own checks of the navigation's start.
+  const GURL upgraded_url = UpgradedByParent(request.url);
   provisional_->SetRequiredCsp(
-      SetUpRequiredCsp(request.url, /*tells_parent=*/false));
+      SetUpRequiredCsp(upgraded_url.is_valid() ? upgraded_url : request.url,
+                       /*tells_parent=*/false));
   traversal_item_.reset();
   traversal_record_.reset();
   provisional_request_ = request;
+  provisional_request_.upgraded_url = upgraded_url;
   ++provisional_request_serial_;
   navigation_began_at_ask_ = Top().traversal_asks_;
   provisional_sandbox_ = sandbox;
@@ -1913,6 +1921,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   provisional_->SetNumber(runner_->requests().StartNavigation(
       request.initiator, std::move(page_request), *provisional_,
       FrameBrowsingInstance()));
+  KeepNavigationNumber();
 }
 
 bool PageFrame::MayShowSrcdoc(const NavigationRequest& request) const {
@@ -1935,6 +1944,15 @@ bool PageFrame::IsSelfReferential(const GURL& url) const {
     }
   }
   return false;
+}
+
+void PageFrame::KeepNavigationNumber() {
+  // A message of mixed content comes before the end of the navigation that it
+  // names, so a number whose end has come, its request no longer open, goes.
+  std::erase_if(navigation_numbers_, [this](uint64_t number) {
+    return !runner_->requests().IsOpen(number);
+  });
+  navigation_numbers_.push_back(provisional_->number());
 }
 
 void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
@@ -2735,10 +2753,14 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   provisional_ = std::make_unique<DocumentLoader>(runner_->requests(), *this);
   // A history navigation of the frame takes the csp attribute that it has
   // now, as any navigation does.
-  provisional_->SetRequiredCsp(
-      SetUpRequiredCsp(target.url, /*tells_parent=*/false));
   provisional_request_ = NavigationRequest();
   provisional_request_.url = target.url;
+  provisional_request_.upgraded_url = UpgradedByParent(target.url);
+  provisional_->SetRequiredCsp(
+      SetUpRequiredCsp(provisional_request_.upgraded_url.is_valid()
+                           ? provisional_request_.upgraded_url
+                           : target.url,
+                       /*tells_parent=*/false));
   ++provisional_request_serial_;
   provisional_start_ = base::TimeTicks::Now();
   provisional_->SetNavigationStart(provisional_start_);
@@ -2756,6 +2778,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   provisional_->SetNumber(runner_->requests().StartTraversal(
       std::move(traversal), *provisional_, FrameBrowsingInstance()));
+  KeepNavigationNumber();
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
@@ -2792,6 +2815,47 @@ PageFrame* PageFrame::FindFrameOfDocument(uint64_t document) {
     }
   }
   return nullptr;
+}
+
+bool PageFrame::MixedContentFound(const PageMixedContent& found,
+                                  const Window& mixed_content) {
+  // The frame numbers its navigations in the order it starts them, and the
+  // Session names one only before its end.
+  if (!std::ranges::binary_search(navigation_numbers_, found.navigation) ||
+      !runner_->requests().IsOpen(found.navigation)) {
+    return false;
+  }
+  if (!provisional_ || provisional_->number() != found.navigation) {
+    return true;
+  }
+  // The request context that Chrome's browser names: a traversal's LOCATION,
+  // as NavigationRequest::Create() gives a navigation that the browser
+  // starts, a POST's too, and one that a document of another process asks
+  // the browser for, a form's too, and for one that the frame's process
+  // started, Blink's of its navigation's type: a form's FORM, its POST's
+  // reload's too, a link's HYPERLINK, a reload's INTERNAL, and any other's
+  // IFRAME, as a location change's LOCATION becomes.
+  // Upstream: content/browser/renderer_host/navigation_request.cc
+  // Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
+  std::string_view context = "frame";
+  if (traversal_item_ || provisional_request_.from_another_process) {
+    context = "resource";
+  } else if (provisional_request_.form_submission) {
+    context = "form action";
+  } else if (provisional_request_.hyperlink || provisional_request_.reload) {
+    context = "resource";
+  }
+  // GetRedirectChain()[0]: a client redirect's chain starts at the URL of
+  // the frame's document as it began, not at the request's first URL.
+  // Upstream: content/browser/renderer_host/navigation_request.cc
+  const GURL url_before_redirects =
+      provisional_request_.client_redirect_url.value_or(
+          GURL(found.url_before_redirects));
+  MixedContentChecker::MixedContentFound(*window_, mixed_content,
+                                         GURL(found.mixed_content_document_url),
+                                         GURL(found.mixed_content_url), context,
+                                         found.allowed, url_before_redirects);
+  return true;
 }
 
 uint64_t PageFrame::HistoryParentId() const {
@@ -2950,6 +3014,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
   }
   provisional_->SetNumber(runner_->requests().StartTraversal(
       std::move(traversal), *provisional_, FrameBrowsingInstance()));
+  KeepNavigationNumber();
   dispatch_navigate_event();
   return true;
 }
@@ -4087,6 +4152,21 @@ std::optional<network::ContentSecurityPolicy> PageFrame::SetUpRequiredCsp(
                                         std::move(setup.console_error));
   }
   return std::move(setup.required_csp);
+}
+
+GURL PageFrame::UpgradedByParent(const GURL& url) const {
+  if (!parent_ || !parent_->window_) {
+    return GURL();
+  }
+  const ContentSecurityPolicy* const policy =
+      parent_->window_->GetDocument().GetContentSecurityPolicy();
+  if (!policy ||
+      !network::ShouldUpgradeInsecureRequest(policy->GetParsedPolicies())) {
+    return GURL();
+  }
+  GURL upgraded = url;
+  network::UpgradeInsecureRequest(&upgraded);
+  return upgraded == url ? GURL() : upgraded;
 }
 
 Document& PageFrame::CommitDocument(

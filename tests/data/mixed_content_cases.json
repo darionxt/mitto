@@ -834,6 +834,559 @@
    "console": [
     "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
    ]
+  },
+  "keepalive-redirect": {
+   "said": [
+    "beacon true",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dfetch"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/b%3Fn%3Dbeacon"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure Beacon endpoint 'http://b.test:H/b?n=beacon'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=fetch'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "fetch-later-redirect": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dlater"
+    ]
+   ],
+   "console": []
+  },
+  "keepalive-replaced": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=keepalive-replaced"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?delay=1&to=http://b.test:H/x%3Fn%3Dreplaced"
+    ]
+   ],
+   "console": []
+  },
+  "form-get": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form-get' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form-get' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=get'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-post": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form-post' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=post'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form-post' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=post'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-post-307": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?status=307&to=http://b.test:H/landing%3Fn%3D307"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-308": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?status=308&to=http://b.test:H/landing%3Fn%3D308"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-302": {
+   "ended": {
+    "url": "http://b.test:H/landing?n=302",
+    "status": 200
+   },
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "b.test:H",
+     "/landing?n=302"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/landing%3Fn%3D302"
+    ]
+   ],
+   "console": []
+  },
+  "form-get-307": {
+   "ended": {
+    "url": "http://b.test:H/landing?n=get307",
+    "status": 200
+   },
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "b.test:H",
+     "/landing?n=get307"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?status=307&to=http%3A%2F%2Fb.test%3AH%2Flanding%3Fn%3Dget307"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-upgraded": {
+   "ended": {
+    "url": "https://b.test:S/landing?n=upgraded",
+    "status": 200
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "b.test:S",
+     "/landing?n=upgraded"
+    ]
+   ],
+   "console": []
+  },
+  "frame-src": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-src' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=src'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-redirect": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dredirect"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-redirect' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=redirect'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-strict": {
+   "said": [
+    "frame violation block-all-mixed-content http://b.test:H/x?n=strict enforce",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-strict' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=strict'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-location": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-location' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=location'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-link": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-link' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=link'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-form": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over HTTPS, but requested an insecure form action 'http://b.test:H/x?n=form'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/x?n=form'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/x?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "frame-local": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "c.local:H",
+     "/x?n=local"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-local' was loaded over HTTPS, but requested an insecure frame 'http://c.local:H/x?n=local'. This content should also be served over HTTPS."
+   ]
+  },
+  "frame-local-form-back": {
+   "said": [
+    "frame load 1 SecurityError",
+    "frame load 2 https://a.test:S/x?n=next",
+    "frame load 3 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "POST",
+     "c.local:H",
+     "/x?n=form"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=next"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over HTTPS, but requested an insecure form action 'http://c.local:H/x?n=form'. This content should also be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over HTTPS, but requested an insecure resource 'http://c.local:H/x?n=form'. This content should also be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://c.local:H/x?n=form'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://c.local:H/x?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "frame-nested": {
+   "said": [
+    "load",
+    "message inner load about:blank",
+    "outer load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=nest"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=nested'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-opened": {
+   "said": [
+    "load",
+    "message url https://b.test:S/frame?n=opener"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opened"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opener"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=opened'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-opened-replaced": {
+   "said": [
+    "load",
+    "message url https://b.test:S/frame?n=opener-replaces"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opened"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opener-replaces"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replaced'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-refresh": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content https://a.test:S/frame?n=refresh enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=refresh"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-refresh' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=refresh'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-replace": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content https://a.test:S/frame?n=replace enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=replace"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-replace' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replace'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-assign": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content http://b.test:H/x?n=assign enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=assign"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-assign' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=assign'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-blank-replace": {
+   "said": [
+    "frame violation block-all-mixed-content http://b.test:H/x?n=blank enforce",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-blank-replace' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=blank'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-sandboxed": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=sandboxed"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=sandboxed-inner"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at '' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=sandboxed'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-remote-replace": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content http://b.test:H/x?n=remote enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=remote"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=remote'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-upgraded": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=upgraded&referer",
+     "Referer none"
+    ]
+   ],
+   "console": []
+  },
+  "frame-upgraded-redirect": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load",
+    "violation frame-src http://b.test:S report",
+    "violation frame-src http://b.test:S report"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?referer&to=http://b.test:S/x%3Fn%3Dafter%26referer",
+     "Referer none"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=after&referer",
+     "Referer none"
+    ]
+   ],
+   "console": [
+    "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
+    "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
+   ]
+  },
+  "frame-upgraded-self": {
+   "said": [
+    "depth 1 about:blank",
+    "load",
+    "violation frame-src http://a.test:S report"
+   ],
+   "asked": [],
+   "console": [
+    "Framing 'http://a.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
+    "Framing 'http://a.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
+   ]
+  },
+  "frame-traversal-self": {
+   "said": [
+    "inner https://a.test:S/x?n=b2",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/frame-traversal-self"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/frame-traversal-self"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b2"
+    ]
+   ],
+   "console": []
+  },
+  "frame-traversal-other": {
+   "said": [
+    "inner https://a.test:S/x?n=b3",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/x?n=b3"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/x?n=b3"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b2"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b3"
+    ]
+   ],
+   "console": []
   }
  }
 }

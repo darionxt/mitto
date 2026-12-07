@@ -270,6 +270,27 @@ class SessionLink final : public PageChannel::Delegate
             base::BindOnce(&SessionLink::ResponseOnMainThread,
                            base::Unretained(this), *std::move(frame)));
         return;
+      case PageMessage::kMixedContentFound:
+        if (!started_) {
+          Refuse("mixed content came before the start");
+          return;
+        }
+        for (const uint64_t document :
+             {frame->mixed_content.document,
+              frame->mixed_content.mixed_content_document}) {
+          if (!sender_->Named(document)) {
+            Refuse(base::StrCat({"mixed content for document ",
+                                 base::NumberToString(document),
+                                 ", which the Page never named"}));
+            return;
+          }
+        }
+        // In order with the responses, before the end of the navigation.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
       case PageMessage::kPermissionsPolicy:
         if (!started_) {
           Refuse("a permissions policy came before the start");
@@ -575,6 +596,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kViolation:
         runner_->OnViolation(std::move(frame.violation));
+        return;
+      case PageMessage::kMixedContentFound:
+        runner_->OnMixedContentFound(std::move(frame.mixed_content));
         return;
       default:
         NOTREACHED();
