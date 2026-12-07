@@ -105,6 +105,10 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   // that, whose parser parses it at once, and no other task sees it empty.
   if (CommitsWithFirstPiece(response)) {
     waiting_start_ = response;
+    // The browser picked the frame host as the response started, by the page
+    // as it was then.
+    picked_browsing_instance_ =
+        frame_->PickBrowsingInstance(*this, GURL(response.url));
     return;
   }
   CommitResponse(response);

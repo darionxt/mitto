@@ -204,6 +204,13 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // What a loader of the frame calls.
   //
+  // RenderFrameHostManager's pick of the frame host for the response of
+  // `loader`'s navigation at `url`, which has started: its browsing instance,
+  // as CommitNavigation() picks it, a traversal's entry's, a new one, which
+  // this gives as none, where the browser swaps proactively, and otherwise
+  // the current one, the top-level frame's for a frame.
+  std::optional<uint64_t> PickBrowsingInstance(const DocumentLoader& loader,
+                                               const GURL& url);
   // The response of `loader`'s navigation has come: the frame's document
   // stops loading and unloads, and a new context's document at `url` takes
   // its place, which this returns: an XMLDocument of `xml_content_type`

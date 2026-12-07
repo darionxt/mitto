@@ -137,6 +137,11 @@ class DocumentLoader final : public PageRequests::Client,
   // Whether the response has started and waits for the first piece of its
   // body to commit with, as Chrome's browser has picked its frame host.
   bool response_waits() const { return waiting_start_.has_value(); }
+  // The browsing instance of that frame host, which the frame picked as the
+  // response started, none for a new one.
+  std::optional<uint64_t> picked_browsing_instance() const {
+    return picked_browsing_instance_;
+  }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
   }
@@ -196,6 +201,7 @@ class DocumentLoader final : public PageRequests::Client,
   bool agent_cluster_said_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;
+  std::optional<uint64_t> picked_browsing_instance_;
   // Whether the response came after a redirect.
   bool redirected_ = false;
   int32_t status_ = 0;

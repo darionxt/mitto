@@ -2463,27 +2463,36 @@ def test_a_frame_s_navigation_counts_for_its_response_s_origin_from_its_agent_cl
 
 
 @pytest.mark.parametrize(
-    ("script", "counts"),
+    ("script", "after", "counts"),
     [
-        pytest.param("location.href = '{url}'", False, id="to-a-new-browsing-instance"),
-        pytest.param("location.replace('{url}')", True, id="in-the-same-browsing-instance"),
+        pytest.param("location.href = '{url}'", "", False, id="to-a-new-browsing-instance"),
+        pytest.param("location.replace('{url}')", "", True, id="in-the-same-browsing-instance"),
+        pytest.param(
+            "location.href = '{url}'",
+            "addEventListener('unload', () => {})",
+            False,
+            id="unload-listener-after-the-response-started",
+        ),
     ],
 )
 def test_a_top_level_response_that_has_started_counts_in_the_browsing_instance_it_commits_in(
-    session: _Session, script: str, counts: bool
+    session: _Session, script: str, after: str, counts: bool
 ) -> None:
     session.start()
     _loaded(session, _SECURE_URL)
     url = f"{_FRAME_ORIGIN}/next"
     navigation = _run_for_request(session, 1, script.format(url=url) + "; 'set'")
     # The page's navigation has its response at _FRAME_ORIGIN, which asks for nothing and has started: an XML
-    # document's, which waits for the first piece of its body, where Chrome's browser has picked its frame host.
+    # document's, which waits for the first piece of its body, where Chrome's browser has picked its frame host, by the
+    # page as it was then, whatever the page does after.
     _respond(session, navigation, url, "text/xml", navigation=True)
+    session.send(_EVALUATE, struct.pack("<Q", 2) + (after or "'nothing'").encode())
+    _types_until_evaluated(session, 2)
 
     # A frame that the page adds asks for ?0, the origin's first request. The navigation counts in the browsing
     # instance of the frame host that Chrome picked: the page's own for one that replaces the entry, so the frame is
     # origin-keyed all the same, and a new one where the browser swaps proactively, so the frame is site-keyed.
-    assert _later_frame_s_agent_cluster(session, 2, agent_cluster=2) == json.dumps(counts)
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == json.dumps(counts)
     assert session.close() == 0
 
 

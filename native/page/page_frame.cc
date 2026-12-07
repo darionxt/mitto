@@ -3819,21 +3819,12 @@ void PageFrame::RegisterCommittingNavigations(
     if (!loader || !loader->HasCommittingOrigin(origin)) {
       continue;
     }
-    // The browsing instance of the frame host that Chrome's browser picked
-    // for a top-level response that has started, as CommitNavigation() picks
-    // it: a traversal's entry's, a new one where the browser swaps
-    // proactively, and otherwise the current one.
-    std::optional<uint64_t> instance = frame_browsing_instance;
-    if (!parent_ && loader->response_waits()) {
-      const bool opening = loader == opening_.get();
-      if (!opening && traversal_item_) {
-        instance = traversal_browsing_instance_;
-      } else if (SwapsBrowsingInstance(window_->GetDocument(),
-                                       LoadTypeOf(opening),
-                                       loader->final_response_url())) {
-        instance = std::nullopt;
-      }
-    }
+    // That of the frame host that Chrome's browser picked for a response
+    // that has started.
+    const std::optional<uint64_t> instance =
+        loader->response_waits()
+            ? loader->picked_browsing_instance()
+            : std::optional<uint64_t>(frame_browsing_instance);
     if (instance) {
       clusters.RegisterDefault(*instance, origin);
     }
@@ -3847,6 +3838,22 @@ void PageFrame::RegisterCommittingNavigations(
           origin.GetTupleOrPrecursorTupleIfOpaque()) {
     clusters.RegisterDefault(frame_browsing_instance, origin);
   }
+}
+
+std::optional<uint64_t> PageFrame::PickBrowsingInstance(
+    const DocumentLoader& loader,
+    const GURL& url) {
+  if (parent_) {
+    return Top().browsing_instance_;
+  }
+  const bool opening = &loader == opening_.get();
+  if (!opening && traversal_item_) {
+    return traversal_browsing_instance_;
+  }
+  if (SwapsBrowsingInstance(window_->GetDocument(), LoadTypeOf(opening), url)) {
+    return std::nullopt;
+  }
+  return browsing_instance_;
 }
 
 FrameLoadType PageFrame::LoadTypeOf(bool opening) const {
