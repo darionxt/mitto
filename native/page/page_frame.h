@@ -240,10 +240,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // a navigation that commits meanwhile does not change, and whose traversal
   // a later go() counts from until the history moves. A traversal that goes
   // nowhere ends the traverseTo() of `key` in the window of `asker`, the frame
-  // that asked.
+  // that asked, which `held` says that its sandbox holds to itself and the
+  // frames under it.
   void QueueTraversal(size_t index,
                       std::optional<std::u16string> key,
-                      base::WeakPtr<PageFrame> asker);
+                      base::WeakPtr<PageFrame> asker,
+                      bool held);
   // Runs `task` from a later task of the DOM manipulation task source, in the
   // frame's window of that time, as Chrome's browser answers the frame,
   // unless the frame has gone.
@@ -255,9 +257,24 @@ class PageFrame final : public NavigationClient, public Frame {
   void GoToEntry(uint64_t entry_id,
                  std::optional<std::u16string> key,
                  base::WeakPtr<PageFrame> asker,
+                 bool held,
                  uint64_t ask);
   // Ends the traverseTo() of `key` in the frame's window, from a later task.
   void CancelTraverseTo(std::u16string key);
+  // Of the top-level frame: back() or forward() of `asker`'s window, by
+  // `offset` entries.
+  void GoBackForward(int offset, PageFrame& asker);
+  // NavigateToExistingPendingEntry(): whether the frame's sandbox keeps it
+  // from navigating the top-level frame, which holds its traversals to itself
+  // and the frames under it. The controller discards any other that it asks
+  // for as the ask comes, with the pending entry, before any frame's
+  // navigation changes.
+  bool SandboxedFromTop() const;
+  // DoesSandboxNavigationStayWithinSubtree(): whether the traversal to the
+  // entry at `index` navigates only `frame` and frames under it, which the
+  // top-level frame's traversal within its document, where no frame's entry
+  // differs, does not. Called on the top-level frame.
+  bool TraversalStaysWithin(PageFrame& frame, size_t index);
   // NotifyNavigationApiOfDisposedEntries(): each frame's document hears of
   // the entries of its frame that the session history dropped. Called on the
   // top-level frame.

@@ -122,6 +122,7 @@ class Navigation final : public EventTarget {
   // back() or forward() asked for: mojom::TraverseCancelledReason.
   enum class TraverseCancelledReason {
     kNotFound,
+    kSandboxViolation,
     kAbortedBeforeCommit,
   };
 
