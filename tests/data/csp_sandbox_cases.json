@@ -770,6 +770,86 @@
     "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details.",
     "Refused to display 'http://{A}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'sandbox allow-scripts allow-same-origin; img-src 'none''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
    ]
+  },
+  "download-204": {
+   "said": [
+    "frame load f /child?name=attachment&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "at end f /child?name=attachment&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin"
+   ],
+   "ran": [
+    "child ran attachment http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=attachment&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/nocontent?attachment",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
+   ]
+  },
+  "download-204-octet-stream": {
+   "said": [
+    "frame load f /child?name=octet-stream&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "at end f /child?name=octet-stream&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin"
+   ],
+   "ran": [
+    "child ran octet-stream http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=octet-stream&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/nocontent?octet-stream",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
+   ]
+  },
+  "download-204-no-type": {
+   "said": [
+    "frame load f /child?name=none&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "at end f /child?name=none&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin"
+   ],
+   "ran": [
+    "child ran none http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=none&nocontent=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/nocontent?none",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+   ]
   }
  }
 }

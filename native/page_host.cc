@@ -1084,6 +1084,24 @@ bool MakesDocument(const RequestEvent& event) {
          (!MustDownloadMimeType(mime_type) && IsSupportedMimeType(mime_type));
 }
 
+// NavigationURLLoaderImpl::OnReceiveResponse(): whether the loader takes a
+// navigation's response for a download, which it decides before
+// NavigationRequest asks whether the status makes a document, so a 204 or a
+// 205 may be one too: an attachment, MHTML, or a type that Chrome does not
+// show. Any other response that the network service sniffs is decided by the
+// type that it sniffs (FinishSniffing()); a 204 or a 205 has no body to sniff.
+// Upstream: content/browser/loader/navigation_url_loader_impl.cc
+bool IsDownload(const RequestEvent& event) {
+  const std::string mime_type = MimeTypeOf(event);
+  if (event.status != 204 && event.status != 205 &&
+      ShouldSniffContent(event, mime_type)) {
+    return false;
+  }
+  return IsAttachment(event) ||
+         (!mime_type.empty() &&
+          (MustDownloadMimeType(mime_type) || !IsSupportedMimeType(mime_type)));
+}
+
 // network::ParseTimingAllowOrigin() and TimingAllowOriginCheck(): whether a
 // Timing-Allow-Origin value lets `origin` see the timing.
 // Upstream: services/network/public/cpp/timing_allow_origin_parser.cc
@@ -3179,11 +3197,10 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     AbortNotModifiedNavigation(request, event);
     return;
   }
-  // A download warns before anything checks it: a response that makes no
-  // document and is neither a 204 nor a 205, or one that the network service
-  // sniffs, once it has (FinishSniffing()).
-  if (request.is_navigation() && !MakesDocument(event) && event.status != 204 &&
-      event.status != 205) {
+  // A download warns before anything checks it, a 204's or a 205's too, which
+  // makes no document either way; one that the network service sniffs, once
+  // it has (FinishSniffing()).
+  if (request.is_navigation() && IsDownload(event)) {
     WarnIfDownloadWithheld(request);
   }
   // NavigationRequest::OnResponseStarted() checks CSP Embedded Enforcement

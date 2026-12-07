@@ -107,6 +107,8 @@ _TO_FAILED = _TO_ATTACHMENT.replace("/attachment?", "/failed?")
 _TO_MHTML = _TO_ATTACHMENT.replace("/attachment?", "/mhtml?")
 # The same to a short download, all of whose body comes at once.
 _TO_SHORT = _TO_ATTACHMENT.replace("/attachment?", "/short?")
+# The same to a 204 of the kind that NAME names: attachment, octet-stream, or none, with no Content-Type.
+_TO_NO_CONTENT = _TO_ATTACHMENT.replace("/attachment?", "/nocontent?")
 # The frame's about:blank, which the page writes the child's script into once it has loaded.
 _ABOUT_BLANK_FRAME = (
     f'<iframe id=f csp="{_SANDBOX}" src="about:blank"'
@@ -260,6 +262,11 @@ _CASES: dict[str, tuple[str, int]] = {
     "download-failed": (_frame("A", "name=failed&fail=1&csp=" + _Q(_SANDBOX)), 1500),
     "download-failed-mhtml": (_frame("A", "name=mhtml&mhtml=1&csp=" + _Q(_SANDBOX)), 1500),
     "download-embedded-enforcement": (_frame("A", "name=dlcsp&acf=*&short=1", csp=_SANDBOX + "; img-src 'none'"), 2500),
+    # A 204 that the loader takes for a download warns though it makes no document either way, and one with no type
+    # does not.
+    "download-204": (_frame("A", "name=attachment&nocontent=1&csp=" + _Q(_SANDBOX)), 1500),
+    "download-204-octet-stream": (_frame("A", "name=octet-stream&nocontent=1&csp=" + _Q(_SANDBOX)), 1500),
+    "download-204-no-type": (_frame("A", "name=none&nocontent=1&csp=" + _Q(_SANDBOX)), 1500),
     # A frame's document whose response sandboxes its origin is in an agent cluster of that opaque origin, whatever
     # its response asks for, and leaves its URL's origin free to ask for one of its site later.
     "agent-cluster-opaque": (_frame("B", "name=opaque&oac=%3F0&csp=" + _Q("sandbox allow-scripts")), 1200),
@@ -307,7 +314,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         lines: list[tuple[str, str]] = []
         status = 200
         content_type = "text/html; charset=utf-8"
-        if path in ("/child", "/attachment", "/unchanged", "/failed", "/mhtml", "/short"):
+        if path in ("/child", "/attachment", "/unchanged", "/failed", "/mhtml", "/short", "/nocontent"):
             with self.server.observed:
                 self.server.asked.append(
                     [
@@ -321,6 +328,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/unchanged":
             self.send_response(304)
+            self.end_headers()
+            return
+        if path == "/nocontent":
+            self.send_response(204)
+            if query == "attachment":
+                self.send_header("Content-Disposition", "attachment; filename=nothing.bin")
+            elif query == "octet-stream":
+                self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", "0")
             self.end_headers()
             return
         if path == "/short":
@@ -360,6 +376,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 body += _TO_MHTML.replace("NAME", name)
             if "short" in q:
                 body += _TO_SHORT.replace("NAME", name)
+            if "nocontent" in q:
+                body += _TO_NO_CONTENT.replace("NAME", name)
             if "unchanged" in q:
                 body += _TO_UNCHANGED
             if "blob" in q:
