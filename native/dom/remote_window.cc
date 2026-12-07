@@ -10,6 +10,9 @@
 namespace mitto {
 
 bool IsInSameProcess(const RendererProcess& a, const RendererProcess& b) {
+  if (a.error_pages || b.error_pages) {
+    return a.error_pages == b.error_pages;
+  }
   const url::SchemeHostPort& of_a = a.origin.GetTupleOrPrecursorTupleIfOpaque();
   const url::SchemeHostPort& of_b = b.origin.GetTupleOrPrecursorTupleIfOpaque();
   // One that Document-Isolation-Policy isolates has its committed origin's

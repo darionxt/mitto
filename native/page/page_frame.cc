@@ -592,17 +592,20 @@ void PageFrame::CommitErrorPageOfSoon(
   // credentialless.
   LocalNavigation navigation;
   navigation.url = GURL(kErrorPageUrl);
+  // The URL that the navigation failed at, the one that its parent's policy
+  // upgraded to if it did, as NavigationRequest::GetURL() has it.
+  navigation.failed_url =
+      failed.upgraded_url.is_valid() ? failed.upgraded_url : failed.url;
   // NavigationRequest::GetOriginForURLLoaderFactoryUnchecked(): an opaque
   // origin that comes of the URL that failed, as ComputeErrorPageProcess()
   // gives a frame's error page kIsolatedProcess with
   // kIsolateSubframeErrorPages, before it would keep that of a request that
   // was blocked in the frame's process with an opaque origin of none.
-  navigation.origin = url::Origin::Create(failed.url).DeriveNewOpaqueOrigin();
+  navigation.origin =
+      url::Origin::Create(navigation.failed_url).DeriveNewOpaqueOrigin();
   // In the session history as the navigation that failed would have gone.
   navigation.replace = failed.replace;
   navigation.reload = failed.reload;
-  navigation.failed_url =
-      failed.upgraded_url.is_valid() ? failed.upgraded_url : failed.url;
   navigation.traversed_entry = std::move(traversed_entry);
   navigation.traversed_index = traversed_index;
   navigation.committed.source = PageDocumentSource::kErrorPage;
@@ -1111,10 +1114,10 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   const bool origin_keyed = agent_cluster.origin_keyed || origin.opaque() ||
                             agent_isolated || isolated_by_dip;
   // A frame's error page is in Chrome's process of error pages, which none of
-  // its documents shares, as that of an opaque origin of none.
+  // its other documents shares.
   const bool error_page = committed.source == PageDocumentSource::kErrorPage;
   const RendererProcess process =
-      error_page ? RendererProcess()
+      error_page ? RendererProcess{.error_pages = true}
                  : RendererProcess{origin, navigation.sandboxed_process,
                                    isolated_by_dip,
                                    agent_cluster.origin_keyed_process};
