@@ -13,12 +13,14 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/image_loader.h"
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
@@ -259,6 +261,27 @@ Node::InsertionNotificationRequest HTMLPlugInElement::InsertedInto(
   return HTMLFrameOwnerElement::InsertedInto(insertion_point);
 }
 
+void HTMLPlugInElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLFrameOwnerElement::Trace(visitor);
+  visitor->Trace(image_loader_);
+}
+
+void HTMLPlugInElement::DidMoveToNewDocument(Document& old_document) {
+  if (image_loader_) {
+    image_loader_->ElementDidMoveToNewDocument();
+  }
+  HTMLFrameOwnerElement::DidMoveToNewDocument(old_document);
+}
+
+void HTMLPlugInElement::UpdateImageLoader(bool ignore_previous_error) {
+  if (!image_loader_) {
+    image_loader_ = bindings::MakeGarbageCollected<ImageLoader>(*this);
+  }
+  image_loader_->UpdateFromElement(ignore_previous_error
+                                       ? ImageLoader::kUpdateIgnorePreviousError
+                                       : ImageLoader::kUpdateNormal);
+}
+
 void HTMLPlugInElement::DidNotifySubtreeInsertionsToDocument() {
   // Not an iframe's: the element's frame comes from its plugin update.
 }
@@ -272,6 +295,7 @@ void HTMLPlugInElement::RemovedFrom(Node& insertion_point) {
 }
 
 void HTMLPlugInElement::AttachLayoutTree() {
+  const bool had_layout_object = has_layout_object_;
   if (has_layout_object_) {
     DetachLayoutTree();
   }
@@ -279,6 +303,12 @@ void HTMLPlugInElement::AttachLayoutTree() {
   if (!IsConnected() || !window || !window->GetFrame() ||
       !LayoutObjectIsNeeded()) {
     return;
+  }
+  // CustomStyleForLayoutObject(): an image's type loads its image as the
+  // style of its first layout object is worked out, at once, which holds the
+  // load event back.
+  if (!had_layout_object && IsImageType()) {
+    UpdateImageLoader(/*ignore_previous_error=*/false);
   }
   has_layout_object_ = true;
   if (UsesFallbackContent()) {
@@ -298,8 +328,8 @@ void HTMLPlugInElement::AttachLayoutTree() {
     GetDocument().IncrementLoadEventDelayCount();
     updates.LoadPluginsSoon();
   }
-  // An image's layout object, which a Page has no image loader for, is laid
-  // out with no plugin update.
+  // An image's layout object, whose image loader loads its image, is laid out
+  // with no plugin update.
   if (!layout_object_is_image_) {
     updates.ScheduleLayout(*this);
   }
@@ -510,6 +540,13 @@ void HTMLPlugInElement::DispatchErrorEvent() {
   DispatchEvent(event);
 }
 
+void HTMLPlugInElement::DispatchLoadEvent() {
+  bindings::EventInit init;
+  Event* const event = Event::Create(u"load", init);
+  event->SetTrusted(true);
+  DispatchEvent(event);
+}
+
 bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
                                             const std::u16string& mime_type) {
   if (url.is_empty() && mime_type.empty()) {
@@ -667,9 +704,33 @@ void PluginUpdates::CollectSubtreeAttaches() {
 
 void PluginUpdates::UpdateLayoutTree() {
   CollectSubtreeAttaches();
-  const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
       InTreeOrder(awaiting_attach_, *document_);
   awaiting_attach_.clear();
+  for (size_t i = 0; i < elements.size(); ++i) {
+    elements[i]->AttachLayoutTree();
+    if (awaiting_subtree_attach_.empty()) {
+      continue;
+    }
+    // HTMLObjectElement::ReattachFallbackContent() reattaches nothing in a
+    // style recalc, whose course lays out the fallback content of an object
+    // that turns to it there, as one whose image fails at once does: the
+    // elements that it shows attach in this pass, each once, in tree order.
+    CollectSubtreeAttaches();
+    for (size_t j = i + 1; j < elements.size(); ++j) {
+      awaiting_attach_.push_back(elements[j].Get());
+    }
+    elements.resize(i + 1);
+    for (cppgc::Persistent<HTMLPlugInElement>& element :
+         InTreeOrder(awaiting_attach_, *document_)) {
+      if (std::ranges::none_of(elements, [&element](const auto& attached) {
+            return attached.Get() == element.Get();
+          })) {
+        elements.push_back(std::move(element));
+      }
+    }
+    awaiting_attach_.clear();
+  }
   // An image button that asked here, and has not moved to another document
   // or been taken by an update since.
   awaiting_image_input_attach_.EraseIf([this](HTMLInputElement* input) {
@@ -685,9 +746,6 @@ void PluginUpdates::UpdateLayoutTree() {
   const std::vector<cppgc::Persistent<HTMLInputElement>> inputs =
       InTreeOrder(awaiting_image_input_attach_, *document_);
   awaiting_image_input_attach_.clear();
-  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
-    element->AttachLayoutTree();
-  }
   for (const cppgc::Persistent<HTMLInputElement>& input : inputs) {
     input->AttachLayoutTree();
   }

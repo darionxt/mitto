@@ -101,8 +101,13 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   using RequestContext = ContentSecurityPolicy::RequestContext;
   switch (params.type) {
     case ResourceType::kImage:
-      return params.image_set ? RequestContext::kImageSet
-                              : RequestContext::kImage;
+      if (params.image_set) {
+        return RequestContext::kImageSet;
+      }
+      if (params.plugin_destination) {
+        return RequestContextOf(*params.plugin_destination);
+      }
+      return RequestContext::kImage;
     // SVGResourceDocumentContent::Fetch() sets an image's.
     case ResourceType::kSVGDocument:
       return RequestContext::kImage;
@@ -771,7 +776,8 @@ void ResourceFetcher::StartLoad(Resource& resource,
     request.mode = params.mode;
     request.credentials = params.credentials;
   } else {
-    request.destination = DestinationOf(params.type);
+    request.destination =
+        params.plugin_destination.value_or(DestinationOf(params.type));
     // Its modes go only where they are not its kind's own.
     const auto [kind_mode, kind_credentials] = KindModes(params.type);
     if (params.mode != kind_mode) {

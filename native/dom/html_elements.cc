@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_camera_element.h"
@@ -55,6 +56,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/image_loader.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
@@ -137,8 +139,7 @@ void HTMLEmbedElement::ParseEmbedAttribute(const QualifiedName& name,
   }
   // A new type has a layout object laid out again, which updates the plugin
   // unless it shows a frame; a new src gets the element a layout object anew,
-  // or its first, which does. An image's src goes to its image loader, which
-  // a Page lacks (a Known Gap).
+  // or its first, which does. An image's src goes to its image loader.
   if (name.local_name == u"type") {
     SetServiceType(new_value ? *new_value : std::u16string());
     SetDisposeView();
@@ -159,6 +160,8 @@ void HTMLEmbedElement::ParseEmbedAttribute(const QualifiedName& name,
     if (!HasLayoutObject() || !IsImageType()) {
       SetNeedsPluginUpdate(true);
       ReattachOnPluginChangeIfNeeded(/*require_layout=*/false);
+    } else {
+      UpdateImageLoader(/*ignore_previous_error=*/true);
     }
   }
 }
@@ -430,10 +433,10 @@ void HTMLObjectElement::ParseObjectAttribute(const QualifiedName& name,
   } else if (name.local_name == u"data") {
     SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
                      : std::u16string());
-    // An image's data goes to its image loader, which a Page lacks (a Known
-    // Gap).
+    // An image's data goes to its image loader.
     if (HasLayoutObject() && IsImageType()) {
       SetNeedsPluginUpdate(true);
+      UpdateImageLoader(/*ignore_previous_error=*/true);
     } else {
       ReloadPluginOnAttributeChange(name.local_name);
     }
@@ -547,6 +550,20 @@ void HTMLObjectElement::RenderFallbackContent(bool dispatch_error) {
   }
   if (use_fallback_content_ || !IsConnected()) {
     return;
+  }
+  // An image that its loader had, unless it failed to load, says its
+  // response's type first: one that is no image's is loaded as the element's
+  // type, with the image dropped, from its plugin update after the element
+  // gets its layout object anew.
+  if (ImageLoader* const loader = GetImageLoader();
+      loader && loader->GetContent() &&
+      loader->GetContent()->GetStatus() != ResourceStatus::kLoadError) {
+    SetServiceType(base::UTF8ToUTF16(loader->GetContent()->MimeType()));
+    if (!IsImageType()) {
+      loader->ClearImage();
+      ReattachSubtree();
+      return;
+    }
   }
   // The nested browsing context goes with the frame, and the element and
   // what it holds get their layout objects anew, which lays the fallback

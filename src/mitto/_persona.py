@@ -79,6 +79,10 @@ class RequestKind(StrEnum):
         OBJECT: The navigation of a frame that an object element holds, of an HTML document or another type that a
             frame shows, whose parent is the Initiator.
         EMBED: The navigation of a frame that an embed element holds, whose parent is the Initiator.
+        OBJECT_IMAGE: The image of an object element whose type is an image's, which the browser loads as an image
+            element's, with no frame, from the destination object.
+        EMBED_IMAGE: The image of an embed element whose type is an image's, which the browser loads as an image
+            element's, with no frame, from the destination embed.
     """
 
     NAVIGATION = "navigation"
@@ -100,6 +104,8 @@ class RequestKind(StrEnum):
     EVENT_SOURCE = "event_source"
     OBJECT = "object"
     EMBED = "embed"
+    OBJECT_IMAGE = "object_image"
+    EMBED_IMAGE = "embed_image"
 
 
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.

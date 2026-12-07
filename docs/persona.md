@@ -214,6 +214,8 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `object` | `frame_object` | None | `client_hints_navigation`, as `iframe` |
 | `embed` | `frame_embed` | None | `client_hints_navigation`, as `iframe` |
 | `favicon` | `favicon` | None | `client_hints_image` |
+| `object_image` | `object_image` | None | `client_hints_image` |
+| `embed_image` | `embed_image` | None | `client_hints_image` |
 | `module_json` | `module_json` | None | `client_hints_script` |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
 | `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |

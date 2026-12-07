@@ -630,6 +630,27 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="event-source-without-credentials",
         ),
         pytest.param(
+            "object-image-in-mode-same-origin",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=22, fixed=(2, 0, 0, 0, 0))})",
+            "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
+            "that its kind never has",
+            id="object-image-in-mode-same-origin",
+        ),
+        pytest.param(
+            "object-image-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=22, fixed=(0, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
+            "that its kind never has",
+            id="object-image-without-credentials",
+        ),
+        pytest.param(
+            "embed-image-in-mode-cors-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=23, fixed=(4, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
+            "that its kind never has",
+            id="embed-image-in-mode-cors-without-credentials",
+        ),
+        pytest.param(
             "deferred-without-keepalive",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', flags=128)})",
             "the library refused a message from the Page: a deferred request that is not a keepalive fetch of a known "

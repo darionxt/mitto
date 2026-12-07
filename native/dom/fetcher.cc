@@ -213,6 +213,10 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
       return RequestContext::kXslt;
     case FetchDestination::kEventSource:
       return RequestContext::kEventSource;
+    case FetchDestination::kObject:
+      return RequestContext::kObject;
+    case FetchDestination::kEmbed:
+      return RequestContext::kEmbed;
   }
   NOTREACHED();
 }
