@@ -2048,8 +2048,10 @@ mitto_bindings_interfaces = [
   {
     name = "PerformanceObserver"
     file = "performance_observer"
-    made_by_known_gaps = true
-    implemented = [ "supportedEntryTypes" ]
+  },
+  {
+    name = "PerformanceObserverEntryList"
+    file = "performance_observer_entry_list"
   },
   {
     name = "PerformanceResourceTiming"

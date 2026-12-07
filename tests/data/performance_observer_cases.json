@@ -1,0 +1,158 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, each case a top-level page at {A} in a profile of its own, the page's console alone, the same twice",
+ "record": {
+  "errors": {
+   "said": [
+    "call TypeError: Failed to construct 'PerformanceObserver': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+    "no callback TypeError: Failed to construct 'PerformanceObserver': 1 argument required, but only 0 present.",
+    "not a function TypeError: Failed to construct 'PerformanceObserver': parameter 1 is not of type 'Function'.",
+    "no options TypeError: Failed to execute 'observe' on 'PerformanceObserver': An observe() call must include either entryTypes or type arguments.",
+    "empty TypeError: Failed to execute 'observe' on 'PerformanceObserver': An observe() call must include either entryTypes or type arguments.",
+    "both TypeError: Failed to execute 'observe' on 'PerformanceObserver': An observe() call must not include both entryTypes and type arguments.",
+    "not a dictionary TypeError: Failed to execute 'observe' on 'PerformanceObserver': The provided value is not of type 'PerformanceObserverInit'.",
+    "threshold not finite TypeError: Failed to execute 'observe' on 'PerformanceObserver': Failed to read the 'durationThreshold' property from 'PerformanceObserverInit': The provided double value is non-finite.",
+    "unknown type ok",
+    "then entryTypes InvalidModificationError: Failed to execute 'observe' on 'PerformanceObserver': This PerformanceObserver has performed observe({type:...}, therefore it cannot perform observe({entryTypes:...})",
+    "unknown entryTypes ok",
+    "entryTypes buffered ok",
+    "entryTypes threshold ok",
+    "then type InvalidModificationError: Failed to execute 'observe' on 'PerformanceObserver': This observer has performed observe({entryTypes:...}, therefore it cannot perform observe({type:...})",
+    "entryTypes not a sequence TypeError: Failed to execute 'observe' on 'PerformanceObserver': Failed to read the 'entryTypes' property from 'PerformanceObserverInit': The provided value cannot be converted to a sequence.",
+    "records 0 true",
+    "disconnect undefined"
+   ],
+   "console": [
+    "warning: The PerformanceObserver does not support buffered flag with the entryTypes argument.",
+    "warning: The PerformanceObserver does not support buffered flag with the entryTypes argument.",
+    "warning: The entry type '' does not exist or isn't supported.",
+    "warning: The entry type 'bogus' does not exist or isn't supported.",
+    "warning: The entry type 'bogus' does not exist or isn't supported.",
+    "warning: The entry type 'nope' does not exist or isn't supported.",
+    "warning: The entry type 'taskattribution' does not exist or isn't supported."
+   ],
+   "uncaught": []
+  },
+  "buffered": {
+   "said": [
+    "observed",
+    "marks mark:early,measure:span,mark:late,mark:now {\"droppedEntriesCount\":0}",
+    "unbuffered mark:now {\"droppedEntriesCount\":0}",
+    "visibility visible 0",
+    "navigation navigation:A/case?buffered"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "navigation": {
+   "said": [
+    "parsed",
+    "DOMContentLoaded",
+    "load",
+    "buffered navigation true,navigation true",
+    "navigation navigation true true true {\"droppedEntriesCount\":0}",
+    "timeout after load"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "order": {
+   "said": [
+    "sync end",
+    "microtask",
+    "both measure:me1,mark:m1,mark:m2 {\"droppedEntriesCount\":0}",
+    "microtask from callback",
+    "measures measure:me1 {\"droppedEntriesCount\":0}",
+    "timeout",
+    "message",
+    "both mark:from-callback {}"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "dropped": {
+   "said": [
+    "bufferfull",
+    "bufferfull",
+    "observer resource:A/r?n=1 {\"droppedEntriesCount\":2}",
+    "observer mark:x {\"droppedEntriesCount\":2}",
+    "observer mark:y {}",
+    "observer mark:z {}",
+    "marks mark:z {\"droppedEntriesCount\":0}"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "take-records": {
+   "said": [
+    "took mark:t1,mark:t2",
+    "took again 0",
+    "after disconnect 0",
+    "entryTypes after disconnect InvalidModificationError",
+    "callback mark:t5 {\"droppedEntriesCount\":0}",
+    "disconnected with t6 waiting"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "entry-list": {
+   "said": [
+    "all mark:x,mark:y,mark:z,measure:x,mark:x",
+    "marks mark:x,mark:y,mark:z,mark:x",
+    "unknown 0 0",
+    "x mark:x,measure:x,mark:x",
+    "x measure measure:x",
+    "x unknown 0",
+    "x undefined mark:x,measure:x,mark:x",
+    "x null 0",
+    "new arrays true",
+    "same entries true",
+    "[object PerformanceObserverEntryList] PerformanceObserverEntryList"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "callback": {
+   "said": [
+    "first this true observer true arguments 3 options true droppedEntriesCount timeline true",
+    "error event Uncaught Error: thrown by first",
+    "microtask from first",
+    "second same entry true"
+   ],
+   "console": [],
+   "uncaught": [
+    "Uncaught Error: thrown by first"
+   ]
+  },
+  "worker": {
+   "said": [
+    "supported mark,measure,resource",
+    "callback mark:w1,mark:w2 {\"droppedEntriesCount\":0} true",
+    "callback resource:A/r?n=worker {} true"
+   ],
+   "console": [
+    "warning: The entry type 'navigation' does not exist or isn't supported."
+   ],
+   "uncaught": []
+  },
+  "prefetch-allowed": {
+   "said": [
+    "entry link true true 200",
+    "link load"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "prefetch-blocked": {
+   "said": [
+    "entry link false false 0",
+    "link error",
+    "violation default-src default-src A/r?n=prefetch&cors=1"
+   ],
+   "console": [
+    "error: Fetching content from 'http://{A}/r?n=prefetch&cors=1' violates the following Content Security Policy directive: \"default-src 'none'\". The action has been blocked."
+   ],
+   "uncaught": []
+  }
+ }
+}

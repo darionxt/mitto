@@ -1,32 +1,100 @@
-// Performance Timeline's PerformanceObserver: what a page reads of it without
-// observing, its static supportedEntryTypes, which follow the Page's features
-// as Blink's do. Its constructor and its other members are Known Gaps.
+// Performance Timeline's PerformanceObserver, as Blink keeps one: an observer
+// of a window's or a dedicated worker's `performance`, which hands its
+// callback the new entries of the types it observes from a task of the
+// performance timeline task source, with its static supportedEntryTypes,
+// which follow the Page's features as Blink's do.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance_observer.cc
 
 #ifndef MITTO_DOM_PERFORMANCE_OBSERVER_H_
 #define MITTO_DOM_PERFORMANCE_OBSERVER_H_
 
+#include <stdint.h>
+
+#include <optional>
+#include <vector>
+
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_vector.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-traced-handle.h"
 #include "v8/include/v8-value.h"
 
 namespace mitto {
 
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
+
+class ExecutionContext;
+class Performance;
+class PerformanceEntry;
+
 class PerformanceObserver final : public bindings::ScriptWrappable {
  public:
-  static PerformanceObserver* Create();
-  // The one a Known Gap gives, whose wrapper is of `info`.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
+  // An observer of the current context's `performance`, whose callback a
+  // page gave.
+  static PerformanceObserver* Create(v8::Local<v8::Function> callback);
+  // Blink's supportedEntryTypeMask(): the kinds of entry that observers of
+  // the current context can observe.
+  static uint32_t SupportedEntryTypeMask();
 
-  PerformanceObserver();
+  PerformanceObserver(ExecutionContext* execution_context,
+                      Performance* performance,
+                      v8::Local<v8::Function> callback);
   ~PerformanceObserver() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
+  void Observe(const bindings::PerformanceObserverInit& options,
+               bindings::ExceptionState& exception_state);
+  void Disconnect();
+  std::vector<PerformanceEntry*> TakeRecords();
   static v8::Local<v8::Value> SupportedEntryTypes();
+
+  // What its Performance calls.
+  //
+  // The kinds of entry that it observes.
+  uint32_t FilterOptions() const { return filter_options_; }
+  // Whether its next callback gets droppedEntriesCount: the first after each
+  // observe().
+  bool RequiresDroppedEntries() const { return requires_dropped_entries_; }
+  // Whether it takes `entry`, of a kind that it observes.
+  bool CanObserve(const PerformanceEntry& entry) const;
+  void EnqueuePerformanceEntry(PerformanceEntry& entry);
+  // Hands the callback the entries that came since the last, if any, with
+  // `dropped_entries_count` if it has a value.
+  void Deliver(std::optional<uint64_t> dropped_entries_count);
+  // Its execution context while it has one: null once that has gone.
+  ExecutionContext* GetExecutionContext() const;
+
+ private:
+  // Which form of observe() it took first, which it keeps.
+  enum class Type { kUnknown, kEntryTypesObserver, kTypeObserver };
+
+  v8::TracedReference<v8::Function> callback_;
+  // The execution context of the incumbent realm that gave the callback,
+  // which it runs only while that has its context.
+  const cppgc::Member<ExecutionContext> incumbent_;
+  // Weak, as Blink's lifecycle observer holds it.
+  const cppgc::WeakMember<ExecutionContext> context_;
+  const cppgc::Member<Performance> performance_;
+  HeapVector<PerformanceEntry> entries_;
+  // What the last takeRecords() took, until the next.
+  HeapVector<PerformanceEntry> taken_entries_;
+  uint32_t filter_options_ = 0;
+  Type type_ = Type::kUnknown;
+  // For event entries, which never come to a Page: Blink's
+  // kDefaultDurationThreshold unless observe() gives one.
+  double duration_threshold_ = 104;
+  bool is_registered_ = false;
+  bool requires_dropped_entries_ = false;
 };
 
 }  // namespace mitto
