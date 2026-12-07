@@ -1233,6 +1233,28 @@
     "Mixed Content: The page at 'https://a.test:S/frame-blank-replace' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=blank'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
+  "frame-sandboxed": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=sandboxed"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=sandboxed-inner"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at '' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=sandboxed'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
   "frame-remote-replace": {
    "said": [
     "load",

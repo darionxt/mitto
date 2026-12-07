@@ -83,10 +83,10 @@ class MixedContentChecker final {
   // document, whose request `context` names: the console's error, or its
   // warning where the navigation goes on, which names the page by
   // `mixed_url`, the URL that the browser last committed for that document,
-  // where the two frames share a process, and by its origin otherwise, and a
-  // violation of each policy of the window with block-all-mixed-content, of
-  // the URL that the navigation started at. The console's line has no place,
-  // as none of the Page's has.
+  // where the two frames share a process, and by its origin's URL otherwise,
+  // empty for an opaque origin, and a violation of each policy of the window
+  // with block-all-mixed-content, of `url_before_redirects`. The console's
+  // line has no place, as none of the Page's has.
   static void MixedContentFound(Window& window,
                                 const Window& mixed,
                                 const GURL& mixed_url,

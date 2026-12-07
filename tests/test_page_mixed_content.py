@@ -170,6 +170,9 @@ _FRAMES: dict[str, str] = {
     + "<script>addEventListener('load', () => setTimeout(() => { location.href = '{INS}/x?n=assign'; }));</script>",
     # The same frame of another site, which its page's location.replace() sends to an insecure URL.
     "remote": _CLIENT_REDIRECT_FRAME,
+    # A sandboxed frame of HTTPS under an http: page, whose own frame is of another site, as is the process it goes to.
+    "sandboxed": "<iframe src='{SEC}/frame?n=sandboxed-inner'></iframe>",
+    "sandboxed-inner": "<p>inner</p>",
 }
 # A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
 # page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
@@ -564,6 +567,15 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         _STRICT,
         1500,
     ),
+    # The page sends its sandboxed frame's own frame to an insecure URL: the sandboxed frame's document, of an opaque
+    # origin, makes it mixed content, and Chrome's browser names it by that origin's URL, which is empty, where the two
+    # frames' processes differ.
+    "frame-sandboxed": (
+        "<iframe sandbox='allow-scripts' src='{PAGE}/frame?n=sandboxed'></iframe><script>"
+        "addEventListener('load', () => { frames[0][0].location.href = '{INS}/x?n=sandboxed'; });</script>",
+        [],
+        1500,
+    ),
     "frame-remote-replace": (
         "<iframe src='{SEC}/frame?n=remote'></iframe><script>addEventListener('message', (e) => log('message ' + e.data));"
         " addEventListener('load', () => frames[0].location.replace('{INS}/x?n=remote'));</script>",
@@ -652,7 +664,9 @@ _FORMS: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     ),
 }
 # The cases whose page is of http://x.test.
-_HTTP_PAGES = frozenset({"frame-opened", "frame-opened-replaced", "upgrades-ping-srcdoc", "upgrades-same-origin"})
+_HTTP_PAGES = frozenset(
+    {"frame-opened", "frame-opened-replaced", "frame-sandboxed", "upgrades-ping-srcdoc", "upgrades-same-origin"}
+)
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,

@@ -423,11 +423,14 @@ void MixedContentChecker::MixedContentFound(Window& window,
                                             const GURL& url_before_redirects) {
   // UpdateRendererOnMixedContentFound(): the URL that the browser last
   // committed for the mixed frame's document where the two frames share a
-  // process, and that document's origin otherwise.
+  // process, and otherwise its origin's, Origin::GetURL(), which is empty for
+  // an opaque origin, where the renderer's own checks name a remote frame by
+  // its origin's serialization (MainResourceUrlForFrame()).
+  // Upstream: content/browser/renderer_host/mixed_content_checker.cc
   const std::string main_resource_url =
       IsInSameProcess(mixed.Process(), window.Process())
           ? ElidedUrl(mixed_url)
-          : MainResourceUrlForFrame(mixed, window);
+          : ElidedUrl(mixed.GetSecurityOrigin().GetURL());
   window.AddConsoleMessage(
       allowed ? ConsoleLevel::kWarning : ConsoleLevel::kError,
       MessageAboutFetch(main_resource_url, url, context, allowed));
