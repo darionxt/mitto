@@ -2321,12 +2321,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
                          target->second.frame_downloads_sandboxed ||
                          contexts_.at(frame_parent).downloads_sandboxed;
   }
-  // The URLs of the frame's ancestors' documents, which each redirect of its
-  // navigation is held to.
+  // The URLs that the frame's ancestors' documents last committed, which
+  // document.open() does not change, and which IsSelfReferentialURL()
+  // compares the navigation's URL with as it starts and at each redirect.
   std::vector<GURL> frame_ancestor_urls;
   for (uint64_t ancestor = frame_parent; ancestor != kNoDocument;
        ancestor = contexts_.at(ancestor).parent) {
-    frame_ancestor_urls.push_back(contexts_.at(ancestor).url);
+    frame_ancestor_urls.push_back(contexts_.at(ancestor).LastCommittedUrl());
   }
   // A module of a module worker's top-level graph is of destination worker in
   // mode cors, where the worker's own script, which its creator asks for, is
@@ -5999,7 +6000,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   std::vector<GURL> frame_ancestor_urls;
   for (uint64_t ancestor = parent; ancestor != kNoDocument;
        ancestor = contexts_.at(ancestor).parent) {
-    frame_ancestor_urls.push_back(contexts_.at(ancestor).url);
+    frame_ancestor_urls.push_back(contexts_.at(ancestor).LastCommittedUrl());
   }
   std::optional<CrossOriginEmbedderPolicy> parent_embedder_policy;
   url::Origin parent_origin;
