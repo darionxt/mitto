@@ -2245,7 +2245,9 @@ def test_a_page_names_an_opaque_mixed_page_of_another_process_by_no_url(session:
     # The inner frame loads first, as its parent's load waits for it.
     (inner,) = struct.unpack("<Q", _next(session, _LOADED))
     (middle,) = struct.unpack("<Q", _next(session, _LOADED))
-    navigation = _frames_request_and_result(session, 2, "frames[0][0].location.href = 'http://elsewhere.test/x'; 2")
+    navigation = _frames_request_and_result(
+        session, 2, "frames[0][0].location.href = 'http://www.example.test/frame'; 2"
+    )
 
     session.send(
         _MIXED_CONTENT_FOUND,
