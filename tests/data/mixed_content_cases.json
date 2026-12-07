@@ -1149,6 +1149,29 @@
     "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=opened'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
+  "frame-opened-replaced": {
+   "said": [
+    "load",
+    "message url https://b.test:S/frame?n=opener-replaces"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opened"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opener-replaces"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replaced'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
   "frame-upgraded": {
    "said": [
     "frame load 1 SecurityError",
@@ -1204,6 +1227,66 @@
     "Framing 'http://a.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
     "Framing 'http://a.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
    ]
+  },
+  "frame-traversal-self": {
+   "said": [
+    "inner https://a.test:S/x?n=b2",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/frame-traversal-self"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/frame-traversal-self"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b2"
+    ]
+   ],
+   "console": []
+  },
+  "frame-traversal-other": {
+   "said": [
+    "inner https://a.test:S/x?n=b3",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/x?n=b3"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/x?n=b3"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b2"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b3"
+    ]
+   ],
+   "console": []
   }
  }
 }

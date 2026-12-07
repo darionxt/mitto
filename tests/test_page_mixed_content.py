@@ -4,7 +4,7 @@ Each case is a page of https://a.test, served over TLS with the private test cer
 both take by its key's hash, and its requests go to http: URLs of b.test and c.local, names that the host rules map to
 127.0.0.1 as they map a.test. One server answers over TLS and one in the clear, so an http: URL of the TLS server's
 port is reached only if its request was upgraded to https:, and one of the plain server's port only if nothing blocked
-it. Three cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
+it. Four cases are pages of http://x.test instead, whose ports 80 and 443 the host rules map to the plain server and
 the TLS one, so the https: URL that upgrade-insecure-requests makes of a URL of its origin reaches the TLS server, and a
 frame of https: is the one that makes its frame's navigation mixed content. The page
 logs what each request came to, and its securitypolicyviolation events, and the servers keep each request that reached
@@ -147,6 +147,13 @@ _FRAMES: dict[str, str] = {
         ' d.write(\'<!doctype html><script>parent.postMessage("url " + document.URL, "*");</\' + \'script>'
         '<iframe src="{INS}/x?n=opened"></iframe>\'); d.close(); });</script>'
     ),
+    # The same, but a javascript: URL's string, which holds the frame, then takes the place of the opened document.
+    "opener-replaces": (
+        "<!doctype html><script>addEventListener('message', () => { const f = parent.frames[0]; const d = f.document;"
+        " d.open(); d.write('opened'); d.close();"
+        " f.location.href = 'javascript:\"<iframe src=\\'{INS}/x?n=replaced\\'></iframe>\"';"
+        " setTimeout(() => parent.postMessage('url ' + f.document.URL, '*'), 500); });</script>"
+    ),
 }
 # A frame that the page makes, whose initial about:blank says what violations of its policies, which it takes from the
 # page, it sees, and whose loads the page counts, with the URL that each shows it, or the error of one of another origin.
@@ -158,6 +165,15 @@ _FRAME = (
     " i.onload = () => { let href; try { href = i.contentWindow.location.href; } catch (e) { href = e.name; }"
     " log('frame load ' + ++loads + ' ' + href); };"
     " addEventListener('load', () => setTimeout(() => { NAVIGATE }, 100));</script>"
+)
+# A frame of the page's own URL, NAME, whose own frame goes elsewhere and back 100 ms after the page's load, where a
+# redirect then takes it to TO, after which the page says where that frame is.
+_TRAVERSAL = (
+    "<script>if (window === top) document.write(\"<iframe src='{PAGE}/NAME'></iframe>\");"
+    " else if (parent === top) document.write(\"<iframe src='{PAGE}/then-redirect?n=b1&to=TO'></iframe>\");"
+    " if (window === top) addEventListener('load', () => setTimeout(() => {"
+    " frames[0].frames[0].location.href = '{PAGE}/x?n=b2'; setTimeout(() => history.back(), 600);"
+    " setTimeout(() => log('inner ' + frames[0].frames[0].location.href), 1600); }, 100));</script>"
 )
 _WEBSOCKET = (
     "<script>try {{ const ws = new WebSocket('{url}'); log('ws url ' + ws.url);"
@@ -493,6 +509,15 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         [],
         2500,
     ),
+    # And once a javascript: URL's string has then taken the place of the opened document, which the browser hears of
+    # as no navigation.
+    "frame-opened-replaced": (
+        "<iframe src='{SEC}/frame?n=opened'></iframe><iframe src='{SEC}/frame?n=opener-replaces'></iframe>"
+        "<script>addEventListener('message', (e) => log('message ' + e.data));"
+        " addEventListener('load', () => frames[1].postMessage('go', '*'));</script>",
+        [],
+        2500,
+    ),
     # The page's upgrade-insecure-requests upgrades a frame's navigation as it starts, and the Session the redirect of
     # one, whose report-only frame-src sees the http: URL each time. Neither sends a Referer, which the browser drops
     # for the http: URL before the upgrade.
@@ -513,6 +538,18 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
         " log('depth ' + depth + ' ' + (w.frames.length ? w.frames[0].location.href : 'none')); });</script>",
         [*_UIR, ("Content-Security-Policy-Report-Only", "frame-src https:")],
         1500,
+    ),
+    # A frame started that traversal, so the browser holds it to the check of self-reference at its redirect: the frame
+    # keeps its document where the redirect goes to the page's own URL, and follows one that goes elsewhere.
+    "frame-traversal-self": (
+        _TRAVERSAL.replace("NAME", "frame-traversal-self").replace("TO", "{PAGE}/frame-traversal-self"),
+        [],
+        2500,
+    ),
+    "frame-traversal-other": (
+        _TRAVERSAL.replace("NAME", "frame-traversal-other").replace("TO", "{PAGE}/x?n=b3"),
+        [],
+        2500,
     ),
 }
 # Top-level form submissions from the page's load event, which leave the page, so each case says how the navigation
@@ -560,7 +597,7 @@ _FORMS: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     ),
 }
 # The cases whose page is of http://x.test.
-_HTTP_PAGES = frozenset({"frame-opened", "upgrades-ping-srcdoc", "upgrades-same-origin"})
+_HTTP_PAGES = frozenset({"frame-opened", "frame-opened-replaced", "upgrades-ping-srcdoc", "upgrades-same-origin"})
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _BLOB_UUID = re.compile(r"(?<=blob:null/)[0-9a-f-]{36}")
 # What a socket that passes its checks says once it connects, which a Page's never does, a Known Gap (docs/runtime.md,
@@ -573,6 +610,8 @@ class Servers:
 
     def __init__(self) -> None:
         self.asked: list[list[str]] = []
+        # How many times each name of /then-redirect was asked for.
+        self.then_redirect: dict[str, int] = {}
         self.tls = _Server(self, tls=True)
         self.plain = _Server(self, tls=False)
         self.s = str(self.tls.server_port)
@@ -688,6 +727,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             status = int(q.get("status", "302"))
             lines.append(("Location", q["to"]))
             body = b""
+        elif path == "/then-redirect":
+            # The first request of a name is answered, and each later one redirected, as a traversal asks again.
+            count = servers.then_redirect.get(q["n"], 0)
+            servers.then_redirect[q["n"]] = count + 1
+            lines.append(("Cache-Control", "no-store"))
+            if count:
+                status = 302
+                lines.append(("Location", q["to"]))
+                body = b""
         elif path == "/landing":
             content_type = "text/html; charset=utf-8"
             body = b'<!doctype html><link rel=icon href="data:,"><title>landed</title>'

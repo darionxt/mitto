@@ -5315,8 +5315,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         Refuse("a replacement whose flags are not its frame's document's");
         return;
       }
+      // The URL that the browser last committed stays, which a document.open()
+      // before may have left behind the document's.
       context = old;
-      context.url_before_open.reset();
       context.response_urls.clear();
       if (!context.replaced_first) {
         context.replaced_first = committed.replaces;
