@@ -1911,7 +1911,8 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // A worker's thread may number a request in between, so the loader learns
   // its number once the request has it.
   provisional_->SetNumber(runner_->requests().StartNavigation(
-      request.initiator, std::move(page_request), *provisional_));
+      request.initiator, std::move(page_request), *provisional_,
+      /*of_frame=*/parent_ != nullptr));
 }
 
 bool PageFrame::MayShowSrcdoc(const NavigationRequest& request) const {
@@ -2753,8 +2754,8 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   if (WithholdsDownloads(provisional_sandbox_) != sent_downloads_sandboxed_) {
     SendFrameAttributes(WithholdsDownloads(provisional_sandbox_));
   }
-  provisional_->SetNumber(
-      runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  provisional_->SetNumber(runner_->requests().StartTraversal(
+      std::move(traversal), *provisional_, /*of_frame=*/parent_ != nullptr));
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
@@ -2947,8 +2948,8 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
     // the traversal goes into, this one's entry among them.
     EvictBrowsingInstance(traversal_browsing_instance_);
   }
-  provisional_->SetNumber(
-      runner_->requests().StartTraversal(std::move(traversal), *provisional_));
+  provisional_->SetNumber(runner_->requests().StartTraversal(
+      std::move(traversal), *provisional_, /*of_frame=*/parent_ != nullptr));
   dispatch_navigate_event();
   return true;
 }
@@ -3685,7 +3686,8 @@ uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
 void PageFrame::RecordOriginAgentClusterRequest(
     const GURL& url,
     OriginAgentClusterValue requested,
-    bool refused_after_frame_host_picked) {
+    bool refused_after_frame_host_picked,
+    bool of_frame) {
   const url::Origin origin = url::Origin::Create(url);
   if (!MayAskForOriginAgentCluster(origin)) {
     return;
@@ -3711,8 +3713,10 @@ void PageFrame::RecordOriginAgentClusterRequest(
       }
     }
   }
-  // Only a frame's response is refused so, in its page's browsing instance.
-  if (refused_after_frame_host_picked && parent_) {
+  // A frame's response, in its page's browsing instance. The top-level frame
+  // keeps its document where Chrome would commit its error page, and so its
+  // browsing instance.
+  if (refused_after_frame_host_picked && of_frame) {
     clusters.RegisterResponse(top.browsing_instance_, origin, requested);
   }
 }

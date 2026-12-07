@@ -67,13 +67,9 @@ void DocumentLoader::TookBody(size_t size) {
   }
 }
 
-void DocumentLoader::OnAgentClusterRequest(
-    const GURL& url,
-    OriginAgentClusterValue requested,
-    bool refused_after_frame_host_picked) {
+void DocumentLoader::OnAgentClusterRequest(OriginAgentClusterValue requested) {
+  // The document commits with it, as the top-level frame has recorded it.
   origin_agent_cluster_ = requested;
-  frame_->RecordOriginAgentClusterRequest(url, requested,
-                                          refused_after_frame_host_picked);
 }
 
 void DocumentLoader::OnIsolation(const PageIsolation& isolation) {

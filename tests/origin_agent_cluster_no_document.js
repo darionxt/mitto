@@ -26,12 +26,16 @@
     frame.src = `${origin}/oac?${new URLSearchParams({ id, ...params })}`;
     return { frame, id };
   }
-  // A frame's originAgentCluster, of a response that asks for `header`, if any.
-  async function open(origin, header) {
+  // A frame, under the iframe's sandbox if `sandbox`, and its originAgentCluster, of a response that asks for
+  // `header`, if any.
+  async function open(origin, header, { sandbox = false } = {}) {
     const { frame, id } = frameOf(origin, header === undefined ? {} : { h: header });
+    if (sandbox) {
+      frame.sandbox = "allow-scripts";
+    }
     const oac = wait(`${id} oac`);
     document.body.append(frame);
-    return oac;
+    return { frame, oac: await oac };
   }
   // A frame whose response makes no document, or that the browser refuses: once its server has answered, the browser
   // takes a while to take the response in, as nothing tells the page when it has.
@@ -45,17 +49,16 @@
   }
 
   const record = {};
-  const cases = [
+  let port = 1;
+  const noDocument = [
     ["204", { s: 204 }],
     ["205", { s: 205 }],
     ["download", { cd: "attachment" }],
-    ["failed download", { cd: "attachment", s: 404 }],
   ];
-  let port = 1;
-  for (const [name, params] of cases) {
+  for (const [name, params] of [...noDocument, ["failed download", { cd: "attachment", s: 404 }]]) {
     const origin = ip(port++);
     await answered(origin, { h: "?0", ...params });
-    record[`${name} ?0 then none, ?0`] = [await open(origin), await open(origin, "?0")];
+    record[`${name} ?0 then none, ?0`] = [(await open(origin)).oac, (await open(origin, "?0")).oac];
   }
   for (const [name, params] of [
     ["X-Frame-Options", { x: "DENY" }],
@@ -63,7 +66,24 @@
   ]) {
     const origin = ip(port++);
     await answered(origin, { h: "?0", ...params });
-    record[`${name} ?0 then none`] = await open(origin);
+    record[`${name} ?0 then none`] = (await open(origin)).oac;
+  }
+
+  // A sandboxed frame counts for the origin that its opaque one comes from while it is there, as the walk of the frames
+  // at the origin's first request compares precursors, but leaves no entry of the origin in the session history. Once
+  // it has gone, a frame that asks for ?0 is the first to ask, and finds nothing, unless a response that made no
+  // document asked while the sandboxed frame was there.
+  const sandboxedThenRemoved = async (origin, between) => {
+    const sandboxed = await open(origin, undefined, { sandbox: true });
+    await between(origin);
+    sandboxed.frame.remove();
+    return [sandboxed.oac, (await open(origin, "?0")).oac];
+  };
+  record["sandboxed none removed then ?0"] = await sandboxedThenRemoved(ip(port++), async () => {});
+  for (const [name, params] of noDocument) {
+    record[`sandboxed none, ${name} ?0, removed then ?0`] = await sandboxedThenRemoved(ip(port++), (origin) =>
+      answered(origin, { h: "?0", ...params }),
+    );
   }
   return record;
 })()

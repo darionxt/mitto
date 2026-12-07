@@ -127,9 +127,7 @@ class DocumentLoader final : public PageRequests::Client,
   void StopLoading();
 
   // PageRequests::Client, for the navigation:
-  void OnAgentClusterRequest(const GURL& url,
-                             OriginAgentClusterValue requested,
-                             bool refused_after_frame_host_picked) override;
+  void OnAgentClusterRequest(OriginAgentClusterValue requested) override;
   void OnIsolation(const PageIsolation& isolation) override;
   void OnPermissionsPolicy(PermissionsPolicyHeaders headers) override;
   void OnResponseStarted(const PageResponseStarted& response) override;

@@ -193,7 +193,7 @@ def test_frames_take_chrome_s_agent_clusters(ports: list[int]) -> None:
 def test_frames_whose_response_makes_no_document_leave_chrome_s_agent_clusters() -> None:
     expected = _AS_CHROME["frames without a document"]
     with (
-        _serving(7) as ports,
+        _serving(11) as ports,
         _session() as session,
         session._open_page(  # pyright: ignore[reportPrivateUsage]
             f"http://127.0.0.1:{ports[0]}/app/page?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS

@@ -2982,19 +2982,14 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
   // the object's fallback content would drain its body, as
   // NavigationRequest::OnResponseStarted() asks IsFailedDownload() first.
   if (request.is_navigation() && !MakesDocument(event)) {
-    // A download that fails renders Chrome's error page, for which
-    // SelectFrameHostForOnResponseStarted() picks the frame host before it
-    // fails, but for an object's, whose fallback content shows instead.
-    SendAgentClusterRequest(
-        request, event,
-        /*refused_after_frame_host_picked=*/!IsSuccessfulStatus(
-            event.status) &&
-            !RendersObjectFallback(request, event));
     if (!IsSuccessfulStatus(event.status)) {
-      FailDownloadNavigation(request, event);
-    } else if (!BlocksNavigationResponseByCsp(request, event)) {
-      // Once CheckContentSecurityPolicy() has passed the response, as for
-      // one that makes a document.
+      FailDownload(request, event);
+      return;
+    }
+    SendAgentClusterRequest(request, event);
+    // Once CheckContentSecurityPolicy() has passed the response, as for one
+    // that makes a document.
+    if (!BlocksNavigationResponseByCsp(request, event)) {
       DropNavigation(request, event);
     }
     return;
@@ -3054,7 +3049,7 @@ bool PageHost::RendersObjectFallback(const Request& request,
   // NavigationRequest::ShouldRenderFallbackContentForResponse(): an object's
   // response whose status is not a success makes no document: its body drains
   // and the object shows its fallback content, but for one that would be a
-  // download, which fails first (FailDownloadNavigation()) and shows the
+  // download, which fails first (FailDownload()) and shows the
   // fallback content with no body read.
   const auto frame = frame_navigation_responses_.find(request.number());
   return frame != frame_navigation_responses_.end() &&
@@ -3102,6 +3097,25 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
     // until the browser's cancel reaches it.
     AbandonFromLaterTask(request.number());
   }
+}
+
+void PageHost::FailDownload(Request& request, const RequestEvent& event) {
+  // An object's fallback content gets no frame host, and no embedder policy
+  // checks it.
+  const bool rendered = !RendersObjectFallback(request, event);
+  if (const auto frame = frame_navigation_responses_.find(request.number());
+      rendered && frame != frame_navigation_responses_.end() &&
+      BlocksFrameNavigation(
+          request, event, FrameEmbedderPolicyOf(frame->second.parent, event))) {
+    // EnforceCOEP() and CheckResponseAdherenceToCoep(), before the frame host
+    // is picked.
+    SendAgentClusterRequest(request, event);
+    BlockFrameNavigation(request, net::ERR_BLOCKED_BY_RESPONSE);
+    return;
+  }
+  SendAgentClusterRequest(request, event,
+                          /*refused_after_frame_host_picked=*/rendered);
+  FailDownloadNavigation(request, event);
 }
 
 void PageHost::FailDownloadNavigation(Request& request,
@@ -3181,15 +3195,12 @@ void PageHost::FinishSniffing(Request& request) {
                                   !IsSupportedMimeType(sniffing.sniffed))) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
-    // As for one that is not sniffed.
-    SendAgentClusterRequest(
-        request, sniffing.response,
-        /*refused_after_frame_host_picked=*/!IsSuccessfulStatus(
-            sniffing.response.status) &&
-            !RendersObjectFallback(request, sniffing.response));
     if (!IsSuccessfulStatus(sniffing.response.status)) {
-      FailDownloadNavigation(request, sniffing.response);
-    } else if (!BlocksNavigationResponseByCsp(request, sniffing.response)) {
+      FailDownload(request, sniffing.response);
+      return;
+    }
+    SendAgentClusterRequest(request, sniffing.response);
+    if (!BlocksNavigationResponseByCsp(request, sniffing.response)) {
       DropNavigation(request, sniffing.response);
     }
     return;

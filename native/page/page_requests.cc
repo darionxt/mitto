@@ -190,15 +190,18 @@ uint64_t PageRequests::StartWorkerScript(PageRequest request,
 
 uint64_t PageRequests::StartNavigation(uint64_t initiator,
                                        PageRequest request,
-                                       Client& client) {
+                                       Client& client,
+                                       bool of_frame) {
   const uint64_t number = Send(initiator, request);
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].of_frame = of_frame;
   return number;
 }
 
 uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
-                                      Client& client) {
+                                      Client& client,
+                                      bool of_frame) {
   const uint64_t context = Window::Current().DocumentId();
   const uint64_t number = sender_->SendRequest(
       context,
@@ -211,6 +214,7 @@ uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
   // of first, as of any navigation, or which it answers with a restore.
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].of_frame = of_frame;
   open_[number].may_restore = traversal.stored_document != kNoDocument;
   return number;
 }
@@ -739,8 +743,8 @@ void PageRequests::OnRestore(uint64_t number) {
   if (!open) {
     return;
   }
-  if (!open->may_restore || open->started || open->isolation_said ||
-      open->policy_said) {
+  if (!open->may_restore || open->started || open->agent_cluster_said ||
+      open->isolation_said || open->policy_said) {
     refuse_.Run(base::StrCat(
         {"a restore of request ", base::NumberToString(number),
          ", which is no traversal to a document that the back/forward cache "
@@ -779,11 +783,17 @@ void PageRequests::OnAgentClusterRequest(
     return;
   }
   open->agent_cluster_said = true;
+  open->agent_cluster_url = request.url;
   open->refused_after_frame_host_picked =
       request.refused_after_frame_host_picked;
+  // Chrome's browser took it in, whatever became of the frame since.
+  if (agent_cluster_recorder_) {
+    agent_cluster_recorder_.Run(url, request.requested,
+                                request.refused_after_frame_host_picked,
+                                open->of_frame);
+  }
   if (open->client) {
-    open->client->OnAgentClusterRequest(
-        url, request.requested, request.refused_after_frame_host_picked);
+    open->client->OnAgentClusterRequest(request.requested);
   }
 }
 
@@ -845,14 +855,17 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
                               base::NumberToString(response.number)}));
     return;
   }
-  // A navigation's response comes after its agent cluster request, and none
-  // comes of one that the Session refused.
+  // A navigation's response comes after its agent cluster request, at its
+  // URL, and none comes of one that the Session refused.
   if (open->navigation &&
-      (!open->agent_cluster_said || open->refused_after_frame_host_picked)) {
+      (!open->agent_cluster_said || open->refused_after_frame_host_picked ||
+       response.url != open->agent_cluster_url)) {
     refuse_.Run(base::StrCat(
         {"a response of navigation ", base::NumberToString(response.number),
-         open->agent_cluster_said ? ", which the Session said it refused"
-                                  : " before its agent cluster request"}));
+         !open->agent_cluster_said ? " before its agent cluster request"
+         : open->refused_after_frame_host_picked
+             ? ", which the Session said it refused"
+             : " at another URL than its agent cluster request's"}));
     return;
   }
   open->started = true;

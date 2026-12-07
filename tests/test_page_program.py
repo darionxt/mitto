@@ -2248,6 +2248,48 @@ def test_a_page_refuses_an_agent_cluster_request_of_a_request_that_is_not_a_navi
     )
 
 
+def test_a_page_refuses_a_response_at_another_url_than_its_agent_cluster_request(session: _Session) -> None:
+    session.start()
+    _ask_for_agent_cluster(session, 0, _DOCUMENT_URL, 2)
+
+    _respond(session, 0, "http://other.example.test/page", "text/html", navigation=False)
+
+    assert session.refusal() == "a response of navigation 0 at another URL than its agent cluster request's"
+
+
+_TRAVERSAL_REQUEST = 280
+_RESTORE = 283
+
+
+def test_a_page_refuses_a_restore_after_an_agent_cluster_request(session: _Session) -> None:
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, '"set"')
+    document = b"<title>Next</title>"
+    _respond(session, 1, "http://www.example.test/next", "text/html", navigation=True)
+    _body(session, 1, document)
+    assert session.receive() == (_DOCUMENT_STORED, _DOCUMENT)
+    assert session.receive() == (_CREDIT, struct.pack("<QI", 1, len(document)))
+    _end(session, 1)
+    assert session.receive() == (_LOADED, struct.pack("<Q", 3))
+    # A traversal back to the document that the back/forward cache keeps, which the Session may restore, until it says
+    # that a final response came.
+    session.send(_EVALUATE, struct.pack("<Q", 2) + b"history.back(); 'back'")
+    while (message := session.receive())[0] != _TRAVERSAL_REQUEST:
+        pass
+    number, _record, stored = struct.unpack("<QQQ", message[1][8:32])
+    assert stored == 2
+    _ask_for_agent_cluster(session, number, _DOCUMENT_URL)
+
+    session.send(_RESTORE, struct.pack("<Q", number))
+
+    assert session.refusal() == (
+        f"a restore of request {number}, which is no traversal to a document that the back/forward cache keeps"
+    )
+
+
 @pytest.mark.parametrize("value", [4, 5, 6])
 def test_a_page_lets_go_of_a_navigation_that_the_session_refused_after_its_agent_cluster_request(
     session: _Session, value: int

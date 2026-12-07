@@ -170,21 +170,26 @@ class PageFrame final : public NavigationClient, public Frame {
   // Chrome's browser dropped, which stays ongoing until then.
   void InformSubtreeAboutCanceledNavigation();
 
-  // What a loader of the frame calls.
-  //
   // NavigationRequest::CheckForIsolationOptIn(), as the final response of a
-  // navigation of the frame, at `url`, asks for `requested` and Chrome's
-  // browser has yet to decide what comes of it: the first time that the
-  // response's origin, where it may ask, asks for either agent cluster, each
-  // browsing instance where a document of the origin committed keeps the
-  // default isolation for it. And AddOriginAgentClusterStateIfNecessary() of
-  // a response that the Session refuses after Chrome's browser would have
-  // picked the frame host that commits it, if
-  // `refused_after_frame_host_picked`: the browsing instance keeps what it
-  // asked for, as for one that commits.
+  // navigation in the top-level frame's tree, a frame's if `of_frame`, at
+  // `url`, asks for `requested` and Chrome's browser has yet to decide what
+  // comes of it: the first time that the response's origin, where it may ask,
+  // asks for either agent cluster, each browsing instance where a document of
+  // the origin committed keeps the default isolation for it. And
+  // AddOriginAgentClusterStateIfNecessary() of a frame's response that the
+  // Session refuses after Chrome's browser would have picked the frame host
+  // that commits it, if `refused_after_frame_host_picked`: the browsing
+  // instance keeps what it asked for, as for one that commits. Of the
+  // top-level frame, which hears it whether or not the navigating frame is
+  // there still.
   void RecordOriginAgentClusterRequest(const GURL& url,
                                        OriginAgentClusterValue requested,
-                                       bool refused_after_frame_host_picked);
+                                       bool refused_after_frame_host_picked,
+                                       bool of_frame);
+  base::WeakPtr<PageFrame> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
+
+  // What a loader of the frame calls.
+  //
   // The response of `loader`'s navigation has come: the frame's document
   // stops loading and unloads, and a new context's document at `url` takes
   // its place, which this returns: an XMLDocument of `xml_content_type`
