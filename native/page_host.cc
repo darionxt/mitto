@@ -3179,6 +3179,13 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     AbortNotModifiedNavigation(request, event);
     return;
   }
+  // A download warns before anything checks it: a response that makes no
+  // document and is neither a 204 nor a 205, or one that the network service
+  // sniffs, once it has (FinishSniffing()).
+  if (request.is_navigation() && !MakesDocument(event) && event.status != 204 &&
+      event.status != 205) {
+    WarnIfDownloadWithheld(request);
+  }
   // NavigationRequest::OnResponseStarted() checks CSP Embedded Enforcement
   // first, before it decides whether the response makes a document, as a
   // 204, a 205, a download or an object's fallback content does not: now, or
@@ -3307,7 +3314,6 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   // AbortNotModifiedNavigation() drops before anything decides that.
   if (request.checks().downloads_withheld && event.status != 204 &&
       event.status != 205 && event.status != 304) {
-    WarnOfDownloadInSandbox();
     // The body reads on, as the network service's URLLoader fills its pipe,
     // until the browser's cancel reaches it.
     AbandonFromLaterTask(request.number());
@@ -3349,9 +3355,6 @@ void PageHost::FailDownloadNavigation(Request& request,
   // again, and the top-level frame keeps its document, where Chrome shows its
   // error page.
   request.set_keeps_document();
-  if (request.checks().downloads_withheld) {
-    WarnOfDownloadInSandbox();
-  }
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
     KeepFailedFrameNavigation(request, frame->second);
@@ -3402,20 +3405,25 @@ void PageHost::FinishSniffing(Request& request) {
     AbortNotModifiedNavigation(request, sniffing.response);
     return;
   }
-  // As in OnResponseStarted(), once the response reaches the browser.
-  if (request.is_navigation() &&
-      BlocksNavigationByEmbeddedEnforcement(request, sniffing.response)) {
-    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
-    return;
-  }
   // An attachment, or a sniffed type that Chrome does not show, such as
   // application/octet-stream for text/plain that holds binary bytes, or
   // MHTML, makes it a download, as download_utils::IsDownload() decides from
   // the type that the network service sniffed. Any other sniffed type reaches
   // the Page as the response's own, which its document takes.
-  if (request.is_navigation() && (IsAttachment(sniffing.response) ||
+  const bool download =
+      request.is_navigation() && (IsAttachment(sniffing.response) ||
                                   MustDownloadMimeType(sniffing.sniffed) ||
-                                  !IsSupportedMimeType(sniffing.sniffed))) {
+                                  !IsSupportedMimeType(sniffing.sniffed));
+  // As in OnResponseStarted(), once the response reaches the browser.
+  if (download) {
+    WarnIfDownloadWithheld(request);
+  }
+  if (request.is_navigation() &&
+      BlocksNavigationByEmbeddedEnforcement(request, sniffing.response)) {
+    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
+    return;
+  }
+  if (download) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     if (!IsSuccessfulStatus(sniffing.response.status)) {
@@ -3591,6 +3599,17 @@ void PageHost::PushConsoleError(std::string message) {
 void PageHost::PushDeferredConsole(std::vector<std::string> messages) {
   for (std::string& message : messages) {
     PushConsoleError(std::move(message));
+  }
+}
+
+void PageHost::WarnIfDownloadWithheld(const Request& request) {
+  // NavigationRequest::OnResponseStarted() calls
+  // RecordDownloadUseCountersPrePolicyCheck() for every response that the
+  // loader decided is a download, a failed one too, before CSP Embedded
+  // Enforcement, the MHTML and embedder policy checks and the parent's
+  // frame-src check of the response, which may refuse it after.
+  if (request.checks().downloads_withheld) {
+    WarnOfDownloadInSandbox();
   }
 }
 
@@ -5779,8 +5798,8 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
       }
     }
     // A blob: URL's download that a sandbox withholds warns as a response's
-    // does (DropNavigation()). A data: URL's ends with no word of whether it
-    // was a download (Known Gap).
+    // does (WarnIfDownloadWithheld()). A data: URL's ends with no word of
+    // whether it was a download (Known Gap).
     if (kind == PageLocalNavigationKind::kDownloaded &&
         ended->second.downloads_withheld) {
       WarnOfDownloadInSandbox();

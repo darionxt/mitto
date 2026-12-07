@@ -732,6 +732,10 @@ class PageHost final : public PageChannel::Delegate {
   // Chrome's warning of a navigation's download that a sandbox withholds,
   // the first in the life of the top-level document's page.
   void WarnOfDownloadInSandbox();
+  // That warning, for a response of `request`, a navigation, that is a
+  // download, as soon as it is known to be one, where a sandbox withholds
+  // its downloads, whatever comes of it after.
+  void WarnIfDownloadWithheld(const Request& request);
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,

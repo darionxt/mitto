@@ -3,10 +3,12 @@
 Each case is a page of one origin (A) whose own response sandboxes it, or that frames a child, of A or of another
 origin (B), whose response does, or whose element's csp attribute requires a sandbox of it, and frames under those.
 The page logs its frames' load events and where they ended, and each document that runs says its origin and what
-`document.domain = document.domain` did. The server keeps the Sec-Fetch-Site of each request for a child, a download or
-a 304, and whether the client read each download or closed its connection before its end. The expected values in
+`document.domain = document.domain` did. The server keeps the Sec-Fetch-Site of each request for a child, a download, a
+download that fails or a 304, and whether the client read each download or closed its connection before its end. The expected values in
 tests/data/csp_sandbox_cases.json are what headless Chrome for Testing 157.0.8103.79 gave for the same pages, the same
-twice, with the console of every frame of the page.
+twice, with the console of every frame of the page. Chrome's "Failed to load resource" lines, such as those of a download
+that fails, are left out: DevTools alone hears them, as FrameConsole::DidFailLoading() keeps them in the console's
+storage, no page's script sees them, and a Page logs none.
 """
 
 from __future__ import annotations
@@ -100,6 +102,11 @@ _JAVASCRIPT_URL = (
 )
 # A child that, once it has loaded, navigates itself to a download.
 _TO_ATTACHMENT = "<script>onload = () => setTimeout(() => { location.href = '/attachment?NAME'; }, 300);</script>"
+# The same to a download that fails, an attachment or MHTML, whose status is 404.
+_TO_FAILED = _TO_ATTACHMENT.replace("/attachment?", "/failed?")
+_TO_MHTML = _TO_ATTACHMENT.replace("/attachment?", "/mhtml?")
+# The same to a short download, all of whose body comes at once.
+_TO_SHORT = _TO_ATTACHMENT.replace("/attachment?", "/short?")
 # The frame's about:blank, which the page writes the child's script into once it has loaded.
 _ABOUT_BLANK_FRAME = (
     f'<iframe id=f csp="{_SANDBOX}" src="about:blank"'
@@ -245,6 +252,14 @@ _CASES: dict[str, tuple[str, int]] = {
     "download-304": (_frame("A", "name=unchanged&unchanged=1&csp=" + _Q(_SANDBOX)), 1500),
     "download-blob": (_frame("A", "name=blob&blob=1&csp=" + _Q(_SANDBOX)), 1500),
     "download-blob-into-frame": (_BLOB_TO_SANDBOXED_FRAME, 1500),
+    # Chrome warns of a download that a sandbox withholds before it checks the response, so a download that fails
+    # warns, a frame's MHTML too, which fails as no frame may hold one, and so does one that the frame's csp attribute
+    # refuses, as the download's response does not allow it. A required policy of no source list, such as a sandbox
+    # alone, any response holds, as Subsumes() takes it, so this one asks for img-src too. That download is a short one,
+    # as what the library reads of a long one that a frame's check refuses is not what this case is about.
+    "download-failed": (_frame("A", "name=failed&fail=1&csp=" + _Q(_SANDBOX)), 1500),
+    "download-failed-mhtml": (_frame("A", "name=mhtml&mhtml=1&csp=" + _Q(_SANDBOX)), 1500),
+    "download-embedded-enforcement": (_frame("A", "name=dlcsp&acf=*&short=1", csp=_SANDBOX + "; img-src 'none'"), 2500),
     # A frame's document whose response sandboxes its origin is in an agent cluster of that opaque origin, whatever
     # its response asks for, and leaves its URL's origin free to ask for one of its site later.
     "agent-cluster-opaque": (_frame("B", "name=opaque&oac=%3F0&csp=" + _Q("sandbox allow-scripts")), 1200),
@@ -291,7 +306,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         q = {key: values[0] for key, values in urllib.parse.parse_qs(query, keep_blank_values=True).items()}
         lines: list[tuple[str, str]] = []
         status = 200
-        if path in ("/child", "/attachment", "/unchanged"):
+        content_type = "text/html; charset=utf-8"
+        if path in ("/child", "/attachment", "/unchanged", "/failed", "/mhtml", "/short"):
             with self.server.observed:
                 self.server.asked.append(
                     [
@@ -307,7 +323,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(304)
             self.end_headers()
             return
-        if path == "/child":
+        if path == "/short":
+            lines.append(("Content-Disposition", f"attachment; filename={query}.bin"))
+            content_type = "application/octet-stream"
+            body = "data"
+        elif path in ("/failed", "/mhtml"):
+            status = 404
+            body = "missing"
+            if path == "/failed":
+                lines.append(("Content-Disposition", f"attachment; filename={query}.bin"))
+            else:
+                content_type = "multipart/related"
+        elif path == "/child":
             if "csp" in q:
                 lines.append(("Content-Security-Policy", q["csp"]))
             if "cspro" in q:
@@ -327,6 +354,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 body += _JAVASCRIPT_URL.replace("REPLACEMENT", json.dumps(_SAY_BODY.replace("NAME", name + "-js")))
             if "go" in q:
                 body += _TO_ATTACHMENT.replace("NAME", name)
+            if "fail" in q:
+                body += _TO_FAILED.replace("NAME", name)
+            if "mhtml" in q:
+                body += _TO_MHTML.replace("NAME", name)
+            if "short" in q:
+                body += _TO_SHORT.replace("NAME", name)
             if "unchanged" in q:
                 body += _TO_UNCHANGED
             if "blob" in q:
@@ -346,7 +379,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         for name, value in lines:
             self.send_header(name, value)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

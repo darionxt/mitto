@@ -685,6 +685,91 @@
    "console": [
     "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
    ]
+  },
+  "download-failed": {
+   "said": [
+    "frame load f /child?name=failed&fail=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "frame load f cross",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran failed http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=failed&fail=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/failed?failed",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
+   ]
+  },
+  "download-failed-mhtml": {
+   "said": [
+    "frame load f /child?name=mhtml&mhtml=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+    "parent load",
+    "frame load f cross",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran mhtml http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=mhtml&mhtml=1&csp=sandbox%20allow-scripts%20allow-same-origin",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/mhtml?mhtml",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
+   ]
+  },
+  "download-embedded-enforcement": {
+   "said": [
+    "frame load f /child?name=dlcsp&acf=*&short=1",
+    "parent load",
+    "frame load f cross",
+    "at end f cross"
+   ],
+   "ran": [
+    "child ran dlcsp http://{A} SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   ],
+   "asked": [
+    [
+     "{A}",
+     "/child?name=dlcsp&acf=*&short=1",
+     "same-origin"
+    ],
+    [
+     "{A}",
+     "/short?dlcsp",
+     "same-origin"
+    ]
+   ],
+   "downloads": {},
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details.",
+    "Refused to display 'http://{A}/' in a frame. The embedder requires it to enforce the following Content Security Policy: 'sandbox allow-scripts allow-same-origin; img-src 'none''. However, the frame neither accepts that policy using the Allow-CSP-From header nor delivers a Content Security Policy which is at least as strong as that one."
+   ]
   }
  }
 }
