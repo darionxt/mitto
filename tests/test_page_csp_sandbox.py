@@ -124,6 +124,13 @@ _TO_BLOB = (
     "<script>onload = () => setTimeout(() => { location.href = URL.createObjectURL("
     "new Blob(['data'], {type: 'application/octet-stream'})); }, 300);</script>"
 )
+# The page makes a frame whose sandbox attribute withholds downloads and sends it to a blob: URL that is a download.
+_BLOB_TO_SANDBOXED_FRAME = (
+    "<script>addEventListener('DOMContentLoaded', () => {"
+    " const f = document.createElement('iframe'); f.id = 'f'; f.sandbox = 'allow-scripts allow-same-origin';"
+    " f.src = URL.createObjectURL(new Blob(['data'], {type: 'application/octet-stream'}));"
+    " document.body.append(f); });</script>"
+)
 # A top-level child that goes back once it has loaded, with no favicon to ask for.
 _BACK = '<link rel=icon href="data:,"><script>onload = () => setTimeout(() => history.back(), 100);</script>'
 # What a child says of its agent cluster.
@@ -237,6 +244,7 @@ _CASES: dict[str, tuple[str, int]] = {
     # A 304 is no download, and a blob: URL's download warns as a response's does.
     "download-304": (_frame("A", "name=unchanged&unchanged=1&csp=" + _Q(_SANDBOX)), 1500),
     "download-blob": (_frame("A", "name=blob&blob=1&csp=" + _Q(_SANDBOX)), 1500),
+    "download-blob-into-frame": (_BLOB_TO_SANDBOXED_FRAME, 1500),
     # A frame's document whose response sandboxes its origin is in an agent cluster of that opaque origin, whatever
     # its response asks for, and leaves its URL's origin free to ask for one of its site later.
     "agent-cluster-opaque": (_frame("B", "name=opaque&oac=%3F0&csp=" + _Q("sandbox allow-scripts")), 1200),

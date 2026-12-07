@@ -2058,6 +2058,13 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
     }
     return false;
   }
+  // DidChangeFramePolicy(), as for a navigation through the Session: the
+  // browser takes the frame's sandbox as the navigation starts, which decides
+  // whether a download is withheld.
+  if (parent_ &&
+      WithholdsDownloads(PendingSandboxFlags()) != sent_downloads_sandboxed_) {
+    SendFrameAttributes(WithholdsDownloads(PendingSandboxFlags()));
+  }
   // The Session takes what the document inherits of its initiator now.
   blob_navigation_document_ = window_->DocumentId();
   runner_->send().Run(EncodeAboutBlankNavigation(
