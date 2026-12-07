@@ -759,7 +759,12 @@ std::optional<std::string> HeaderValue(std::string_view lines,
     // HttpUtil::TrimLWS(), which takes spaces and tabs alone for white space.
     const std::string_view item =
         base::TrimString(line.substr(colon + 1), " \t", base::TRIM_ALL);
-    value = value ? base::StrCat({*value, ", ", item}) : std::string(item);
+    // In place, so that many lines of a name take linear time.
+    if (value) {
+      base::StrAppend(&*value, {", ", item});
+    } else {
+      value.emplace(item);
+    }
   }
   return value;
 }
