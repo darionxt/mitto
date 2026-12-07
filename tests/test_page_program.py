@@ -1051,7 +1051,7 @@ _FETCH_KIND = 2
 _NAVIGATION_KIND = 3
 _CANCEL = 17
 _ERR_ABORTED = -3
-_ERR_BLOCKED_BY_RESPONSE = -20
+_ERR_BLOCKED_BY_RESPONSE = -27
 
 
 def _loaded(session: _Session, url: str = _DOCUMENT_URL, connection: tuple[int, float] = (0, 0.0)) -> None:
@@ -2591,11 +2591,11 @@ def test_a_page_names_an_opaque_mixed_page_of_another_process_by_no_url(session:
         "const f = document.createElement('iframe'); f.sandbox = 'allow-scripts';"
         " f.src = 'https://www.example.test/frame'; document.body.append(f); 1",
     )
-    _respond(session, middle_request, "https://www.example.test/frame", "text/html")
+    _respond(session, middle_request, "https://www.example.test/frame", "text/html", navigation=True)
     _body(session, middle_request, b"<iframe src='https://elsewhere.test/inner'></iframe>")
     inner_request = struct.unpack_from("<Q", _next(session, _REQUEST), 8)[0]
     _end(session, middle_request)
-    _respond(session, inner_request, "https://elsewhere.test/inner", "text/html")
+    _respond(session, inner_request, "https://elsewhere.test/inner", "text/html", navigation=True)
     _body(session, inner_request, b"<p>inner</p>")
     _end(session, inner_request)
     # The inner frame loads first, as its parent's load waits for it.
