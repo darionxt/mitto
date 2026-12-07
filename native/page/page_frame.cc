@@ -592,6 +592,12 @@ void PageFrame::CommitErrorPageOfSoon(
   // credentialless.
   LocalNavigation navigation;
   navigation.url = GURL(kErrorPageUrl);
+  // NavigationRequest::GetOriginForURLLoaderFactoryUnchecked(): an opaque
+  // origin that comes of the URL that failed, as ComputeErrorPageProcess()
+  // gives a frame's error page kIsolatedProcess with
+  // kIsolateSubframeErrorPages, before it would keep that of a request that
+  // was blocked in the frame's process with an opaque origin of none.
+  navigation.origin = url::Origin::Create(failed.url).DeriveNewOpaqueOrigin();
   // In the session history as the navigation that failed would have gone.
   navigation.replace = failed.replace;
   navigation.reload = failed.reload;
@@ -1104,15 +1110,20 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       origin, OriginAgentClusterValue::kAbsent, Top().browsing_instance_);
   const bool origin_keyed = agent_cluster.origin_keyed || origin.opaque() ||
                             agent_isolated || isolated_by_dip;
+  // A frame's error page is in Chrome's process of error pages, which none of
+  // its documents shares, as that of an opaque origin of none.
+  const bool error_page = committed.source == PageDocumentSource::kErrorPage;
+  const RendererProcess process =
+      error_page ? RendererProcess()
+                 : RendererProcess{origin, navigation.sandboxed_process,
+                                   isolated_by_dip,
+                                   agent_cluster.origin_keyed_process};
   // DocumentLoader::CalculateOrigin() of CalculateOwnerFrame(): a srcdoc, or
   // an about:blank whose initiator is of its parent's origin, shares its
   // parent's SecurityOrigin, with the domain that document.domain sets on
   // either, unless a sandbox makes its origin opaque, and only where the
   // parent is a LocalFrame of the process that commits it, as one that
   // Document-Isolation-Policy isolates is not.
-  const RendererProcess process{origin, navigation.sandboxed_process,
-                                isolated_by_dip,
-                                agent_cluster.origin_keyed_process};
   const bool shares_parent_origin =
       parent_ && !committed.sandboxed_origin &&
       IsInSameProcess(parent_->window_->Process(), process) &&
@@ -1204,6 +1215,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     const v8::Context::Scope context_scope(context);
     document = Document::CreateHTML();
     window_->SetDocument(document);
+  }
+  if (error_page) {
+    window_->SetProcess(process);
   }
   current_.reset();
   replacement_has_record_ = false;

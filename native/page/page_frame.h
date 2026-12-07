@@ -664,8 +664,9 @@ class PageFrame final : public NavigationClient, public Frame {
     // initiator.
     PageDocumentCommitted committed;
     // Its document's origin and referrer policy, the parent document's for a
-    // srcdoc, the initiator's for an about:blank, and an opaque origin and
-    // the default for an error page, and its referrer, none for an error page.
+    // srcdoc, the initiator's for an about:blank, and an opaque origin that
+    // comes of the URL that failed and the default for an error page, and its
+    // referrer, none for an error page.
     url::Origin origin;
     FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
     // What the sandbox withholds from it, and whether its origin was

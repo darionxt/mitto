@@ -176,5 +176,22 @@
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP5' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP9' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
   ]
+ },
+ "error pages": {
+  "record": {
+   "failed download of the page's site, then ?0": true,
+   "failed download of another site, then ?0": true,
+   "refused by frame-src, of another site, then ?0": true
+  },
+  "uncaught": [
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"\". Protocols must match.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"\". Protocols must match.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"\". Protocols must match."
+  ],
+  "console": [
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'A2' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'A3' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP1' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
+  ]
  }
 }
