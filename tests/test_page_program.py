@@ -2111,7 +2111,6 @@ def test_a_page_refuses_mixed_content_that_no_navigation_of_its_frame_found(
 
 
 _IFRAME_KIND = 11
-_ERR_ABORTED = -3
 
 
 @pytest.mark.parametrize("case", ["let-go", "ended", "never-a-navigation", "of-its-own-document"])
