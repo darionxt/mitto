@@ -1,7 +1,5 @@
 #include "mitto/dom/html_plugin_element.h"
 
-#include <stdint.h>
-
 #include <algorithm>
 #include <map>
 #include <string>
@@ -18,7 +16,6 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
@@ -714,7 +711,7 @@ void PluginUpdates::UpdateLayoutTree() {
   // does, has the elements that the fallback shows attach in this pass, in
   // their places, as HTMLObjectElement::ReattachFallbackContent() reattaches
   // nothing in a style recalc, whose course lays that content out. Each place
-  // is worked out once, until a tree changes.
+  // is worked out once, until a script may have moved a node.
   ChildPlaces places;
   std::multimap<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>
       queue;
@@ -746,12 +743,13 @@ void PluginUpdates::UpdateLayoutTree() {
     cppgc::Persistent<HTMLPlugInElement>& element =
         attached.emplace_back(std::move(queue.begin()->second));
     queue.erase(queue.begin());
-    const uint64_t tree_version = DomTreeVersion();
+    const bool had_frame = element->ContentFrame();
     element->AttachLayoutTree();
-    if (DomTreeVersion() != tree_version) {
+    if (had_frame && !element->ContentFrame()) {
       // The frame that an object's fallback content takes away runs its
-      // unload handlers, which may move or remove those still queued: they
-      // take their places anew, and those that left the document go.
+      // unload handlers, the only script that an attach runs, which may move
+      // or remove those still queued, or change what a slot takes: they take
+      // their places anew, and those that left the document go.
       places = ChildPlaces();
       std::vector<cppgc::Persistent<HTMLPlugInElement>> pending;
       for (auto& [key, queued] : queue) {
