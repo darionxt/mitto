@@ -9,7 +9,9 @@ document to itself, and what touching another frame's document says, which names
 another process, as a data: URL's document under a frame that asked for an origin-keyed agent cluster is. A top-level
 document asks too, at http://127.0.0.1 and at an insecure name. tests/origin_agent_cluster_no_document.js asks in frames
 whose response makes no document, or that the browser refuses, an MHTML archive's that fails or one that
-X-Frame-Options or frame-ancestors refuses, and then in a later document of the same origin.
+X-Frame-Options or frame-ancestors refuses, and then in a later document of the same origin, in a page whose
+report-only policy reports each frame's request and response, also where a listener of the report of a response removes
+a sandboxed frame of its origin.
 
 tests/data/origin_agent_cluster_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same, with
 every host mapped to 127.0.0.1: each record, and the console's lines that name an agent cluster, sorted, with origins
@@ -62,6 +64,8 @@ class _Server(QuietServer):
         self.served = served
 
 
+# The line of a page whose report-only policy reports each frame's request and response.
+_REPORTS_FRAMES = ("Content-Security-Policy-Report-Only", "frame-src 'none'")
 # The lines of a frame's response that a query names.
 _LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-Security-Policy"}
 
@@ -69,8 +73,9 @@ _LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-S
 class _Handler(http.server.BaseHTTPRequestHandler):
     """Answers /oac?id=I&h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
     Origin-Agent-Cluster line H N times, and the status S, the Content-Type T and the lines that s=S, ct=T, cd, x and csp
-    name, for frame I, /served?I with whether a server answered frame I, /top?h=H&n=N with an empty document so, and any
-    other path with an empty document."""
+    name, for frame I, /served?I with whether a server answered frame I, /top?h=H&n=N with an empty document so,
+    /reported with an empty document whose report-only policy reports each frame, and any other path with an empty
+    document."""
 
     protocol_version = "HTTP/1.1"
 
@@ -94,6 +99,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             headers += [(name, params[key][0]) for key, name in _LINES.items() if key in params]
             if status in (204, 205):
                 body = b""
+        elif path == "/reported":
+            headers = [_REPORTS_FRAMES]
         elif path != "/top":
             headers = []
         self.send_response(status)
@@ -194,10 +201,10 @@ def test_frames_take_chrome_s_agent_clusters(ports: list[int]) -> None:
 def test_frames_whose_response_makes_no_document_leave_chrome_s_agent_clusters() -> None:
     expected = _AS_CHROME["frames without a document"]
     with (
-        _serving(12) as ports,
+        _serving(13) as ports,
         _session() as session,
         session._open_page(  # pyright: ignore[reportPrivateUsage]
-            f"http://127.0.0.1:{ports[0]}/app/page?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS
+            f"http://127.0.0.1:{ports[0]}/reported?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS
         ) as page,
     ):
         record = page.evaluate(_NO_DOCUMENT_CASES, timeout=_TIMEOUT_SECONDS)

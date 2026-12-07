@@ -160,12 +160,17 @@
    "sandboxed none, download ?0, removed then ?0": [
     true,
     true
+   ],
+   "sandboxed none, reported ?0 removes it on the response's report": [
+    2,
+    true
    ]
   },
   "console": [
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP1' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP10' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP11' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
+   "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP12' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP2' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP3' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",
    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'IP5' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin.",

@@ -89,5 +89,26 @@
       answered(origin, { h: "?0", ...params }),
     );
   }
+
+  // The page's report-only policy reports a frame's request, then its response, which the browser checks after it
+  // took in what the response asks for. A listener that removes a sandboxed frame of the origin on the response's
+  // report is too late for the walk of the frames at the origin's first request: the frame that asks for ?0 gets the
+  // default isolation that the walk gave the origin. The record holds the reports that came of the frame by its
+  // originAgentCluster, and that.
+  {
+    const origin = ip(port++);
+    const sandboxed = await open(origin, undefined, { sandbox: true });
+    let reports = 0;
+    const removeOnResponse = (event) => {
+      // Of another origin, whose URL the report cuts to its origin.
+      if (event.blockedURI === origin && ++reports === 2) {
+        sandboxed.frame.remove();
+      }
+    };
+    addEventListener("securitypolicyviolation", removeOnResponse);
+    const asking = await open(origin, "?0");
+    removeEventListener("securitypolicyviolation", removeOnResponse);
+    record["sandboxed none, reported ?0 removes it on the response's report"] = [reports, asking.oac];
+  }
   return record;
 })()

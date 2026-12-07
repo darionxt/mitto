@@ -1429,6 +1429,18 @@ class PageHost::Request final : public RequestClient {
   bool TakeAgentClusterRequest() {
     return !std::exchange(agent_cluster_request_sent_, true);
   }
+  bool agent_cluster_request_sent() const {
+    return agent_cluster_request_sent_;
+  }
+  // The violations of the response's check against the parent's frame-src
+  // that wait for the Page to hear its agent cluster request, which Chrome's
+  // browser took in before it checked.
+  void HoldViolations(std::vector<NavigationCspViolation> violations) {
+    std::ranges::move(violations, std::back_inserter(held_violations_));
+  }
+  std::vector<NavigationCspViolation> TakeHeldViolations() {
+    return std::exchange(held_violations_, {});
+  }
   // An object's navigation whose response falls back: the library reads its
   // body to its end and drops it, as Chrome's
   // ObjectNavigationFallbackBodyLoader drains it, then tells the Page.
@@ -1932,6 +1944,7 @@ class PageHost::Request final : public RequestClient {
   std::optional<NavigationPost> first_navigation_post_;
   bool keeps_document_ = false;
   bool agent_cluster_request_sent_ = false;
+  std::vector<NavigationCspViolation> held_violations_;
   // Whether the job holds a redirect for the Page to answer.
   bool holds_redirect_ = false;
   bool drains_for_fallback_ = false;
@@ -3070,6 +3083,7 @@ void PageHost::SendAgentClusterRequest(Request& request,
   sent.refused_after_frame_host_picked = refused_after_frame_host_picked;
   sent.url = event.url;
   channel_->Send(EncodeAgentClusterRequest(sent));
+  SendViolations(request.TakeHeldViolations());
 }
 
 void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
@@ -3416,16 +3430,24 @@ bool PageHost::BlocksNavigationResponseByCsp(Request& request,
   NavigationCspCheck check = CheckNavigationCsp(
       *csp, GURL(event.url), request.first_url(),
       /*has_followed_redirect=*/event.redirected, /*is_response_check=*/true);
-  SendViolations(std::move(check.violations));
+  // The Page hears the agent cluster request before the violations, as
+  // CheckForIsolationOptIn() comes before this check: those of a response
+  // that it allows, of report-only policies, wait for it, which the Session
+  // sends once it knows whether it refuses the response.
   if (check.result == NavigationCspResult::kAllowed) {
+    if (request.is_navigation() && !request.agent_cluster_request_sent()) {
+      request.HoldViolations(std::move(check.violations));
+    } else {
+      SendViolations(std::move(check.violations));
+    }
     return false;
   }
   // NavigationRequest::SelectFrameHostForOnResponseStarted() checks it after
-  // it picked the frame host, for a response that it renders: the Page hears
-  // so first. One that makes no document, for which none is picked, has told
-  // the Page already.
+  // it picked the frame host, for a response that it renders. One that makes
+  // no document, for which none is picked, has told the Page already.
   SendAgentClusterRequest(request, event,
                           /*refused_after_frame_host_picked=*/true);
+  SendViolations(std::move(check.violations));
   BlockFrameNavigation(request, NetErrorOf(check.result));
   return true;
 }
