@@ -4736,6 +4736,11 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetWorkerStarter(worker_starter_.get());
   if (source == PageDocumentSource::kInitialEmpty) {
     window.GetDocument().SetInitialEmptyDocument();
+    // FrameLoader::Init() commits it with an empty URL, which a child frame's
+    // document takes as about:blank, and a top-level one does not take.
+    if (!parent_) {
+      window.GetDocument().SetUrlIsNull();
+    }
     // The tab's initial entry, which the first navigation replaces, and a
     // child frame's own about:blank, which has none in the session history
     // until frames have entries of their own.

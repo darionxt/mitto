@@ -264,7 +264,10 @@ void Window::FailedAccessCheckFor(v8::Isolate* isolate, const Window& target) {
 std::u16string Window::SanitizedCrossDomainAccessErrorMessage(
     const Window* accessing,
     CrossDocumentAccessPolicy cross_document_access) const {
-  if (!accessing || !accessing->HasDocument() || !frame_) {
+  // Nor for a script of a document that has no URL, a top-level initial
+  // about:blank, whose window's Url() Blink finds null.
+  if (!accessing || !accessing->HasDocument() || !frame_ ||
+      accessing->GetDocument().UrlIsNull()) {
     return std::u16string();
   }
   if (cross_document_access == CrossDocumentAccessPolicy::kDisallowed) {
@@ -279,7 +282,8 @@ std::u16string Window::SanitizedCrossDomainAccessErrorMessage(
 std::u16string Window::CrossDomainAccessErrorMessage(
     const Window* accessing,
     CrossDocumentAccessPolicy cross_document_access) const {
-  if (!accessing || !accessing->HasDocument() || !frame_ || !HasDocument()) {
+  if (!accessing || !accessing->HasDocument() || !frame_ || !HasDocument() ||
+      accessing->GetDocument().UrlIsNull()) {
     return std::u16string();
   }
   const std::u16string message = base::StrCat(

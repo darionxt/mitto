@@ -2037,6 +2037,7 @@ std::u16string Document::NodeName() const {
 
 void Document::SetUrl(std::u16string url) {
   url_ = std::move(url);
+  url_is_null_ = false;
   url_origin_.reset();
   UpdateBaseUrl();
 }
@@ -2781,8 +2782,13 @@ void Document::Open(Window* entered_window,
     }
     const std::u16string spec = base::UTF8ToUTF16(url.possibly_invalid_spec());
     // Not for an about:srcdoc opener, whose frame's content its URL is not.
-    if (spec != url_ && !url.IsAboutSrcdoc()) {
-      SetUrlKeepingOrigin(spec);
+    if (!url.IsAboutSrcdoc()) {
+      if (spec != url_) {
+        SetUrlKeepingOrigin(spec);
+      }
+      // Document::SetURL() gives a document of no URL about:blank, though that
+      // is what it reports already, even where the opener has none either.
+      url_is_null_ = false;
     }
     // DidOpenDocumentInputStream(): the browser takes what the opener gave
     // the document.

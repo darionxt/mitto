@@ -576,6 +576,14 @@ class Document : public Node {
   // the document, which keeps its origin, as Blink's window keeps its security
   // origin, though about:blank does not say it.
   void SetUrlKeepingOrigin(std::u16string url);
+  // Whether the document has no URL, as Blink's Document::Url() is null for a
+  // top-level document that commits with an empty one, which
+  // DocumentInit::ShouldSetURL() leaves unset: the initial empty document that
+  // FrameLoader::Init() commits, until Document::SetURL() gives it one, which
+  // is about:blank at least. URL and documentURI give about:blank all the
+  // same, as Document::urlForBinding() does.
+  bool UrlIsNull() const { return url_is_null_; }
+  void SetUrlIsNull() { url_is_null_ = true; }
   // The canonical name of the encoding that the document's body decodes with,
   // as text_encoding_registry.h has it: UTF-8 for a document that no body
   // has decoded into yet, as Blink's DocumentEncodingData starts.
@@ -1255,6 +1263,7 @@ class Document : public Node {
   CompatibilityMode compat_mode_ = CompatibilityMode::kNoQuirks;
   bool compat_mode_locked_ = false;
   std::u16string url_ = u"about:blank";
+  bool url_is_null_ = false;
   std::string encoding_ = "UTF-8";
   bool encoding_detected_heuristically_ = false;
   bool saw_decoding_error_ = false;
