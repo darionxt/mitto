@@ -779,7 +779,6 @@
 {"test": "content-security-policy/media-src/media-src-blocked.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/media-src/media-src-redir-bug.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/meta/combine-header-and-meta-policies.sub.html", "subtest": "combine-header-and-meta-policies", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected (string) \"rgb(0, 0, 0)\" but got (undefined) undefined", "owner": "M9"},
-{"test": "content-security-policy/navigation/to-javascript-parent-initiated-parent-csp.html", "subtest": null, "chrome": null, "mitto": "FLAKY"},
 {"test": "content-security-policy/nonce-hiding/dangling-html-or-body.html", "subtest": "Nonces don't leak via CSS side-channels when a dangling body is injected.", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected (string) \"none\" but got (undefined) undefined", "owner": "M9"},
 {"test": "content-security-policy/nonce-hiding/dangling-html-or-body.html", "subtest": "Nonces don't leak via CSS side-channels when a dangling html is injected.", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected (string) \"none\" but got (undefined) undefined", "owner": "M9"},
 {"test": "content-security-policy/nonce-hiding/nonce-hiding-move-document.html", "subtest": "Nonce isn't lost on document move", "chrome": "PASS", "mitto": "FAIL: assert_equals: Style should apply expected (string) \"rgb(0, 255, 0)\" but got (undefined) undefined", "owner": "M9"},
