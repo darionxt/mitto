@@ -105,6 +105,10 @@ class DocumentLoader final : public PageRequests::Client,
   // The policies that the document takes as it commits, which its frame gives
   // it once it shows it, as Blink's DocumentLoader::CreateCSP() makes them
   // before the window binds them.
+  const std::vector<network::ContentSecurityPolicy>& content_security_policies()
+      const {
+    return content_security_policies_;
+  }
   std::vector<network::ContentSecurityPolicy> TakeContentSecurityPolicies() {
     return std::move(content_security_policies_);
   }

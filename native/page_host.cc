@@ -24,7 +24,9 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/values.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/cross_origin_resource_policy.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "mitto/fetch_rules.h"
 #include "mitto/frame_ancestors.h"
 #include "mitto/header_rules.h"
@@ -527,6 +529,16 @@ constexpr std::string_view kCredentialedSubresourceBlocked =
     "Subresource requests whose URLs contain embedded credentials (e.g. "
     "`https://user:pass@host/`) are blocked. See "
     "https://www.chromestatus.com/feature/5669008342777856 for more details.";
+
+// The warning of Chrome's browser for a download that a sandbox withholds,
+// which UseCounterPageLoadMetricsObserver gives as it records
+// kDownloadInSandbox.
+// Upstream: components/page_load_metrics/browser/observers/use_counter_page_load_metrics_observer.cc
+constexpr std::string_view kDownloadInSandbox =
+    "Download is disallowed. The frame initiating or instantiating the "
+    "download is sandboxed, but the flag \u2018allow-downloads\u2019 is not "
+    "set. See https://www.chromestatus.com/feature/5706745674465280 for more "
+    "details.";
 
 // NavigationRequest::CheckCredentialedSubresource(): whether a frame's
 // navigation to `url`, whose parent's document is at `parent_url`, is blocked:
@@ -1070,6 +1082,32 @@ bool MakesDocument(const RequestEvent& event) {
   }
   return mime_type.empty() ||
          (!MustDownloadMimeType(mime_type) && IsSupportedMimeType(mime_type));
+}
+
+// NavigationURLLoaderImpl::OnReceiveResponse(): whether the loader takes a
+// navigation's response for a download, which it decides before
+// NavigationRequest asks whether the status makes a document, so a 204 or a
+// 205 may be one too: an attachment, MHTML, or a type that Chrome does not
+// show. Any other response that the network service sniffs is decided by the
+// type that it sniffs (FinishSniffing()); a 204's or a 205's by the type that
+// URLLoader::DidRead() sniffs from its empty body at its end, so one of an
+// unknown type is text/plain, and application/octet-stream stays.
+// Upstream: content/browser/loader/navigation_url_loader_impl.cc
+// Upstream: services/network/url_loader.cc
+bool IsDownload(const RequestEvent& event) {
+  std::string mime_type = MimeTypeOf(event);
+  if (ShouldSniffContent(event, mime_type)) {
+    if (event.status != 204 && event.status != 205) {
+      return false;
+    }
+    std::string sniffed;
+    net::SniffMimeType(std::string_view(), GURL(event.url), mime_type,
+                       net::ForceSniffFileUrlsForHtml::kDisabled, &sniffed);
+    mime_type = std::move(sniffed);
+  }
+  return IsAttachment(event) ||
+         (!mime_type.empty() &&
+          (MustDownloadMimeType(mime_type) || !IsSupportedMimeType(mime_type)));
 }
 
 // network::ParseTimingAllowOrigin() and TimingAllowOriginCheck(): whether a
@@ -2351,7 +2389,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // document where its frame's element is credentialless as it starts, or its
   // parent's document is.
   bool credentialless_navigation = false;
-  bool downloads_withheld = context.downloads_sandboxed;
+  // A navigation downloads nothing where the sandbox of the document that
+  // starts it withholds downloads, as Chrome's renderer has it: its frame's,
+  // which the Page says, or the sandbox directive of its policies, which the
+  // library keeps.
+  bool downloads_withheld = ContextWithholdsDownloads(context);
   if (IsFrameNavigationKind(asked.kind)) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
@@ -2365,7 +2407,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     // The frame's sandbox holds its parent's, which the library knows.
     downloads_withheld = downloads_withheld ||
                          target->second.frame_downloads_sandboxed ||
-                         contexts_.at(frame_parent).downloads_sandboxed;
+                         ContextWithholdsDownloads(contexts_.at(frame_parent));
   }
   // The URLs that the frame's ancestors' documents last committed, which
   // document.open() does not change, and which IsSelfReferentialURL()
@@ -2505,11 +2547,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   } else if (!request_template) {
     net_error = net::ERR_NOT_IMPLEMENTED;
   } else if (document_origin.opaque() && !context.is_worker &&
-             context.parent == kNoDocument) {
+             context.parent == kNoDocument &&
+             !context.response_sandboxed_origin) {
     // The Page's first document, about:blank, which the Session did not load,
     // has no Initiator that a request can name. A frame's document of an
     // opaque origin, such as a data: URL's or Chrome's error page, asks as
-    // that origin, as a worker of a data: URL does.
+    // that origin, as a worker of a data: URL does, and so does a document
+    // whose policies sandbox the origin of its URL.
     net_error = net::ERR_ACCESS_DENIED;
   } else if (asked.mode == PageRequestMode::kSameOrigin &&
              !document_origin.IsSameOriginWith(url)) {
@@ -3161,6 +3205,12 @@ void PageHost::OnResponseStarted(Request& request, RequestEvent event) {
     AbortNotModifiedNavigation(request, event);
     return;
   }
+  // A download warns before anything checks it, a 204's or a 205's too, which
+  // makes no document either way; one that the network service sniffs, once
+  // it has (FinishSniffing()).
+  if (request.is_navigation() && IsDownload(event)) {
+    WarnIfDownloadWithheld(request);
+  }
   // NavigationRequest::OnResponseStarted() checks CSP Embedded Enforcement
   // first, before it decides whether the response makes a document, as a
   // 204, a 205, a download or an object's fallback content does not: now, or
@@ -3285,8 +3335,10 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
     channel_->Send(EncodeResponseEnded(ended));
   }
   request.ReadIfCredited();
+  // A 204 or a 205 is no download, nor is a 304, which
+  // AbortNotModifiedNavigation() drops before anything decides that.
   if (request.checks().downloads_withheld && event.status != 204 &&
-      event.status != 205) {
+      event.status != 205 && event.status != 304) {
     // The body reads on, as the network service's URLLoader fills its pipe,
     // until the browser's cancel reaches it.
     AbandonFromLaterTask(request.number());
@@ -3378,20 +3430,25 @@ void PageHost::FinishSniffing(Request& request) {
     AbortNotModifiedNavigation(request, sniffing.response);
     return;
   }
-  // As in OnResponseStarted(), once the response reaches the browser.
-  if (request.is_navigation() &&
-      BlocksNavigationByEmbeddedEnforcement(request, sniffing.response)) {
-    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
-    return;
-  }
   // An attachment, or a sniffed type that Chrome does not show, such as
   // application/octet-stream for text/plain that holds binary bytes, or
   // MHTML, makes it a download, as download_utils::IsDownload() decides from
   // the type that the network service sniffed. Any other sniffed type reaches
   // the Page as the response's own, which its document takes.
-  if (request.is_navigation() && (IsAttachment(sniffing.response) ||
+  const bool download =
+      request.is_navigation() && (IsAttachment(sniffing.response) ||
                                   MustDownloadMimeType(sniffing.sniffed) ||
-                                  !IsSupportedMimeType(sniffing.sniffed))) {
+                                  !IsSupportedMimeType(sniffing.sniffed));
+  // As in OnResponseStarted(), once the response reaches the browser.
+  if (download) {
+    WarnIfDownloadWithheld(request);
+  }
+  if (request.is_navigation() &&
+      BlocksNavigationByEmbeddedEnforcement(request, sniffing.response)) {
+    request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
+    return;
+  }
+  if (download) {
     // The Page never gets what was read.
     request.AddCredit(static_cast<uint32_t>(sniffing.body.size()));
     if (!IsSuccessfulStatus(sniffing.response.status)) {
@@ -3527,6 +3584,22 @@ bool PageHost::InheritsResponseSandbox(uint64_t document) const {
   return false;
 }
 
+// static
+bool PageHost::ContextSandboxesOrigin(const Context& context) {
+  return context.sandboxed_origin || context.response_sandboxed_origin;
+}
+
+// static
+bool PageHost::ContextWithholdsDownloads(const Context& context) {
+  return context.downloads_sandboxed ||
+         std::ranges::any_of(
+             context.policy_container->data,
+             [](const network::ContentSecurityPolicy& policy) {
+               return (policy.sandbox & SandboxFlags::kDownloads) !=
+                      SandboxFlags::kNone;
+             });
+}
+
 bool PageHost::BrowserDocumentLives(uint64_t document) const {
   const auto counts_as = [document](uint64_t id, const Context& context) {
     return context.replaced_first.value_or(id) == document;
@@ -3551,6 +3624,37 @@ void PageHost::PushConsoleError(std::string message) {
 void PageHost::PushDeferredConsole(std::vector<std::string> messages) {
   for (std::string& message : messages) {
     PushConsoleError(std::move(message));
+  }
+}
+
+void PageHost::WarnIfDownloadWithheld(const Request& request) {
+  // NavigationRequest::OnResponseStarted() calls
+  // RecordDownloadUseCountersPrePolicyCheck() for every response that the
+  // loader decided is a download, a failed one too, before CSP Embedded
+  // Enforcement, the MHTML and embedder policy checks and the parent's
+  // frame-src check of the response, which may refuse it after.
+  if (request.checks().downloads_withheld) {
+    WarnOfDownloadInSandbox();
+  }
+}
+
+void PageHost::WarnOfDownloadInSandbox() {
+  // NavigationRequest records kDownloadInSandbox for a download that the
+  // sandbox withholds, and its page's use counters warn of a feature the
+  // first time in the page's life, which goes on in the back/forward cache.
+  for (auto& [id, context] : contexts_) {
+    if (context.parent != kNoDocument || context.is_worker) {
+      continue;
+    }
+    if (!context.warned_download_in_sandbox) {
+      context.warned_download_in_sandbox = true;
+      PageEvent event;
+      event.type = MITTO_PAGE_EVENT_CONSOLE;
+      event.level = static_cast<int32_t>(ConsoleLevel::kWarning);
+      event.message = std::string(kDownloadInSandbox);
+      PushReport(std::move(event));
+    }
+    return;
   }
 }
 
@@ -5461,9 +5565,20 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     context.sandboxed_origin = true;
     context.origin = context.origin.DeriveNewOpaqueOrigin();
-  } else if (!top_level && contexts_.at(committed.parent).sandboxed_origin) {
+  } else if (!top_level &&
+             ContextSandboxesOrigin(contexts_.at(committed.parent))) {
+    // A frame's sandbox takes its parent's active sandbox flags, those of
+    // its policies too.
     Refuse("a document outside the sandbox of its parent");
     return;
+  }
+  // So do the policies that sandbox the origin of a document, its response's
+  // or the one that its parent required of it, or an about:blank's
+  // initiator's, as the policy container that it takes has them, and as the
+  // Page gives it: it asks as that origin, a top-level document too.
+  if (committed.source != PageDocumentSource::kReplacement &&
+      context.response_sandboxed_origin && !context.origin.opaque()) {
+    context.origin = context.origin.DeriveNewOpaqueOrigin();
   }
   // So does a sandbox that withholds downloads.
   if (committed.downloads_sandboxed && top_level) {
@@ -5471,7 +5586,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     return;
   }
   if (!committed.downloads_sandboxed && !top_level &&
-      contexts_.at(committed.parent).downloads_sandboxed) {
+      ContextWithholdsDownloads(contexts_.at(committed.parent))) {
     Refuse("a document outside the sandbox of its parent");
     return;
   }
@@ -5707,6 +5822,13 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
         PushNavigated(ended->second.url.spec(), 0, net::ERR_ABORTED);
       }
     }
+    // A blob: URL's download that a sandbox withholds warns as a response's
+    // does (WarnIfDownloadWithheld()). A data: URL's ends with no word of
+    // whether it was a download (Known Gap).
+    if (kind == PageLocalNavigationKind::kDownloaded &&
+        ended->second.downloads_withheld) {
+      WarnOfDownloadInSandbox();
+    }
     about_blank_navigations_.erase(ended);
     return;
   }
@@ -5775,6 +5897,14 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.url = url;
   started.origin = initiator->second.origin;
   started.response_sandboxed_origin = InheritsResponseSandbox(initiator_id);
+  // What withholds a blob: URL's download, as OnRequest() works it out for a
+  // frame's navigation: the initiator's sandbox, the frame's element's and
+  // its parent's.
+  const Context& current = contexts_.at(document);
+  started.downloads_withheld =
+      ContextWithholdsDownloads(initiator->second) ||
+      (!top_level && (current.frame_downloads_sandboxed ||
+                      ContextWithholdsDownloads(contexts_.at(current.parent))));
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
   started.cookie_url = CookieUrlOf(initiator->second);
@@ -6186,7 +6316,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       FetchChecks{
           .is_navigation = true,
           .downloads_withheld = context.frame_downloads_sandboxed ||
-                                contexts_.at(parent).downloads_sandboxed,
+                                ContextWithholdsDownloads(contexts_.at(parent)),
           .embedder_policy = contexts_.at(parent).coep,
           .document_isolation_policy = contexts_.at(parent).dip,
           .frame_ancestor_urls = std::move(frame_ancestor_urls),
