@@ -56,14 +56,6 @@ def page_program(native_library: Any) -> None:
         pytest.skip("no Page program beside the library")
 
 
-class _Server(QuietServer):
-    """A server of _Handler, which notes the IDs of the frames that it answered in a set that all the servers share."""
-
-    def __init__(self, served: set[str]) -> None:
-        super().__init__(("127.0.0.1", 0), _Handler)
-        self.served = served
-
-
 # The line of a page whose report-only policy reports each frame's request and response.
 _REPORTS_FRAMES = ("Content-Security-Policy-Report-Only", "frame-src 'none'")
 # The lines of a frame's response that a query names.
@@ -73,15 +65,10 @@ _LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-S
 class _Handler(http.server.BaseHTTPRequestHandler):
     """Answers /oac?id=I&h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
     Origin-Agent-Cluster line H N times, and the status S, the Content-Type T and the lines that s=S, ct=T, cd, x and csp
-    name, for frame I, /served?I with whether a server answered frame I, /top?h=H&n=N with an empty document so,
-    /reported with an empty document whose report-only policy reports each frame, and any other path with an empty
-    document."""
+    name, for frame I, /top?h=H&n=N with an empty document so, /reported with an empty document whose report-only
+    policy reports each frame, and any other path with an empty document."""
 
     protocol_version = "HTTP/1.1"
-
-    def _served(self) -> set[str]:
-        assert isinstance(self.server, _Server)
-        return self.server.served
 
     def do_GET(self) -> None:
         path, _, query = self.path.partition("?")
@@ -91,8 +78,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         body, content_type, status = _BLANK, "text/html", 200
         if path == "/oac.js":
             body, content_type, headers = _FRAME_SCRIPT, "text/javascript", []
-        elif path == "/served":
-            body, content_type, headers = b"yes" if query in self._served() else b"no", "text/plain", []
         elif path == "/oac":
             body, status = _FRAME, int(params.get("s", ["200"])[0])
             content_type = params.get("ct", [content_type])[0]
@@ -111,9 +96,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-        self.wfile.flush()
-        if path == "/oac" and "id" in params:
-            self._served().add(params["id"][0])
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
@@ -122,8 +104,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 @contextlib.contextmanager
 def _serving(count: int) -> Generator[list[int]]:
     """The ports of `count` servers of _Handler on 127.0.0.1, which poll often, so that they all shut down quickly."""
-    served: set[str] = set()
-    servers = [_Server(served) for _ in range(count)]
+    servers = [QuietServer(("127.0.0.1", 0), _Handler) for _ in range(count)]
     for server in servers:
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     try:

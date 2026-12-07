@@ -37,15 +37,27 @@
     document.body.append(frame);
     return { frame, oac: await oac };
   }
-  // A frame whose response makes no document, or that the browser refuses: once its server has answered, the browser
-  // takes a while to take the response in, as nothing tells the page when it has.
-  async function answered(origin, params) {
-    const { frame, id } = frameOf(origin, params);
+  // The reports of the frames of each origin, which the page's report-only policy makes of a frame's request and of its
+  // response, of another origin, whose URL the report cuts to its origin.
+  const reports = new Map();
+  addEventListener("securitypolicyviolation", (event) =>
+    reports.set(event.blockedURI, (reports.get(event.blockedURI) ?? 0) + 1),
+  );
+  // A frame whose response makes no document, or that the browser refuses, once the browser has taken its response in:
+  // as the page hears the report of its response, which the browser checks after it took it in, or, of one that fails
+  // before that check, as its error page loads.
+  async function answered(origin, params, { errorPage = false } = {}) {
+    const { frame } = frameOf(origin, params);
+    const reported = (reports.get(origin) ?? 0) + 2;
+    const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
     document.body.append(frame);
-    while ((await (await fetch(`/served?${id}`)).text()) !== "yes") {
-      await sleep(20);
+    if (errorPage) {
+      await loaded;
+      return;
     }
-    await sleep(1000);
+    while ((reports.get(origin) ?? 0) < reported) {
+      await sleep(10);
+    }
   }
 
   const record = {};
@@ -55,13 +67,13 @@
     ["205", { s: 205 }],
     ["download", { cd: "attachment" }],
   ];
-  for (const [name, params] of [
+  for (const [name, params, errorPage] of [
     ...noDocument,
-    ["failed download", { cd: "attachment", s: 404 }],
-    ["failed MHTML download", { ct: "multipart/related", s: 404 }],
+    ["failed download", { cd: "attachment", s: 404 }, true],
+    ["failed MHTML download", { ct: "multipart/related", s: 404 }, true],
   ]) {
     const origin = ip(port++);
-    await answered(origin, { h: "?0", ...params });
+    await answered(origin, { h: "?0", ...params }, { errorPage });
     record[`${name} ?0 then none, ?0`] = [(await open(origin)).oac, (await open(origin, "?0")).oac];
   }
   for (const [name, params] of [
@@ -98,17 +110,16 @@
   {
     const origin = ip(port++);
     const sandboxed = await open(origin, undefined, { sandbox: true });
-    let reports = 0;
+    let seen = 0;
     const removeOnResponse = (event) => {
-      // Of another origin, whose URL the report cuts to its origin.
-      if (event.blockedURI === origin && ++reports === 2) {
+      if (event.blockedURI === origin && ++seen === 2) {
         sandboxed.frame.remove();
       }
     };
     addEventListener("securitypolicyviolation", removeOnResponse);
     const asking = await open(origin, "?0");
     removeEventListener("securitypolicyviolation", removeOnResponse);
-    record["sandboxed none, reported ?0 removes it on the response's report"] = [reports, asking.oac];
+    record["sandboxed none, reported ?0 removes it on the response's report"] = [seen, asking.oac];
   }
   return record;
 })()
