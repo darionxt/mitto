@@ -157,6 +157,12 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
                                   bindings::ExceptionState& exception_state) {
   // Blink's observe(), with its messages. Its warnings go to the observer's
   // console while it has its context.
+  Performance* const performance = performance_.Get();
+  if (!performance) {
+    exception_state.ThrowTypeError(
+        "Window/worker may be destroyed? Performance target is invalid.");
+    return;
+  }
   const auto warn = [this](const std::string& message) {
     if (ExecutionContext* const context = GetExecutionContext()) {
       context->AddConsoleMessage(ConsoleLevel::kWarning, message);
@@ -223,7 +229,7 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
       // with std::sort, as Blink sorts them, in place, so that the list
       // holds each throughout.
       for (PerformanceEntry* const entry :
-           performance_->GetBufferedEntriesByType(kind)) {
+           performance->GetBufferedEntriesByType(kind)) {
         entries_.push_back(entry);
       }
       std::vector<PerformanceEntry*> entries = entries_.ToVector();
@@ -241,20 +247,22 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
   }
   requires_dropped_entries_ = true;
   if (is_registered_) {
-    performance_->UpdatePerformanceObserverFilterOptions();
+    performance->UpdatePerformanceObserverFilterOptions();
   } else {
-    performance_->RegisterPerformanceObserver(*this);
+    performance->RegisterPerformanceObserver(*this);
   }
   is_registered_ = true;
   if (is_buffered) {
-    performance_->ActivateObserver(*this);
+    performance->ActivateObserver(*this);
   }
 }
 
 void PerformanceObserver::Disconnect() {
   taken_entries_.clear();
   entries_.clear();
-  performance_->UnregisterPerformanceObserver(*this);
+  if (Performance* const performance = performance_.Get()) {
+    performance->UnregisterPerformanceObserver(*this);
+  }
   is_registered_ = false;
   filter_options_ = PerformanceEntry::kInvalid;
 }
@@ -281,7 +289,9 @@ bool PerformanceObserver::CanObserve(const PerformanceEntry& entry) const {
 void PerformanceObserver::EnqueuePerformanceEntry(PerformanceEntry& entry) {
   taken_entries_.clear();
   entries_.push_back(&entry);
-  performance_->ActivateObserver(*this);
+  if (Performance* const performance = performance_.Get()) {
+    performance->ActivateObserver(*this);
+  }
 }
 
 void PerformanceObserver::Deliver(

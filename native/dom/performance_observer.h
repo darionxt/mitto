@@ -89,7 +89,9 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   const CallbackRealms realms_;
   // Weak, as Blink's lifecycle observer holds it.
   const cppgc::WeakMember<ExecutionContext> context_;
-  const cppgc::Member<Performance> performance_;
+  // Weak, as Blink's, so that an observer that outlives its window keeps
+  // neither the timeline nor the window alive.
+  const cppgc::WeakMember<Performance> performance_;
   HeapVector<PerformanceEntry> entries_;
   // What the last takeRecords() took, until the observer is next used.
   HeapVector<PerformanceEntry> taken_entries_;

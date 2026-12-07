@@ -287,26 +287,32 @@ afterLoad(() => {
 """
 
 # A link prefetch that the policy allows or blocks, as content-security-policy/resource-hints/ tries one: the resource
-# entry that an observer gets says whether it was fetched. Its events come in any order, so the log is sorted.
+# entry that an observer gets says whether it was fetched. Its events come in any order, so the log is sorted, once the
+# link's event and the entry have come and a task after them has run, by which time a violation, queued before the
+# link's error, has come too.
 _PREFETCH = """
 afterLoad(() => {
   document.addEventListener('securitypolicyviolation', (e) => log('violation ' + e.violatedDirective + ' '
     + e.effectiveDirective + ' ' + e.blockedURI.replace(location.origin, 'A')));
+  let waiting = 2;
+  const came = () => {
+    if (--waiting === 0) setTimeout(() => { said.sort(); window.finished = true; });
+  };
   const link = document.createElement('link');
   link.rel = 'prefetch';
   link.href = '/r?n=prefetch&cors=1';
   link.crossOrigin = 'anonymous';
-  link.onload = () => log('link load');
-  link.onerror = () => log('link error');
+  link.onload = () => { log('link load'); came(); };
+  link.onerror = () => { log('link error'); came(); };
   const observer = new PerformanceObserver((list) => {
     for (const e of list.getEntriesByName(link.href)) {
       log('entry ' + e.initiatorType + ' ' + (e.requestStart > 0) + ' ' + (e.decodedBodySize > 0) + ' '
           + e.responseStatus);
+      came();
     }
   });
   observer.observe({entryTypes: ['resource']});
   document.head.appendChild(link);
-  setTimeout(() => { said.sort(); window.finished = true; }, 1000);
 });
 """
 
