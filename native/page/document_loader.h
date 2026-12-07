@@ -134,6 +134,9 @@ class DocumentLoader final : public PageRequests::Client,
   // Session's agent cluster request of it until its document commits, or the
   // navigation ends without one, which lets this go.
   bool HasCommittingOrigin(const url::Origin& origin) const;
+  // Whether the response has started and waits for the first piece of its
+  // body to commit with, as Chrome's browser has picked its frame host.
+  bool response_waits() const { return waiting_start_.has_value(); }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
   }

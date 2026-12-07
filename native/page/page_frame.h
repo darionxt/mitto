@@ -412,11 +412,22 @@ class PageFrame final : public NavigationClient, public Frame {
   // SiteInstance.
   uint64_t BrowsingInstanceOf(uint64_t document);
   // RenderFrameHostImpl::HasCommittingNavigationRequestForOrigin() and
-  // NavigationRequest::HasCommittingOrigin(), of the frame's navigation that
-  // the Session makes as the Page opens or that a document started: whether
-  // one has reached its response at a URL of `origin`, which has yet to
-  // commit, or failed there and its error page has yet to commit.
-  bool HasCommittingNavigationFor(const url::Origin& origin) const;
+  // NavigationRequest::HasCommittingOrigin(), as the walk of
+  // RecordOriginAgentClusterRequest() asks them of the frame: where the
+  // frame's navigation that the Session makes as the Page opens, or that a
+  // document started, has reached its response at a URL of `origin`, which
+  // has yet to commit, or failed there and its error page has yet to commit,
+  // its browsing instance keeps the default isolation for the origin in
+  // `clusters`. That is the frame's, `frame_browsing_instance`, until Chrome's
+  // browser picks the frame host as the response starts, and the one that
+  // the response commits in from then on, but for a new one, where the
+  // commit gives what the walk would, as the origin has asked by then.
+  void RegisterCommittingNavigations(const url::Origin& origin,
+                                     uint64_t frame_browsing_instance,
+                                     OriginAgentClusters& clusters) const;
+  // How a navigation that is not a traversal goes in the session history:
+  // the opening one, if `opening`, in place of the initial entry.
+  FrameLoadType LoadTypeOf(bool opening) const;
   // What Chrome's NavigationRequest decides of the agent cluster of a
   // document of `origin`, the one that it commits with, which a sandbox or a
   // data: URL may have made opaque, that commits in this frame in browsing

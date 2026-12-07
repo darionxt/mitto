@@ -2462,6 +2462,31 @@ def test_a_frame_s_navigation_counts_for_its_response_s_origin_from_its_agent_cl
     assert session.close() == 0
 
 
+@pytest.mark.parametrize(
+    ("script", "counts"),
+    [
+        pytest.param("location.href = '{url}'", False, id="to-a-new-browsing-instance"),
+        pytest.param("location.replace('{url}')", True, id="in-the-same-browsing-instance"),
+    ],
+)
+def test_a_top_level_response_that_has_started_counts_in_the_browsing_instance_it_commits_in(
+    session: _Session, script: str, counts: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    url = f"{_FRAME_ORIGIN}/next"
+    navigation = _run_for_request(session, 1, script.format(url=url) + "; 'set'")
+    # The page's navigation has its response at _FRAME_ORIGIN, which asks for nothing and has started: an XML
+    # document's, which waits for the first piece of its body, where Chrome's browser has picked its frame host.
+    _respond(session, navigation, url, "text/xml", navigation=True)
+
+    # A frame that the page adds asks for ?0, the origin's first request. The navigation counts in the browsing
+    # instance of the frame host that Chrome picked: the page's own for one that replaces the entry, so the frame is
+    # origin-keyed all the same, and a new one where the browser swaps proactively, so the frame is site-keyed.
+    assert _later_frame_s_agent_cluster(session, 2, agent_cluster=2) == json.dumps(counts)
+    assert session.close() == 0
+
+
 def test_the_page_s_opening_navigation_counts_for_its_response_s_origin_until_it_commits(session: _Session) -> None:
     session.start()
     # The response of the navigation that opens the Page, which asks for nothing, has reached Chrome's browser at
