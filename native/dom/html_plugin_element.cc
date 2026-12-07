@@ -1,5 +1,7 @@
 #include "mitto/dom/html_plugin_element.h"
 
+#include <stdint.h>
+
 #include <algorithm>
 #include <map>
 #include <string>
@@ -16,6 +18,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
@@ -710,8 +713,8 @@ void PluginUpdates::UpdateLayoutTree() {
   // to its fallback content as it attaches, as one whose image fails at once
   // does, has the elements that the fallback shows attach in this pass, in
   // their places, as HTMLObjectElement::ReattachFallbackContent() reattaches
-  // nothing in a style recalc, whose course lays that content out. No attach
-  // moves a node, so each place is worked out once.
+  // nothing in a style recalc, whose course lays that content out. Each place
+  // is worked out once, until a tree changes.
   ChildPlaces places;
   std::multimap<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>
       queue;
@@ -719,22 +722,50 @@ void PluginUpdates::UpdateLayoutTree() {
   // name them here.
   absl::flat_hash_set<const HTMLPlugInElement*> taken;
   std::vector<cppgc::Persistent<HTMLPlugInElement>> attached;
-  const auto take_awaiting = [this, &places, &queue, &taken] {
-    for (HTMLPlugInElement* const element : awaiting_attach_.ToVector()) {
-      if (element && element->IsConnected() &&
-          &element->GetDocument() == document_ &&
-          taken.insert(element).second) {
-        queue.emplace(TreeOrderKey(*element, places), element);
-      }
-    }
+  const auto in_document = [this](const HTMLPlugInElement& element) {
+    return element.IsConnected() && &element.GetDocument() == document_;
+  };
+  const auto take_awaiting = [&] {
+    std::vector<HTMLPlugInElement*> elements = awaiting_attach_.ToVector();
     awaiting_attach_.clear();
+    std::erase_if(elements, [&](HTMLPlugInElement* element) {
+      return !element || !in_document(*element) ||
+             !taken.insert(element).second;
+    });
+    // One alone has no order to take.
+    if (queue.empty() && elements.size() == 1) {
+      queue.emplace(std::vector<size_t>(), elements.front());
+      return;
+    }
+    for (HTMLPlugInElement* const element : elements) {
+      queue.emplace(TreeOrderKey(*element, places), element);
+    }
   };
   take_awaiting();
   while (!queue.empty()) {
     cppgc::Persistent<HTMLPlugInElement>& element =
         attached.emplace_back(std::move(queue.begin()->second));
     queue.erase(queue.begin());
+    const uint64_t tree_version = DomTreeVersion();
     element->AttachLayoutTree();
+    if (DomTreeVersion() != tree_version) {
+      // The frame that an object's fallback content takes away runs its
+      // unload handlers, which may move or remove those still queued: they
+      // take their places anew, and those that left the document go.
+      places = ChildPlaces();
+      std::vector<cppgc::Persistent<HTMLPlugInElement>> pending;
+      for (auto& [key, queued] : queue) {
+        pending.push_back(std::move(queued));
+      }
+      queue.clear();
+      for (cppgc::Persistent<HTMLPlugInElement>& queued : pending) {
+        if (in_document(*queued)) {
+          queue.emplace(TreeOrderKey(*queued, places), std::move(queued));
+        } else {
+          taken.erase(queued.Get());
+        }
+      }
+    }
     if (!awaiting_subtree_attach_.empty()) {
       CollectSubtreeAttaches();
       take_awaiting();
