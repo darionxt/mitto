@@ -7,7 +7,11 @@ first document of an origin fixes it for the later ones, also one under a sandbo
 that asked for a site-keyed agent cluster, whether a WebAssembly.Module goes between frames, or from a data: URL's
 document to itself, and what touching another frame's document says, which names the frame's origin only where it is in
 another process, as a data: URL's document under a frame that asked for an origin-keyed agent cluster is. A top-level
-document asks too, at http://127.0.0.1 and at an insecure name.
+document asks too, at http://127.0.0.1 and at an insecure name. tests/origin_agent_cluster_no_document.js asks in frames
+whose response makes no document, or that the browser refuses, an MHTML archive's that fails or one that
+X-Frame-Options or frame-ancestors refuses, and then in a later document of the same origin, in a page whose
+report-only policy reports each frame's request and response, also where a listener of the report of a response removes
+a sandboxed frame of its origin.
 
 tests/data/origin_agent_cluster_cases.json holds what headless Chrome for Testing 157.0.8103.79 gave for the same, with
 every host mapped to 127.0.0.1: each record, and the console's lines that name an agent cluster, sorted, with origins
@@ -34,6 +38,7 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 120
 _TESTS = Path(__file__).parent
 _CASES = (_TESTS / "origin_agent_cluster_cases.js").read_text()
+_NO_DOCUMENT_CASES = (_TESTS / "origin_agent_cluster_no_document.js").read_text()
 _FRAME_SCRIPT = (_TESTS / "origin_agent_cluster_frame.js").read_bytes()
 _FRAME = b'<!doctype html><title>oac</title><body><script src="/oac.js"></script>'
 _BLANK = b"<!doctype html><title>t</title><body>"
@@ -51,10 +56,17 @@ def page_program(native_library: Any) -> None:
         pytest.skip("no Page program beside the library")
 
 
+# The line of a page whose report-only policy reports each frame's request and response.
+_REPORTS_FRAMES = ("Content-Security-Policy-Report-Only", "frame-src 'none'")
+# The lines of a frame's response that a query names.
+_LINES = {"cd": "Content-Disposition", "x": "X-Frame-Options", "csp": "Content-Security-Policy"}
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
-    """Answers /oac?h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
-    Origin-Agent-Cluster line H N times, /top?h=H&n=N with an empty one so, and any other path with an empty
-    document."""
+    """Answers /oac?id=I&h=H&n=N with a document of tests/origin_agent_cluster_frame.js whose response has the
+    Origin-Agent-Cluster line H N times, and the status S, the Content-Type T and the lines that s=S, ct=T, cd, x and csp
+    name, for frame I, /top?h=H&n=N with an empty document so, /reported with an empty document whose report-only
+    policy reports each frame, and any other path with an empty document."""
 
     protocol_version = "HTTP/1.1"
 
@@ -63,18 +75,25 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         params = urllib.parse.parse_qs(query)
         values = [params["h"][0]] * int(params.get("n", ["1"])[0]) if "h" in params else []
         headers = [("Origin-Agent-Cluster", value) for value in values]
-        body, content_type = _BLANK, "text/html"
+        body, content_type, status = _BLANK, "text/html", 200
         if path == "/oac.js":
             body, content_type, headers = _FRAME_SCRIPT, "text/javascript", []
         elif path == "/oac":
-            body = _FRAME
+            body, status = _FRAME, int(params.get("s", ["200"])[0])
+            content_type = params.get("ct", [content_type])[0]
+            headers += [(name, params[key][0]) for key, name in _LINES.items() if key in params]
+            if status in (204, 205):
+                body = b""
+        elif path == "/reported":
+            headers = [_REPORTS_FRAMES]
         elif path != "/top":
             headers = []
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         for name, value in headers:
             self.send_header(name, value)
-        self.send_header("Content-Length", str(len(body)))
+        if status != 204:
+            self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
@@ -157,6 +176,23 @@ def test_frames_take_chrome_s_agent_clusters(ports: list[int]) -> None:
     # The console's message of each read by a removed frame's function: Blink's document-access policy for a frame in
     # the page's process, and the origins for one in a process of its origin's own.
     assert uncaught == expected["uncaught"]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_whose_response_makes_no_document_leave_chrome_s_agent_clusters() -> None:
+    expected = _AS_CHROME["frames without a document"]
+    with (
+        _serving(13) as ports,
+        _session() as session,
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            f"http://127.0.0.1:{ports[0]}/reported?{','.join(map(str, ports))}", timeout=_TIMEOUT_SECONDS
+        ) as page,
+    ):
+        record = page.evaluate(_NO_DOCUMENT_CASES, timeout=_TIMEOUT_SECONDS)
+        warnings = _warnings(page, _names(ports))
+
+    assert record == expected["record"]
+    assert warnings == expected["console"]
 
 
 @pytest.mark.usefixtures("page_program")

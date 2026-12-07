@@ -333,6 +333,13 @@ enum class PageMessage : uint32_t {
   // before the response starts, as Chrome's browser gives the renderer the
   // document's agent cluster and policy container.
   kIsolation = 300,
+  // To the Page: what a navigation's final response asks of its document's
+  // agent cluster with its Origin-Agent-Cluster header, as
+  // PageAgentClusterRequest says, once Chrome's browser would have recorded it
+  // as NavigationRequest::OnResponseStarted() does, and before anything else
+  // of the response: also for one that makes no document, or that the Session
+  // refuses then.
+  kAgentClusterRequest = 301,
   // To the Page: a redirect of a request of the Page that the Session would
   // follow, as PageRedirect says. The Page checks it as Blink's
   // ResourceLoader::WillFollowRedirect() does, and answers each one, with
@@ -953,6 +960,36 @@ struct PageIsolation {
   uint64_t navigation = kNavigationRequest;
   PageCrossOriginIsolation isolation = PageCrossOriginIsolation::kNone;
   PageEmbedderPolicy embedder_policy = PageEmbedderPolicy::kNone;
+};
+
+// network::mojom::OriginAgentClusterValue: what a navigation's final response
+// asks of its document's agent cluster with its Origin-Agent-Cluster header,
+// as network::ParseOriginAgentCluster() reads it: a Structured Field Item that
+// is a Boolean, with any parameters, `?1` for an origin-keyed agent cluster and
+// `?0` for a site-keyed one, and anything else, two lines too, for nothing.
+enum class OriginAgentClusterValue : uint8_t {
+  kAbsent = 0,
+  kTrue = 1,
+  kFalse = 2,
+};
+
+// What the final response of navigation `navigation`, at `url`, asks of its
+// document's agent cluster, which Chrome's browser records for the response's
+// origin as NavigationRequest::CheckForIsolationOptIn() does, whatever comes of
+// the response then. Its payload is the navigation's number, a byte whose bits
+// 0 and 1 hold `requested` and whose bit 2 says
+// `refused_after_frame_host_picked`, and the URL in UTF-8 as the rest.
+struct PageAgentClusterRequest {
+  uint64_t navigation = kNavigationRequest;
+  OriginAgentClusterValue requested = OriginAgentClusterValue::kAbsent;
+  // Whether the Session refuses the response after Chrome's browser would have
+  // picked the frame host that commits it, and so registered its request in
+  // the browsing instance, as NavigationRequest::
+  // SelectFrameHostForOnResponseStarted() does before it fails a download and
+  // checks the parent's frame-src, and before AncestorThrottle checks
+  // frame-ancestors and X-Frame-Options.
+  bool refused_after_frame_host_picked = false;
+  std::string url;
 };
 
 // A redirect of request `number` of the Page, to `new_url`, which the Session
@@ -1717,6 +1754,8 @@ struct FrameFromSession {
   PageUploadProgress upload_progress;
   // kIsolation.
   PageIsolation isolation;
+  // kAgentClusterRequest.
+  PageAgentClusterRequest agent_cluster_request;
   // kRestore: the number of the traversal request.
   uint64_t restore = 0;
   // kRedirect.
@@ -1784,6 +1823,7 @@ std::string EncodeRequestBodyCredit(const PageCredit& credit);
 std::string EncodeUploadProgress(const PageUploadProgress& progress);
 std::string EncodeUploadProgressTaken(uint64_t number);
 std::string EncodeIsolation(const PageIsolation& isolation);
+std::string EncodeAgentClusterRequest(const PageAgentClusterRequest& request);
 // The URL fits in a frame.
 std::string EncodeRedirect(const PageRedirect& redirect);
 std::string EncodeFollowRedirect(uint64_t number);

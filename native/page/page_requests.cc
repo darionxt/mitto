@@ -188,17 +188,22 @@ uint64_t PageRequests::StartWorkerScript(PageRequest request,
   return number;
 }
 
-uint64_t PageRequests::StartNavigation(uint64_t initiator,
-                                       PageRequest request,
-                                       Client& client) {
+uint64_t PageRequests::StartNavigation(
+    uint64_t initiator,
+    PageRequest request,
+    Client& client,
+    std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t number = Send(initiator, request);
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].frame_browsing_instance = frame_browsing_instance;
   return number;
 }
 
-uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
-                                      Client& client) {
+uint64_t PageRequests::StartTraversal(
+    PageTraversalRequest traversal,
+    Client& client,
+    std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t context = Window::Current().DocumentId();
   const uint64_t number = sender_->SendRequest(
       context,
@@ -211,6 +216,7 @@ uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
   // of first, as of any navigation, or which it answers with a restore.
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].frame_browsing_instance = frame_browsing_instance;
   open_[number].may_restore = traversal.stored_document != kNoDocument;
   return number;
 }
@@ -739,8 +745,8 @@ void PageRequests::OnRestore(uint64_t number) {
   if (!open) {
     return;
   }
-  if (!open->may_restore || open->started || open->isolation_said ||
-      open->policy_said) {
+  if (!open->may_restore || open->started || open->agent_cluster_said ||
+      open->isolation_said || open->policy_said) {
     refuse_.Run(base::StrCat(
         {"a restore of request ", base::NumberToString(number),
          ", which is no traversal to a document that the back/forward cache "
@@ -755,16 +761,63 @@ void PageRequests::OnRestore(uint64_t number) {
   }
 }
 
+void PageRequests::OnAgentClusterRequest(
+    const PageAgentClusterRequest& request) {
+  Open* const open = Find(request.navigation, "an agent cluster request");
+  if (!open) {
+    return;
+  }
+  // It comes first, once, of a final response that has yet to start.
+  if (!open->navigation || open->started || open->agent_cluster_said ||
+      open->isolation_said || open->policy_said) {
+    refuse_.Run(base::StrCat(
+        {"an agent cluster request of request ",
+         base::NumberToString(request.navigation),
+         ", which is not a navigation whose response has yet to start and "
+         "has said nothing yet"}));
+    return;
+  }
+  const GURL url(request.url);
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+    refuse_.Run(base::StrCat({"an agent cluster request of request ",
+                              base::NumberToString(request.navigation),
+                              " at a URL that is not valid"}));
+    return;
+  }
+  open->agent_cluster_said = true;
+  open->agent_cluster_url = request.url;
+  open->agent_cluster_requested = request.requested;
+  open->refused_after_frame_host_picked =
+      request.refused_after_frame_host_picked;
+  // Chrome's browser took it in, whatever became of the frame since, and of a
+  // frame's response that it refused, it had picked the frame host. The
+  // top-level frame keeps its document where Chrome would commit its error
+  // page, and so its browsing instance.
+  if (agent_cluster_recorder_) {
+    agent_cluster_recorder_.Run(url, request.requested);
+  }
+  if (request.refused_after_frame_host_picked &&
+      open->frame_browsing_instance && agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(url, request.requested,
+                                 *open->frame_browsing_instance);
+  }
+  if (open->client) {
+    open->client->OnAgentClusterRequest(request.requested);
+  }
+}
+
 void PageRequests::OnIsolation(const PageIsolation& isolation) {
   Open* const open = Find(isolation.navigation, "a cross-origin isolation");
   if (!open) {
     return;
   }
-  if (!open->navigation || open->started || open->isolation_said) {
+  if (!open->navigation || open->started || open->isolation_said ||
+      !open->agent_cluster_said || open->refused_after_frame_host_picked) {
     refuse_.Run(base::StrCat(
         {"a cross-origin isolation of request ",
          base::NumberToString(isolation.navigation),
-         ", which is not a navigation whose response has yet to start"}));
+         ", which is not a navigation whose response has yet to start, that "
+         "the Session has not refused, after its agent cluster request"}));
     return;
   }
   open->isolation_said = true;
@@ -778,11 +831,13 @@ void PageRequests::OnPermissionsPolicy(PagePermissionsPolicy policy) {
   if (!open) {
     return;
   }
-  if (!open->navigation || open->started || open->policy_said) {
+  if (!open->navigation || open->started || open->policy_said ||
+      !open->agent_cluster_said || open->refused_after_frame_host_picked) {
     refuse_.Run(base::StrCat(
         {"a permissions policy of request ",
          base::NumberToString(policy.navigation),
-         ", which is not a navigation whose response has yet to start"}));
+         ", which is not a navigation whose response has yet to start, that "
+         "the Session has not refused, after its agent cluster request"}));
     return;
   }
   open->policy_said = true;
@@ -809,7 +864,28 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
                               base::NumberToString(response.number)}));
     return;
   }
+  // A navigation's response comes after its agent cluster request, at its
+  // URL, and none comes of one that the Session refused.
+  if (open->navigation &&
+      (!open->agent_cluster_said || open->refused_after_frame_host_picked ||
+       response.url != open->agent_cluster_url)) {
+    refuse_.Run(base::StrCat(
+        {"a response of navigation ", base::NumberToString(response.number),
+         !open->agent_cluster_said ? " before its agent cluster request"
+         : open->refused_after_frame_host_picked
+             ? ", which the Session said it refused"
+             : " at another URL than its agent cluster request's"}));
+    return;
+  }
   open->started = true;
+  // SelectFrameHostForOnResponseStarted() picked the frame host of a frame's
+  // response that the Session passed, whatever became of the frame since.
+  if (open->navigation && open->frame_browsing_instance &&
+      agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(GURL(open->agent_cluster_url),
+                                 open->agent_cluster_requested,
+                                 *open->frame_browsing_instance);
+  }
   // ThreadableLoader::ResponseReceived(): a script's request that gets a
   // response with Cache-Control: no-store keeps a no-store page of its
   // context out of the back/forward cache.

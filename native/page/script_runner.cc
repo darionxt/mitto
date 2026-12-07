@@ -138,6 +138,14 @@ std::optional<std::string> ScriptRunner::Start(
   session_history_ = std::make_unique<SessionHistory>();
   // The top-level frame is the Page's first.
   frame_ = std::make_unique<PageFrame>(*this, /*id=*/1);
+  // The browser's record of each navigation's agent cluster request, and of
+  // each frame's response that it picked the frame host of, for the whole
+  // tree.
+  requests_->SetAgentClusterRecorders(
+      base::BindRepeating(&PageFrame::RecordOriginAgentClusterRequest,
+                          frame_->GetWeakPtr()),
+      base::BindRepeating(&PageFrame::RegisterOriginAgentClusterResponse,
+                          frame_->GetWeakPtr()));
   frame_->ExpectOpeningNavigation();
   // As Blink sets the time zone that its browser process reads.
   // Upstream: third_party/blink/renderer/core/timezone/timezone_controller.cc
@@ -383,6 +391,12 @@ void ScriptRunner::OnRedirect(PageRedirect redirect) {
 void ScriptRunner::OnIsolation(PageIsolation isolation) {
   RunTask(base::BindOnce(&PageRequests::OnIsolation,
                          base::Unretained(requests_.get()), isolation));
+}
+
+void ScriptRunner::OnAgentClusterRequest(PageAgentClusterRequest request) {
+  RunTask(base::BindOnce(&PageRequests::OnAgentClusterRequest,
+                         base::Unretained(requests_.get()),
+                         std::move(request)));
 }
 
 void ScriptRunner::OnRestore(uint64_t number) {

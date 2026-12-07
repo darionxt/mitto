@@ -1,12 +1,9 @@
-// What Chrome's browser decides of a document's agent cluster from the
-// Origin-Agent-Cluster header of its response: keyed by its origin or by its
-// site, and whether in a process of its origin's own, as the first document of
-// an origin in a browsing instance fixes it for the later ones there.
+// What Chrome's browser decides of a document's agent cluster from what the
+// Origin-Agent-Cluster header of its response asks for, which the Session
+// parses: keyed by its origin or by its site, and whether in a process of its
+// origin's own, as the first document of an origin in a browsing instance
+// fixes it for the later ones there.
 //
-// Upstream: services/network/public/cpp/origin_agent_cluster_parser.cc
-// Upstream: net/http/structured_headers.cc
-// Upstream: net/third_party/quiche/src/quiche/common/structured_headers.cc
-// Upstream: third_party/abseil-cpp/absl/strings/escaping.cc
 // Upstream: content/browser/security/cpsp/child_process_security_policy_impl.cc
 // Upstream: content/browser/renderer_host/navigation_request.cc
 
@@ -18,24 +15,13 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <string_view>
 #include <utility>
 
+#include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
 namespace mitto {
-
-// network::mojom::OriginAgentClusterValue: what a response asks for.
-enum class OriginAgentClusterValue { kAbsent, kTrue, kFalse };
-
-// network::ParseOriginAgentCluster(): a Structured Field Item that is a
-// Boolean, with any parameters, `?1` asking for an origin-keyed agent cluster
-// and `?0` for a site-keyed one, as net::structured_headers::ParseItem() reads
-// it, more leniently than RFC 8941 in a Decimal and a Byte Sequence; anything
-// else, such as the header given twice, which `header_value` joins with a
-// comma, asks for nothing.
-OriginAgentClusterValue ParseOriginAgentCluster(std::string_view header_value);
 
 // OriginAgentClusterIsolationState: whether an origin's agent cluster is keyed
 // by the origin, and whether its documents then have a process of its own,
