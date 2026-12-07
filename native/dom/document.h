@@ -517,6 +517,12 @@ class Document : public Node {
   // which an XPathResult's iterator compares.
   uint64_t DomTreeVersion() const { return dom_tree_version_; }
   void IncDOMTreeVersion() { ++dom_tree_version_; }
+  // A number that changes with each change that may move one of the
+  // document's nodes in flat tree order: to a child list, to a shadow host or
+  // to what a slot takes, which the plugin elements that a layout pass
+  // attaches compare, as a script that one's attach runs may move another.
+  uint64_t FlatTreeVersion() const { return flat_tree_version_; }
+  void IncFlatTreeVersion() { ++flat_tree_version_; }
   // Whether an XML declaration said standalone, as Blink's StandaloneStatus.
   enum class StandaloneStatus {
     kStandaloneUnspecified,
@@ -1216,6 +1222,7 @@ class Document : public Node {
 
   const bool is_html_;
   uint64_t dom_tree_version_ = 0;
+  uint64_t flat_tree_version_ = 0;
   // The origin it took from the document that made it, if any.
   std::optional<url::Origin> origin_;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;

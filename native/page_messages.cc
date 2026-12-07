@@ -255,7 +255,9 @@ bool IsRequestKind(uint8_t kind) {
          kind == static_cast<uint8_t>(PageRequestKind::kPing) ||
          kind == static_cast<uint8_t>(PageRequestKind::kEventSource) ||
          kind == static_cast<uint8_t>(PageRequestKind::kObject) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kEmbed);
+         kind == static_cast<uint8_t>(PageRequestKind::kEmbed) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kObjectImage) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -1068,6 +1070,23 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
                "mode of its own";
       }
       return std::nullopt;
+    // An object's or an embed's image goes as an image element's: in mode
+    // no-cors with credentials, or in mode cors with the credentials of its
+    // crossorigin, of the same origin or included.
+    case PageRequestKind::kObjectImage:
+    case PageRequestKind::kEmbedImage: {
+      const bool includes = credentials == PageCredentialsMode::kKindDefault ||
+                            credentials == PageCredentialsMode::kInclude;
+      const bool allowed =
+          (mode == PageRequestMode::kCors &&
+           (includes || credentials == PageCredentialsMode::kSameOrigin)) ||
+          ((is_default_mode || mode == PageRequestMode::kNoCors) && includes);
+      if (!allowed) {
+        return "an object's or an embed's image in a mode or credentials "
+               "mode that its kind never has";
+      }
+      return std::nullopt;
+    }
     // A font that a link preloads without crossorigin goes in mode no-cors,
     // where @font-face's goes in cors.
     case PageRequestKind::kFont:

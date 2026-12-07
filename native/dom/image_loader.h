@@ -1,10 +1,13 @@
-// The loader of an img's, an SVG image's or an image input's image, as Blink's
-// ImageLoader runs the HTML Standard's "update the image data": the URL it
-// chose, a microtask before the fetch unless the image is in the list of
-// available images, the document's load event held back meanwhile, load or
-// error from a task once the fetch ends, complete, and decode()'s promises. An
-// SVG image fires its events as Blink's SVGImageLoader does, and an image
-// input tells its type of the image's end as Blink's HTMLImageLoader does.
+// The loader of an img's, an SVG image's, an image input's, or an object's or
+// an embed's image, as Blink's ImageLoader runs the HTML Standard's "update
+// the image data": the URL it chose, a microtask before the fetch unless the
+// image is in the list of available images or the element is an object or an
+// embed, the document's load event held back meanwhile, load or error from a
+// task once the fetch ends, complete, and decode()'s promises. An SVG image
+// fires its events as Blink's SVGImageLoader does, and an image input tells
+// its type of the image's end as Blink's HTMLImageLoader does, which also
+// fires error at an object for a status of 400 or more, and has it show its
+// fallback content then, or load what came as its type.
 //
 // Upstream: third_party/blink/renderer/core/loader/image_loader.h
 // Upstream: third_party/blink/renderer/core/loader/image_loader.cc
@@ -39,6 +42,7 @@ class Document;
 class Element;
 class HTMLImageElement;
 class HTMLInputElement;
+class HTMLPlugInElement;
 class SVGImageElement;
 class Window;
 
@@ -61,6 +65,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   explicit ImageLoader(HTMLImageElement& element);
   explicit ImageLoader(SVGImageElement& element);
   explicit ImageLoader(HTMLInputElement& element);
+  // An object's or an embed's.
+  explicit ImageLoader(HTMLPlugInElement& element);
   ImageLoader(const ImageLoader&) = delete;
   ImageLoader& operator=(const ImageLoader&) = delete;
   ~ImageLoader();
@@ -99,6 +105,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
     image_content_for_image_document_ = &content;
   }
 
+  // Drops the image, and the load or error event that waits.
+  void ClearImage();
+
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
   void DataReceived(Resource& resource) override;
@@ -117,6 +126,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
     kImg,
     kSvgImage,
     kInput,
+    kObject,
+    kEmbed,
   };
 
   // Blink's LazyImageLoadState.
@@ -134,13 +145,18 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   void RunMicroTask(uint64_t task, UpdateFromElementBehavior behavior);
   void UpdateImageState(Resource* new_image_content);
   void SetImageWithoutConsideringPendingLoadEvent(Resource* new_image_content);
-  void ClearImage();
   void ClearFailedUrl() {
     failed_load_url_.clear();
     redirect_blocked_ = false;
   }
   GURL ImageSourceToUrl(const std::optional<std::u16string>& source) const;
   bool ShouldLoadImmediately(const GURL& url) const;
+  // CanReuseFromListOfAvailableImages(): the document has the image of `url`
+  // without an error, fetched as the element would fetch it.
+  bool IsInListOfAvailableImages(const GURL& url) const;
+  bool IsPluginElement() const {
+    return kind_ == ElementKind::kObject || kind_ == ElementKind::kEmbed;
+  }
   void QueuePendingErrorEvent();
   void QueuePendingLoadEvent();
   void CancelPendingLoadEvent();
@@ -155,7 +171,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool IsDocumentActive() const;
   // What the element gives, as Blink asks it of Element and of
   // HTMLImageElement: the URL srcset chose or src for an img, href for an
-  // SVG image, and the attributes of the request, which any element has.
+  // SVG image, data for an object, src for an image input and an embed, and
+  // the attributes of the request, which any element has.
   std::optional<std::u16string> ImageSourceURL() const;
   bool HasLazyLoadingAttribute() const;
   void DispatchLoadEvent();

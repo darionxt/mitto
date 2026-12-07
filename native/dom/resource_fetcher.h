@@ -98,6 +98,16 @@ struct FetchParameters {
   // Whether a srcset or a picture element chose an image's URL, as Blink's
   // ImageLoader and preload scanner make its request context IMAGE_SET.
   bool image_set = false;
+  // The destination of an object's or an embed's image, kObject or kEmbed,
+  // whose request context is OBJECT or EMBED, as Blink's ImageLoader sets
+  // them for an element that no srcset or picture chose for.
+  std::optional<FetchDestination> plugin_destination;
+  // Whether it skips service workers, as Blink's ImageLoader has a plugin
+  // element's image do, whatever chose its URL. A Page has no service
+  // workers, but a resource of a request that skips them serves no request
+  // that does not, nor the other way, as Resource::CanReuse() refuses with
+  // kPreventDifferentSkipServiceWorkerResourceReuse, on by default.
+  bool skip_service_worker = false;
   // Whether the Session upgrades its redirects to http: URLs, which
   // RequestResource() works out as Blink's
   // PopulateResourceRequestBeforeCacheAccess() does.

@@ -50,6 +50,11 @@ enum class FetchDestination {
   // Not the Fetch Standard's: an EventSource's, whose destination is empty,
   // of the Request Kind event_source.
   kEventSource,
+  // The image of an object or an embed element, as Blink's ImageLoader gives
+  // the element's destination, of the Request Kinds object_image and
+  // embed_image.
+  kObject,
+  kEmbed,
 };
 
 // The Fetch Standard's request mode, of those that a page's requests have.

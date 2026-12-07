@@ -455,6 +455,11 @@ enum class PageRequestKind : uint8_t {
   // an iframe's does.
   kObject = 20,
   kEmbed = 21,
+  // The images of an object and of an embed element of an image's type, to
+  // the destinations object and embed, which Blink's image loader asks for
+  // as an image element's.
+  kObjectImage = 22,
+  kEmbedImage = 23,
 };
 
 // Whether `kind` is that of a frame's navigation, an iframe's, an object's or

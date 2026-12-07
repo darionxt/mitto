@@ -11,8 +11,10 @@
 // for a script's look. The update loads a document, or any type that a frame
 // shows, in a frame that the element holds, by its type, else its URL's
 // extension, and nothing for a plugin's type, as a Page has no plugins. An
-// image's type gives a layout object of an image, whose image loader a Page
-// lacks (a Known Gap), and no plugin update.
+// image's type gives a layout object of an image and no plugin update: the
+// element's image loader, as Blink's HTMLImageLoader, loads the image with no
+// frame as the element gets its first layout object, and again as its URL
+// changes.
 //
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
@@ -36,6 +38,7 @@ namespace mitto {
 
 class Document;
 class HTMLInputElement;
+class ImageLoader;
 
 class HTMLPlugInElement : public HTMLFrameOwnerElement {
  public:
@@ -68,10 +71,21 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // is a Known Gap until a Page has styles.
   static bool IsInLaidOutFlatTree(const Element& element);
 
+  // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
+  // an image's type, null until the element first loads one.
+  ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
+
+  // HTMLPlugInElement::DispatchErrorEvent(): error at the element, and load,
+  // which its image loader fires too.
+  void DispatchErrorEvent();
+  void DispatchLoadEvent();
+
   // Node and Element:
+  void Trace(cppgc::Visitor* visitor) const override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
 
  protected:
   friend class PluginUpdates;
@@ -128,8 +142,10 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // element holds a frame, needs the document to reach the frame's origin.
   bool AllowedToLoadFrameUrl() const;
 
-  // HTMLPlugInElement::DispatchErrorEvent(): error at the element.
-  void DispatchErrorEvent();
+  // The element's image loader, made if it has none, runs the HTML
+  // Standard's "update the image data", as a new URL asks with
+  // `ignore_previous_error`.
+  void UpdateImageLoader(bool ignore_previous_error);
 
   // The update's OverrideFlashEmbedWithHTML(): a legacy Flash video embed's
   // URL becomes its HTML player's, of type text/html, as Chrome's renderer
@@ -182,6 +198,7 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // HTMLPlugInElement::LayoutEmbeddedContentForJSBindings().
   void UpdateForJSBindings();
 
+  cppgc::Member<ImageLoader> image_loader_;
   std::u16string url_;
   std::u16string service_type_;
   bool needs_plugin_update_ = true;

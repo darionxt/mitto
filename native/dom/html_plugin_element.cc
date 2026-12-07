@@ -1,6 +1,9 @@
 #include "mitto/dom/html_plugin_element.h"
 
+#include <stdint.h>
+
 #include <algorithm>
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,18 +16,21 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/image_loader.h"
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
 #include "url/url_constants.h"
@@ -259,6 +265,27 @@ Node::InsertionNotificationRequest HTMLPlugInElement::InsertedInto(
   return HTMLFrameOwnerElement::InsertedInto(insertion_point);
 }
 
+void HTMLPlugInElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLFrameOwnerElement::Trace(visitor);
+  visitor->Trace(image_loader_);
+}
+
+void HTMLPlugInElement::DidMoveToNewDocument(Document& old_document) {
+  if (image_loader_) {
+    image_loader_->ElementDidMoveToNewDocument();
+  }
+  HTMLFrameOwnerElement::DidMoveToNewDocument(old_document);
+}
+
+void HTMLPlugInElement::UpdateImageLoader(bool ignore_previous_error) {
+  if (!image_loader_) {
+    image_loader_ = bindings::MakeGarbageCollected<ImageLoader>(*this);
+  }
+  image_loader_->UpdateFromElement(ignore_previous_error
+                                       ? ImageLoader::kUpdateIgnorePreviousError
+                                       : ImageLoader::kUpdateNormal);
+}
+
 void HTMLPlugInElement::DidNotifySubtreeInsertionsToDocument() {
   // Not an iframe's: the element's frame comes from its plugin update.
 }
@@ -272,6 +299,7 @@ void HTMLPlugInElement::RemovedFrom(Node& insertion_point) {
 }
 
 void HTMLPlugInElement::AttachLayoutTree() {
+  const bool had_layout_object = has_layout_object_;
   if (has_layout_object_) {
     DetachLayoutTree();
   }
@@ -279,6 +307,12 @@ void HTMLPlugInElement::AttachLayoutTree() {
   if (!IsConnected() || !window || !window->GetFrame() ||
       !LayoutObjectIsNeeded()) {
     return;
+  }
+  // CustomStyleForLayoutObject(): an image's type loads its image as the
+  // style of its first layout object is worked out, at once, which holds the
+  // load event back.
+  if (!had_layout_object && IsImageType()) {
+    UpdateImageLoader(/*ignore_previous_error=*/false);
   }
   has_layout_object_ = true;
   if (UsesFallbackContent()) {
@@ -298,8 +332,8 @@ void HTMLPlugInElement::AttachLayoutTree() {
     GetDocument().IncrementLoadEventDelayCount();
     updates.LoadPluginsSoon();
   }
-  // An image's layout object, which a Page has no image loader for, is laid
-  // out with no plugin update.
+  // An image's layout object, whose image loader loads its image, is laid out
+  // with no plugin update.
   if (!layout_object_is_image_) {
     updates.ScheduleLayout(*this);
   }
@@ -510,6 +544,13 @@ void HTMLPlugInElement::DispatchErrorEvent() {
   DispatchEvent(event);
 }
 
+void HTMLPlugInElement::DispatchLoadEvent() {
+  bindings::EventInit init;
+  Event* const event = Event::Create(u"load", init);
+  event->SetTrusted(true);
+  DispatchEvent(event);
+}
+
 bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
                                             const std::u16string& mime_type) {
   if (url.is_empty() && mime_type.empty()) {
@@ -667,9 +708,70 @@ void PluginUpdates::CollectSubtreeAttaches() {
 
 void PluginUpdates::UpdateLayoutTree() {
   CollectSubtreeAttaches();
-  const std::vector<cppgc::Persistent<HTMLPlugInElement>> elements =
-      InTreeOrder(awaiting_attach_, *document_);
-  awaiting_attach_.clear();
+  // The elements attach in flat tree order, each once. An object that turns
+  // to its fallback content as it attaches, as one whose image fails at once
+  // does, has the elements that the fallback shows attach in this pass, in
+  // their places, as HTMLObjectElement::ReattachFallbackContent() reattaches
+  // nothing in a style recalc, whose course lays that content out. Each place
+  // is worked out once, until the flat tree changes.
+  ChildPlaces places;
+  uint64_t flat_tree_version = document_->FlatTreeVersion();
+  std::multimap<std::vector<size_t>, cppgc::Persistent<HTMLPlugInElement>>
+      queue;
+  // Those queued or attached, which `attached` holds while their addresses
+  // name them here.
+  absl::flat_hash_set<const HTMLPlugInElement*> taken;
+  std::vector<cppgc::Persistent<HTMLPlugInElement>> attached;
+  const auto in_document = [this](const HTMLPlugInElement& element) {
+    return element.IsConnected() && &element.GetDocument() == document_;
+  };
+  const auto take_awaiting = [&] {
+    std::vector<HTMLPlugInElement*> elements = awaiting_attach_.ToVector();
+    awaiting_attach_.clear();
+    std::erase_if(elements, [&](HTMLPlugInElement* element) {
+      return !element || !in_document(*element) ||
+             !taken.insert(element).second;
+    });
+    // One alone has no order to take.
+    if (queue.empty() && elements.size() == 1) {
+      queue.emplace(std::vector<size_t>(), elements.front());
+      return;
+    }
+    for (HTMLPlugInElement* const element : elements) {
+      queue.emplace(TreeOrderKey(*element, places), element);
+    }
+  };
+  take_awaiting();
+  while (!queue.empty()) {
+    cppgc::Persistent<HTMLPlugInElement>& element =
+        attached.emplace_back(std::move(queue.begin()->second));
+    queue.erase(queue.begin());
+    element->AttachLayoutTree();
+    if (document_->FlatTreeVersion() != flat_tree_version) {
+      // The unload handlers of the frame that an object's fallback content
+      // takes away, the only script that an attach runs, moved or removed a
+      // node, or changed a shadow host or what a slot takes: those still
+      // queued take their places anew, and those that left the document go.
+      flat_tree_version = document_->FlatTreeVersion();
+      places = ChildPlaces();
+      std::vector<cppgc::Persistent<HTMLPlugInElement>> pending;
+      for (auto& [key, queued] : queue) {
+        pending.push_back(std::move(queued));
+      }
+      queue.clear();
+      for (cppgc::Persistent<HTMLPlugInElement>& queued : pending) {
+        if (in_document(*queued)) {
+          queue.emplace(TreeOrderKey(*queued, places), std::move(queued));
+        } else {
+          taken.erase(queued.Get());
+        }
+      }
+    }
+    if (!awaiting_subtree_attach_.empty()) {
+      CollectSubtreeAttaches();
+      take_awaiting();
+    }
+  }
   // An image button that asked here, and has not moved to another document
   // or been taken by an update since.
   awaiting_image_input_attach_.EraseIf([this](HTMLInputElement* input) {
@@ -685,9 +787,6 @@ void PluginUpdates::UpdateLayoutTree() {
   const std::vector<cppgc::Persistent<HTMLInputElement>> inputs =
       InTreeOrder(awaiting_image_input_attach_, *document_);
   awaiting_image_input_attach_.clear();
-  for (const cppgc::Persistent<HTMLPlugInElement>& element : elements) {
-    element->AttachLayoutTree();
-  }
   for (const cppgc::Persistent<HTMLInputElement>& input : inputs) {
     input->AttachLayoutTree();
   }

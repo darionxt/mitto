@@ -287,7 +287,9 @@ class HTMLObjectElement final : public HTMLPlugInElement, public ListedElement {
   // HTMLObjectElement::RenderFallbackContent(): error at the element for
   // `dispatch_error`, then its frame goes and its fallback content shows,
   // as Chrome's browser asks for an object whose navigation failed or whose
-  // response's status is not a success.
+  // response's status is not a success, and its image loader for an image
+  // that failed or whose status is not one; but for an image whose response
+  // is of a type that is no image's, the element loads that type instead.
   void RenderFallbackContent(bool dispatch_error);
   // HTMLFrameOwnerElement:
   void RenderFallbackContent(Frame& frame) override;
