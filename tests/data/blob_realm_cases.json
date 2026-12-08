@@ -1,0 +1,101 @@
+{
+ "outcomes": {
+  "frame blob": {
+   "arrayBuffer": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "bytes": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "slice": [
+    true,
+    [
+     "fulfilled",
+     "oo"
+    ]
+   ],
+   "stream": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "text": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "textStream": [
+    true,
+    "fulfilled",
+    "foobar"
+   ]
+  },
+  "removed frame blob": {
+   "arrayBuffer": [
+    true,
+    "pending",
+    null
+   ],
+   "bytes": [
+    true,
+    "pending",
+    null
+   ],
+   "slice": [
+    true,
+    [
+     "pending"
+    ]
+   ],
+   "stream": [
+    true
+   ],
+   "text": [
+    true,
+    "pending",
+    null
+   ],
+   "textStream": [
+    true
+   ]
+  },
+  "removed frame methods": {
+   "arrayBuffer": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "bytes": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "slice": [
+    true,
+    [
+     "fulfilled",
+     "oo"
+    ]
+   ],
+   "stream": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "text": [
+    true,
+    "fulfilled",
+    "foobar"
+   ],
+   "textStream": [
+    true,
+    "fulfilled",
+    "foobar"
+   ]
+  }
+ }
+}

@@ -8,6 +8,7 @@
 // Upstream: third_party/blink/renderer/platform/bindings/idl_member_installer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/generated_code_helper.cc
 // Upstream: third_party/blink/renderer/platform/bindings/v8_object_constructor.cc
+// Upstream: third_party/blink/renderer/platform/bindings/v8_set_return_value.cc
 
 #ifndef MITTO_BINDINGS_IDL_MEMBER_INSTALLER_H_
 #define MITTO_BINDINGS_IDL_MEMBER_INSTALLER_H_
@@ -23,6 +24,7 @@
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
 #include "v8/include/v8-template.h"
 
 namespace mitto::bindings {
@@ -60,10 +62,10 @@ void InstallIllegalConstructor(
 // [CrossOrigin], and static ones, which take no receiver.
 enum class CrossOriginCheck { kCheck, kDoNotCheck };
 
-// `setter` is null for a read-only attribute, and is always checked.
-// `getter_check` and `check` are the getter's and the operation's. `data` is
-// what the callbacks get as their data, such as the member's entry of an
-// interface table.
+// `setter` is null for a read-only attribute. `getter_check`,
+// `setter_check` and `check` are the getter's, the setter's and the
+// operation's. `data` is what the callbacks get as their data, such as the
+// member's entry of an interface table.
 void InstallAttribute(v8::Isolate* isolate,
                       v8::Local<v8::Template> target,
                       v8::Local<v8::Signature> signature,
@@ -74,7 +76,30 @@ void InstallAttribute(v8::Isolate* isolate,
                       v8::PropertyAttribute attributes,
                       v8::SideEffectType getter_side_effect,
                       CrossOriginCheck getter_check,
+                      CrossOriginCheck setter_check,
                       v8::Local<v8::Value> data = {});
+
+// V8PrivateProperty::GetCachedAccessor(kWindowProxy): the private property of
+// a window's global proxy that holds the proxy itself, which the Page sets as
+// the window's context is made, and which V8 reads in place of calling a
+// getter of [CachedAccessor=kWindowProxy] when a script reads the property.
+v8::Local<v8::Private> WindowProxyCachedAccessor(v8::Isolate* isolate);
+
+// InstallAttribute() for [CachedAccessor=kWindowProxy]: a getter of
+// NewWithCache() with the private property above, and no prototype, as
+// IDLMemberInstaller makes it, so that reading the property gives what the
+// window's global proxy holds, and only a call of the getter itself calls it.
+void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
+                                       v8::Local<v8::Template> target,
+                                       v8::Local<v8::Signature> signature,
+                                       const char* name,
+                                       const char* interface_name,
+                                       v8::FunctionCallback getter,
+                                       v8::FunctionCallback setter,
+                                       v8::PropertyAttribute attributes,
+                                       v8::SideEffectType getter_side_effect,
+                                       CrossOriginCheck getter_check,
+                                       CrossOriginCheck setter_check);
 
 void InstallOperation(v8::Isolate* isolate,
                       v8::Local<v8::Template> target,
@@ -100,6 +125,7 @@ void InstallAttributeOnObject(v8::Isolate* isolate,
                               v8::PropertyAttribute attributes,
                               v8::SideEffectType getter_side_effect,
                               CrossOriginCheck getter_check,
+                              CrossOriginCheck setter_check,
                               v8::Local<v8::Value> data = {});
 void InstallOperationOnObject(v8::Isolate* isolate,
                               v8::Local<v8::Context> context,
@@ -190,7 +216,9 @@ struct ExposedConstructInfo {
 // IDLMemberInstaller::InstallExposedConstructs() does: V8 makes the object the
 // first time a page reads it, and the property is a data property from then
 // on. V8 installs a template's lazy data properties before its others, last
-// first, as Chrome's window shows.
+// first, as Chrome's window shows. Once the global's context has gone
+// (IsContextGone() in per_context_data.h), the first read gives undefined,
+// which stays the property's value.
 void InstallExposedConstruct(v8::Isolate* isolate,
                              v8::Local<v8::ObjectTemplate> instance_template,
                              const ExposedConstructInfo& construct);

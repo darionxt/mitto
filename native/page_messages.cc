@@ -1,5 +1,7 @@
 #include "mitto/page_messages.h"
 
+#include <inttypes.h>
+
 #include <algorithm>
 #include <array>
 #include <limits>
@@ -19,8 +21,12 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/string_view_util.h"
+#include "base/strings/stringprintf.h"
 #include "base/values.h"
 #include "mitto/header_rules.h"
+#include "mitto/message_coding.h"
+#include "mitto/page_protocol_version.h"
+#include "url/gurl.h"
 
 namespace mitto {
 namespace {
@@ -34,6 +40,11 @@ constexpr std::string_view kMemoryKey = "memory";
 constexpr std::string_view kScaleKey = "scale";
 constexpr std::string_view kNavigatorKey = "navigator";
 constexpr std::string_view kConnectionKey = "connection";
+// The flags of kMixedContentFound.
+constexpr uint8_t kMixedContentAllowed = 1;
+constexpr uint8_t kMixedContentHadRedirect = 2;
+constexpr uint8_t kMixedContentFlags =
+    kMixedContentAllowed | kMixedContentHadRedirect;
 constexpr std::string_view kFeaturesKey = "features";
 constexpr std::string_view kMediaDevicesKey = "media_devices";
 constexpr std::string_view kAudioInputKey = "audio_input";
@@ -170,6 +181,12 @@ constexpr size_t kMaxHostSize = 253;
 constexpr uint8_t kHasResult = 0;
 constexpr uint8_t kFailed = 1;
 
+// A version of the messages, as the refusal of a hello gives it: in
+// hexadecimal, as the SHA-256 that it is the start of.
+std::string VersionText(uint32_t version) {
+  return base::StringPrintf("0x%08" PRIx32, version);
+}
+
 std::string EncodeUint32(uint32_t value) {
   const std::array<uint8_t, 4> bytes = base::U32ToLittleEndian(value);
   return std::string(base::as_string_view(base::span(bytes)));
@@ -199,12 +216,20 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kContextGone)) ||
          (type >= static_cast<uint32_t>(PageMessage::kRequestBodyPart) &&
           type <= static_cast<uint32_t>(PageMessage::kRequestBodyCredit)) ||
+         (type >= static_cast<uint32_t>(PageMessage::kUploadProgress) &&
+          type <= static_cast<uint32_t>(PageMessage::kUploadProgressTaken)) ||
          type == static_cast<uint32_t>(PageMessage::kNetworkHint) ||
          (type >= static_cast<uint32_t>(PageMessage::kStorageBuckets) &&
           type <= static_cast<uint32_t>(PageMessage::kStorageBucketsAnswer)) ||
+         type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
           type <= static_cast<uint32_t>(PageMessage::kDocumentEvicted)) ||
-         type == static_cast<uint32_t>(PageMessage::kIsolation);
+         type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
+         type == static_cast<uint32_t>(PageMessage::kPermissionsPolicy) ||
+         (type >= static_cast<uint32_t>(PageMessage::kIsolation) &&
+          type <= static_cast<uint32_t>(PageMessage::kAgentClusterRequest)) ||
+         (type >= static_cast<uint32_t>(PageMessage::kRedirect) &&
+          type <= static_cast<uint32_t>(PageMessage::kMixedContentFound));
 }
 
 // The frame of a message that names `document`, which comes first.
@@ -212,28 +237,57 @@ std::string EncodeDocumentFrame(PageMessage type,
                                 uint64_t document,
                                 std::string_view payload) {
   return EncodeFrame(type, base::StrCat({EncodeUint64(document), payload}));
-
 }
+
+}  // namespace
+
+bool IsFrameNavigationKind(PageRequestKind kind) {
+  return kind == PageRequestKind::kIframe || kind == PageRequestKind::kObject ||
+         kind == PageRequestKind::kEmbed;
+}
+
+namespace {
 
 bool IsRequestKind(uint8_t kind) {
-  return kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
-         kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch);
+  return (kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
+          kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch)) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kXslt) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kPing) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kEventSource) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kObject) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kEmbed) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kObjectImage) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage);
 }
 
-// The flags of a request.
-// 1 was a fetch of mode same-origin, which the mode says now.
+// What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
+// its method, its body, its type, and how the line that says where the link
+// goes starts.
+constexpr std::string_view kPingMethod = "POST";
+constexpr std::string_view kPingBody = "PING";
+constexpr std::string_view kPingContentTypeLine = "Content-Type: text/ping\n";
+constexpr std::string_view kPingToLinePrefix = "Ping-To: ";
+// How the one line that an EventSource's request may have starts: the last
+// event's ID, which the network service sends among the lines that CORS takes
+// no notice of.
+constexpr std::string_view kLastEventIdLinePrefix = "Last-Event-ID: ";
+constexpr std::string_view kContentTypeLinePrefix = "Content-Type: ";
+
+// The flags of a request, which take every bit of their byte: a new flag needs
+// a byte of its own. 1 was a fetch of mode same-origin, which the mode says
+// now.
+constexpr uint8_t kForcePreflightFlag = 1;
 constexpr uint8_t kUserActivationFlag = 2;
 constexpr uint8_t kReloadFlag = 4;
 constexpr uint8_t kKeepaliveFlag = 8;
 constexpr uint8_t kSynchronousFlag = 16;
 constexpr uint8_t kNoReferrerFlag = 32;
 constexpr uint8_t kStreamsBodyFlag = 64;
-constexpr uint8_t kRequestFlags = kUserActivationFlag | kReloadFlag |
-                                  kKeepaliveFlag | kSynchronousFlag |
-                                  kNoReferrerFlag | kStreamsBodyFlag;
+constexpr uint8_t kDeferredFlag = 128;
 
 // The last value of each byte of a request's fixed part.
-constexpr uint8_t kLastRequestMode = static_cast<uint8_t>(PageRequestMode::kCors);
+constexpr uint8_t kLastRequestMode =
+    static_cast<uint8_t>(PageRequestMode::kCors);
 constexpr uint8_t kLastCredentialsMode =
     static_cast<uint8_t>(PageCredentialsMode::kInclude);
 constexpr uint8_t kLastReferrerPolicy =
@@ -241,6 +295,8 @@ constexpr uint8_t kLastReferrerPolicy =
 // 1 and net::HIGHEST, which the Page program cannot name.
 constexpr uint8_t kLastPriority = 6;
 constexpr uint8_t kLastIncremental = 2;
+constexpr uint8_t kLastCacheMode = 5;
+constexpr uint8_t kLastRedirectMode = 2;
 
 std::string EncodeInt32(int32_t value) {
   return EncodeUint32(static_cast<uint32_t>(value));
@@ -262,7 +318,7 @@ int64_t DecodeInt64(std::string_view bytes) {
 constexpr uint32_t kMostRedirects = 20;
 
 // The fixed part of a response's payload, before its URL.
-constexpr size_t kResponseStartedFixedSize = 158;
+constexpr size_t kResponseStartedFixedSize = 167;
 
 // The times of a PageLoadTiming, in the order they travel.
 std::array<int64_t PageLoadTiming::*, 10> LoadTimingTimes() {
@@ -294,8 +350,8 @@ std::string UnknownType(uint32_t type) {
 }
 
 std::string WrongWay(uint32_t type, std::string_view goes_to) {
-  return base::StrCat({"message type ", base::NumberToString(type),
-                       " only goes to ", goes_to});
+  return base::StrCat(
+      {"message type ", base::NumberToString(type), " only goes to ", goes_to});
 }
 
 std::string WrongSize(std::string_view message, size_t size) {
@@ -722,6 +778,112 @@ base::expected<PageStart, std::string> ReadStartPayload(
   return start;
 }
 
+// A response's digests: how many, then each one's algorithm and bytes.
+std::string EncodeUnencodedDigests(
+    const std::vector<PageUnencodedDigest>& digests) {
+  CHECK_LE(digests.size(), 2u);
+  std::string encoded(1, static_cast<char>(digests.size()));
+  for (const PageUnencodedDigest& digest : digests) {
+    encoded += static_cast<char>(digest.algorithm);
+    encoded += digest.digest;
+  }
+  return encoded;
+}
+
+// Takes what EncodeUnencodedDigests() wrote: at most one digest of each
+// algorithm, each of its algorithm's size.
+bool TakeUnencodedDigests(std::string_view& bytes,
+                          std::vector<PageUnencodedDigest>& digests) {
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2) {
+    return false;
+  }
+  const size_t count = static_cast<uint8_t>(bytes[0]);
+  bytes.remove_prefix(1);
+  for (size_t i = 0; i < count; ++i) {
+    if (bytes.empty()) {
+      return false;
+    }
+    const uint8_t algorithm = static_cast<uint8_t>(bytes[0]);
+    size_t size = 0;
+    if (algorithm == static_cast<uint8_t>(PageDigestAlgorithm::kSha256)) {
+      size = 32;
+    } else if (algorithm ==
+               static_cast<uint8_t>(PageDigestAlgorithm::kSha512)) {
+      size = 64;
+    } else {
+      return false;
+    }
+    if (bytes.size() < 1 + size ||
+        std::ranges::any_of(digests, [algorithm](const auto& digest) {
+          return static_cast<uint8_t>(digest.algorithm) == algorithm;
+        })) {
+      return false;
+    }
+    digests.push_back({static_cast<PageDigestAlgorithm>(algorithm),
+                       std::string(bytes.substr(1, size))});
+    bytes.remove_prefix(1 + size);
+  }
+  return true;
+}
+
+// A request's expected public keys: how many, then each one's size, 32 or 0,
+// and its bytes.
+std::string EncodeExpectedPublicKeys(const std::vector<std::string>& keys) {
+  CHECK_LE(keys.size(), kMaxExpectedPublicKeys);
+  std::string encoded(1, static_cast<char>(keys.size()));
+  for (const std::string& key : keys) {
+    CHECK(key.empty() || key.size() == kEd25519PublicKeySize);
+    encoded += static_cast<char>(key.size());
+    encoded += key;
+  }
+  return encoded;
+}
+
+// Takes what EncodeExpectedPublicKeys() wrote: keys of 32 bytes, none twice,
+// and at most one empty entry.
+bool TakeExpectedPublicKeys(std::string_view& bytes,
+                            std::vector<std::string>& keys) {
+  if (bytes.empty()) {
+    return false;
+  }
+  const size_t count = static_cast<uint8_t>(bytes[0]);
+  bytes.remove_prefix(1);
+  for (size_t i = 0; i < count; ++i) {
+    if (bytes.empty()) {
+      return false;
+    }
+    const size_t size = static_cast<uint8_t>(bytes[0]);
+    if ((size != 0 && size != kEd25519PublicKeySize) ||
+        bytes.size() < 1 + size) {
+      return false;
+    }
+    std::string key(bytes.substr(1, size));
+    if (std::ranges::contains(keys, key)) {
+      return false;
+    }
+    keys.push_back(std::move(key));
+    bytes.remove_prefix(1 + size);
+  }
+  return true;
+}
+
+// Whether a request of `kind` may carry expected public keys: those whose
+// fetch Blink gives integrity metadata, a script's, a fetch()'s, a sheet's, a
+// font's preload and a module's.
+bool CarriesIntegrity(PageRequestKind kind) {
+  switch (kind) {
+    case PageRequestKind::kScript:
+    case PageRequestKind::kFetch:
+    case PageRequestKind::kStyle:
+    case PageRequestKind::kFont:
+    case PageRequestKind::kModule:
+    case PageRequestKind::kModuleJson:
+      return true;
+    default:
+      return false;
+  }
+}
+
 // Takes the next part of `bytes`, after its size as a 32-bit number, into
 // `part`. Returns false if `bytes` does not hold as much.
 bool TakeSized(std::string_view& bytes, std::string_view& part) {
@@ -764,15 +926,108 @@ std::optional<std::string> CheckHeaderLines(std::string_view lines) {
   return std::nullopt;
 }
 
+// Why a hyperlink's ping is not what PingLoader::SendLinkAuditPing() makes:
+// a keepalive POST of "PING" as text/ping with no referrer, whose other line,
+// Ping-To, names where the link goes. The Session adds the rest, and works out
+// Ping-From itself.
+std::optional<std::string> CheckPing(const PageRequest& request) {
+  std::string_view headers = request.headers;
+  const bool typed = headers.starts_with(kPingContentTypeLine);
+  if (typed) {
+    headers.remove_prefix(kPingContentTypeLine.size());
+  }
+  if (request.method != kPingMethod || request.body != kPingBody ||
+      request.reports_upload || !request.keepalive || !request.no_referrer ||
+      !typed || !headers.starts_with(kPingToLinePrefix) ||
+      !headers.ends_with('\n') || headers.find('\n') != headers.size() - 1) {
+    return "a ping that is not a keepalive POST of PING as text/ping with no "
+           "referrer and the line Ping-To";
+  }
+  return std::nullopt;
+}
+
+// Whether `type` is a Content-Type that FormSubmission::Create() gives a
+// POST: its form's encoding type, which ParseFormEncodingType() makes one of
+// three, and for a multipart body its boundary, as
+// GenerateUniqueBoundaryString() makes it.
+bool IsFormContentType(std::string_view type) {
+  if (type == "application/x-www-form-urlencoded" || type == "text/plain") {
+    return true;
+  }
+  constexpr std::string_view kMultipartPrefix =
+      "multipart/form-data; boundary=----WebKitFormBoundary";
+  constexpr size_t kBoundaryRandomSize = 16;
+  return type.size() == kMultipartPrefix.size() + kBoundaryRandomSize &&
+         type.starts_with(kMultipartPrefix) &&
+         std::ranges::all_of(type.substr(kMultipartPrefix.size()),
+                             base::IsAsciiAlphaNumeric<char>);
+}
+
+// Why a navigation's request that has a method, header lines or a body is not
+// a form's submission as Blink's FormSubmission makes it: a POST of the
+// top-level frame or of an iframe, of a body of bytes, whose only line is the
+// Content-Type of a form's, or a reload's of one with no line, which a
+// document that a javascript: URL or XSLT put in the POST's place sends, as
+// DocumentLoader::CreateWebNavigationParamsToCloneDocument() keeps the
+// method and body but not the Content-Type. The navigations of an object's
+// and an embed's frame take none.
+std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
+  if (request.kind != PageRequestKind::kNavigation &&
+      request.kind != PageRequestKind::kIframe) {
+    return "a navigation with a method, header lines or a body";
+  }
+  const std::string_view headers = request.headers;
+  const bool typed = headers.starts_with(kContentTypeLinePrefix) &&
+                     headers.ends_with('\n') &&
+                     IsFormContentType(headers.substr(
+                         kContentTypeLinePrefix.size(),
+                         headers.size() - kContentTypeLinePrefix.size() - 1));
+  if (request.method != "POST" || !request.body ||
+      !(typed || (request.reload && headers.empty()))) {
+    return "a navigation that is not a POST of a body whose only line is a "
+           "form's Content-Type, or a reload's with none";
+  }
+  return std::nullopt;
+}
+
+// Why an EventSource's request is not what EventSource::Connect() makes: a GET
+// with no body whose only line, if any, says the last event's ID.
+std::optional<std::string> CheckEventSource(const PageRequest& request) {
+  const std::string_view headers = request.headers;
+  const bool says_last_event_id =
+      headers.starts_with(kLastEventIdLinePrefix) && headers.ends_with('\n') &&
+      headers.size() > kLastEventIdLinePrefix.size() + 1 &&
+      headers.find('\n') == headers.size() - 1;
+  if (request.method != "GET" || request.body ||
+      (!headers.empty() && !says_last_event_id)) {
+    return "an EventSource's request that is not a GET with no body whose only "
+           "line says the last event's ID";
+  }
+  return std::nullopt;
+}
+
 // Whether a request of `kind` may be in `mode` with `credentials`, which 0
 // leaves to the kind, as the Page's elements and scripts can ask.
 std::optional<std::string> CheckRequestModes(const PageRequest& request) {
   const PageRequestMode mode = request.mode;
   const PageCredentialsMode credentials = request.credentials;
   const bool is_default_mode = mode == PageRequestMode::kKindDefault;
+  // Only a fetch's RequestInit sets a cache mode and a redirect mode.
+  if ((request.cache_mode != PageCacheMode::kDefault ||
+       request.redirect_mode != PageRedirectMode::kFollow) &&
+      request.kind != PageRequestKind::kFetch) {
+    return "a request with a cache or redirect mode that its kind never has";
+  }
+  // Request's constructor throws for any other.
+  if (request.cache_mode == PageCacheMode::kOnlyIfCached &&
+      mode != PageRequestMode::kSameOrigin) {
+    return "a request of only the cache in a mode other than same-origin";
+  }
   switch (request.kind) {
     case PageRequestKind::kNavigation:
     case PageRequestKind::kIframe:
+    case PageRequestKind::kObject:
+    case PageRequestKind::kEmbed:
       if ((!is_default_mode && mode != PageRequestMode::kNavigate) ||
           (credentials != PageCredentialsMode::kKindDefault &&
            credentials != PageCredentialsMode::kInclude)) {
@@ -799,11 +1054,43 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
         return "a request in a mode that its kind never has";
       }
       return std::nullopt;
+    // An image goes in mode no-cors, or cors with crossorigin, and the other
+    // document that SVG's use element names in mode same-origin with
+    // credentials, as an image's request.
+    case PageRequestKind::kImage:
+      if (!is_default_mode && mode != PageRequestMode::kNoCors &&
+          mode != PageRequestMode::kCors &&
+          mode != PageRequestMode::kSameOrigin) {
+        return "a request in a mode that its kind never has";
+      }
+      if (mode == PageRequestMode::kSameOrigin &&
+          credentials != PageCredentialsMode::kKindDefault &&
+          credentials != PageCredentialsMode::kInclude) {
+        return "an image's request in mode same-origin with a credentials "
+               "mode of its own";
+      }
+      return std::nullopt;
+    // An object's or an embed's image goes as an image element's: in mode
+    // no-cors with credentials, or in mode cors with the credentials of its
+    // crossorigin, of the same origin or included.
+    case PageRequestKind::kObjectImage:
+    case PageRequestKind::kEmbedImage: {
+      const bool includes = credentials == PageCredentialsMode::kKindDefault ||
+                            credentials == PageCredentialsMode::kInclude;
+      const bool allowed =
+          (mode == PageRequestMode::kCors &&
+           (includes || credentials == PageCredentialsMode::kSameOrigin)) ||
+          ((is_default_mode || mode == PageRequestMode::kNoCors) && includes);
+      if (!allowed) {
+        return "an object's or an embed's image in a mode or credentials "
+               "mode that its kind never has";
+      }
+      return std::nullopt;
+    }
     // A font that a link preloads without crossorigin goes in mode no-cors,
     // where @font-face's goes in cors.
     case PageRequestKind::kFont:
     case PageRequestKind::kScript:
-    case PageRequestKind::kImage:
     case PageRequestKind::kStyle:
     case PageRequestKind::kBeacon:
     case PageRequestKind::kFavicon:
@@ -813,14 +1100,121 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
         return "a request in a mode that its kind never has";
       }
       return std::nullopt;
+    // A hyperlink's ping goes in mode no-cors with credentials, its kind's
+    // own.
+    case PageRequestKind::kPing:
+      if ((!is_default_mode && mode != PageRequestMode::kNoCors) ||
+          (credentials != PageCredentialsMode::kKindDefault &&
+           credentials != PageCredentialsMode::kInclude)) {
+        return "a ping with a mode or credentials mode of its own";
+      }
+      return std::nullopt;
+    // An EventSource's goes in mode cors, with credentials or of the same
+    // origin as withCredentials says.
+    case PageRequestKind::kEventSource:
+      if ((!is_default_mode && mode != PageRequestMode::kCors) ||
+          credentials == PageCredentialsMode::kOmit) {
+        return "an EventSource's request in a mode or credentials mode that "
+               "its kind never has";
+      }
+      return std::nullopt;
+    // A style sheet of XSLT goes in mode same-origin with credentials, its
+    // kind's own.
+    case PageRequestKind::kXslt:
+      if (!is_default_mode ||
+          credentials != PageCredentialsMode::kKindDefault) {
+        return "a request in a mode that its kind never has";
+      }
+      return std::nullopt;
   }
   return "a request of an unknown kind";
 }
 
+// A violation: its document, whether its policy only reports, its directive,
+// effective directive, console message, blocked URL, header and source URL,
+// each after its size, and the source's line and column.
+base::expected<PageViolation, std::string> ReadViolation(
+    std::string_view bytes) {
+  if (bytes.size() < 9) {
+    return base::unexpected(WrongSize("violation", bytes.size()));
+  }
+  PageViolation violation;
+  violation.document = DecodeUint64(bytes.substr(0, 8));
+  const uint8_t report_only = static_cast<uint8_t>(bytes[8]);
+  bytes.remove_prefix(9);
+  std::string_view parts[6];
+  for (std::string_view& part : parts) {
+    if (!TakeSized(bytes, part)) {
+      return base::unexpected("a violation that does not hold what it says");
+    }
+  }
+  if (bytes.size() != 8 || report_only > 1 ||
+      violation.document == kNoDocument) {
+    return base::unexpected("a violation that does not hold what it says");
+  }
+  if (!std::ranges::all_of(parts, IsText)) {
+    return base::unexpected("a violation that is not UTF-8");
+  }
+  violation.report_only = report_only == 1;
+  violation.directive = std::string(parts[0]);
+  violation.effective_directive = std::string(parts[1]);
+  violation.console_message = std::string(parts[2]);
+  violation.blocked_url = std::string(parts[3]);
+  violation.header = std::string(parts[4]);
+  violation.source_url = std::string(parts[5]);
+  violation.source_line = DecodeUint32(bytes.substr(0, 4));
+  violation.source_column = DecodeUint32(bytes.substr(4, 4));
+  return violation;
+}
+
+base::expected<PageMixedContent, std::string> ReadMixedContentFound(
+    std::string_view bytes) {
+  // The two documents, the navigation and the flags.
+  constexpr size_t kFixed = 8 + 8 + 8 + 1;
+  if (bytes.size() < kFixed) {
+    return base::unexpected(WrongSize("mixed content message", bytes.size()));
+  }
+  PageMixedContent found;
+  found.document = DecodeUint64(bytes.substr(0, 8));
+  found.mixed_content_document = DecodeUint64(bytes.substr(8, 8));
+  found.navigation = DecodeUint64(bytes.substr(16, 8));
+  const uint8_t flags = static_cast<uint8_t>(bytes[24]);
+  bytes.remove_prefix(kFixed);
+  std::string_view parts[4];
+  for (std::string_view& part : parts) {
+    if (!TakeSized(bytes, part)) {
+      return base::unexpected("mixed content that does not hold what it says");
+    }
+  }
+  if (bytes.size() != 8 || (flags & ~kMixedContentFlags) != 0 ||
+      found.document == kNoDocument ||
+      found.mixed_content_document == kNoDocument) {
+    return base::unexpected("mixed content that does not hold what it says");
+  }
+  if (!std::ranges::all_of(parts, IsText)) {
+    return base::unexpected("mixed content that is not UTF-8");
+  }
+  // The URL that the browser last committed for the document that makes it
+  // mixed content, which the console names the page by.
+  if (!GURL(parts[3]).is_valid()) {
+    return base::unexpected("mixed content of a page whose URL is not valid");
+  }
+  found.allowed = (flags & kMixedContentAllowed) != 0;
+  found.had_redirect = (flags & kMixedContentHadRedirect) != 0;
+  found.mixed_content_url = std::string(parts[0]);
+  found.url_before_redirects = std::string(parts[1]);
+  found.source_url = std::string(parts[2]);
+  found.mixed_content_document_url = std::string(parts[3]);
+  found.source_line = DecodeUint32(bytes.substr(0, 4));
+  found.source_column = DecodeUint32(bytes.substr(4, 4));
+  return found;
+}
+
 base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   // The number, the kind, the flags, the mode, the credentials mode, the
-  // referrer policy, the priority, whether it is incremental, the target.
-  constexpr size_t kFixedSize = 8 + 1 + 1 + 5 + 8;
+  // referrer policy, the priority, whether it is incremental, the cache mode,
+  // the redirect mode, the target.
+  constexpr size_t kFixedSize = 8 + 1 + 1 + 7 + 8;
   if (bytes.size() < kFixedSize) {
     return base::unexpected(WrongSize("request", bytes.size()));
   }
@@ -836,44 +1230,75 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   request.kind = static_cast<PageRequestKind>(kind);
   const uint8_t flags = static_cast<uint8_t>(bytes[9]);
-  if (flags & ~kRequestFlags) {
-    return base::unexpected("a request with flags that are not ones");
-  }
+  request.force_preflight = flags & kForcePreflightFlag;
   request.user_activation = flags & kUserActivationFlag;
   request.reload = flags & kReloadFlag;
   request.keepalive = flags & kKeepaliveFlag;
   request.synchronous = flags & kSynchronousFlag;
   request.no_referrer = flags & kNoReferrerFlag;
   request.streams_body = flags & kStreamsBodyFlag;
+  request.deferred = flags & kDeferredFlag;
   const uint8_t mode = static_cast<uint8_t>(bytes[10]);
   const uint8_t credentials = static_cast<uint8_t>(bytes[11]);
   const uint8_t referrer_policy = static_cast<uint8_t>(bytes[12]);
   request.priority = static_cast<uint8_t>(bytes[13]);
   request.incremental = static_cast<uint8_t>(bytes[14]);
+  const uint8_t cache_mode = static_cast<uint8_t>(bytes[15]);
+  const uint8_t redirect_mode = static_cast<uint8_t>(bytes[16]);
   if (mode > kLastRequestMode || credentials > kLastCredentialsMode ||
       referrer_policy > kLastReferrerPolicy ||
       request.priority > kLastPriority ||
-      request.incremental > kLastIncremental) {
+      request.incremental > kLastIncremental || cache_mode > kLastCacheMode ||
+      redirect_mode > kLastRedirectMode) {
     return base::unexpected("a request with a value out of range");
   }
   request.mode = static_cast<PageRequestMode>(mode);
   request.credentials = static_cast<PageCredentialsMode>(credentials);
   request.referrer_policy = static_cast<PageReferrerPolicy>(referrer_policy);
-  request.target = DecodeUint64(bytes.substr(15, 8));
+  request.cache_mode = static_cast<PageCacheMode>(cache_mode);
+  request.redirect_mode = static_cast<PageRedirectMode>(redirect_mode);
+  request.target = DecodeUint64(bytes.substr(17, 8));
   bytes.remove_prefix(kFixedSize);
   std::string_view url;
   std::string_view method;
   std::string_view headers;
   std::string_view referrer;
+  std::string_view source_url;
   if (!TakeSized(bytes, url) || !TakeSized(bytes, method) ||
       !TakeSized(bytes, headers) || !TakeSized(bytes, referrer) ||
-      bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1 ||
+      !TakeExpectedPublicKeys(bytes, request.expected_public_keys) ||
+      bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  // A navigation's: whether a form's submission starts it, and where it
+  // started.
+  request.form_submission = bytes[0] == 1;
+  bytes.remove_prefix(1);
+  if (!TakeSized(bytes, source_url) || bytes.size() < 8) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.source_line = DecodeUint32(bytes.substr(0, 4));
+  request.source_column = DecodeUint32(bytes.substr(4, 4));
+  bytes.remove_prefix(8);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.upgrade_if_insecure = bytes[0] == 1;
+  bytes.remove_prefix(1);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.ping_from = bytes[0] == 1;
+  bytes.remove_prefix(1);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
   }
-  if (!IsText(url) || !IsText(referrer)) {
-    return base::unexpected("a request whose URL or referrer is not UTF-8");
+  if (!IsText(url) || !IsText(referrer) || !IsText(source_url)) {
+    return base::unexpected(
+        "a request whose URL, referrer or source is not UTF-8");
   }
+  request.source_url = std::string(source_url);
   request.url = std::string(url);
   request.referrer = std::string(referrer);
   if (!IsHttpToken(method) || IsForbiddenMethod(method)) {
@@ -884,8 +1309,9 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
     return base::unexpected(base::StrCat({"a request with ", *why}));
   }
   request.headers = std::string(headers);
-  if (bytes[0] == 1) {
+  if (bytes[0] != 0) {
     request.body = std::string(bytes.substr(1));
+    request.reports_upload = bytes[0] == 2;
   }
   const bool without_body = base::EqualsCaseInsensitiveASCII(method, "GET") ||
                             base::EqualsCaseInsensitiveASCII(method, "HEAD");
@@ -893,36 +1319,81 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
     return base::unexpected("a request with a body and the method GET or HEAD");
   }
   const bool navigates = request.kind == PageRequestKind::kNavigation ||
-                         request.kind == PageRequestKind::kIframe;
+                         IsFrameNavigationKind(request.kind);
+  if (request.kind == PageRequestKind::kPing) {
+    if (std::optional<std::string> why = CheckPing(request)) {
+      return base::unexpected(*why);
+    }
+  }
+  if (request.kind == PageRequestKind::kEventSource) {
+    if (std::optional<std::string> why = CheckEventSource(request)) {
+      return base::unexpected(*why);
+    }
+  }
   const bool fetched_by_an_element =
       request.kind != PageRequestKind::kFetch &&
       request.kind != PageRequestKind::kXhr &&
-      request.kind != PageRequestKind::kBeacon;
+      request.kind != PageRequestKind::kBeacon &&
+      request.kind != PageRequestKind::kPing &&
+      request.kind != PageRequestKind::kEventSource;
   if (fetched_by_an_element &&
       (request.method != "GET" || !request.headers.empty() || request.body)) {
-    return base::unexpected(
-        navigates ? "a navigation with a method, header lines or a body"
-                  : "a request of an element's kind with a method, header "
-                    "lines or a body");
+    if (!navigates) {
+      return base::unexpected(
+          "a request of an element's kind with a method, header lines or a "
+          "body");
+    }
+    if (std::optional<std::string> why = CheckFormSubmission(request)) {
+      return base::unexpected(*why);
+    }
   }
   if (std::optional<std::string> why = CheckRequestModes(request)) {
     return base::unexpected(*why);
   }
-  if (request.mode == PageRequestMode::kNoCors &&
-      request.method != "GET" && request.method != "HEAD" &&
-      request.method != "POST") {
+  if (request.mode == PageRequestMode::kNoCors && request.method != "GET" &&
+      request.method != "HEAD" && request.method != "POST") {
     return base::unexpected("a request of mode no-cors with another method");
   }
-  if (!navigates && (request.user_activation || request.reload)) {
+  if (!navigates && (request.user_activation || request.reload ||
+                     request.form_submission || !request.source_url.empty() ||
+                     request.source_line != 0 || request.source_column != 0)) {
     return base::unexpected(
         "a request that is not a navigation with a navigation's flags");
   }
+  if (navigates && request.upgrade_if_insecure) {
+    return base::unexpected("a navigation that asks to upgrade its redirects");
+  }
+  if (request.ping_from && request.kind != PageRequestKind::kPing) {
+    return base::unexpected("a request that is not a ping with Ping-From");
+  }
   if (request.keepalive && request.kind != PageRequestKind::kFetch &&
-      request.kind != PageRequestKind::kBeacon) {
+      request.kind != PageRequestKind::kBeacon &&
+      request.kind != PageRequestKind::kPing) {
     return base::unexpected("keepalive on a request that is not a fetch");
   }
-  if (request.synchronous && request.kind != PageRequestKind::kXhr) {
-    return base::unexpected("a synchronous request that is not an XHR");
+  if (request.deferred &&
+      (!request.keepalive || request.kind != PageRequestKind::kFetch ||
+       request.streams_body)) {
+    return base::unexpected(
+        "a deferred request that is not a keepalive fetch of a known body");
+  }
+  // A synchronous XMLHttpRequest, and what XSLT loads, which Blink fetches
+  // synchronously: a style sheet that it imports or includes, and what
+  // document() asks for, a fetch in mode same-origin.
+  if (request.synchronous && request.kind != PageRequestKind::kXhr &&
+      request.kind != PageRequestKind::kXslt &&
+      (request.kind != PageRequestKind::kFetch ||
+       request.mode != PageRequestMode::kSameOrigin)) {
+    return base::unexpected(
+        "a synchronous request that is not an XHR or what XSLT loads");
+  }
+  if (request.force_preflight && request.kind != PageRequestKind::kXhr) {
+    return base::unexpected("a forced preflight of a request not an XHR");
+  }
+  if (request.reports_upload &&
+      (request.kind != PageRequestKind::kXhr || request.synchronous)) {
+    return base::unexpected(
+        "an upload to hear of, of a request not an asynchronous XHR");
   }
   if (request.no_referrer && !request.referrer.empty()) {
     return base::unexpected("a request with no referrer and a referrer");
@@ -933,9 +1404,14 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
         "a body that streams on a request that is not a fetch with a method "
         "that has a body, or that has a body");
   }
-  if ((request.target != 0) != (request.kind == PageRequestKind::kIframe)) {
+  if ((request.target != 0) != IsFrameNavigationKind(request.kind)) {
     return base::unexpected(
         "a target that only a frame's navigation names, and always names");
+  }
+  if (!request.expected_public_keys.empty() &&
+      !CarriesIntegrity(request.kind)) {
+    return base::unexpected(
+        "expected public keys on a request of a kind without integrity");
   }
   return request;
 }
@@ -1120,18 +1596,40 @@ base::expected<PageBroadcast, std::string> ReadBroadcast(
   return broadcast;
 }
 
-// A document that the Page has made: its ID, a byte for its source, its
-// parent, and for a navigation's response the navigation's number.
+// In a document's byte of flags: PageDocumentCommitted's sandboxed_origin and
+// credentialless.
+constexpr uint8_t kSandboxedOriginFlag = 1;
+constexpr uint8_t kCredentiallessFlag = 2;
+constexpr uint8_t kDownloadsSandboxedFlag = 4;
+constexpr uint8_t kHoldsRecordFlag = 8;
+
+// In a frame's byte of attributes: its element's credentialless.
+constexpr uint8_t kCredentiallessAttribute = 1;
+constexpr uint8_t kDownloadsSandboxedAttribute = 2;
+
+// A document that the Page has made: its ID, a byte for its source, a byte of
+// flags, its parent, and for a navigation's response the navigation's number.
 base::expected<PageDocumentCommitted, std::string> ReadDocumentCommitted(
     std::string_view payload) {
-  // The ID, the source and the parent, then what the source names.
-  constexpr size_t kFixedSize = 8 + 1 + 8;
+  // The ID, the source, the flags and the parent, then what the source names.
+  constexpr size_t kFixedSize = 8 + 1 + 1 + 8;
   if (payload.size() < kFixedSize) {
     return base::unexpected(WrongSize("document", payload.size()));
   }
   PageDocumentCommitted committed;
   committed.document = DecodeUint64(payload.substr(0, 8));
   const uint8_t source = static_cast<uint8_t>(payload[8]);
+  const uint8_t flags = static_cast<uint8_t>(payload[9]);
+  if ((flags & ~(kSandboxedOriginFlag | kCredentiallessFlag |
+                 kDownloadsSandboxedFlag | kHoldsRecordFlag)) != 0 ||
+      ((flags & kHoldsRecordFlag) != 0 &&
+       source != static_cast<uint8_t>(PageDocumentSource::kErrorPage))) {
+    return base::unexpected("a document that is not valid");
+  }
+  committed.sandboxed_origin = (flags & kSandboxedOriginFlag) != 0;
+  committed.credentialless = (flags & kCredentiallessFlag) != 0;
+  committed.downloads_sandboxed = (flags & kDownloadsSandboxedFlag) != 0;
+  committed.holds_record = (flags & kHoldsRecordFlag) != 0;
   size_t named = 0;
   switch (source) {
     case static_cast<uint8_t>(PageDocumentSource::kInitialEmpty):
@@ -1146,23 +1644,30 @@ base::expected<PageDocumentCommitted, std::string> ReadDocumentCommitted(
     case static_cast<uint8_t>(PageDocumentSource::kBlob):
       named = 2;
       break;
+    case static_cast<uint8_t>(PageDocumentSource::kReplacement):
+      named = 1;
+      break;
     default:
       return base::unexpected("a document that is not valid");
   }
-  // A data: or blob: URL's document names its URL after its IDs, and no other
-  // has anything after them.
+  // A data: or blob: URL's document names its URL after its IDs, a
+  // replacement its reason and then its URL, and no other has anything after
+  // them.
+  const bool is_replacement =
+      source == static_cast<uint8_t>(PageDocumentSource::kReplacement);
+  const size_t before_url = kFixedSize + 8 * named + (is_replacement ? 1 : 0);
   const bool names_url =
       source == static_cast<uint8_t>(PageDocumentSource::kDataUrl) ||
-      source == static_cast<uint8_t>(PageDocumentSource::kBlob);
-  if (names_url ? payload.size() <= kFixedSize + 8 * named
-                : payload.size() != kFixedSize + 8 * named) {
+      source == static_cast<uint8_t>(PageDocumentSource::kBlob) ||
+      is_replacement;
+  if (names_url ? payload.size() <= before_url : payload.size() != before_url) {
     return base::unexpected("a document that is not valid");
   }
   if (committed.document == kNoDocument) {
     return base::unexpected("a document numbered 0");
   }
   committed.source = static_cast<PageDocumentSource>(source);
-  committed.parent = DecodeUint64(payload.substr(9, 8));
+  committed.parent = DecodeUint64(payload.substr(10, 8));
   if (committed.parent == committed.document) {
     return base::unexpected("a document that is its own parent");
   }
@@ -1170,25 +1675,40 @@ base::expected<PageDocumentCommitted, std::string> ReadDocumentCommitted(
     case PageDocumentSource::kInitialEmpty:
       break;
     case PageDocumentSource::kNavigationResponse:
-      committed.navigation = DecodeUint64(payload.substr(17, 8));
+      committed.navigation = DecodeUint64(payload.substr(18, 8));
       break;
     case PageDocumentSource::kAboutBlank:
-      committed.initiator = DecodeUint64(payload.substr(17, 8));
-      committed.replaces = DecodeUint64(payload.substr(25, 8));
+      committed.initiator = DecodeUint64(payload.substr(18, 8));
+      committed.replaces = DecodeUint64(payload.substr(26, 8));
       break;
     case PageDocumentSource::kDataUrl:
     case PageDocumentSource::kBlob:
-      committed.initiator = DecodeUint64(payload.substr(17, 8));
-      committed.replaces = DecodeUint64(payload.substr(25, 8));
-      committed.url = std::string(payload.substr(33));
+      committed.initiator = DecodeUint64(payload.substr(18, 8));
+      committed.replaces = DecodeUint64(payload.substr(26, 8));
+      committed.url = std::string(payload.substr(34));
       if (!IsText(committed.url)) {
         return base::unexpected("a document that is not valid");
       }
       break;
     case PageDocumentSource::kSrcdoc:
     case PageDocumentSource::kErrorPage:
-      committed.replaces = DecodeUint64(payload.substr(17, 8));
+      committed.replaces = DecodeUint64(payload.substr(18, 8));
       break;
+    case PageDocumentSource::kReplacement: {
+      committed.replaces = DecodeUint64(payload.substr(18, 8));
+      const uint8_t reason = static_cast<uint8_t>(payload[26]);
+      if (reason != static_cast<uint8_t>(PageReplacementReason::kXsltResult) &&
+          reason != static_cast<uint8_t>(
+                        PageReplacementReason::kJavaScriptUrlResult)) {
+        return base::unexpected("a document that is not valid");
+      }
+      committed.reason = static_cast<PageReplacementReason>(reason);
+      committed.url = std::string(payload.substr(27));
+      if (!IsText(committed.url)) {
+        return base::unexpected("a document that is not valid");
+      }
+      break;
+    }
   }
   return committed;
 }
@@ -1398,6 +1918,22 @@ base::expected<PageStorageEvent, std::string> ReadStorageEvent(
   return event;
 }
 
+base::expected<PageUploadProgress, std::string> ReadUploadProgress(
+    std::string_view bytes) {
+  if (bytes.size() != 24) {
+    return base::unexpected(
+        WrongSize("report of upload progress", bytes.size()));
+  }
+  PageUploadProgress progress;
+  progress.number = DecodeUint64(bytes.substr(0, 8));
+  progress.position = DecodeUint64(bytes.substr(8, 8));
+  progress.size = DecodeUint64(bytes.substr(16, 8));
+  if (progress.size == 0 || progress.position > progress.size) {
+    return base::unexpected("an upload past the end of its body");
+  }
+  return progress;
+}
+
 base::expected<PageCredit, std::string> ReadCredit(std::string_view payload) {
   if (payload.size() != 12) {
     return base::unexpected(WrongSize("credit", payload.size()));
@@ -1414,19 +1950,115 @@ base::expected<PageCredit, std::string> ReadCredit(std::string_view payload) {
 
 base::expected<PageIsolation, std::string> ReadIsolation(
     std::string_view payload) {
-  if (payload.size() != 9) {
+  if (payload.size() != 10) {
     return base::unexpected(
         WrongSize("cross-origin isolation", payload.size()));
   }
   PageIsolation isolation;
   isolation.navigation = DecodeUint64(payload.substr(0, 8));
   const uint8_t value = static_cast<uint8_t>(payload[8]);
-  if (value > static_cast<uint8_t>(PageCrossOriginIsolation::kCoopAndCoep)) {
+  if (value >
+      static_cast<uint8_t>(
+          PageCrossOriginIsolation::kCoopAndCoepAndDocumentIsolationPolicy)) {
     return base::unexpected(base::StrCat(
         {"an isolation of the unknown kind ", base::NumberToString(value)}));
   }
   isolation.isolation = static_cast<PageCrossOriginIsolation>(value);
+  const uint8_t policy = static_cast<uint8_t>(payload[9]);
+  if (policy > static_cast<uint8_t>(PageEmbedderPolicy::kRequireCorp)) {
+    return base::unexpected(
+        base::StrCat({"an embedder policy of the unknown kind ",
+                      base::NumberToString(policy)}));
+  }
+  isolation.embedder_policy = static_cast<PageEmbedderPolicy>(policy);
   return isolation;
+}
+
+base::expected<PageAgentClusterRequest, std::string> ReadAgentClusterRequest(
+    std::string_view payload) {
+  if (payload.size() <= 9 || !IsText(payload.substr(9))) {
+    return base::unexpected(
+        "an agent cluster request that names no URL in UTF-8");
+  }
+  // Bits 0 and 1 for what the response asks for, and bit 2 for a refusal
+  // after the frame host was picked.
+  const uint8_t value = static_cast<uint8_t>(payload[8]);
+  if ((value & 3) > static_cast<uint8_t>(OriginAgentClusterValue::kFalse) ||
+      value > 7) {
+    return base::unexpected(
+        base::StrCat({"an agent cluster request of the unknown value ",
+                      base::NumberToString(value)}));
+  }
+  PageAgentClusterRequest request;
+  request.navigation = DecodeUint64(payload.substr(0, 8));
+  request.requested = static_cast<OriginAgentClusterValue>(value & 3);
+  request.refused_after_frame_host_picked = (value & 4) != 0;
+  request.url = payload.substr(9);
+  return request;
+}
+
+bool ReadPolicyNode(MessageReader& reader, PolicyNode& node) {
+  uint32_t count = 0;
+  if (!reader.U32(count)) {
+    return false;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    PolicyMessage message;
+    if (!reader.Bool(message.is_error) || !reader.Sized(message.text) ||
+        !IsText(message.text)) {
+      return false;
+    }
+    node.messages.push_back(std::move(message));
+  }
+  if (!reader.U32(count)) {
+    return false;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    PolicyEntry entry;
+    uint32_t tokens = 0;
+    if (!reader.Sized(entry.feature) || !IsText(entry.feature) ||
+        !reader.U32(tokens)) {
+      return false;
+    }
+    for (uint32_t j = 0; j < tokens; ++j) {
+      std::string token;
+      if (!reader.Sized(token) || !IsText(token)) {
+        return false;
+      }
+      entry.tokens.push_back(std::move(token));
+    }
+    node.entries.push_back(std::move(entry));
+  }
+  return true;
+}
+
+base::expected<PagePermissionsPolicy, std::string> ReadPermissionsPolicy(
+    std::string_view payload) {
+  PagePermissionsPolicy policy;
+  MessageReader reader(payload);
+  if (!reader.U64(policy.navigation) ||
+      !ReadPolicyNode(reader, policy.headers.feature_policy) ||
+      !ReadPolicyNode(reader, policy.headers.permissions_policy) ||
+      !reader.AtEnd()) {
+    return base::unexpected("a permissions policy that is not valid");
+  }
+  return policy;
+}
+
+void WritePolicyNode(const PolicyNode& node, MessageWriter& writer) {
+  writer.U32(static_cast<uint32_t>(node.messages.size()));
+  for (const PolicyMessage& message : node.messages) {
+    writer.Bool(message.is_error);
+    writer.Sized(message.text);
+  }
+  writer.U32(static_cast<uint32_t>(node.entries.size()));
+  for (const PolicyEntry& entry : node.entries) {
+    writer.Sized(entry.feature);
+    writer.U32(static_cast<uint32_t>(entry.tokens.size()));
+    for (const std::string& token : entry.tokens) {
+      writer.Sized(token);
+    }
+  }
 }
 
 base::expected<PageRequestBodyPart, std::string> ReadRequestBodyPart(
@@ -1484,11 +2116,13 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   const uint8_t cross_origin_redirect = static_cast<uint8_t>(bytes[119]);
   const uint8_t restarted = static_cast<uint8_t>(bytes[120]);
   const uint8_t opaque = static_cast<uint8_t>(bytes[121]);
-  response.received_bytes = DecodeInt64(bytes.substr(122, 8));
-  response.redirect_count = DecodeUint32(bytes.substr(130, 4));
-  response.first_request_start = DecodeInt64(bytes.substr(134, 8));
-  response.last_redirect_end = DecodeInt64(bytes.substr(142, 8));
-  response.critical_ch_restart = DecodeInt64(bytes.substr(150, 8));
+  const uint8_t posted = static_cast<uint8_t>(bytes[122]);
+  response.received_bytes = DecodeInt64(bytes.substr(123, 8));
+  response.redirect_count = DecodeUint32(bytes.substr(131, 4));
+  response.first_request_start = DecodeInt64(bytes.substr(135, 8));
+  response.last_redirect_end = DecodeInt64(bytes.substr(143, 8));
+  response.critical_ch_restart = DecodeInt64(bytes.substr(151, 8));
+  response.padding = DecodeInt64(bytes.substr(159, 8));
   bytes.remove_prefix(kResponseStartedFixedSize);
   if (!times_valid || socket_reused > 1 || timing_allow_passed > 1 ||
       validated > 1 || cross_origin_redirect > 1 || restarted > 1 ||
@@ -1497,6 +2131,15 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
       response.first_request_start < 0 || response.last_redirect_end < 0 ||
       response.critical_ch_restart < 0) {
     return base::unexpected("a response whose timing //net cannot give");
+  }
+  // An opaque response has one, and an opaque redirect's, which a fetch() of
+  // redirect mode manual makes of it.
+  const bool redirect = response.status == 301 || response.status == 302 ||
+                        response.status == 303 || response.status == 307 ||
+                        response.status == 308;
+  if (response.padding < 0 || response.padding >= kResponsePaddingRange ||
+      (response.padding != 0 && opaque == 0 && !redirect)) {
+    return base::unexpected("a response whose padding it cannot have");
   }
   response.timing.socket_reused = socket_reused == 1;
   response.timing_allow_passed = timing_allow_passed == 1;
@@ -1509,12 +2152,14 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   std::string_view connection_info;
   std::string_view alpn_negotiated_protocol;
   std::string_view referrer;
+  std::string_view sniffed_mime_type;
   if (response.status < 0 || redirected > 1 || cors > 1 || spdy > 1 ||
-      alpn > 1 || !IsConnection(response.connection) ||
+      alpn > 1 || posted > 1 || !IsConnection(response.connection) ||
       !TakeSized(bytes, url) || !TakeSized(bytes, status_text) ||
       !TakeSized(bytes, connection_info) ||
       !TakeSized(bytes, alpn_negotiated_protocol) ||
-      !TakeSized(bytes, referrer)) {
+      !TakeSized(bytes, referrer) || !TakeSized(bytes, sniffed_mime_type) ||
+      !TakeUnencodedDigests(bytes, response.unencoded_digests)) {
     return base::unexpected("a response that does not hold what it says");
   }
   if (!IsText(url) || !IsText(referrer)) {
@@ -1523,6 +2168,9 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   if (!IsProtocolName(connection_info) ||
       !IsProtocolName(alpn_negotiated_protocol)) {
     return base::unexpected("a response whose protocol is not a name");
+  }
+  if (!sniffed_mime_type.empty() && !IsSniffedMimeType(sniffed_mime_type)) {
+    return base::unexpected("a response whose sniffed type is not a type");
   }
   response.redirected = redirected == 1;
   response.cors = cors == 1;
@@ -1533,6 +2181,8 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   response.connection_info = std::string(connection_info);
   response.alpn_negotiated_protocol = std::string(alpn_negotiated_protocol);
   response.referrer = std::string(referrer);
+  response.posted = posted == 1;
+  response.sniffed_mime_type = std::string(sniffed_mime_type);
   response.headers = std::string(bytes);
   return response;
 }
@@ -1574,6 +2224,34 @@ base::expected<PageResponseEnded, std::string> ReadResponseEnded(
 }
 
 }  // namespace
+
+bool IsSniffedMimeType(std::string_view type) {
+  constexpr size_t kMaxSniffedMimeTypeSize = 128;
+  const size_t slash = type.find('/');
+  return type.size() <= kMaxSniffedMimeTypeSize &&
+         slash != std::string_view::npos && slash > 0 &&
+         slash + 1 < type.size() &&
+         type.find('/', slash + 1) == std::string_view::npos &&
+         std::ranges::all_of(type, [](char c) {
+           return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '/' ||
+                  c == '.' || c == '-' || c == '_' || c == '+';
+         });
+}
+
+PageViolation::PageViolation() = default;
+PageViolation::PageViolation(const PageViolation&) = default;
+PageViolation::PageViolation(PageViolation&&) = default;
+PageViolation& PageViolation::operator=(const PageViolation&) = default;
+PageViolation& PageViolation::operator=(PageViolation&&) = default;
+PageViolation::~PageViolation() = default;
+
+PageMixedContent::PageMixedContent() = default;
+PageMixedContent::PageMixedContent(const PageMixedContent&) = default;
+PageMixedContent::PageMixedContent(PageMixedContent&&) = default;
+PageMixedContent& PageMixedContent::operator=(const PageMixedContent&) =
+    default;
+PageMixedContent& PageMixedContent::operator=(PageMixedContent&&) = default;
+PageMixedContent::~PageMixedContent() = default;
 
 PageRequest::PageRequest() = default;
 PageRequest::PageRequest(PageRequest&&) = default;
@@ -1707,6 +2385,17 @@ std::string EncodeFrame(PageMessage type, std::string_view payload) {
 
 std::string EncodeHello() {
   return EncodeFrame(PageMessage::kHello, EncodeUint32(kPageProtocolVersion));
+}
+
+std::optional<std::string> HelloRefusal(uint32_t version,
+                                        std::string_view sender,
+                                        std::string_view receiver) {
+  if (version == kPageProtocolVersion) {
+    return std::nullopt;
+  }
+  return base::StrCat({sender, " speaks version ", VersionText(version),
+                       " of the messages, and ", receiver, " speaks ",
+                       VersionText(kPageProtocolVersion)});
 }
 
 std::string EncodeStart(const PageStart& start) {
@@ -1863,7 +2552,8 @@ std::string EncodeEvaluate(uint64_t call, std::string_view script) {
 
 std::string EncodeEvaluated(const PageEvaluated& evaluated) {
   CHECK_LE(evaluated.text.size(), kMaxEvaluatedTextSize);
-  const char outcome = static_cast<char>(evaluated.failed ? kFailed : kHasResult);
+  const char outcome =
+      static_cast<char>(evaluated.failed ? kFailed : kHasResult);
   return EncodeFrame(
       PageMessage::kEvaluated,
       base::StrCat({EncodeUint64(evaluated.call), std::string_view(&outcome, 1),
@@ -1888,31 +2578,48 @@ std::string EncodeKnownGap(std::string_view name) {
 std::string EncodeRequest(uint64_t document, const PageRequest& request) {
   const char fixed[] = {
       static_cast<char>(request.kind),
-      static_cast<char>((request.user_activation ? kUserActivationFlag : 0) |
+      static_cast<char>((request.force_preflight ? kForcePreflightFlag : 0) |
+                        (request.user_activation ? kUserActivationFlag : 0) |
                         (request.reload ? kReloadFlag : 0) |
                         (request.keepalive ? kKeepaliveFlag : 0) |
                         (request.synchronous ? kSynchronousFlag : 0) |
                         (request.no_referrer ? kNoReferrerFlag : 0) |
-                        (request.streams_body ? kStreamsBodyFlag : 0)),
+                        (request.streams_body ? kStreamsBodyFlag : 0) |
+                        (request.deferred ? kDeferredFlag : 0)),
       static_cast<char>(request.mode),
       static_cast<char>(request.credentials),
       static_cast<char>(request.referrer_policy),
       static_cast<char>(request.priority),
       static_cast<char>(request.incremental),
+      static_cast<char>(request.cache_mode),
+      static_cast<char>(request.redirect_mode),
   };
-  const char has_body = request.body ? 1 : 0;
+  const char has_body = !request.body ? 0 : request.reports_upload ? 2 : 1;
+  const char form_submission = request.form_submission ? 1 : 0;
+  const char upgrade_if_insecure = request.upgrade_if_insecure ? 1 : 0;
+  const char ping_from = request.ping_from ? 1 : 0;
   return EncodeDocumentFrame(
       PageMessage::kRequest, document,
       base::StrCat(
           {EncodeUint64(request.number), std::string_view(fixed, sizeof(fixed)),
            EncodeUint64(request.target), EncodeSized(request.url),
            EncodeSized(request.method), EncodeSized(request.headers),
-           EncodeSized(request.referrer), std::string_view(&has_body, 1),
+           EncodeSized(request.referrer),
+           EncodeExpectedPublicKeys(request.expected_public_keys),
+           std::string_view(&form_submission, 1),
+           EncodeSized(request.source_url), EncodeUint32(request.source_line),
+           EncodeUint32(request.source_column),
+           std::string_view(&upgrade_if_insecure, 1),
+           std::string_view(&ping_from, 1), std::string_view(&has_body, 1),
            request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {
   return EncodeFrame(PageMessage::kCancel, EncodeUint64(number));
+}
+
+std::string EncodeSendDeferredRequest(uint64_t number) {
+  return EncodeFrame(PageMessage::kSendDeferredRequest, EncodeUint64(number));
 }
 
 std::string EncodeCredit(const PageCredit& credit) {
@@ -1922,10 +2629,98 @@ std::string EncodeCredit(const PageCredit& credit) {
 }
 
 std::string EncodeIsolation(const PageIsolation& isolation) {
-  const char value = static_cast<char>(isolation.isolation);
-  return EncodeFrame(PageMessage::kIsolation,
-                     base::StrCat({EncodeUint64(isolation.navigation),
-                                   std::string_view(&value, 1)}));
+  const std::array<char, 2> values = {
+      static_cast<char>(isolation.isolation),
+      static_cast<char>(isolation.embedder_policy)};
+  return EncodeFrame(
+      PageMessage::kIsolation,
+      base::StrCat({EncodeUint64(isolation.navigation),
+                    std::string_view(values.data(), values.size())}));
+}
+
+std::string EncodeAgentClusterRequest(const PageAgentClusterRequest& request) {
+  const char value =
+      static_cast<char>(static_cast<uint8_t>(request.requested) |
+                        (request.refused_after_frame_host_picked ? 4 : 0));
+  return EncodeFrame(PageMessage::kAgentClusterRequest,
+                     base::StrCat({EncodeUint64(request.navigation),
+                                   std::string_view(&value, 1), request.url}));
+}
+
+std::string EncodeRedirect(const PageRedirect& redirect) {
+  const char upgraded = redirect.insecure_scheme_was_upgraded ? 1 : 0;
+  return EncodeFrame(PageMessage::kRedirect,
+                     base::StrCat({EncodeUint64(redirect.number),
+                                   std::string_view(&upgraded, 1),
+                                   std::string_view(redirect.new_url)}));
+}
+
+std::string EncodeFollowRedirect(uint64_t number) {
+  return EncodeFrame(PageMessage::kFollowRedirect, EncodeUint64(number));
+}
+
+std::string EncodePolicyAdded(uint64_t document, std::string_view content) {
+  return EncodeDocumentFrame(PageMessage::kPolicyAdded, document, content);
+}
+
+std::string EncodeViolation(const PageViolation& violation) {
+  const char report_only = violation.report_only ? 1 : 0;
+  return EncodeFrame(
+      PageMessage::kViolation,
+      base::StrCat(
+          {EncodeUint64(violation.document), std::string_view(&report_only, 1),
+           EncodeSized(violation.directive),
+           EncodeSized(violation.effective_directive),
+           EncodeSized(violation.console_message),
+           EncodeSized(violation.blocked_url), EncodeSized(violation.header),
+           EncodeSized(violation.source_url),
+           EncodeUint32(violation.source_line),
+           EncodeUint32(violation.source_column)}));
+}
+
+bool ViolationFits(const PageViolation& violation) {
+  // The document, the byte, six sizes, the line and the column.
+  constexpr size_t kFixed = 8 + 1 + 6 * 4 + 4 + 4;
+  const size_t parts =
+      violation.directive.size() + violation.effective_directive.size() +
+      violation.console_message.size() + violation.blocked_url.size() +
+      violation.header.size() + violation.source_url.size();
+  return parts <= kMaxPayloadSize - kFixed;
+}
+
+bool MixedContentFits(const PageMixedContent& found) {
+  // The two documents, the navigation, the flags, four sizes, the line and
+  // the column.
+  constexpr size_t kFixed = 8 + 8 + 8 + 1 + 4 * 4 + 4 + 4;
+  const size_t parts =
+      found.mixed_content_url.size() + found.url_before_redirects.size() +
+      found.source_url.size() + found.mixed_content_document_url.size();
+  return parts <= kMaxPayloadSize - kFixed;
+}
+
+std::string EncodeMixedContentFound(const PageMixedContent& found) {
+  const char flags =
+      static_cast<char>((found.allowed ? kMixedContentAllowed : 0) |
+                        (found.had_redirect ? kMixedContentHadRedirect : 0));
+  return EncodeFrame(
+      PageMessage::kMixedContentFound,
+      base::StrCat({EncodeUint64(found.document),
+                    EncodeUint64(found.mixed_content_document),
+                    EncodeUint64(found.navigation), std::string_view(&flags, 1),
+                    EncodeSized(found.mixed_content_url),
+                    EncodeSized(found.url_before_redirects),
+                    EncodeSized(found.source_url),
+                    EncodeSized(found.mixed_content_document_url),
+                    EncodeUint32(found.source_line),
+                    EncodeUint32(found.source_column)}));
+}
+
+std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy) {
+  MessageWriter writer;
+  writer.U64(policy.navigation);
+  WritePolicyNode(policy.headers.feature_policy, writer);
+  WritePolicyNode(policy.headers.permissions_policy, writer);
+  return EncodeFrame(PageMessage::kPermissionsPolicy, writer.Take());
 }
 
 std::string EncodeRequestBodyPart(const PageRequestBodyPart& part) {
@@ -1944,6 +2739,17 @@ std::string EncodeRequestBodyCredit(const PageCredit& credit) {
   return EncodeFrame(
       PageMessage::kRequestBodyCredit,
       base::StrCat({EncodeUint64(credit.number), EncodeUint32(credit.bytes)}));
+}
+
+std::string EncodeUploadProgress(const PageUploadProgress& progress) {
+  return EncodeFrame(PageMessage::kUploadProgress,
+                     base::StrCat({EncodeUint64(progress.number),
+                                   EncodeUint64(progress.position),
+                                   EncodeUint64(progress.size)}));
+}
+
+std::string EncodeUploadProgressTaken(uint64_t number) {
+  return EncodeFrame(PageMessage::kUploadProgressTaken, EncodeUint64(number));
 }
 
 std::string EncodeGetCookies(uint64_t document, uint64_t question) {
@@ -1968,13 +2774,14 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
   for (int64_t PageLoadTiming::* time : LoadTimingTimes()) {
     timing += EncodeInt64(response.timing.*time);
   }
-  const std::array<char, 6> flags = {
+  const std::array<char, 7> flags = {
       response.timing.socket_reused ? '\1' : '\0',
       response.timing_allow_passed ? '\1' : '\0',
       response.validated ? '\1' : '\0',
       response.cross_origin_redirect ? '\1' : '\0',
       response.restarted_for_critical_ch ? '\1' : '\0',
-      response.opaque ? '\1' : '\0'};
+      response.opaque ? '\1' : '\0',
+      response.posted ? '\1' : '\0'};
   return EncodeFrame(
       PageMessage::kResponseStarted,
       base::StrCat(
@@ -1994,6 +2801,7 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
            EncodeInt64(response.first_request_start),
            EncodeInt64(response.last_redirect_end),
            EncodeInt64(response.critical_ch_restart),
+           EncodeInt64(response.padding),
            EncodeUint32(static_cast<uint32_t>(response.url.size())),
            response.url,
            EncodeUint32(static_cast<uint32_t>(response.status_text.size())),
@@ -2005,6 +2813,10 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
            response.alpn_negotiated_protocol,
            EncodeUint32(static_cast<uint32_t>(response.referrer.size())),
            response.referrer,
+           EncodeUint32(
+               static_cast<uint32_t>(response.sniffed_mime_type.size())),
+           response.sniffed_mime_type,
+           EncodeUnencodedDigests(response.unencoded_digests),
            response.headers}));
 }
 
@@ -2087,14 +2899,14 @@ bool BroadcastFits(const PageBroadcast& broadcast) {
 }
 
 bool BroadcastReceivedFits(const PageBroadcast& broadcast) {
-  // The origin and the name after their sizes, the byte that says whether it
-  // is locked, and the data.
+  // The storage key and the name after their sizes, the byte that says
+  // whether it is locked, and the data.
   const size_t fixed = 4 + 4 + 1;
-  return broadcast.origin.size() <= kMaxPayloadSize - fixed &&
+  return broadcast.storage_key.size() <= kMaxPayloadSize - fixed &&
          broadcast.name.size() <=
-             kMaxPayloadSize - fixed - broadcast.origin.size() &&
+             kMaxPayloadSize - fixed - broadcast.storage_key.size() &&
          broadcast.data.size() <= kMaxPayloadSize - fixed -
-                                      broadcast.origin.size() -
+                                      broadcast.storage_key.size() -
                                       broadcast.name.size();
 }
 
@@ -2137,14 +2949,20 @@ std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer) {
 
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast) {
   return EncodeFrame(PageMessage::kBroadcastReceived,
-                     base::StrCat({EncodeSized(broadcast.origin),
+                     base::StrCat({EncodeSized(broadcast.storage_key),
                                    EncodeBroadcastPayload(broadcast)}));
 }
 
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed) {
-  const char source = static_cast<char>(committed.source);
+  const char bytes[] = {
+      static_cast<char>(committed.source),
+      static_cast<char>(
+          (committed.sandboxed_origin ? kSandboxedOriginFlag : 0) |
+          (committed.credentialless ? kCredentiallessFlag : 0) |
+          (committed.downloads_sandboxed ? kDownloadsSandboxedFlag : 0) |
+          (committed.holds_record ? kHoldsRecordFlag : 0))};
   std::string payload = base::StrCat({EncodeUint64(committed.document),
-                                      std::string_view(&source, 1),
+                                      std::string_view(bytes, sizeof(bytes)),
                                       EncodeUint64(committed.parent)});
   switch (committed.source) {
     case PageDocumentSource::kInitialEmpty:
@@ -2165,6 +2983,11 @@ std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed) {
     case PageDocumentSource::kSrcdoc:
     case PageDocumentSource::kErrorPage:
       payload += EncodeUint64(committed.replaces);
+      break;
+    case PageDocumentSource::kReplacement:
+      payload += EncodeUint64(committed.replaces);
+      payload += static_cast<char>(committed.reason);
+      payload += committed.url;
       break;
   }
   return EncodeFrame(PageMessage::kDocumentCommitted, payload);
@@ -2192,9 +3015,14 @@ std::string EncodeSameDocumentNavigation(uint64_t document,
 
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
-                                       PageLocalNavigationKind kind) {
+                                       PageLocalNavigationKind kind,
+                                       uint32_t policy_count,
+                                       std::string_view url) {
+  DCHECK_EQ(LocalNavigationNamesUrl(kind), !url.empty());
   std::string payload = EncodeUint64(initiator);
   payload += static_cast<char>(kind);
+  payload += EncodeUint32(policy_count);
+  payload += url;
   return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
                              payload);
 }
@@ -2241,6 +3069,18 @@ std::string EncodeDocumentEvicted(uint64_t document) {
   return EncodeFrame(PageMessage::kDocumentEvicted, EncodeUint64(document));
 }
 
+std::string EncodeFrameAttributes(uint64_t document,
+                                  bool credentialless,
+                                  bool downloads_sandboxed,
+                                  std::string_view csp_attribute) {
+  const char attributes = static_cast<char>(
+      (credentialless ? kCredentiallessAttribute : 0) |
+      (downloads_sandboxed ? kDownloadsSandboxedAttribute : 0));
+  return EncodeDocumentFrame(
+      PageMessage::kFrameAttributes, document,
+      base::StrCat({std::string_view(&attributes, 1), csp_attribute}));
+}
+
 bool NamesDocument(PageMessage type) {
   switch (type) {
     case PageMessage::kSameDocumentNavigation:
@@ -2260,6 +3100,8 @@ bool NamesDocument(PageMessage type) {
     case PageMessage::kIndexedDb:
     case PageMessage::kStorageBuckets:
     case PageMessage::kNetworkHint:
+    case PageMessage::kFrameAttributes:
+    case PageMessage::kPolicyAdded:
       return true;
     default:
       return false;
@@ -2530,6 +3372,26 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.cancelled = DecodeUint64(payload);
       return frame;
+    case PageMessage::kSendDeferredRequest:
+      if (payload.size() != 8) {
+        return base::unexpected(
+            WrongSize("send of a deferred request", payload.size()));
+      }
+      frame.deferred_to_send = DecodeUint64(payload);
+      return frame;
+    case PageMessage::kFollowRedirect:
+      if (payload.size() != 8) {
+        return base::unexpected(
+            WrongSize("follow of a redirect", payload.size()));
+      }
+      frame.redirect_followed = DecodeUint64(payload);
+      return frame;
+    case PageMessage::kPolicyAdded:
+      if (!IsText(payload)) {
+        return base::unexpected("a policy that is not UTF-8");
+      }
+      frame.policy_added = std::move(payload);
+      return frame;
     case PageMessage::kKnownGap:
       if (!IsText(payload)) {
         return base::unexpected("a Known Gap that is not UTF-8");
@@ -2614,6 +3476,13 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.request_body_ended = *ended;
       return frame;
     }
+    case PageMessage::kUploadProgressTaken:
+      if (payload.size() != 8) {
+        return base::unexpected(
+            WrongSize("report of upload progress taken", payload.size()));
+      }
+      frame.upload_progress_taken = DecodeUint64(payload);
+      return frame;
     case PageMessage::kDocumentCommitted: {
       base::expected<PageDocumentCommitted, std::string> committed =
           ReadDocumentCommitted(payload);
@@ -2648,20 +3517,32 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.same_document_url = std::move(payload);
       return frame;
     case PageMessage::kAboutBlankNavigation: {
-      if (payload.size() != 9) {
+      if (payload.size() < 13) {
         return base::unexpected(
             WrongSize("about:blank navigation", payload.size()));
       }
       frame.about_blank_initiator = DecodeUint64(payload.substr(0, 8));
       const uint8_t kind = static_cast<uint8_t>(payload[8]);
-      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kEnded)) {
+      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kSrcdoc)) {
         return base::unexpected("a local navigation of no kind");
       }
       frame.local_navigation_kind = static_cast<PageLocalNavigationKind>(kind);
       // One that ended names no initiator, and any other one.
-      if ((frame.local_navigation_kind == PageLocalNavigationKind::kEnded) !=
+      if (LocalNavigationEnded(frame.local_navigation_kind) !=
           (frame.about_blank_initiator == kNoDocument)) {
         return base::unexpected("an about:blank started by no document");
+      }
+      frame.local_navigation_policy_count = DecodeUint32(payload.substr(9, 4));
+      // A blob: one names its URL, the rest of the payload, and no other
+      // names one.
+      if (LocalNavigationNamesUrl(frame.local_navigation_kind) !=
+          (payload.size() > 13)) {
+        return base::unexpected(
+            WrongSize("about:blank navigation", payload.size()));
+      }
+      frame.local_navigation_url = std::move(payload).substr(13);
+      if (!IsText(frame.local_navigation_url)) {
+        return base::unexpected("a local navigation's URL that is not UTF-8");
       }
       return frame;
     }
@@ -2716,6 +3597,34 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
         }
         frame.released_records.push_back(record);
       }
+      return frame;
+    }
+    case PageMessage::kFrameAttributes: {
+      if (payload.empty()) {
+        return base::unexpected(
+            WrongSize("frame's attributes", payload.size()));
+      }
+      if ((static_cast<uint8_t>(payload[0]) &
+           ~(kCredentiallessAttribute | kDownloadsSandboxedAttribute)) != 0) {
+        return base::unexpected("a frame's attributes that are not valid");
+      }
+      frame.frame_credentialless =
+          (static_cast<uint8_t>(payload[0]) & kCredentiallessAttribute) != 0;
+      frame.frame_downloads_sandboxed = (static_cast<uint8_t>(payload[0]) &
+                                         kDownloadsSandboxedAttribute) != 0;
+      // RenderFrameHostImpl::DidChangeIframeAttributes(): the csp attribute
+      // goes out as Sec-Required-CSP, so the browser takes none that is no
+      // header value of ASCII (ValidateIframeAttributeHeaderValue()).
+      const std::string_view csp_attribute =
+          std::string_view(payload).substr(1);
+      if (!base::IsStringASCII(csp_attribute) ||
+          !IsValidHeaderValue(csp_attribute) ||
+          csp_attribute.size() > kMaxCspAttributeSize) {
+        return base::unexpected(
+            "a frame's csp attribute that is not a header value of ASCII of "
+            "at most 4096 bytes");
+      }
+      frame.frame_csp_attribute = std::string(csp_attribute);
       return frame;
     }
     case PageMessage::kDocumentStored:
@@ -2814,8 +3723,14 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kIndexedDbCallback:
     case PageMessage::kStorageBucketsAnswer:
     case PageMessage::kRequestBodyCredit:
+    case PageMessage::kUploadProgress:
+    case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
+    case PageMessage::kAgentClusterRequest:
     case PageMessage::kRestore:
+    case PageMessage::kRedirect:
+    case PageMessage::kViolation:
+    case PageMessage::kMixedContentFound:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -2930,8 +3845,8 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     }
     case PageMessage::kBroadcastReceived: {
       std::string_view bytes = payload;
-      std::string_view origin;
-      if (!TakeSized(bytes, origin) || !IsText(origin)) {
+      std::string_view storage_key;
+      if (!TakeSized(bytes, storage_key) || !IsText(storage_key)) {
         return base::unexpected("a received broadcast that is not valid");
       }
       base::expected<PageBroadcast, std::string> broadcast =
@@ -2940,7 +3855,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(std::move(broadcast).error());
       }
       frame.broadcast = *std::move(broadcast);
-      frame.broadcast.origin = std::string(origin);
+      frame.broadcast.storage_key = std::string(storage_key);
       return frame;
     }
     case PageMessage::kCacheStorageAnswer: {
@@ -2978,6 +3893,24 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.request_body_credit = *credit;
       return frame;
     }
+    case PageMessage::kUploadProgress: {
+      base::expected<PageUploadProgress, std::string> progress =
+          ReadUploadProgress(payload);
+      if (!progress.has_value()) {
+        return base::unexpected(std::move(progress).error());
+      }
+      frame.upload_progress = *progress;
+      return frame;
+    }
+    case PageMessage::kPermissionsPolicy: {
+      base::expected<PagePermissionsPolicy, std::string> policy =
+          ReadPermissionsPolicy(payload);
+      if (!policy.has_value()) {
+        return base::unexpected(std::move(policy).error());
+      }
+      frame.permissions_policy = *std::move(policy);
+      return frame;
+    }
     case PageMessage::kIsolation: {
       base::expected<PageIsolation, std::string> isolation =
           ReadIsolation(payload);
@@ -2987,12 +3920,51 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.isolation = *isolation;
       return frame;
     }
+    case PageMessage::kAgentClusterRequest: {
+      base::expected<PageAgentClusterRequest, std::string> request =
+          ReadAgentClusterRequest(payload);
+      if (!request.has_value()) {
+        return base::unexpected(std::move(request).error());
+      }
+      frame.agent_cluster_request = *std::move(request);
+      return frame;
+    }
     case PageMessage::kRestore:
       if (payload.size() != 8) {
         return base::unexpected(WrongSize("restore", payload.size()));
       }
       frame.restore = DecodeUint64(payload);
       return frame;
+    case PageMessage::kRedirect:
+      if (payload.size() <= 9 || !IsText(payload.substr(9))) {
+        return base::unexpected("a redirect that names no URL in UTF-8");
+      }
+      if (payload[8] != 0 && payload[8] != 1) {
+        return base::unexpected(
+            "a redirect whose upgrade byte is neither 0 nor 1");
+      }
+      frame.redirect.number = DecodeUint64(payload);
+      frame.redirect.insecure_scheme_was_upgraded = payload[8] == 1;
+      frame.redirect.new_url = payload.substr(9);
+      return frame;
+    case PageMessage::kViolation: {
+      base::expected<PageViolation, std::string> violation =
+          ReadViolation(payload);
+      if (!violation.has_value()) {
+        return base::unexpected(std::move(violation).error());
+      }
+      frame.violation = *std::move(violation);
+      return frame;
+    }
+    case PageMessage::kMixedContentFound: {
+      base::expected<PageMixedContent, std::string> found =
+          ReadMixedContentFound(payload);
+      if (!found.has_value()) {
+        return base::unexpected(std::move(found).error());
+      }
+      frame.mixed_content = *std::move(found);
+      return frame;
+    }
     case PageMessage::kStorageEntries: {
       base::expected<PageStorageEntries, std::string> entries =
           ReadStorageEntries(payload);
@@ -3028,6 +4000,8 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kSetCookie:
     case PageMessage::kLoaded:
     case PageMessage::kCancel:
+    case PageMessage::kSendDeferredRequest:
+    case PageMessage::kFollowRedirect:
     case PageMessage::kKnownGap:
     case PageMessage::kCookieStoreGet:
     case PageMessage::kCookieStoreSet:
@@ -3051,11 +4025,14 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kNetworkHint:
     case PageMessage::kRequestBodyPart:
     case PageMessage::kRequestBodyEnded:
+    case PageMessage::kUploadProgressTaken:
     case PageMessage::kTraversalRequest:
     case PageMessage::kRecordsReleased:
     case PageMessage::kDocumentStored:
     case PageMessage::kDocumentRestored:
     case PageMessage::kDocumentEvicted:
+    case PageMessage::kFrameAttributes:
+    case PageMessage::kPolicyAdded:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

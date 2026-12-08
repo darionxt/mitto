@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "base/containers/circular_deque.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
@@ -26,14 +27,18 @@
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
 #include "mitto/cross_origin_policies.h"
+#include "mitto/navigation_csp.h"
 #include "mitto/network_quality.h"
+#include "mitto/orb.h"
 #include "mitto/page_channel.h"
 #include "mitto/page_launcher.h"
 #include "mitto/page_messages.h"
 #include "mitto/page_storage_buckets.h"
+#include "mitto/policy_allowlist.h"
 #include "mitto/request_client.h"
 #include "mitto/request_options.h"
 #include "mitto/storage/storage_key.h"
+#include "mitto/url_user_info.h"
 #include "net/cookies/canonical_cookie.h"
 #include "net/cookies/cookie_access_result.h"
 #include "net/cookies/cookie_change_dispatcher.h"
@@ -130,6 +135,20 @@ inline constexpr size_t kMaxKeepaliveRequests = 2048;
 inline constexpr size_t kMaxKeepaliveRequestsPerPage = 256;
 inline constexpr size_t kMaxKeepaliveBytesPerPage = 512 * 1024;
 
+// How many bytes of fetchLater() requests one document, and one Page, may hold
+// at once, counted by their URLs without the fragment, their methods,
+// referrers, header lines and bodies: three times what Blink's quotas let a
+// document queue, no more than the 512 KiB of a top-level control document,
+// and a frame tree, those 512 KiB and the 64 KiB that an iframe's allow may
+// give each of a page's at most 1,000 frames, since a string body counts there
+// by its UTF-16 length and comes as UTF-8, of up to three bytes for each unit.
+// One more is dropped.
+// Upstream: third_party/blink/renderer/core/fetch/fetch_later_util.h
+// Upstream: third_party/blink/renderer/core/page/page.cc
+inline constexpr size_t kMaxDeferredBytesPerDocument = 3 * 512 * 1024;
+inline constexpr size_t kMaxDeferredBytesPerPage =
+    3 * (512 * 1024 + 1000 * 64 * 1024);
+
 // What a Page's Session gives it, on the network thread: its requests and its
 // cookies.
 class PageNetwork {
@@ -155,11 +174,11 @@ class PageNetwork {
   // none.
   virtual const NetworkQuality* GetNetworkQuality() const = 0;
 
-  // Hands a BroadcastChannel message of the Page `from`, whose document is of
-  // `origin`, to each other Page of the Session, as Chrome's browser process
-  // hands it to the renderers of other tabs.
+  // Hands a BroadcastChannel message of a context of the Page `from`, whose
+  // storage key is `storage_key`, to each other Page of the Session, as
+  // Chrome's browser process hands it to the renderers of other tabs.
   virtual void BroadcastFromPage(const PageHost& from,
-                                 const url::Origin& origin,
+                                 const StorageKey& storage_key,
                                  const PageBroadcast& broadcast) = 0;
   // The Session's Cache API, which its Pages share, and the quota of its
   // storage.
@@ -247,6 +266,10 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   // how many were dropped. Returns how many events it pushed.
   int PushReport(PageEvent event);
 
+  // Counts `count` console messages that were dropped before they came here,
+  // which the warning before the next one that has room takes.
+  void CountDroppedReports(uint64_t count);
+
   // Pushes the MITTO_PAGE_EVENT_ENDED event, and remembers why, for the calls
   // that come later.
   void PushEnded(int32_t error, std::string message);
@@ -312,10 +335,10 @@ class PageHost final : public PageChannel::Delegate {
 
   const scoped_refptr<PageProcess>& process() const { return process_; }
 
-  // Sends the Page a BroadcastChannel message of another Page of the Session
-  // whose document is of `origin`, if the Page's document is of that origin
-  // too: the storage key of the top-level document, the only one a Page has.
-  void DeliverBroadcast(const url::Origin& origin,
+  // Sends the Page a BroadcastChannel message of a context of another Page of
+  // the Session, whose storage key is `storage_key`, if the Page has a context
+  // of that key.
+  void DeliverBroadcast(const StorageKey& storage_key,
                         const PageBroadcast& broadcast);
 
   base::WeakPtr<PageHost> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
@@ -330,29 +353,112 @@ class PageHost final : public PageChannel::Delegate {
 
   // A context of the Page's: a document, or a dedicated worker, by the ID
   // that the Page gave it.
+  // Where a document's frame is in the frame tree: the top-level document's
+  // origin, and whether a document from this one up is of another site, or of
+  // another origin, than the top-level one, and for a credentialless document,
+  // the nonce of the top-level document's credentialless frames, which
+  // partitions its requests, cookies and storage. A worker is in its creator's
+  // frame.
+  struct FrameTree {
+    url::Origin top_frame_origin;
+    bool is_top_level = true;
+    bool cross_site = false;
+    bool cross_origin = false;
+    std::optional<base::UnguessableToken> nonce;
+  };
+
   struct Context {
+    // The URL that Chrome's browser last committed for the document, which
+    // RenderFrameHostImpl::DidOpenDocumentInputStream() leaves where
+    // document.open() gives the document another.
+    const GURL& LastCommittedUrl() const {
+      return url_before_open ? *url_before_open : url;
+    }
+
     // A document's URL, as the library loaded it after its navigation's
     // redirects, or about:blank; a worker's script's final URL, or its blob:
     // or data: URL.
     GURL url;
+    // A document's URL as it was before document.open() gave it another,
+    // until a navigation within the document commits one.
+    std::optional<GURL> url_before_open;
+    // For a replacement, the first document whose place a replacement took,
+    // through any replacements since: the one document that Chrome's browser
+    // counts them all as, since it hears of no navigation of a replacement.
+    std::optional<uint64_t> replaced_first;
     // A document's origin, its URL's, or for a frame's initial about:blank its
     // parent's; a worker's, its creator's, or an opaque one for data:.
     url::Origin origin;
+    // Its place in the frame tree, and what its storage is keyed by, if it has
+    // any: CalculateStorageKey()'s. AddContext() works them out.
+    FrameTree frame_tree;
+    std::optional<StorageKey> storage_key;
     // The document whose frame element holds a document's frame, or the
     // context that started a worker; kNoDocument for the top-level document.
     uint64_t parent = kNoDocument;
     bool is_worker = false;
+    // Whether a sandbox makes a document's origin opaque, and with it that of
+    // each document under it.
+    bool sandboxed_origin = false;
+    // Whether a document's frame's sandbox withholds downloads, as the Page
+    // says, so that its navigations may start none, as the sandbox directive
+    // of its policies may say too.
+    bool downloads_sandboxed = false;
+    // For a top-level document: whether its page has warned of a download
+    // that a sandbox withholds, which Chrome does once in the page's life.
+    bool warned_download_in_sandbox = false;
     // Its embedder policy, as the policy container that Chrome's browser
     // keeps for it holds it: a document's from its navigation's response, a
     // worker's from its script's, and a frame's initial about:blank's and a
     // blob: or data: worker's from its parent or creator.
     CrossOriginEmbedderPolicy coep;
-    // Whether a document is cross-origin isolated, as
-    // CrossOriginIsolatedCapability() says: the top-level document's
-    // isolation, and for a frame's that, and its parent's, and the same origin
-    // as its parent's, the default allowlist 'self' of the
-    // cross-origin-isolated feature (FrameIsCrossOriginIsolated()).
+    // Its document isolation policy, which the same policy container holds: a
+    // document's from its navigation's response, a frame's initial
+    // about:blank's and a srcdoc's from its parent, an about:blank's and a
+    // data: URL's from the document that started its navigation, and a
+    // dedicated worker's from its creator, whatever its script's response
+    // says, as DedicatedWorkerHost takes it. A document of one that isolates
+    // is in an agent cluster of its own, which the Page makes cross-origin
+    // isolated.
+    DocumentIsolationPolicy dip;
+    // Whether a document's agent cluster is cross-origin isolated: the
+    // top-level document's, which Chrome's browser isolates for each frame of
+    // its page (AgentIsCrossOriginIsolated()). The Page has the document's
+    // CrossOriginIsolatedCapability(), with its cross-origin-isolated
+    // feature, which its permissions policy says.
     bool cross_origin_isolated = false;
+    // Whether a document is credentialless, as each under it is, and a
+    // worker's creator: its policy container's is_credentialless, fixed as
+    // its navigation started.
+    bool credentialless = false;
+    // For a frame's document: whether its frame's element is credentialless,
+    // as the Page last said with message 250, which the frame's next
+    // navigation takes, as Chrome's FrameTreeNode keeps it for the frame, and
+    // whether the frame's sandbox withholds downloads, as its frame policy
+    // that the Page last said.
+    bool frame_credentialless = false;
+    bool frame_downloads_sandboxed = false;
+    // For a frame's document: the csp attribute of the frame's element, as
+    // the Page last said with message 250, empty for none, which the frame's
+    // next navigation takes, as FrameTreeNode keeps it.
+    std::string frame_csp_attribute;
+    // The policy that CSP Embedded Enforcement requires the document to
+    // enforce, which RenderFrameHostImpl keeps from the navigation that
+    // committed it for the navigations of the frames under it.
+    std::optional<network::ContentSecurityPolicy> required_csp;
+    // The frame that the document is in, which each document of the frame
+    // keeps, as Chrome's FrameTreeNode: 0 for the top-level frame.
+    uint64_t frame = 0;
+    // Whether the Content-Security-Policy of a document's response sandboxes
+    // its origin, or for an about:blank or a data: URL's document that of its
+    // initiator or of a document above that, as the policy container that it
+    // takes says, which Chrome's browser commits opaque, as the Page does,
+    // with each document under it: the frame-ancestors and X-Frame-Options of
+    // a frame under it hold them so.
+    bool response_sandboxed_origin = false;
+    // What the headers of a document's response say of its permissions policy,
+    // which PermissionsPolicyHeaders::Allows() answers.
+    PermissionsPolicyHeaders policy_headers;
     // The URL whose cookies a document's cookie calls read and write, as
     // Blink's Document::CookieURL(): for a frame's about:blank or srcdoc its
     // creator's or its initiator's, and empty for a document's own URL, as
@@ -363,6 +469,18 @@ class PageHost final : public PageChannel::Delegate {
     // module that imports it, or a style sheet the sheet that imports it, in
     // Chrome, whose browser takes the renderer's word for a referrer.
     std::set<GURL> response_urls;
+    // What Opaque Response Blocking remembers of its requests, as Chrome keeps
+    // it for the URLLoaderFactory of each document: the URLs that it sniffed
+    // as media, which a request shares while ORB decides on it.
+    std::shared_ptr<network::orb::PerFactoryState> orb_state =
+        std::make_shared<network::orb::PerFactoryState>();
+    // A document's Content-Security-Policies, as Chrome's browser keeps them
+    // in its policy container: its response's, or those of the document it
+    // inherits them from, as NavigationPolicyContainerBuilder gives them,
+    // with each that a meta element added since (message 322). A replacement
+    // keeps its frame's document's container, and a worker has none here.
+    scoped_refptr<PolicyContainer> policy_container =
+        base::MakeRefCounted<PolicyContainer>();
   };
 
   // What a document's cookie calls are made for, as its frame's
@@ -383,9 +501,18 @@ class PageHost final : public PageChannel::Delegate {
   // the library loaded it as, never what the Page names.
   void OnRequest(PageRequest asked, uint64_t context_id);
   void OnCredit(const PageCredit& credit);
+  void OnUploadProgressTaken(uint64_t number);
   void OnGetCookies(uint64_t question, const CookieContext& context);
   void OnSetCookie(const std::string& line, const CookieContext& context);
   void OnCancel(uint64_t number);
+  void OnSendDeferredRequest(uint64_t number);
+  // A redirect of request `number`, and whether //net upgraded it, which the
+  // Page answers with kFollowRedirect, or kCancel to refuse it
+  // (Request::HoldsRedirect()).
+  void SendRedirect(uint64_t number,
+                    const GURL& new_url,
+                    bool insecure_scheme_was_upgraded);
+  void OnFollowRedirect(uint64_t number);
   // A fetch()'s body that streams from the Page, which a request of
   // `options.stream_body` reads.
   void OnRequestBodyPart(const PageRequestBodyPart& part);
@@ -404,10 +531,18 @@ class PageHost final : public PageChannel::Delegate {
   // A message of one of the document's BroadcastChannels, for the Session's
   // other Pages of the document's origin, which the library takes from the
   // document it loaded, not from the Page.
-  void OnBroadcast(const PageBroadcast& broadcast, const GURL& document_url);
+  void OnBroadcast(const PageBroadcast& broadcast, uint64_t context_id);
   // A document that the Page has made, which takes the place of the
   // top-level one, or of its frame's document, or is a frame's first one.
   void OnDocumentCommitted(const PageDocumentCommitted& committed);
+  // What the Page says of the attributes of the frame of a document.
+  void OnFrameAttributes(uint64_t document,
+                         bool credentialless,
+                         bool downloads_sandboxed,
+                         std::string csp_attribute);
+  // The policy of a meta element that a document took, which its policy
+  // container in Chrome's browser takes too.
+  void OnPolicyAdded(uint64_t document, const std::string& content);
   // A dedicated worker that a context has started.
   void OnWorkerStarted(const PageWorkerStarted& started);
   // A context that goes while its parent stays.
@@ -415,10 +550,12 @@ class PageHost final : public PageChannel::Delegate {
   // A navigation within document `document` that gave it the URL `url`.
   void OnSameDocumentNavigation(uint64_t document, const std::string& url);
   // A navigation of document `document`'s frame to about:blank that document
-  // `initiator` started.
+  // `initiator` started, which took the first `policy_count` of its policies.
   void OnAboutBlankNavigation(uint64_t document,
                               uint64_t initiator,
-                              PageLocalNavigationKind kind);
+                              PageLocalNavigationKind kind,
+                              uint32_t policy_count,
+                              const std::string& url);
   // Document `opener` of another window opened document `document`.
   void OnDocumentOpened(uint64_t document, uint64_t opener);
   // A traversal of the session history that leaves document `document` for
@@ -439,6 +576,9 @@ class PageHost final : public PageChannel::Delegate {
   void OnDocumentRestored(uint64_t document);
   // The stored document `document` goes.
   void OnDocumentEvicted(uint64_t document);
+  // Watches the cookies of `url`, a no-store response's, for changes, which
+  // keep the back/forward cache from restoring `document`.
+  void WatchNoStoreCookies(uint64_t document, const GURL& url);
   // Top-level document `id`, of `context`, takes the place of the one before
   // it and of everything under it, whose messages all came before this.
   void ReplaceTopLevelDocument(uint64_t id, Context context);
@@ -461,11 +601,21 @@ class PageHost final : public PageChannel::Delegate {
   // Context `id` and each context under it: the documents of its frames, the
   // workers it started, and theirs.
   std::set<uint64_t> ContextsUnder(uint64_t id) const;
+  // The navigations of the frame of document `from` that wait to commit, to
+  // a response, to about:blank or to an error page, go on in the place of
+  // document `to`, the replacement that took `from`'s place, as Chrome's
+  // browser keeps the frame's navigation, which commits after the result.
+  void RetargetFrameNavigations(uint64_t from, uint64_t to);
   // Forgets `ids`, which go, with what waits for them, and lets their
   // keepalive requests go on without them.
   void ForgetContexts(const std::set<uint64_t>& ids);
+  // Only a document's keepalive request goes on without it in Chrome, in the
+  // browser's KeepAliveURLLoaderService. The network service ends a worker's
+  // once its thread has ended.
+  bool IsOfWorker(const Request& request) const;
   // Lets each keepalive request of `ids`, or of every context for null, go on
-  // without the Page, which hears that it ended.
+  // without the Page, which hears that it ended, but a worker's, whose requests
+  // all end.
   void LetKeepaliveRequestsGo(const std::set<uint64_t>* ids);
   // What a request of context `id` goes as, beside its Kind's: its
   // Initiator, its referrer's source, and its frame's place in the frame
@@ -481,23 +631,9 @@ class PageHost final : public PageChannel::Delegate {
   // place of its creator's or initiator's takes, as Blink's
   // DocumentInit::GetCookieUrl() does from its owner document.
   static GURL CookieUrlOf(const Context& context);
-  // Where document `id`'s frame is in the frame tree: the top-level
-  // document's origin, and whether a document from `id` up is of another
-  // site, or of another origin, than the top-level one.
-  struct FrameTree {
-    url::Origin top_frame_origin;
-    bool is_top_level = true;
-    bool cross_site = false;
-    bool cross_origin = false;
-  };
-  FrameTree FrameTreeOf(uint64_t id) const;
-  // Whether a frame's document of `origin` under document `parent` is
-  // cross-origin isolated: the parent is, and they are of the same origin, as
-  // the cross-origin-isolated feature's default allowlist 'self' has it. Known
-  // Gap: a frame's allow attribute and a document's Permissions-Policy for
-  // the feature, which need the container policy.
-  bool FrameIsCrossOriginIsolated(uint64_t parent,
-                                  const url::Origin& origin) const;
+  // Whether the agent cluster of a frame's document under document `parent` is
+  // cross-origin isolated: its page's, whatever its origin.
+  bool AgentIsCrossOriginIsolated(uint64_t parent) const;
   // The embedder policy of a frame's document under document `parent` that
   // the response that `event` describes makes.
   CrossOriginEmbedderPolicy FrameEmbedderPolicyOf(
@@ -508,8 +644,98 @@ class PageHost final : public PageChannel::Delegate {
   static bool BlocksFrameNavigation(const Request& request,
                                     const RequestEvent& event,
                                     const CrossOriginEmbedderPolicy& coep);
-  // Ends a frame's navigation that its parent's embedder policy blocks.
-  void BlockFrameNavigation(Request& request);
+  // Ends a frame's navigation that its parent's embedder policy blocks, or
+  // its own frame-ancestors or X-Frame-Options, with
+  // ERR_BLOCKED_BY_RESPONSE, or its parent's frame-src, with
+  // ERR_BLOCKED_BY_CSP.
+  void BlockFrameNavigation(Request& request, int net_error);
+  // NavigationRequest::CheckCSPEmbeddedEnforcement() of a frame's response,
+  // as it reaches the browser, before anything decides whether it makes a
+  // document: one that neither lets the parent enforce the policy required of
+  // it nor delivers policies at least as strict ends with ERR_BLOCKED_BY_CSP.
+  // Ends a navigation that it blocks, and returns whether it did; otherwise
+  // the frame's record keeps what the document takes of it.
+  bool BlocksNavigationByEmbeddedEnforcement(Request& request,
+                                             const RequestEvent& event);
+  // NavigationRequest::OnResponseStarted()'s check of a frame's navigation
+  // against its parent's frame-src, which only a report-only policy, or one
+  // that the parent added after the navigation started, finds a violation of
+  // there. Ends a navigation that it blocks, and returns whether it did.
+  bool BlocksNavigationResponseByCsp(Request& request,
+                                     const RequestEvent& event);
+  // Document `id`'s policies as they are now, which a navigation that starts
+  // holds, with the origin that it last committed.
+  NavigationCspDocument NavigationCspDocumentOf(uint64_t id) const;
+  // Sends each violation to its document, as RenderFrameHostCSPContext
+  // reports one to its frame, but to a document that is not its frame's any
+  // longer.
+  void SendViolations(std::vector<NavigationCspViolation> violations);
+  // What MixedContentNavigationThrottle tells the frame of mixed content that
+  // a navigation numbered `navigation` of the frame of `document`, whose
+  // parent's document is `parent`, finds, but for its URL: the document that
+  // makes it mixed content, as the browser's InWhichFrameIsContentMixed()
+  // finds it, the root's, then the parent's, whose origin restricts mixed
+  // content, and where the navigation started, which the frame hears of only
+  // if `document` is of its origin. None where neither document restricts it.
+  std::optional<PageMixedContent> FrameMixedContentOf(
+      uint64_t document,
+      uint64_t parent,
+      uint64_t navigation,
+      const std::string& source_url,
+      uint32_t source_line,
+      uint32_t source_column) const;
+  // MixedContentNavigationThrottle::WillStartRequest() of a frame's
+  // navigation to `url`, of which `frame` says what the frame hears: sends
+  // the mixed content that it finds, and returns whether it is blocked.
+  bool BlocksMixedContentNavigation(
+      const std::optional<PageMixedContent>& frame,
+      const GURL& url);
+  // Sends `found` to its document, if it is still the frame's
+  // (MixedContentFound()).
+  void SendMixedContent(std::optional<PageMixedContent> found);
+  // The origins that the documents from `parent` up last committed, an opaque
+  // one where a response's Content-Security-Policy sandboxed it.
+  std::vector<url::Origin> AncestorOrigins(uint64_t parent) const;
+  // Whether the response of `document`, or of a document above it, sandboxed
+  // its origin, which its sandbox flags carry to each document under it.
+  bool InheritsResponseSandbox(uint64_t document) const;
+  // Whether the active sandbox of `context`, a document, makes its origin
+  // opaque, as its frames take it: its frame's, which the Page says, or that
+  // of its policies, which the library reads itself.
+  static bool ContextSandboxesOrigin(const Context& context);
+  // Whether the active sandbox of `context`, a document, withholds downloads
+  // from the navigations that it starts, as its frames take it: its frame's,
+  // which the Page says, or that of its policies, which the library keeps.
+  static bool ContextWithholdsDownloads(const Context& context);
+  // Whether `document`, or a replacement that took its place, is still the
+  // Page's or in its back/forward cache, as Chrome's browser counts a
+  // replacement as the same document (Context::replaced_first).
+  bool BrowserDocumentLives(uint64_t document) const;
+  // RenderFrameHostImpl::GetLastCommittedOrigin() of document `id`, opaque
+  // where a response's Content-Security-Policy sandboxed it.
+  url::Origin LastCommittedOriginOf(uint64_t id) const;
+  // NavigationRequest::SetupCSPEmbeddedEnforcement() of a navigation to `url`
+  // of the frame whose document is `frame_document`, under `parent`: the
+  // policy that the frame's next document is required to enforce, of the csp
+  // attribute that the Page last said and the parent's required policy. The
+  // Page's console hears of an attribute that is discarded, where
+  // `tells_parent`: the Page tells it of a navigation that it answers itself.
+  std::optional<network::ContentSecurityPolicy> SetUpRequiredCsp(
+      uint64_t frame_document,
+      uint64_t parent,
+      const GURL& url,
+      bool tells_parent);
+  // An error on the Page's console.
+  void PushConsoleError(std::string message);
+  // Pushes what was deferred to the console of a document as it commits.
+  void PushDeferredConsole(std::vector<std::string> messages);
+  // Chrome's warning of a navigation's download that a sandbox withholds,
+  // the first in the life of the top-level document's page.
+  void WarnOfDownloadInSandbox();
+  // That warning, for a response of `request`, a navigation, that is a
+  // download, as soon as it is known to be one, where a sandbox withholds
+  // its downloads, whatever comes of it after.
+  void WarnIfDownloadWithheld(const Request& request);
   // What the document's Cache API asks, which PageCacheStorage serves,
   // with the storage key of the document that asks.
   void OnCacheStorage(PageCacheStorageCall call,
@@ -567,19 +793,42 @@ class PageHost final : public PageChannel::Delegate {
     bool credentials = false;
     // A request that outlives its document and its Page.
     bool keepalive = false;
+    // A subresource: the user and the password of the URL of the document or
+    // worker that asks, which a redirect to a URL with any is held to. Not for
+    // a navigation, nor for a worker's script, which Chrome's browser asks
+    // for, nor for an XMLHttpRequest.
+    std::optional<UrlUserInfo> client_user_info;
+    // Whether Chrome's browser follows the request's redirects before its
+    // renderer hears of them, as KeepAliveURLLoader follows a document's
+    // keepalive request's.
+    bool browser_follows_redirects = false;
     // A navigation, whose response the Page makes a document of, unless it
     // is a 204, a 205 or a download.
     bool is_navigation = false;
     // A navigation of the top-level frame, which the caller hears of, and
     // whose COOP and COEP make the Page's agent cluster.
     bool top_level = false;
+    // Whether its response is sniffed, as a navigation's is.
+    bool sniffs = false;
+    // Whether its destination is the empty string, as a fetch()'s, a beacon's,
+    // a hyperlink's ping's and a prefetch's are, of which Opaque Response
+    // Blocking makes an empty response where it fails any other with
+    // ERR_BLOCKED_BY_ORB.
+    bool empty_destination = false;
+    // A navigation whose response may not be a download, which then ends it:
+    // as Chrome's download policy disallows it for the frame's sandbox as it
+    // starts, from NavigationRequest::ComputeDownloadPolicy(), or that of the
+    // document that starts it, from initiator_frame_has_download_sandbox_flag.
+    bool downloads_withheld = false;
     // A dedicated worker's script: its creator's embedder policy, which the
     // worker's has to be compatible with, as DedicatedWorkerHost::CheckCOEP()
     // holds it.
     std::optional<CrossOriginEmbedderPolicy> creator_embedder_policy;
-    // The embedder policy of the document or worker that asks, which the
-    // Cross-Origin-Resource-Policy check of a request of mode no-cors reads.
+    // The embedder policy and the document isolation policy of the document
+    // or worker that asks, which the Cross-Origin-Resource-Policy check of a
+    // request of mode no-cors reads.
     CrossOriginEmbedderPolicy embedder_policy;
+    DocumentIsolationPolicy document_isolation_policy;
     // A frame's navigation: the URLs of the frame's ancestors' documents, from
     // its parent's up, as they were when it started.
     std::vector<GURL> frame_ancestor_urls;
@@ -588,6 +837,34 @@ class PageHost final : public PageChannel::Delegate {
     // hold each of its responses to.
     std::optional<CrossOriginEmbedderPolicy> parent_embedder_policy;
     url::Origin parent_origin;
+    // A frame's navigation: the URL that Chrome's browser last committed for
+    // its parent's document as it started, which
+    // CheckCredentialedSubresource() holds each redirect to.
+    std::optional<GURL> parent_committed_url;
+    // A navigation: the policies that NavigationRequest holds it to as it
+    // starts, at each redirect and at its response.
+    std::optional<NavigationCsp> navigation_csp;
+    // A document's keepalive request, whose redirects Chrome's browser
+    // follows: the policy container of the document that asked, whose
+    // connect-src KeepAliveURLLoader::WillFollowRedirect() holds each of them
+    // to, as the container is then.
+    scoped_refptr<PolicyContainer> keepalive_policies;
+    // Whether the document's top-level document or its own restricts mixed
+    // content, which KeepAliveURLLoader::WillFollowRedirect() holds the
+    // redirects to while the document lives.
+    bool keepalive_restricts_mixed_content = false;
+    // Whether the document lives, as KeepAliveURLLoader's GetInitiator()
+    // finds it, in the back/forward cache too, which a deferred request asks
+    // as well once its job goes on without the Page.
+    base::RepeatingCallback<bool()> keepalive_document_lives;
+    // A top-level navigation of a form's submission from a document of an
+    // https: origin, which InsecureFormNavigationThrottle ends at a 307 or a
+    // 308 of its POST to an insecure URL.
+    bool secure_form_submission = false;
+    // A frame's navigation, a traversal's too: what the frame hears of mixed
+    // content that it finds as it starts and at each redirect, but for the
+    // URL (FrameMixedContentOf()).
+    std::optional<PageMixedContent> frame_mixed_content;
   };
 
   // Starts a request numbered `number`, whose client is a Request that
@@ -603,19 +880,113 @@ class PageHost final : public PageChannel::Delegate {
                     scoped_refptr<RequestChannel> body_channel,
                     FetchChecks checks);
 
+  // fetchLater()'s request, which waits until the Page asks for it, its
+  // document goes or the Page ends, as Chrome's FetchLaterLoader waits in the
+  // browser, with what StartRequest() then takes.
+  struct DeferredRequest {
+    DeferredRequest();
+    DeferredRequest(DeferredRequest&&);
+    DeferredRequest& operator=(DeferredRequest&&);
+    ~DeferredRequest();
+
+    uint64_t context_id = 0;
+    url::Origin document_origin;
+    GURL url;
+    net::HttpRequestHeaders headers;
+    RequestOptions options;
+    std::optional<std::vector<char>> body;
+    FetchChecks checks;
+    // What it holds against kMaxDeferredBytesPerPage.
+    size_t bytes = 0;
+  };
+  // Whether one more keepalive request of `url` and `headers` is past what
+  // the network service allows in flight, of the Session or of the Page.
+  bool IsPastKeepaliveLimits(const GURL& url,
+                             const net::HttpRequestHeaders& headers) const;
+  // Starts the deferred request numbered `number`, if one waits, and lets it
+  // go on without the Page, which hears nothing of it, as the browser answers
+  // a FetchLaterLoader's request to nobody.
+  void SendDeferredRequest(uint64_t number);
+  // Sends the deferred requests of the contexts `ids`, or of every context.
+  void SendDeferredRequests(const std::set<uint64_t>* ids);
+
   // What a Request hears of its job.
   void OnResponseStarted(Request& request, RequestEvent event);
   void OnBodyRead(Request& request, size_t size);
+  // NavigationRequest::CheckForIsolationOptIn(): the Page hears what a
+  // navigation's final response asks of its document's agent cluster, once,
+  // as Chrome's browser records it as the response reaches it, after CSP
+  // Embedded Enforcement and before anything else decides what comes of the
+  // response: whether it makes a document, and whether its parent's embedder
+  // policy, its parent's frame-src, its frame-ancestors or its
+  // X-Frame-Options refuse it. `refused_after_frame_host_picked` for one that
+  // Chrome renders, and then refuses once
+  // SelectFrameHostForOnResponseStarted() has registered the request in the
+  // browsing instance: a download that fails, outside an object, the parent's
+  // frame-src, and frame-ancestors or X-Frame-Options, which AncestorThrottle
+  // checks.
+  void SendAgentClusterRequest(Request& request,
+                               const RequestEvent& event,
+                               bool refused_after_frame_host_picked = false);
   // A navigation whose response the Page makes no document of: it keeps its
   // document, and the library reads the body to its end and drops it.
   void DropNavigation(Request& request, const RequestEvent& event);
+  // A navigation whose response would be a download but whose status is not a
+  // success: it fails as one that failed before its response, with
+  // ERR_INVALID_RESPONSE, so that a frame commits Chrome's error page, and the
+  // request goes with no download.
+  void FailDownloadNavigation(Request& request, const RequestEvent& event);
+  // NavigationRequest::OnResponseStarted() of such a response, of
+  // `mime_type` as the browser sees it, which Chrome renders as its error
+  // page, but for an object's, which shows its fallback content. A frame
+  // refuses it before SelectFrameHostForOnResponseStarted() picks the frame
+  // host if it is MHTML, which no frame takes, or else if the parent's
+  // embedder policy refuses it, as one that makes a document; the frame host
+  // picked, it fails. The Page hears its agent cluster request first.
+  void FailDownload(Request& request,
+                    const RequestEvent& event,
+                    std::string_view mime_type);
+  // A navigation whose response is a 304, which aborts as one that is no
+  // document, before anything decides whether it is a download, and whose
+  // request the browser cancels.
+  void AbortNotModifiedNavigation(Request& request, const RequestEvent& event);
+  // Ends request `number` from a later task, as the browser's cancel reaches
+  // the network service's URLLoader: the body reads on until then, and one
+  // that has not come whole by then closes its connection.
+  void AbandonFromLaterTask(uint64_t number);
+  // Whether `event`, the response to `request`, is an object's frame's whose
+  // status is not a success, which makes no document and no download, but
+  // the object's fallback content once its body has drained.
+  bool RendersObjectFallback(const Request& request,
+                             const RequestEvent& event) const;
+  // Reads the body of such a response to its end, which reaches the Page as
+  // the navigation's failure once it has.
+  void DrainForFallback(Request& request);
   // Tells the Page that the response of `request` has started.
   // Returns whether the response reached the Page: a frame's navigation that
   // its parent's embedder policy blocks ended instead.
   bool StartResponse(Request& request, const RequestEvent& event);
+  // The same, with the header lines that URLLoader parsed into the response's
+  // head, `parsed_lines`, before Opaque Response Blocking stripped its lines,
+  // the Unencoded-Digest that Blink checks the body against among them, and
+  // the MIME type that sniffing gave the head, `sniffed_mime_type`, empty for
+  // none.
+  bool StartResponse(Request& request,
+                     const RequestEvent& event,
+                     std::string_view parsed_lines,
+                     std::string_view sniffed_mime_type = {});
   // Ends the sniffing of a navigation's response: a download, or the
   // response with what was read of its body.
   void FinishSniffing(Request& request);
+  // Ends the sniffing of Opaque Response Blocking with `decision`: the
+  // response with what was read of its body, or BlockForOrb().
+  void FinishOrbSniffing(Request& request,
+                         network::orb::ResponseAnalyzer::Decision decision,
+                         bool finished);
+  // URLLoader::BlockResponseForOrb(): the Page gets the response with no
+  // header lines and an empty body, or ERR_BLOCKED_BY_ORB, and a request that
+  // has not `finished` closes its connection and goes, from a later task.
+  void BlockForOrb(Request& request, RequestEvent response, bool finished);
   // This deletes `request`.
   void OnRequestFinished(Request& request, int net_error);
   // Reads more of the body of `request` if the Page has given credit for it.
@@ -635,25 +1006,36 @@ class PageHost final : public PageChannel::Delegate {
   static bool DocumentHasCookies(const GURL& document_url);
   // The partition of the cookies of a frame of `frame_origin` under a
   // top-level frame of `top_frame_origin`, with `site_for_cookies`, as
-  // Chrome's RestrictedCookieManager has it.
+  // Chrome's RestrictedCookieManager has it, and `nonce` for a credentialless
+  // document's.
   static std::optional<net::CookiePartitionKey> FramePartitionKey(
       const url::Origin& top_frame_origin,
       const url::Origin& frame_origin,
-      const net::SiteForCookies& site_for_cookies);
-  // The storage key of document `id`, as Chrome works it out for a frame with
+      const net::SiteForCookies& site_for_cookies,
+      const std::optional<base::UnguessableToken>& nonce);
+  // Keeps `context`, a document or a worker that the Page has made, as `id`.
+  void AddContext(uint64_t id, Context context);
+  // The top-level document over context `id`, or `id` itself.
+  uint64_t TopDocumentOf(uint64_t id) const;
+  // The nonce of the credentialless frames under top-level document `top`,
+  // made at the first, as Chrome's PageImpl keeps one for each main document.
+  const base::UnguessableToken& CredentiallessNonce(uint64_t top);
+
+  // The storage key of `context`, as Chrome works it out for a frame with
   // third-party storage partitioning, which it turns on: the document's
   // origin, the site of the top-level document and whether a document from
-  // `id` up is of another site. None for a document of an opaque origin, or
+  // this one up is of another site. None for a document of an opaque origin, or
   // one that is not of an HTTP or HTTPS URL, which have no storage, and for a
-  // document under a top-level one of an opaque origin, whose key no other
-  // top-level document ever has.
-  std::optional<StorageKey> DocumentStorageKey(uint64_t id) const;
+  // document under a top-level one of an opaque origin, or a credentialless
+  // one, whose key no other top-level document ever has.
+  static std::optional<StorageKey> CalculateStorageKey(const Context& context);
 
   // The storage key of context `id`'s IndexedDB and Cache API, as
-  // StorageKey::Serialize() writes it: DocumentStorageKey()'s, or for a
-  // context under a top-level document of an opaque origin one of that
-  // document's own, which the Session keeps in memory. None for a context of
-  // an opaque origin, or one that is not of an HTTP or HTTPS URL.
+  // StorageKey::Serialize() writes it: CalculateStorageKey()'s, or for a
+  // credentialless context one of its frame tree's nonce, or for a context
+  // under a top-level document of an opaque origin one of that document's own,
+  // which the Session keeps in memory. None for a context of an opaque origin,
+  // or one that is not of an HTTP or HTTPS URL.
   std::optional<std::string> ContextSerializedStorageKey(uint64_t id);
 
   // Lets go of every storage area that the Page bound.
@@ -665,6 +1047,10 @@ class PageHost final : public PageChannel::Delegate {
 
   // Abandons each request in progress.
   void AbandonRequests();
+  // The requests in flight: the Page's, and those of its gone workers that
+  // //net has yet to send, which still count, as their loaders would in
+  // Chrome's network service until the worker's end reached it.
+  size_t RequestsInFlight();
 
   // Refuses what the Page sent: tells it why, closes the channel and kills the
   // process, because a Page that sends what it should not may be hostile.
@@ -680,6 +1066,9 @@ class PageHost final : public PageChannel::Delegate {
 
   void Push(PageEvent event);
   void PushReport(PageEvent event);
+  // The warning on a frame's parent's console that its navigation to a URL
+  // with credentials is blocked.
+  void WarnOfCredentialedSubresource();
 
   const scoped_refptr<PageEvents> events_;
   const scoped_refptr<PageProcess> process_;
@@ -696,6 +1085,56 @@ class PageHost final : public PageChannel::Delegate {
   std::map<uint64_t, Context> contexts_;
   // The largest ID the Page has given a context.
   uint64_t last_context_id_ = kNoDocument;
+  // How many bodies of forms' POSTs the library holds for the Page, for their
+  // requests, navigations' responses that the Page has made no document of
+  // yet, frames' error pages and documents' records, each of which counts as
+  // one of the Page's requests at once while it lives (RequestsInFlight()),
+  // so that the Page cannot make the library hold any number of them.
+  class HeldPostCount : public base::RefCounted<HeldPostCount> {
+   public:
+    HeldPostCount();
+    HeldPostCount(const HeldPostCount&) = delete;
+    HeldPostCount& operator=(const HeldPostCount&) = delete;
+
+    size_t value() const { return value_; }
+    void Add() { ++value_; }
+    void Remove() { --value_; }
+
+   private:
+    friend class base::RefCounted<HeldPostCount>;
+    ~HeldPostCount();
+
+    size_t value_ = 0;
+  };
+  // A POST's body, which a navigation's request, its response, its record and
+  // the records copied from it share, as Blink's entries share an
+  // EncodedFormData, and which HeldPostCount counts while it lives.
+  class HeldPostBody : public base::RefCounted<HeldPostBody> {
+   public:
+    HeldPostBody(std::vector<char> bytes, scoped_refptr<HeldPostCount> count);
+    HeldPostBody(const HeldPostBody&) = delete;
+    HeldPostBody& operator=(const HeldPostBody&) = delete;
+
+    const std::vector<char>& bytes() const { return bytes_; }
+
+   private:
+    friend class base::RefCounted<HeldPostBody>;
+    ~HeldPostBody();
+
+    const std::vector<char> bytes_;
+    const scoped_refptr<HeldPostCount> count_;
+  };
+  // A form's POST that a navigation's last hop sent, which a traversal to its
+  // document repeats from the cache alone, as Chrome's FrameNavigationEntry
+  // keeps its post data: its body, its Content-Type and the identifier that
+  // the cache keys its response by.
+  struct NavigationPost {
+    scoped_refptr<const HeldPostBody> body;
+    std::string content_type;
+    int64_t upload_identifier = 0;
+  };
+  const scoped_refptr<HeldPostCount> held_post_count_ =
+      base::MakeRefCounted<HeldPostCount>();
   // The navigations of frames whose responses the Page has and has not made a
   // document of yet, by number: the final URL, the frame's parent and its
   // document that the new one replaces.
@@ -703,12 +1142,45 @@ class PageHost final : public PageChannel::Delegate {
     GURL url;
     uint64_t parent = kNoDocument;
     uint64_t target = kNoDocument;
-    // The embedder policy and the isolation of the document that the response
-    // makes.
+    // The embedder policy, the document isolation policy and the isolation of
+    // the document that the response makes, and whether Chrome's browser
+    // ignored the response's Document-Isolation-Policy, saying so on the
+    // document's console.
     CrossOriginEmbedderPolicy coep;
+    DocumentIsolationPolicy dip;
     bool cross_origin_isolated = false;
+    bool dip_ignored = false;
+    // Whether the document is credentialless, as the navigation started.
+    bool credentialless = false;
+    PermissionsPolicyHeaders policy_headers;
+    // Whether its Content-Security-Policy sandboxes its document's origin, and
+    // the errors that its document's console takes as it commits.
+    bool sandboxes_origin = false;
+    std::vector<std::string> console_errors;
+    // The Content-Security-Policies of its header lines, which its document
+    // takes.
+    std::vector<network::ContentSecurityPolicy> policies;
+    // What the navigation's last hop asked with, and its Referer, which the
+    // record of the frame's document keeps for a traversal to repeat.
+    FetchParams fetch;
+    std::string referrer;
+    std::optional<NavigationPost> post;
+    // Its Request Kind, an iframe's, an object's or an embed's, which a
+    // traversal that repeats it goes as.
+    PageRequestKind kind = PageRequestKind::kIframe;
+    // The policy that CSP Embedded Enforcement requires its document to
+    // enforce, as it started, which the response is held to and the document
+    // keeps, and whether the response lets the parent enforce it on the
+    // document, before the response's own.
+    std::optional<network::ContentSecurityPolicy> required_csp;
+    bool blanket = false;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
+  // The errors that the console of the error page that commits in place of a
+  // frame's document takes, by that document, for a navigation that its
+  // frame-ancestors or X-Frame-Options blocked.
+  std::map<uint64_t, std::vector<std::string>> error_page_console_;
+
   // The navigations of frames to about:blank that have started and not
   // committed yet, by the frame's document that the about:blank takes the
   // place of: the document that started it, and what of it the about:blank
@@ -716,9 +1188,25 @@ class PageHost final : public PageChannel::Delegate {
   struct AboutBlankNavigation {
     PageLocalNavigationKind kind = PageLocalNavigationKind::kAboutBlank;
     uint64_t initiator = kNoDocument;
+    // A blob: URL's, which its document has to be at.
+    GURL url;
     url::Origin origin;
     CrossOriginEmbedderPolicy coep;
+    DocumentIsolationPolicy dip;
     GURL cookie_url;
+    // Whether its document is credentialless, as it started.
+    bool credentialless = false;
+    // Whether the response of the initiator, or of a document above it,
+    // sandboxed its origin, as the policy container that it takes says.
+    bool response_sandboxed_origin = false;
+    // Whether a blob: URL's download is withheld, as a response's would be.
+    bool downloads_withheld = false;
+    // The initiator's Content-Security-Policies as it started, which the
+    // document takes, and a frame's required policy after them.
+    std::vector<network::ContentSecurityPolicy> policies;
+    // The policy that CSP Embedded Enforcement requires a frame's document to
+    // enforce, as it started, which the document keeps.
+    std::optional<network::ContentSecurityPolicy> required_csp;
   };
   std::map<uint64_t, AboutBlankNavigation> about_blank_navigations_;
   // The responses of the scripts of workers that the Page has and has not
@@ -726,26 +1214,38 @@ class PageHost final : public PageChannel::Delegate {
   struct WorkerScript {
     uint64_t creator = kNoDocument;
     GURL url;
+    bool redirected = false;
     // The embedder policy that the response gives the worker.
     CrossOriginEmbedderPolicy coep;
   };
   std::map<uint64_t, WorkerScript> worker_scripts_;
   // The navigations whose responses the Page has and has not made a document
-  // of yet, by number: the final URL, the status, the embedder policy that
-  // it gives the document, and how many of its responses had a COOP that
-  // Chrome's browser ignored, saying so on the document's console.
+  // of yet, by number: the final URL, the status, the embedder policy and the
+  // document isolation policy that it gives the document, how many of its
+  // responses had a COOP that Chrome's browser ignored, and whether it ignored
+  // the last one's Document-Isolation-Policy, saying so on the document's
+  // console.
   struct NavigationResponse {
     GURL url;
     int32_t status = 0;
     CrossOriginEmbedderPolicy coep;
+    DocumentIsolationPolicy dip;
     bool cross_origin_isolated = false;
     int coop_ignored = 0;
+    bool dip_ignored = false;
     // What the navigation went as, and the Referer it sent last, which a
     // traversal to its document repeats.
     FetchParams fetch;
     std::string referrer;
+    std::optional<NavigationPost> post;
     // Whether its Cache-Control says no-store.
     bool no_store = false;
+    // Whether its Content-Security-Policy sandboxes its document's origin.
+    bool sandboxes_origin = false;
+    PermissionsPolicyHeaders policy_headers;
+    // The Content-Security-Policies of its header lines, which its document
+    // takes.
+    std::vector<network::ContentSecurityPolicy> policies;
   };
   std::map<uint64_t, NavigationResponse> navigation_responses_;
   // The top-level documents that the Page's back/forward cache keeps, by ID:
@@ -788,6 +1288,8 @@ class PageHost final : public PageChannel::Delegate {
   // how many bytes they hold.
   struct NavigationRecord {
     NavigationRecord();
+    NavigationRecord(const NavigationRecord&);
+    NavigationRecord& operator=(const NavigationRecord&);
     NavigationRecord(NavigationRecord&&);
     NavigationRecord& operator=(NavigationRecord&&);
     ~NavigationRecord();
@@ -795,16 +1297,59 @@ class PageHost final : public PageChannel::Delegate {
     FetchParams fetch;
     GURL url;
     std::string referrer;
+    // The POST of a form that the navigation's last hop sent, which a
+    // traversal to an entry of the navigation's takes from the cache alone.
+    std::optional<NavigationPost> post;
     std::vector<GURL> same_document_urls;
     size_t same_document_url_bytes = 0;
     // Whether document.open() gave the document about:blank, or a traversal
     // took it there, so that an entry of its may be at it.
     bool had_about_blank = false;
+    // The parent of a frame's document, which a traversal that repeats its
+    // navigation in a frame has to be under: kNoDocument for a top-level one,
+    // and the frame that it was in, which that traversal has to be of.
+    uint64_t parent = kNoDocument;
+    uint64_t frame = 0;
+    // The origin that the document committed with, an opaque one under a
+    // sandbox, which an entry within the document goes as.
+    url::Origin origin;
+    // For a frame's, the Request Kind of its navigation, which a traversal
+    // repeats it as, as Chrome's controller takes the destination from the
+    // frame's element.
+    PageRequestKind kind = PageRequestKind::kIframe;
   };
   std::map<uint64_t, NavigationRecord> records_;
+  // What a traversal to the entry of a frame's error page repeats, as
+  // Chrome's FrameNavigationEntry keeps the URL that failed: the navigation
+  // that failed, by the frame's document that the error page takes the place
+  // of, until a document does or the frame navigates again.
+  std::map<uint64_t, NavigationRecord> failed_frame_navigations_;
+  // The records that the bound took the place of, whose traversals go
+  // nowhere, until the Page releases them, as an entry may still hold them,
+  // such as one of a page of more frames than the bound.
+  std::set<uint64_t> evicted_records_;
+  // The last frame identity that a frame's first document took.
+  uint64_t last_frame_ = 0;
   // Whether an entry of the top-level document `context` may be at about:blank:
   // a document of its origin whose record the Page still holds had it.
   bool MayHaveAboutBlankEntry(const Context& context) const;
+  // Keeps `record`, if any, as the record of document `document`, which the
+  // session history may go back to, until the Page releases it, the oldest
+  // first past a bound.
+  void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // Keeps, for the error page that the failure of `request`, the frame's
+  // navigation that `frame` stands for, commits, what a traversal to its
+  // entry repeats: the request as it went first.
+  void KeepFailedFrameNavigation(const Request& request,
+                                 const FrameNavigationResponse& frame);
+  // Moves what the frame's navigation deferred to the console to the error
+  // page that commits in its place.
+  void DeferToErrorPage(FrameNavigationResponse& frame);
+  // Gives document `to` the record of document `from`, or the bound's
+  // eviction of it, as a replacement takes its place, while `from` keeps it
+  // for the entries that the replaced document made before, until the Page
+  // releases it, one past the bound at most.
+  void CopyRecord(uint64_t from, uint64_t to);
   // The documents whose CookieStores listen, by ID: what tells each of each
   // change, and what its cookie calls are made for.
   struct CookieStoreListener {
@@ -833,10 +1378,27 @@ class PageHost final : public PageChannel::Delegate {
   // What stands for the opaque origin of each top-level document whose frames
   // have asked for IndexedDB or the Cache API, by that document's ID.
   std::map<uint64_t, base::UnguessableToken> opaque_top_nonces_;
+  // The nonce of each top-level document whose frames are credentialless, by
+  // that document's ID, and their localStorage and sessionStorage, by the
+  // nonce, which stay in memory for as long as the Page.
+  std::map<uint64_t, base::UnguessableToken> credentialless_nonces_;
+  std::map<std::pair<base::UnguessableToken, PageStorageKind>,
+           std::unique_ptr<SessionStorageNamespace>>
+      credentialless_storage_;
   // The requests in progress, by number, and the largest number the Page has
   // used.
   std::map<uint64_t, std::unique_ptr<Request>> requests_;
+  // The jobs of gone workers' requests that //net has yet to send, which end
+  // once it has, or with the Page.
+  std::vector<base::WeakPtr<RunningRequest>> sending_jobs_;
   uint64_t last_request_number_ = kNavigationRequest;
+  // The deferred requests that wait, by number.
+  std::map<uint64_t, DeferredRequest> deferred_requests_;
+  // The bytes that they hold, in all and by the ID of the context that asked.
+  size_t deferred_bytes_ = 0;
+  std::map<uint64_t, size_t> deferred_bytes_of_context_;
+  // Takes a deferred request's bytes off what they hold.
+  void ForgetDeferredBytes(const DeferredRequest& deferred);
   // The Page's keepalive requests in flight, with those that have outlived
   // their documents.
   const scoped_refptr<KeepaliveInFlight> keepalive_in_flight_ =

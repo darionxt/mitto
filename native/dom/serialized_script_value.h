@@ -43,6 +43,7 @@
 namespace mitto {
 
 class MessagePort;
+class MessagePortChannel;
 class ReadableStream;
 class TransformStream;
 class WritableStream;
@@ -97,10 +98,10 @@ class SerializedScriptValue {
 
   // A value that went as its bytes, as Chrome's CloneableMessage carries
   // them, without the WebAssembly modules and the SharedArrayBuffers, which
-  // stay in their agent cluster. One from a context of the same Page has
-  // `blob_data_handles`, the blobs it carries, as Chrome's browser hands them
-  // over. One from another process has none, so its blobs read as empty: a
-  // Known Gap.
+  // stay in their agent cluster. One from a context of the same Page, or from
+  // IndexedDB, has `blob_data_handles`, the blobs it carries, as Chrome's
+  // browser hands them over. A message from another Page has none, so its
+  // blobs read as empty: a Known Gap.
   static SerializedScriptValue FromWireData(
       std::vector<uint8_t> data,
       BlobDataHandleMap blob_data_handles = BlobDataHandleMap());
@@ -122,6 +123,12 @@ class SerializedScriptValue {
 
   // The bytes, which another process reads with FromWireData().
   const std::vector<uint8_t>& wire_data() const { return data_; }
+  // The value that another process reads, FromWireData() of the bytes and the
+  // blobs that they name, which it takes from this one.
+  SerializedScriptValue WireDataOnly() &&;
+  // The other ends of the ports of the streams that it transferred, while no
+  // copy has taken them, or null.
+  const std::vector<MessagePortChannel>* stream_channels() const;
   // The blobs that the bytes name, by their UUIDs.
   const BlobDataHandleMap& blob_data_handles() const {
     return blob_data_handles_;
@@ -133,6 +140,9 @@ class SerializedScriptValue {
   bool IsLockedToAgentCluster() const {
     return !!wasm_modules_ || !shared_array_buffers_.empty();
   }
+  // Whether only a context of its own origin may read it, as Chrome has it of
+  // a WebAssembly module: SerializedScriptValue::IsOriginCheckRequired().
+  bool IsOriginCheckRequired() const { return !!wasm_modules_; }
 
  private:
   SerializedScriptValue();

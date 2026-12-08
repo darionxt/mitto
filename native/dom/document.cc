@@ -20,9 +20,11 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
@@ -32,13 +34,17 @@
 #include "mitto/dom/cdata_section.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/comment.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_jar.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/document_named_properties.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_script_runner.h"
 #include "mitto/dom/document_type.h"
+#include "mitto/dom/document_xslt.h"
 #include "mitto/dom/dom_implementation.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
@@ -53,12 +59,16 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/mathml_element.h"
+#include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_iterator.h"
 #include "mitto/dom/node_lists_node_data.h"
+#include "mitto/dom/page_dismissal_scope.h"
 #include "mitto/dom/page_transition_event.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/performance_timing_confidence.h"
@@ -67,21 +77,28 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/resource_fetcher.h"
-#include "mitto/dom/script_values.h"
+#include "mitto/dom/sanitizer.h"
+#include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "third_party/icu/source/i18n/unicode/gregocal.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/third_party/mozilla/url_parse.h"
 #include "url/url_canon.h"
+#include "url/url_constants.h"
 #include "url/url_util.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -111,18 +128,64 @@ void ThrowInvalidTagName(const std::u16string& name,
                     "') is not a valid name."}));
 }
 
-// Gives `element` the is value of createElement()'s or createElementNS()'s
-// options. With no custom element definitions, that leaves an HTML element
-// undefined. A string in place of the options gives none, as Blink's
-// FlattenCreateElementOptions().
-void SetIsValueFromOptions(
-    Element& element,
-    const bindings::DOMStringOrElementCreationOptions& options) {
+// Blink's FlattenCreateElementOptions(): the registry and the is value that
+// createElement()'s or createElementNS()'s options give, the document's
+// registry by default, and a string in place of the options gives no is
+// value. Null for a throw, the registry and is value being given together or
+// a window's registry not the document's.
+struct CreateElementOptions {
+  raw_ptr<CustomElementRegistry> registry;
+  std::optional<std::u16string> is;
+};
+std::optional<CreateElementOptions> FlattenCreateElementOptions(
+    Document& document,
+    const bindings::DOMStringOrElementCreationOptions& options,
+    bindings::ExceptionState& exception_state) {
+  CreateElementOptions result{.registry = document.CustomElementRegistry()};
   const auto* const dictionary =
       std::get_if<bindings::ElementCreationOptions>(&options);
-  if (dictionary && dictionary->is) {
-    element.SetIsValue(*dictionary->is);
+  if (!dictionary) {
+    return result;
   }
+  result.is = dictionary->is;
+  if (dictionary->custom_element_registry) {
+    if (result.is) {
+      exception_state.ThrowDOMException(
+          "NotSupportedError",
+          "The custom element registry and \"is\" option can't be set at the "
+          "same time.");
+      return std::nullopt;
+    }
+    result.registry = *dictionary->custom_element_registry;
+  }
+  if (result.registry && result.registry->IsGlobalRegistry() &&
+      result.registry != document.CustomElementRegistry()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The registry provided is a global registry from another document");
+    return std::nullopt;
+  }
+  return result;
+}
+
+// Blink's Document::CreateElement() with CreateElementFlags::
+// ByCreateElement(), for createElement() and createElementNS(): an element of
+// the HTML namespace that a definition may take is constructed now
+// (custom_element.h).
+Element* CreateHTMLElementForBinding(Document& document,
+                                     const QualifiedName& name,
+                                     const std::optional<std::u16string>& is,
+                                     CustomElementRegistry* registry) {
+  if (is || IsValidCustomElementName(name.local_name)) {
+    return custom_element::CreateElement(document, name, is,
+                                         /*asynchronous=*/false, registry);
+  }
+  Element* const element = CreateHTMLElement(document, name.local_name);
+  if (name.prefix) {
+    element->SetPrefixForCreateElementNS(name.prefix);
+  }
+  custom_element::SetRegistryOfCreatedElement(*element, registry);
+  return element;
 }
 
 // How deep write() calls may nest, as Blink's kCMaxWriteRecursionDepth.
@@ -166,18 +229,19 @@ std::u16string StripAndCollapseWhitespace(const std::u16string& text) {
 
 // static
 Document* Document::Create() {
-  // new Document(): the origin of the current window's document. A context
-  // that is no window's, as the XML fuzz target's, whose fragments make
-  // template documents, gives none.
+  // new Document(): the origin of the current window's document, and that
+  // window as its execution context, as Blink's DocumentInit gives it, whose
+  // policies its sinks of HTML hold to. A context that is no window's, as the
+  // XML fuzz target's, whose fragments make template documents, gives none.
   Document* const document = bindings::MakeGarbageCollected<Document>(false);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   if (!isolate || !isolate->InContext()) {
     return document;
   }
-  const Window* const window =
-      Window::From(isolate, isolate->GetCurrentContext());
+  Window* const window = Window::From(isolate, isolate->GetCurrentContext());
   if (window && window->HasDocument()) {
     document->SetOrigin(window->GetDocument().GetOrigin());
+    document->SetCreator(window);
   }
   return document;
 }
@@ -191,6 +255,10 @@ Document::Document(bool is_html)
     : Node(nullptr),
       is_html_(is_html),
       content_type_(is_html ? u"text/html" : u"application/xml") {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  if (isolate && isolate->InContext()) {
+    creator_ = Window::From(isolate, isolate->GetCurrentContext());
+  }
   // An HTMLDocument clears its XML version, as Blink's does.
   if (!is_html) {
     xml_version_ = u"1.0";
@@ -200,13 +268,37 @@ Document::Document(bool is_html)
 
 Document::~Document() = default;
 
+ContentSecurityPolicy* Document::GetContentSecurityPolicy() {
+  if (!content_security_policy_) {
+    content_security_policy_ =
+        bindings::MakeGarbageCollected<ContentSecurityPolicy>();
+  }
+  return content_security_policy_.Get();
+}
+
+void Document::InitContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  GetContentSecurityPolicy()->AddPolicies(std::move(policies));
+}
+
+bool Document::HasHeaderDeliveredContentSecurityPolicy() {
+  return GetContentSecurityPolicy()->HasHeaderDeliveredPolicy();
+}
+
+void Document::SetTransformSource(std::unique_ptr<TransformSource> source) {
+  transform_source_ = std::move(source);
+}
+
 const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
   return &bindings::V8Document::kWrapperTypeInfo;
 }
 
 void Document::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
+  visitor->Trace(id_target_observer_registry_);
   visitor->Trace(window_);
+  visitor->Trace(custom_element_registry_);
+  visitor->Trace(creator_);
   visitor->Trace(css_target_);
   visitor->Trace(images_);
   visitor->Trace(embeds_);
@@ -217,6 +309,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(applets_);
   visitor->Trace(all_);
   visitor->Trace(feature_policy_);
+  visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
   visitor->Trace(fetcher_);
   current_script_stack_.Trace(visitor);
@@ -225,6 +318,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(template_document_host_);
   visitor->Trace(implementation_);
   visitor->Trace(traversals_);
+  visitor->Trace(plugin_updates_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
   popover_auto_stack_.Trace(visitor);
@@ -239,6 +333,31 @@ void Document::SetPopoverHintStackParent(HTMLElement* parent) {
 
 mitto::Location* Document::Location() const {
   return window_ ? window_->Location() : nullptr;
+}
+
+void Document::ScheduleSelectionchangeEvent() {
+  // CoalesceSelectionchangeEvent is stable.
+  if (has_scheduled_selectionchange_event_on_document_) {
+    return;
+  }
+  has_scheduled_selectionchange_event_on_document_ = true;
+  // EnqueueEvent(): a task of the document's execution context, which resets
+  // the flag as the event fires (ResetEventQueueStatus()).
+  WindowTasks* const tasks = GetTasks();
+  if (!tasks) {
+    return;
+  }
+  const cppgc::Persistent<Event> event(Event::Create(u"selectionchange", {}));
+  event->SetTrusted(true);
+  tasks->PostTask(
+      TaskType::kMiscPlatformAPI,
+      base::BindOnce(
+          [](const cppgc::Persistent<Document>& document,
+             const cppgc::Persistent<Event>& event) {
+            document->has_scheduled_selectionchange_event_on_document_ = false;
+            document->DispatchEvent(event.Get());
+          },
+          cppgc::Persistent<Document>(this), event));
 }
 
 WindowTasks* Document::GetTasks() const {
@@ -271,10 +390,182 @@ url::Origin Document::GetOrigin() const {
   return *opaque_origin_;
 }
 
-// SecurityOrigin::Domain(): the host, which an opaque origin lacks.
+namespace {
+
+// What an OriginAccessEntry of a domain, which allows its subdomains, says of
+// an origin's host.
+enum class DomainMatch { kNoMatch, kMatch, kMatchButIsPublicSuffix };
+
+// network::cors::IsSubdomainOfHost().
+bool IsSubdomainOfHost(std::string_view subdomain, std::string_view host) {
+  return subdomain.length() > host.length() &&
+         subdomain[subdomain.length() - host.length() - 1] == '.' &&
+         subdomain.ends_with(host);
+}
+
+// The public suffix of `host`, of the private registries too and an unknown
+// one as its last label, as OriginAccessEntry takes it.
+std::optional<std::string_view> PublicSuffixOf(std::string_view host) {
+  return net::registry_controlled_domains::PermissiveGetHostRegistry(
+      host, net::registry_controlled_domains::INCLUDE_UNKNOWN_REGISTRIES,
+      net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+}
+
+// OriginAccessEntry(origin whose domain is `domain`, kAllowSubdomains)
+// .MatchesOrigin(), of an origin of the same scheme and port whose host is
+// `host`: the same host, or else one under `domain`, which no IP address is,
+// and short of a public suffix.
+DomainMatch MatchDomain(const std::string& domain, const std::string& host) {
+  if (domain == host) {
+    return DomainMatch::kMatch;
+  }
+  if (url::HostIsIPAddress(domain) || !IsSubdomainOfHost(host, domain)) {
+    return DomainMatch::kNoMatch;
+  }
+  size_t public_suffix_length =
+      PublicSuffixOf(domain).transform(&std::string_view::size).value_or(0);
+  if (public_suffix_length == 0) {
+    public_suffix_length = domain.length();
+  }
+  if (domain.length() <= public_suffix_length + 1) {
+    return DomainMatch::kMatchButIsPublicSuffix;
+  }
+  // IsPublicSuffixSubdomainOfHost(): the host's public suffix is longer than
+  // the domain.
+  const std::optional<std::string_view> host_suffix = PublicSuffixOf(host);
+  if (host_suffix && !host_suffix->empty() &&
+      IsSubdomainOfHost(*host_suffix, domain)) {
+    return DomainMatch::kMatchButIsPublicSuffix;
+  }
+  return DomainMatch::kMatch;
+}
+
+}  // namespace
+
 std::u16string Document::Domain() const {
-  const url::Origin origin = GetOrigin();
+  if (window_ && !IsCurrentDocumentOfItsWindow()) {
+    return std::u16string();
+  }
+  const Window* const window = ExecutionContextWindow();
+  if (!window || !window->HasDocument()) {
+    return std::u16string();
+  }
+  const Document& document = window->GetDocument();
+  if (const std::string* const domain = document.DomainSetInDom()) {
+    return base::UTF8ToUTF16(*domain);
+  }
+  const url::Origin origin = document.GetOrigin();
   return origin.opaque() ? std::u16string() : base::UTF8ToUTF16(origin.host());
+}
+
+void Document::SetDomain(const std::u16string& raw_domain,
+                         bindings::ExceptionState& exception_state) {
+  // Blink's document has its window until it shuts down, as when its frame's
+  // next document replaces it or its frame goes.
+  if (!window_ || !IsCurrentDocumentOfItsWindow() || window_->LostFrame()) {
+    exception_state.ThrowDOMException(
+        "SecurityError", "A browsing context is required to set a domain.");
+    return;
+  }
+  // A Page has no fenced frame, nor a WebUI scheme, for which Chrome forbids
+  // relaxing the domain.
+  if (IsSandboxed(SandboxFlags::kDocumentDomain)) {
+    exception_state.ThrowDOMException(
+        "SecurityError", "Assignment is forbidden for sandboxed iframes.");
+    return;
+  }
+  // SecurityOrigin::CanonicalizeHost(): as a file: URL's host for a file:
+  // origin, and else as a special URL's, which an opaque origin's empty
+  // scheme gives too.
+  const url::Origin origin = GetOrigin();
+  url::RawCanonOutputT<char> output;
+  url::Component host;
+  const std::u16string_view view(raw_domain);
+  const bool success =
+      origin.scheme() == url::kFileScheme
+          ? url::CanonicalizeFileHost(view, url::Component(view), output, host)
+          : url::CanonicalizeSpecialHost(view, url::Component(view), output,
+                                         host);
+  if (!success) {
+    exception_state.ThrowDOMException(
+        "SecurityError", base::StrCat({"'", base::UTF16ToUTF8(raw_domain),
+                                       "' could not be parsed properly."}));
+    return;
+  }
+  const std::string new_domain(output.view());
+  if (new_domain.empty()) {
+    exception_state.ThrowDOMException("SecurityError",
+                                      "'' is an empty domain.");
+    return;
+  }
+  switch (MatchDomain(new_domain, origin.host())) {
+    case DomainMatch::kNoMatch:
+      exception_state.ThrowDOMException(
+          "SecurityError",
+          base::StrCat({"'", new_domain, "' is not a suffix of '",
+                        base::UTF16ToUTF8(Domain()), "'."}));
+      return;
+    case DomainMatch::kMatchButIsPublicSuffix:
+      exception_state.ThrowDOMException(
+          "SecurityError",
+          base::StrCat({"'", new_domain, "' is a top-level domain."}));
+      return;
+    case DomainMatch::kMatch:
+      break;
+  }
+  // Ignored where the agent cluster is cross-origin isolated, which an
+  // isolation by COOP and COEP or by Document-Isolation-Policy makes it, of a
+  // concrete key where Chrome isolates processes, and else where it is keyed
+  // by the origin, each with its warning.
+  if (window_->AgentCrossOriginIsolated() ||
+      window_->IsolatedByDocumentPolicy()) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "document.domain mutation is ignored because the surrounding agent "
+        "cluster is cross-origin isolated.");
+    return;
+  }
+  if (bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->features()
+          .IsEnabled(bindings::RuntimeFeature::kOriginIsolationHeader) &&
+      window_->AgentClusterOriginKeyed()) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "document.domain mutation is ignored because the surrounding agent "
+        "cluster is origin-keyed.");
+    return;
+  }
+  if (!dom_domain_) {
+    dom_domain_ = base::MakeRefCounted<
+        base::RefCountedData<std::optional<std::string>>>();
+  }
+  dom_domain_->data = new_domain;
+  // LocalWindowProxy::UpdateSecurityOrigin(): its context takes V8's own
+  // token, so that V8 asks Window::CanAccess() of each access between it and
+  // another context, which compares the domains. Those of the other
+  // documents that share the domain keep theirs, as in Blink, where an
+  // initial empty document has V8's own token already.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  v8::Local<v8::Context> context;
+  if (ExecutionContext::V8ContextOf(isolate, window_.Get()).ToLocal(&context)) {
+    context->UseDefaultSecurityToken();
+  }
+}
+
+void Document::AliasOriginOf(Document& owner) {
+  if (!owner.dom_domain_) {
+    owner.dom_domain_ = base::MakeRefCounted<
+        base::RefCountedData<std::optional<std::string>>>();
+  }
+  dom_domain_ = owner.dom_domain_;
+}
+
+void Document::CopyDomainOf(const Document& old) {
+  if (const std::string* const domain = old.DomainSetInDom()) {
+    dom_domain_ =
+        base::MakeRefCounted<base::RefCountedData<std::optional<std::string>>>(
+            *domain);
+  }
 }
 
 // Blink's setDesignMode(): "on" or "off" in any case, and nothing for others.
@@ -330,7 +621,41 @@ std::u16string Document::LastModified() const {
 }
 
 mitto::CustomElementRegistry* Document::CustomElementRegistry() const {
+  if (custom_element_registry_ || waiting_for_custom_element_registry_) {
+    return custom_element_registry_.Get();
+  }
+  return WindowCustomElementRegistry();
+}
+
+void Document::SetWindow(Window* window) {
+  if (!window && window_ && !custom_element_registry_ &&
+      !waiting_for_custom_element_registry_) {
+    if (mitto::CustomElementRegistry* const registry =
+            window_->ExistingCustomElements()) {
+      SetCustomElementRegistry(registry);
+    }
+  }
+  window_ = window;
+  creator_ = nullptr;
+}
+
+mitto::CustomElementRegistry* Document::WindowCustomElementRegistry() const {
   return window_ ? window_->CustomElements() : nullptr;
+}
+
+void Document::SetCustomElementRegistry(
+    mitto::CustomElementRegistry* registry) {
+  custom_element_registry_ = registry;
+  waiting_for_custom_element_registry_ = !registry;
+  if (registry) {
+    registry->AssociatedWith(*this);
+  }
+}
+
+mitto::CustomElementRegistry* Document::EffectiveGlobalCustomElementRegistry()
+    const {
+  mitto::CustomElementRegistry* const registry = CustomElementRegistry();
+  return registry && registry->IsGlobalRegistry() ? registry : nullptr;
 }
 
 HTMLCollection* Document::Collection(cppgc::Member<HTMLCollection>& cached,
@@ -386,7 +711,9 @@ std::u16string Document::Cookie(
     return std::u16string();
   }
   if (!cookie_jar_) {
-    ThrowCookiesDenied(exception_state);
+    if (!cookie_url_of_no_cookies_) {
+      ThrowCookiesDenied(exception_state);
+    }
     return std::u16string();
   }
   return cookie_jar_->Cookies();
@@ -398,7 +725,9 @@ void Document::SetCookie(const std::u16string& value,
     return;
   }
   if (!cookie_jar_) {
-    ThrowCookiesDenied(exception_state);
+    if (!cookie_url_of_no_cookies_) {
+      ThrowCookiesDenied(exception_state);
+    }
     return;
   }
   cookie_jar_->SetCookie(value);
@@ -412,7 +741,10 @@ bool Document::IsCurrentDocumentOfItsWindow() const {
 void Document::ThrowCookiesDenied(
     bindings::ExceptionState& exception_state) const {
   exception_state.ThrowDOMException(
-      "SecurityError", url_.starts_with(u"data:")
+      "SecurityError", IsSandboxed(SandboxFlags::kOrigin)
+                           ? "The document is sandboxed and lacks the "
+                             "'allow-same-origin' flag."
+                       : url_.starts_with(u"data:")
                            ? "Cookies are disabled inside 'data:' URLs."
                            : "Access is denied for this document.");
 }
@@ -431,25 +763,92 @@ std::u16string Document::ReadyState() const {
 
 v8::Local<v8::Promise> Document::HasStorageAccess() const {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  v8::Local<v8::Promise::Resolver> resolver;
-  if (!v8::Promise::Resolver::New(isolate->GetCurrentContext())
-           .ToLocal(&resolver)) {
-    return v8::Local<v8::Promise>();
+  // DocumentStorageAccess::hasStorageAccess(): a document with no frame, one
+  // that no window shows, one whose frame went or one that its frame left,
+  // rejects at once, in the relevant realm of the document, as Blink's
+  // ScriptPromise::RejectWithDOMException() makes the promise even where a
+  // resolver would settle nothing. The standalone program's window, which
+  // has no frame, has one while it has its context.
+  if (!window_ || (!window_->GetFrame() && !window_->HasContext())) {
+    const v8::Local<v8::Context> context =
+        bindings::ReceiverRealmScope::CreationContext(isolate);
+    const v8::Context::Scope context_scope(context);
+    return bindings::RejectedPromise(
+        isolate,
+        CreateDOMException(isolate, "InvalidStateError",
+                           "hasStorageAccess: Cannot be used unless the "
+                           "document is fully active."));
   }
-  // Blink answers false outside a secure context, and otherwise whether the
-  // document's cookies are enabled, which they are in a new profile.
-  const bool access = window_ && window_->IsSecureContextForBindings();
-  ResolveFromTask(isolate, resolver, v8::Boolean::New(isolate, access));
-  return resolver->GetPromise();
+  // Otherwise it resolves at once: false for an opaque origin, a
+  // credentialless document and outside a secure context, and otherwise
+  // whether the document's cookies are enabled, which they are in a new
+  // profile. The top-level about:blank, whose scripts are those of the
+  // standalone program, has a page's.
+  const bool access = !(GetOrigin().opaque() && window_->IsInFrame()) &&
+                      !credentialless_ && window_->IsSecureContextForBindings();
+  return bindings::PromiseResolve(isolate, v8::Boolean::New(isolate, access));
+}
+
+const base::UnguessableToken& Document::CredentiallessNonce() const {
+  if (!credentialless_nonce_) {
+    credentialless_nonce_ = base::UnguessableToken::Create();
+  }
+  return *credentialless_nonce_;
 }
 
 PermissionsPolicy* Document::FeaturePolicy() {
   if (!feature_policy_ && window_) {
-    feature_policy_ = PermissionsPolicy::Create(
-        url_, IsUnloadDeprecated(window_->Start().features.deprecated_unload,
-                                 GURL(url_)));
+    feature_policy_ = PermissionsPolicy::Create(*window_);
   }
   return feature_policy_.Get();
+}
+
+void Document::InheritPermissionsPolicyFrom(Document& other) {
+  permissions_policy_state_ = std::make_unique<PermissionsPolicyState>(
+      other.GetPermissionsPolicyState());
+}
+
+const PermissionsPolicyState& Document::GetPermissionsPolicyState() {
+  if (!permissions_policy_state_) {
+    permissions_policy_state_ = std::make_unique<PermissionsPolicyState>(
+        /*parent=*/nullptr, ParsedPolicy(), GetOrigin(),
+        window_ &&
+            IsUnloadDeprecated(window_->Start().features.deprecated_unload,
+                               GetOrigin()),
+        /*is_headerless=*/false, ParsedPolicy());
+  }
+  return *permissions_policy_state_;
+}
+
+void Document::ApplyPermissionsPolicy(Document* parent,
+                                      const ParsedPolicy& container_policy,
+                                      const DeprecatedUnload& deprecated_unload,
+                                      bool is_headerless,
+                                      ParsedPolicy declared) {
+  permissions_policy_state_ = std::make_unique<PermissionsPolicyState>(
+      parent ? &parent->GetPermissionsPolicyState() : nullptr, container_policy,
+      GetOrigin(), IsUnloadDeprecated(deprecated_unload, GetOrigin()),
+      is_headerless, std::move(declared));
+}
+
+bool Document::IsFeatureEnabled(std::string_view feature) {
+  return window_ &&
+         GetPermissionsPolicyState().IsEnabled(PolicyFeatureNamed(feature));
+}
+
+bool Document::IsFeatureEnabledOrReport(std::string_view feature,
+                                        std::string_view message) {
+  const bool enabled = IsFeatureEnabled(feature);
+  if (!enabled && window_ && window_->HasContext()) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat(
+            {"Permissions policy violation: ",
+             message.empty()
+                 ? base::StrCat({feature, " is not allowed in this document."})
+                 : std::string(message)}));
+  }
+  return enabled;
 }
 
 void Document::SetReadiness(Readiness readiness) {
@@ -510,6 +909,8 @@ bool Document::PageDismissalEventBeingDispatched() const {
 
 void Document::SetInitialEmptyDocument() {
   initial_empty_ = true;
+  initial_or_synchronous_about_blank_ = true;
+  loader_has_history_item_ = false;
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
 }
 
@@ -526,6 +927,7 @@ bool Document::DispatchBeforeUnloadEvent() {
   if (load_event_progress_ == LoadEventProgress::kBeforeUnloadEventInProgress) {
     return false;
   }
+  const PageDismissalScope in_page_dismissal;
   BeforeUnloadEvent* const event = BeforeUnloadEvent::Create();
   {
     const base::AutoReset<LoadEventProgress> in_progress(
@@ -579,6 +981,7 @@ void Document::DispatchUnloadEvents() {
   const auto frame_went = [this, framed] {
     return !window_ || (framed && !window_->GetFrame());
   };
+  const PageDismissalScope in_page_dismissal;
   load_event_progress_ = LoadEventProgress::kPageHideInProgress;
   window_->DispatchEventWithTarget(
       PageTransitionEvent::CreateTrusted(u"pagehide", /*persisted=*/false),
@@ -721,10 +1124,15 @@ std::u16string Document::BodyAttribute(std::u16string_view name) const {
   return value ? *value : u"";
 }
 
+bool Document::IsFrameSet() const {
+  const HTMLElement* const body = Body();
+  return IsHTMLDocument() && body && body->HasHTMLTagName(u"frameset");
+}
+
 void Document::SetBodyAttribute(std::u16string_view name,
                                 const std::u16string& value) {
   HTMLElement* const body = Body();
-  if (!body || (IsHTMLDocument() && body->HasHTMLTagName(u"frameset"))) {
+  if (!body || IsFrameSet()) {
     return;
   }
   const std::u16string* const current = body->FindAttribute(name);
@@ -737,7 +1145,8 @@ void Document::SetBodyAttribute(std::u16string_view name,
 std::u16string Document::Title() const {
   // The HTML Standard: in a document whose element is an SVG svg element, the
   // first SVG title element child of it.
-  if (Element* const root = DocumentElement(); IsSVGElementNamed(root, u"svg")) {
+  if (Element* const root = DocumentElement();
+      IsSVGElementNamed(root, u"svg")) {
     for (const Node* child = root->FirstChild(); child;
          child = child->NextSibling()) {
       if (IsSVGElementNamed(child, u"title")) {
@@ -821,7 +1230,8 @@ void Document::SetTitle(const std::u16string& title) {
     // The root's first SVG title element child, or a new one inserted as its
     // first child.
     Element* title_element = nullptr;
-    for (Node* child = root->FirstChild(); child; child = child->NextSibling()) {
+    for (Node* child = root->FirstChild(); child;
+         child = child->NextSibling()) {
       if (IsSVGElementNamed(child, u"title")) {
         title_element = static_cast<Element*>(child);
         break;
@@ -1050,7 +1460,8 @@ Element* Document::CreateElementNS(
     const std::optional<std::u16string>& namespace_uri,
     const std::u16string& qualified_name,
     bindings::ExceptionState& exception_state) {
-  // Blink's CreateQualifiedName(), then CreateRawElement().
+  // Blink's CreateQualifiedName(), then CreateElement() with
+  // CreateElementFlags::ByCreateElement().
   const std::optional<QualifiedName> name = QualifiedName::Parse(
       namespace_uri, qualified_name, QualifiedName::ParsingMode::kElement,
       exception_state);
@@ -1065,6 +1476,11 @@ Element* Document::CreateElementNS(
                       "') is not valid for the qualified name provided ('",
                       base::UTF16ToUTF8(qualified_name), "')."}));
     return nullptr;
+  }
+  if (name->namespace_uri == html_names::kXhtmlNamespace) {
+    saw_elements_in_known_namespaces_ = true;
+    return CreateHTMLElementForBinding(*this, *name, std::nullopt,
+                                       CustomElementRegistry());
   }
   return CreateElement(name->namespace_uri, name->prefix, name->local_name);
 }
@@ -1089,14 +1505,27 @@ Element* Document::CreateElementNS(
                       base::UTF16ToUTF8(qualified_name), "')."}));
     return nullptr;
   }
-  // Blink then checks the whole name.
+  // Blink flattens the options, then checks the whole name.
+  const std::optional<CreateElementOptions> flattened =
+      FlattenCreateElementOptions(*this, options, exception_state);
+  if (!flattened) {
+    return nullptr;
+  }
   if (!IsValidElementLocalName(qualified_name)) {
     ThrowInvalidTagName(qualified_name, exception_state);
     return nullptr;
   }
+  if (name->namespace_uri == html_names::kXhtmlNamespace) {
+    saw_elements_in_known_namespaces_ = true;
+    return CreateHTMLElementForBinding(*this, *name, flattened->is,
+                                       flattened->registry);
+  }
   Element* const element =
-      CreateElement(name->namespace_uri, name->prefix, name->local_name);
-  SetIsValueFromOptions(*element, options);
+      CreateElement(name->namespace_uri, name->prefix, name->local_name,
+                    std::nullopt, flattened->registry);
+  if (flattened->is) {
+    element->SetIsValue(*flattened->is);
+  }
   return element;
 }
 
@@ -1108,23 +1537,48 @@ Element* Document::CreateElementForBinding(
     return nullptr;
   }
   if (is_html_) {
-    return CreateHTMLElement(*this, base::ToLowerASCII(local_name));
+    return CreateHTMLElementForBinding(
+        *this,
+        {.local_name = base::ToLowerASCII(local_name),
+         .namespace_uri = html_names::kXhtmlNamespace},
+        std::nullopt, CustomElementRegistry());
   }
   // The DOM Standard's createElement(): an XHTML document's elements are of
   // the HTML namespace too, with their names as given.
   if (content_type_ == u"application/xhtml+xml") {
-    return CreateHTMLElement(*this, local_name);
+    return CreateHTMLElementForBinding(
+        *this,
+        {.local_name = local_name,
+         .namespace_uri = html_names::kXhtmlNamespace},
+        std::nullopt, CustomElementRegistry());
   }
-  return Element::Create(*this, std::nullopt, std::nullopt, local_name);
+  return CreateElement(std::nullopt, std::nullopt, local_name);
 }
 
 Element* Document::CreateElementForBinding(
     const std::u16string& local_name,
     const bindings::DOMStringOrElementCreationOptions& options,
     bindings::ExceptionState& exception_state) {
-  Element* const element = CreateElementForBinding(local_name, exception_state);
-  if (element) {
-    SetIsValueFromOptions(*element, options);
+  if (!IsValidElementLocalName(local_name)) {
+    ThrowInvalidTagName(local_name, exception_state);
+    return nullptr;
+  }
+  const std::optional<CreateElementOptions> flattened =
+      FlattenCreateElementOptions(*this, options, exception_state);
+  if (!flattened) {
+    return nullptr;
+  }
+  if (is_html_ || content_type_ == u"application/xhtml+xml") {
+    return CreateHTMLElementForBinding(
+        *this,
+        {.local_name = is_html_ ? base::ToLowerASCII(local_name) : local_name,
+         .namespace_uri = html_names::kXhtmlNamespace},
+        flattened->is, flattened->registry);
+  }
+  Element* const element = CreateElement(std::nullopt, std::nullopt, local_name,
+                                         std::nullopt, flattened->registry);
+  if (flattened->is) {
+    element->SetIsValue(*flattened->is);
   }
   return element;
 }
@@ -1133,13 +1587,29 @@ Node* Document::ImportNode(Node* node,
                            const bindings::BooleanOrImportNodeOptions& options,
                            bindings::ExceptionState& exception_state) {
   // Blink's importNode(): a boolean says whether to copy the subtree, and
-  // options say so unless they ask for the node alone. A custom element
-  // registry, which the Runtime has none of, changes nothing.
+  // options say so unless they ask for the node alone, and may give the
+  // registry that the copies of elements of none take, by default the
+  // document's.
   bool deep = false;
+  mitto::CustomElementRegistry* registry = nullptr;
   if (const bool* subtree = std::get_if<bool>(&options)) {
     deep = *subtree;
   } else {
-    deep = !std::get<bindings::ImportNodeOptions>(options).self_only;
+    const auto& dictionary = std::get<bindings::ImportNodeOptions>(options);
+    deep = !dictionary.self_only;
+    if (dictionary.custom_element_registry) {
+      registry = *dictionary.custom_element_registry;
+      if (registry->IsGlobalRegistry() && registry != CustomElementRegistry()) {
+        exception_state.ThrowDOMException(
+            "NotSupportedError",
+            "The registry provided is a global registry from another "
+            "document.");
+        return nullptr;
+      }
+    }
+  }
+  if (!registry) {
+    registry = CustomElementRegistry();
   }
   if (node->IsDocumentNode()) {
     exception_state.ThrowDOMException(
@@ -1147,7 +1617,13 @@ Node* Document::ImportNode(Node* node,
         "The node provided is a document, which may not be imported.");
     return nullptr;
   }
-  return node->Clone(*this, deep);
+  if (node->IsShadowRoot()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The node provided is a shadow root, which may not be imported.");
+    return nullptr;
+  }
+  return node->Clone(*this, deep, registry);
 }
 
 Node* Document::AdoptNode(Node* node,
@@ -1160,18 +1636,29 @@ Node* Document::AdoptNode(Node* node,
                                            "', which may not be adopted."}));
     return nullptr;
   }
+  if (node->IsShadowRoot()) {
+    exception_state.ThrowDOMException(
+        "HierarchyRequestError",
+        "The node provided is a shadow root, which may not be adopted.");
+    return nullptr;
+  }
   if (node->GetNodeType() == kAttributeNode) {
     Attr* const attr = static_cast<Attr*>(node);
     if (Element* const owner = attr->OwnerElement()) {
       owner->RemoveAttributeNode(attr, exception_state);
     }
+    // Blink's AdoptIfNeeded() moves it into this document's tree scope, also
+    // from a shadow tree of this document.
+    attr->MoveToDocumentScope();
   } else if (Node* const parent = node->ParentNode()) {
     parent->RemoveChild(node, exception_state);
     if (exception_state.HadException()) {
       return nullptr;
     }
   }
+  custom_element::TreeScopeMove registries(*node, *this, /*new_tree=*/nullptr);
   node->SetTreeDocument(*this);
+  registries.Finish();
   return node;
 }
 
@@ -1388,6 +1875,14 @@ void Document::RemoveElementById(const std::u16string& id) {
   }
 }
 
+IdTargetObserverRegistry& Document::EnsureIdTargetObserverRegistry() {
+  if (!id_target_observer_registry_) {
+    id_target_observer_registry_ =
+        bindings::MakeGarbageCollected<IdTargetObserverRegistry>();
+  }
+  return *id_target_observer_registry_;
+}
+
 bool Document::HasElementWithId(const std::u16string& id) const {
   return id_counts_.contains(id);
 }
@@ -1430,11 +1925,47 @@ AttachedTraversals& Document::Traversals() {
   return *traversals_;
 }
 
+PluginUpdates& Document::GetPluginUpdates() {
+  if (!plugin_updates_) {
+    plugin_updates_ = bindings::MakeGarbageCollected<PluginUpdates>(*this);
+  }
+  return *plugin_updates_;
+}
+
 Element* Document::CreateElement(
     const std::optional<std::u16string>& namespace_uri,
     const std::optional<std::u16string>& prefix,
     const std::u16string& local_name) {
+  return CreateElement(namespace_uri, prefix, local_name, std::nullopt);
+}
+
+Element* Document::CreateElement(
+    const std::optional<std::u16string>& namespace_uri,
+    const std::optional<std::u16string>& prefix,
+    const std::u16string& local_name,
+    const std::optional<std::u16string>& is) {
+  return CreateElement(namespace_uri, prefix, local_name, is,
+                       CustomElementRegistry());
+}
+
+Element* Document::CreateElement(
+    const std::optional<std::u16string>& namespace_uri,
+    const std::optional<std::u16string>& prefix,
+    const std::u16string& local_name,
+    const std::optional<std::u16string>& is,
+    mitto::CustomElementRegistry* registry) {
   Element* element = nullptr;
+  if (namespace_uri == html_names::kXhtmlNamespace &&
+      (is || IsValidCustomElementName(local_name))) {
+    // The parser's and cloning's element, which an upgrade reaction takes
+    // if a definition does.
+    saw_elements_in_known_namespaces_ = true;
+    return custom_element::CreateElement(*this,
+                                         {.prefix = prefix,
+                                          .local_name = local_name,
+                                          .namespace_uri = namespace_uri},
+                                         is, /*asynchronous=*/true, registry);
+  }
   if (namespace_uri == html_names::kXhtmlNamespace) {
     element = CreateHTMLElement(*this, local_name);
   } else if (namespace_uri == html_names::kSvgNamespace) {
@@ -1442,12 +1973,15 @@ Element* Document::CreateElement(
   } else if (namespace_uri == html_names::kMathMlNamespace) {
     element = MathMLElement::Create(*this, local_name);
   } else {
-    return Element::Create(*this, namespace_uri, prefix, local_name);
+    element = Element::Create(*this, namespace_uri, prefix, local_name);
+    custom_element::SetRegistryOfCreatedElement(*element, registry);
+    return element;
   }
   saw_elements_in_known_namespaces_ = true;
   if (prefix) {
     element->SetPrefixForCreateElementNS(prefix);
   }
+  custom_element::SetRegistryOfCreatedElement(*element, registry);
   return element;
 }
 
@@ -1458,12 +1992,22 @@ Document& Document::EnsureTemplateDocument() {
   if (!template_document_) {
     template_document_ = is_html_ ? CreateHTML() : Create();
     template_document_->template_document_host_ = this;
+    // Of the host's execution context, as Blink makes it, whichever window's
+    // content getter asked first.
+    if (Window* const window = ContextWindow()) {
+      template_document_->SetCreator(window);
+    }
   }
   return *template_document_;
 }
 
 Node* Document::CloneWithoutChildren(Document& document) const {
   Document* const copy = CloneDocumentWithoutChildren();
+  // CloneDocumentWithoutChildren() gives the copy the document's execution
+  // context, whichever window's cloneNode() made it.
+  if (Window* const window = ContextWindow()) {
+    copy->SetCreator(window);
+  }
   copy->SetCompatibilityMode(compat_mode_);
   // Blink's CloneDataFromDocument() copies the encoding and the MIME type too.
   copy->encoding_ = encoding_;
@@ -1493,7 +2037,31 @@ std::u16string Document::NodeName() const {
 
 void Document::SetUrl(std::u16string url) {
   url_ = std::move(url);
+  url_is_null_ = false;
+  url_given_ = true;
+  url_origin_.reset();
   UpdateBaseUrl();
+}
+
+std::u16string_view Document::UrlScheme() const {
+  url::Component scheme;
+  if (!url::ExtractScheme(url_, &scheme)) {
+    return std::u16string_view();
+  }
+  return std::u16string_view(url_).substr(static_cast<size_t>(scheme.begin),
+                                          static_cast<size_t>(scheme.len));
+}
+
+const std::u16string& Document::UrlOrigin() const {
+  if (!url_origin_) {
+    // A data: URL's origin is opaque whatever document it holds, which is
+    // then not parsed.
+    url_origin_ =
+        UrlScheme() == url::kDataScheme16
+            ? u"null"
+            : base::UTF8ToUTF16(url::Origin::Create(GURL(url_)).Serialize());
+  }
+  return *url_origin_;
 }
 
 void Document::SetUrlKeepingOrigin(std::u16string url) {
@@ -1559,15 +2127,15 @@ void Document::ProcessBaseElement() {
     const std::u16string_view stripped =
         base::TrimString(*href, u" \t\n\f\r", base::TRIM_ALL);
     if (!stripped.empty()) {
-      base_element_url = FallbackBaseUrl().Resolve(stripped);
-      // A URL that is not valid keeps what it was given, as a KURL does.
-      if (!base_element_url.is_valid()) {
-        base_element_url = GURL(stripped);
-      }
+      // KURL(FallbackBaseURL(), href): one that does not resolve keeps the
+      // canonicalizer's output, so that a policy names and refuses it.
+      base_element_url = ResolveUrlKeepingFailure(FallbackBaseUrl(), stripped);
     }
   }
-  const bool data_or_javascript = base_element_url.SchemeIs("data") ||
-                                  base_element_url.SchemeIs("javascript");
+  // A URL that is not valid has no scheme, as a KURL has none.
+  const bool data_or_javascript =
+      base_element_url.is_valid() && (base_element_url.SchemeIs("data") ||
+                                      base_element_url.SchemeIs("javascript"));
   if (data_or_javascript && window_) {
     window_->AddConsoleMessage(
         ConsoleLevel::kError,
@@ -1577,12 +2145,26 @@ void Document::ProcessBaseElement() {
   if (base_element_url == base_element_url_) {
     return;
   }
-  // The HTML Standard's frozen base URL: the fallback base URL for a URL of
-  // data or javascript. Blink also gives it to a document of no execution
-  // context, but every document of a Page has one, those that a script makes
-  // as much as its window's, as DocumentInit::WithExecutionContext() gives
-  // them theirs.
-  base_element_url_ = !data_or_javascript ? base_element_url : FallbackBaseUrl();
+  // https://html.spec.whatwg.org/multipage/semantics.html#the-base-element
+  // > If any of the following are true:
+  // > - urlRecord is failure;
+  // > - urlRecord's scheme is "data" or "javascript"; or
+  // > - running Is base allowed for Document? on urlRecord and document
+  // >   returns "Blocked"
+  // > then set element's frozen base URL to document's fallback base URL and
+  // > return.
+  //
+  // The policies are those of the document's execution context, its window
+  // or the window that made it, as DocumentInit::WithExecutionContext() gives
+  // a document that a script makes its creator's. A document of none, such as
+  // one whose window has gone on to another or lost its frame, gets the
+  // fallback too.
+  Window* const context = ExecutionContextWindow();
+  base_element_url_ = !data_or_javascript && context &&
+                              context->GetContentSecurityPolicy()->AllowBaseURI(
+                                  base_element_url)
+                          ? base_element_url
+                          : FallbackBaseUrl();
   UpdateBaseUrl();
 }
 
@@ -1632,30 +2214,13 @@ void Document::DidChangeReferrerPolicy() {
 void Document::ParseAndSetReferrerPolicy(std::u16string_view policy,
                                          ReferrerPolicySource source) {
   FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
-  bool policy_is_valid = false;
   if (source == ReferrerPolicySource::kHttpHeader) {
-    // SecurityPolicy::ReferrerPolicyFromHeaderValue(): the last token that
-    // names a policy, and none at all if a token is not letters and hyphens.
-    policy_is_valid = true;
-    for (const std::u16string_view token : base::SplitStringPiece(
-             policy, u",", base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL)) {
-      const FetchReferrerPolicy parsed = FetchReferrerPolicyFromString(token);
-      if (parsed != FetchReferrerPolicy::kDefault) {
-        referrer_policy = parsed;
-      } else if (!std::ranges::all_of(token, [](char16_t c) {
-                   return base::IsAsciiAlpha(c) || c == '-';
-                 })) {
-        policy_is_valid = false;
-        break;
-      }
-    }
-    policy_is_valid =
-        policy_is_valid && referrer_policy != FetchReferrerPolicy::kDefault;
+    referrer_policy =
+        FetchReferrerPolicyFromHeaderValue(base::UTF16ToUTF8(policy));
   } else {
     referrer_policy = FetchReferrerPolicyFromStringWithLegacyKeywords(policy);
-    policy_is_valid = referrer_policy != FetchReferrerPolicy::kDefault;
   }
-  if (policy_is_valid) {
+  if (referrer_policy != FetchReferrerPolicy::kDefault) {
     referrer_policy_ = referrer_policy;
     if (source == ReferrerPolicySource::kHttpHeader) {
       policy_container_referrer_policy_ = referrer_policy;
@@ -1699,7 +2264,13 @@ DocumentScriptRunner& Document::GetScriptRunner() {
 }
 
 bindings::ScriptWrappable* Document::CurrentScriptForBinding() const {
-  return current_script_stack_.empty() ? nullptr : current_script_stack_.back();
+  if (current_script_stack_.empty()) {
+    return nullptr;
+  }
+  // A script of a shadow tree is none, as Blink's
+  // AsV8HTMLOrSVGScriptElement() gives it as it is read.
+  Element* const script = current_script_stack_.back();
+  return script && !script->IsInShadowTree() ? script : nullptr;
 }
 
 void Document::PushCurrentScript(Element* element) {
@@ -1771,12 +2342,35 @@ DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,
   if (load_event_progress_ != LoadEventProgress::kLoadEventInProgress &&
       !PageDismissalEventBeingDispatched()) {
     load_event_progress_ = LoadEventProgress::kLoadEventNotRun;
+    stopped_loading_ = false;
   }
   return *parser;
 }
 
 MarkupPosition Document::EventHandlerPosition() const {
   return parser_ ? parser_->TextPosition() : MarkupPosition();
+}
+
+Window* Document::ExecutionContextWindow() const {
+  if (window_) {
+    return window_->LostFrame() ? nullptr : window_.Get();
+  }
+  return creator_.Get();
+}
+
+std::optional<MarkupPosition> Document::ParserPositionOutsideWrite() const {
+  if (!parser_ || !parser_->IsScriptable() || IsInDocumentWrite()) {
+    return std::nullopt;
+  }
+  return parser_->TextPosition();
+}
+
+std::optional<MarkupPosition> Document::ParsingLinePosition() const {
+  if (!parser_ || !parser_->IsScriptable() || IsInDocumentWrite() ||
+      !parser_->IsParsingAtLineNumber()) {
+    return std::nullopt;
+  }
+  return parser_->TextPosition();
 }
 
 void Document::DetachParser() {
@@ -1805,6 +2399,9 @@ void Document::CancelParsing() {
   if (load_event_progress_ < LoadEventProgress::kLoadEventCompleted) {
     load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   }
+  // A navigation that starts, which aborts the document, takes the place of
+  // the javascript: URLs that wait, as does window.stop().
+  CancelPendingJavaScriptUrls();
 }
 
 void Document::FinishedParsing() {
@@ -1814,6 +2411,12 @@ void Document::FinishedParsing() {
   DocumentLoadTiming* const timing = load_timing_.Get();
   if (timing && timing->dom_content_loaded_event_start.is_null()) {
     timing->dom_content_loaded_event_start = base::TimeTicks::Now();
+  }
+  // DocumentXSLT's listener, which its xml-stylesheet processing
+  // instruction added as the parser met it, before any of the page's: the
+  // transform, which may put another document in its frame's place.
+  if (window_) {
+    DocumentXslt::DidFinishParsing(*this);
   }
   bindings::EventInit init;
   init.bubbles = true;
@@ -1825,13 +2428,21 @@ void Document::FinishedParsing() {
   }
   parsing_state_ = ParsingState::kFinishedParsing;
   v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
-  // FrameLoader::FinishedParsing(), for a document of a window: one that
-  // never had a body renders now, the fragment of its URL indicates its
-  // target, then it may complete.
+  // FrameLoader::FinishedParsing(), for a document of a window: its layout
+  // tree updates, so that an object or embed starts to load before the load
+  // event can fire, then one that never had a body renders now, the fragment
+  // of its URL indicates its target, then it may complete.
   if (window_) {
+    if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
+      plugin_updates->DidFinishParsing();
+    }
     BeginLifecycleUpdatesIfRenderingReady();
     ProcessUrlFragment(GURL(UrlForBinding()));
     CheckCompleted();
+  }
+  // The parser has taken every preload that it would by now.
+  if (fetcher_) {
+    fetcher_->ClearSpeculativeMarkupPreloads();
   }
 }
 
@@ -1937,6 +2548,18 @@ void Document::RemovePendingBlockingSheet(Element& owner,
           cppgc::WeakPersistent<Document>(this)));
 }
 
+bool Document::HaveRenderBlockingStylesheetsLoaded() const {
+  // The list holds the scripts that block rendering too, which the style
+  // sheets' owners, link and style elements, are told from.
+  for (const Element* const item :
+       pending_render_blocking_scripts_.ToVector()) {
+    if (item && !item->HasHTMLTagName(u"script")) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void Document::BeginLifecycleUpdatesIfRenderingReady() {
   if (!window_) {
     return;
@@ -1952,7 +2575,7 @@ void Document::CheckCompleted() {
   // async and in-order scripts, and the frames under the document's that
   // still load (AllDescendantsAreComplete()).
   if (parsing_state_ != ParsingState::kFinishedParsing ||
-      IsDelayingLoadEvent() ||
+      IsDelayingLoadEvent() || HasPendingJavaScriptUrls() ||
       load_event_progress_ == LoadEventProgress::kLoadEventInProgress ||
       !AllDescendantsAreComplete()) {
     return;
@@ -2016,6 +2639,7 @@ bool Document::AllDescendantsAreComplete() const {
 
 void Document::DispatchLoadEventAndFinalize() {
   load_event_progress_ = LoadEventProgress::kLoadEventInProgress;
+  stopped_loading_ = true;
   // The parser goes, in case the load event's listeners write.
   DetachParser();
   if (run_before_load_event_) {
@@ -2035,9 +2659,11 @@ void Document::DispatchLoadEventAndFinalize() {
     } else {
       window->DispatchEventWithTarget(event, this);
     }
-    // Then the load event of the element that holds the window's frame,
-    // which only that element gets.
+    // Then, while the window has its frame, the navigation's entry for the
+    // observers of its type, and the load event of the element that holds
+    // the window's frame, which only that element gets.
     if (Frame* const frame = window->GetFrame()) {
+      window->Performance()->NotifyNavigationTimingToObservers();
       if (HTMLFrameOwnerElement* const owner = frame->Owner()) {
         owner->DispatchLoad();
       }
@@ -2047,6 +2673,12 @@ void Document::DispatchLoadEventAndFinalize() {
     window->DispatchEventWithTarget(
         PageTransitionEvent::CreateTrusted(u"pageshow", /*persisted=*/false),
         this);
+    // The layout after the load event, while the window still has its frame,
+    // which attaches what its listeners inserted.
+    if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
+        plugin_updates && window->GetFrame()) {
+      plugin_updates->DidDispatchLoadEvent();
+    }
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   if (window_ && !did_dispatch_load_event_.is_null()) {
@@ -2054,9 +2686,28 @@ void Document::DispatchLoadEventAndFinalize() {
   }
 }
 
-void Document::RemoveAllEventListenersRecursively() {
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+namespace {
+
+// Node::RemoveAllEventListenersRecursively(): in place, as removing a listener
+// runs no script and changes no tree, with shadow trees too.
+void RemoveListenersOfShadowIncludingDescendants(Node& root) {
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
     node->RemoveAllEventListeners();
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        RemoveListenersOfShadowIncludingDescendants(*shadow_root);
+      }
+    }
+  }
+}
+
+}  // namespace
+
+void Document::RemoveAllEventListenersRecursively() {
+  {
+    const ScriptForbiddenScope forbid_script;
+    RemoveListenersOfShadowIncludingDescendants(*this);
   }
   if (window_) {
     window_->RemoveAllEventListeners();
@@ -2116,8 +2767,13 @@ void Document::Open(Window* entered_window,
     return;
   }
   // A document of a window takes the entered window's URL, without its
-  // fragment if that is another window, and its cookie URL then.
-  if (window_ && entered_window && entered_window->Document()) {
+  // fragment if that is another window, and its cookie URL then, while it is
+  // its window's document and the window has its frame, as Blink's document
+  // has its window only until it shuts down, so not the document of a
+  // removed frame, of a window that a navigation replaced, or of a frame
+  // under a document that a navigation replaced.
+  if (window_ && entered_window && entered_window->Document() &&
+      IsCurrentDocumentOfItsWindow() && window_->GetFrame()) {
     GURL url(entered_window->Document()->UrlForBinding());
     if (entered_window != window_) {
       cookie_url_ = entered_window->Document()->CookieUrl();
@@ -2129,14 +2785,30 @@ void Document::Open(Window* entered_window,
     }
     const std::u16string spec = base::UTF8ToUTF16(url.possibly_invalid_spec());
     // Not for an about:srcdoc opener, whose frame's content its URL is not.
-    if (spec != url_ && !url.IsAboutSrcdoc()) {
-      SetUrlKeepingOrigin(spec);
+    if (!url.IsAboutSrcdoc()) {
+      if (spec != url_) {
+        SetUrlKeepingOrigin(spec);
+      }
+      // Document::SetURL() gives a document of no URL about:blank, though that
+      // is what it reports already, even where the opener has none either.
+      url_is_null_ = false;
+      url_given_ = true;
     }
     // DidOpenDocumentInputStream(): the browser takes what the opener gave
     // the document.
     if (entered_window != window_) {
       if (NavigationClient* const client = window_->GetNavigationClient()) {
         client->DidOpenDocument(*entered_window);
+      }
+      // Its window takes the entered window's SecurityOrigin, which the two
+      // then share, so that a domain that document.domain sets on one is the
+      // other's too, unless DocumentOpenOriginAliasRemoval is on, as it is
+      // not in Chrome 157.
+      if (!bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+               ->features()
+               .IsEnabled(
+                   bindings::RuntimeFeature::kDocumentOpenOriginAliasRemoval)) {
+        AliasOriginOf(entered_window->GetDocument());
       }
     }
   }
@@ -2147,9 +2819,8 @@ void Document::Open() {
   // A navigation that a document started and that waits for its response,
   // or a refresh due now, stops, with the document's loading, as
   // FrameLoader::StopAllLoaders() has it, unless an unload event is being
-  // dispatched. Canceling javascript:
-  // URLs and form submissions, and the unload of child frames, come with the
-  // forms and frames that a page cannot have yet.
+  // dispatched. Canceling form submissions, and the unload of child frames,
+  // come with the forms and frames that a page cannot have yet.
   NavigationClient* const navigation =
       window_ ? window_->GetNavigationClient() : nullptr;
   if (navigation &&
@@ -2157,8 +2828,13 @@ void Document::Open() {
        (http_refresh_scheduler_ &&
         http_refresh_scheduler_->IsScheduledWithin(base::TimeDelta()))) &&
       !PageDismissalEventBeingDispatched()) {
-    CancelParsing();
-    navigation->StopAllLoaders();
+    navigation->StopAllLoaders(/*reopens=*/true);
+  }
+  // The javascript: URLs that wait run no more, nor a form submission planned
+  // for the frame.
+  CancelPendingJavaScriptUrls();
+  if (window_ && window_->GetFrame()) {
+    window_->CancelFormSubmission();
   }
   // Every listener of the document's nodes and its window goes, then a
   // script-created parser loads the document anew.
@@ -2168,6 +2844,31 @@ void Document::Open() {
   // load, so a frame's document that a script opens holds back its parent's
   // load until its own.
   initial_empty_ = false;
+  opened_ = true;
+}
+
+std::optional<uint64_t> Document::AddPendingJavaScriptUrl(
+    std::u16string source) {
+  pending_javascript_urls_.push_back(std::move(source));
+  if (javascript_url_task_posted_) {
+    return std::nullopt;
+  }
+  javascript_url_task_posted_ = true;
+  return ++javascript_url_task_;
+}
+
+std::optional<std::vector<std::u16string>> Document::TakePendingJavaScriptUrls(
+    uint64_t task) {
+  if (!javascript_url_task_posted_ || task != javascript_url_task_) {
+    return std::nullopt;
+  }
+  javascript_url_task_posted_ = false;
+  return std::exchange(pending_javascript_urls_, {});
+}
+
+void Document::CancelPendingJavaScriptUrls() {
+  pending_javascript_urls_.clear();
+  javascript_url_task_posted_ = false;
 }
 
 void Document::Close(bindings::ExceptionState& exception_state) {
@@ -2199,7 +2900,8 @@ void Document::Close() {
   CheckCompleted();
 }
 
-void Document::SetContent(const std::u16string& content) {
+void Document::SetContent(const std::u16string& content,
+                          const StreamingSanitizer* sanitizer) {
   // Only once the document is ready for it.
   if (parser_ && parser_->IsParsing() && parser_->IsExecutingScript()) {
     return;
@@ -2207,32 +2909,68 @@ void Document::SetContent(const std::u16string& content) {
   if (ignore_opens_during_unload_count_) {
     return;
   }
+  content_sanitizer_ = sanitizer;
   Open();
   if (const cppgc::Persistent<DocumentParser> parser = parser_.Get()) {
     parser->Insert(content);
   }
   Close();
+  if (sanitizer) {
+    sanitizer->DidParseDocument(*this);
+  }
+  content_sanitizer_ = nullptr;
 }
 
-void Document::Write(const std::vector<std::u16string>& text,
+namespace {
+
+// Blink's Document::Write(), steps 1 to 4: the strings as one, which, unless
+// each was a TrustedHTML, Trusted Types hold as the sink `sink` of Document;
+// nothing once that threw.
+std::optional<std::u16string> WrittenString(
+    const std::vector<bindings::TrustedString>& text,
+    ExecutionContext* context,
+    std::string_view sink,
+    bindings::ExceptionState& exception_state) {
+  std::u16string string;
+  bool is_trusted = true;
+  for (const bindings::TrustedString& piece : text) {
+    string += piece.value;
+    is_trusted = is_trusted && piece.is_trusted;
+  }
+  if (is_trusted) {
+    return string;
+  }
+  std::u16string compliant;
+  const std::u16string& checked = TrustedTypesCheckForHTML(
+      string, context, "Document", sink, compliant, exception_state);
+  if (exception_state.HadException()) {
+    return std::nullopt;
+  }
+  return &checked == &string ? std::move(string) : std::move(compliant);
+}
+
+}  // namespace
+
+void Document::Write(const std::vector<bindings::TrustedString>& text,
                      bindings::ExceptionState& exception_state) {
-  // The strings are one, as a TrustedHTML is its string with no policy to
-  // check it against.
-  std::u16string string;
-  for (const std::u16string& piece : text) {
-    string += piece;
+  std::optional<std::u16string> string = WrittenString(
+      text, TrustedTypesContextOf(*this), "write", exception_state);
+  if (!string) {
+    return;
   }
-  Write(string, Window::Entered(), exception_state);
+  Write(*string, Window::Entered(), exception_state);
 }
 
-void Document::Writeln(const std::vector<std::u16string>& text,
+void Document::Writeln(const std::vector<bindings::TrustedString>& text,
                        bindings::ExceptionState& exception_state) {
-  std::u16string string;
-  for (const std::u16string& piece : text) {
-    string += piece;
+  std::optional<std::u16string> string = WrittenString(
+      text, TrustedTypesContextOf(*this), "writeln", exception_state);
+  if (!string) {
+    return;
   }
-  string += u'\n';
-  Write(string, Window::Entered(), exception_state);
+  // Step 5, after the default policy, which may see the string.
+  *string += u'\n';
+  Write(*string, Window::Entered(), exception_state);
 }
 
 void Document::Write(const std::u16string& text,

@@ -1,0 +1,11 @@
+{
+ "chrome": "157.0.8103.79, Chrome for Testing, headless on macOS, over HTTP from 127.0.0.1, twice with the same result",
+ "cases": {
+  "runScripts parser-blocking": "[[[],0],[[],0],[true,[\"external 0\"],2]]",
+  "runScripts close while paused": "[\"fulfilled undefined\",[[],0],[\"blocking\",\"inline\"],1]",
+  "runScripts deferred": "[[\"inline\"],[\"inline\"],[\"inline\",\"deferred\"]]",
+  "runScripts async": "[[\"inline\"],[\"inline\",\"async\"]]",
+  "runScripts abort while paused": "[[],1]",
+  "runScripts data: script": "[[[\"data 0\"],1],[\"data 0\",\"deferred data\"],[\"data 0\",\"deferred data\"]]"
+ }
+}

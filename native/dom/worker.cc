@@ -18,6 +18,8 @@
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/window_task.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -46,7 +48,7 @@ bool CanReadContent(const ExecutionContext& context, const GURL& url) {
 }  // namespace
 
 // static
-Worker* Worker::Create(const std::u16string& script_url,
+Worker* Worker::Create(const bindings::TrustedString& trusted_script_url,
                        const bindings::WorkerOptions& options,
                        bindings::ExceptionState& exception_state) {
   ExecutionContext& context = ExecutionContext::Current();
@@ -54,6 +56,13 @@ Worker* Worker::Create(const std::u16string& script_url,
   if (!context.HasContext()) {
     exception_state.ThrowDOMException("InvalidAccessError",
                                       "The context provided is invalid.");
+    return nullptr;
+  }
+  std::u16string compliant;
+  const std::u16string& script_url = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScriptURL, trusted_script_url, &context,
+      "Worker", "constructor", compliant, exception_state);
+  if (exception_state.HadException()) {
     return nullptr;
   }
   // AbstractWorker::ResolveURL(). A URL of another origin throws, as
@@ -74,7 +83,12 @@ Worker* Worker::Create(const std::u16string& script_url,
     return nullptr;
   }
   Worker* const worker = bindings::MakeGarbageCollected<Worker>();
-  worker->Start(url, options);
+  // A default policy that took the creator's context away, as removing its
+  // frame does, leaves a worker that never starts, which
+  // DedicatedWorker::ContextDestroyed() would have ended.
+  if (context.HasContext()) {
+    worker->Start(url, options);
+  }
   return worker;
 }
 
@@ -91,6 +105,20 @@ void Worker::Trace(cppgc::Visitor* visitor) const {
 
 void Worker::Start(const GURL& url, const bindings::WorkerOptions& options) {
   ExecutionContext& context = ExecutionContext::Current();
+  // CheckAllowedByCSPForNoThrow(): a script that the creator's policies
+  // refuse fails as one that did not come, with an error from a later task,
+  // once the script has the worker, which never starts, and which the task
+  // keeps until then.
+  if (ContentSecurityPolicy* const csp = context.GetContentSecurityPolicy();
+      csp && !csp->AllowWorkerContextFromSource(url)) {
+    PostTaskInContext(&context, TaskType::kInternalLoading,
+                      base::BindOnce(
+                          [](cppgc::Persistent<Worker> worker) {
+                            worker->DidFailToFetchScript();
+                          },
+                          cppgc::Persistent<Worker>(this)));
+    return;
+  }
   WorkerStartOptions start;
   start.module = options.type == u"module";
   // A classic worker's script always goes with credentials same-origin.

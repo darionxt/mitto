@@ -36,8 +36,10 @@
 #include "base/task/single_thread_task_runner.h"
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "url/origin.h"
 #include "v8/include/cppgc/cross-thread-persistent.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -59,8 +61,10 @@ class ExceptionState;
 }  // namespace bindings
 
 class ExecutionContext;
+class MessageEvent;
 class MessagePortChannel;
 class SchedulerTaskContext;
+struct RendererProcess;
 
 // A message as it goes from port to port: Blink's BlinkTransferableMessage.
 struct TransferableMessage {
@@ -71,8 +75,17 @@ struct TransferableMessage {
 
   SerializedScriptValue message;
   std::vector<MessagePortChannel> ports;
+  // For a value that some contexts may not read, the origin of the context
+  // that sent it, and that context's agent cluster.
+  url::Origin sender_origin;
+  AgentClusterKey sender_agent_cluster;
   // Whether the message carries a snapshot of the sender's user activation.
   bool user_activation = false;
+  // Whether it went to an end in another process than its sender's, or its
+  // end, or a message that carries its end, took it to one, as mojo
+  // serializes a message that leaves its process, which then keeps no
+  // SharedArrayBuffer nor WebAssembly module.
+  bool left_its_process = false;
   // The scheduler's state of the task that posted it, which a port that is
   // still entangled with its first peer carries to the task that dispatches
   // it, as Blink's task attribution does for a channel used to schedule. Such
@@ -98,6 +111,10 @@ class MessagePortChannel {
   // Sends `message` to the other end, which keeps it until its port reads it,
   // or drops it if that end has closed.
   void Send(TransferableMessage message);
+  // Records that this end is in `process` now, that of the context whose port
+  // holds it, which takes there the messages that wait at it, and those that
+  // wait for the ends that they carry.
+  void SetProcess(const RendererProcess& process);
   // The next message that came to this end, if one waits.
   std::optional<TransferableMessage> Take();
   size_t PendingCount() const;
@@ -130,6 +147,8 @@ class MessagePort final : public EventTarget {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
+  // The context that EntanglePorts() gave it, whatever realm wraps it.
+  std::optional<ExecutionContext*> OwnerContext() override;
 
   // The members of the interface.
   void PostMessage(v8::Local<v8::Value> message,
@@ -190,6 +209,7 @@ class MessagePort final : public EventTarget {
       bool counted);
   void ReadAvailableMessage();
   void Accept(TransferableMessage message);
+  MessageEvent* CreateMessageEvent(TransferableMessage& message);
   void DispatchMessageEvent(TransferableMessage message);
   // OnConnectionError(): the other end has closed and nothing waits.
   void OnConnectionError();

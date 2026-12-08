@@ -96,6 +96,7 @@ _MODULE_SCRIPT = ("cors", "script")
 _WORKER = ("same-origin", "worker")
 _BEACON = ("no-cors", "empty")
 _FRAME = ("navigate", "iframe")
+_XSLT = ("same-origin", "xslt")
 _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "style": ("same-origin", *_NO_CORS_STYLE),
     "style_import": ("same-origin", *_NO_CORS_STYLE),
@@ -108,16 +109,22 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "module_cross_site": ("cross-site", *_MODULE_SCRIPT),
     "module_json": ("same-origin", "cors", "json"),
     "module_text": ("same-origin", "cors", "text"),
+    "svg_fe_image": ("same-origin", "no-cors", "image"),
+    "svg_use": ("same-origin", "same-origin", "image"),
     "xhr_get": ("same-origin", *_CORS),
     "xhr_get_cross_site": ("cross-site", *_CORS),
     "xhr_post_text": ("same-origin", *_CORS),
     "xhr_get_sync": ("same-origin", *_CORS),
     "xhr_post_text_sync": ("same-origin", *_CORS),
+    "xslt_import": ("same-origin", *_XSLT),
+    "xslt_include": ("same-origin", *_XSLT),
+    "xslt_document": ("same-origin", "same-origin", "empty"),
     "worker": ("same-origin", *_WORKER),
     "worker_import_scripts": ("same-origin", *_NO_CORS_SCRIPT),
     "worker_fetch": ("same-origin", *_CORS),
     "worker_module": ("same-origin", *_WORKER),
     "worker_blob_fetch": ("same-origin", *_CORS),
+    "worker_event_source": ("same-origin", *_CORS),
     "beacon_text": ("same-origin", *_BEACON),
     "beacon_blob": ("same-origin", *_BEACON),
     "beacon_form_data": ("same-origin", *_BEACON),
@@ -129,8 +136,14 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "fetch_credentials_same_origin": ("same-site", *_CORS),
     "fetch_credentials_include": ("same-site", *_CORS),
     "fetch_no_cors": ("cross-site", "no-cors", "empty"),
+    "event_source": ("same-origin", *_CORS),
+    "event_source_cross_site": ("cross-site", *_CORS),
+    "event_source_reconnect": ("cross-site", *_CORS),
+    "event_source_credentials": ("same-site", *_CORS),
     "navigation_location": ("same-origin", *_NAVIGATE),
     "navigation_click": ("same-origin", *_NAVIGATE),
+    "ping": ("same-origin", *_BEACON),
+    "ping_cross_site": ("cross-site", *_BEACON),
     "navigation_meta_refresh": ("same-origin", *_NAVIGATE),
     "redirect_location_1": ("same-origin", *_NAVIGATE),
     "redirect_location_2": ("cross-site", *_NAVIGATE),
@@ -144,6 +157,7 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     # The page's origin again, which the frame of the other site asks for.
     "frame_nested": ("cross-site", *_FRAME),
     "frame_nested_fetch": ("same-origin", *_CORS),
+    "xslt_processing_instruction": ("same-origin", *_XSLT),
     "document_style": ("same-origin", *_NO_CORS_STYLE),
     "document_preload_style": ("same-origin", *_NO_CORS_STYLE),
     "document_preload_script": ("same-origin", *_NO_CORS_SCRIPT),
@@ -383,6 +397,30 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
     assert request_of(form, "navigation_form_cross_site")["body"] == "name=mitto&a+b%26c=d+e%26f%2Bg"
     assert headers_of(form, "navigation_form_cross_site")["origin"] == "<origin>"
     assert headers_of(form, "navigation_history_back")["cookie"] == "mitto=1"
+    # The link's pings, which say where it goes, and where it was followed from only to the page's origin.
+    clicked_from = method_and_target(form, "navigation_location")[1]
+    for case in ("ping", "ping_cross_site"):
+        assert method_and_target(form, case)[0] == "POST", case
+        assert request_of(form, case)["body"] == "PING", case
+        headers = headers_of(form, case)
+        assert headers["content-type"] == "text/ping", case
+        assert headers["cache-control"] == "max-age=0", case
+        assert headers["ping-to"].endswith(method_and_target(form, "navigation_click")[1]), case
+        assert "referer" not in headers, case
+    assert headers_of(form, "ping")["ping-from"].endswith(clicked_from)
+    assert "ping-from" not in headers_of(form, "ping_cross_site")
+    # An EventSource asks for an event stream, and says the last event's ID when it reconnects.
+    for case in ("event_source", "event_source_cross_site", "event_source_credentials", "worker_event_source"):
+        assert method_and_target(form, case)[0] == "GET", case
+        assert headers_of(form, case)["accept"] == "text/event-stream", case
+        assert "last-event-id" not in headers_of(form, case), case
+    assert headers_of(form, "event_source_reconnect")["last-event-id"] == "mitto"
+    assert headers_of(form, "event_source_reconnect")["origin"] == "<origin>"
+    assert headers_of(form, "event_source_credentials")["cookie"] == "mitto=1"
+    # An feImage's image goes as an img element's, and a use element's other document asks for an image too.
+    for case in ("svg_fe_image", "svg_use"):
+        assert headers_of(form, case)["accept"].startswith("image/"), case
+        assert "origin" not in headers_of(form, case), case
 
 
 def header_names(form: dict[str, Json], case: str) -> list[str]:

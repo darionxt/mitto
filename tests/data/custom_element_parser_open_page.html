@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><title>t</title><script>
+window.openLog = window.openLog || [];
+const log = (s) => window.openLog.push(s);
+customElements.define("x-opens", class extends HTMLElement {
+  connectedCallback() { log("x-opens connected"); document.open(); log("opened"); document.write("<p id=new>new</p>"); document.close(); log("closed"); }
+});
+customElements.define("x-after", class extends HTMLElement {
+  constructor() { super(); log("x-after constructor"); }
+});
+</script></head><body><x-opens></x-opens><x-after></x-after><p id=old>old</p><script>log("old script");</script></body></html>

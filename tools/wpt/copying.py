@@ -52,6 +52,10 @@ _TOOLS = (
 _CHROMIUM_FILES = {"OWNERS", "DIR_METADATA", "META.yml", "WEB_FEATURES.yml", "PRESUBMIT.py"}
 """Files that no test reads: Chromium's own, and upstream's metadata."""
 
+_LEFT_OUT = frozenset({"xml/xslt/resources/large_CDATA.xml"})
+"""Files of the chosen directories that the copy leaves out, by their paths from the root: each is far larger than the
+rest and serves only a reftest, which the harness never runs. `large_CDATA.xml`, 11.8 MB, is `large-cdata.html`'s."""
+
 _BASELINE = re.compile(r"-expected\.(?:txt|png|wav)$")
 """Chromium's baselines, which sit beside the tests in its tree."""
 
@@ -127,7 +131,7 @@ def _files_under(root: Path, names: Iterable[str], skipped: tuple[str, ...]) -> 
 
 
 def _wanted(relative: Path) -> bool:
-    if relative.name in _CHROMIUM_FILES or _BASELINE.search(relative.name):
+    if relative.name in _CHROMIUM_FILES or _BASELINE.search(relative.name) or relative.as_posix() in _LEFT_OUT:
         return False
     return not any(part == "__pycache__" or part.startswith(".") for part in relative.parts[:-1])
 

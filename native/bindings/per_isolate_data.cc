@@ -12,6 +12,7 @@
 #include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-isolate.h"
 
@@ -87,8 +88,8 @@ v8::Local<v8::ObjectTemplate> PerIsolateData::HolderTemplate(
   if (holder_template_.IsEmpty()) {
     // The instances of a function template's, which are API objects that V8
     // can wrap a C++ object in, as a plain object template's are not.
-    holder_template_.Set(isolate,
-                         v8::FunctionTemplate::New(isolate)->InstanceTemplate());
+    holder_template_.Set(
+        isolate, v8::FunctionTemplate::New(isolate)->InstanceTemplate());
   }
   return holder_template_.Get(isolate);
 }
@@ -107,6 +108,24 @@ v8::Local<v8::ObjectTemplate> PerIsolateData::NamespaceTemplate(
                      v8::Eternal<v8::Template>(isolate, namespace_template));
   info->install_interface_template(isolate, namespace_template, *info);
   return namespace_template;
+}
+
+v8::Local<v8::FunctionTemplate> PerIsolateData::FindCrossOriginFunctionTemplate(
+    v8::Isolate* isolate,
+    const void* key) const {
+  const auto found = cross_origin_function_templates_.find(key);
+  if (found == cross_origin_function_templates_.end()) {
+    return v8::Local<v8::FunctionTemplate>();
+  }
+  return found->second.Get(isolate);
+}
+
+void PerIsolateData::AddCrossOriginFunctionTemplate(
+    v8::Isolate* isolate,
+    const void* key,
+    v8::Local<v8::FunctionTemplate> function_template) {
+  cross_origin_function_templates_.emplace(
+      key, v8::Eternal<v8::FunctionTemplate>(isolate, function_template));
 }
 
 v8::Local<v8::FunctionTemplate> PerIsolateData::FactoryFunctionTemplate(
@@ -151,6 +170,12 @@ void PerIsolateData::ReportKnownGap(uint16_t number, std::string_view name) {
   }
 }
 
+void PerIsolateData::ReportKnownGapOfBehaviour(std::string_view name) {
+  if (reported_behaviour_gaps_.emplace(name).second && known_gap_reporter_) {
+    known_gap_reporter_.Run(name);
+  }
+}
+
 v8::Local<v8::Private> PerIsolateData::KnownGapPrivate(v8::Isolate* isolate,
                                                        uint16_t number) {
   if (known_gap_privates_.size() <= number) {
@@ -190,6 +215,14 @@ bool PerIsolateData::HasInstance(v8::Isolate* isolate,
          info.kind != WrapperTypeInfo::Kind::kNamespace &&
          found->second.Get(isolate).As<v8::FunctionTemplate>()->HasInstance(
              value);
+}
+
+v8::Local<v8::Context> PerIsolateData::EnsureScriptRegexpContext() {
+  if (script_regexp_context_.IsEmpty()) {
+    const v8::Local<v8::Context> context = v8::Context::New(isolate_);
+    script_regexp_context_.Reset(isolate_, context);
+  }
+  return script_regexp_context_.Get(isolate_);
 }
 
 }  // namespace mitto::bindings

@@ -35,6 +35,7 @@ class ExceptionState;
 
 class AbortSignal;
 class Event;
+class ExecutionContext;
 class Node;
 class RawEventHandler;
 class Window;
@@ -90,12 +91,30 @@ class EventListenerEntry final
     callback_.Reset(isolate, callback);
     raw_handler_ = nullptr;
   }
+  // The execution context of the incumbent realm of the call that gave the
+  // callback, which Blink's CallbackFunctionBase and CallbackInterfaceBase
+  // keep, or none for a handler that markup gave.
+  ExecutionContext* incumbent() const { return incumbent_.Get(); }
+  // And that of the callback's relevant realm as it was given, which a
+  // WindowProxy's creation context does not keep once its frame navigates.
+  ExecutionContext* relevant() const { return relevant_.Get(); }
+  // Whether the incumbent realm could access the relevant one as the callback
+  // was given, which Blink's CallbackInterfaceBase keeps the relevant realm
+  // for, whatever document.domain changes later.
+  bool incumbent_reaches_relevant() const {
+    return incumbent_reaches_relevant_;
+  }
+  // Takes both from the current call, which gave `callback`.
+  void TakeRealms(v8::Isolate* isolate, v8::Local<v8::Object> callback);
   // The raw uncompiled handler that an event handler content attribute set,
   // in place of a callback, until it is compiled.
   RawEventHandler* raw_handler() const { return raw_handler_.Get(); }
   void set_raw_handler(RawEventHandler* handler) {
     callback_.Reset();
     raw_handler_ = handler;
+    incumbent_ = nullptr;
+    relevant_ = nullptr;
+    incumbent_reaches_relevant_ = true;
   }
 
   // The next listener of the target, in the order they were added.
@@ -120,6 +139,9 @@ class EventListenerEntry final
   cppgc::Member<EventListenerEntry> next_;
   cppgc::Member<AbortSignal> signal_;
   cppgc::Member<RawEventHandler> raw_handler_;
+  cppgc::Member<ExecutionContext> incumbent_;
+  cppgc::Member<ExecutionContext> relevant_;
+  bool incumbent_reaches_relevant_ = true;
 };
 
 class EventTarget : public bindings::ScriptWrappable {
@@ -147,6 +169,17 @@ class EventTarget : public bindings::ScriptWrappable {
   // This target as a node or a window, or null.
   virtual Node* ToNode();
   virtual Window* ToWindow();
+
+  // EventTarget::GetExecutionContext(), for its events: a window's is the
+  // window itself, a node's that of its document, the document's window or
+  // the one that made it, and any other target's that of the realm that made
+  // it. A node's or another target's is none once that has been destroyed,
+  // as Blink's Document::Shutdown() and ExecutionContextClient leave none.
+  ExecutionContext* ContextOfTarget();
+  // The execution context that owns this target where that need not be the
+  // realm of its wrapper, as for a port that a message moved, which may be
+  // null once it has gone, or nullopt to take the wrapper's.
+  virtual std::optional<ExecutionContext*> OwnerContext();
 
   // Dispatches `event`, through the tree for a node, and returns whether
   // nothing canceled it.
@@ -185,6 +218,8 @@ class EventTarget : public bindings::ScriptWrappable {
 
   // Whether a listener of `type` is there, an event handler's among them.
   bool HasEventListeners(std::u16string_view type) const;
+  // Whether a listener of any type is there.
+  bool HasEventListeners() const { return first_listener_ != nullptr; }
   // Whether one of them listens in the capture phase.
   bool HasCapturingEventListeners(std::u16string_view type) const;
   // Removes the listener of `type` with `callback` and `capture`, if there is

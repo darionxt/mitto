@@ -1,0 +1,1 @@
+- A Page, whose API stays private, evaluates the functions of XPath's library as Chrome does, where a call to one threw a `SyntaxError`: the node-set, string, boolean and number functions, with Blink's numbers of arguments, rounding, `lang()` and `id()` ([runtime.md](docs/runtime.md#xpath)).

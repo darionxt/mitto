@@ -6,6 +6,7 @@ message that names it; tests/test_page_bindings.py checks what the bindings it w
 """
 
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
@@ -422,6 +423,145 @@ def test_a_union_loses_the_interfaces_that_have_no_class() -> None:
     )
 
 
+def test_a_trusted_type_beside_a_string_gives_its_data_to_the_strings_conversion() -> None:
+    # ParentNode's append(): (Node or DOMString or TrustedScript) keeps Node, and TrustedScript gives its data, as
+    # Blink's union takes it.
+    types = TypeMapper(frozenset({"Node", "TrustedHTML", "TrustedScript"}), frozenset())
+    html = IdlType(TypeKind.INTERFACE, "TrustedHTML")
+    script = IdlType(TypeKind.INTERFACE, "TrustedScript")
+    string = IdlType(TypeKind.STRING, "DOMString", extended_attributes=_extended("LegacyNullToEmptyString"))
+    node = IdlType(TypeKind.INTERFACE, "Node")
+    nodes = IdlType(TypeKind.UNION, "y", members=(node, string, script))
+    assert types.reduce(nodes).members == (node, string)
+    assert types.trusted_members_beside_a_string(nodes) == ["TrustedScript"]
+    # In a union nested in one with a string too, as Web IDL flattens it: one string, and each unwrap once.
+    nested = IdlType(TypeKind.UNION, "w", members=(IdlType(TypeKind.UNION, "v", members=(html, script)), string))
+    assert types.reduce(nested) == string
+    nested_lines = "\n".join(types.from_v8(nested, "info[0]", "value", Site(fail="return;"), "a"))
+    assert nested_lines.count("V8TrustedHTML::ToWrappable") == 1
+    assert nested_lines.count("V8TrustedScript::ToWrappable") == 1
+    # A trusted type with no string beside it stays, as an interface with a class does.
+    assert types.trusted_members_beside_a_string(IdlType(TypeKind.UNION, "z", members=(node, html))) == []
+    assert types.reduce(IdlType(TypeKind.UNION, "z", members=(node, html))).members == (node, html)
+
+
+def test_a_sink_of_html_takes_the_string_or_the_trusted_htmls_data_and_which() -> None:
+    # Element's innerHTML: (TrustedHTML or [LegacyNullToEmptyString] DOMString) converts to a bindings::TrustedString,
+    # as Blink's sinks hold Trusted Types to a string but not to a TrustedHTML.
+    types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript"}), frozenset())
+    html = IdlType(TypeKind.INTERFACE, "TrustedHTML")
+    string = IdlType(TypeKind.STRING, "DOMString", extended_attributes=_extended("LegacyNullToEmptyString"))
+    plain = IdlType(TypeKind.STRING, "DOMString")
+    union = IdlType(TypeKind.UNION, "x", members=(html, string))
+
+    assert types.argument_type(union, "a") == "const bindings::TrustedString&"
+    assert types.value_type(union, "a") == "bindings::TrustedString"
+    lines = "\n".join(types.from_v8(union, "info[0]", "value", Site(fail="return;"), "a"))
+    assert lines.startswith("bindings::TrustedString value;\n")
+    assert "if (mitto::TrustedHTML* const trusted = V8TrustedHTML::ToWrappable(isolate, info[0])) {" in lines
+    assert lines.index("value.is_trusted = true;") < lines.index("FromV8StringNullToEmpty(isolate, info[0]")
+    assert "  value.value = std::move(trusted_string" in lines
+    assert "TrustedHTML" in types.used_interfaces
+    # DOMParser's parseFromString((DOMString or TrustedHTML) str) converts the same.
+    flipped = IdlType(TypeKind.UNION, "y", members=(plain, html))
+    assert types.argument_type(flipped, "a") == "const bindings::TrustedString&"
+    # Without TrustedHTML's class, the union converts as its string does.
+    assert TypeMapper(frozenset({"TrustedScript"}), frozenset()).argument_type(union, "a") == "const std::u16string&"
+
+
+def test_a_sink_of_scripts_or_urls_takes_the_string_or_the_trusted_types_data_and_which() -> None:
+    # HTMLScriptElement's text, (TrustedScript or DOMString), and src, (TrustedScriptURL or USVString), convert as a sink
+    # of HTML does, and say which trusted type came.
+    types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"}), frozenset())
+    script = IdlType(TypeKind.INTERFACE, "TrustedScript")
+    url = IdlType(TypeKind.INTERFACE, "TrustedScriptURL")
+    text = IdlType(TypeKind.UNION, "x", members=(script, IdlType(TypeKind.STRING, "DOMString")))
+    src = IdlType(TypeKind.UNION, "y", members=(url, IdlType(TypeKind.STRING, "USVString")))
+    assert types.argument_type(text, "a") == "const bindings::TrustedString&"
+    assert types.argument_type(src, "a") == "const bindings::TrustedString&"
+    text_lines = "\n".join(types.from_v8(text, "info[0]", "value", Site(fail="return;"), "a"))
+    assert "if (mitto::TrustedScript* const trusted = V8TrustedScript::ToWrappable(isolate, info[0])) {" in text_lines
+    assert "  value.type = bindings::TrustedString::Type::kScript;" in text_lines
+    src_lines = "\n".join(types.from_v8(src, "info[0]", "value", Site(fail="return;"), "a"))
+    assert "  value.type = bindings::TrustedString::Type::kScriptURL;" in src_lines
+    assert "FromV8USVString(isolate, info[0]" in src_lines or "USV" in src_lines
+    # setAttribute()'s folded value, (TrustedHTML or TrustedScript or TrustedScriptURL or DOMString), tries each type
+    # in turn.
+    mixed = IdlType(
+        TypeKind.UNION,
+        "z",
+        members=(IdlType(TypeKind.INTERFACE, "TrustedHTML"), script, url, IdlType(TypeKind.STRING, "DOMString")),
+    )
+    assert types.argument_type(mixed, "a") == "const bindings::TrustedString&"
+    mixed_lines = "\n".join(types.from_v8(mixed, "info[1]", "value", Site(fail="return;"), "a"))
+    assert mixed_lines.count("::ToWrappable(isolate, info[1])") == 3
+    assert "} else if (mitto::TrustedScriptURL* const trusted" in mixed_lines
+    # Each type's variable has a name of its own, as the chain's conditions share one scope.
+    assert (
+        len({line.split("* const ")[1].split(" ")[0] for line in mixed_lines.splitlines() if "* const " in line}) == 3
+    )
+    assert {"TrustedHTML", "TrustedScript", "TrustedScriptURL"} <= types.used_interfaces
+    # Node's and HTMLScriptElement's textContent, (DOMString or TrustedScript)?, is null for null and undefined, and
+    # otherwise converts as the union does.
+    content = dataclasses.replace(text, nullable=True)
+    assert types.argument_type(content, "a") == "const std::optional<bindings::TrustedString>&"
+    content_lines = types.from_v8(content, "info[0]", "value", Site(fail="return;"), "a")
+    assert content_lines[:2] == [
+        "std::optional<bindings::TrustedString> value;",
+        "if (!info[0]->IsNullOrUndefined()) {",
+    ]
+    assert any(line.endswith(".type = bindings::TrustedString::Type::kScript;") for line in content_lines)
+    assert content_lines[-2].startswith("  value = std::move(trusted_string")
+    assert content_lines[-1] == "}"
+    # A union with any other member, such as (Node or DOMString or TrustedScript), still converts as its string does
+    # after the trusted type gives its data.
+    node = IdlType(TypeKind.INTERFACE, "Node")
+    with_node = IdlType(TypeKind.UNION, "w", members=(node, IdlType(TypeKind.STRING, "DOMString"), script))
+    assert TypeMapper(frozenset({"Node", "TrustedScript"}), frozenset()).trusted_string(with_node) is None
+
+
+def test_an_overload_of_trusted_types_folds_into_the_one_of_a_string() -> None:
+    # Element's setAttribute(name, DOMString value) and setAttribute(name, TrustedType value): one overload, whose
+    # value converts as a trusted type beside a string does.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    trusted_type = IdlType(
+        TypeKind.UNION,
+        "TrustedHTML or TrustedScript or TrustedScriptURL",
+        members=tuple(
+            IdlType(TypeKind.INTERFACE, name) for name in ("TrustedHTML", "TrustedScript", "TrustedScriptURL")
+        ),
+    )
+
+    def overload(value: IdlType) -> Operation:
+        arguments = (Argument("name", string, False, False, None), Argument("value", value, False, False, None))
+        return Operation("setAttribute", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+
+    folded = cpp_writer._fold_trusted_overloads([overload(string), overload(trusted_type)])  # pyright: ignore[reportPrivateUsage]
+
+    assert len(folded) == 1
+    value = folded[0].arguments[1].idl_type
+    assert value.kind is TypeKind.UNION
+    assert [member.name for member in value.members] == [
+        "TrustedHTML",
+        "TrustedScript",
+        "TrustedScriptURL",
+        "DOMString",
+    ]
+    types = TypeMapper(frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"}), frozenset())
+    assert types.argument_type(value, "a") == "const bindings::TrustedString&"
+    assert types.trusted_string(value) is not None
+    # Overloads that differ elsewhere too stay apart.
+    other = Operation(
+        "setAttribute",
+        (Argument("value", trusted_type, False, False, None),),
+        UNDEFINED,
+        False,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    assert len(cpp_writer._fold_trusted_overloads([overload(string), other])) == 2  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_union_converts_a_number_to_its_floating_point_member() -> None:
     types = TypeMapper(frozenset(), frozenset({"Options"}))
     string = IdlType(TypeKind.STRING, "DOMString")
@@ -527,6 +667,66 @@ def test_a_dictionary_with_a_required_member_takes_no_undefined_or_null() -> Non
 
     assert "value->IsNullOrUndefined()" not in "\n".join(required_source)
     assert "value->IsNullOrUndefined()" in "\n".join(optional_source)
+
+
+def test_a_union_converts_a_string_to_its_enumeration_member() -> None:
+    # Sanitizer's constructor: (SanitizerConfig or SanitizerPresets), whose enumeration Web IDL counts as a string type.
+    types = TypeMapper(frozenset(), frozenset({"SanitizerConfig"}), {"SanitizerPresets": ("default",)})
+    dictionary = IdlType(TypeKind.DICTIONARY, "SanitizerConfig")
+    enumeration = IdlType(TypeKind.ENUMERATION, "SanitizerPresets")
+    union = IdlType(TypeKind.UNION, "(SanitizerConfig or SanitizerPresets)", members=(dictionary, enumeration))
+
+    assert types.argument_type(union, "a") == "const SanitizerConfigOrSanitizerPresets&"
+    assert types.union_alternative(enumeration) == "std::u16string"
+    header, source = cpp_writer._write_union("SanitizerConfigOrSanitizerPresets", union, types)  # pyright: ignore[reportPrivateUsage]
+    text = "\n".join(source)
+
+    assert "using SanitizerConfigOrSanitizerPresets = std::variant<SanitizerConfig, std::u16string>;" in header
+    # An object is the dictionary; anything else converts to the enumeration, with the TypeError that names it.
+    assert text.index("if (value->IsObject()) {") < text.index("FromV8Enumeration(")
+    assert 'static constexpr std::u16string_view kEnumerationValues[] = {u"default"};' in text
+    assert 'FromV8Enumeration(isolate, value, kEnumerationValues, "SanitizerPresets", &string)' in text
+    # One string type at most: a string and an enumeration are not distinguishable.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    with pytest.raises(UnhandledError, match="a union"):
+        types.value_type(dataclasses.replace(union, members=(string, enumeration)), "b")
+
+
+def test_a_union_with_an_enumeration_takes_one_of_its_strings_for_its_default() -> None:
+    # SetHTMLOptions' sanitizer = "default".
+    types = TypeMapper(frozenset(), frozenset({"SanitizerConfig"}), {"SanitizerPresets": ("default",)})
+    union = IdlType(
+        TypeKind.UNION,
+        "(SanitizerConfig or SanitizerPresets)",
+        members=(IdlType(TypeKind.DICTIONARY, "SanitizerConfig"), IdlType(TypeKind.ENUMERATION, "SanitizerPresets")),
+    )
+
+    assert types.default_value(union, '"default"', "a") == (
+        'SanitizerConfigOrSanitizerPresets(std::u16string(u"default"))'
+    )
+    with pytest.raises(UnhandledError, match="the default"):
+        types.default_value(union, '"bogus"', "b")
+
+
+def test_a_dictionary_member_is_named_after_its_implemented_as() -> None:
+    # SanitizerElementNamespace's [ImplementedAs=namespaceURI] DOMString? _namespace, whose name is a C++ keyword.
+    types = TypeMapper(frozenset(), frozenset())
+    member = DictionaryMember(
+        "namespace",
+        IdlType(TypeKind.STRING, "DOMString", nullable=True),
+        False,
+        '"http://www.w3.org/1999/xhtml"',
+        ExtendedAttributes((("ImplementedAs", ("namespaceURI",)),)),
+        ALWAYS,
+    )
+    dictionary = Dictionary("SanitizerElementNamespace", None, (member,), ExtendedAttributes())
+
+    header, source = cpp_writer._write_dictionary(dictionary, types)  # pyright: ignore[reportPrivateUsage]
+
+    assert 'std::optional<std::u16string> namespace_uri = u"http://www.w3.org/1999/xhtml";' in "\n".join(header)
+    assert "dictionary->namespace_uri" in "\n".join(source)
+    # A page still writes the member's own name.
+    assert '"namespace"' in "\n".join(source)
 
 
 def test_a_buffer_source_in_a_dictionary_converts_as_blinks_union_of_a_buffer_and_a_view() -> None:
@@ -719,6 +919,28 @@ def test_a_nullable_callback_object_whose_default_is_null_is_empty() -> None:
     assert types.default_value(error_callback, "null", "a") == "v8::Local<v8::Object>()"
 
 
+def test_a_nullable_object_argument_is_empty_for_null_and_undefined_and_refuses_a_primitive() -> None:
+    # XPathEvaluator's evaluate(), whose inResult is an optional object? = null.
+    types = TypeMapper(frozenset(), frozenset())
+    in_result = IdlType(TypeKind.OBJECT, "object", nullable=True)
+
+    assert types.argument_type(in_result, "a") == "v8::Local<v8::Object>"
+    assert types.default_value(in_result, "null", "a") == "v8::Local<v8::Object>()"
+    converted = "\n".join(types.from_v8(in_result, "info[4]", "in_result", Site(fail="return;", argument_index=4), "a"))
+    assert "if (info[4]->IsObject()) {" in converted
+    assert "} else if (!info[4]->IsNullOrUndefined()) {" in converted
+    assert 'ExceptionMessages::ArgumentNotOfType(4, "object")' in converted
+
+
+def test_an_object_attribute_s_setter_refuses_a_primitive_with_native_value_s_message() -> None:
+    # HTMLInputElement's valueAsDate, an object?, and an object as Blink's NativeValueTraits<IDLObject> converts it.
+    types = TypeMapper(frozenset(), frozenset())
+    for idl_type in (IdlType(TypeKind.OBJECT, "object", nullable=True), IdlType(TypeKind.OBJECT, "object")):
+        converted = "\n".join(types.from_v8(idl_type, "value", "date", Site(fail="return;"), "a"))
+        assert 'ExceptionMessages::FailedToConvertJSValue("object")' in converted
+        assert "ValueNotOfType" not in converted
+
+
 def test_a_nullable_reflected_attribute_reads_its_keywords() -> None:
     def attribute(*keys: tuple[str, tuple[str, ...]]) -> Attribute:
         idl_type = IdlType(TypeKind.STRING, "DOMString", nullable=True)
@@ -834,6 +1056,12 @@ def test_an_enforce_range_integer_and_an_item_of_a_sequence_convert_as_blinks_do
     assert types.argument_type(milliseconds, "a") == "uint64_t"
     converted = "\n".join(types.from_v8(milliseconds, "info[0]", "ms", Site(fail="return;", argument_index=0), "a"))
     assert 'FromV8IntegerEnforceRange(isolate, info[0], "unsigned long long", exception_state, &ms)' in converted
+    # A nullable one converts null and undefined to null, as WebTransportOptions' stream counts do.
+    count = IdlType(TypeKind.INTEGER, "unsigned short", nullable=True, extended_attributes=_extended("EnforceRange"))
+    assert types.argument_type(count, "a") == "std::optional<uint16_t>"
+    nullable = "\n".join(types.from_v8(count, "info[0]", "n", Site(fail="return;", argument_index=0), "a"))
+    assert "if (!info[0]->IsNullOrUndefined()) {" in nullable
+    assert 'FromV8IntegerEnforceRange(isolate, info[0], "unsigned short", exception_state, &n_value)' in nullable
     # An item has NativeValue()'s message, as AbortSignal.any([{}]) throws in Chrome.
     items = "\n".join(types.from_v8(signals, "info[0]", "list", Site(fail="return;", argument_index=0), "a"))
     assert 'ExceptionMessages::FailedToConvertJSValue("AbortSignal")' in items
@@ -842,6 +1070,36 @@ def test_an_enforce_range_integer_and_an_item_of_a_sequence_convert_as_blinks_do
     assert types.argument_type(start, "a") == "int64_t"
     clamped = "\n".join(types.from_v8(start, "info[0]", "start", Site(fail="return;", argument_index=0), "a"))
     assert "if (!FromV8ClampedInteger(isolate, info[0], &start)) {" in clamped
+
+
+def test_a_class_of_a_code_like_interface_marks_its_instances_where_its_feature_is_on() -> None:
+    # TrustedScript's [IsCodeLike], as bind_gen and a table install it: only under TrustedTypesUseCodeLike.
+    window = _interface(
+        name="Window",
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Window", "TrustedScript"),
+        exposed=(
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+            ExposedConstruct("Window", "interface", "TrustedScript", ALWAYS),
+        ),
+    )
+    script = _interface(name="TrustedScript", extended_attributes=_extended("IsCodeLike"))
+    definitions = Definitions({"Window": window, "TrustedScript": script}, {}, {}, {}, frozenset())
+
+    source = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+            ImplementedInterface("TrustedScript", "mitto/dom/trusted_script.h"),
+        ],
+    )["v8_trusted_script.cc"]
+
+    template = " ".join(source.split("void InstallInterfaceTemplate")[1].split())
+    assert (
+        "if (features.IsEnabled(RuntimeFeature::kTrustedTypesUseCodeLike)) { instance_template->SetCodeLike(); }"
+        in template
+    )
 
 
 def test_the_cpp_types_of_what_text_encoder_and_text_decoder_take_and_give() -> None:
@@ -1338,6 +1596,8 @@ def test_constructors_of_a_string_and_a_sequence_choose_the_sequence_for_an_iter
     assert "if (info[0]->IsArray() || IsIterableObject(isolate, info[0], &iterator_threw)) {" in body
     assert body.index("IsIterableObject") < body.index("if (iterator_threw) {") < body.rindex("FromV8USVString")
     assert body.count("mitto::Thing* const impl = mitto::Thing::Create(") == 2
+    # Its promises and wrappers are of the current realm, even within a call of another realm's receiver.
+    assert body.index("const ReceiverRealmScope current_realm(isolate);") < body.index("if (info.Length() < 1) {")
 
 
 def _post_message_overloads(
@@ -1381,6 +1641,143 @@ def test_overloads_of_a_sequence_and_a_dictionary_choose_neither_for_a_primitive
     assert "if (info[1]->IsArray() || IsIterableObject(isolate, info[1], &iterator_threw)) {" in body
     assert "if (!info[1]->IsNullOrUndefined() && !info[1]->IsObject()) {" in body
     assert body.index("IsIterableObject") < body.index("Overload resolution failed.") < body.index("Options arg2")
+
+
+def test_overloads_of_an_interface_and_a_dictionary_choose_the_interface_for_its_objects() -> None:
+    # Element's setHTMLUnsafe(html, TrustedHTMLParserOptions options) and setHTMLUnsafe(html, optional
+    # SetHTMLUnsafeOptions options = {}): a Vetted takes the first, undefined, null and any other object the second, and
+    # a primitive fails.
+    group, dictionaries = _post_message_overloads(
+        Argument("vetted", IdlType(TypeKind.INTERFACE, "Vetted"), False, False, None)
+    )
+    thing = _interface(operation_groups=(group,))
+    vetted = _interface(name="Vetted", tag=3, max_subclass_tag=3)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions({"Thing": thing, "Vetted": vetted, "Window": window}, dictionaries, {}, {}, frozenset())
+    files = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("postMessage",)),
+            ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+
+    body = files["v8_thing.cc"][files["v8_thing.cc"].index("void PostMessageOperationCallback") :]
+    assert "if (V8Vetted::ToWrappable(isolate, info[1])) {" in body
+    assert "if (!info[1]->IsNullOrUndefined() && !info[1]->IsObject()) {" in body
+    assert body.index("V8Vetted::ToWrappable") < body.index("Overload resolution failed.") < body.index("Options arg2")
+
+
+def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -> None:
+    # set(html, optional Vetted value) and set(html, Options options), whose dictionary is required: only the first
+    # takes one argument, and undefined at the second would choose it too, which the writer does not handle, so it
+    # refuses rather than send undefined to the dictionary.
+    html = Argument("html", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    vetted = Argument("value", IdlType(TypeKind.INTERFACE, "Vetted"), True, False, None)
+    options = Argument("options", IdlType(TypeKind.DICTIONARY, "Options"), False, False, None)
+    group = OperationGroup(
+        "set",
+        tuple(
+            Operation("set", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+            for arguments in ((html, vetted), (html, options))
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    flag = DictionaryMember("flag", BOOLEAN, True, None, ExtendedAttributes(), ALWAYS)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions(
+        {
+            "Thing": _interface(operation_groups=(group,)),
+            "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3),
+            "Window": window,
+        },
+        {"Options": Dictionary("Options", None, (flag,), ExtendedAttributes())},
+        {},
+        {},
+        frozenset(),
+    )
+
+    with pytest.raises(UnhandledError, match="does not handle these overloads"):
+        write_bindings(
+            definitions,
+            [],
+            [
+                ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
+                ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+                ImplementedInterface("Window", "mitto/dom/window.h"),
+            ],
+        )
+
+
+def test_overloads_by_count_choose_by_type_between_two_that_take_as_many() -> None:
+    # Element's setHTMLUnsafe(html), setHTMLUnsafe(html, SetHTMLUnsafeOptions options) and setHTMLUnsafe(html,
+    # TrustedHTMLParserOptions options): one argument takes the first, and two the type at the second chooses between
+    # the others, a primitive failing.
+    html = Argument("html", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    options = Argument("options", IdlType(TypeKind.DICTIONARY, "Options"), False, False, None)
+    vetted = Argument("options", IdlType(TypeKind.INTERFACE, "Vetted"), False, False, None)
+    group = OperationGroup(
+        "set",
+        tuple(
+            Operation("set", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+            for arguments in ((html,), (html, options), (html, vetted))
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    flag = DictionaryMember("flag", BOOLEAN, False, "false", ExtendedAttributes(), ALWAYS)
+    thing = _interface(operation_groups=(group,))
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Vetted", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Vetted", "Window")),
+    )
+    definitions = Definitions(
+        {"Thing": thing, "Vetted": _interface(name="Vetted", tag=3, max_subclass_tag=3), "Window": window},
+        {"Options": Dictionary("Options", None, (flag,), ExtendedAttributes())},
+        {},
+        {},
+        frozenset(),
+    )
+    files = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
+            ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+
+    body = files["v8_thing.cc"][files["v8_thing.cc"].index("void SetOperationCallback") :]
+    assert "if (info.Length() < 1) {" in body
+    assert body.index("if (info.Length() >= 2) {") < body.index("V8Vetted::ToWrappable(isolate, info[1])")
+    assert body.index("V8Vetted::ToWrappable") < body.index("Overload resolution failed.") < body.index("Options arg2")
+    assert body.count("impl->Set(") == 3
 
 
 def test_overloads_of_two_interfaces_choose_by_the_object_and_fail_for_anything_else() -> None:
@@ -1610,6 +2007,54 @@ def test_overloads_with_optional_arguments_choose_by_count_then_by_type() -> Non
     assert body.count("impl->PostMessage(") == 4
 
 
+def test_a_count_that_no_overload_takes_fails_overload_resolution() -> None:
+    # setRangeText(DOMString replacement) and setRangeText(DOMString replacement, unsigned long start, unsigned long
+    # end, optional SelectionMode selectionMode = "preserve"): two arguments take neither.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    integer = IdlType(TypeKind.INTEGER, "unsigned long")
+    replacement = Argument("replacement", string, False, False, None)
+    raises = _extended("RaisesException")
+    group = OperationGroup(
+        "setRangeText",
+        (
+            Operation("setRangeText", (replacement,), UNDEFINED, False, raises, ALWAYS),
+            Operation(
+                "setRangeText",
+                (
+                    replacement,
+                    Argument("start", integer, False, False, None),
+                    Argument("end", integer, False, False, None),
+                    Argument("selectionMode", string, True, False, '"preserve"'),
+                ),
+                UNDEFINED,
+                False,
+                raises,
+                ALWAYS,
+            ),
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+
+    source = _bindings_of(
+        _interface(operation_groups=(group,)),
+        ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setRangeText",)),
+    )
+
+    body = source[source.index("void SetRangeTextOperationCallback") :]
+    body = body[: body.index("\n}\n")]
+    four = body.index("if (info.Length() >= 4) {")
+    three = body.index("if (info.Length() == 3) {")
+    two = body.index("if (info.Length() == 2) {")
+    assert body.index("if (info.Length() < 1) {") < four < three < two
+    assert body.index('exception_state.ThrowTypeError("Overload resolution failed.");', two) < body.index(
+        "impl->SetRangeText(arg1_replacement, exception_state);"
+    )
+    assert body.count("impl->SetRangeText(") == 3
+
+
 def test_a_nullable_interface_whose_default_is_null_is_no_object() -> None:
     # MessageEventInit's source and userActivation.
     types = TypeMapper(frozenset({"EventTarget"}), frozenset())
@@ -1678,32 +2123,337 @@ def test_a_call_with_a_receiver_makes_the_wrappers_it_returns_in_the_receivers_r
     scope = "const ReceiverRealmScope receiver_realm(isolate, info.This());"
     assert getter.index("if (!impl) {") < getter.index(scope) < getter.index("impl->Next()")
     static_getter = source[source.index("void FirstAttributeGetCallback") :]
-    assert "ReceiverRealmScope" not in static_getter[: static_getter.index("\n}")]
+    static_getter = static_getter[: static_getter.index("\n}")]
+    assert "receiver_realm" not in static_getter
+    assert static_getter.index("const ReceiverRealmScope current_realm(isolate);") < static_getter.index(
+        "Thing::First()"
+    )
     assert '#include "mitto/bindings/per_context_data.h"' in source
+
+
+def test_a_node_wrap_in_own_context_member_wraps_its_node_in_the_realm_of_its_roots_document() -> None:
+    # bind_gen's [NodeWrapInOwnContext]: the node that TreeWalker or NodeIterator gives goes in the realm of the root's
+    # document, null without a call where that realm has no context, while what the call makes stays in the receiver's.
+    node = IdlType(TypeKind.INTERFACE, "Node", nullable=True)
+    own = _extended("NodeWrapInOwnContext")
+    next_node = Operation("nextNode", (), node, False, own, ALWAYS)
+    interface = _interface(
+        attributes=(Attribute("currentNode", node, True, False, own, ALWAYS),),
+        operation_groups=(OperationGroup("nextNode", (next_node,), False, 0, own, ALWAYS),),
+    )
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    for callback, call in (
+        ("CurrentNodeAttributeGetCallback", "impl->CurrentNode()"),
+        ("NextNodeOperationCallback", "impl->NextNode()"),
+    ):
+        body = source[source.index(f"void {callback}") :]
+        body = body[: body.index("\n}")]
+        receiver = body.index("const ReceiverRealmScope receiver_realm(isolate, info.This());")
+        wrap = body.index("NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))")
+        null = body.index("info.GetReturnValue().SetNull();")
+        scope = body.index("const ReceiverRealmScope node_realm(isolate, node_context);")
+        # The realm of the root first, and null without calling the class where it has no context.
+        assert receiver < wrap < null < body.index(call) < scope < body.index("info.GetReturnValue().Set(ToV8(")
+
+
+def _location_attribute() -> Attribute:
+    """Window's location: [PutForwards=href, LegacyUnforgeable, CrossOrigin=(Getter,Setter)] readonly Location."""
+    extended = ExtendedAttributes(
+        (("PutForwards", ("href",)), ("LegacyUnforgeable", ()), ("CrossOrigin", ("Getter", "Setter")))
+    )
+    return Attribute("location", IdlType(TypeKind.INTERFACE, "Location"), True, False, extended, ALWAYS)
+
+
+def _href_attribute() -> Attribute:
+    """Location's href: [CrossOrigin=Setter, RaisesException=Setter, LegacyUnforgeable] attribute USVString."""
+    extended = ExtendedAttributes(
+        (("CrossOrigin", ("Setter",)), ("RaisesException", ("Setter",)), ("LegacyUnforgeable", ()))
+    )
+    return Attribute("href", IdlType(TypeKind.STRING, "USVString"), False, False, extended, ALWAYS)
+
+
+_EXPOSING_LOCATION = {
+    "exposed_constructs": ("Window", "Location"),
+    "exposed": (
+        ExposedConstruct("Window", "interface", "Window", ALWAYS),
+        ExposedConstruct("Location", "interface", "Location", ALWAYS),
+    ),
+}
+
+
+def _with_a_window(location: Interface) -> tuple[Definitions, list[ImplementedInterface]]:
+    """`location` with the Window that every Page has, which exposes it."""
+    window = _interface(name="Window", extended_attributes=_extended("Global"), **_EXPOSING_LOCATION)
+    definitions = Definitions({"Location": location, "Window": window}, {}, {}, {}, frozenset())
+    return definitions, [
+        ImplementedInterface("Location", "mitto/dom/location.h"),
+        ImplementedInterface("Window", "mitto/dom/window.h"),
+    ]
+
+
+def _cross_origin_location(*attributes: Attribute) -> Interface:
+    unforgeable = ExtendedAttributes((("CrossOrigin", ()), ("LegacyUnforgeable", ())))
+    replace = Operation("replace", (), UNDEFINED, False, unforgeable, ALWAYS)
+    return _interface(
+        name="Location",
+        attributes=(_href_attribute(), *attributes),
+        operation_groups=(
+            OperationGroup("replace", (replace,), False, 1, unforgeable, ALWAYS),
+            _operation("reload", "LegacyUnforgeable"),
+        ),
+    )
 
 
 def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_it() -> None:
     # bind_gen's cross_origin_check: [CrossOrigin] leaves an operation's receiver and an attribute's getter's unchecked,
-    # and a static member has no receiver to check. A window's location stays checked while a Location checks nothing,
-    # and its postMessage() while a message names its target as its source.
-    both = ExtendedAttributes((("CrossOrigin", ("Getter", "Setter")),))
-    setter = ExtendedAttributes((("CrossOrigin", ("Setter",)),))
+    # [CrossOrigin=Setter] an attribute's setter's, and a static member has no receiver to check. So a window's location
+    # goes unchecked both ways, and a Location's href only when set.
+    getter = ExtendedAttributes((("CrossOrigin", ("Getter",)),))
     window = _interface(
         name="Window",
         extended_attributes=_extended("Global"),
         attributes=(
             _attribute("closed", "CrossOrigin"),
-            Attribute("both", BOOLEAN, True, False, both, ALWAYS),
-            Attribute("href", BOOLEAN, True, False, setter, ALWAYS),
-            Attribute("location", BOOLEAN, True, False, both, ALWAYS),
-            _attribute("name"),
-            Attribute("first", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS),
+            Attribute("getter", BOOLEAN, True, False, getter, ALWAYS),
+            _location_attribute(),
+            _attribute("name", readonly=False),
+            Attribute("first", BOOLEAN, False, True, ExtendedAttributes(), ALWAYS),
         ),
         operation_groups=(
             _operation("close", "CrossOrigin"),
-            _operation("postMessage", "CrossOrigin"),
             _operation("stop"),
         ),
+        **_EXPOSING_LOCATION,
+    )
+    definitions = Definitions({"Location": _cross_origin_location(), "Window": window}, {}, {}, {}, frozenset())
+
+    written = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("Location", "mitto/dom/location.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+    source = written["v8_window.cc"]
+
+    def checks_of(name: str, file: str = "v8_window.cc") -> tuple[str, ...]:
+        installs = " ".join(written[file].split("void InstallInterfaceTemplate")[1].split()).split(";")
+        install = next(line for line in installs if f'"{name}", kInterfaceName' in line)
+        return tuple(re.findall(r"CrossOriginCheck::k\w+", install))
+
+    unchecked, checked = "CrossOriginCheck::kDoNotCheck", "CrossOriginCheck::kCheck"
+    assert checks_of("closed") == checks_of("getter") == (unchecked, checked)
+    assert checks_of("location") == checks_of("first") == (unchecked, unchecked)
+    assert checks_of("name") == (checked, checked)
+    assert checks_of("close") == (unchecked,)
+    assert checks_of("stop") == (checked,)
+    assert checks_of("href", "v8_location.cc") == (checked, unchecked)
+    assert checks_of("replace", "v8_location.cc") == (unchecked,)
+    assert checks_of("reload", "v8_location.cc") == (checked,)
+    assert (
+        "  InstallCrossOriginProperties(isolate, instance_template, &mitto::Window::AccessCheckCallback, "
+        "kCrossOriginProperties);"
+    ) in source
+    assert (
+        "  InstallCrossOriginProperties(isolate, instance_template, &mitto::Location::AccessCheckCallback, "
+        "kCrossOriginProperties);"
+    ) in written["v8_location.cc"]
+
+    # A call that goes unchecked has no realm of its receiver's, which may be of another origin, but a window's
+    # Location, which bind_gen wraps in the window's realm whoever reads it, so that V8 checks each caller of another
+    # origin.
+    def realm_of(callback: str) -> str:
+        body = source[source.index(f"{callback}(") :]
+        body = body[: body.index("\n}")]
+        return next(line.strip() for line in body.splitlines() if "ReceiverRealmScope" in line)
+
+    current = "const ReceiverRealmScope current_realm(isolate);"
+    receiver = "const ReceiverRealmScope receiver_realm(isolate, info.This());"
+    assert realm_of("void ClosedAttributeGetCallback") == realm_of("void CloseOperationCallback") == current
+    assert realm_of("void LocationAttributeGetCallback") == realm_of("void NameAttributeGetCallback") == receiver
+    assert realm_of("void StopOperationCallback") == receiver
+    assert realm_of("v8::Intercepted ClosedAttributeGetCallbackCrossOrigin") == current
+    assert (
+        realm_of("v8::Intercepted LocationAttributeGetCallbackCrossOrigin")
+        == "const ReceiverRealmScope receiver_realm(isolate, info.Holder());"
+    )
+
+
+def _cross_origin_window(*attributes: Attribute) -> Interface:
+    return _interface(
+        name="Window",
+        extended_attributes=_extended("Global"),
+        attributes=attributes,
+        operation_groups=(
+            _operation("postMessage", "CrossOrigin", length=1),
+            _operation("close", "CrossOrigin"),
+            _operation("blur", "CrossOrigin"),
+            _operation("stop"),
+        ),
+        exposed_constructs=("Window",),
+        exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
+    )
+
+
+def test_a_window_gives_another_origin_its_cross_origin_members_from_bind_gens_tables() -> None:
+    # bind_gen's make_cross_origin_property_callbacks_and_install_node(): the attributes that another origin may read
+    # or set, in the interface's order, with the callbacks of their getters and setters and the "...CrossOrigin" ones
+    # that a read and a write call, and the operations by name, a Known Gap's with its member.
+    window = dataclasses.replace(
+        _cross_origin_window(
+            _attribute("closed", "CrossOrigin"),
+            _location_attribute(),
+            _attribute("name"),
+            _attribute("opener", "CrossOrigin"),
+        ),
+        **_EXPOSING_LOCATION,
+    )
+    definitions = Definitions({"Location": _cross_origin_location(), "Window": window}, {}, {}, {}, frozenset())
+    implemented = [
+        ImplementedInterface("Location", "mitto/dom/location.h"),
+        ImplementedInterface("Window", "mitto/dom/window.h", missing=("blur",)),
+    ]
+
+    source = write_bindings(definitions, [], implemented)["v8_window.cc"]
+
+    assert '#include "mitto/bindings/cross_origin_properties.h"' in source
+    tables = source[source.index("constexpr CrossOriginAttributeTableEntry") :]
+    tables = tables[: tables.index("void InstallInterfaceTemplate")]
+    blur = re.search(r"&kKnownGapMembers\[(\d+)\]", tables)
+    assert blur is not None
+    # The Known Gap's member that its own install names, which the table of Known Gaps holds once.
+    install = next(line for line in source.splitlines() if 'signature, "blur", kInterfaceName' in line)
+    assert f"kKnownGapMembers[{blur.group(1)}])" in install
+    assert source.count('{"blur", &V8Window::kWrapperTypeInfo') == 1
+    assert tables == "\n".join(
+        [
+            "constexpr CrossOriginAttributeTableEntry kCrossOriginAttributeTable[] = {",
+            '    {"closed", ClosedAttributeGetCallback, nullptr, ClosedAttributeGetCallbackCrossOrigin, nullptr},',
+            '    {"location", LocationAttributeGetCallback, LocationAttributeSetCallback, '
+            "LocationAttributeGetCallbackCrossOrigin, LocationAttributeSetCallbackCrossOrigin},",
+            '    {"opener", OpenerAttributeGetCallback, nullptr, OpenerAttributeGetCallbackCrossOrigin, nullptr},',
+            "};",
+            "",
+            "constexpr CrossOriginOperationTableEntry kCrossOriginOperationTable[] = {",
+            f'    {{"blur", &KnownGapOperation, 0, &kKnownGapMembers[{blur.group(1)}]}},',
+            '    {"close", CloseOperationCallback, 0, nullptr},',
+            '    {"postMessage", PostMessageOperationCallback, 1, nullptr},',
+            "};",
+            "",
+            "constexpr CrossOriginProperties kCrossOriginProperties = {",
+            "    &V8Window::kWrapperTypeInfo,",
+            "    kCrossOriginAttributeTable,",
+            "    kCrossOriginOperationTable,",
+            "    &mitto::Window::FailedAccessCheckFor,",
+            "    nullptr,",
+            "    nullptr,",
+            "    nullptr,",
+            "};",
+            "",
+            "",
+        ]
+    )
+    # The getter that a read calls takes the holder as its receiver and makes its wrappers in the current realm.
+    body = source[source.index("v8::Intercepted ClosedAttributeGetCallbackCrossOrigin(v8::Local<v8::Name> property,") :]
+    body = body[: body.index("\n}")]
+    assert "ToWrappableOf<mitto::Window>(isolate, V8Window::kWrapperTypeInfo, info.Holder());" in body
+    assert body.index("const ReceiverRealmScope current_realm(isolate);") < body.index("impl->Closed()")
+    # A write of the window's location takes [PutForwards]'s steps on the holder, through V8, so that it reaches the
+    # window's Location as another origin's caller and sets its href there, as bind_gen's does.
+    body = source[
+        source.index("v8::Intercepted LocationAttributeSetCallbackCrossOrigin(v8::Local<v8::Name> property,") :
+    ]
+    body = body[: body.index("\n}")]
+    get = body.index('info.Holder()->Get(context, v8::String::NewFromUtf8Literal(isolate, "location"))')
+    put = body.index('->Set(context, v8::String::NewFromUtf8Literal(isolate, "href"), v8_value)')
+    assert get < body.index('ThrowTypeError(isolate, "The attribute value is not an object");') < put
+
+
+def test_a_location_gives_another_origin_its_href_setter_and_replace() -> None:
+    # bind_gen's tables for Location: href, which another origin may only set, through a setter that converts the
+    # value in the current realm and calls the class's with the holder as its receiver, and replace(); no children,
+    # and the window's SecurityError for the rest.
+    definitions, implemented = _with_a_window(_cross_origin_location(_attribute("origin")))
+
+    source = write_bindings(definitions, [], implemented)["v8_location.cc"]
+
+    tables = source[source.index("constexpr CrossOriginAttributeTableEntry") :]
+    tables = tables[: tables.index("void InstallInterfaceTemplate")]
+    assert tables == "\n".join(
+        [
+            "constexpr CrossOriginAttributeTableEntry kCrossOriginAttributeTable[] = {",
+            '    {"href", nullptr, HrefAttributeSetCallback, nullptr, HrefAttributeSetCallbackCrossOrigin},',
+            "};",
+            "",
+            "constexpr CrossOriginOperationTableEntry kCrossOriginOperationTable[] = {",
+            '    {"replace", ReplaceOperationCallback, 1, nullptr},',
+            "};",
+            "",
+            "constexpr CrossOriginProperties kCrossOriginProperties = {",
+            "    &V8Location::kWrapperTypeInfo,",
+            "    kCrossOriginAttributeTable,",
+            "    kCrossOriginOperationTable,",
+            "    &mitto::Location::FailedAccessCheckFor,",
+            "    nullptr,",
+            "    nullptr,",
+            "    nullptr,",
+            "};",
+            "",
+            "",
+        ]
+    )
+    body = source[source.index("v8::Intercepted HrefAttributeSetCallbackCrossOrigin(v8::Local<v8::Name> property,") :]
+    body = body[: body.index("\n}")]
+    lines = [line.strip() for line in body.splitlines()]
+    holder = lines.index("ToWrappableOf<mitto::Location>(isolate, V8Location::kWrapperTypeInfo, info.Holder());")
+    realm = lines.index("const ReceiverRealmScope current_realm(isolate);")
+    assert holder < realm < lines.index("impl->SetHref(value, exception_state);")
+    assert "v8_value" in body[body.index("ExceptionState exception_state(isolate);") : body.index("impl->SetHref")]
+
+
+def test_a_cross_origin_operation_with_overloads_left_out_has_its_member() -> None:
+    # The overloads that no "x/N" names go to the Known Gap's callback, which reads the member's table entry, so the
+    # function that another origin gets has it too, as the operation's install does.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    cross_origin = _extended("CrossOrigin")
+    overloads = tuple(
+        Operation(
+            "postMessage",
+            tuple(Argument(f"argument{index}", string, False, False, None) for index in range(count)),
+            UNDEFINED,
+            False,
+            cross_origin,
+            ALWAYS,
+        )
+        for count in (1, 2)
+    )
+    window = _interface(
+        name="Window",
+        extended_attributes=_extended("Global"),
+        operation_groups=(OperationGroup("postMessage", overloads, False, 1, cross_origin, ALWAYS),),
+        exposed_constructs=("Window",),
+        exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
+    )
+    definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
+    implemented = ImplementedInterface("Window", "mitto/dom/window.h", implemented=("postMessage/1",))
+
+    source = write_bindings(definitions, [], [implemented])["v8_window.cc"]
+
+    row = re.search(r'\{"postMessage", PostMessageOperationCallback, 1, &kKnownGapMembers\[(\d+)\]\}', source)
+    assert row is not None
+    install = next(line for line in source.splitlines() if 'signature, "postMessage", kInterfaceName' in line)
+    assert f"kKnownGapMembers[{row.group(1)}])" in install
+
+
+def test_a_window_with_no_cross_origin_member_has_empty_tables() -> None:
+    # C++ has no array of no entries.
+    window = _interface(
+        name="Window",
+        extended_attributes=_extended("Global"),
+        attributes=(_attribute("name"),),
         exposed_constructs=("Window",),
         exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
     )
@@ -1711,17 +2461,34 @@ def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_i
 
     source = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])["v8_window.cc"]
 
-    installs = " ".join(source.split("void InstallInterfaceTemplate")[1].split()).split(";")
+    assert "kCrossOriginAttributeTable" not in source
+    assert (
+        "constexpr CrossOriginProperties kCrossOriginProperties = {\n    &V8Window::kWrapperTypeInfo,\n    {},\n    {},\n"
+        "    &mitto::Window::FailedAccessCheckFor,\n" in source
+    )
 
-    def check_of(name: str) -> str:
-        install = next(line for line in installs if f'"{name}", kInterfaceName' in line)
-        return install[install.index("CrossOriginCheck::") :].rstrip(")")
 
-    unchecked = {name: check_of(name) for name in ("closed", "both", "first", "close")}
-    checked = {name: check_of(name) for name in ("href", "location", "name", "postMessage", "stop")}
-    assert set(unchecked.values()) == {"CrossOriginCheck::kDoNotCheck"}
-    assert set(checked.values()) == {"CrossOriginCheck::kCheck"}
-    assert "instance_template->SetAccessCheckCallback(&Window::AccessCheckCallback);" in source
+def test_an_attribute_that_another_origin_may_set_needs_a_setter_of_the_class() -> None:
+    # A Known Gap's setter, or a read-only attribute's none, has nothing that another origin's write could call.
+    setter = ExtendedAttributes((("CrossOrigin", ("Setter",)),))
+    window = _cross_origin_window(Attribute("href", BOOLEAN, True, False, setter, ALWAYS))
+    definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
+
+    with pytest.raises(
+        UnhandledError, match=r"^attribute Window\.href: a Known Gap's setter, or none, across origins$"
+    ):
+        write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])
+
+
+def test_a_cross_origin_member_has_to_be_on_the_instance() -> None:
+    # The interceptors give the callbacks that the instance's own properties have, as bind_gen's tables do, so a
+    # [CrossOrigin] member on the prototype is no member that they could give.
+    definitions, implemented = _with_a_window(
+        _interface(name="Location", attributes=(_attribute("ancestor", "CrossOrigin"),))
+    )
+
+    with pytest.raises(UnhandledError, match=r"^attribute Location\.ancestor: a \[CrossOrigin\] member that the"):
+        write_bindings(definitions, [], implemented)
 
 
 def test_a_put_forwards_setter_sets_the_forwarded_attribute_through_v8() -> None:
@@ -1923,6 +2690,100 @@ def test_a_named_getter_alone_leaves_the_indices_to_it() -> None:
     assert "kIndexedAndNamedProperties = {\n    nullptr,\n    nullptr,\n    &NamedPropertyGetter," in source
     assert "    0,\n    nullptr,\n    nullptr,\n    nullptr,\n};" in source
     assert "kArrayProto_values" not in source
+
+
+def test_a_not_enumerable_named_getter_gives_no_names() -> None:
+    # HTMLFormElement's `[NotEnumerable] getter (RadioNodeList or Element) (DOMString name)`: bind_gen writes neither a
+    # query nor an enumerator for it, its properties are not enumerable, and the class still says whether a name is
+    # supported, for [[Set]].
+    # Its return type is a union of classes that is not nullable, whose class gives null for no such property.
+    union = IdlType(
+        TypeKind.UNION,
+        "(Thing or Window)",
+        members=(IdlType(TypeKind.INTERFACE, "Thing"), IdlType(TypeKind.INTERFACE, "Window")),
+    )
+    collection = _collection("named getter", unenumerable=False)
+    getter = collection.special_operations[0]
+    operation = dataclasses.replace(getter.operation, return_type=union, extended_attributes=_extended("NotEnumerable"))
+    not_enumerable = dataclasses.replace(
+        collection, special_operations=(dataclasses.replace(getter, operation=operation),)
+    )
+
+    source = _bindings_of(not_enumerable, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "  if (!result) {\n    return v8::Local<v8::Value>();\n  }" in source
+    assert "NamedPropertyEnumerator" not in source
+    assert "return HolderOf(isolate, holder)->NamedPropertyQuery(name);" in source
+    assert (
+        "    &NamedPropertyGetter,\n    nullptr,\n    &NamedPropertyQuery,\n    kNamedPropertiesUnenumerable," in source
+    )
+
+
+def test_the_plugin_elements_abuse_named_properties_as_bind_gen_says() -> None:
+    # HTMLObjectElement's and HTMLEmbedElement's `[NotEnumerable] getter any (DOMString name)` and
+    # `setter any (DOMString name, any value)`, of an interface with [LegacyOverrideBuiltIns]: bind_gen names both
+    # among the interfaces that abuse named properties, whose setter runs for each assignment but intercepts none and
+    # whose definer intercepts nothing, which the same declarations of another interface do not get.
+    name = Argument("name", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    value = Argument("value", IdlType(TypeKind.ANY, "any"), False, False, None)
+    any_type = IdlType(TypeKind.ANY, "any")
+    getter = Operation("", (name,), any_type, False, _extended("NotEnumerable"), ALWAYS)
+    setter = Operation("", (name, value), any_type, False, ExtendedAttributes(), ALWAYS)
+    sources = {}
+    for interface_name in ("HTMLObjectElement", "HTMLEmbedElement", "Thing"):
+        interface = _interface(
+            name=interface_name,
+            extended_attributes=_extended("LegacyOverrideBuiltIns"),
+            special_operations=(SpecialOperation("named getter", getter), SpecialOperation("named setter", setter)),
+        )
+        window = _interface(
+            name="Window",
+            tag=2,
+            max_subclass_tag=2,
+            extended_attributes=_extended("Global"),
+            exposed_constructs=(interface_name, "Window"),
+            exposed=tuple(ExposedConstruct(each, "interface", each, ALWAYS) for each in (interface_name, "Window")),
+        )
+        definitions = Definitions({interface_name: interface, "Window": window}, {}, {}, {}, frozenset())
+        implemented = ImplementedInterface(interface_name, "mitto/dom/thing.h")
+        files = write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
+        sources[interface_name] = next(
+            text for file, text in files.items() if file.endswith(".cc") and file != "v8_window.cc"
+        )
+
+    for interface_name in ("HTMLObjectElement", "HTMLEmbedElement"):
+        assert "kNamedPropertiesOverrideBuiltIns | kNamedPropertiesAbused" in sources[interface_name]
+        assert "HolderOf(isolate, holder)->AnonymousNamedSetter(name, property_value);" in sources[interface_name]
+    assert "kNamedPropertiesOverrideBuiltIns" in sources["Thing"]
+    assert "kNamedPropertiesAbused" not in sources["Thing"]
+
+
+def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> None:
+    # HTMLFormControlsCollection's `getter Node (unsigned long index)`, of an interface whose length is HTMLCollection's.
+    collection = _collection("indexed getter")
+    base = _interface(name="Base", tag=3, max_subclass_tag=4, attributes=collection.attributes)
+    thing = dataclasses.replace(collection, parent="Base", tag=4, max_subclass_tag=4, attributes=())
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Base", "Thing", "Window"),
+        exposed=tuple(ExposedConstruct(name, "interface", name, ALWAYS) for name in ("Base", "Thing", "Window")),
+    )
+    definitions = Definitions({"Base": base, "Thing": thing, "Window": window}, {}, {}, {}, frozenset())
+    thing_class = ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("item", "indexed getter"))
+    window_class = ImplementedInterface("Window", "mitto/dom/window.h")
+
+    files = write_bindings(
+        definitions, [], [ImplementedInterface("Base", "mitto/dom/base.h"), thing_class, window_class]
+    )
+
+    assert "return HolderOf(isolate, holder)->Length();" in files["v8_thing.cc"]
+    # The base's class, whose length is a Known Gap, gives the getter none.
+    base_without_length = ImplementedInterface("Base", "mitto/dom/base.h", implemented=())
+    with pytest.raises(UnhandledError, match="indexed getter of Thing: the C\\+\\+ writer needs the class's length"):
+        write_bindings(definitions, [], [base_without_length, thing_class, window_class])
 
 
 def test_a_getter_that_is_a_known_gap_has_no_interceptor() -> None:
@@ -2220,6 +3081,48 @@ def test_a_read_only_maplike_with_behaviour_reads_the_classs_entries() -> None:
     assert "info.GetReturnValue().Set(v8::False(isolate));" in source
 
 
+def test_a_setlike_with_delete_and_clear_calls_the_class_and_iterates_live() -> None:
+    # CustomStateSet's setlike<DOMString>, which defines add() itself.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    value = Argument("value", string, False, False, None)
+    callback = Argument("callback", IdlType(TypeKind.CALLBACK_FUNCTION, "ForEachIteratorCallback"), False, False, None)
+    this_arg = Argument("thisArg", IdlType(TypeKind.ANY, "any"), True, False, None)
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    setlike = CollectionLike(
+        "setlike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("forEach", (callback, this_arg), UNDEFINED),
+            group("has", (value,), BOOLEAN),
+            group("delete", (value,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "values",
+        iterator="SyncIterator_Thing",
+        value_type=string,
+    )
+
+    source = _bindings_of(
+        _interface(collection=setlike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setlike",))
+    )
+
+    assert '#include "mitto/bindings/pair_iterable.h"' in source
+    assert "static_cast<uint32_t>(impl->size())" in source
+    assert "info.GetReturnValue().Set(impl->Has(arg1_value));" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_value));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert "impl->CreateIterationSource()->ForEach(isolate, arg1_callback, info[1], info.This());" in source
+    assert "SetlikeValues" not in source
+
+
 def test_a_value_async_iterable_with_behaviour_takes_its_source_from_the_class() -> None:
     # ReadableStream's async_iterable<any>(optional ReadableStreamIteratorOptions options = {}).
     options = Argument("options", IdlType(TypeKind.ANY, "any"), True, False, None)
@@ -2375,8 +3278,122 @@ def test_a_stringifier_operation_calls_the_classs_to_string() -> None:
 def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object_of_its_interface() -> None:
     # TreeWalker's currentNode: NativeValueTraitsInterfaceNotOfType() without an argument index.
     node = IdlType(TypeKind.INTERFACE, "Thing")
-    current = Attribute("current", node, False, False, _extended("NodeWrapInOwnContext"), ALWAYS)
+    current = Attribute("current", node, False, False, ExtendedAttributes(), ALWAYS)
     source = _bindings_of(_interface(attributes=(current,)), ImplementedInterface("Thing", "mitto/dom/thing.h"))
 
     assert 'ExceptionMessages::FailedToConvertJSValue("Thing")' in source
     assert "impl->SetCurrent(" in source
+
+
+def _set_html_unsafe(*counts: int) -> OperationGroup:
+    """An operation like Element's setHTMLUnsafe(): one overload for each count, of that many strings."""
+    string = IdlType(TypeKind.STRING, "DOMString")
+    overloads = tuple(
+        Operation(
+            "setHTMLUnsafe",
+            tuple(Argument(f"argument{index}", string, False, False, None) for index in range(count)),
+            UNDEFINED,
+            False,
+            _extended("RaisesException"),
+            ALWAYS,
+        )
+        for count in counts
+    )
+    return OperationGroup("setHTMLUnsafe", overloads, False, min(counts), ExtendedAttributes(), ALWAYS)
+
+
+def test_an_overload_that_x_slash_n_names_calls_the_class_and_the_rest_stay_known_gaps() -> None:
+    # Element's setHTMLUnsafe(html) has its behaviour while its forms with options stay Known Gaps: a call with more
+    # arguments goes to the Known Gap's callback, which reads the member's table entry for its overloads.
+    interface = _interface(operation_groups=(_set_html_unsafe(1, 2),))
+    implemented = ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setHTMLUnsafe/1",))
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Window"),
+        exposed=tuple(ExposedConstruct(name, "interface", name, ALWAYS) for name in ("Thing", "Window")),
+    )
+    definitions = Definitions({"Thing": interface, "Window": window}, {}, {}, {}, frozenset())
+    marks: dict[tuple[str, str, str], str] = {}
+
+    source = write_bindings(
+        definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")], marks=marks
+    )["v8_thing.cc"]
+
+    assert "if (info.Length() > 1) {\n    KnownGapOperation(info);\n    return;\n  }" in source
+    assert "impl->SetHTMLUnsafe(" in source
+    assert '"setHTMLUnsafe", kInterfaceName, SetHTMLUnsafeOperationCallback, 1,' in source
+    assert (
+        "SetHTMLUnsafeOperationCallback, 1, v8::None, v8::SideEffectType::kHasSideEffect, CrossOriginCheck::kCheck, "
+        "DataOfMember(isolate, kKnownGapMembers[" in source
+    )
+    assert marks[("Thing", "prototype", "setHTMLUnsafe")] == "Known Gap, but with 1 argument"
+
+
+@pytest.mark.parametrize(
+    ("counts", "entry", "message"),
+    [
+        ((1, 2), "setHTMLUnsafe/2", r"must take fewer arguments than the rest$"),
+        ((1, 2), "setHTMLUnsafe/3", r"has no overload that takes 3 arguments$"),
+        ((1, 2), "nothing/1", r"has no operation nothing for nothing/1$"),
+        ((1,), "setHTMLUnsafe/1", r"must take fewer arguments than the rest$"),
+    ],
+)
+def test_the_writer_refuses_an_x_slash_n_entry_it_cannot_follow(
+    counts: tuple[int, ...], entry: str, message: str
+) -> None:
+    interface = _interface(operation_groups=(_set_html_unsafe(*counts),))
+
+    with pytest.raises(UnhandledError, match=message):
+        _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=(entry,)))
+
+
+def test_a_member_with_ce_reactions_runs_its_reactions_once_its_call_returns() -> None:
+    # bind_gen's CEReactionsScope begins the callback of an operation and of an attribute's setter with [CEReactions],
+    # and only theirs.
+    interface = _interface(
+        attributes=(_attribute("open", "CEReactions", readonly=False),),
+        operation_groups=(_operation("go", "CEReactions"), _operation("stay")),
+    )
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    scope = "CEReactionsScope ce_reactions_scope(isolate);"
+    assert '#include "mitto/dom/custom_element_reactions.h"' in source
+    for callback in ("GoOperationCallback", "OpenAttributeSetCallback"):
+        body = source.split(f"void {callback}(", 1)[1]
+        assert body.split("\n")[2].strip() == scope
+    assert scope not in source.split("void StayOperationCallback(", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_an_html_constructor_asks_the_dom() -> None:
+    # V8HTMLConstructor::HtmlConstructor(): the DOM's custom elements answer [HTMLConstructor] (interface_table.h).
+    interface = _interface(constructor_group=_operation("constructor", "HTMLConstructor"))
+
+    source = _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "RunHTMLConstructor(info, V8Thing::kWrapperTypeInfo);" in source
+    assert '"Illegal constructor"' not in source.split("void ConstructorCallback(", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_the_writer_refuses_x_slash_n_when_another_overload_takes_as_few_arguments() -> None:
+    # x(DOMString) beside x(DOMString, optional boolean): a call with one argument may choose either, so a count alone
+    # cannot send it to the right one.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    one = Operation("x", (Argument("a", string, False, False, None),), UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+    optional = Operation(
+        "x",
+        (Argument("a", string, False, False, None), Argument("b", BOOLEAN, True, False, None)),
+        UNDEFINED,
+        False,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+    interface = _interface(
+        operation_groups=(OperationGroup("x", (one, optional), False, 1, ExtendedAttributes(), ALWAYS),)
+    )
+
+    with pytest.raises(UnhandledError, match=r"must take fewer arguments than the rest$"):
+        _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("x/1",)))

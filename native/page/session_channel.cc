@@ -187,11 +187,9 @@ class SessionLink final : public PageChannel::Delegate
                              " came before the hello"}));
         return;
       }
-      if (frame->version != kPageProtocolVersion) {
-        Refuse(base::StrCat({"the library speaks version ",
-                             base::NumberToString(frame->version),
-                             " of the messages, and the Page speaks ",
-                             base::NumberToString(kPageProtocolVersion)}));
+      if (std::optional<std::string> refusal =
+              HelloRefusal(frame->version, "the library", "the Page")) {
+        Refuse(*std::move(refusal));
         return;
       }
       hello_received_ = true;
@@ -228,6 +226,8 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kResponseBody:
       case PageMessage::kResponseEnded:
       case PageMessage::kRequestBodyCredit:
+      case PageMessage::kUploadProgress:
+      case PageMessage::kRedirect:
         if (!started_) {
           Refuse("a response came before the start");
           return;
@@ -247,6 +247,67 @@ class SessionLink final : public PageChannel::Delegate
           return;
         }
         // In place of a traversal's response, in order with the responses.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
+      case PageMessage::kViolation:
+        if (!started_) {
+          Refuse("a violation came before the start");
+          return;
+        }
+        if (!sender_->Named(frame->violation.document)) {
+          Refuse(base::StrCat({"a violation for document ",
+                               base::NumberToString(frame->violation.document),
+                               ", which the Page never named"}));
+          return;
+        }
+        // In order with the responses, before the end of the navigation that
+        // it refuses.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
+      case PageMessage::kMixedContentFound:
+        if (!started_) {
+          Refuse("mixed content came before the start");
+          return;
+        }
+        for (const uint64_t document :
+             {frame->mixed_content.document,
+              frame->mixed_content.mixed_content_document}) {
+          if (!sender_->Named(document)) {
+            Refuse(base::StrCat({"mixed content for document ",
+                                 base::NumberToString(document),
+                                 ", which the Page never named"}));
+            return;
+          }
+        }
+        // In order with the responses, before the end of the navigation.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
+      case PageMessage::kPermissionsPolicy:
+        if (!started_) {
+          Refuse("a permissions policy came before the start");
+          return;
+        }
+        // As for an isolation.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
+      case PageMessage::kAgentClusterRequest:
+        if (!started_) {
+          Refuse("an agent cluster request came before the start");
+          return;
+        }
+        // As for an isolation, which it comes before.
         networking_->PostTask(
             FROM_HERE,
             base::BindOnce(&SessionLink::ResponseOnMainThread,
@@ -371,10 +432,13 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kCredit:
       case PageMessage::kRequestBodyPart:
       case PageMessage::kRequestBodyEnded:
+      case PageMessage::kUploadProgressTaken:
       case PageMessage::kGetCookies:
       case PageMessage::kSetCookie:
       case PageMessage::kLoaded:
       case PageMessage::kCancel:
+      case PageMessage::kSendDeferredRequest:
+      case PageMessage::kFollowRedirect:
       case PageMessage::kKnownGap:
       case PageMessage::kCookieStoreGet:
       case PageMessage::kCookieStoreSet:
@@ -402,6 +466,8 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kDocumentStored:
       case PageMessage::kDocumentRestored:
       case PageMessage::kDocumentEvicted:
+      case PageMessage::kFrameAttributes:
+      case PageMessage::kPolicyAdded:
         // Handled above, or refused by ReadFrameFromSession().
         NOTREACHED();
     }
@@ -447,14 +513,13 @@ class SessionLink final : public PageChannel::Delegate
     // What the Page's BroadcastChannels send to the Session's other Pages. A
     // message too large for a frame stays in the Page.
     BroadcastChannelService::Get().SetSessionSender(base::BindRepeating(
-        [](scoped_refptr<SessionSender> sender, const std::string& name,
-           bool locked, std::vector<uint8_t> data) {
+        [](scoped_refptr<SessionSender> sender, uint64_t context,
+           const std::string& name, bool locked, std::vector<uint8_t> data) {
           PageBroadcast broadcast;
           broadcast.name = name;
           broadcast.locked = locked;
           broadcast.data.assign(data.begin(), data.end());
           if (BroadcastFits(broadcast)) {
-            const uint64_t context = ExecutionContext::Current().ContextId();
             sender->SendFromContext(context,
                                     EncodeBroadcast(context, broadcast));
           }
@@ -490,7 +555,7 @@ class SessionLink final : public PageChannel::Delegate
       return;
     }
     BroadcastChannelService::Get().OnSessionMessage(
-        broadcast.origin, broadcast.name, broadcast.locked,
+        broadcast.storage_key, broadcast.name, broadcast.locked,
         std::vector<uint8_t>(broadcast.data.begin(), broadcast.data.end()));
   }
 
@@ -511,11 +576,29 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kRequestBodyCredit:
         runner_->OnRequestBodyCredit(frame.request_body_credit);
         return;
+      case PageMessage::kUploadProgress:
+        runner_->OnUploadProgress(frame.upload_progress);
+        return;
+      case PageMessage::kRedirect:
+        runner_->OnRedirect(std::move(frame.redirect));
+        return;
+      case PageMessage::kPermissionsPolicy:
+        runner_->OnPermissionsPolicy(std::move(frame.permissions_policy));
+        return;
       case PageMessage::kIsolation:
         runner_->OnIsolation(frame.isolation);
         return;
+      case PageMessage::kAgentClusterRequest:
+        runner_->OnAgentClusterRequest(std::move(frame.agent_cluster_request));
+        return;
       case PageMessage::kRestore:
         runner_->OnRestore(frame.restore);
+        return;
+      case PageMessage::kViolation:
+        runner_->OnViolation(std::move(frame.violation));
+        return;
+      case PageMessage::kMixedContentFound:
+        runner_->OnMixedContentFound(std::move(frame.mixed_content));
         return;
       default:
         NOTREACHED();

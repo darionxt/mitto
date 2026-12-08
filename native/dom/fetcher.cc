@@ -3,10 +3,15 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/notreached.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/execution_context.h"
+#include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
+#include "mitto/url_user_info.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -85,6 +90,10 @@ FetchReferrerPolicy FetchReferrerPolicyFromHeaderValue(std::string_view value) {
         FetchReferrerPolicyFromString(base::UTF8ToUTF16(token));
     if (named != FetchReferrerPolicy::kDefault) {
       policy = named;
+    } else if (!std::ranges::all_of(token, [](char c) {
+                 return base::IsAsciiAlpha(c) || c == '-';
+               })) {
+      return FetchReferrerPolicy::kDefault;
     }
   }
   return policy;
@@ -159,6 +168,139 @@ CrossOriginAttribute CrossOriginAttributeFromValue(
              : CrossOriginAttribute::kAnonymous;
 }
 
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    const FetchRequestData& data) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  if (data.is_beacon) {
+    return RequestContext::kBeacon;
+  }
+  if (data.is_ping) {
+    return RequestContext::kPing;
+  }
+  if (data.image_set) {
+    return RequestContext::kImageSet;
+  }
+  return RequestContextOf(data.destination);
+}
+
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    FetchDestination destination) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  switch (destination) {
+    case FetchDestination::kEmpty:
+      return RequestContext::kFetch;
+    case FetchDestination::kScript:
+      return RequestContext::kScript;
+    case FetchDestination::kImage:
+      return RequestContext::kImage;
+    case FetchDestination::kJson:
+      return RequestContext::kJson;
+    case FetchDestination::kStyle:
+      return RequestContext::kStyle;
+    case FetchDestination::kFont:
+      return RequestContext::kFont;
+    case FetchDestination::kText:
+      return RequestContext::kText;
+    case FetchDestination::kWorker:
+      return RequestContext::kWorker;
+    case FetchDestination::kFavicon:
+      return RequestContext::kFavicon;
+    case FetchDestination::kPrefetch:
+      return RequestContext::kPrefetch;
+    case FetchDestination::kXhr:
+      return RequestContext::kXmlHttpRequest;
+    case FetchDestination::kXslt:
+      return RequestContext::kXslt;
+    case FetchDestination::kEventSource:
+      return RequestContext::kEventSource;
+    case FetchDestination::kObject:
+      return RequestContext::kObject;
+    case FetchDestination::kEmbed:
+      return RequestContext::kEmbed;
+  }
+  NOTREACHED();
+}
+
+FetchRedirectChecks::FetchRedirectChecks() = default;
+FetchRedirectChecks::FetchRedirectChecks(FetchRedirectChecks&&) = default;
+FetchRedirectChecks& FetchRedirectChecks::operator=(FetchRedirectChecks&&) =
+    default;
+FetchRedirectChecks::~FetchRedirectChecks() = default;
+
+FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
+  FetchRedirectChecks checks;
+  checks.request_context = RequestContextOf(data);
+  checks.url_before_redirects = GURL(data.url);
+  checks.nonce = data.csp_nonce;
+  checks.integrity = data.csp_integrity;
+  checks.parser_disposition = data.csp_parser_disposition;
+  checks.outside_settings = data.csp_outside_settings;
+  return checks;
+}
+
+bool AllowsRedirect(ExecutionContext& context,
+                    const FetchRedirectChecks& checks,
+                    const GURL& new_url,
+                    bool insecure_scheme_was_upgraded,
+                    bool unused_preload) {
+  // Don't send security violation reports for unused preloads.
+  const RequestCSPOptions options{
+      .nonce = checks.nonce,
+      .integrity_metadata = &checks.integrity,
+      .parser_disposition = checks.parser_disposition,
+      .reporting =
+          unused_preload
+              ? ContentSecurityPolicy::ReportingDisposition::kSuppressReporting
+              : ContentSecurityPolicy::ReportingDisposition::kReport,
+      .url_before_redirects = &checks.url_before_redirects,
+      .redirect_status =
+          ContentSecurityPolicy::RedirectStatus::kFollowedRedirect};
+  // A module worker's top-level graph is held to its creator's policies, the
+  // outside settings' (WorkerFetchContext of CreateOutsideSettingsFetcher()).
+  ContentSecurityPolicy* const csp =
+      checks.outside_settings && !context.IsWindow()
+          ? static_cast<WorkerGlobalScope&>(context)
+                .OutsideContentSecurityPolicy()
+          : context.GetContentSecurityPolicy();
+  // The network stack might have upgraded to https an http URL. Report-only
+  // CSP must be checked with the url prior to that upgrade.
+  GURL new_url_prior_upgrade = new_url;
+  if (insecure_scheme_was_upgraded && new_url.SchemeIs(url::kHttpsScheme)) {
+    GURL::Replacements replacements;
+    replacements.SetSchemeStr(url::kHttpScheme);
+    new_url_prior_upgrade = new_url.ReplaceComponents(replacements);
+  }
+  // CanRequest() checks only enforced CSP, so check report-only here to
+  // ensure that violations are sent.
+  ExecutionContext::CheckCSPForRequest(csp, checks.request_context,
+                                       new_url_prior_upgrade, options);
+  if (!ExecutionContext::AllowedByEnforcedCSP(csp, checks.request_context,
+                                              new_url, options)) {
+    return false;
+  }
+  // Then CanRequest() blocks a URL with a user or a password, which the
+  // Session ends once the Page lets the redirect go, before mixed content,
+  // which then says nothing of it, but not an XMLHttpRequest's, which
+  // ShouldBlockFetchAsCredentialedSubresource() leaves to the CORS check. A
+  // module worker's top-level graph is held to its creator's URL.
+  bool credentialed = false;
+  if (checks.request_context !=
+      ContentSecurityPolicy::RequestContext::kXmlHttpRequest) {
+    if (checks.outside_settings && !context.IsWindow()) {
+      const WorkerGlobalScope& worker =
+          static_cast<WorkerGlobalScope&>(context);
+      credentialed = IsBlockedCredentialedSubresource(
+          new_url, UserInfoOf(worker.OutsideUrl()), worker.OutsideOrigin());
+    } else {
+      credentialed = context.BlocksCredentialedSubresource(new_url);
+    }
+  }
+  return credentialed ||
+         !MixedContentChecker::ShouldBlockFetch(
+             context, checks.request_context, checks.url_before_redirects,
+             new_url, options.reporting, checks.outside_settings);
+}
+
 FetchRequestData::FetchRequestData() = default;
 FetchRequestData::FetchRequestData(FetchRequestData&&) = default;
 FetchRequestData& FetchRequestData::operator=(FetchRequestData&&) = default;
@@ -172,6 +314,14 @@ FetchResponseHead::~FetchResponseHead() = default;
 
 size_t FetchController::BodyRoom() const {
   return 0;
+}
+
+bool FetchClient::IsUnusedPreload() const {
+  return false;
+}
+
+bool FetchClient::EndsAsFrameGoes() const {
+  return false;
 }
 
 }  // namespace mitto

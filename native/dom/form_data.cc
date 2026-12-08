@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -11,6 +12,11 @@
 #include "mitto/dom/blob_data.h"
 #include "mitto/dom/file.h"
 #include "mitto/dom/form_data_encoder.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/encoding/text_codec.h"
+#include "mitto/encoding/text_encoding_registry.h"
+#include "third_party/icu/source/common/unicode/utf16.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -45,6 +51,23 @@ std::u16string NormalizeLineEndingsToCrLf(std::u16string_view text) {
     }
   }
   return normalized;
+}
+
+// ReplaceUnmatchedSurrogates(): each lone surrogate as U+FFFD.
+std::u16string ReplaceUnmatchedSurrogates(const std::u16string& text) {
+  std::u16string result;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const char16_t c = text[i];
+    if (U16_IS_LEAD(c) && i + 1 < text.size() && U16_IS_TRAIL(text[i + 1])) {
+      result.push_back(c);
+      result.push_back(text[++i]);
+    } else if (U16_IS_SURROGATE(c)) {
+      result.push_back(0xFFFD);
+    } else {
+      result.push_back(c);
+    }
+  }
+  return result;
 }
 
 }  // namespace
@@ -108,11 +131,43 @@ std::string FormData::MultipartBody::ContentType() const {
 }
 
 // static
+// https://xhr.spec.whatwg.org/#dom-formdata
 FormData* FormData::Create(const std::optional<HTMLFormElement*>& form,
                            HTMLElement* submitter,
                            bindings::ExceptionState& exception_state) {
-  // A form's entry list is a Known Gap until #281.
-  return Create();
+  if (!form || !*form) {
+    return Create();
+  }
+  // 1.1. If submitter is non-null, it must be a submit button whose form
+  // owner is this form.
+  HTMLFormControlElement* control = nullptr;
+  if (submitter) {
+    if (submitter->IsFormControlElement()) {
+      control = static_cast<HTMLFormControlElement*>(submitter);
+    }
+    if (!control || !control->CanBeSuccessfulSubmitButton()) {
+      exception_state.ThrowTypeError(
+          "The specified element is not a submit button.");
+      return nullptr;
+    }
+    if (control->FormOwner() != *form) {
+      exception_state.ThrowDOMException(
+          "NotFoundError",
+          "The specified element is not owned by this form element.");
+      return nullptr;
+    }
+  }
+  // 1.2. and 1.3. The form's entry list, or an error while it constructs
+  // one.
+  FormData* const form_data =
+      (*form)->ConstructEntryList(control, kUtf8EncodingName);
+  if (!form_data) {
+    exception_state.ThrowDOMException("InvalidStateError",
+                                      "The form is constructing entry list.");
+    return nullptr;
+  }
+  // 1.4. A copy, apart from the FormData that the formdata event gave.
+  return CreateCopy(*form_data);
 }
 
 // static
@@ -121,6 +176,30 @@ FormData* FormData::Create() {
 }
 
 // static
+FormData* FormData::CreateCopy(const FormData& other) {
+  FormData* const copy = Create();
+  for (size_t i = 0; i < other.entries_.size(); ++i) {
+    copy->entries_.push_back(other.entries_[i]);
+  }
+  return copy;
+}
+
+// static
+void FormData::AppendFromElement(const std::u16string& name,
+                                 const std::u16string& value) {
+  entries_.push_back(bindings::MakeGarbageCollected<Entry>(
+      ReplaceUnmatchedSurrogates(name), ReplaceUnmatchedSurrogates(value)));
+}
+
+void FormData::AppendFromElement(const std::u16string& name, File* file) {
+  entries_.push_back(bindings::MakeGarbageCollected<Entry>(
+      ReplaceUnmatchedSurrogates(name), file, std::nullopt));
+}
+
+void FormData::AppendFromElement(const std::u16string& name, int value) {
+  Append(ReplaceUnmatchedSurrogates(name), base::NumberToString16(value));
+}
+
 bindings::ScriptWrappable* FormData::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   return bindings::MakeForKnownGap<FormData>(
@@ -217,13 +296,37 @@ void FormData::SetEntry(Entry* entry) {
   });
 }
 
+std::u16string FormData::EncodingName() const {
+  return base::UTF8ToUTF16(encoding_);
+}
+
+std::string FormData::Encode(std::u16string_view text) const {
+  return NewTextCodec(encoding_)->Encode(text,
+                                         UnencodableHandling::kXmlCharRef);
+}
+
+std::string FormData::EncodeFormData(
+    form_data_encoder::EncodingType type) const {
+  std::string encoded_data;
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    const Entry& entry = *entries_[i];
+    form_data_encoder::AddKeyValuePairAsFormData(
+        encoded_data, Encode(entry.name()),
+        entry.IsFile()
+            ? Encode(ReplaceUnmatchedSurrogates(entry.file()->Name()))
+            : Encode(entry.value()),
+        type);
+  }
+  return encoded_data;
+}
+
 FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
   MultipartBody body;
   body.boundary = form_data_encoder::GenerateUniqueBoundaryString();
   for (size_t i = 0; i < entries_.size(); ++i) {
     const Entry& entry = *entries_[i];
     form_data_encoder::BeginMultiPartHeader(body.bytes, body.boundary,
-                                            base::UTF16ToUTF8(entry.name()));
+                                            Encode(entry.name()));
     if (File* const file = entry.file()) {
       // The relative path, if it has one, or else its name, unless append()
       // or set() took a file name.
@@ -234,8 +337,7 @@ FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
         name = *entry.filename();
       }
       // The header has filename="..." even for an empty name.
-      form_data_encoder::AddFilenameToMultiPartHeader(body.bytes,
-                                                      base::UTF16ToUTF8(name));
+      form_data_encoder::AddFilenameToMultiPartHeader(body.bytes, Encode(name));
       const std::string& type = file->GetBlobDataHandle()->GetType();
       form_data_encoder::AddContentTypeToMultiPartHeader(
           body.bytes, type.empty() ? "application/octet-stream" : type);
@@ -247,8 +349,7 @@ FormData::MultipartBody FormData::EncodeMultiPartFormData() const {
       body.bytes.append(bytes.begin(), bytes.end());
       body.has_files = true;
     } else {
-      body.bytes +=
-          base::UTF16ToUTF8(NormalizeLineEndingsToCrLf(entry.value()));
+      body.bytes += Encode(NormalizeLineEndingsToCrLf(entry.value()));
     }
     body.bytes += "\r\n";
   }

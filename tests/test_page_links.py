@@ -6,8 +6,10 @@ origin. Where a caller can ask for the same request, the lines that the Page sen
 the Session's Request Kinds make both. Each test needs a native library with the Page program beside it.
 """
 
+import json
 import threading
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,6 +24,13 @@ pytestmark = pytest.mark.usefixtures("both_apis")
 _CSS = "text/css"
 _JS = "text/javascript"
 _WOFF2 = "font/woff2"
+
+# What Chrome for Testing 157 did with the prefetches of _PREFETCHES, from a page of a server.
+_PREFETCH_RECORD = Path(__file__).parent / "data" / "prefetch_cases.json"
+# Each prefetch by path: whether it goes to the other server's origin, and its link's crossorigin.
+_PREFETCHES = {"/cross.txt": (True, "anonymous"), "/same.txt": (False, "anonymous"), "/no-cors.txt": (True, None)}
+# The lines of a prefetch that its mode changes, or that say what it is.
+_PREFETCH_LINES = ("Accept", "Origin", "Referer", "Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site", "Sec-Purpose")
 
 
 @pytest.fixture
@@ -53,6 +62,48 @@ def _open_page(session: mitto.Session, url: str) -> Page:
 
 def _value(lines: list[tuple[str, str]], name: str) -> str | None:
     return next((value for line_name, value in lines if line_name.lower() == name.lower()), None)
+
+
+def serve_prefetches(server: RecordingServer, other: RecordingServer) -> str:
+    """Route each of _PREFETCHES, open to every origin, and return a script that adds their links to a page of `server`
+    and resolves to the event that each fires at its link."""
+    links: list[tuple[str, str | None]] = []
+    for path, (cross, cross_origin) in _PREFETCHES.items():
+        target = other if cross else server
+        links.append(
+            (target.route(path, b"prefetched", "text/plain", [("Access-Control-Allow-Origin", "*")]), cross_origin)
+        )
+    return f"""Promise.all({json.dumps(links)}.map(([href, crossOrigin]) => new Promise(resolve => {{
+      const link = Object.assign(document.createElement('link'), {{rel: 'prefetch', href}});
+      if (crossOrigin !== null) link.crossOrigin = crossOrigin;
+      link.onload = () => resolve('load');
+      link.onerror = () => resolve('error');
+      document.head.append(link);
+    }})))"""
+
+
+def prefetch_record(server: RecordingServer, other: RecordingServer, events: list[str]) -> dict[str, Any]:
+    """Return what each of _PREFETCHES did, by path: the event at its link, its preflights, and the names of its
+    requests' lines in order, with the values of _PREFETCH_LINES, the origins written {A} and {B}."""
+
+    def clean(value: str | None) -> str | None:
+        return value and value.replace(server.origin, "{A}").replace(other.origin, "{B}")
+
+    record: dict[str, Any] = {}
+    for (path, (cross, _)), event in zip(_PREFETCHES.items(), events, strict=True):
+        target = other if cross else server
+        record[path] = {
+            "event": event,
+            "preflights": target.preflights.count(path),
+            "requests": [
+                {
+                    "names": [name.lower() for name, _ in lines],
+                    "lines": {name: clean(_value(lines, name)) for name in _PREFETCH_LINES},
+                }
+                for lines in target.headers_of(path)
+            ],
+        }
+    return record
 
 
 def test_each_preload_goes_as_a_callers_request_of_its_kind(session: mitto.Session, server: RecordingServer) -> None:
@@ -111,6 +162,24 @@ def test_a_prefetch_goes_as_a_callers_request_of_the_kind_prefetch_and_fires_loa
     page_lines, caller_lines = server.headers_of("/next.html")
     assert page_lines == caller_lines
     assert _value(page_lines, "Sec-Purpose") == "prefetch"
+
+
+def test_a_prefetch_in_cors_mode_sends_an_origin_and_chromes_shorter_accept_and_needs_no_preflight(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer
+) -> None:
+    # Blink gives a link's prefetch in cors mode an Origin first, of any origin, as any element's. The navigation's Accept
+    # of the kind is longer than CORS safelists, so PrefetchURLLoader gives it a shorter one, and Chrome sends no OPTIONS
+    # before it.
+    script = serve_prefetches(server, other)
+    url = server.page("/", "<p>prefetch</p>")
+
+    with _open_page(session, url) as page:
+        events = page.evaluate(script, timeout=TIMEOUT_SECONDS)
+
+    assert prefetch_record(server, other, events) == json.loads(_PREFETCH_RECORD.read_text())["record"]
+    session.get(other.url("/cross.txt"), kind="prefetch", mode="cors", credentials="same-origin", initiator=url)
+    page_lines, caller_lines = other.headers_of("/cross.txt")
+    assert page_lines == caller_lines
 
 
 def test_a_preload_fires_load_or_error_at_its_link(session: mitto.Session, server: RecordingServer) -> None:

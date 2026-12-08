@@ -9,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/execution_context/execution_context.h
 // Upstream: third_party/blink/renderer/core/frame/window_or_worker_global_scope.cc
 // Upstream: third_party/blink/renderer/core/frame/universal_global_scope.cc
+// Upstream: third_party/blink/renderer/core/loader/base_fetch_context.cc
 
 #ifndef MITTO_DOM_EXECUTION_CONTEXT_H_
 #define MITTO_DOM_EXECUTION_CONTEXT_H_
@@ -17,21 +18,28 @@
 #include <stdint.h>
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/trusted_string.h"
+#include "mitto/dom/agent_cluster_key.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
@@ -41,9 +49,11 @@
 namespace mitto {
 
 class CacheStorageHost;
+class ContentSecurityPolicy;
 class IndexedDbHost;
 class Modulator;
 class StorageBucketHost;
+class TrustedTypePolicyFactory;
 class DOMTimerCoordinator;
 class Performance;
 class Request;
@@ -52,15 +62,77 @@ class EventTarget;
 class Fetcher;
 class WindowTasks;
 class WorkerStarter;
+enum class FetchReferrerPolicy;
+enum class FetchCredentialsMode;
+enum class FetchMode;
+
+// What of a request the policies of its context look at besides its URL, as
+// Blink's ResourceLoaderOptions carry it: a script's nonce, integrity metadata
+// and whether a parser inserted its element, and whether a refusal reports,
+// which a speculative preload's does not. It lives on the stack of the check.
+struct RequestCSPOptions {
+  std::u16string_view nonce;
+  RAW_PTR_EXCLUSION const IntegrityMetadataSet* integrity_metadata = nullptr;
+  ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
+  ContentSecurityPolicy::ReportingDisposition reporting =
+      ContentSecurityPolicy::ReportingDisposition::kReport;
+  // For a redirect, as Blink's ResourceLoader::WillFollowRedirect() checks
+  // one: the URL that the request started at, and kFollowedRedirect.
+  RAW_PTR_EXCLUSION const GURL* url_before_redirects = nullptr;
+  ContentSecurityPolicy::RedirectStatus redirect_status =
+      ContentSecurityPolicy::RedirectStatus::kNoRedirect;
+};
+
+// The bits of Blink's mojom::InsecureRequestPolicy, which a context's
+// policies set: upgrade-insecure-requests, and block-all-mixed-content,
+// whose checks of mixed content are strict.
+inline constexpr uint8_t kUpgradeInsecureRequests = 1;
+inline constexpr uint8_t kBlockAllMixedContent = 2;
 
 class ExecutionContext : public cppgc::GarbageCollectedMixin {
  public:
   // The execution context of the isolate's current context.
   static ExecutionContext& Current();
+  // That of the relevant realm of the current call's receiver, whose
+  // ScriptState Blink calls a member with that asks for one, and the current
+  // one for a call of none.
+  static ExecutionContext& OfReceiver();
   // The execution context of `context`, whose global object it is, or null
   // for a context of none: the one bound to it, or else its global proxy's.
   static ExecutionContext* From(v8::Isolate* isolate,
                                 v8::Local<v8::Context> context);
+  // IsCallbackFunctionRunnable(): whether a callback whose object `relevant`
+  // made, its relevant realm, and which a script of `incumbent` gave, may run:
+  // neither's execution context may have been destroyed, as a window's is
+  // once its frame goes or navigates to another document. Without an
+  // incumbent, as for a handler that markup gave, only the relevant one
+  // counts. A frozen one, as the back/forward cache keeps, runs nothing of
+  // its own anyway, so that Blink's pause is not checked.
+  // Upstream: third_party/blink/renderer/bindings/core/v8/generated_code_helper.cc
+  static bool IsCallbackRunnable(v8::Isolate* isolate,
+                                 v8::Local<v8::Context> relevant,
+                                 const ExecutionContext* incumbent);
+  // What the call of a callback that is not runnable throws, as Blink's
+  // generated callbacks throw it: an Error of its relevant realm.
+  static void ThrowCallbackNotRunnable(v8::Isolate* isolate,
+                                       v8::Local<v8::Context> relevant);
+  // IsCallbackRunnable() of the incumbent realm's context, as the bindings
+  // ask it (bindings::SetCallbackRunnableCheck()).
+  static bool IsCallbackRunnableInContexts(v8::Isolate* isolate,
+                                           v8::Local<v8::Context> relevant,
+                                           v8::Local<v8::Context> incumbent);
+  // The execution context of the incumbent realm, which a callback that a page
+  // gives keeps, as Blink's CallbackFunctionBase takes it as it is made, or
+  // null outside a context.
+  static ExecutionContext* Incumbent(v8::Isolate* isolate);
+  // The context of `execution_context`, as Blink's ScriptState of it: a
+  // window's own, none once its frame's next window has it, and a worker's
+  // only one; none without an execution context. What CallbackInvokeHelper
+  // backs up as the incumbent while a callback that a script of one gave
+  // runs, and the realm that a stream's transformer runs in.
+  static v8::MaybeLocal<v8::Context> V8ContextOf(
+      v8::Isolate* isolate,
+      ExecutionContext* execution_context);
   // Binds this to `context`, its global object's, so that From() finds it
   // there even once a frame's next window has taken the global proxy over,
   // as each of Blink's ScriptStates knows its own ExecutionContext.
@@ -75,15 +147,40 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
 
   // Whether it is a window, as Blink's IsWindow().
   virtual bool IsWindow() const;
+  // The policy of a request whose own is the empty string, as Blink's
+  // GetReferrerPolicy(): the document's, or that of the response of the
+  // worker's script.
+  virtual FetchReferrerPolicy GetReferrerPolicy() const = 0;
   // The context's URL as a page reads it: the document's, or the worker's
   // script's final URL.
   virtual std::u16string Url() const = 0;
   // Where errors that the context's scripts leave uncaught fire, as Blink's
   // ErrorEventTarget(): the window, or the worker's global scope.
   virtual EventTarget* ErrorEventTarget() = 0;
+  // The context's Content-Security-Policies, as Blink's
+  // GetContentSecurityPolicy(): the document's, or the worker's, which its
+  // script's response or, for a local URL's script, its creator gave it.
+  virtual ContentSecurityPolicy* GetContentSecurityPolicy() = 0;
+  // The context's policy factory of Trusted Types, as Blink's
+  // GetTrustedTypes(): the window's or the worker's trustedTypes, made the
+  // first time.
+  virtual TrustedTypePolicyFactory* GetTrustedTypes() = 0;
   // The context's origin, as Blink's GetSecurityOrigin(): the document's, or
   // the worker's, its creator's.
   virtual url::Origin GetSecurityOrigin() const = 0;
+  // The origin that keys the context's agent cluster, as Chrome keys each by
+  // an origin: a window's own, and for a worker its creator's, whose cluster
+  // it is in whatever its own origin.
+  virtual url::Origin AgentClusterOrigin() const = 0;
+  // Its agent cluster: of that origin, or of its site where the cluster is
+  // site-keyed, and apart from the rest of it where Document-Isolation-Policy
+  // isolates it.
+  AgentClusterKey AgentCluster() const {
+    return AgentClusterKeyFor(AgentClusterOrigin(), agent_cluster_origin_keyed_,
+                              isolated_by_document_policy_);
+  }
+  // What its storage is keyed by (storage_key.h).
+  virtual std::string StorageKey() const = 0;
   // `url` resolved against the context's base URL, as Blink's CompleteURL():
   // the document's, with its query in the document's encoding, or the
   // worker's URL, in UTF-8.
@@ -91,10 +188,54 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // The base URL that an API resolves against in UTF-8, as KURL(base, input)
   // does: the document's, or the worker's URL.
   virtual GURL BaseUrl() const = 0;
+  // Whether the context refuses a subresource of `url` for its user or its
+  // password, as its FetchContext's ShouldBlockFetchAsCredentialedSubresource()
+  // says.
+  bool BlocksCredentialedSubresource(const GURL& url) const;
+  // The last check of CanRequest(), after mixed content: whether `url` is an
+  // HTTP one whose text held a line break or a tab, which parsing it
+  // dropped, and a "<", as dangling markup makes one. Blink's KURL keeps
+  // that as PotentiallyDanglingMarkup(), and so does the GURL that parsed
+  // the text, though not one made again from its spec.
+  static bool BlocksDanglingMarkup(const GURL& url);
+  // BaseFetchContext's CheckCSPForRequest(): holds a request of
+  // `request_context` to `url`, an HTTP URL's fragment aside, to the
+  // context's report-only policies as it starts, before anything else holds
+  // it, as Blink's PrepareResourceRequestForCacheAccess() does.
+  void CheckCSPForRequest(ContentSecurityPolicy::RequestContext request_context,
+                          const GURL& url,
+                          const RequestCSPOptions& options = {});
+  // The check of its enforced policies that CanRequest() makes: whether they
+  // let the request go.
+  bool AllowedByEnforcedCSP(
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options = {});
+  // The first two of `csp`, the policies of another fetch client settings
+  // than the context's, as a worker's outside settings, or none.
+  static void CheckCSPForRequest(
+      ContentSecurityPolicy* csp,
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options);
+  static bool AllowedByEnforcedCSP(
+      ContentSecurityPolicy* csp,
+      ContentSecurityPolicy::RequestContext request_context,
+      const GURL& url,
+      const RequestCSPOptions& options);
+  // Adds the entry of a request of `url` that the context refused before it
+  // went, as ResourceFetcher::RequestResource() adds it.
+  void AddBlockedResourceTiming(const GURL& url,
+                                const std::u16string& initiator_type,
+                                bool render_blocking);
   // WindowOrWorkerGlobalScope's origin, serialized.
   virtual std::u16string Origin() const = 0;
   // WindowOrWorkerGlobalScope's isSecureContext.
   virtual bool IsSecureContextForBindings() const = 0;
+  // AllowedToCollectHighEntropyValues(): whether its permissions policy lets
+  // getHighEntropyValues() give them, which a window's console is told of if
+  // not.
+  virtual bool AllowsHighEntropyValues() = 0;
   // WindowOrWorkerGlobalScope's performance, made the first time.
   virtual mitto::Performance* Performance() = 0;
   // Where the context's Cache API reaches the Session, or null for a context
@@ -142,7 +283,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   int32_t SetTimeout(v8::Local<v8::Function> handler,
                      int32_t timeout,
                      const std::vector<v8::Local<v8::Value>>& arguments);
-  int32_t SetTimeout(const std::u16string& handler,
+  int32_t SetTimeout(const bindings::TrustedString& handler,
                      int32_t timeout,
                      const std::vector<v8::Local<v8::Value>>& arguments,
                      bindings::ExceptionState& exception_state);
@@ -150,7 +291,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   int32_t SetInterval(v8::Local<v8::Function> handler,
                       int32_t timeout,
                       const std::vector<v8::Local<v8::Value>>& arguments);
-  int32_t SetInterval(const std::u16string& handler,
+  int32_t SetInterval(const bindings::TrustedString& handler,
                       int32_t timeout,
                       const std::vector<v8::Local<v8::Value>>& arguments,
                       bindings::ExceptionState& exception_state);
@@ -240,6 +381,21 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // drop it, for an observer that goes first.
   uint64_t AddContextDestroyedCallback(base::OnceClosure callback);
   void RemoveContextDestroyedCallback(uint64_t id);
+  // What a fetch that the Page answers itself does once the context's frame
+  // goes and stops its loading, while the context still runs: StopLoading()
+  // runs each `callback`, as Frame::Detach() stops the document's loading.
+  // What it returns lets RemoveStopLoadingCallback() drop it.
+  uint64_t AddStopLoadingCallback(base::OnceClosure callback);
+  void RemoveStopLoadingCallback(uint64_t id);
+  void StopLoading();
+  // StopLoading() as window.stop() runs it, while the document goes on: the
+  // callbacks as of now, which a fetch that starts later is not among, as
+  // Blink's ResourceFetcher::StopFetching() takes its loaders before it
+  // cancels any, and then each runs with StoppingForWindow() true, which ends
+  // every fetch that the Page answers itself.
+  std::map<uint64_t, base::OnceClosure> TakeStopLoadingCallbacks();
+  void RunStopLoadingForWindow(std::map<uint64_t, base::OnceClosure> callbacks);
+  bool StoppingForWindow() const { return stopping_for_window_; }
 
   // What starts the context's dedicated workers. Without one, as in the Page
   // program given a script, a worker's script never comes.
@@ -297,6 +453,41 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   void SetCrossOriginIsolatedCapability(bool capability) {
     cross_origin_isolated_capability_ = capability;
   }
+  // Whether Document-Isolation-Policy gave the context's agent cluster one of
+  // its own: a document's whose policy container's policy isolates, as
+  // Chrome's browser gives it a CrossOriginIsolationKey of its origin, and a
+  // dedicated worker's creator's. One of the same origin without it is in
+  // another agent cluster, and in another process.
+  void SetIsolatedByDocumentPolicy(bool isolated) {
+    isolated_by_document_policy_ = isolated;
+  }
+  bool IsolatedByDocumentPolicy() const { return isolated_by_document_policy_; }
+  // Whether the context's agent cluster is keyed by its origin rather than by
+  // its site, as the AgentClusterKey that Chrome's browser commits a document
+  // with says, and a dedicated worker's creator's.
+  void SetAgentClusterOriginKeyed(bool origin_keyed) {
+    agent_cluster_origin_keyed_ = origin_keyed;
+  }
+  bool AgentClusterOriginKeyed() const { return agent_cluster_origin_keyed_; }
+  // Blink's SecurityContext's insecure request policy, of the bits above, and
+  // its upgrade insecure navigations set: the hosts of the documents under
+  // upgrade-insecure-requests, whose navigations of the top-level frame to
+  // one of them the context upgrades. Its own policies add to them, and a
+  // frame's document starts with its parent's (InheritInsecureRequestPolicy()).
+  uint8_t InsecureRequestPolicy() const { return insecure_request_policy_; }
+  const std::set<std::string>& InsecureNavigationsToUpgrade() const {
+    return insecure_navigations_to_upgrade_;
+  }
+  // ExecutionContextCSPDelegate::ApplyInsecureRequestPolicy(): adds the bits
+  // of `policy`, and for a window's document under upgrade-insecure-requests
+  // its URL's host to the set.
+  void ApplyInsecureRequestPolicy(uint8_t policy);
+  // DocumentLoader::InitializeWindow(): a frame's window takes its parent's
+  // policy and set as its new document commits.
+  void InheritInsecureRequestPolicy(const ExecutionContext& from);
+  // HttpsState::kModern: a window's whose origin is HTTPS's, or a worker's
+  // whose origin is or else whose creator's state is.
+  virtual bool HttpsStateModern() const;
   // ExecutionContext::SharedArrayBufferTransferAllowed(): whether the context
   // has SharedArrayBuffer and may post one. Chrome allows it beside
   // cross-origin isolation only through the reverse origin trial and the
@@ -310,22 +501,57 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   using ConsoleSink =
       base::RepeatingCallback<void(ConsoleLevel level, std::string text)>;
   void SetConsoleSink(ConsoleSink sink) { console_sink_ = std::move(sink); }
+  bool HasConsoleSink() const { return !console_sink_.is_null(); }
   // ExecutionContext::AddConsoleMessage().
   void AddConsoleMessage(ConsoleLevel level, std::string text);
+
+  // Whether the context compiles code from strings without asking, and the
+  // message of the EvalError that a refusal throws, as Blink's
+  // LocalWindowProxy::Initialize() and DisableEval() set them from the
+  // policies (ContentSecurityPolicy::ShouldCheckEval()): only a context whose
+  // policies check eval asks the code generation callback about a string.
+  // Each context has its own, which a context that this is bound to later
+  // takes too, as does the message of the CompileError that a refusal to
+  // compile WebAssembly throws, which the isolate's callback decides on.
+  void SetCodeGenerationFromStrings(bool allowed,
+                                    const std::u16string& error_message,
+                                    const std::u16string& wasm_error_message);
+
+  // The resource that a link preloaded as fetch which a request of `method`
+  // for `url` takes, if any, as Blink's MatchPreload() gives it. `has_header`
+  // says whether the request has a header of a name.
+  Resource* MatchFetchPreload(
+      std::string_view method,
+      const GURL& url,
+      FetchMode mode,
+      FetchCredentialsMode credentials,
+      base::FunctionRef<bool(std::string_view)> has_header);
 
  protected:
   ExecutionContext();
 
  private:
-  // The resource that a link preloaded as fetch which `request` takes, if
-  // any, as Blink's MatchPreload() gives it.
-  Resource* MatchFetchPreload(const Request& request);
+  // DOMTimer's IsAllowed() for a string `handler`: whether the context's
+  // policies let it run, which report it if they refuse it.
+  bool AllowStringTimer(std::u16string_view handler);
+  // The same for `request`, which goes to `url`, the one that
+  // upgrade-insecure-requests made of its own.
+  Resource* MatchFetchPreload(const Request& request, const GURL& url);
+  // Says in the console that a fetch() of `url` of mode no-cors would not
+  // follow a redirect, which a cross-origin one may not ask for.
+  void AddRedirectModeError(const GURL& url);
 
   // Runs a callback that queueMicrotask() queued, from its microtask.
   static void RunQueuedMicrotask(void* data);
+  // Gives `context` what SetCodeGenerationFromStrings() last said.
+  void ApplyCodeGenerationFromStrings(v8::Isolate* isolate,
+                                      v8::Local<v8::Context> context) const;
 
   ErrorEventState error_event_state_;
   ConsoleSink console_sink_;
+  bool code_generation_from_strings_allowed_ = true;
+  std::u16string code_generation_error_message_;
+  std::u16string wasm_code_generation_error_message_;
   PageStart start_;
   PageConnection connection_;
   uint64_t context_id_ = kNoDocument;
@@ -334,6 +560,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // command line makes, as a file: page is.
   bool secure_context_ = true;
   bool cross_origin_isolated_capability_ = false;
+  bool isolated_by_document_policy_ = false;
+  bool agent_cluster_origin_keyed_ = true;
+  uint8_t insecure_request_policy_ = 0;
+  std::set<std::string> insecure_navigations_to_upgrade_;
   bool in_back_forward_cache_ = false;
   bool received_no_store_for_script_request_ = false;
   std::vector<HeldTask> held_tasks_;
@@ -345,8 +575,42 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   std::map<uint64_t, base::OnceClosure> signal_timers_;
   // In the order they were added.
   std::map<uint64_t, base::OnceClosure> context_destroyed_callbacks_;
+  std::map<uint64_t, base::OnceClosure> stop_loading_callbacks_;
+  bool stopping_for_window_ = false;
   uint64_t next_signal_timer_ = 0;
   uint64_t next_context_destroyed_callback_ = 0;
+  uint64_t next_stop_loading_callback_ = 0;
+};
+
+// What a callback that a page gave keeps of the realms it came from, for a
+// holder that the collector does not trace, as Blink's CallbackFunctionBase
+// keeps its ScriptStates: the execution contexts of its relevant realm, the
+// creation context of its object, and of the incumbent realm of the call that
+// gave it.
+class CallbackRealms {
+ public:
+  CallbackRealms();
+  // Those of `callback`, which the current call gives.
+  CallbackRealms(v8::Isolate* isolate, v8::Local<v8::Object> callback);
+  CallbackRealms(const CallbackRealms&);
+  CallbackRealms& operator=(const CallbackRealms&);
+  ~CallbackRealms();
+
+  // IsCallbackFunctionRunnable(): neither has been destroyed or collected
+  // since, of those that it knew.
+  bool IsRunnable() const;
+  ExecutionContext* relevant() const { return relevant_.Get(); }
+  // The incumbent realm's, which Blink's CallbackInvokeHelper backs up as the
+  // incumbent of what the callback calls.
+  ExecutionContext* incumbent() const { return incumbent_.Get(); }
+
+ private:
+  // Weak, so that a timer that a removed frame's script gave keeps no window
+  // of it alive; one that has gone counts as destroyed.
+  cppgc::WeakPersistent<ExecutionContext> relevant_;
+  cppgc::WeakPersistent<ExecutionContext> incumbent_;
+  bool had_relevant_ = false;
+  bool had_incumbent_ = false;
 };
 
 }  // namespace mitto

@@ -14,6 +14,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/http_header_map.h"
 #include "mitto/sec_header_helpers.h"
+#include "mitto/sri_message_signatures.h"
 #include "net/base/is_potentially_trustworthy.h"
 #include "net/base/isolation_info.h"
 #include "net/base/load_flags.h"
@@ -80,6 +81,24 @@ constexpr auto kHTTPHeaderMapInsertionOrder = std::to_array<std::string_view>({
     "user-agent",
 });
 
+// The lines of a hyperlink's ping that say where the link goes and where it
+// was followed from.
+constexpr char kPingToHeader[] = "Ping-To";
+constexpr char kPingFromHeader[] = "Ping-From";
+// The line of an EventSource's request that says the last event's ID.
+constexpr char kLastEventIdHeader[] = "Last-Event-ID";
+// The line of an EventSource's request that Blink holds in its HTTPHeaderMap.
+constexpr auto kEventSourceLines = std::to_array<std::string_view>({"accept"});
+
+// A hyperlink's own lines, which Blink sets on its ResourceRequest in this
+// order, and so holds in its HTTPHeaderMap.
+constexpr auto kPingLines = std::to_array<std::string_view>({
+    "content-type",
+    "cache-control",
+    "ping-to",
+    "ping-from",
+});
+
 // Whether Blink holds a line of this name in its HTTPHeaderMap. Origin is
 // there only where Blink sets it.
 bool IsInHTTPHeaderMap(std::string_view name, bool origin_in_map) {
@@ -135,8 +154,11 @@ void SortAsHTTPHeaderMap(net::URLRequest& request,
   request.SetExtraRequestHeaders(sorted);
 }
 
+// A frame's navigation, whichever element holds the frame, as Chrome's
+// browser takes any frame but the top-level one's for a subframe's.
 bool IsFrameDestination(std::string_view destination) {
-  return destination == "iframe" || destination == "frame";
+  return destination == "iframe" || destination == "frame" ||
+         destination == "object" || destination == "embed";
 }
 
 // A navigation's request before the network service sees it has no Fetch
@@ -147,14 +169,27 @@ bool IsFetchMetadataHeader(std::string_view name) {
                           base::CompareCase::INSENSITIVE_ASCII);
 }
 
-// content::Referrer::SanitizeOriginForRequest() under the default policy.
+// content::Referrer::SanitizeOriginForRequest(): the origin that a referrer
+// of `initiator` under `policy` leaves, opaque where it leaves none.
 url::Origin SanitizeOriginForRequest(const GURL& url,
-                                     const url::Origin& initiator) {
+                                     const url::Origin& initiator,
+                                     net::ReferrerPolicy policy) {
   return url::Origin::Create(net::URLRequestJob::ComputeReferrerForPolicy(
-      kDefaultReferrerPolicy, initiator.GetURL(), url));
+      policy, initiator.GetURL(), url));
 }
 
 }  // namespace
+
+GURL ReferrerSourceOfUpgraded(const FetchParams& params, const GURL& source) {
+  // So an https: page's Referer to its frame's http: URL stays dropped once
+  // the URL is upgraded.
+  if (!params.url_before_upgrade || !source.is_valid()) {
+    return source;
+  }
+  return net::URLRequestJob::ComputeReferrerForPolicy(
+      params.referrer_policy.value_or(kDefaultReferrerPolicy), source,
+      *params.url_before_upgrade);
+}
 
 void SetUpTopLevelNavigation(net::URLRequest& request) {
   // What NavigationRequest gives a navigation in the top frame. //net then
@@ -203,7 +238,9 @@ bool FetchRules::IsSubframeNavigation() const {
 }
 
 bool FetchRules::OriginIsBlinksLine() const {
-  return params_.mode == RequestMode::kCors && params_.destination != "empty";
+  return params_.mode == RequestMode::kCors &&
+         (params_.destination != "empty" ||
+          params_.request_context == RequestContext::kPrefetch);
 }
 
 FetchRules::~FetchRules() = default;
@@ -223,7 +260,7 @@ void FetchRules::ConfigureSiteAndReferrer(net::URLRequest& request) {
     request.set_site_for_cookies(site_for_cookies);
     request.set_isolation_info(net::IsolationInfo::Create(
         net::IsolationInfo::RequestType::kSubFrame, TopFrameOrigin(),
-        url::Origin::Create(url), site_for_cookies));
+        url::Origin::Create(url), site_for_cookies, params_.nonce));
   } else if (params_.mode == RequestMode::kNavigate) {
     SetUpTopLevelNavigation(request);
   } else {
@@ -234,22 +271,29 @@ void FetchRules::ConfigureSiteAndReferrer(net::URLRequest& request) {
     const net::SiteForCookies site_for_cookies = FrameSiteForCookies();
     request.set_site_for_cookies(site_for_cookies);
     request.set_isolation_info(net::IsolationInfo::Create(
-        net::IsolationInfo::RequestType::kOther, TopFrameOrigin(), *initiator_,
-        site_for_cookies));
+        net::IsolationInfo::RequestType::kOther, TopFrameOrigin(),
+        params_.isolation_frame_origin.value_or(*initiator_), site_for_cookies,
+        params_.nonce));
   }
   request.set_initiator(initiator_);
   SetRequestCredentials(request, url);
 
   if (!IsFixed(net::HttpRequestHeaders::kReferer)) {
-    // Blink's SecurityPolicy::GenerateReferrer(), and //net from there on.
+    // Blink's SecurityPolicy::GenerateReferrer(), and //net from there on. A
+    // ping has a policy of its own, never, as PingLoader gives it.
     const net::ReferrerPolicy policy =
-        params_.referrer_policy.value_or(kDefaultReferrerPolicy);
+        params_.request_context == RequestContext::kPing
+            ? net::ReferrerPolicy::NO_REFERRER
+            : params_.referrer_policy.value_or(kDefaultReferrerPolicy);
     request.set_referrer_policy(policy);
     request.SetReferrer(
         params_.no_referrer_source
             ? std::string()
             : net::URLRequestJob::ComputeReferrerForPolicy(
-                  policy, params_.referrer_source.value_or(page_), url)
+                  policy,
+                  ReferrerSourceOfUpgraded(
+                      params_, params_.referrer_source.value_or(page_)),
+                  url)
                   .spec());
   }
 }
@@ -272,12 +316,19 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   if (!IsFixed(net::HttpRequestHeaders::kOrigin)) {
     std::optional<std::string> origin;
     if (params_.mode == RequestMode::kNavigate) {
-      // AddAdditionalRequestHeaders() in NavigationRequest. A navigation that
-      // the browser started has an opaque origin.
+      // AddAdditionalRequestHeaders() in NavigationRequest, under the
+      // navigation's referrer policy, for the URL that it started with, before
+      // any upgrade of its parent's: a form's POST from a document of
+      // no-referrer sends `null`. A navigation that the browser started has
+      // an opaque origin.
       if (NeedsHTTPOrigin(request.method())) {
-        origin = initiator_
-                     ? SanitizeOriginForRequest(url, *initiator_).Serialize()
-                     : url::Origin().Serialize();
+        origin =
+            initiator_
+                ? SanitizeOriginForRequest(
+                      params_.url_before_upgrade.value_or(url), *initiator_,
+                      params_.referrer_policy.value_or(kDefaultReferrerPolicy))
+                      .Serialize()
+                : url::Origin().Serialize();
       }
     } else {
       // CorsURLLoader::MaybeSetOriginHeader() writes over Blink's line where
@@ -294,6 +345,17 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
     }
   }
 
+  ConfigurePingFrom(request);
+  if (params_.request_context == RequestContext::kEventSource) {
+    // EventSource::Connect(): cache mode no-store, whose flags //net's
+    // network transaction sends Pragma: no-cache and Cache-Control: no-cache
+    // for, ahead of everything else.
+    request.SetLoadFlags(request.load_flags() | net::LOAD_DISABLE_CACHE |
+                         net::LOAD_BYPASS_CACHE);
+    if (!IsFixed(kLastEventIdHeader)) {
+      request.RemoveRequestHeaderByName(kLastEventIdHeader);
+    }
+  }
   ConfigureClientHints(request);
 
   // SetFetchMetadataHeaders() adds nothing for a URL that is not potentially
@@ -304,6 +366,38 @@ void FetchRules::ConfigureRequest(net::URLRequest& request) {
   }
   SetFetchMetadataHeaders(request, params_,
                           /*pending_redirect=*/std::nullopt);
+  // ConfigureUrlRequest(): then the Accept-Signature line, after the others,
+  // which a redirect leaves where it is, or in the place of one that the
+  // request had.
+  own_accept_signature_ =
+      request.extra_request_headers().HasHeader(kAcceptSignatureHeader);
+  MaybeSetAcceptSignatureHeader(request, params_.expected_public_keys);
+}
+
+void FetchRules::ConfigurePingFrom(net::URLRequest& request) const {
+  // PingLoader::SendLinkAuditPing(): a ping says where its link was followed
+  // from, its page's URL, only from an http: page or to a URL of its page's
+  // origin. A caller's line, or a Page's, which knows its document's URL
+  // better than the Initiator says it, stays as given.
+  // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+  if (params_.request_context != RequestContext::kPing) {
+    return;
+  }
+  // Ping-To goes only where a caller or a Page gives it.
+  if (!IsFixed(kPingToHeader)) {
+    request.RemoveRequestHeaderByName(kPingToHeader);
+  }
+  if (IsFixed(kPingFromHeader) ||
+      !request.extra_request_headers().HasHeader(kPingFromHeader)) {
+    return;
+  }
+  if (page_.SchemeIs(url::kHttpScheme) ||
+      (initiator_ && initiator_->IsSameOriginWith(request.url()))) {
+    request.SetExtraRequestHeaderByName(kPingFromHeader, page_.spec(),
+                                        /*overwrite=*/true);
+  } else {
+    request.RemoveRequestHeaderByName(kPingFromHeader);
+  }
 }
 
 void FetchRules::ConfigureClientHints(net::URLRequest& request) {
@@ -366,11 +460,30 @@ void FetchRules::ConfigureClientHints(net::URLRequest& request) {
 std::vector<std::string> FetchRules::ScriptHeadersInMap(
     const net::URLRequest& request) const {
   std::vector<std::string> names;
+  // PingLoader::SendLinkAuditPing() sets a ping's own lines in this order,
+  // before the hints and User-Agent go in, whoever gives their values.
+  // Upstream: third_party/blink/renderer/core/loader/ping_loader.cc
+  // EventSource::Connect() sets its Accept the same way.
+  // Upstream: third_party/blink/renderer/modules/eventsource/event_source.cc
+  if (params_.request_context == RequestContext::kPing ||
+      params_.request_context == RequestContext::kEventSource) {
+    const net::HttpRequestHeaders& headers = request.extra_request_headers();
+    for (std::string_view name :
+         params_.request_context == RequestContext::kPing
+             ? base::span<const std::string_view>(kPingLines)
+             : base::span<const std::string_view>(kEventSourceLines)) {
+      if (headers.HasHeader(name)) {
+        names.emplace_back(name);
+      }
+    }
+    return names;
+  }
   if (params_.header_order == HeaderOrder::kGiven) {
     return names;
   }
   // A script sets none of the forbidden ones, and in mode no-cors only those
-  // that need no preflight. A caller may set any.
+  // that need no preflight, but for the lines that a request of cache.keys()
+  // keeps, which a page sends. A caller may set any.
   const net::HttpRequestHeaders& headers = request.extra_request_headers();
   for (const std::string& name : params_.script_headers) {
     const std::optional<std::string> line = headers.GetHeader(name);
@@ -380,6 +493,7 @@ std::vector<std::string> FetchRules::ScriptHeadersInMap(
     const std::string_view value = NormalizeHeaderValue(*line);
     if (!IsForbiddenRequestHeader(name, value) &&
         (params_.mode != RequestMode::kNoCors ||
+         params_.script_headers_of_a_page ||
          IsNoCorsSafelistedHeader(name, value))) {
       names.push_back(name);
     }
@@ -553,6 +667,23 @@ std::optional<FetchRules::Restart> FetchRules::OnConnected(
   return restart;
 }
 
+void FetchRules::OnHeadersReceived(const net::URLRequest& request) {
+  const net::HttpResponseHeaders* const response_headers =
+      request.response_headers();
+  if (!response_headers) {
+    return;
+  }
+  const url::Origin origin = url::Origin::Create(request.url());
+  // SiteDataClearer: the store is only read in first-party contexts, so a
+  // third-party context cannot clear it, nor a credentialless document, whose
+  // storage key's nonce makes it third-party (ClearSiteDataHandler).
+  if (ClearsClientHints(*response_headers) && !params_.nonce &&
+      (params_.mode == RequestMode::kNavigate ||
+       net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
+    client_hints_store_->ClearClientHints(origin);
+  }
+}
+
 std::optional<FetchRules::Restart> FetchRules::OnResponseHeaders(
     const net::URLRequest& request) {
   const net::HttpResponseHeaders* const response_headers =
@@ -560,20 +691,12 @@ std::optional<FetchRules::Restart> FetchRules::OnResponseHeaders(
   if (!response_headers) {
     return std::nullopt;
   }
-  const ParsedClientHintsHeaders parsed =
-      ParseClientHintsHeaders(*response_headers);
-  const url::Origin origin = url::Origin::Create(request.url());
-
-  // SiteDataClearer: the store is only read in first-party contexts, so a
-  // third-party context cannot clear it.
-  if (parsed.clears_client_hints &&
-      (params_.mode == RequestMode::kNavigate ||
-       net::SchemefulSite(TopFrameOrigin()) == net::SchemefulSite(origin))) {
-    client_hints_store_->ClearClientHints(origin);
-  }
   if (params_.mode != RequestMode::kNavigate) {
     return std::nullopt;
   }
+  const ParsedClientHintsHeaders parsed =
+      ParseClientHintsHeaders(*response_headers);
+  const url::Origin origin = url::Origin::Create(request.url());
 
   if (!MaybeRestartWithHints(request.url(), parsed)) {
     // NavigationRequest::OnResponseStarted() commits nothing for these, and it
@@ -716,9 +839,10 @@ void FetchRules::WillFollowRedirect(net::URLRequest& request,
 void FetchRules::SetRequestCredentials(net::URLRequest& request,
                                        const GURL& url) const {
   // WebPoliciesAllowCredentials(): a client whose embedder policy is
-  // "credentialless" sends and keeps none on a request of mode no-cors to
-  // another origin, and takes nothing from the cache for it, whose entries
-  // do not tell one with credentials from one without.
+  // "credentialless", or whose document isolation policy is
+  // "isolate-and-credentialless", sends and keeps none on a request of mode
+  // no-cors to another origin, and takes nothing from the cache for it, whose
+  // entries do not tell one with credentials from one without.
   const bool policies_allow_credentials =
       !params_.credentialless_client || params_.mode != RequestMode::kNoCors ||
       (initiator_ && initiator_->IsSameOriginWith(url));
@@ -728,15 +852,38 @@ void FetchRules::SetRequestCredentials(net::URLRequest& request,
       !policies_allow_credentials) {
     request.set_disallow_credentials();
   }
+  // ShouldSendClientCertificates() holds for every mode but the one no
+  // renderer asks for while features::kOmitCorsClientCert is off, as in
+  // Chrome 157. So only those policies keep a client certificate back, which
+  // puts the request in a socket pool of its own.
   if (!policies_allow_credentials) {
+    request.set_send_client_certs(false);
     request.SetLoadFlags(request.load_flags() | net::LOAD_BYPASS_CACHE);
   }
 }
 
 bool FetchRules::NeedsPreflight(std::string_view method,
                                 const net::HttpRequestHeaders& headers) const {
-  return params_.mode == RequestMode::kCors && fetch_cors_flag_ &&
-         (params_.force_preflight || mitto::NeedsPreflight(method, headers));
+  if (params_.mode != RequestMode::kCors || !fetch_cors_flag_) {
+    return false;
+  }
+  return params_.force_preflight ||
+         mitto::NeedsPreflight(method, HeadersForCors(headers));
+}
+
+net::HttpRequestHeaders FetchRules::HeadersForCors(
+    const net::HttpRequestHeaders& headers) const {
+  net::HttpRequestHeaders before_url_loader = headers;
+  if (!own_accept_signature_) {
+    before_url_loader.RemoveHeader(kAcceptSignatureHeader);
+  }
+  // An EventSource's Last-Event-ID is one of the lines that CORS takes no
+  // notice of, which goes beside the others, as its preflight policy
+  // prevents a preflight for what Blink sets.
+  if (params_.request_context == RequestContext::kEventSource) {
+    before_url_loader.RemoveHeader(kLastEventIdHeader);
+  }
+  return before_url_loader;
 }
 
 void FetchRules::SetCorsFlagIfNeeded(const GURL& url) {

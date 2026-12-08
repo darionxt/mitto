@@ -1,0 +1,307 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "navigation": [
+      [
+        "ORIGIN/child?stop-nav",
+        "ORIGIN",
+        "<p id=\"c\">/child?stop-nav</p>",
+        "windows-1252",
+        "complete",
+        false,
+        1
+      ],
+      [
+        [
+          "ORIGIN/child?stop-nav"
+        ],
+        0,
+        1
+      ]
+    ],
+    "childNavigation": [
+      "ORIGIN/child?stop-inner",
+      [
+        "ORIGIN/child?stop-outer",
+        "ORIGIN",
+        "<p id=\"c\">/child?stop-outer</p><iframe src=\"/child?stop-inner\"></iframe>",
+        "windows-1252",
+        "complete",
+        false,
+        1
+      ]
+    ],
+    "parse": [
+      [
+        "before loading",
+        "complete",
+        "after complete"
+      ],
+      [
+        "about:srcdoc",
+        "ORIGIN",
+        "<p>before</p><script>for (const type of [\"DOMContentLoaded\", \"load\", \"pageshow\"]) addEventListener(type, () => parent.stopHeard.push(type)); document.addEventListener(\"readystatechange\", () => parent.stopHeard.push(document.readyState)); parent.stopHeard.push(\"before \" + document.readyState); window.stop(); parent.stopHeard.push(\"after \" + document.readyState);</script>",
+        "UTF-8",
+        "complete",
+        false,
+        0
+      ],
+      "<p>before</p><script>for (const type of [\"DOMContentLoaded\", \"load\", \"pageshow\"]) addEventListener(type, () => parent.stopHeard.push(type)); document.addEventListener(\"readystatechange\", () => parent.stopHeard.push(document.readyState)); parent.stopHeard.push(\"before \" + document.readyState); window.stop(); parent.stopHeard.push(\"after \" + document.readyState);</script>"
+    ],
+    "image": [
+      [
+        "interactive",
+        "stop",
+        "complete",
+        "stopped complete",
+        "img error"
+      ],
+      [
+        "about:srcdoc",
+        "ORIGIN",
+        "<img src=\"/slow?stop-img\" onload=\"parent.stopHeard.push('img load')\" onerror=\"parent.stopHeard.push('img error')\"><script>for (const type of [\"load\", \"pageshow\"]) addEventListener(type, () => parent.stopHeard.push(type)); document.addEventListener(\"readystatechange\", () => parent.stopHeard.push(document.readyState));</script>",
+        "UTF-8",
+        "complete",
+        false,
+        0
+      ]
+    ],
+    "xhr": [
+      [
+        [
+          "readystatechange",
+          1,
+          0
+        ],
+        "stop",
+        "stopped",
+        [
+          "readystatechange",
+          4,
+          0
+        ],
+        [
+          "abort",
+          4,
+          0
+        ],
+        [
+          "loadend",
+          4,
+          0
+        ]
+      ],
+      4,
+      0,
+      ""
+    ],
+    "fetch": "rejected TypeError: Failed to fetch",
+    "eventSource": [
+      [
+        "before",
+        0
+      ],
+      [
+        "error",
+        2
+      ],
+      [
+        "stopped",
+        2
+      ],
+      [
+        "later",
+        2
+      ]
+    ],
+    "navigationApi": [
+      [
+        "stop",
+        [
+          "navigateerror",
+          "AbortError"
+        ],
+        "stopped",
+        [
+          "committed rejected",
+          "AbortError"
+        ],
+        [
+          "finished rejected",
+          "AbortError"
+        ]
+      ],
+      [
+        "ORIGIN/child?stop-api",
+        "ORIGIN",
+        "<p id=\"c\">/child?stop-api</p>",
+        "windows-1252",
+        "complete",
+        false,
+        1
+      ]
+    ],
+    "navigationApiIntercept": [
+      [
+        "committed",
+        "stop",
+        [
+          "navigateerror",
+          "AbortError"
+        ],
+        "stopped",
+        [
+          "finished rejected",
+          "AbortError"
+        ]
+      ],
+      "ORIGIN/child?stop-intercepted"
+    ],
+    "javascriptUrl": [
+      "ORIGIN/child?stop-js",
+      "ORIGIN",
+      "<p id=\"c\">/child?stop-js</p>",
+      "windows-1252",
+      "complete",
+      false,
+      1
+    ],
+    "aboutBlank": [
+      [
+        "ORIGIN/child?stop-blank",
+        "ORIGIN",
+        "<p id=\"c\">/child?stop-blank</p>",
+        "windows-1252",
+        "complete",
+        false,
+        1
+      ],
+      [
+        [
+          "ORIGIN/child?stop-blank"
+        ],
+        0,
+        2
+      ]
+    ],
+    "openAfterStop": [
+      1,
+      1,
+      "Text"
+    ],
+    "nothing": [
+      [],
+      [
+        "ORIGIN/child?stop-nothing",
+        "ORIGIN",
+        "<p id=\"c\">/child?stop-nothing</p>",
+        "windows-1252",
+        "complete",
+        false,
+        1
+      ]
+    ],
+    "aboutBlankFragment": [
+      0,
+      0,
+      "about:blank#foo",
+      "complete"
+    ],
+    "remoteChild": 2,
+    "keepaliveFetch": "rejected TypeError: Failed to fetch",
+    "localXhr": [
+      [
+        "data:text/plain,data%20body",
+        [
+          [
+            "abort",
+            4,
+            0
+          ],
+          [
+            "loadend",
+            4,
+            0
+          ]
+        ],
+        ""
+      ],
+      [
+        "BLOB",
+        [
+          [
+            "abort",
+            4,
+            0
+          ],
+          [
+            "loadend",
+            4,
+            0
+          ]
+        ],
+        ""
+      ]
+    ],
+    "traversal": [
+      "ORIGIN/slow?stop-trav-a",
+      3,
+      [
+        [
+          "ORIGIN/slow?stop-trav-a",
+          "ORIGIN/child?stop-trav-b"
+        ],
+        0,
+        4
+      ]
+    ],
+    "parentCompletes": [
+      [
+        "before interactive",
+        "outer load",
+        "after complete"
+      ],
+      1
+    ],
+    "localXhrStopsItself": [
+      [
+        [
+          "readystatechange",
+          1
+        ],
+        [
+          "readystatechange",
+          2
+        ],
+        "stopped",
+        [
+          "readystatechange",
+          4
+        ],
+        [
+          "abort",
+          4,
+          0
+        ],
+        [
+          "loadend",
+          4,
+          0
+        ]
+      ],
+      4
+    ],
+    "startedOnError": [
+      2,
+      [
+        "text true",
+        "text true"
+      ]
+    ],
+    "keepaliveTiming": [
+      1,
+      1
+    ]
+  }
+}

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from mitto import RequestError, RequestKind, Session
 from mitto._errors import PageTimeoutError
 from mitto._native import PrivateSettings
+from mitto._page import Page
 from mitto._request import BodyOptions
 from tools.capture import (
     CASES,
@@ -30,12 +31,14 @@ from tools.capture import (
     HTTP1,
     HTTP2,
     HTTP3,
+    IFRAME_FORMS_PATH,
     PLAIN_HTTP,
     PROXIED_HTTP1,
     PROXIED_HTTP2,
     RUNS,
     SAME_SITE_HOST,
     START_PATH,
+    XSLT_FRAME_PATH,
     CaptureServer,
     Run,
 )
@@ -47,8 +50,6 @@ _JSON: BodyOptions = {"json": {"json": "body"}}
 _FORM_FIELDS = {"name": "mitto", "a b&c": "d e&f+g"}
 # Longer than a Page takes to load a case page and navigate from it, even on a busy runner.
 _PAGE_TIMEOUT_SECONDS = 30.0
-# What the start page's script does for its classic worker: it waits until the worker, whose script calls importScripts()
-# and then fetch(), answers once both have ended.
 # What the person recording did on a page that shows a "next" link once it is ready: click it, here with no user's
 # activation.
 _CLICK_NEXT = """new Promise((resolve) => {
@@ -66,31 +67,9 @@ _CLICK_NEXT = """new Promise((resolve) => {
   }).observe(next, {attributes: true});
 })"""
 
-_WORKER_ANSWERED = """new Promise((resolve, reject) => {
-  const worker = new Worker(urls.worker);
-  worker.onmessage = () => {
-    worker.terminate();
-    resolve();
-  };
-  worker.onerror = () => reject(new Error(urls.worker + " failed"));
-})"""
-# What the start page's script does for its worker of a blob: URL, whose script fetches with no URL of its own to name as
-# the referrer, and answers once that has ended, or says that it failed, which no error event would.
-_BLOB_WORKER_ANSWERED = """new Promise((resolve, reject) => {
-  const source = `fetch("${location.origin}${urls.worker_blob_fetch}")
-    .then((response) => response.text())
-    .then(() => postMessage("done"), (error) => postMessage("failed: " + error));`;
-  const worker = new Worker(URL.createObjectURL(new Blob([source], {type: "text/javascript"})));
-  worker.onmessage = (event) => {
-    worker.terminate();
-    if (event.data === "done") {
-      resolve();
-    } else {
-      reject(new Error("the fetch of the worker of a blob: URL " + event.data));
-    }
-  };
-  worker.onerror = () => reject(new Error("the worker of a blob: URL failed"));
-})"""
+# The start page's script asks for its cases one after another, and last for the page of navigation_location, where it
+# sets location, and the pages after it navigate on, as navigation_location's replay follows them.
+_START_LAST_PATH = _PATHS["navigation_location"]
 # How long a Page's document stays where it is before a replay takes it that it navigates no further.
 _SETTLED_SECONDS = 3.0
 # How often a replay looks for the request that ends a page that does not navigate.
@@ -122,18 +101,20 @@ class Replay:
         made_by_a_page: The issue that makes a Page make this request, for a case that only a page makes in a way that a
             caller cannot say, such as a navigation that no user started. No check replays it until that issue
             replays it through a Page and clears this.
-        through_page: Whether a Page makes the request, as the case's page made it: the Page opens at `page`, runs
-            `page_script`, if there is one, and for a navigation its document navigates until a navigation lands at
-            `lands_at`.
-        page_script: What the Page runs once its document has loaded, for a page whose own script would ask for much that
-            a Page does not do yet first: the step of that script that makes the request, which for a request that is no
-            navigation settles once the request has ended.
+        through_page: Whether a Page makes the request, as the case's page made it: the Page opens at `page`, stays until
+            the server has had a request for `until`, if there is one, runs `page_script`, if there is one, and for a
+            navigation its document navigates until a navigation lands at `lands_at`.
+        page_script: What the Page runs then, for a page whose own script stops at what a Page does not do yet: the step
+            of that script that makes the request.
         lands_at: The case whose page the navigation ends at, for a hop of a redirect, or nothing for the case itself.
         clicks: The paths of the pages, in order, where the person recording clicked the page's "next" link: once the
             Page's document is at each, the Page clicks it, with no user's activation, once the page shows it.
-        until: For a page that does not navigate, the path that its own script asks for last: the Page stays open until
-            the server has had a request for it, by when every other request of the page has ended, so that closing
-            the Page cancels none.
+        until: The path that the page's own script asks for last: the Page stays open until the server has had a request
+            for it, by when every other request of the page has ended, so that closing the Page, or a navigation, cancels
+            none.
+        settles: Whether the Page then stays until its document has navigated no further for a while, for a page whose
+            own script navigates on once it has asked for the request, so that closing the Page cancels none of those
+            navigations.
     """
 
     kind: RequestKind
@@ -155,6 +136,7 @@ class Replay:
     lands_at: str | None = None
     clicks: tuple[str, ...] = ()
     until: str | None = None
+    settles: bool = False
 
 
 def _hops(prefix: str, kind: RequestKind, page: str) -> dict[str, Replay]:
@@ -252,21 +234,32 @@ def _document_replays() -> dict[str, Replay]:
         # RequestKind.MODULE_TEXT comes with the Chrome 158 run, when the Supported Window becomes 156-158, by the
         # owner's choice of 2026-11-19: Chrome 155 has no text modules, so no Baseline of 155 holds one.
         "module_text": Replay(RequestKind.MODULE, page=_PATHS["module"], made_by_a_page=291),
+        # An feImage asks for its image as an img does, and a use element for its other document as an image in mode
+        # same-origin, from the Page's document.
+        "svg_fe_image": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "svg_use": Replay(RequestKind.IMAGE, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
         "xhr_get": Replay(RequestKind.XHR, page=start),
         "xhr_get_cross_site": Replay(RequestKind.XHR, host=CROSS_SITE_HOST, page=start),
         "xhr_post_text": Replay(RequestKind.XHR, _POST, body=_TEXT, page=start),
-        "xhr_get_sync": Replay(RequestKind.XHR, page=start, made_by_a_page=283),
-        "xhr_post_text_sync": Replay(RequestKind.XHR, _POST, body=_TEXT, page=start, made_by_a_page=283),
-        "worker": Replay(RequestKind.WORKER, page=start),
-        # The start page's script reaches its workers only after much that a Page does not do yet, so the Page starts
-        # the worker itself, whose script asks for both.
-        "worker_import_scripts": Replay(
-            RequestKind.SCRIPT, page=start, through_page=True, page_script=_WORKER_ANSWERED
+        # Blink gives a synchronous request a priority that a caller cannot say.
+        "xhr_get_sync": Replay(RequestKind.XHR, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "xhr_post_text_sync": Replay(
+            RequestKind.XHR, _POST, body=_TEXT, page=start, through_page=True, until=_START_LAST_PATH, settles=True
         ),
-        "worker_fetch": Replay(RequestKind.FETCH, page=start, through_page=True, page_script=_WORKER_ANSWERED),
+        # A style sheet's loads wait as a synchronous request does, and document() asks as a fetch() in mode
+        # same-origin does.
+        "xslt_import": Replay(RequestKind.XSLT, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "xslt_include": Replay(RequestKind.XSLT, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "xslt_document": Replay(RequestKind.FETCH, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
+        "worker": Replay(RequestKind.WORKER, page=start),
+        # The worker's script asks for both.
+        "worker_import_scripts": Replay(
+            RequestKind.SCRIPT, page=start, through_page=True, until=_START_LAST_PATH, settles=True
+        ),
+        "worker_fetch": Replay(RequestKind.FETCH, page=start, through_page=True, until=_START_LAST_PATH, settles=True),
         "worker_module": Replay(RequestKind.WORKER, page=start),
         "worker_blob_fetch": Replay(
-            RequestKind.FETCH, page=start, through_page=True, page_script=_BLOB_WORKER_ANSWERED
+            RequestKind.FETCH, page=start, through_page=True, until=_START_LAST_PATH, settles=True
         ),
         "beacon_text": Replay(RequestKind.BEACON, _POST, body=_TEXT, page=start),
         "beacon_blob": Replay(RequestKind.BEACON, _POST, body={"data": b"blob body"}, page=start),
@@ -304,18 +297,61 @@ def _document_replays() -> dict[str, Replay]:
             credentials="include",
         ),
         "fetch_no_cors": Replay(RequestKind.FETCH, host=CROSS_SITE_HOST, page=start, mode="no-cors"),
-        # The start page asks for web fonts, modules, workers and beacons before its script sets location, so the
-        # Page takes that last step itself, once the module says that it has run, as the page's script waits for it.
-        # The window's load event does not wait for the module's import()s, and a navigation that commits while one
-        # is still open cancels it, which over HTTP/3 opens the QPACK decoder stream that Chrome's run never opened.
-        # Each later page navigates on its own: a click, a refresh, location.
-        "navigation_location": Replay(
-            RequestKind.NAVIGATION,
+        # The start page's EventSources, and the classic worker's, connect as the page's did: the reconnection says the
+        # last event's ID, which only the stream gives.
+        "event_source": Replay(
+            RequestKind.EVENT_SOURCE, page=start, through_page=True, until=_START_LAST_PATH, settles=True
+        ),
+        "event_source_cross_site": Replay(
+            RequestKind.EVENT_SOURCE,
+            host=CROSS_SITE_HOST,
             page=start,
             through_page=True,
-            page_script="void moduleRan.then(() => { location.href = urls.navigation_location; })",
+            until=_START_LAST_PATH,
+            settles=True,
         ),
+        "event_source_reconnect": Replay(
+            RequestKind.EVENT_SOURCE,
+            host=CROSS_SITE_HOST,
+            page=start,
+            through_page=True,
+            until=_START_LAST_PATH,
+            settles=True,
+        ),
+        "event_source_credentials": Replay(
+            RequestKind.EVENT_SOURCE,
+            host=SAME_SITE_HOST,
+            page=start,
+            through_page=True,
+            until=_START_LAST_PATH,
+            settles=True,
+        ),
+        "worker_event_source": Replay(
+            RequestKind.EVENT_SOURCE, page=start, through_page=True, until=_START_LAST_PATH, settles=True
+        ),
+        # The start page's script sets location once each request before has ended, after the module and all else
+        # that it waits for, so the navigation cancels none, which over HTTP/3 would open the QPACK decoder stream that
+        # Chrome's run never opened. Each later page navigates on its own too: a click, a refresh, location.
+        "navigation_location": Replay(RequestKind.NAVIGATION, page=start, through_page=True),
         "navigation_click": Replay(RequestKind.NAVIGATION, page=_PATHS["navigation_location"], through_page=True),
+        # The link that the page clicks pings both before it navigates, and the page goes on as Chrome's did.
+        "ping": Replay(
+            RequestKind.PING,
+            _POST,
+            page=_PATHS["navigation_location"],
+            through_page=True,
+            until=_PATHS["ping"],
+            settles=True,
+        ),
+        "ping_cross_site": Replay(
+            RequestKind.PING,
+            _POST,
+            host=CROSS_SITE_HOST,
+            page=_PATHS["navigation_location"],
+            through_page=True,
+            until=_PATHS["ping_cross_site"],
+            settles=True,
+        ),
         "navigation_meta_refresh": Replay(RequestKind.NAVIGATION, page=_PATHS["navigation_click"], through_page=True),
         "redirect_location_1": Replay(
             RequestKind.NAVIGATION,
@@ -334,6 +370,12 @@ def _document_replays() -> dict[str, Replay]:
         "frame_same_origin": Replay(RequestKind.IFRAME, page=DOCUMENTS_FRAMES_PATH),
         "frame_same_site": Replay(RequestKind.IFRAME, host=SAME_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
         "frame_cross_site": Replay(RequestKind.IFRAME, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
+        "frame_object": Replay(RequestKind.OBJECT, page=DOCUMENTS_FRAMES_PATH),
+        "frame_object_cross_site": Replay(RequestKind.OBJECT, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
+        "frame_embed": Replay(RequestKind.EMBED, page=DOCUMENTS_FRAMES_PATH),
+        "frame_embed_cross_site": Replay(RequestKind.EMBED, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
+        "object_image": Replay(RequestKind.OBJECT_IMAGE, page=DOCUMENTS_FRAMES_PATH),
+        "embed_image": Replay(RequestKind.EMBED_IMAGE, page=DOCUMENTS_FRAMES_PATH),
         "frame_script": Replay(
             RequestKind.SCRIPT, host=CROSS_SITE_HOST, page=frame, page_host=CROSS_SITE_HOST, made_by_a_page=285
         ),
@@ -349,6 +391,13 @@ def _document_replays() -> dict[str, Replay]:
         ),
         "frame_nested_fetch": Replay(
             RequestKind.FETCH, asks=(DOCUMENTS_FRAMES_PATH,), page=_PATHS["frame_nested"], made_by_a_page=285
+        ),
+        # The XML document's processing instruction, whose style sheet a Page loads as Chrome does for the transform.
+        "xslt_processing_instruction": Replay(
+            RequestKind.XSLT,
+            page=XSLT_FRAME_PATH,
+            through_page=True,
+            until=_PATHS["xslt_processing_instruction"],
         ),
         "document_style": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
         "document_preload_style": Replay(
@@ -381,6 +430,19 @@ def _document_replays() -> dict[str, Replay]:
             RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
         ),
         "navigation_form_get": Replay(RequestKind.NAVIGATION, page=DOCUMENTS_FORMS_PATH),
+        # The page's script submits these forms into frames, one after another, with no user activation, as a Page's
+        # does, and the one into the other site's frame last.
+        **dict.fromkeys(
+            ("iframe_form_urlencoded", "iframe_form_multipart", "iframe_form_text", "iframe_form_cross_site"),
+            Replay(
+                RequestKind.IFRAME,
+                _POST,
+                page=IFRAME_FORMS_PATH,
+                through_page=True,
+                until=_PATHS["iframe_form_cross_site"],
+                settles=True,
+            ),
+        ),
         "navigation_form_text": Replay(
             RequestKind.NAVIGATION,
             _POST,
@@ -549,15 +611,15 @@ def _replay_through_page(session: Session, server: CaptureServer, run: Run, case
     if steps.page is None:
         raise ValueError(f"{case} names no page to open")
     page_url = server.url(run.route, host=steps.page_host or run.host, path=steps.page)
-    if steps.until is not None:
-        with session._open_page(page_url, timeout=_PAGE_TIMEOUT_SECONDS):  # pyright: ignore[reportPrivateUsage]
-            _wait_for_request(server, run, steps.until)
-        return
     lands_at = _PATHS[steps.lands_at or case]
     with session._open_page(page_url, timeout=_PAGE_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        if steps.until is not None:
+            _wait_for_request(server, run, steps.until)
         if steps.page_script is not None:
             page.evaluate(steps.page_script, timeout=_PAGE_TIMEOUT_SECONDS)
         if steps.kind is not RequestKind.NAVIGATION:
+            if steps.settles:
+                _settle(page)
             return
         clicks = list(steps.clicks)
         while True:
@@ -567,16 +629,21 @@ def _replay_through_page(session: Session, server: CaptureServer, run: Run, case
                 page.evaluate(_CLICK_NEXT, timeout=_PAGE_TIMEOUT_SECONDS)
             elif path == lands_at and not clicks:
                 break
-        # The case's page navigates on, as the pages of Chrome's run did. Each navigation ends before the Page closes,
-        # so that closing it cancels no request, which over HTTP/3 would open the QPACK decoder stream that Chrome's
-        # run, which cancelled nothing, never opened.
-        while True:
-            try:
-                page.wait_for_navigation(timeout=_SETTLED_SECONDS)
-            except PageTimeoutError:
-                return
-            except RequestError:
-                continue
+        # The case's page navigates on, as the pages of Chrome's run did.
+        _settle(page)
+
+
+def _settle(page: Page) -> None:
+    """Wait until `page`'s document has navigated no further for a while. Each navigation ends before the Page closes,
+    so that closing it cancels no request, which over HTTP/3 would open the QPACK decoder stream that Chrome's run,
+    which cancelled nothing, never opened."""
+    while True:
+        try:
+            page.wait_for_navigation(timeout=_SETTLED_SECONDS)
+        except PageTimeoutError:
+            return
+        except RequestError:
+            continue
 
 
 def _wait_for_request(server: CaptureServer, run: Run, path: str) -> None:

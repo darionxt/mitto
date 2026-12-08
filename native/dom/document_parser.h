@@ -12,6 +12,11 @@
 // finishes parsing (Document::FinishedParsing()). A script-created parser
 // parses what it is given at once, as Blink's kForceSynchronousParsing does.
 //
+// An XML document's parser, as Blink's XMLDocumentParser and
+// XMLParserScriptRunner, posts no task: it parses each piece of the body and
+// its end as they come, and runs a parser-blocking script once it is ready,
+// in that task, then parses what came meanwhile, and ends if the body has.
+//
 // While a script that the parser reached runs, the parser has an insertion
 // point just after the script's end tag, and its script nesting level is one
 // deeper: what the script writes goes in there and is parsed at once, with any
@@ -24,6 +29,8 @@
 // Upstream: third_party/blink/renderer/core/html/parser/html_parser_reentry_permit.h
 // Upstream: third_party/blink/renderer/core/script/html_parser_script_runner.cc
 // Upstream: third_party/blink/renderer/core/dom/document_parser.cc
+// Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser.cc
+// Upstream: third_party/blink/renderer/core/script/xml_parser_script_runner.cc
 
 #ifndef MITTO_DOM_DOCUMENT_PARSER_H_
 #define MITTO_DOM_DOCUMENT_PARSER_H_
@@ -37,6 +44,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/markup_position.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -97,12 +105,18 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // For the client.
   //
   // More of the body has arrived (HTMLDocumentParser::Append()): the parser
-  // takes it from a task of the networking task source.
+  // takes it from a task of the networking task source, and the XML parser at
+  // once, which may run scripts before this returns.
   void DidReceiveData();
   // In FeedParser(): a piece of the body that is not empty has come, before
   // it is decoded, which starts a text or an image document's tree, and is an
   // image document's image, as ImageDocumentParser::AppendBytes() feeds it.
   void AppendBytes(const std::string& bytes);
+  // ImageDocumentParser hands the navigation's response to its image, whose
+  // body is held to the digests that its Unencoded-Digest line asserts.
+  void SetImageUnencodedDigests(std::vector<IntegrityMetadata> digests) {
+    image_unencoded_digests_ = std::move(digests);
+  }
   // In FeedParser(): adds what was decoded, and ends the input.
   void AppendData(std::u16string_view text);
   void FinishData();
@@ -116,6 +130,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   //
   // Whether the parser was made by document.open().
   bool WasCreatedByScript() const { return created_by_script_; }
+  // kForceSynchronousParsing for a response's parser, as Blink parses the
+  // result of an XSLT transform: what its client gives is parsed at once,
+  // with no yield.
+  void SetForceSynchronousParsing() { force_synchronous_ = true; }
   // The HTML Standard's insertion point is defined: while a script that the
   // parser reached runs, and in a script-created parser until its input
   // ends.
@@ -131,6 +149,17 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   bool IsParsing() const { return state_ == State::kParsing; }
   // Where the parser is in the markup (HTMLDocumentParser::GetTextPosition()).
   MarkupPosition TextPosition() const;
+  // Whether Blink's parser of this kind is a ScriptableDocumentParser, which
+  // GetScriptableDocumentParser() gives: all but an image's or a media's
+  // RawDataDocumentParser.
+  bool IsScriptable() const {
+    return kind_ != Kind::kImage && kind_ != Kind::kMedia;
+  }
+  // ScriptableDocumentParser::IsParsingAtLineNumber(): parsing, and neither
+  // waiting for a script nor running one.
+  bool IsParsingAtLineNumber() const {
+    return IsParsing() && !IsPaused() && !IsExecutingScript();
+  }
   bool IsStopping() const { return state_ == State::kStopping; }
   bool IsStopped() const { return state_ >= State::kStopped; }
   bool IsDetached() const { return state_ == State::kDetached; }
@@ -171,9 +200,13 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   class InsertionPointRecord;
 
   // HTMLDocumentParserState's.
-  bool IsSynchronous() const { return created_by_script_; }
+  bool IsSynchronous() const {
+    return created_by_script_ || force_synchronous_;
+  }
+  // A synchronous parser always completes what it can, as a mode other than
+  // kAllowDeferredParsing has it, so its end never waits for a task.
   bool ShouldComplete() const {
-    return should_complete_ > 0 || created_by_script_;
+    return should_complete_ > 0 || IsSynchronous();
   }
   bool ShouldEndIfDelayed() const { return end_if_delayed_forbidden_ == 0; }
   bool InPumpSession() const { return pump_session_nesting_level_ > 0; }
@@ -220,7 +253,8 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   void ExecutePendingParserBlockingScriptAndDispatchEvent();
   void PendingScriptFinished();
   // HTMLDocumentParser::NotifyScriptLoaded(), from a task of a very high
-  // priority.
+  // priority, or for the XML parser in the task where the script became
+  // ready.
   void NotifyScriptLoaded();
   // Returns whether every deferred script has run.
   bool ExecuteScriptsWaitingForParsing();
@@ -232,12 +266,15 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // pre.
   bool started_ = false;
   cppgc::Member<Element> json_pre_;
-  // An image document's image, the response's body.
+  // An image document's image, the response's body, and the digests that
+  // the response asserts of it.
   cppgc::Member<Resource> image_resource_;
+  std::vector<IntegrityMetadata> image_unencoded_digests_;
   // The loader that feeds the parser of a response, which outlives it while
   // it is attached; null for a script-created parser.
   raw_ptr<Client> client_;
   const bool created_by_script_;
+  bool force_synchronous_ = false;
   // What the tree builder refers to, which this traces, so that the document
   // that holds this can go to the collector.
   cppgc::Member<HtmlTreeBuilderReferences> references_;
@@ -248,6 +285,10 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // The XML parser's tree builder, which takes the place of the tokenizer
   // and the HTML tree builder for an XML document.
   std::unique_ptr<XmlReader> xml_;
+  // XMLDocumentParser's original_source_for_transform_: what the XML reader
+  // was given until its first element, and all after an xml-stylesheet
+  // processing instruction of XSLT before that (document_xslt.h).
+  std::u16string original_source_for_transform_;
   // The preload scanner of the markup, from its first piece on, and that of
   // what writes gave while the parser waits, until the parser goes on, as
   // Blink's HTMLDocumentParser keeps them; and the requests that they found,

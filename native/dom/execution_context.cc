@@ -11,30 +11,45 @@
 #include <tuple>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/base64.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/bindings/v8_worker_global_scope.h"
 #include "mitto/dom/abort_signal.h"
+#include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/body_stream_buffer.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/dom_timer.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/fetch_loader.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/headers.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/pending_script.h"
+#include "mitto/dom/performance.h"
 #include "mitto/dom/preloaded_fetch.h"
 #include "mitto/dom/readable_stream_bytes_consumer.h"
 #include "mitto/dom/request.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/subresource_integrity.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
+#include "mitto/url_user_info.h"
+#include "url/url_constants.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
@@ -79,6 +94,14 @@ ExecutionContext& ExecutionContext::Current() {
 }
 
 // static
+ExecutionContext& ExecutionContext::OfReceiver() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  ExecutionContext* const context =
+      From(isolate, bindings::ReceiverRealmScope::CreationContext(isolate));
+  return context ? *context : Current();
+}
+
+// static
 ExecutionContext* ExecutionContext::From(v8::Isolate* isolate,
                                          v8::Local<v8::Context> context) {
   if (context->GetNumberOfEmbedderDataFields() >
@@ -97,11 +120,117 @@ ExecutionContext* ExecutionContext::From(v8::Isolate* isolate,
   return bindings::V8WorkerGlobalScope::ToWrappable(isolate, context->Global());
 }
 
+// static
+bool ExecutionContext::IsCallbackRunnable(v8::Isolate* isolate,
+                                          v8::Local<v8::Context> relevant,
+                                          const ExecutionContext* incumbent) {
+  const ExecutionContext* const relevant_context = From(isolate, relevant);
+  if (!relevant_context || !relevant_context->HasContext()) {
+    return false;
+  }
+  return !incumbent || incumbent->HasContext();
+}
+
+// static
+bool ExecutionContext::IsCallbackRunnableInContexts(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> relevant,
+    v8::Local<v8::Context> incumbent) {
+  return IsCallbackRunnable(
+      isolate, relevant,
+      incumbent.IsEmpty() ? nullptr : From(isolate, incumbent));
+}
+
+// static
+ExecutionContext* ExecutionContext::Incumbent(v8::Isolate* isolate) {
+  return isolate->InContext() ? From(isolate, isolate->GetIncumbentContext())
+                              : nullptr;
+}
+
+// static
+v8::MaybeLocal<v8::Context> ExecutionContext::V8ContextOf(
+    v8::Isolate* isolate,
+    ExecutionContext* execution_context) {
+  if (!execution_context) {
+    return v8::MaybeLocal<v8::Context>();
+  }
+  if (execution_context->IsWindow()) {
+    return static_cast<Window*>(execution_context)
+        ->ContextOfGlobalProxy(isolate);
+  }
+  return isolate->GetCurrentContext();
+}
+
+CallbackRealms::CallbackRealms() = default;
+
+CallbackRealms::CallbackRealms(v8::Isolate* isolate,
+                               v8::Local<v8::Object> callback)
+    : incumbent_(ExecutionContext::Incumbent(isolate)) {
+  had_incumbent_ = incumbent_.Get() != nullptr;
+  v8::Local<v8::Context> creation_context;
+  if (callback->GetCreationContext(isolate).ToLocal(&creation_context)) {
+    relevant_ = ExecutionContext::From(isolate, creation_context);
+  }
+  had_relevant_ = relevant_.Get() != nullptr;
+}
+
+CallbackRealms::CallbackRealms(const CallbackRealms&) = default;
+CallbackRealms& CallbackRealms::operator=(const CallbackRealms&) = default;
+CallbackRealms::~CallbackRealms() = default;
+
+bool CallbackRealms::IsRunnable() const {
+  const auto alive = [](bool had, ExecutionContext* context) {
+    return !had || (context && context->HasContext());
+  };
+  return alive(had_relevant_, relevant_.Get()) &&
+         alive(had_incumbent_, incumbent_.Get());
+}
+
+// static
+void ExecutionContext::ThrowCallbackNotRunnable(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> relevant) {
+  const v8::Context::Scope relevant_scope(relevant);
+  isolate->ThrowException(v8::Exception::Error(v8::String::NewFromUtf8Literal(
+      isolate, "The provided callback is no longer runnable.")));
+}
+
 void ExecutionContext::BindToContext(v8::Isolate* isolate,
                                      v8::Local<v8::Context> context) {
   context->SetEmbedderDataV2(
       kBoundExecutionContextIndex,
       v8::External::New(isolate, this, v8::kExternalPointerTypeTagDefault));
+  ApplyCodeGenerationFromStrings(isolate, context);
+}
+
+void ExecutionContext::SetCodeGenerationFromStrings(
+    bool allowed,
+    const std::u16string& error_message,
+    const std::u16string& wasm_error_message) {
+  code_generation_from_strings_allowed_ = allowed;
+  code_generation_error_message_ = error_message;
+  wasm_code_generation_error_message_ = wasm_error_message;
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  if (!isolate) {
+    return;
+  }
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (V8ContextOf(isolate, this).ToLocal(&context) &&
+      From(isolate, context) == this) {
+    ApplyCodeGenerationFromStrings(isolate, context);
+  }
+}
+
+void ExecutionContext::ApplyCodeGenerationFromStrings(
+    v8::Isolate* isolate,
+    v8::Local<v8::Context> context) const {
+  context->AllowCodeGenerationFromStrings(
+      code_generation_from_strings_allowed_);
+  context->SetErrorMessageForCodeGenerationFromStrings(
+      bindings::ToV8String(isolate, code_generation_error_message_));
+  context->SetErrorMessageForWasmCodeGeneration(
+      bindings::ToV8String(isolate, wasm_code_generation_error_message_));
 }
 
 ExecutionContext::HeldTask::HeldTask() = default;
@@ -151,6 +280,135 @@ bool ExecutionContext::IsWindow() const {
   return false;
 }
 
+namespace {
+
+// MemoryCache::RemoveFragmentIdentifierIfNeeded(): an HTTP URL without its
+// fragment, which a request's policies see, and any other URL as it is.
+GURL RemoveFragmentIdentifierIfNeeded(const GURL& url) {
+  if (!url.has_ref() || !url.SchemeIsHTTPOrHTTPS()) {
+    return url;
+  }
+  GURL::Replacements no_fragment;
+  no_fragment.ClearRef();
+  return url.ReplaceComponents(no_fragment);
+}
+
+// CheckCSPForRequestInternal() of the policies of `check_header_type`.
+bool CheckCSPForRequestInternal(
+    ContentSecurityPolicy& csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options,
+    ContentSecurityPolicy::CheckHeaderType check_header_type) {
+  const GURL checked = RemoveFragmentIdentifierIfNeeded(url);
+  // Both of one type, so that the request's metadata is not copied.
+  const IntegrityMetadataSet none;
+  return csp.AllowRequest(
+      request_context, checked, options.nonce,
+      options.integrity_metadata ? *options.integrity_metadata : none,
+      options.parser_disposition,
+      options.url_before_redirects ? *options.url_before_redirects : checked,
+      options.redirect_status, options.reporting, check_header_type);
+}
+
+}  // namespace
+
+void ExecutionContext::CheckCSPForRequest(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  CheckCSPForRequest(GetContentSecurityPolicy(), request_context, url, options);
+}
+
+bool ExecutionContext::AllowedByEnforcedCSP(
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  return AllowedByEnforcedCSP(GetContentSecurityPolicy(), request_context, url,
+                              options);
+}
+
+// static
+void ExecutionContext::CheckCSPForRequest(
+    ContentSecurityPolicy* csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  // A context without policies asks nothing, and copies no URL.
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return;
+  }
+  CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckReportOnly);
+}
+
+// static
+bool ExecutionContext::AllowedByEnforcedCSP(
+    ContentSecurityPolicy* csp,
+    ContentSecurityPolicy::RequestContext request_context,
+    const GURL& url,
+    const RequestCSPOptions& options) {
+  if (!csp || csp->GetParsedPolicies().empty()) {
+    return true;
+  }
+  return CheckCSPForRequestInternal(
+      *csp, request_context, url, options,
+      ContentSecurityPolicy::CheckHeaderType::kCheckEnforce);
+}
+
+void ExecutionContext::ApplyInsecureRequestPolicy(uint8_t policy) {
+  insecure_request_policy_ |= policy;
+  // The set is a document's alone, and keyed by host, whatever the port.
+  if ((policy & kUpgradeInsecureRequests) != 0 && IsWindow()) {
+    const GURL url(Url());
+    if (!url.host().empty()) {
+      insecure_navigations_to_upgrade_.emplace(url.host());
+    }
+  }
+}
+
+void ExecutionContext::InheritInsecureRequestPolicy(
+    const ExecutionContext& from) {
+  insecure_request_policy_ = from.insecure_request_policy_;
+  insecure_navigations_to_upgrade_.insert(
+      from.insecure_navigations_to_upgrade_.begin(),
+      from.insecure_navigations_to_upgrade_.end());
+}
+
+bool ExecutionContext::HttpsStateModern() const {
+  // CalculateHttpsState() of the origin itself, which an opaque one fails.
+  const url::Origin origin = GetSecurityOrigin();
+  return !origin.opaque() && origin.scheme() == url::kHttpsScheme;
+}
+
+bool ExecutionContext::BlocksCredentialedSubresource(const GURL& url) const {
+  return HasUserInfo(url) &&
+         IsBlockedCredentialedSubresource(url, UserInfoOf(GURL(Url())),
+                                          GetSecurityOrigin());
+}
+
+// static
+bool ExecutionContext::BlocksDanglingMarkup(const GURL& url) {
+  return url.SchemeIsHTTPOrHTTPS() &&
+         url.parsed_for_possibly_invalid_spec().potentially_dangling_markup;
+}
+
+void ExecutionContext::AddBlockedResourceTiming(
+    const GURL& url,
+    const std::u16string& initiator_type,
+    bool render_blocking) {
+  // ResourceFetcher::PopulateAndAddResourceTimingInfo(), with no response.
+  ResourceTimingInfo info;
+  info.name = base::UTF8ToUTF16(url.possibly_invalid_spec());
+  info.start_time = base::TimeTicks::Now();
+  info.response_end = info.start_time;
+  info.render_blocking_status = render_blocking;
+  RunInContext(this, [&] {
+    Performance()->AddResourceTiming(std::move(info), initiator_type);
+  });
+}
+
 void ExecutionContext::SetStart(const PageStart& start,
                                 const PageConnection& connection) {
   start_ = start;
@@ -158,16 +416,31 @@ void ExecutionContext::SetStart(const PageStart& start,
 }
 
 void ExecutionContext::ReportError(v8::Local<v8::Value> e) {
-  // WindowOrWorkerGlobalScope::reportError():
-  // V8ScriptRunner::ReportException(), with V8's message of `e`, which says
-  // where an error was made, and else where reportError() was called.
-  bindings::ReportException(v8::Isolate::GetCurrent(), e);
+  // UniversalGlobalScope::reportError(): in the relevant realm of the
+  // receiver, this, whose ScriptState Blink calls it with, so that this's
+  // error event fires whichever realm's function was called, and nothing
+  // once its context has gone. V8ScriptRunner::ReportException(), with V8's
+  // message of `e`, which says where an error was made, and else where
+  // reportError() was called.
+  if (!HasContext()) {
+    return;
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::Context::Scope receiver_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
+  bindings::ReportException(isolate, e);
 }
 
 void ExecutionContext::AddConsoleMessage(ConsoleLevel level, std::string text) {
   if (console_sink_) {
     console_sink_.Run(level, std::move(text));
   }
+}
+
+bool ExecutionContext::AllowStringTimer(std::u16string_view handler) {
+  return GetContentSecurityPolicy()->AllowEval(
+      ContentSecurityPolicy::ReportingDisposition::kReport,
+      ContentSecurityPolicy::ExceptionStatus::kWillNotThrowException, handler);
 }
 
 int32_t ExecutionContext::SetTimeout(
@@ -178,10 +451,25 @@ int32_t ExecutionContext::SetTimeout(
 }
 
 int32_t ExecutionContext::SetTimeout(
-    const std::u16string& handler,
+    const bindings::TrustedString& trusted_handler,
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments,
     bindings::ExceptionState& exception_state) {
+  // DOMTimer::setTimeout(): Trusted Types hold the string first, as Chrome
+  // does before the timer's other checks.
+  std::u16string compliant;
+  const std::u16string& handler = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, trusted_handler, this,
+      IsWindow() ? "Window" : "WorkerGlobalScope", "setTimeout", compliant,
+      exception_state);
+  if (exception_state.HadException()) {
+    return 0;
+  }
+  // DOMTimer's IsAllowed(): then the context's policies, which report a string
+  // that they refuse, as an eval that throws nothing.
+  if (!timers_ || !AllowStringTimer(handler)) {
+    return 0;
+  }
   // As Chrome, a string handler gets none of the arguments.
   return timers_ ? timers_->SetTimeout(handler, timeout) : 0;
 }
@@ -200,10 +488,21 @@ int32_t ExecutionContext::SetInterval(
 }
 
 int32_t ExecutionContext::SetInterval(
-    const std::u16string& handler,
+    const bindings::TrustedString& trusted_handler,
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments,
     bindings::ExceptionState& exception_state) {
+  std::u16string compliant;
+  const std::u16string& handler = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, trusted_handler, this,
+      IsWindow() ? "Window" : "WorkerGlobalScope", "setInterval", compliant,
+      exception_state);
+  if (exception_state.HadException()) {
+    return 0;
+  }
+  if (!timers_ || !AllowStringTimer(handler)) {
+    return 0;
+  }
   return timers_ ? timers_->SetInterval(handler, timeout) : 0;
 }
 
@@ -219,7 +518,9 @@ void ExecutionContext::SetTimers(DOMTimerCoordinator* timers) {
     return;
   }
   // The context goes, and with it the signals' timers and what else goes
-  // with it.
+  // with it, which run no script, as what Blink's NotifyContextDestroyed()
+  // tells runs none.
+  const ScriptForbiddenScope forbid_script;
   std::map<uint64_t, base::OnceClosure> signal_timers;
   signal_timers.swap(signal_timers_);
   for (auto& [id, cancel] : signal_timers) {
@@ -243,6 +544,37 @@ void ExecutionContext::RemoveContextDestroyedCallback(uint64_t id) {
   context_destroyed_callbacks_.erase(id);
 }
 
+uint64_t ExecutionContext::AddStopLoadingCallback(base::OnceClosure callback) {
+  const uint64_t id = ++next_stop_loading_callback_;
+  stop_loading_callbacks_.emplace(id, std::move(callback));
+  return id;
+}
+
+void ExecutionContext::RemoveStopLoadingCallback(uint64_t id) {
+  stop_loading_callbacks_.erase(id);
+}
+
+std::map<uint64_t, base::OnceClosure>
+ExecutionContext::TakeStopLoadingCallbacks() {
+  return std::exchange(stop_loading_callbacks_, {});
+}
+
+void ExecutionContext::RunStopLoadingForWindow(
+    std::map<uint64_t, base::OnceClosure> callbacks) {
+  const base::AutoReset<bool> stopping(&stopping_for_window_, true);
+  for (auto& [id, callback] : callbacks) {
+    std::move(callback).Run();
+  }
+}
+
+void ExecutionContext::StopLoading() {
+  std::map<uint64_t, base::OnceClosure> callbacks;
+  callbacks.swap(stop_loading_callbacks_);
+  for (auto& [id, callback] : callbacks) {
+    std::move(callback).Run();
+  }
+}
+
 uint64_t ExecutionContext::AddSignalTimer(base::OnceClosure cancel) {
   const uint64_t id = ++next_signal_timer_;
   signal_timers_.emplace(id, std::move(cancel));
@@ -257,23 +589,40 @@ size_t ExecutionContext::TimerCount() const {
   return (timers_ ? timers_->size() : 0) + signal_timers_.size();
 }
 
+namespace {
+
+// A queued microtask's callback, and the realms that it came from.
+struct QueuedMicrotask {
+  QueuedMicrotask(v8::Isolate* isolate, v8::Local<v8::Function> callback)
+      : callback(isolate, callback), realms(isolate, callback) {}
+
+  v8::Global<v8::Function> callback;
+  CallbackRealms realms;
+};
+
+}  // namespace
+
 void ExecutionContext::QueueMicrotask(v8::Local<v8::Function> callback) {
   // Blink queues a microtask of its own, which calls the callback and reports
   // what it throws with where it was thrown, where V8's own microtask of a
   // function would report where an error was made.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   isolate->EnqueueMicrotask(&RunQueuedMicrotask,
-                            new v8::Global<v8::Function>(isolate, callback));
+                            new QueuedMicrotask(isolate, callback));
 }
 
 // static
 void ExecutionContext::RunQueuedMicrotask(void* data) {
   // V8VoidFunction::InvokeAndReportException(), with undefined for `this`.
-  const std::unique_ptr<v8::Global<v8::Function>> held(
-      static_cast<v8::Global<v8::Function>*>(data));
+  const std::unique_ptr<QueuedMicrotask> held(
+      static_cast<QueuedMicrotask*>(data));
+  // Not one of a realm, or given by one, whose context has gone.
+  if (!held->realms.IsRunnable()) {
+    return;
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
-  const v8::Local<v8::Function> callback = held->Get(isolate);
+  const v8::Local<v8::Function> callback = held->callback.Get(isolate);
   v8::Local<v8::Context> context;
   if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
     return;
@@ -283,6 +632,17 @@ void ExecutionContext::RunQueuedMicrotask(void* data) {
   ExecutionContext* const execution_context = From(isolate, context);
   if (!execution_context || !execution_context->HasContext()) {
     return;
+  }
+  // CallbackInvokeHelper: the realm that queued the callback is the backup
+  // incumbent of what it calls, as a timer's is, so that a bound function,
+  // with no script of a page's on the stack, takes it. The microtasks that
+  // the callback queues run after it, in the checkpoint that runs it, as
+  // V8ScriptRunner's MicrotasksScope runs none within a checkpoint.
+  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+  if (v8::Local<v8::Context> incumbent_context;
+      V8ContextOf(isolate, held->realms.incumbent())
+          .ToLocal(&incumbent_context)) {
+    incumbent_scope.emplace(incumbent_context);
   }
   const v8::TryCatch try_catch(isolate);
   if (callback->Call(context, v8::Undefined(isolate), 0, nullptr).IsEmpty() &&
@@ -304,7 +664,10 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     exception_state.ThrowTypeError("The global scope is shutting down.");
     return v8::Local<v8::Promise>();
   }
-  Request* const request = Request::Create(input, init, exception_state);
+  // A blob: URL resolves in this context's partition, as Blink gives fetch()
+  // its receiver's ScriptState, though a script error and the promise are of
+  // the realm of the fetch() that was called, as the bindings leave them.
+  Request* const request = Request::Create(input, init, *this, exception_state);
   if (!request) {
     return v8::Local<v8::Promise>();
   }
@@ -334,8 +697,51 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     return resolver->GetPromise();
   }
   const GURL& url = request->url();
+  // FetchLoaderBase::Start(): "should fetching |request| be blocked as content
+  // security returns blocked", a network error, which the console tells,
+  // before anything else holds the request.
+  if (ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+      csp &&
+      !csp->AllowConnectToSource(
+          url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+    AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Fetch API cannot load ", ElidedUrl(url),
+                      ". Refused to connect because it violates the "
+                      "document's Content Security Policy."}));
+    std::ignore = resolver->Reject(
+        context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
+                     isolate, "Failed to fetch")));
+    return resolver->GetPromise();
+  }
   // A request that the document refuses as it freezes fails from a task, which
   // waits for the document to come back.
+  // A request that its scheme and mode let reach the ResourceFetcher, as
+  // below, is held to the report-only policies again there, before
+  // FrameFetchContext refuses it and says so in the console: a data: URL's, a
+  // blob: URL's that the context may read or that goes as no-cors and follows
+  // redirects, and an HTTP one that is of the context's origin or goes in a
+  // mode that may leave it.
+  if (IsWindow() && !request->keepalive() &&
+      static_cast<Window*>(this)->GetDocument().FreezingInProgress()) {
+    const bool cross_origin = !GetSecurityOrigin().IsSameOriginWith(url);
+    const bool may_leave_origin =
+        request->mode() != FetchMode::kSameOrigin &&
+        (request->mode() != FetchMode::kNoCors ||
+         request->redirect_mode() == FetchRedirectMode::kFollow);
+    const bool reaches_fetcher =
+        url.SchemeIs(url::kDataScheme) ||
+        (url.SchemeIs(url::kBlobScheme)
+             ? BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(
+                   GetSecurityOrigin()) ||
+                   (request->mode() == FetchMode::kNoCors &&
+                    request->redirect_mode() == FetchRedirectMode::kFollow)
+             : url.SchemeIsHTTPOrHTTPS() &&
+                   (!cross_origin || may_leave_origin));
+    if (reaches_fetcher) {
+      CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    }
+  }
   if (IsWindow() && !request->keepalive() &&
       static_cast<Window*>(this)->GetDocument().RefusesRequestWhileFreezing(
           url)) {
@@ -357,15 +763,23 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   // A data: or a blob: URL, which Chrome answers without its network service,
   // as Blink's FetchManager::Loader::PerformSchemeFetch() fetches it.
   if (url.SchemeIs(url::kDataScheme) || url.SchemeIs(url::kBlobScheme)) {
+    // SecurityOrigin::CanReadContent() as the fetch starts: a blob:null URL's
+    // origin is that of the context that made it while the renderer maps it,
+    // so not once revoked, while the blob may be gone or of another partition
+    // and fail at the browser's loader.
     const bool readable = url.SchemeIs(url::kDataScheme) ||
-                          request->blob_url_origin()
-                              .value_or(url::Origin::Create(url))
-                              .IsSameOriginWith(GetSecurityOrigin());
+                          BlobUrlRegistry::Get().OriginOf(url).IsSameOriginWith(
+                              GetSecurityOrigin());
     // FetchLoaderBase::Start(): a blob: URL of another origin is a network
     // error at once in mode same-origin, and in mode cors, whose scheme does
     // not support the Fetch API, so an abort after fetch() returns changes
     // nothing.
-    if (!readable && request->mode() != FetchMode::kNoCors) {
+    const bool not_followed =
+        request->redirect_mode() != FetchRedirectMode::kFollow;
+    if (!readable && request->mode() == FetchMode::kNoCors && not_followed) {
+      AddRedirectModeError(request->url());
+    }
+    if (!readable && (request->mode() != FetchMode::kNoCors || not_followed)) {
       std::ignore = resolver->Reject(
           context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
                        isolate, "Failed to fetch")));
@@ -386,7 +800,25 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     auto loader = std::make_unique<FetchLoader>(isolate, context, resolver,
                                                 /*credentials=*/false, signal,
                                                 upload_body, stream);
-    if (Resource* const preload = MatchFetchPreload(*request)) {
+    loader->SetModes(request->redirect_mode(), request->integrity(),
+                     request->url());
+    // ResourceFetcher holds a data: or blob: URL's fetch to the report-only
+    // policies again too, before it answers it, and CanRequest() blocks it if
+    // it is mixed content, as a worker's blob: URL of an opaque origin is,
+    // which is not potentially trustworthy: a blocked request, with an entry
+    // of its own. It refuses first one of another origin, which the context
+    // may not show, so no mixed content holds that.
+    CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    if (url.SchemeIsBlob() && CanDisplaySubresource(GetSecurityOrigin(), url) &&
+        MixedContentChecker::ShouldBlockFetch(
+            *this, ContentSecurityPolicy::RequestContext::kFetch, url, url,
+            ContentSecurityPolicy::ReportingDisposition::kReport)) {
+      AddBlockedResourceTiming(url, u"fetch", /*render_blocking=*/false);
+      LocalSchemeFetch::Start(LocalSchemeFetch::AnswerBlocked(),
+                              std::move(loader), *this);
+      return resolver->GetPromise();
+    }
+    if (Resource* const preload = MatchFetchPreload(*request, url)) {
       PreloadedFetch::Start(*preload, std::move(loader), *this);
       return resolver->GetPromise();
     }
@@ -407,15 +839,24 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
     LocalSchemeFetch::Start(std::move(answer), std::move(loader), *this);
     return resolver->GetPromise();
   }
-  // The document's origin, or the worker's URL's.
-  const url::Origin document_origin =
-      url::Origin::Create(GURL(base::UTF16ToUTF8(Url())));
+  const url::Origin document_origin = GetSecurityOrigin();
   // A cross-origin request of mode same-origin fails before anything goes, as
   // CorsURLLoader fails it. One that needs a CORS preflight goes to the
   // Session, which makes the preflight first.
   const bool cross_origin = !document_origin.IsSameOriginWith(request->url());
   Fetcher* const fetcher = GetFetcher();
   if (!fetcher || (cross_origin && request->mode() == FetchMode::kSameOrigin)) {
+    std::ignore = resolver->Reject(
+        context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
+                     isolate, "Failed to fetch")));
+    return resolver->GetPromise();
+  }
+  // The Fetch Standard's main fetch: a cross-origin request of mode no-cors
+  // that would not follow a redirect is a network error before anything
+  // goes, as Blink's FetchLoaderBase::Start() makes it.
+  if (cross_origin && request->mode() == FetchMode::kNoCors &&
+      request->redirect_mode() != FetchRedirectMode::kFollow) {
+    AddRedirectModeError(request->url());
     std::ignore = resolver->Reject(
         context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
                      isolate, "Failed to fetch")));
@@ -438,6 +879,15 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
       data.streams_body = true;
     }
   }
+  // One of only the cache whose stream body made its mode cors fails, with
+  // the stream locked, and the Session takes it from no page.
+  if (request->cache_mode() == FetchCacheMode::kOnlyIfCached &&
+      request->mode() != FetchMode::kSameOrigin) {
+    std::ignore = resolver->Reject(
+        context, v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
+                     isolate, "Failed to fetch")));
+    return resolver->GetPromise();
+  }
   data.method = request->Method();
   data.url = request->url().spec();
   data.headers = request->GetHeaders()->ToLines();
@@ -448,22 +898,64 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   if (request->credentials() != FetchCredentialsMode::kSameOrigin) {
     data.credentials = request->credentials();
   }
+  // A referrer that is no HTTP or HTTPS URL, such as a blob: URL, sends none,
+  // as SecurityPolicy::GenerateReferrer() has it.
   data.referrer = request->referrer();
-  // A request whose policy is the empty string goes with the document's. A
-  // worker's would go with the policy of its script's response, which it does
-  // not have: a Known Gap.
+  if (data.referrer != kClientReferrer &&
+      !GURL(data.referrer).SchemeIsHTTPOrHTTPS()) {
+    data.referrer = kNoReferrer;
+  }
   data.referrer_policy =
-      request->referrer_policy() == FetchReferrerPolicy::kDefault && IsWindow()
-          ? static_cast<Window*>(this)->GetDocument().GetReferrerPolicy()
+      request->referrer_policy() == FetchReferrerPolicy::kDefault
+          ? GetReferrerPolicy()
           : request->referrer_policy();
   data.priority = ComputeFetchPriority(/*lazy=*/false, request->priority(),
                                        /*render_blocking=*/false);
   data.keepalive = request->keepalive();
+  data.cache_mode = request->cache_mode();
+  data.redirect_mode = request->redirect_mode();
+  // FetchManager::Loader::PerformHTTPFetch(): SetFetchIntegrity().
+  data.expected_public_keys = ExpectedPublicKeysOf(
+      ParseIntegrityAttribute(request->integrity(), /*messages=*/nullptr));
   auto loader = std::make_unique<FetchLoader>(
       isolate, context, resolver,
       /*credentials=*/request->credentials() == FetchCredentialsMode::kInclude,
       signal, upload_body, upload_body ? body->Stream() : nullptr);
-  if (Resource* const preload = MatchFetchPreload(*request)) {
+  loader->SetModes(request->redirect_mode(), request->integrity(),
+                   request->url());
+  // Its ResourceFetcher holds it to the report-only policies again before
+  // anything else, a preload's match too. A URL of a scheme that the Fetch
+  // API does not support never reaches it. Then upgrade-insecure-requests
+  // upgrades it, and CanRequest() holds the URL that it goes to to the mode
+  // same-origin and to the enforced policies again, which an upgraded URL may
+  // fail where its http: URL passed, as an http: URL of the context's origin
+  // goes to another, and a source of an http: URL with its port matches no
+  // https: URL of that port (CheckCSPSource()). Then it blocks it if it is
+  // mixed content, and last if it may be dangling markup. Each fails it as a
+  // blocked request: its entry comes now, and its failure from a task, which
+  // an abort right after it beats. A preload matches the URL that the
+  // request goes to.
+  GURL upgraded = url;
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kFetch, url);
+    data.upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+        *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded);
+    data.url = upgraded.spec();
+    if ((request->mode() == FetchMode::kSameOrigin &&
+         !CanRequestInModeSameOrigin(*this, upgraded)) ||
+        !AllowedByEnforcedCSP(ContentSecurityPolicy::RequestContext::kFetch,
+                              upgraded) ||
+        MixedContentChecker::ShouldBlockFetch(
+            *this, ContentSecurityPolicy::RequestContext::kFetch, upgraded,
+            upgraded, ContentSecurityPolicy::ReportingDisposition::kReport) ||
+        BlocksDanglingMarkup(upgraded)) {
+      AddBlockedResourceTiming(upgraded, u"fetch", /*render_blocking=*/false);
+      LocalSchemeFetch::Start(LocalSchemeFetch::AnswerBlocked(),
+                              std::move(loader), *this);
+      return resolver->GetPromise();
+    }
+  }
+  if (Resource* const preload = MatchFetchPreload(*request, upgraded)) {
     PreloadedFetch::Start(*preload, std::move(loader), *this);
     return resolver->GetPromise();
   }
@@ -471,30 +963,55 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   return resolver->GetPromise();
 }
 
-Resource* ExecutionContext::MatchFetchPreload(const Request& request) {
+void ExecutionContext::AddRedirectModeError(const GURL& url) {
+  AddConsoleMessage(
+      ConsoleLevel::kError,
+      base::StrCat({"Fetch API cannot load ", ElidedUrl(url),
+                    ". Request mode is \"no-cors\" but the redirect mode "
+                    "is not \"follow\"."}));
+}
+
+Resource* ExecutionContext::MatchFetchPreload(const Request& request,
+                                              const GURL& url) {
+  // No keepalive, and only the default cache and redirect modes and no
+  // integrity, where Blink's MatchPreload() and DetermineRevalidationPolicy()
+  // also reuse a preload.
+  if (request.keepalive() || request.cache_mode() != FetchCacheMode::kDefault ||
+      request.redirect_mode() != FetchRedirectMode::kFollow ||
+      !request.integrity().empty()) {
+    return nullptr;
+  }
+  return MatchFetchPreload(
+      request.Method(), url, request.mode(), request.credentials(),
+      [&](std::string_view name) {
+        return request.GetHeaders()->GetValue(name).has_value();
+      });
+}
+
+Resource* ExecutionContext::MatchFetchPreload(
+    std::string_view method,
+    const GURL& url,
+    FetchMode mode,
+    FetchCredentialsMode credentials,
+    base::FunctionRef<bool(std::string_view)> has_header) {
   // A window's GET takes what a link preloaded as fetch, as Blink's
   // ThreadableLoader asks the document's ResourceFetcher for a resource of
   // type kRaw, with what Resource::CanReuse() wants of the request beside its
-  // mode and credentials mode: no keepalive, and no header of a conditional
-  // request. A data: or a blob: URL's too, which Blink fetches through the
-  // same, so a preload of a blob: URL serves a fetch after the URL is
-  // revoked.
-  const Headers& headers = *request.GetHeaders();
-  if (!IsWindow() || !GetTasks() || request.Method() != "GET" ||
-      request.keepalive() ||
+  // mode and credentials mode: no header of a conditional request. A data: or
+  // a blob: URL's too, which Blink fetches through the same, so a preload of a
+  // blob: URL serves a fetch after the URL is revoked.
+  if (!IsWindow() || !GetTasks() || method != "GET" ||
       std::ranges::any_of(std::to_array<std::string_view>(
                               {"if-match", "if-modified-since", "if-none-match",
                                "if-range", "if-unmodified-since"}),
-                          [&headers](std::string_view name) {
-                            return headers.GetValue(name).has_value();
-                          })) {
+                          has_header)) {
     return nullptr;
   }
   FetchParameters params;
-  params.url = request.url();
+  params.url = url;
   params.type = ResourceType::kRaw;
-  params.mode = request.mode();
-  params.credentials = request.credentials();
+  params.mode = mode;
+  params.credentials = credentials;
   return static_cast<Window*>(this)->GetDocument().Fetcher().MatchPreload(
       params);
 }

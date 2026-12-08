@@ -697,7 +697,7 @@ bool IterateRecord(
     v8::Local<v8::Value> value,
     ExceptionState& exception_state,
     std::string_view type_name,
-    base::FunctionRef<bool(v8::Local<v8::Value>, v8::Local<v8::Value>)> each) {
+    base::FunctionRef<bool(v8::Local<v8::Value>, RecordValueGetter)> each) {
   if (!value->IsObject()) {
     exception_state.ThrowTypeError(
         "Only objects can be converted to record<K,V> types");
@@ -737,8 +737,10 @@ bool IterateRecord(
     if (!enumerable->BooleanValue(isolate)) {
       continue;
     }
-    v8::Local<v8::Value> item;
-    if (!object->Get(context, key).ToLocal(&item) || !each(key, item)) {
+    const auto get = [&](v8::Local<v8::Value>* item) {
+      return object->Get(context, key).ToLocal(item);
+    };
+    if (!each(key, get)) {
       return false;
     }
   }
@@ -847,6 +849,35 @@ void ReportException(v8::Isolate* isolate, v8::Local<v8::Value> exception) {
   const v8::Local<v8::Message> message =
       v8::Exception::CreateMessage(isolate, exception);
   Report(isolate, exception, message, MessageText(isolate, message));
+}
+
+namespace {
+
+CallbackRunnableCheck g_callback_runnable_check = nullptr;
+
+}  // namespace
+
+void SetCallbackRunnableCheck(CallbackRunnableCheck check) {
+  g_callback_runnable_check = check;
+}
+
+bool CheckCallbackRunnable(v8::Isolate* isolate,
+                           v8::Local<v8::Function> callback,
+                           v8::Local<v8::Context> incumbent) {
+  if (!g_callback_runnable_check) {
+    return true;
+  }
+  v8::Local<v8::Context> relevant;
+  if (!callback->GetCreationContext(isolate).ToLocal(&relevant)) {
+    relevant = isolate->GetCurrentContext();
+  }
+  if (g_callback_runnable_check(isolate, relevant, incumbent)) {
+    return true;
+  }
+  const v8::Context::Scope relevant_scope(relevant);
+  isolate->ThrowException(v8::Exception::Error(v8::String::NewFromUtf8Literal(
+      isolate, "The provided callback is no longer runnable.")));
+  return false;
 }
 
 void ReportExceptionInCallbackRealm(v8::Isolate* isolate,

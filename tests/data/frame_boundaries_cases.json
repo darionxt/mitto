@@ -1,0 +1,113 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, on the servers of tests/test_page_frame_boundaries.py",
+ "record": {
+  "workers": {
+   "a sandboxed frame's": {
+    "script": "BLOB_NULL",
+    "url": "BLOB_NULL",
+    "said": {
+     "origin": "null",
+     "location": "BLOB_NULL",
+     "fetch": "from its creator",
+     "xhr": "from its creator",
+     "read": "from its creator",
+     "own": "its own",
+     "channel": "pong from null"
+    }
+   },
+   "a data: frame's": {
+    "script": "BLOB_NULL",
+    "url": "BLOB_NULL",
+    "said": {
+     "origin": "null",
+     "location": "BLOB_NULL",
+     "fetch": "from its creator",
+     "xhr": "from its creator",
+     "read": "from its creator",
+     "own": "its own",
+     "channel": "pong from null"
+    }
+   },
+   "the page's, of the sandboxed frame's URL": "SecurityError: Failed to construct 'Worker': Script at 'BLOB_NULL' cannot be accessed from origin 'ORIGIN'.",
+   "the data: frame's, of the sandboxed frame's URL": "SecurityError: Failed to construct 'Worker': Script at 'BLOB_NULL' cannot be accessed from origin 'null'.",
+   "the sandboxed frame's, of the data: frame's URL": "SecurityError: Failed to construct 'Worker': Script at 'BLOB_NULL' cannot be accessed from origin 'null'."
+  },
+  "history": {
+   "back to the page's entry": "asked",
+   "back to the page's entry, then": {
+    "search": "?one",
+    "popstates": []
+   },
+   "back to its own entry": "hashchange to \"\"",
+   "back to its own entry, then": {
+    "search": "?one",
+    "popstates": []
+   },
+   "go(-2) to the page's first entry, then back() to its own": "hashchange to \"\"",
+   "go(-2) to the page's first entry, then back() to its own, then": {
+    "search": "?one",
+    "popstates": []
+   },
+   "navigation.back() to an entry before the page's": {
+    "entries": 2,
+    "index": 1,
+    "hash": "#a",
+    "committed": "SecurityError: Navigating to key KEY would require a navigation that violates this frame's sandbox policy",
+    "finished": "SecurityError: Navigating to key KEY would require a navigation that violates this frame's sandbox policy",
+    "events": []
+   },
+   "history.back() to the page's entry": "asked",
+   "history.back() to the page's entry, then": {
+    "search": "?two",
+    "popstates": [],
+    "hash": "#a"
+   },
+   "allow-top-navigation, back to the page's entry": "asked",
+   "allow-top-navigation, back to the page's entry, then": {
+    "search": "?one",
+    "popstates": [
+     "?one"
+    ]
+   },
+   "the page's back(), the frame's go(-2), the page's back()": "asked",
+   "the page's back(), the frame's go(-2), the page's back(), then": {
+    "search": "?three",
+    "popstates": [
+     "?three"
+    ]
+   }
+  },
+  "ports": {
+   "crossOriginIsolated": true,
+   "another site, a SharedArrayBuffer, while away": "message: null",
+   "another site, a SharedArrayBuffer, once back": "message: SharedArrayBuffer 10",
+   "another site, one in an array, while away": "message: null",
+   "another site, one in an array, once back": "message: [1, SharedArrayBuffer 4]",
+   "another site, a WebAssembly.Module, while away": "message: null",
+   "another site, a WebAssembly.Module, once back": "message: WebAssembly.Module",
+   "another site, an object, while away": "message: object {\"a\":1}",
+   "another site, an object, once back": "message: object {\"a\":1}",
+   "the same site, a SharedArrayBuffer, while away": "message: SharedArrayBuffer 10",
+   "the same site, a SharedArrayBuffer, once back": "message: SharedArrayBuffer 10",
+   "the same site, one in an array, while away": "message: [1, SharedArrayBuffer 4]",
+   "the same site, one in an array, once back": "message: [1, SharedArrayBuffer 4]",
+   "the same site, a WebAssembly.Module, while away": "message: WebAssembly.Module",
+   "the same site, a WebAssembly.Module, once back": "message: WebAssembly.Module",
+   "the same site, an object, while away": "message: object {\"a\":1}",
+   "the same site, an object, once back": "message: object {\"a\":1}",
+   "the same origin, a SharedArrayBuffer, while away": "message: SharedArrayBuffer 10",
+   "the same origin, a SharedArrayBuffer, once back": "message: SharedArrayBuffer 10",
+   "the same origin, one in an array, while away": "message: [1, SharedArrayBuffer 4]",
+   "the same origin, one in an array, once back": "message: [1, SharedArrayBuffer 4]",
+   "the same origin, a WebAssembly.Module, while away": "message: WebAssembly.Module",
+   "the same origin, a WebAssembly.Module, once back": "message: WebAssembly.Module",
+   "the same origin, an object, while away": "message: object {\"a\":1}",
+   "the same origin, an object, once back": "message: object {\"a\":1}",
+   "another site, a port that a message sent there carries": "message: null",
+   "another site, a port that a message carries, its end taken there": "message: null",
+   "a data: worker, a WebAssembly.Module of the page": "messageerror",
+   "a data: worker, a WebAssembly.Module of the page, while away": "message: null"
+  }
+ }
+}

@@ -18,8 +18,12 @@
 #include "base/task/current_thread.h"
 #include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/content_security_policy.h"
+#include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/window.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_requests.h"
@@ -134,6 +138,14 @@ std::optional<std::string> ScriptRunner::Start(
   session_history_ = std::make_unique<SessionHistory>();
   // The top-level frame is the Page's first.
   frame_ = std::make_unique<PageFrame>(*this, /*id=*/1);
+  // The browser's record of each navigation's agent cluster request, and of
+  // each frame's response that it picked the frame host of, for the whole
+  // tree.
+  requests_->SetAgentClusterRecorders(
+      base::BindRepeating(&PageFrame::RecordOriginAgentClusterRequest,
+                          frame_->GetWeakPtr()),
+      base::BindRepeating(&PageFrame::RegisterOriginAgentClusterResponse,
+                          frame_->GetWeakPtr()));
   frame_->ExpectOpeningNavigation();
   // As Blink sets the time zone that its browser process reads.
   // Upstream: third_party/blink/renderer/core/timezone/timezone_controller.cc
@@ -365,14 +377,101 @@ void ScriptRunner::OnRequestBodyCredit(PageCredit credit) {
                          base::Unretained(requests_.get()), credit));
 }
 
+void ScriptRunner::OnUploadProgress(PageUploadProgress progress) {
+  RunTask(base::BindOnce(&PageRequests::OnUploadProgress,
+                         base::Unretained(requests_.get()), progress));
+}
+
+void ScriptRunner::OnRedirect(PageRedirect redirect) {
+  RunTask(base::BindOnce(&PageRequests::OnRedirect,
+                         base::Unretained(requests_.get()),
+                         std::move(redirect)));
+}
+
 void ScriptRunner::OnIsolation(PageIsolation isolation) {
   RunTask(base::BindOnce(&PageRequests::OnIsolation,
                          base::Unretained(requests_.get()), isolation));
 }
 
+void ScriptRunner::OnAgentClusterRequest(PageAgentClusterRequest request) {
+  RunTask(base::BindOnce(&PageRequests::OnAgentClusterRequest,
+                         base::Unretained(requests_.get()),
+                         std::move(request)));
+}
+
 void ScriptRunner::OnRestore(uint64_t number) {
   RunTask(base::BindOnce(&PageRequests::OnRestore,
                          base::Unretained(requests_.get()), number));
+}
+
+void ScriptRunner::OnPermissionsPolicy(PagePermissionsPolicy policy) {
+  RunTask(base::BindOnce(&PageRequests::OnPermissionsPolicy,
+                         base::Unretained(requests_.get()), std::move(policy)));
+}
+
+void ScriptRunner::OnViolation(PageViolation violation) {
+  RunTask(base::BindOnce(&ScriptRunner::ReportViolation, base::Unretained(this),
+                         std::move(violation)));
+}
+
+void ScriptRunner::ReportViolation(const PageViolation& found) {
+  // A document that has gone hears nothing.
+  PageFrame* const frame = frame_->FindFrameOfDocument(found.document);
+  Window* const window = frame ? frame->DomWindow() : nullptr;
+  if (!window || !window->HasContext()) {
+    return;
+  }
+  const v8::Context::Scope context_scope(frame->context());
+  network::CSPViolation violation;
+  violation.directive = found.directive;
+  violation.effective_directive = found.effective_directive;
+  violation.console_message = found.console_message;
+  violation.blocked_url = GURL(found.blocked_url);
+  violation.header = found.header;
+  violation.type = found.report_only
+                       ? network::ContentSecurityPolicyType::kReport
+                       : network::ContentSecurityPolicyType::kEnforce;
+  violation.source_location.url = found.source_url;
+  violation.source_location.line = found.source_line;
+  violation.source_location.column = found.source_column;
+  window->GetDocument().GetContentSecurityPolicy()->ReportBrowserViolation(
+      violation);
+}
+
+void ScriptRunner::OnMixedContentFound(PageMixedContent found) {
+  RunTask(base::BindOnce(&ScriptRunner::ReportMixedContentFound,
+                         base::Unretained(this), std::move(found)));
+}
+
+void ScriptRunner::ReportMixedContentFound(const PageMixedContent& found) {
+  // A document that has gone hears nothing, nor does one that makes it mixed
+  // content and has gone, whose frame's documents have gone with it.
+  PageFrame* const frame = frame_->FindFrameOfDocument(found.document);
+  PageFrame* const mixed =
+      frame_->FindFrameOfDocument(found.mixed_content_document);
+  Window* const window = frame ? frame->DomWindow() : nullptr;
+  const Window* const mixed_window = mixed ? mixed->DomWindow() : nullptr;
+  if (!window || !window->HasContext() || !mixed_window) {
+    return;
+  }
+  // InWhichFrameIsContentMixed(): the Session finds it of a frame's
+  // navigation only, made mixed content by the root's document or the
+  // parent's.
+  if (!frame->Parent() || (mixed != frame->Parent() && mixed->Parent())) {
+    refuse_.Run(
+        base::StrCat({"mixed content for document ",
+                      base::NumberToString(found.document), ", which document ",
+                      base::NumberToString(found.mixed_content_document),
+                      " does not make mixed content"}));
+    return;
+  }
+  const v8::Context::Scope context_scope(frame->context());
+  if (!frame->MixedContentFound(found, *mixed_window)) {
+    refuse_.Run(base::StrCat(
+        {"mixed content of request ", base::NumberToString(found.navigation),
+         ", which is no open navigation of the frame of document ",
+         base::NumberToString(found.document)}));
+  }
 }
 
 void ScriptRunner::RunTask(base::OnceClosure task) {

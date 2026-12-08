@@ -10,9 +10,11 @@
 #include <stdint.h>
 
 #include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/time/time.h"
 #include "mitto/request_channel.h"
 #include "net/base/io_buffer.h"
+#include "url/gurl.h"
 
 namespace mitto {
 
@@ -42,6 +44,19 @@ class RequestClient {
   // with the event of each.
   virtual int CheckResponse(const RequestEvent& event) = 0;
 
+  // Whether the client checks a redirect itself before the request follows
+  // it, as a Page checks a redirect of its own request against its
+  // Content-Security-Policies, as Blink's ResourceLoader::WillFollowRedirect()
+  // does. False, as for every client but a Page's request, lets the request
+  // go on at once. True holds the redirect, with the request's timers
+  // stopped, until RunningRequest::FollowRedirect() or the request's end.
+  // Called once CheckResponse() and OnResponseEvent() have had the redirect's
+  // event, with where it goes, and whether //net upgraded its http: URL to
+  // https: for upgrade_if_insecure (RedirectInfo's
+  // insecure_scheme_was_upgraded).
+  virtual bool HoldsRedirect(const GURL& new_url,
+                             bool insecure_scheme_was_upgraded);
+
   // What the next read of the body goes into, and how many bytes it may take
   // at most. Nothing else touches the buffer during a read.
   virtual net::IOBuffer* read_buffer() = 0;
@@ -54,6 +69,10 @@ class RequestClient {
   // The stream body wants more of what the caller writes. Only a caller of the
   // C API sends one.
   virtual void OnBodyWanted() {}
+
+  // `position` of the `size` bytes of the body have gone, if the request's
+  // options ask for that (RequestOptions::report_upload_progress).
+  virtual void OnUploadProgress(uint64_t position, uint64_t size) {}
 
   // What the request took, just before OnFinished().
   virtual void OnTotals(const RequestTotals& totals) {}
@@ -73,16 +92,39 @@ class RunningRequest {
   // Ends the request, and tells its client nothing more, because the client
   // is going.
   virtual void Abandon() = 0;
+  // Ends the request as Abandon() does, once it has read what has come of
+  // the body, as Chrome's network service, whose URLLoader reads on into the
+  // body's pipe, ends a request when its loader goes: a body that has all
+  // come keeps its connection, and a read that waits closes it.
+  virtual void AbandonAfterReading() = 0;
+  // Ends the request as Abandon() does, and closes its connection, so that
+  // none of what is left of the response comes over it, as URLLoader's
+  // BlockResponseForOrb() calls URLRequest::AbortAndCloseConnection().
+  virtual void AbortAndCloseConnection() = 0;
+
+  // Ends the request once //net has sent it, or at once if it has, and tells
+  // its client nothing more, because the client is going: a dedicated worker
+  // that ends, whose loaders Chrome ends with it, though their end reaches the
+  // network service only after the worker's thread has gone, when a request
+  // that has started is on the wire. A body that streams, or a request in its
+  // preflight, ends at once, and one that //net has not sent within a second
+  // ends then. `on_end` runs once the request has ended, so that what it
+  // holds, such as its share of the keepalive limits, goes with it.
+  virtual void AbandonOnceSent(base::ScopedClosureRunner on_end) = 0;
 
   // Goes on to the request's end with no client, reading and dropping what
   // its response holds, because its client is going and the request outlives
   // it, as Chrome's KeepAliveURLLoader finishes a keepalive request after its
   // renderer has gone. `check_response` takes the place of the client's
   // CheckResponse(), so that the request's checks go on with it, as the
-  // network service's CORS checks go on without the renderer.
+  // network service's CORS checks go on without the renderer. A redirect
+  // that the client held is followed, or ends the request with
+  // `held_redirect_error` where that is not net::OK, as KeepAliveURLLoader
+  // refuses a redirect that its WillFollowRedirect() does not allow.
   // Upstream: content/browser/loader/keep_alive_url_loader.h
   virtual void Detach(
-      base::RepeatingCallback<int(const RequestEvent&)> check_response) = 0;
+      base::RepeatingCallback<int(const RequestEvent&)> check_response,
+      int held_redirect_error) = 0;
 
   // For a body that streams: goes on with a read of it that waits, now that
   // more of it, or its end, is in its channel. This may end the request.
@@ -91,6 +133,15 @@ class RunningRequest {
   // body's source failed, as a data pipe's producer that closes with an
   // error fails the upload in Chrome's network service.
   virtual void FailBody() = 0;
+  // The client has taken what OnUploadProgress() last told.
+  virtual void UploadProgressTaken() = 0;
+
+  // Follows the redirect that the client's HoldsRedirect() held.
+  virtual void FollowRedirect() = 0;
+  // Ends the request with `net_error` in place of following the redirect that
+  // the client's HoldsRedirect() held, as Chrome's browser ends one that its
+  // own checks refuse once the renderer has let it go.
+  virtual void RefuseRedirect(int net_error) = 0;
 
  protected:
   virtual ~RunningRequest() = default;

@@ -12,7 +12,9 @@
 // the playback until it has run.
 //
 // External entities and DTDs are never loaded (XMLNoExternalEntities), and
-// libxml2 opens no file: its input callbacks give nothing.
+// libxml2 opens no file: its input callbacks give nothing but what an XSLT
+// parse, whose XmlDocumentParserScope names a document, loads through that
+// document's window, as Blink's OpenFunc() does.
 //
 // Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser.cc
 // Upstream: third_party/blink/renderer/core/xml/parser/xml_document_parser.h
@@ -31,6 +33,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/xml_dom_builder.h"
 
+typedef struct _xmlDoc xmlDoc;
 typedef struct _xmlParserCtxt xmlParserCtxt;
 
 namespace mitto {
@@ -72,6 +75,9 @@ class LibxmlTreeBuilder final : public XmlReader {
 
   // Where libxml2 was when it read what plays back now, zero-based.
   MarkupPosition TextPosition() const override;
+  bool SawFirstElement() const override;
+  bool SawXslTransform() const override;
+  void Detach() override;
 
   // XMLDocumentParser::ParseDocumentFragment(): `source` as the children of
   // `fragment`, whose context is `context_element`, which may be null.
@@ -107,6 +113,23 @@ class LibxmlTreeBuilder final : public XmlReader {
   bool finished_ = false;
   bool is_xhtml_document_ = false;
 };
+
+// XMLDocumentParser::EnsureLibXMLInitialized(): libxml2 initialized once, with
+// input and output callbacks that open nothing.
+void EnsureLibxmlInitialized();
+
+// The name of the encoding that a std::u16string's bytes are in, as libxml2
+// names it: UTF-16 of the host's byte order.
+const char* Utf16EncodingName();
+
+// Blink's XmlDocPtrForString(): `source` read whole by libxml2 into a tree of
+// its own, as XSLT reads it, at `url`, with its errors going nowhere, and the
+// external entities and DTD that it names asked for by `document`'s window, or
+// by none for a null one. Null for an empty source or one that does not parse.
+// The caller frees it.
+xmlDoc* XmlDocPtrForString(Document* document,
+                           std::u16string_view source,
+                           const std::string& url);
 
 // Blink's CreateFragmentForInnerOuterHTML() for a document that is not HTML:
 // the nodes that `markup` makes as XML in `context`'s document, with no

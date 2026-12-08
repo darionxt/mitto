@@ -16,7 +16,17 @@ constexpr int kContextSecureIndex = 2;
 // execution context bound to it (execution_context.cc).
 constexpr int kContextCrossOriginIsolatedIndex = 3;
 
+ContextGoneCheck g_context_gone_check = nullptr;
+
 }  // namespace
+
+void SetContextGoneCheck(ContextGoneCheck check) {
+  g_context_gone_check = check;
+}
+
+bool IsContextGone(v8::Isolate* isolate, v8::Local<v8::Context> context) {
+  return g_context_gone_check && g_context_gone_check(isolate, context);
+}
 
 void SetSecureContext(v8::Local<v8::Context> context, bool secure) {
   context->SetEmbedderDataV2(
@@ -66,6 +76,22 @@ ReceiverRealmScope::ReceiverRealmScope(v8::Isolate* isolate,
   if (receiver->GetCreationContext(isolate).ToLocal(&receiver_context)) {
     receiver_ = receiver_context;
   }
+  PerIsolateData::From(isolate)->set_receiver_realm_scope(this);
+}
+
+ReceiverRealmScope::ReceiverRealmScope(v8::Isolate* isolate)
+    : isolate_(isolate),
+      outer_(PerIsolateData::From(isolate)->receiver_realm_scope()),
+      current_(isolate->GetCurrentContext()) {
+  PerIsolateData::From(isolate)->set_receiver_realm_scope(this);
+}
+
+ReceiverRealmScope::ReceiverRealmScope(v8::Isolate* isolate,
+                                       v8::Local<v8::Context> realm)
+    : isolate_(isolate),
+      outer_(PerIsolateData::From(isolate)->receiver_realm_scope()),
+      current_(isolate->GetCurrentContext()),
+      receiver_(realm) {
   PerIsolateData::From(isolate)->set_receiver_realm_scope(this);
 }
 

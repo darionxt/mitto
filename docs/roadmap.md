@@ -161,7 +161,7 @@ Goal: the rest of what pages commonly measure, and the first release with the Ru
 - WebCrypto on BoringSSL.
 - The Page process in Chromium's sandbox on every Host, with no access to files or the network of its own, as Chrome's renderers run ([ADR-0009](adr/0009-a-process-for-each-page.md)).
 - The Page API becomes public, with its reference in [api.md](api.md), and the release workflow puts the Page program in the wheel.
-- **Left out:** WebSocket, WebRTC, WebGPU's behaviour, media playback and the behaviour of service workers.
+- **Left out:** WebSocket, WebTransport, WebRTC, WebGPU's behaviour, media playback, the behaviour of service workers, and reading or writing the file system that `webkitRequestFileSystem()` opens.
 - **Exit:** the Parity Checks pass over the whole Script Fingerprint with every Known Gap written down, the Page process runs sandboxed on every Host, `pip install mitto` gives a working Runtime on every Host, and a minor version ships it with release notes.
 
 ## Cross-cutting rules

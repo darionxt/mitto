@@ -1,34 +1,89 @@
 #include "mitto/dom/frame.h"
 
+#include <algorithm>
 #include <string_view>
+#include <vector>
 
+#include "base/hash/hash.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
 
-namespace {
+Frame::Frame() = default;
+Frame::~Frame() = default;
 
-// Whether a sandbox attribute allows both scripts and the frame's origin, as
-// Blink's ParseSandboxPolicy() reads its tokens: split at HTML whitespace,
-// in any case.
-bool AllowsScriptsAndOrigin(std::u16string_view sandbox) {
-  bool scripts = false;
-  bool origin = false;
-  for (const std::u16string_view token :
-       base::SplitStringPiece(sandbox, u"\t\n\f\r ", base::KEEP_WHITESPACE,
-                              base::SPLIT_WANT_NONEMPTY)) {
-    scripts =
-        scripts || base::EqualsCaseInsensitiveASCII(token, u"allow-scripts");
-    origin =
-        origin || base::EqualsCaseInsensitiveASCII(token, u"allow-same-origin");
+RemoteWindow* Frame::RemoteWindowFor(const RendererProcess& viewer) {
+  std::erase_if(remote_windows_,
+                [](const cppgc::WeakPersistent<RemoteWindow>& window) {
+                  return !window;
+                });
+  for (const cppgc::WeakPersistent<RemoteWindow>& window : remote_windows_) {
+    if (IsInSameProcess(window->Viewer(), viewer)) {
+      return window.Get();
+    }
   }
-  return scripts && origin;
+  auto* const window =
+      bindings::MakeGarbageCollected<RemoteWindow>(viewer, DomWindow());
+  remote_windows_.emplace_back(window);
+  return window;
 }
 
-}  // namespace
+void Frame::DidShowDocument(Window& window) {
+  // A document of the parent's origin shares the parent's quota of
+  // fetchLater(), so the frame's element reserves none for it, as Document's
+  // constructor has HTMLFrameOwnerElement::MaybeClearDeferredFetchPolicy() do.
+  // Upstream: third_party/blink/renderer/core/fetch/fetch_later_util.cc
+  if (HTMLFrameOwnerElement* const owner = Owner()) {
+    const Window* const parent_window =
+        Parent() ? Parent()->DomWindow() : nullptr;
+    if (parent_window && window.GetSecurityOrigin().IsSameOriginWith(
+                             parent_window->GetSecurityOrigin())) {
+      owner->SetDeferredFetchPolicy(DeferredFetchPolicy::kDisabled);
+    }
+  }
+  const RendererProcess process = window.Process();
+  std::erase_if(remote_windows_,
+                [&](const cppgc::WeakPersistent<RemoteWindow>& remote_window) {
+                  if (!remote_window) {
+                    return true;
+                  }
+                  const bool replaced =
+                      IsInSameProcess(remote_window->Viewer(), process);
+                  remote_window->SetCurrentWindow(replaced ? nullptr : &window);
+                  return replaced;
+                });
+}
+
+Frame* Frame::Opener() const {
+  // A frame that has gone, whose window has lost it, opens nothing any more.
+  return opener_ && opener_->DomWindow() &&
+                 opener_->DomWindow()->GetFrame() == opener_.get()
+             ? opener_.get()
+             : nullptr;
+}
+
+void Frame::SetOpener(Frame* opener) {
+  opener_ = opener ? opener->opener_factory_.GetWeakPtr() : nullptr;
+}
+
+bool Frame::AddPolicyMessage(const std::string& text, bool discard_duplicate) {
+  constexpr size_t kMaxMessages = 1000;
+  const size_t hash = base::FastHash(text);
+  if (discard_duplicate && std::ranges::contains(policy_messages_, hash)) {
+    return false;
+  }
+  if (policy_messages_.size() == kMaxMessages) {
+    policy_messages_.pop_front();
+  }
+  policy_messages_.push_back(hash);
+  return true;
+}
 
 Frame& Frame::Top() {
   Frame* frame = this;
@@ -38,15 +93,50 @@ Frame& Frame::Top() {
   return *frame;
 }
 
+namespace {
+
+// Blink's FrameClient::InShadowTree(): whether the frame's element is in a
+// shadow tree.
+bool InShadowTree(const Frame& frame) {
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  return owner && owner->IsInShadowTree();
+}
+
+}  // namespace
+
 Frame* Frame::ScopedChild(std::u16string_view name) const {
   if (name.empty()) {
     return nullptr;
   }
   for (size_t index = 0; index < ChildCount(); ++index) {
     Frame* const child = ChildAt(index);
-    if (child->Name() == name) {
+    if (!InShadowTree(*child) && child->Name() == name) {
       return child;
     }
+  }
+  return nullptr;
+}
+
+size_t Frame::ScopedChildCount() const {
+  size_t count = 0;
+  for (size_t index = 0; index < ChildCount(); ++index) {
+    if (!InShadowTree(*ChildAt(index))) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+Frame* Frame::ScopedChild(size_t index) const {
+  for (size_t child_index = 0; child_index < ChildCount(); ++child_index) {
+    Frame* const child = ChildAt(child_index);
+    if (InShadowTree(*child)) {
+      continue;
+    }
+    if (index == 0) {
+      return child;
+    }
+    --index;
   }
   return nullptr;
 }
@@ -60,16 +150,14 @@ bool Frame::IsDescendantOf(const Frame& other) const {
   return false;
 }
 
-bool Frame::IsSandboxed() const {
-  for (const Frame* frame = this; frame; frame = frame->Parent()) {
-    const HTMLFrameOwnerElement* const owner = frame->Owner();
-    const std::u16string* const sandbox =
-        owner ? owner->FindAttribute(u"sandbox") : nullptr;
-    if (sandbox && !AllowsScriptsAndOrigin(*sandbox)) {
-      return true;
-    }
-  }
-  return false;
+SandboxFlags Frame::PendingSandboxFlags() const {
+  const HTMLFrameOwnerElement* const owner = Owner();
+  const Frame* const parent = Parent();
+  const Window* const window = parent ? parent->DomWindow() : nullptr;
+  return (owner ? owner->GetSandboxFlags() : SandboxFlags::kNone) |
+         (window && window->HasDocument()
+              ? window->GetDocument().GetSandboxFlags()
+              : SandboxFlags::kNone);
 }
 
 }  // namespace mitto

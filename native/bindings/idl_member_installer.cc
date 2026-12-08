@@ -8,6 +8,7 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/interface_table.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "v8/include/v8-container.h"
@@ -134,6 +135,15 @@ void ExposedConstructGetter(v8::Local<v8::Name> name,
   if (!info.Holder()->GetCreationContext(isolate).ToLocal(&context)) {
     context = isolate->GetCurrentContext();
   }
+  // None once that context has gone, as GetExposedInterfaceObject(),
+  // GetExposedNamespaceObject() and CreateLegacyFactoryFunctionFunction() give
+  // undefined for a ScriptState whose context is no longer valid: V8 then
+  // keeps undefined as the property's value, and only the constructs that a
+  // script read before stay.
+  if (IsContextGone(isolate, context)) {
+    info.GetReturnValue().SetUndefined();
+    return;
+  }
   // Made in that context, as V8PerContextData::ConstructorForTypeSlowCase()
   // enters it, so that what installs by the context, such as a member of an
   // isolated context alone, reads that context and not the caller's.
@@ -216,6 +226,7 @@ void InstallAttribute(v8::Isolate* isolate,
                       v8::PropertyAttribute attributes,
                       v8::SideEffectType getter_side_effect,
                       CrossOriginCheck getter_check,
+                      CrossOriginCheck setter_check,
                       v8::Local<v8::Value> data) {
   const v8::Local<v8::FunctionTemplate> getter_function =
       MemberFunction(isolate, getter, signature, base::StrCat({"get ", name}),
@@ -223,10 +234,53 @@ void InstallAttribute(v8::Isolate* isolate,
                      v8::ExceptionContext::kAttributeGet, getter_check, data);
   v8::Local<v8::FunctionTemplate> setter_function;
   if (setter) {
-    setter_function = MemberFunction(
-        isolate, setter, signature, base::StrCat({"set ", name}),
-        interface_name, 1, v8::SideEffectType::kHasSideEffect,
-        v8::ExceptionContext::kAttributeSet, CrossOriginCheck::kCheck, data);
+    setter_function =
+        MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
+                       interface_name, 1, v8::SideEffectType::kHasSideEffect,
+                       v8::ExceptionContext::kAttributeSet, setter_check, data);
+  }
+  target->SetAccessorProperty(ToV8StringFromUtf8(isolate, name),
+                              getter_function, setter_function, attributes);
+}
+
+v8::Local<v8::Private> WindowProxyCachedAccessor(v8::Isolate* isolate) {
+  return v8::Private::ForApi(
+      isolate,
+      v8::String::NewFromUtf8Literal(isolate, "CachedAccessor#WindowProxy"));
+}
+
+void InstallWindowProxyCachedAttribute(v8::Isolate* isolate,
+                                       v8::Local<v8::Template> target,
+                                       v8::Local<v8::Signature> signature,
+                                       const char* name,
+                                       const char* interface_name,
+                                       v8::FunctionCallback getter,
+                                       v8::FunctionCallback setter,
+                                       v8::PropertyAttribute attributes,
+                                       v8::SideEffectType getter_side_effect,
+                                       CrossOriginCheck getter_check,
+                                       CrossOriginCheck setter_check) {
+  // IDLMemberInstaller's CreateFunctionTemplate() for a cached accessor.
+  const v8::Local<v8::FunctionTemplate> getter_function =
+      v8::FunctionTemplate::NewWithCache(
+          isolate, getter, WindowProxyCachedAccessor(isolate),
+          v8::Local<v8::Value>(), signature, /*length=*/0, getter_side_effect);
+  getter_function->RemovePrototype();
+  getter_function->SetClassName(
+      ToV8StringFromUtf8(isolate, base::StrCat({"get ", name})));
+  getter_function->SetInterfaceName(
+      ToV8StringFromUtf8(isolate, interface_name));
+  getter_function->SetExceptionContext(v8::ExceptionContext::kAttributeGet);
+  if (getter_check == CrossOriginCheck::kCheck) {
+    getter_function->SetAcceptAnyReceiver(false);
+  }
+  v8::Local<v8::FunctionTemplate> setter_function;
+  if (setter) {
+    setter_function =
+        MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
+                       interface_name, 1, v8::SideEffectType::kHasSideEffect,
+                       v8::ExceptionContext::kAttributeSet, setter_check,
+                       v8::Local<v8::Value>());
   }
   target->SetAccessorProperty(ToV8StringFromUtf8(isolate, name),
                               getter_function, setter_function, attributes);
@@ -261,6 +315,7 @@ void InstallAttributeOnObject(v8::Isolate* isolate,
                               v8::PropertyAttribute attributes,
                               v8::SideEffectType getter_side_effect,
                               CrossOriginCheck getter_check,
+                              CrossOriginCheck setter_check,
                               v8::Local<v8::Value> data) {
   const v8::Local<v8::Function> getter_function =
       MemberFunction(isolate, getter, signature, base::StrCat({"get ", name}),
@@ -273,8 +328,7 @@ void InstallAttributeOnObject(v8::Isolate* isolate,
     setter_function =
         MemberFunction(isolate, setter, signature, base::StrCat({"set ", name}),
                        interface_name, 1, v8::SideEffectType::kHasSideEffect,
-                       v8::ExceptionContext::kAttributeSet,
-                       CrossOriginCheck::kCheck, data)
+                       v8::ExceptionContext::kAttributeSet, setter_check, data)
             ->GetFunction(context)
             .ToLocalChecked();
   }

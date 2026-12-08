@@ -3,32 +3,52 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_reactions.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/event_handler_attributes.h"
+#include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_stream.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/named_node_map.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/window.h"
 #include "url/gurl.h"
+#include "v8/include/v8-context.h"
 
 namespace mitto {
 
@@ -51,6 +71,52 @@ bool IsNameAttribute(const QualifiedName& name) {
   return !name.namespace_uri && name.local_name == u"name";
 }
 
+// Blink's Element::AttributeChanged() for the slot attribute, which every
+// element's runs.
+void SlotAttributeChanged(Element& element,
+                          const QualifiedName& name,
+                          const std::u16string* old_value,
+                          const std::u16string* new_value) {
+  if (!name.namespace_uri && name.local_name == u"slot") {
+    slot_assignment::SlotAttributeChanged(element, old_value, new_value);
+  }
+}
+
+// TreeScope::AddElementById() and RemoveElementById(): the observers of
+// the IDs in the tree whose root is `scope` hear of each change, as Blink's
+// registry of that tree tells them (id_target_observer.h). It reads copies,
+// as an observer may change what the pointers point to.
+void NotifyIdTargetObservers(Node& scope,
+                             const std::u16string* old_value,
+                             const std::u16string* new_value) {
+  IdTargetObserverRegistry* const registry =
+      IdTargetObserverRegistry::Of(scope, /*create=*/false);
+  if (!registry) {
+    return;
+  }
+  const std::u16string old_id = old_value ? *old_value : std::u16string();
+  const std::u16string new_id = new_value ? *new_value : std::u16string();
+  if (old_id == new_id) {
+    return;
+  }
+  if (!old_id.empty()) {
+    registry->NotifyObservers(old_id);
+  }
+  if (!new_id.empty()) {
+    registry->NotifyObservers(new_id);
+  }
+}
+
+// The same for an element of a shadow tree, whose IDs the document's tree
+// does not count.
+void NotifyIdTargetObserversInShadowTree(const Element& element,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  if (ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
+    NotifyIdTargetObservers(*shadow_root, old_value, new_value);
+  }
+}
+
 // Blink's IsElementReflectionAttribute(), of the attributes of no namespace.
 bool IsElementReflectionAttribute(const QualifiedName& name) {
   if (name.namespace_uri) {
@@ -70,13 +136,14 @@ QualifiedName AttributeOfNoNamespace(std::u16string_view name) {
 }
 
 // Blink's getElementByIdIncludingDisconnected(): the first element of `id` in
-// the tree of `element`, connected or not.
+// the tree of `element`, a document's, a shadow tree's or neither, connected
+// or not.
 Element* ElementByIdIncludingDisconnected(const Element& element,
                                           std::u16string_view id) {
   if (id.empty()) {
     return nullptr;
   }
-  if (element.IsConnected()) {
+  if (element.IsInDocumentTree()) {
     return element.GetDocument().GetElementById(std::u16string(id));
   }
   Node& root = element.TreeRoot();
@@ -92,10 +159,21 @@ Element* ElementByIdIncludingDisconnected(const Element& element,
   return nullptr;
 }
 
-// ElementIsDescendantOfShadowIncludingAncestor(), which with no shadow trees
-// is whether both are in one tree.
+// Blink's ElementIsDescendantOfShadowIncludingAncestor(): whether
+// `candidate` is in the tree of `element` or of one of the hosts that hold
+// it, so that an element of a shadow tree may name one of its host's tree but
+// not the other way around.
 bool InTreeOf(const Element& element, const Element& candidate) {
-  return &candidate.TreeRoot() == &element.TreeRoot();
+  const Node* const candidate_root = &candidate.TreeRoot();
+  const Node* element_root = &element.TreeRoot();
+  while (candidate_root != element_root) {
+    if (!element_root->IsShadowRoot()) {
+      return false;
+    }
+    element_root =
+        &static_cast<const ShadowRoot*>(element_root)->Host()->TreeRoot();
+  }
+  return true;
 }
 
 // Whether an attribute's value changed, null being none, as Blink compares
@@ -144,6 +222,83 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(class_list_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
+  visitor->Trace(shadow_root_);
+  visitor->Trace(custom_element_definition_);
+  visitor->Trace(reaction_queue_);
+  visitor->Trace(upgrade_candidate_of_);
+  visitor->Trace(custom_element_registry_);
+}
+
+mitto::CustomElementRegistry* Element::UpgradeCandidateOf() const {
+  return upgrade_candidate_of_.Get();
+}
+
+void Element::SetUpgradeCandidateOf(mitto::CustomElementRegistry* registry) {
+  upgrade_candidate_of_ = registry;
+}
+
+mitto::CustomElementRegistry* Element::CustomElementRegistry() const {
+  if (keeps_custom_element_registry_ &&
+      GetDocument().ScopedCustomElementRegistryUsed()) {
+    return custom_element_registry_.Get();
+  }
+  return custom_element::RegistryOfTree(*this);
+}
+
+void Element::SetCustomElementRegistry(RegistryAssignment assignment,
+                                       mitto::CustomElementRegistry* registry,
+                                       bool always_retain) {
+  if (assignment == RegistryAssignment::kInherit) {
+    return;
+  }
+  if (assignment == RegistryAssignment::kWait) {
+    registry = nullptr;
+  }
+  if (!always_retain && registry == custom_element::RegistryOfTree(*this)) {
+    ForgetCustomElementRegistry();
+    return;
+  }
+  custom_element_registry_ = registry;
+  keeps_custom_element_registry_ = true;
+  GetDocument().SetScopedCustomElementRegistryUsed();
+}
+
+void Element::ForgetCustomElementRegistry() {
+  custom_element_registry_ = nullptr;
+  keeps_custom_element_registry_ = false;
+}
+
+void Element::SetIsValue(const std::u16string& is_value) {
+  is_value_ = is_value;
+  if (custom_element_state_ == CustomElementState::kUncustomized &&
+      IsHTMLElement()) {
+    custom_element_state_ = CustomElementState::kUndefined;
+  }
+}
+
+CustomElementDefinition* Element::GetCustomElementDefinition() const {
+  return custom_element_definition_.Get();
+}
+
+void Element::SetCustomElementDefinition(CustomElementDefinition* definition) {
+  custom_element_definition_ = definition;
+  custom_element_state_ = CustomElementState::kCustom;
+}
+
+CustomElementReactionQueue* Element::GetReactionQueue() const {
+  return reaction_queue_.Get();
+}
+
+CustomElementReactionQueue& Element::EnsureReactionQueue() {
+  if (!reaction_queue_) {
+    reaction_queue_ =
+        bindings::MakeGarbageCollected<CustomElementReactionQueue>();
+  }
+  return *reaction_queue_;
+}
+
+void Element::ClearReactionQueue() {
+  reaction_queue_ = nullptr;
 }
 
 bool Element::IsHTMLElement() const {
@@ -199,17 +354,32 @@ std::optional<size_t> Element::FindAttributeIndex(
   return std::nullopt;
 }
 
+std::optional<size_t> Element::ValidateAttributeIndex(
+    std::optional<size_t> index,
+    const QualifiedName& name) const {
+  if (index && *index < attributes_.size() &&
+      attributes_[*index].name.Matches(name)) {
+    return index;
+  }
+  return FindAttributeIndex(name);
+}
+
 void Element::AppendAttributeInternal(const QualifiedName& name,
                                       const std::u16string& value,
                                       bool record) {
-  // Blink's WillModifyAttribute(): a record for observers, before the change.
+  // Blink's WillModifyAttribute(): a record for observers, and a custom
+  // element's attributeChangedCallback, before the change.
   if (record) {
     EnqueueAttributeMutation(*this, name, std::nullopt);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(*this, name, std::nullopt,
+                                                      value);
+    }
   }
   // It counts a new name before the change, and DidAddAttribute() a new ID
-  // after it.
-  const bool connected = IsConnected();
-  if (connected && IsNameAttribute(name)) {
+  // after it, for an element of a document tree, not of a shadow tree.
+  const bool in_document_tree = IsInDocumentTree();
+  if (in_document_tree && IsNameAttribute(name)) {
     UpdateName(nullptr, &value);
   }
   IncrementDomTreeVersion();
@@ -221,50 +391,75 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   const Attribute added = attributes_.back();
   UpdateNonce(added.name, &added.value);
   ForgetExplicitlySetElements(added.name);
+  SlotAttributeChanged(*this, added.name, nullptr, &added.value);
   AttributeChanged(added.name, nullptr, &added.value);
-  if (IsConnected() && IsIdAttribute(added.name)) {
+  StyleAttributeChanged(added.name, nullptr, added.value);
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
+  if (IsInDocumentTree() && IsIdAttribute(added.name)) {
     UpdateId(nullptr, &added.value);
+  } else if (IsIdAttribute(added.name) && IsInShadowTree()) {
+    NotifyIdTargetObserversInShadowTree(*this, nullptr, &added.value);
   }
 }
 
 void Element::SetAttributeValueInternal(size_t index,
                                         const std::u16string& value,
                                         bool record) {
-  // Blink's WillModifyAttribute(): a record for observers, before the change,
-  // also when the value stays the same.
+  // Blink's WillModifyAttribute(): a record for observers, and a custom
+  // element's attributeChangedCallback, before the change, also when the
+  // value stays the same.
   if (record) {
     EnqueueAttributeMutation(*this, attributes_[index].name,
                              attributes_[index].value);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(
+          *this, attributes_[index].name, attributes_[index].value, value);
+    }
   }
   // A name counts before the change, and DidModifyAttribute() an ID after it,
   // before the hook.
-  const bool connected = IsConnected();
-  if (connected && IsNameAttribute(attributes_[index].name)) {
+  const bool in_document_tree = IsInDocumentTree();
+  if (in_document_tree && IsNameAttribute(attributes_[index].name)) {
     const std::u16string old_name = attributes_[index].value;
     UpdateName(&old_name, &value);
   }
   IncrementDomTreeVersion();
   const std::u16string old_value =
       std::exchange(attributes_[index].value, value);
-  if (connected && IsIdAttribute(attributes_[index].name)) {
+  if (in_document_tree && IsIdAttribute(attributes_[index].name)) {
     UpdateId(&old_value, &attributes_[index].value);
+  } else if (IsIdAttribute(attributes_[index].name) && IsInShadowTree()) {
+    const std::u16string new_value = attributes_[index].value;
+    NotifyIdTargetObserversInShadowTree(*this, &old_value, &new_value);
   }
   // The hook reads a copy, as when one is added.
   const Attribute changed = attributes_[index];
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
+  SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
   AttributeChanged(changed.name, &old_value, &changed.value);
+  StyleAttributeChanged(changed.name, &old_value, changed.value);
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
 }
 
 void Element::RemoveAttributeInternal(size_t index, bool record) {
   if (record) {
     EnqueueAttributeMutation(*this, attributes_[index].name,
                              attributes_[index].value);
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      custom_element::EnqueueAttributeChangedCallback(
+          *this, attributes_[index].name, attributes_[index].value,
+          std::nullopt);
+    }
   }
   // A name goes before the change, and DidRemoveAttribute() takes an ID away
   // after it, before the hook.
-  const bool connected = IsConnected();
-  if (connected && IsNameAttribute(attributes_[index].name)) {
+  const bool in_document_tree = IsInDocumentTree();
+  if (in_document_tree && IsNameAttribute(attributes_[index].name)) {
     const std::u16string old_name = attributes_[index].value;
     UpdateName(&old_name, nullptr);
   }
@@ -276,12 +471,18 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   }
   const Attribute removed = std::move(attributes_[index]);
   attributes_.erase(attributes_.begin() + index);
-  if (connected && IsIdAttribute(removed.name)) {
+  if (in_document_tree && IsIdAttribute(removed.name)) {
     UpdateId(&removed.value, nullptr);
+  } else if (IsIdAttribute(removed.name) && IsInShadowTree()) {
+    NotifyIdTargetObserversInShadowTree(*this, &removed.value, nullptr);
   }
   UpdateNonce(removed.name, nullptr);
   ForgetExplicitlySetElements(removed.name);
+  SlotAttributeChanged(*this, removed.name, &removed.value, nullptr);
   AttributeChanged(removed.name, &removed.value, nullptr);
+  if (record) {
+    GetDocument().IncDOMTreeVersion();
+  }
 }
 
 ExplicitlySetAttrElement::ExplicitlySetAttrElement(std::u16string_view name,
@@ -420,6 +621,10 @@ v8::Local<v8::Value> Element::GetElementArrayAttribute(
     cached_attr_associated_elements_.push_back(cached);
   }
   cached->elements.clear();
+  // Of the receiver's realm, as Blink's bindings convert the frozen array
+  // with its ScriptState, even through another window's getter.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   std::vector<v8::Local<v8::Value>> wrappers;
   for (Element* element : *elements) {
     cached->elements.push_back(element);
@@ -458,6 +663,45 @@ void Element::SetElementArrayAttribute(
   }
 }
 
+namespace {
+
+// Whether the Page has ShadowRootReferenceTarget, or on an isolate without
+// the bindings' data, such as the tree builder's tests make, stable's setting.
+bool HasShadowRootReferenceTarget() {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(
+                          bindings::RuntimeFeature::kShadowRootReferenceTarget);
+}
+
+}  // namespace
+
+Element* Element::GetShadowReferenceTarget() const {
+  if (!shadow_root_ || !HasShadowRootReferenceTarget()) {
+    return nullptr;
+  }
+  Element* const target = shadow_root_->ReferenceTargetElement();
+  if (!target) {
+    return nullptr;
+  }
+  // The innermost target, when the target's own shadow root has one.
+  if (Element* const inner_target = target->GetShadowReferenceTarget()) {
+    return inner_target;
+  }
+  return target;
+}
+
+Element* Element::GetShadowReferenceTargetOrSelf() {
+  if (!shadow_root_ || !HasShadowRootReferenceTarget() ||
+      !shadow_root_->ReferenceTarget()) {
+    return this;
+  }
+  // A reference target that names no element stands for nothing.
+  Element* const target = shadow_root_->ReferenceTargetElement();
+  return target ? target->GetShadowReferenceTargetOrSelf() : nullptr;
+}
+
 Element::NamedItemType Element::GetNamedItemType() const {
   return NamedItemType::kNone;
 }
@@ -465,10 +709,55 @@ Element::NamedItemType Element::GetNamedItemType() const {
 Node::InsertionNotificationRequest Element::InsertedInto(
     Node& insertion_point) {
   Node::InsertedInto(insertion_point);
+  // An undefined element that is connected now tries its upgrade, whose
+  // reaction runs once the insertion's call returns. No script runs until
+  // then, so its place before the IDs changes nothing. It is connected if the
+  // insertion point is, and in the insertion point's tree unless it is in a
+  // shadow tree that moves with its host, so that neither needs a walk up
+  // from it, as Blink's flags and tree scopes need none.
+  // A custom element queues connectedCallback, or connectedMoveCallback in a
+  // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
+  // first, so that an element that queues nothing takes no walk.
+  if ((custom_element_state_ == CustomElementState::kCustom ||
+       custom_element_state_ == CustomElementState::kUndefined) &&
+      insertion_point.IsConnected()) {
+    if (custom_element_state_ == CustomElementState::kCustom) {
+      if (GetDocument().StatePreservingAtomicMoveInProgress()) {
+        custom_element::EnqueueConnectedMoveCallback(*this);
+      } else {
+        custom_element::EnqueueConnectedCallback(*this);
+      }
+    } else if (custom_element_state_ == CustomElementState::kUndefined) {
+      custom_element::TryToUpgrade(
+          *this, keeps_custom_element_registry_ &&
+                         GetDocument().ScopedCustomElementRegistryUsed()
+                     ? custom_element_registry_.Get()
+                 : IsNotifyingShadowTree()
+                     ? custom_element::RegistryOfTree(*this)
+                     : custom_element::RegistryOfTree(insertion_point));
+    }
+  }
+  // A registry that it kept while out of a tree, which RemovedFrom() or a
+  // move into this tree gave it, it needs not keep if it is this tree's, as
+  // Blink's Element::InsertedInto() forgets it.
+  if (keeps_custom_element_registry_ && custom_element_registry_ &&
+      GetDocument().ScopedCustomElementRegistryUsed() &&
+      (insertion_point.IsConnected() || insertion_point.IsInShadowTree()) &&
+      custom_element_registry_ ==
+          custom_element::RegistryOfTree(insertion_point)) {
+    ForgetCustomElementRegistry();
+  }
   // Blink's Element::InsertedInto(): an element that goes into a document's
   // tree adds its ID and then its name, copied, as what the document does
-  // with them may change the attributes.
-  if (!insertion_point.IsConnected()) {
+  // with them may change the attributes. One of a shadow tree adds neither
+  // to the document, but its tree's observers of its ID hear of it.
+  if (IsNotifyingShadowTree()) {
+    return InsertionNotificationRequest::kInsertionDone;
+  }
+  if (!insertion_point.IsInDocumentTree()) {
+    if (insertion_point.IsInShadowTree()) {
+      NotifyIdTargetObserversInShadowTree(*this, nullptr, FindAttribute(u"id"));
+    }
     return InsertionNotificationRequest::kInsertionDone;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -484,9 +773,37 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
+  // A custom element that leaves a document queues disconnectedCallback, but
+  // in a moveBefore(), which queues its callback on insertion.
+  if (custom_element_state_ == CustomElementState::kCustom &&
+      !GetDocument().StatePreservingAtomicMoveInProgress() &&
+      insertion_point.IsConnected()) {
+    custom_element::EnqueueDisconnectedCallback(*this);
+  }
+  // It keeps the registry that it had in the tree it leaves, which it takes
+  // with it wherever it goes, as Blink's Element::RemovedFrom() keeps it.
+  // Its tree is now its shadow tree, if a host took it out with it, or else
+  // one of its document, whose registry it had, which needs no walk up.
+  if (!keeps_custom_element_registry_ &&
+      GetDocument().ScopedCustomElementRegistryUsed() &&
+      (insertion_point.IsConnected() || insertion_point.IsInShadowTree())) {
+    custom_element_registry_ = IsNotifyingShadowTree()
+                                   ? custom_element::RegistryOfTree(*this)
+                                   : GetDocument().CustomElementRegistry();
+    keeps_custom_element_registry_ = true;
+  }
   // Element::RemovedFrom(): one that leaves a document's tree takes them
-  // away from the document it is still in.
-  if (!insertion_point.IsConnected()) {
+  // away from the document it is still in. One of a shadow tree that its
+  // host took out with it was in no document tree. The observers of the ID
+  // in a shadow tree that it leaves hear of it.
+  if (IsNotifyingShadowTree()) {
+    return;
+  }
+  if (!insertion_point.IsInDocumentTree()) {
+    if (ShadowRoot* const shadow_root =
+            insertion_point.ContainingShadowRoot()) {
+      NotifyIdTargetObservers(*shadow_root, FindAttribute(u"id"), nullptr);
+    }
     return;
   }
   if (const std::u16string* found = FindAttribute(u"id")) {
@@ -524,6 +841,7 @@ void Element::UpdateId(const std::u16string* old_value,
   if (new_value && !new_value->empty()) {
     document.AddElementById(*new_value);
   }
+  NotifyIdTargetObservers(document, old_value, new_value);
   const NamedItemType type = GetNamedItemType();
   if (type == NamedItemType::kNameOrId ||
       type == NamedItemType::kNameOrIdWithName) {
@@ -681,8 +999,16 @@ Attr* Element::GetAttributeNodeNS(
 
 Attr* Element::SetAttributeNode(Attr* attr,
                                 bindings::ExceptionState& exception_state) {
-  // Blink's Element::setAttributeNode().
-  const QualifiedName& name = attr->GetQualifiedName();
+  // Blink's Element::setAttributeNode(), which holds the node's value to
+  // Trusted Types first.
+  const QualifiedName name = attr->GetQualifiedName();
+  const bindings::TrustedString attr_value{attr->Value()};
+  std::u16string compliant;
+  const std::u16string& value = TrustedTypesCheckForAttribute(
+      *this, name, attr_value, compliant, exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   Attr* old_attr = AttrIfExists(name);
   if (old_attr == attr) {
     return attr;
@@ -694,7 +1020,6 @@ Attr* Element::SetAttributeNode(Attr* attr,
         "of another Element; attribute nodes must be explicitly cloned.");
     return nullptr;
   }
-  const std::u16string value = attr->Value();
   const std::optional<size_t> index = FindAttributeIndex(name);
   if (index) {
     if (old_attr) {
@@ -798,6 +1123,31 @@ void Element::SetAttributeWithoutValidation(const QualifiedName& name,
   AppendAttributeInternal(name, value);
 }
 
+void Element::SetAttributeWithValidation(
+    Attr& attribute,
+    const std::u16string& value,
+    bindings::ExceptionState& exception_state) {
+  // The DOM standard's "set an existing attribute value": the value that
+  // Trusted Types verify, which goes to the node alone if the check, which may
+  // run script, detached it, and nowhere if it moved to another element.
+  const QualifiedName name = attribute.GetQualifiedName();
+  const bindings::TrustedString unverified_value{value};
+  std::u16string compliant;
+  const std::u16string& verified_value = TrustedTypesCheckForAttribute(
+      *this, name, unverified_value, compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  if (!attribute.OwnerElement()) {
+    attribute.SetValue(verified_value, exception_state);
+    return;
+  }
+  if (attribute.OwnerElement() != this) {
+    return;
+  }
+  SetAttributeWithoutValidation(name, verified_value);
+}
+
 void Element::SetSynchronizedLazyAttribute(const QualifiedName& name,
                                            const std::u16string& value) {
   if (const std::optional<size_t> index = FindAttributeIndex(name)) {
@@ -820,26 +1170,41 @@ void Element::RemoveAttribute(const QualifiedName& name) {
 }
 
 void Element::SetAttribute(const std::u16string& name,
-                           const std::u16string& value,
+                           const bindings::TrustedString& trusted_value,
                            bindings::ExceptionState& exception_state) {
   if (!IsValidAttributeLocalName(name)) {
     ThrowInvalidAttributeName(name, exception_state);
     return;
   }
   // Blink's SetAttributeHinted(): the attribute that the qualified name
-  // finds, or a new one of no namespace.
+  // finds, or a new one of no namespace, whose value Trusted Types check.
   const std::u16string lookup = AttributeNameForLookup(name);
-  if (const std::optional<size_t> index =
-          FindAttributeIndexHinted(name, lookup)) {
-    SetAttributeValueInternal(*index, value);
+  std::optional<size_t> index = FindAttributeIndexHinted(name, lookup);
+  const QualifiedName q_name =
+      index ? attributes_[*index].name : QualifiedName{.local_name = lookup};
+  const std::u16string* value = &trusted_value.value;
+  std::u16string compliant;
+  // Only an attribute that takes a trusted type is checked, which may run the
+  // default policy, and with it script that changes the attributes.
+  const AttributeTrustedType data = TrustedTypeOfAttribute(*this, q_name);
+  if (data.type != bindings::TrustedString::Type::kNone) [[unlikely]] {
+    value = &TrustedTypesCheckForAttribute(*this, q_name, data, trusted_value,
+                                           compliant, exception_state);
+    if (exception_state.HadException()) {
+      return;
+    }
+    index = ValidateAttributeIndex(index, q_name);
+  }
+  if (index) {
+    SetAttributeValueInternal(*index, *value);
     return;
   }
-  AppendAttributeInternal(QualifiedName{.local_name = lookup}, value);
+  AppendAttributeInternal(q_name, *value);
 }
 
 void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
                              const std::u16string& qualified_name,
-                             const std::u16string& value,
+                             const bindings::TrustedString& trusted_value,
                              bindings::ExceptionState& exception_state) {
   // Blink's ParseAttributeName().
   const std::optional<QualifiedName> name = QualifiedName::Parse(
@@ -853,6 +1218,12 @@ void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
         "NamespaceError",
         base::StrCat({"'", base::UTF16ToUTF8(namespace_uri.value_or(u"")),
                       "' is an invalid namespace for attributes."}));
+    return;
+  }
+  std::u16string compliant;
+  const std::u16string& value = TrustedTypesCheckForAttribute(
+      *this, *name, trusted_value, compliant, exception_state);
+  if (exception_state.HadException()) {
     return;
   }
   SetAttributeWithoutValidation(*name, value);
@@ -1078,25 +1449,627 @@ std::u16string Element::OuterHTML() const {
 std::u16string Element::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {
-  return SerializeChildren(*this);
+  return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,
+                                  bindings::ExceptionState& exception_state) {
+  // Blink's Element::attachShadow(). The registry is the one given, which a
+  // page may give as null to wait for a scoped one, or else the document's;
+  // a window's must be this document's, which a frame's window's is not.
+  mitto::CustomElementRegistry* const registry =
+      init.custom_element_registry ? *init.custom_element_registry
+                                   : GetDocument().CustomElementRegistry();
+  if (registry && registry->IsGlobalRegistry() &&
+      registry != GetDocument().CustomElementRegistry()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The registry provided is a global registry from another document");
+    return nullptr;
+  }
+  // ErrorMessageForAttachShadow(), not for a declarative one.
+  if (!CanAttachShadowRoot()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError", "This element does not support attachShadow");
+    return nullptr;
+  }
+  if (ShadowDisabledByDefinition()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "attachShadow() is disabled by disabledFeatures static field.");
+    return nullptr;
+  }
+  const ShadowRootMode mode =
+      init.mode == u"open" ? ShadowRootMode::kOpen : ShadowRootMode::kClosed;
+  if (shadow_root_) {
+    if (!shadow_root_->IsDeclarativeShadowRoot()) {
+      exception_state.ThrowDOMException(
+          "NotSupportedError",
+          "Shadow root cannot be created on a host which already hosts a "
+          "shadow tree.");
+      return nullptr;
+    }
+    if (shadow_root_->GetMode() != mode) {
+      exception_state.ThrowDOMException(
+          "NotSupportedError",
+          "The requested mode does not match the existing declarative shadow "
+          "root's mode");
+      return nullptr;
+    }
+  }
+  // A declarative root that this takes over keeps whether it is available to
+  // element internals, as Blink sets that only for a new root.
+  const bool new_root = !shadow_root_;
+  ShadowRoot& shadow_root = AttachShadowRootInternal(
+      mode, init.delegates_focus.value_or(false),
+      init.slot_assignment == u"manual" ? SlotAssignmentMode::kManual
+                                        : SlotAssignmentMode::kNamed,
+      ShadowRoot::Resolve(registry, RegistryAssignment::kWait), registry,
+      init.serializable.value_or(false), init.clonable.value_or(false),
+      init.reference_target.value_or(std::nullopt));
+  // A second attachShadow() fails, as for a root that it attached.
+  shadow_root.SetIsDeclarativeShadowRoot(false);
+  // The steps' 7: a new root that an undefined or failed element takes is
+  // not ElementInternals.shadowRoot's.
+  if (new_root) {
+    shadow_root.SetAvailableToElementInternals(
+        custom_element_state_ == CustomElementState::kUncustomized ||
+        custom_element_state_ == CustomElementState::kCustom ||
+        custom_element_state_ == CustomElementState::kPreCustomized);
+  }
+  return &shadow_root;
+}
+
+bool Element::AttachDeclarativeShadowRoot(
+    std::u16string_view mode_string,
+    bool delegates_focus,
+    SlotAssignmentMode slotting,
+    bool serializable,
+    bool clonable,
+    const std::optional<std::u16string>& reference_target,
+    bool waiting_for_scoped_registry) {
+  // ErrorMessageForAttachShadow() for a declarative one, whose error goes to
+  // the console.
+  const char* error = nullptr;
+  const bool open = base::EqualsCaseInsensitiveASCII(mode_string, u"open");
+  if (!CanAttachShadowRoot()) {
+    error = "This element does not support attachShadow";
+  } else if (ShadowDisabledByDefinition()) {
+    error = "attachShadow() is disabled by disabledFeatures static field.";
+  } else if (!open &&
+             !base::EqualsCaseInsensitiveASCII(mode_string, u"closed")) {
+    error =
+        "Invalid declarative shadowrootmode attribute value. Valid values "
+        "are \"open\" and \"closed\".";
+  } else if (shadow_root_) {
+    error = "A second declarative shadow root cannot be created on a host.";
+  }
+  if (error) {
+    if (Window* const window = GetDocument().DefaultView()) {
+      window->AddConsoleMessage(ConsoleLevel::kError, error);
+    }
+    return false;
+  }
+  // The window's registry, or for a document of no window, that of whatever
+  // window's document it will be in, unless the template waits for a scoped
+  // one.
+  mitto::CustomElementRegistry* const registry =
+      waiting_for_scoped_registry ? nullptr
+                                  : GetDocument().WindowCustomElementRegistry();
+  const RegistryAssignment assignment =
+      waiting_for_scoped_registry
+          ? RegistryAssignment::kWait
+          : ShadowRoot::Resolve(registry, RegistryAssignment::kInherit);
+  ShadowRoot& shadow_root = AttachShadowRootInternal(
+      open ? ShadowRootMode::kOpen : ShadowRootMode::kClosed, delegates_focus,
+      slotting, assignment, registry, serializable, clonable, reference_target);
+  shadow_root.SetIsDeclarativeShadowRoot(true);
+  shadow_root.SetAvailableToElementInternals(true);
+  // A shadowrootcustomelementregistry attribute keeps the root's registry
+  // null until initialize() gives it one, adoption too.
+  if (waiting_for_scoped_registry) {
+    shadow_root.SetKeepCustomElementRegistryNull(true);
+    GetDocument().SetScopedCustomElementRegistryUsed();
+  }
+  return true;
+}
+
+ShadowRoot* Element::OpenShadowRoot() const {
+  return shadow_root_ && shadow_root_->IsOpen() ? shadow_root_.Get() : nullptr;
+}
+
+bool Element::ShadowDisabledByDefinition() const {
+  // ErrorMessageForAttachShadow(): an element that may be custom whose
+  // registry's definition of its name disables shadow roots.
+  if (custom_element_state_ == CustomElementState::kUncustomized ||
+      (!is_value_ && !IsValidCustomElementName(LocalName()))) {
+    return false;
+  }
+  mitto::CustomElementRegistry* const registry =
+      custom_element::RegistryOf(*this);
+  CustomElementDefinition* const definition =
+      registry
+          ? registry->DefinitionForName(is_value_ ? *is_value_ : LocalName())
+          : nullptr;
+  return definition && definition->DisableShadow();
+}
+
+bool Element::CanAttachShadowRoot() const {
+  static constexpr std::u16string_view kValidShadowHostNames[] = {
+      u"article", u"aside", u"blockquote", u"body", u"div",     u"footer",
+      u"h1",      u"h2",    u"h3",         u"h4",   u"h5",      u"h6",
+      u"header",  u"nav",   u"main",       u"p",    u"section", u"span",
+  };
+  // ShadowRootNamespaceCheck, which refuses an element of another namespace,
+  // is off for stable, so an SVG element named div takes one too.
+  if (!IsHTMLElement()) {
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+    if (features && features->IsEnabled(
+                        bindings::RuntimeFeature::kShadowRootNamespaceCheck)) {
+      return false;
+    }
+  }
+  // A custom element is of the HTML namespace, as Blink's IsCustomElement()
+  // says.
+  return (IsHTMLElement() && IsValidCustomElementName(LocalName())) ||
+         std::ranges::find(kValidShadowHostNames, LocalName()) !=
+             std::end(kValidShadowHostNames);
+}
+
+ShadowRoot& Element::AttachShadowRootInternal(
+    ShadowRootMode mode,
+    bool delegates_focus,
+    SlotAssignmentMode slotting,
+    RegistryAssignment registry_assignment,
+    mitto::CustomElementRegistry* registry,
+    bool serializable,
+    bool clonable,
+    const std::optional<std::u16string>& reference_target) {
+  // A declarative shadow root that a page's attachShadow() takes over loses
+  // its children, and keeps its options.
+  if (shadow_root_) {
+    shadow_root_->RemoveChildren();
+    return *shadow_root_;
+  }
+  // CreateAndAttachShadowRoot(), and then the options.
+  shadow_root_ =
+      bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
+  // Its children leave the flat tree, but for those that a slot takes.
+  GetDocument().IncFlatTreeVersion();
+  shadow_root_->SetDelegatesFocus(delegates_focus);
+  shadow_root_->SetIsDeclarativeShadowRoot(false);
+  shadow_root_->SetCustomElementRegistry(registry_assignment, registry);
+  shadow_root_->SetSerializable(serializable);
+  shadow_root_->SetClonable(clonable);
+  shadow_root_->SetReferenceTarget(reference_target);
+  return *shadow_root_;
+}
+
+void Element::CloneShadowRootInto(Element& copy) const {
+  if (!shadow_root_ || !shadow_root_->Clonable()) {
+    return;
+  }
+  // A window's registry becomes the effective global one of the copy's
+  // document, and a root that waits for a scoped one still waits.
+  mitto::CustomElementRegistry* registry =
+      shadow_root_->CustomElementRegistry();
+  if (registry && registry->IsGlobalRegistry()) {
+    registry = copy.GetDocument().EffectiveGlobalCustomElementRegistry();
+  }
+  const RegistryAssignment assignment =
+      shadow_root_->IsWaitingForScopedRegistry()
+          ? RegistryAssignment::kWait
+          : ShadowRoot::Resolve(registry, RegistryAssignment::kInherit);
+  ShadowRoot& copy_root = copy.AttachShadowRootInternal(
+      shadow_root_->GetMode(), shadow_root_->DelegatesFocus(),
+      shadow_root_->GetSlotAssignmentMode(), assignment, registry,
+      shadow_root_->Serializable(),
+      /*clonable=*/true, shadow_root_->ReferenceTarget());
+  copy_root.SetIsDeclarativeShadowRoot(shadow_root_->IsDeclarativeShadowRoot());
+  copy_root.SetAvailableToElementInternals(
+      shadow_root_->IsAvailableToElementInternals());
+  copy_root.SetKeepCustomElementRegistryNull(
+      shadow_root_->ShouldKeepCustomElementRegistryNull());
+  // The shadow tree's copies take no fallback registry.
+  for (Node* child = shadow_root_->FirstChild(); child;
+       child = child->NextSibling()) {
+    child->CloneInto(copy.GetDocument(), true, &copy_root,
+                     /*fallback_registry=*/nullptr);
+  }
 }
 
 NodeVector Element::ParseFragment(const std::u16string& html,
                                   Element& context,
                                   bindings::ExceptionState& exception_state) {
-  // A document that is not HTML parses markup as XML, on libxml2.
-  if (!GetDocument().IsHTMLDocument()) {
-    return ParseXmlFragment(context, html, exception_state);
-  }
-  return ParseHtmlFragment(context, html);
+  return ParseFragment(html, context,
+                       FragmentParserOptions(context).fragment_registry,
+                       exception_state);
 }
 
-void Element::SetInnerHTML(const std::u16string& html,
+NodeVector Element::ParseFragment(const std::u16string& html,
+                                  Element& context,
+                                  mitto::CustomElementRegistry* registry,
+                                  bindings::ExceptionState& exception_state) {
+  return ParseFragment(html, context, registry, HtmlSettingOptions(),
+                       exception_state);
+}
+
+NodeVector Element::ParseFragment(const std::u16string& html,
+                                  Element& context,
+                                  mitto::CustomElementRegistry* registry,
+                                  const HtmlSettingOptions& settings,
+                                  bindings::ExceptionState& exception_state) {
+  // A document that is not HTML parses markup as XML, on libxml2, and takes
+  // no declarative shadow roots afterwards, as Blink's
+  // ParseHTMLFragmentInternal() sets it for any fragment.
+  if (!GetDocument().IsHTMLDocument()) {
+    (context.HasHTMLTagName(u"template")
+         ? static_cast<HTMLTemplateElement&>(context).Content()->GetDocument()
+         : context.GetDocument())
+        .SetAllowDeclarativeShadowRoots(false);
+    return ParseXmlFragment(context, html, exception_state);
+  }
+  // A Sanitizer of the options parses inert, of no registry, as the
+  // HTML-setting methods' parse does (ParseFragmentForHTMLMethod()).
+  std::optional<StreamingSanitizer> sanitizer = CreateStreamingSanitizer(
+      SanitizerConfiguration::Mode::kUnsafe, settings, exception_state);
+  if (exception_state.HadException()) {
+    return NodeVector();
+  }
+  HtmlParserOptions options = FragmentParserOptions(context);
+  options.fragment_registry = sanitizer ? nullptr : registry;
+  options.sanitizer = sanitizer ? &*sanitizer : nullptr;
+  return ParseHtmlFragment(context, html, options,
+                           settings.run_scripts
+                               ? FragmentScripts::kRunnable
+                               : FragmentScripts::kAlreadyStarted);
+}
+
+namespace {
+
+// Blink's HasNonInBodyInsertionMode(): whether the element's children are
+// parsed in another insertion mode than "in body", so that empty markup still
+// goes through the parser.
+bool HasNonInBodyInsertionMode(const Element& element) {
+  static constexpr std::u16string_view kNames[] = {
+      u"caption",  u"col",    u"colgroup", u"frameset", u"head",
+      u"html",     u"select", u"table",    u"tbody",    u"td",
+      u"template", u"tfoot",  u"th",       u"thead",    u"tr",
+  };
+  return element.IsHTMLElement() &&
+         std::ranges::find(kNames, element.LocalName()) != std::end(kNames);
+}
+
+}  // namespace
+
+void Element::SetInnerHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
-  const NodeVector nodes = ParseFragment(html, *this, exception_state);
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForLegacyFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "innerHTML", !GetDocument().IsHTMLDocument(), compliant_html,
+      exception_state);
   if (exception_state.HadException()) {
     return;
   }
+  // Blink's SetInnerHTMLInternal(): empty markup clears the children as
+  // textContent does, with no fragment parse, which would set the document's
+  // declarative flag.
+  if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    return;
+  }
+  const NodeVector nodes =
+      ParseFragment(html, *this, FragmentParserOptions(*this).fragment_registry,
+                    resolved_options, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  ReplaceChildrenWithNodes(nodes);
+}
+
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
+                            bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
+}
+
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
+                            const bindings::SetHTMLUnsafeOptions& options,
+                            bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
+}
+
+void Element::SetHTMLUnsafe(const bindings::TrustedString& trusted_html,
+                            TrustedHTMLParserOptions* options,
+                            bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(*options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "setHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetHTMLInternal(html, /*safe=*/false, resolved_options, exception_state);
+}
+
+void Element::SetHTML(const std::u16string& html,
+                      const bindings::SetHTMLOptions& options,
+                      bindings::ExceptionState& exception_state) {
+  SetHTMLInternal(html, /*safe=*/true, HtmlSettingOptions(options),
+                  exception_state);
+}
+
+void Element::AppendHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::AppendHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "appendHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kAppend, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+void Element::PrependHTML(const std::u16string& html,
+                          const bindings::SetHTMLOptions& options,
+                          bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::PrependHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "prependHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kPrepend, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+void Element::BeforeHTML(const std::u16string& html,
+                         const bindings::SetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::BeforeHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "beforeHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+void Element::AfterHTML(const std::u16string& html,
+                        const bindings::SetHTMLOptions& options,
+                        bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::AfterHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "afterHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+void Element::ReplaceWithHTML(const std::u16string& html,
+                              const bindings::SetHTMLOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void Element::ReplaceWithHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "replaceWithHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+WritableStream* Element::StreamHTML(const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceChildren,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceChildren,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAppendHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAppend,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAppendHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAppend,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamPrependHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kPrepend,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamPrependHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kPrepend,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamBeforeHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamBeforeHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAfterHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamAfterHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamReplaceWithHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* Element::StreamReplaceWithHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+void Element::SetHTMLInternal(const std::u16string& html,
+                              bool safe,
+                              const HtmlSettingOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  // The same shortcut for empty markup as innerHTML's, before the options
+  // make any Sanitizer.
+  if (html.empty() && !HasNonInBodyInsertionMode(*this)) {
+    const ChildListMutationScope mutation(*this);
+    RemoveChildren();
+    return;
+  }
+  const std::optional<NodeVector> nodes =
+      ParseFragmentForHTMLMethod(*this, html,
+                                 safe ? SanitizerConfiguration::Mode::kSafe
+                                      : SanitizerConfiguration::Mode::kUnsafe,
+                                 options, exception_state);
+  if (nodes) {
+    ReplaceChildrenWithNodes(*nodes);
+  }
+}
+
+void Element::ReplaceChildrenWithNodes(const NodeVector& nodes) {
   // A template's markup goes into its contents.
   Node& container =
       HasHTMLTagName(u"template")
@@ -1111,8 +2084,17 @@ void Element::SetInnerHTML(const std::u16string& html,
   }
 }
 
-void Element::SetOuterHTML(const std::u16string& html,
+void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
                            bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForLegacyFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "outerHTML", !GetDocument().IsHTMLDocument(), compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   Node* const parent = ParentNode();
   if (!parent) {
     return;
@@ -1124,13 +2106,19 @@ void Element::SetOuterHTML(const std::u16string& html,
     return;
   }
   // A fragment's child parses in a new body element, as Blink's
-  // setOuterHTML() and the HTML Standard have it.
+  // setOuterHTML() and the HTML Standard have it. The elements take the
+  // registry of where they go: the parent's, or its tree's.
   const cppgc::Persistent<Element> context(
       parent->IsElementNode()
           ? static_cast<Element*>(parent)
           : GetDocument().CreateElement(html_names::kXhtmlNamespace,
                                         std::nullopt, u"body"));
-  const NodeVector nodes = ParseFragment(html, *context, exception_state);
+  mitto::CustomElementRegistry* const registry =
+      parent->IsElementNode()
+          ? static_cast<Element*>(parent)->CustomElementRegistry()
+          : custom_element::RegistryOfTree(*parent);
+  const NodeVector nodes = ParseFragment(html, *context, registry,
+                                         resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -1215,8 +2203,17 @@ void Element::InsertAdjacentText(const std::u16string& where,
 }
 
 void Element::InsertAdjacentHTML(const std::u16string& position,
-                                 const std::u16string& text,
+                                 const bindings::TrustedString& trusted_text,
                                  bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options;
+  std::u16string compliant_text;
+  const std::u16string& text = TrustedTypesCheckForFragment(
+      trusted_text, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Element", "insertAdjacentHTML", !GetDocument().IsHTMLDocument(),
+      compliant_text, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   // Blink's ContextNodeForInsertion() and InsertAdjacentHTMLInternal(): a
   // parent that is not an element, or the html element of an HTML document,
   // parses in a new body element.
@@ -1248,7 +2245,14 @@ void Element::InsertAdjacentHTML(const std::u16string& position,
       needs_body ? GetDocument().CreateElement(html_names::kXhtmlNamespace,
                                                std::nullopt, u"body")
                  : static_cast<Element*>(context_node));
-  const NodeVector nodes = ParseFragment(text, *context, exception_state);
+  // The elements take the registry of where they go, as Blink's
+  // insertAdjacentHTML() gives it: the context node's, or its tree's.
+  mitto::CustomElementRegistry* const registry =
+      context_node->IsElementNode()
+          ? static_cast<Element*>(context_node)->CustomElementRegistry()
+          : custom_element::RegistryOfTree(*context_node);
+  const NodeVector nodes = ParseFragment(text, *context, registry,
+                                         resolved_options, exception_state);
   if (exception_state.HadException()) {
     return;
   }
@@ -1275,11 +2279,53 @@ int32_t Element::DefaultTabIndex() const {
   return -1;
 }
 
+namespace {
+
+// The innermost CloneFallbackRegistryScope, which a clone of a tree sets for
+// each element that it copies.
+constinit Element::CloneFallbackRegistryScope* g_clone_fallback_registry_scope =
+    nullptr;
+
+}  // namespace
+
+Element::CloneFallbackRegistryScope::CloneFallbackRegistryScope(
+    mitto::CustomElementRegistry* fallback)
+    : fallback_(fallback), outer_(g_clone_fallback_registry_scope) {
+  g_clone_fallback_registry_scope = this;
+}
+
+Element::CloneFallbackRegistryScope::~CloneFallbackRegistryScope() {
+  g_clone_fallback_registry_scope = outer_;
+}
+
+// static
+mitto::CustomElementRegistry* Element::CloneFallbackRegistryScope::Current() {
+  return g_clone_fallback_registry_scope
+             ? g_clone_fallback_registry_scope->fallback_.Get()
+             : nullptr;
+}
+
 Node* Element::CloneWithoutChildren(Document& document) const {
-  Element* const copy = document.CreateElement(
-      tag_name_.namespace_uri, tag_name_.prefix, tag_name_.local_name);
+  // Blink's Element::Clone(): the copy's registry is the element's, or the
+  // fallback for none, and a window's becomes the effective global one of
+  // the copy's document.
+  mitto::CustomElementRegistry* registry = CustomElementRegistry();
+  if (!registry) {
+    registry = CloneFallbackRegistryScope::Current();
+  }
+  if (registry && registry->IsGlobalRegistry()) {
+    registry = document.EffectiveGlobalCustomElementRegistry();
+  }
+  // An HTML element's is value goes into its creation, which looks its
+  // definition up with it, as Blink's CloneWithoutAttributesAndChildren()
+  // gives it.
+  Element* const copy =
+      document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
+                             tag_name_.local_name, is_value_, registry);
   copy->attributes_ = attributes_;
-  copy->is_value_ = is_value_;
+  if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
+    copy->SetIsValue(*is_value_);
+  }
   // Element::CloneAttributesFrom() copies a nonce that is set.
   if (nonce_) {
     copy->nonce_ = nonce_;
@@ -1287,7 +2333,13 @@ Node* Element::CloneWithoutChildren(Document& document) const {
              nonce && !nonce->empty()) {
     copy->nonce_ = *nonce;
   }
-  copy->DidCloneAttributes();
+  {
+    const CloningAttributesScope cloning;
+    copy->DidCloneAttributes();
+  }
+  if (!attributes_.empty()) {
+    document.IncDOMTreeVersion();
+  }
   return copy;
 }
 
@@ -1301,6 +2353,58 @@ void Element::UpdateNonce(const QualifiedName& name,
   } else if (!value->empty()) {
     nonce_ = *value;
   }
+}
+
+namespace {
+
+// Whether SetInlineStyleProperties() runs.
+bool g_setting_inline_style_properties = false;
+
+}  // namespace
+
+void Element::SetInlineStyleProperties(const std::u16string& style) {
+  const base::AutoReset<bool> setting(&g_setting_inline_style_properties, true);
+  SetAttributeWithoutValidation(u"style", style);
+}
+
+void Element::StyleAttributeChanged(const QualifiedName& name,
+                                    const std::u16string* old_value,
+                                    const std::u16string& value) {
+  // Element::AttributeChanged(): the style attribute of a styled element,
+  // unless its value stays the same, or it synchronizes properties that
+  // were set.
+  if (g_setting_inline_style_properties || name.namespace_uri ||
+      name.local_name != u"style" ||
+      (tag_name_.namespace_uri != html_names::kXhtmlNamespace &&
+       tag_name_.namespace_uri != html_names::kSvgNamespace &&
+       tag_name_.namespace_uri != html_names::kMathMlNamespace) ||
+      (old_value && *old_value == value)) {
+    return;
+  }
+  // IsStyleAttributeChangeAllowed(). CSP is bypassed for an element in a
+  // user agent shadow tree, of which a Page has none. Without policies, which
+  // allow everything, nothing more is asked, so the parser's style attributes
+  // cost nothing.
+  Window* const context = GetDocument().ExecutionContextWindow();
+  if (!context) {
+    return;
+  }
+  ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
+  if (csp->GetParsedPolicies().empty()) {
+    return;
+  }
+  // The parser's place while it parses and no write() runs, and none
+  // otherwise.
+  ContentSecurityPolicy::ContextLocation location;
+  Document& document = GetDocument();
+  if (const std::optional<MarkupPosition> position =
+          document.ParserPositionOutsideWrite()) {
+    location = {.url = document.url(),
+                .line = position->line + 1,
+                .column = position->column + 1};
+  }
+  csp->AllowInline(ContentSecurityPolicy::InlineType::kStyleAttribute, this,
+                   value, std::u16string_view(), location);
 }
 
 void Element::HideNonce() {
@@ -1325,6 +2429,11 @@ void Element::HideNonce() {
 void Element::DidMoveToNewDocument(Document& old_document) {
   for (Attr* const attr : attr_nodes_.ToVector()) {
     attr->SetTreeDocument(GetDocument());
+  }
+  // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
+  // adoptedCallback.
+  if (custom_element_state_ == CustomElementState::kCustom) {
+    custom_element::EnqueueAdoptedCallback(*this, old_document, GetDocument());
   }
 }
 

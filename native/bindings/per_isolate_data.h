@@ -11,6 +11,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -94,6 +95,13 @@ class PerIsolateData {
                               v8::Local<v8::Object> receiver,
                               const std::u16string& type,
                               v8::Local<v8::Value> handler) = nullptr;
+    // [HTMLConstructor]: the HTMLElement() call of a custom element's
+    // constructor, of an element of `wrapper_type_info`'s interface, which
+    // the DOM's custom elements answer. Without it, the call throws "Illegal
+    // constructor", as with no custom element defined for new.target.
+    void (*html_constructor)(const v8::FunctionCallbackInfo<v8::Value>& info,
+                             const WrapperTypeInfo& wrapper_type_info) =
+        nullptr;
   };
 
   // A dictionary being converted, and the member it reads.
@@ -173,6 +181,19 @@ class PerIsolateData {
       v8::Isolate* isolate,
       const ExposedConstructInfo& construct);
 
+  // The template of the function that a caller of another origin gets for a
+  // [CrossOrigin] member, which `key` names, or an empty handle before
+  // AddCrossOriginFunctionTemplate() has given it one, as Blink's
+  // V8PerIsolateData keeps them for GetCrossOriginFunction()
+  // (cross_origin_properties.h).
+  v8::Local<v8::FunctionTemplate> FindCrossOriginFunctionTemplate(
+      v8::Isolate* isolate,
+      const void* key) const;
+  void AddCrossOriginFunctionTemplate(
+      v8::Isolate* isolate,
+      const void* key,
+      v8::Local<v8::FunctionTemplate> function_template);
+
   // Whether `value` is an object of the interface or of one that inherits from
   // it.
   bool HasInstance(v8::Isolate* isolate,
@@ -201,8 +222,15 @@ class PerIsolateData {
   bool FirstReachOfKnownGap(uint16_t number);
   // Reports a Known Gap, once for each document.
   void ReportKnownGap(uint16_t number, std::string_view name);
+  // Reports a Known Gap inside a member's behaviour, which has no number of
+  // the generator's, by the name the listing gives the member, such as
+  // "new WebSocket", once for each document.
+  void ReportKnownGapOfBehaviour(std::string_view name);
   // Forgets the Known Gaps reported, for a new document.
-  void StartDocument() { reported_known_gaps_.clear(); }
+  void StartDocument() {
+    reported_known_gaps_.clear();
+    reported_behaviour_gaps_.clear();
+  }
 
   // The private symbol under which an object keeps what the setter of the
   // Known Gap of `number` stored, or the object its getter gave.
@@ -223,6 +251,12 @@ class PerIsolateData {
   void set_omit_exception_context(bool omit) { omit_exception_context_ = omit; }
   bool omit_exception_context() const { return omit_exception_context_; }
 
+  // The context that ScriptRegexp compiles and runs its regular expressions
+  // in, which this makes the first time, as Blink's
+  // EnsureScriptRegexpContext() does, so that an isolate that never matches
+  // one makes none.
+  v8::Local<v8::Context> EnsureScriptRegexpContext();
+
   // What DictionaryConversionScope keeps.
   void PushDictionaryContext(std::string_view dictionary_name);
   void SetDictionaryPropertyName(std::string_view property_name);
@@ -241,14 +275,18 @@ class PerIsolateData {
   v8::Eternal<v8::ObjectTemplate> holder_template_;
   std::map<const ExposedConstructInfo*, v8::Eternal<v8::FunctionTemplate>>
       factory_function_templates_;
+  std::map<const void*, v8::Eternal<v8::FunctionTemplate>>
+      cross_origin_function_templates_;
   DOMExceptionHooks dom_exception_hooks_;
   KnownGapReporter known_gap_reporter_;
   ConsoleWarningReporter console_warning_reporter_;
   std::vector<bool> reported_known_gaps_;
+  std::set<std::string, std::less<>> reported_behaviour_gaps_;
   std::vector<v8::Eternal<v8::Private>> known_gap_privates_;
   ObjectHooks object_hooks_;
   std::vector<DictionaryContext> dictionary_contexts_;
   bool omit_exception_context_ = false;
+  v8::Global<v8::Context> script_regexp_context_;
 };
 
 }  // namespace mitto::bindings

@@ -47,6 +47,8 @@ _COOKIE = "mitto=1"
 DOCUMENTS_START_PATH = "/case/documents-start"
 _DOCUMENT_DONE_PATH = "/case/documents-done"
 DOCUMENTS_FRAMES_PATH = "/case/documents-frames"
+# The page whose script submits the forms that POST into frames, before the forms that a person clicks.
+IFRAME_FORMS_PATH = "/case/iframe-forms"
 DOCUMENT_PATH = "/case/document"
 # What the document's own script asks for last, three seconds after its load event, once it has asked for all else.
 DOCUMENT_LAST_PATH = "/case/favicon-not-asked"
@@ -64,6 +66,12 @@ _PNG = "image/png"
 _CSS = "text/css; charset=utf-8"
 _WOFF2 = "font/woff2"
 _JSON = "application/json"
+_XML = "application/xml; charset=utf-8"
+_SVG = "image/svg+xml"
+_EVENT_STREAM = "text/event-stream"
+# One event with an ID, which a reconnection says, and a short time to wait before reconnecting, after which the
+# stream ends.
+_EVENT_STREAM_SOURCE = b"retry: 10\nid: mitto\ndata: event\n\n"
 _EVERY_ORIGIN = ("Access-Control-Allow-Origin", "*")
 _ETAG = '"mitto"'
 
@@ -179,16 +187,27 @@ _MODULE_JSON = _case("module_json")
 # Chrome 155 has no text modules: its import() of one rejects before any request.
 _MODULE_TEXT_REFUSED_PATH = "/case/module-text-refused"
 _MODULE_TEXT = _case("module_text", refused_path=_MODULE_TEXT_REFUSED_PATH)
+# What SVG elements of the first page load: the image of an feImage, in a filter that a shape uses, and the other
+# document that a use element names, which Chrome asks for in mode same-origin. The page's load event waits for both.
+_SVG_FE_IMAGE = _case("svg_fe_image")
+_SVG_USE = _case("svg_use")
 _XHR_GET = _case("xhr_get")
 _XHR_GET_CROSS_SITE = _case("xhr_get_cross_site")
 _XHR_POST_TEXT = _case("xhr_post_text")
 _XHR_GET_SYNC = _case("xhr_get_sync")
 _XHR_POST_TEXT_SYNC = _case("xhr_post_text_sync")
+# What XSLT loads while a script waits, for a style sheet that an XSLTProcessor applies to the page's document: a sheet
+# that it imports, one that it includes, and a document that it reads with document().
+_XSLT_IMPORT = _case("xslt_import")
+_XSLT_INCLUDE = _case("xslt_include")
+_XSLT_DOCUMENT = _case("xslt_document")
 _WORKER = _case("worker")
 _WORKER_IMPORT_SCRIPTS = _case("worker_import_scripts")
 _WORKER_FETCH = _case("worker_fetch")
 _WORKER_MODULE = _case("worker_module")
 _WORKER_BLOB_FETCH = _case("worker_blob_fetch")
+# An EventSource of the classic worker's.
+_WORKER_EVENT_SOURCE = _case("worker_event_source")
 _BEACON_TEXT = _case("beacon_text")
 _BEACON_BLOB = _case("beacon_blob")
 _BEACON_FORM_DATA = _case("beacon_form_data")
@@ -201,19 +220,43 @@ _FETCH_CREDENTIALS_OMIT = _case("fetch_credentials_omit")
 _FETCH_CREDENTIALS_SAME_ORIGIN = _case("fetch_credentials_same_origin")
 _FETCH_CREDENTIALS_INCLUDE = _case("fetch_credentials_include")
 _FETCH_NO_CORS = _case("fetch_no_cors")
+# An EventSource of the page's origin; one of another site, whose stream ends after one event with an ID, and Chrome's
+# reconnection to it, which says that ID beside Origin; and one of the page's site with credentials.
+_EVENT_SOURCE = _case("event_source")
+_EVENT_SOURCE_CROSS_SITE = _case("event_source_cross_site")
+_EVENT_SOURCE_RECONNECT = Case("event_source_reconnect", _EVENT_SOURCE_CROSS_SITE.path, "last-event-id")
+_EVENT_SOURCE_CREDENTIALS = _case("event_source_credentials")
 _NAVIGATION_LOCATION = _case("navigation_location")
 _NAVIGATION_CLICK = _case("navigation_click")
+# The pings of the link that the page clicks: one of the page's origin, which says where it was followed from, and one
+# of another site, which does not.
+_PING = _case("ping")
+_PING_CROSS_SITE = _case("ping_cross_site")
 _NAVIGATION_META_REFRESH = _case("navigation_meta_refresh")
 _REDIRECT_LOCATION = tuple(_case(f"redirect_location_{hop}") for hop in range(1, 3))
 _FRAME_SAME_ORIGIN = _case("frame_same_origin")
 _FRAME_SAME_SITE = _case("frame_same_site")
 _FRAME_CROSS_SITE = _case("frame_cross_site")
+# The frames of an object and an embed element of the page's origin and of another site, whose navigations go to the
+# destinations object and embed.
+_FRAME_OBJECT = _case("frame_object")
+_FRAME_OBJECT_CROSS_SITE = _case("frame_object_cross_site")
+_FRAME_EMBED = _case("frame_embed")
+_FRAME_EMBED_CROSS_SITE = _case("frame_embed_cross_site")
+# The images of an object and an embed element whose type is an image's, which Chrome's image loader asks for with no
+# frame, from the destinations object and embed.
+_OBJECT_IMAGE = _case("object_image")
+_EMBED_IMAGE = _case("embed_image")
 _FRAME_SCRIPT = _case("frame_script")
 _FRAME_IMAGE = _case("frame_image")
 _FRAME_FETCH = _case("frame_fetch")
 # A frame of the page's origin inside the frame of the other site, and its request to its own origin.
 _FRAME_NESTED = _case("frame_nested")
 _FRAME_NESTED_FETCH = _case("frame_nested_fetch")
+# The style sheet that a processing instruction of an XML document in a frame of the page's origin names, which
+# replaces that document with what it makes of it.
+XSLT_FRAME_PATH = "/case/xslt-frame"
+_XSLT_PROCESSING_INSTRUCTION = _case("xslt_processing_instruction")
 _DOCUMENT_STYLE = _case("document_style")
 _DOCUMENT_PRELOAD_STYLE = _case("document_preload_style")
 _DOCUMENT_PRELOAD_SCRIPT = _case("document_preload_script")
@@ -236,6 +279,11 @@ _URLENCODED_QUERY = "name=mitto&a+b%26c=d+e%26f%2Bg"
 _FORM_GET = Case("navigation_form_get", f"{_CASE_PREFIX}navigation-form-get?{_URLENCODED_QUERY}")
 _FORM_TEXT = _case("navigation_form_text")
 _FORM_CROSS_SITE = _case("navigation_form_cross_site")
+# Forms that POST into frames, which a script submits with no user activation, as a Page does.
+_IFRAME_FORM_URLENCODED = _case("iframe_form_urlencoded")
+_IFRAME_FORM_MULTIPART = _case("iframe_form_multipart")
+_IFRAME_FORM_TEXT = _case("iframe_form_text")
+_IFRAME_FORM_CROSS_SITE = _case("iframe_form_cross_site")
 # The first visit to its page has no cookie, and the traversal back does.
 _HISTORY_BACK = _case("navigation_history_back", carries="cookie")
 
@@ -362,11 +410,16 @@ DOCUMENT_CASES = (
     _MODULE_CROSS_SITE,
     _MODULE_JSON,
     _MODULE_TEXT,
+    _SVG_FE_IMAGE,
+    _SVG_USE,
     _XHR_GET,
     _XHR_GET_CROSS_SITE,
     _XHR_POST_TEXT,
     _XHR_GET_SYNC,
     _XHR_POST_TEXT_SYNC,
+    _XSLT_IMPORT,
+    _XSLT_INCLUDE,
+    _XSLT_DOCUMENT,
     _WORKER,
     _WORKER_IMPORT_SCRIPTS,
     _WORKER_FETCH,
@@ -383,22 +436,40 @@ DOCUMENT_CASES = (
     _FETCH_CREDENTIALS_SAME_ORIGIN,
     _FETCH_CREDENTIALS_INCLUDE,
     _FETCH_NO_CORS,
+    _EVENT_SOURCE,
+    _EVENT_SOURCE_CROSS_SITE,
+    _EVENT_SOURCE_RECONNECT,
+    _EVENT_SOURCE_CREDENTIALS,
+    _WORKER_EVENT_SOURCE,
     _NAVIGATION_LOCATION,
     _NAVIGATION_CLICK,
+    _PING,
+    _PING_CROSS_SITE,
     _NAVIGATION_META_REFRESH,
     *_REDIRECT_LOCATION,
     _FRAME_SAME_ORIGIN,
     _FRAME_SAME_SITE,
     _FRAME_CROSS_SITE,
+    _FRAME_OBJECT,
+    _FRAME_OBJECT_CROSS_SITE,
+    _FRAME_EMBED,
+    _FRAME_EMBED_CROSS_SITE,
+    _OBJECT_IMAGE,
+    _EMBED_IMAGE,
     _FRAME_SCRIPT,
     _FRAME_IMAGE,
     _FRAME_FETCH,
     _FRAME_NESTED,
     _FRAME_NESTED_FETCH,
+    _XSLT_PROCESSING_INSTRUCTION,
     *_DOCUMENT_ORDERED,
     _FAVICON,
     _PREFETCH,
     _PREFETCH_CROSS_SITE,
+    _IFRAME_FORM_URLENCODED,
+    _IFRAME_FORM_MULTIPART,
+    _IFRAME_FORM_TEXT,
+    _IFRAME_FORM_CROSS_SITE,
     _FORM_GET,
     _FORM_TEXT,
     _FORM_CROSS_SITE,
@@ -623,6 +694,24 @@ _CLIENT_HINTS_FIRST_SCRIPT = """
 
 _SHOW_NEXT_ON_LOAD = """
   addEventListener("load", showNext);
+"""
+
+_IFRAME_FORM_TARGETS = ("urlencoded", "multipart", "text", "cross_site")
+
+# Each form POSTs into its frame, one after another, as the page's script submits it, and the next goes once the frame
+# has loaded what it posted.
+_IFRAME_FORMS_SCRIPT = """
+  addEventListener("load", () => {
+    (async () => {
+      for (const form of document.forms) {
+        const frame = document.getElementsByName(form.target)[0];
+        const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, {once: true}));
+        form.requestSubmit();
+        await loaded;
+      }
+      showNext();
+    })().catch(report);
+  });
 """
 
 _FILL_FILE_INPUT = """
@@ -925,6 +1014,21 @@ _DOCUMENTS_START_SCRIPT = """
     request.send(body);
     if (!async) resolve();
   });
+  // Chrome reconnects to a stream that ends, and fails only one that it closes.
+  const eventSourceMessages = (url, count, options) => new Promise((resolve, reject) => {
+    const source = new EventSource(url, options);
+    let messages = 0;
+    source.onmessage = () => {
+      messages += 1;
+      if (messages === count) {
+        source.close();
+        resolve();
+      }
+    };
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) reject(new Error(url + " failed"));
+    };
+  });
   const workerAnswered = (url, options) => new Promise((resolve, reject) => {
     const worker = new Worker(url, options);
     worker.onmessage = () => {
@@ -942,6 +1046,18 @@ _DOCUMENTS_START_SCRIPT = """
       await xhr("POST", urls.xhr_post_text, "text body", true);
       await xhr("GET", urls.xhr_get_sync, null, false);
       await xhr("POST", urls.xhr_post_text_sync, "text body", false);
+      // A style sheet parsed by itself, whose processor's document, this one, makes its loads while the script waits.
+      // The source is an element of this document, which loads what document() reads. Blink parses its markup again as
+      // XML, which the whole page's, whose void elements stay open, is not.
+      const processor = new XSLTProcessor();
+      processor.importStylesheet(new DOMParser().parseFromString(`<xsl:stylesheet version="1.0"
+          xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+        <xsl:import href="${urls.xslt_import}"/>
+        <xsl:include href="${urls.xslt_include}"/>
+        <xsl:template match="/"><p><xsl:value-of select="document('${urls.xslt_document}')"/></p></xsl:template>
+      </xsl:stylesheet>`, "application/xml"));
+      const source = document.getElementById("progress");
+      if (processor.transformToDocument(source) === null) throw new Error("XSLT made no document");
       await workerAnswered(urls.worker);
       await workerAnswered(urls.worker_module, {type: "module"});
       // A worker from a blob: URL, whose fetch() has no URL of the worker to name.
@@ -969,6 +1085,10 @@ _DOCUMENTS_START_SCRIPT = """
       await get(urls.fetch_credentials_same_origin, {credentials: "same-origin"});
       await get(urls.fetch_credentials_include, {credentials: "include"});
       await get(urls.fetch_no_cors, {mode: "no-cors"});
+      // The stream of another site's event comes again on the reconnection.
+      await eventSourceMessages(urls.event_source, 1);
+      await eventSourceMessages(urls.event_source_cross_site, 2);
+      await eventSourceMessages(urls.event_source_credentials, 1, {withCredentials: true});
       location.href = urls.navigation_location;
     })().catch(report);
   });
@@ -986,11 +1106,54 @@ dispatchEvent(new Event("mitto-module"));
 """
 
 _WORKER_SOURCE = f"""importScripts("{_WORKER_IMPORT_SCRIPTS.path}");
-fetch("{_WORKER_FETCH.path}").then((response) => response.text()).then(() => postMessage("done"));
+fetch("{_WORKER_FETCH.path}").then((response) => response.text()).then(() => {{
+  const source = new EventSource("{_WORKER_EVENT_SOURCE.path}");
+  source.onmessage = () => {{
+    source.close();
+    postMessage("done");
+  }};
+}});
 """
 
 _WORKER_MODULE_SOURCE = """postMessage("done");
 """
+
+
+def _xsl(body: str) -> bytes:
+    start = '<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">'
+    return f"{start}{body}</xsl:stylesheet>\n".encode()
+
+
+# The imported sheet's template gives way to the importing sheet's, and the included sheet's has a name of its own.
+_XSLT_IMPORT_SOURCE = _xsl('<xsl:template match="/"><p>Imported.</p></xsl:template>')
+_XSLT_INCLUDE_SOURCE = _xsl('<xsl:template name="included"/>')
+_XSLT_DOCUMENT_SOURCE = b"<document>Read.</document>\n"
+# The other document of the use element, which holds the element that the fragment of its URL names.
+_SVG_USE_SOURCE = b'<svg xmlns="http://www.w3.org/2000/svg"><rect id="mitto" width="1" height="1"/></svg>\n'
+# The frame's XML document, whose style sheet makes an HTML document of it, whose script tells the page.
+_XSLT_FRAME_SOURCE = f"""<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="{_XSLT_PROCESSING_INSTRUCTION.path}"?>
+<mitto/>
+""".encode()
+# Its result names an icon of its own, so that a Page that replays the frame's document at the top level asks the
+# network for no favicon, as the frame did not.
+_XSLT_PROCESSING_INSTRUCTION_SOURCE = _xsl(
+    '<xsl:output method="html"/><xsl:template match="/"><html><head><link rel="icon" href="data:,"/></head><body>'
+    '<p>Transformed.</p><script>parent.postMessage("transformed", "*");</script></body></html></xsl:template>'
+)
+
+# The page of the frames goes on once the frame of the other site has heard from its own frame and the XML document's
+# frame has been transformed, which comes after that frame's load, and so after the page's.
+_FRAMES_MESSAGES = """<script>
+  const message = (data) => new Promise((resolve) => {
+    addEventListener("message", (event) => { if (event.data === data) resolve(); });
+  });
+  const framed = message("framed");
+  const transformed = Promise.race([
+    message("transformed"),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("the XML document was not transformed")), 10000)),
+  ]);
+</script>"""
 
 
 def _report_failure_in_frame() -> str:
@@ -1091,6 +1254,9 @@ def _documents_start_page(same_site: str, cross_site: str) -> Response:
         "xhr_post_text": _XHR_POST_TEXT.path,
         "xhr_get_sync": _XHR_GET_SYNC.path,
         "xhr_post_text_sync": _XHR_POST_TEXT_SYNC.path,
+        "xslt_import": _XSLT_IMPORT.path,
+        "xslt_include": _XSLT_INCLUDE.path,
+        "xslt_document": _XSLT_DOCUMENT.path,
         "worker": _WORKER.path,
         "worker_module": _WORKER_MODULE.path,
         "worker_blob_fetch": _WORKER_BLOB_FETCH.path,
@@ -1105,6 +1271,9 @@ def _documents_start_page(same_site: str, cross_site: str) -> Response:
         "fetch_credentials_same_origin": same_site + _FETCH_CREDENTIALS_SAME_ORIGIN.path,
         "fetch_credentials_include": same_site + _FETCH_CREDENTIALS_INCLUDE.path,
         "fetch_no_cors": cross_site + _FETCH_NO_CORS.path,
+        "event_source": _EVENT_SOURCE.path,
+        "event_source_cross_site": cross_site + _EVENT_SOURCE_CROSS_SITE.path,
+        "event_source_credentials": same_site + _EVENT_SOURCE_CREDENTIALS.path,
         "navigation_location": _NAVIGATION_LOCATION.path,
     }
     return _page(
@@ -1114,6 +1283,11 @@ def _documents_start_page(same_site: str, cross_site: str) -> Response:
         '<p class="mitto-cross-site">Text in a web font of another site.</p>',
         f'<script type="module" src="{_MODULE.path}"></script>',
         f'<script type="module" src="{cross_site}{_MODULE_CROSS_SITE.path}"></script>',
+        '<svg width="1" height="1">'
+        f'<filter id="mitto-filter"><feImage href="{_SVG_FE_IMAGE.path}"/></filter>'
+        '<rect width="1" height="1" filter="url(#mitto-filter)"/>'
+        f'<use href="{_SVG_USE.path}#mitto"/>'
+        "</svg>",
         f"<script>const urls = {json.dumps(urls)};</script>",
         script=_DOCUMENTS_START_SCRIPT,
     )
@@ -1148,7 +1322,7 @@ def _document_page(cross_site: str) -> Response:
 <img src="{_DOCUMENT_IMAGE.path}" alt="">
 <link rel="stylesheet" href="{_DOCUMENT_STYLE_BODY.path}">
 <script src="{_DOCUMENT_SCRIPT_DEFERRED.path}" defer></script>
-{_link(DOCUMENTS_FORMS_PATH)}
+{_link(IFRAME_FORMS_PATH)}
 <script>{_PAGE_SCRIPT}{_document_script_source(cross_site)}</script>
 </body>
 </html>
@@ -1182,9 +1356,15 @@ def _document_responses(
     # Chrome asks for a font before it can tell that the answer is none.
     font = _case_response(_WOFF2, b"no font\n")
     frame = _case_response(_HTML, _document("<p>A frame.</p>"))
+    event_stream = _case_response(_EVENT_STREAM, _EVENT_STREAM_SOURCE)
     cookies = tuple(
         ("Set-Cookie", f"{_COOKIE}; Path={case.path}")
-        for case in (_FETCH_CREDENTIALS_OMIT, _FETCH_CREDENTIALS_SAME_ORIGIN, _FETCH_CREDENTIALS_INCLUDE)
+        for case in (
+            _FETCH_CREDENTIALS_OMIT,
+            _FETCH_CREDENTIALS_SAME_ORIGIN,
+            _FETCH_CREDENTIALS_INCLUDE,
+            _EVENT_SOURCE_CREDENTIALS,
+        )
     )
     return {
         DOCUMENTS_START_PATH: _documents_start_page(same_site, cross_site),
@@ -1200,11 +1380,16 @@ def _document_responses(
         _MODULE_JSON.path: _case_response(_JSON, b"{}\n"),
         _MODULE_TEXT.path: text,
         _MODULE_TEXT_REFUSED_PATH: text,
+        _SVG_FE_IMAGE.path: image,
+        _SVG_USE.path: _case_response(_SVG, _SVG_USE_SOURCE),
         _XHR_GET.path: text,
         _XHR_GET_CROSS_SITE.path: text,
         _XHR_POST_TEXT.path: text,
         _XHR_GET_SYNC.path: text,
         _XHR_POST_TEXT_SYNC.path: text,
+        _XSLT_IMPORT.path: _case_response(_XML, _XSLT_IMPORT_SOURCE),
+        _XSLT_INCLUDE.path: _case_response(_XML, _XSLT_INCLUDE_SOURCE),
+        _XSLT_DOCUMENT.path: _case_response(_XML, _XSLT_DOCUMENT_SOURCE),
         _WORKER.path: _case_response(_JAVASCRIPT, _WORKER_SOURCE.encode()),
         _WORKER_IMPORT_SCRIPTS.path: script,
         _WORKER_FETCH.path: text,
@@ -1225,10 +1410,19 @@ def _document_responses(
         _FETCH_CREDENTIALS_SAME_ORIGIN.path: _with_credentials(page),
         _FETCH_CREDENTIALS_INCLUDE.path: _with_credentials(page),
         _FETCH_NO_CORS.path: text,
+        _EVENT_SOURCE.path: event_stream,
+        _EVENT_SOURCE_CROSS_SITE.path: event_stream,
+        _EVENT_SOURCE_CREDENTIALS.path: dataclasses.replace(
+            _with_credentials(page), content_type=_EVENT_STREAM, body=_EVENT_STREAM_SOURCE
+        ),
+        _WORKER_EVENT_SOURCE.path: event_stream,
         _NAVIGATION_LOCATION.path: _page(
-            f'<p><a id="link" href="{_NAVIGATION_CLICK.path}">The page clicks this link.</a></p>',
+            f'<p><a id="link" href="{_NAVIGATION_CLICK.path}" ping="{_PING.path} {cross_site}{_PING_CROSS_SITE.path}">'
+            "The page clicks this link.</a></p>",
             script='\n  addEventListener("load", () => document.getElementById("link").click());\n',
         ),
+        _PING.path: text,
+        _PING_CROSS_SITE.path: text,
         _NAVIGATION_CLICK.path: _case_response(
             _HTML,
             _document(
@@ -1239,23 +1433,39 @@ def _document_responses(
         _REDIRECT_LOCATION[0].path: _redirect(cross_site + _REDIRECT_LOCATION[1].path),
         _REDIRECT_LOCATION[1].path: _page(script=_navigate_on_load(page + DOCUMENTS_FRAMES_PATH)),
         DOCUMENTS_FRAMES_PATH: _page(
-            '<script>const framed = new Promise((resolve) => addEventListener("message", resolve, {once: true}));'
-            "</script>",
+            _FRAMES_MESSAGES,
             f'<iframe src="{_FRAME_SAME_ORIGIN.path}"></iframe>',
             f'<iframe src="{same_site}{_FRAME_SAME_SITE.path}"></iframe>',
             f'<iframe src="{cross_site}{_FRAME_CROSS_SITE.path}"></iframe>',
+            f'<object data="{_FRAME_OBJECT.path}" type="text/html"></object>',
+            f'<object data="{cross_site}{_FRAME_OBJECT_CROSS_SITE.path}" type="text/html"></object>',
+            f'<embed src="{_FRAME_EMBED.path}" type="text/html">',
+            f'<embed src="{cross_site}{_FRAME_EMBED_CROSS_SITE.path}" type="text/html">',
+            f'<object data="{_OBJECT_IMAGE.path}" type="image/png"></object>',
+            f'<embed src="{_EMBED_IMAGE.path}" type="image/png">',
+            f'<iframe src="{XSLT_FRAME_PATH}"></iframe>',
             _link(DOCUMENT_PATH),
-            script='\n  addEventListener("load", () => { framed.then(showNext).catch(report); });\n',
+            script="""
+  addEventListener("load", () => { Promise.all([framed, transformed]).then(showNext).catch(report); });
+""",
             headers=_NESTED_FRAME_COOKIES,
         ),
         _FRAME_SAME_ORIGIN.path: frame,
         _FRAME_SAME_SITE.path: frame,
         _FRAME_CROSS_SITE.path: _case_response(_HTML, _cross_site_frame(page)),
+        _FRAME_OBJECT.path: frame,
+        _FRAME_OBJECT_CROSS_SITE.path: frame,
+        _FRAME_EMBED.path: frame,
+        _FRAME_EMBED_CROSS_SITE.path: frame,
+        _OBJECT_IMAGE.path: image,
+        _EMBED_IMAGE.path: image,
         _FRAME_SCRIPT.path: script,
         _FRAME_IMAGE.path: image,
         _FRAME_FETCH.path: text,
         _FRAME_NESTED.path: _case_response(_HTML, _document(_NESTED_FRAME)),
         _FRAME_NESTED_FETCH.path: text,
+        XSLT_FRAME_PATH: _case_response(_XML, _XSLT_FRAME_SOURCE),
+        _XSLT_PROCESSING_INSTRUCTION.path: _case_response(_XML, _XSLT_PROCESSING_INSTRUCTION_SOURCE),
         DOCUMENT_PATH: _document_page(cross_site),
         _DOCUMENT_STYLE.path: style,
         _DOCUMENT_PRELOAD_STYLE.path: style,
@@ -1275,6 +1485,23 @@ def _document_responses(
         _FORM_GET.path: _page(_form(_FORM_TEXT.path, enctype="text/plain")),
         _FORM_TEXT.path: _page(_form(cross_site + _FORM_CROSS_SITE.path)),
         _FORM_CROSS_SITE.path: _link_page(page + _HISTORY_BACK.path),
+        IFRAME_FORMS_PATH: _page(
+            *(f'<iframe name="{name}"></iframe>' for name in _IFRAME_FORM_TARGETS),
+            f'<form method="post" action="{_IFRAME_FORM_URLENCODED.path}" target="urlencoded">{_URLENCODED_FIELDS}'
+            "</form>",
+            f'<form method="post" action="{_IFRAME_FORM_MULTIPART.path}" target="multipart" '
+            f'enctype="multipart/form-data">{_MULTIPART_FIELDS}</form>',
+            f'<form method="post" action="{_IFRAME_FORM_TEXT.path}" target="text" enctype="text/plain">'
+            f"{_URLENCODED_FIELDS}</form>",
+            f'<form method="post" action="{cross_site + _IFRAME_FORM_CROSS_SITE.path}" target="cross_site">'
+            f"{_URLENCODED_FIELDS}</form>",
+            _link(DOCUMENTS_FORMS_PATH),
+            script=_FILL_FILE_INPUT + _IFRAME_FORMS_SCRIPT,
+        ),
+        _IFRAME_FORM_URLENCODED.path: frame,
+        _IFRAME_FORM_MULTIPART.path: frame,
+        _IFRAME_FORM_TEXT.path: frame,
+        _IFRAME_FORM_CROSS_SITE.path: frame,
         _HISTORY_BACK.path: _page(_link(_HISTORY_NEXT_PATH), script=_HISTORY_BACK_SCRIPT),
         _HISTORY_NEXT_PATH: _page(script=_HISTORY_NEXT_SCRIPT),
         HISTORY_COOKIE_SET_PATH: _case_response(

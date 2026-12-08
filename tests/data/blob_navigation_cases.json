@@ -1,0 +1,39 @@
+{
+ "a blob of no type, then one that downloads": [
+  "\"no type\"",
+  "\"[\\\"blob:\\\",\\\"text/plain\\\",\\\"hello text\\\"]\"",
+  "\"octet\"",
+  "\"[\\\"blob:\\\",\\\"text/plain\\\",1]\""
+ ],
+ "a blob: document": [
+  "2",
+  "\"assigned\"",
+  "\"[\\\"blob:http://127.0.0.1:PORT/UUID\\\",\\\"blob doc\\\",\\\"http://127.0.0.1:PORT\\\",\\\"http://127.0.0.1:PORT/\\\",3,\\\"<p>hi</p>\\\",\\\"1\\\",\\\"text/html\\\",\\\"windows-1252\\\",[[\\\"blob:http://127.0.0.1:PORT/UUID\\\",\\\"navigate\\\",\\\"navigation\\\",\\\"\\\",328,28,200]]]\"",
+  "\"back\"",
+  "\"[\\\"http://127.0.0.1:PORT/#a\\\",3,\\\"string\\\"]\""
+ ],
+ "a blob: document's storage and cookies": [
+  "\"go\"",
+  "\"[\\\"\\\",\\\"\\\",\\\"2\\\",\\\"UTF-8\\\",\\\"text/html\\\",true,\\\"object\\\",\\\"object\\\"]\"",
+  "\"\""
+ ],
+ "a revoke after the navigation starts": [
+  "\"revoked\"",
+  "\"[\\\"blob:http://127.0.0.1:PORT/UUID\\\",\\\"B\\\",\\\"http://127.0.0.1:PORT\\\",\\\"http://127.0.0.1:PORT/\\\",2]\""
+ ],
+ "a traversal to a blob: entry": [
+  "\"assigned\"",
+  "\"second\"",
+  "\"back\"",
+  "\"[\\\"blob:http://127.0.0.1:PORT/UUID\\\",\\\"B\\\",3,[[\\\"back_forward\\\",200]]]\""
+ ],
+ "a traversal to a blob: entry evicts its browsing instance": [
+  "\"blob\"",
+  "\"second\"",
+  "\"third\"",
+  "\"to the blob: entry\"",
+  "\"[\\\"blob:\\\",\\\"B\\\"]\"",
+  "\"forward\"",
+  "\"[\\\"http://127.0.0.1:PORT/?2\\\",\\\"undefined\\\",[\\\"back_forward\\\"]]\""
+ ]
+}

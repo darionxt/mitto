@@ -43,10 +43,24 @@ Text* Text::SplitText(uint32_t offset,
   Text* const next = CloneWithData(GetDocument(), Data().substr(offset));
   Node* const parent = ParentNode();
   if (!parent) {
-    DeleteData(offset, Length() - offset, exception_state);
+    // Blink's SetDataWithoutUpdate() and DidModifyData(), which leave the
+    // change out of the document's tree version with no parent, and its
+    // Document::DidRemoveText(), which moves the live ranges past the offset
+    // back to it, as the DOM standard's "replace data" moves them.
+    const uint32_t length = Length();
+    TruncateParentlessDataWithoutUpdate(offset);
+    if (AttachedTraversals* const traversals =
+            GetDocument().ExistingTraversals()) {
+      traversals->DidReplaceText(*this, offset, length - offset,
+                                 /*added=*/0);
+    }
     return next;
   }
   SetDataWithoutUpdate(Data().substr(0, offset));
+  // DidModifyData(): the parent hears of the shorter data before the new node
+  // goes in, as a textarea's value clamps its selection to it.
+  parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this,
+                          /*by_parser=*/false);
   if (Node* const sibling = NextSibling()) {
     parent->ParserInsertBefore(next, *sibling);
   } else {

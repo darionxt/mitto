@@ -1,0 +1,249 @@
+// The root of a shadow tree, which an element hosts: a DocumentFragment whose
+// host is the element, with no parent, as the DOM Standard and Blink's
+// ShadowRoot have it. Its nodes are in a tree of their own, which the host's
+// tree does not hold: a node of it is connected when its host is, but a
+// document's walks, IDs and named items never reach it.
+//
+// Upstream: third_party/blink/renderer/core/dom/shadow_root.h
+// Upstream: third_party/blink/renderer/core/dom/shadow_root.cc
+// Upstream: third_party/blink/renderer/core/dom/tree_scope.cc
+
+#ifndef MITTO_DOM_SHADOW_ROOT_H_
+#define MITTO_DOM_SHADOW_ROOT_H_
+
+#include <optional>
+#include <string>
+
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
+#include "mitto/dom/document_fragment.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+
+namespace cppgc {
+class LivenessBroker;
+}  // namespace cppgc
+
+namespace mitto {
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
+
+class Attr;
+class CustomElementRegistry;
+class Element;
+class FirstSlotCache;
+class IdTargetObserver;
+class IdTargetObserverRegistry;
+class SlotNameMap;
+struct HtmlSettingOptions;
+class TrustedHTMLParserOptions;
+class WritableStream;
+
+enum class ShadowRootMode { kOpen, kClosed };
+enum class SlotAssignmentMode { kNamed, kManual };
+// How a shadow root came by its custom element registry, as Blink's
+// CustomElementRegistryAssignment: one it was given, the window's of whatever
+// document it is in, or none while it waits for a scoped one.
+enum class RegistryAssignment { kExplicit, kInherit, kWait };
+
+class ShadowRoot final : public DocumentFragment {
+ public:
+  ShadowRoot(Element& host, ShadowRootMode mode, SlotAssignmentMode slotting);
+  ~ShadowRoot() override;
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // The members of the interface.
+  std::u16string Mode() const;
+  // DocumentFragment's Host() is the host.
+  bool DelegatesFocus() const { return delegates_focus_; }
+  std::u16string SlotAssignment() const;
+  bool Serializable() const { return serializable_; }
+  bool Clonable() const { return clonable_; }
+  const std::optional<std::u16string>& ReferenceTarget() const {
+    return reference_target_;
+  }
+  // Blink's setReferenceTarget(): the root observes the ID of its new
+  // reference target, and what observes its host's ID hears of a change of
+  // the element that the reference target names.
+  void SetReferenceTarget(const std::optional<std::u16string>& target);
+  // The element of the shadow tree that the reference target names, or null.
+  Element* ReferenceTargetElement() const;
+  // Blink's ReferenceTargetChanged(): the observers of the host's ID, in the
+  // host's tree, hear of it, as they may have named the reference target.
+  void ReferenceTargetChanged();
+  // The registry of the observers of IDs in its tree (id_target_observer.h).
+  IdTargetObserverRegistry& EnsureIdTargetObserverRegistry();
+  IdTargetObserverRegistry* GetIdTargetObserverRegistry() const {
+    return id_target_observer_registry_.Get();
+  }
+  std::u16string InnerHTML() const;
+  void SetInnerHTML(const bindings::TrustedString& html,
+                    bindings::ExceptionState& exception_state);
+  // setHTMLUnsafe() and setHTML(): the markup replaces the children, as a
+  // fragment of the host in HTML that attaches declarative shadow roots,
+  // sanitized as Element's are, with no shortcut for empty markup, as Blink's
+  // ShadowRoot::SetInnerHTMLInternal() has none.
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
+                     const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
+                     TrustedHTMLParserOptions* options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTML(const std::u16string& html,
+               const bindings::SetHTMLOptions& options,
+               bindings::ExceptionState& exception_state);
+  // The positional HTML-setting methods, in it, as fragments of its host
+  // (fragment_parser.h).
+  void AppendHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void AppendHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void PrependHTML(const std::u16string& html,
+                   const bindings::SetHTMLOptions& options,
+                   bindings::ExceptionState& exception_state);
+  void PrependHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The stream methods, in it (html_stream.h).
+  WritableStream* StreamHTML(const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state);
+  WritableStream* StreamHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTML(const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The markup of its children, with the shadow roots inside them that the
+  // options name, as Blink's ContainerNode::getHTML() writes it.
+  std::u16string GetHTML(const bindings::GetHTMLOptions& options,
+                         bindings::ExceptionState& exception_state) const;
+  // DocumentOrShadowRoot's: no element of the Page has focus, is in full
+  // screen or has the pointer locked, as in a page that no person uses.
+  Element* ActiveElement() const { return nullptr; }
+  Element* FullscreenElement() const { return nullptr; }
+  // The registry of its custom elements: the one it was given, its document's
+  // window's, or null while it waits for a scoped one, as Blink's
+  // TreeScope::customElementRegistry().
+  mitto::CustomElementRegistry* CustomElementRegistry() const;
+  // `registry` is the one given, for kExplicit only.
+  void SetCustomElementRegistry(RegistryAssignment assignment,
+                                mitto::CustomElementRegistry* registry);
+  bool IsWaitingForScopedRegistry() const {
+    return assignment_ == RegistryAssignment::kWait;
+  }
+  // Blink's ResolveNullableRegistry(): kExplicit for a registry, and
+  // `fallback` for none.
+  static RegistryAssignment Resolve(mitto::CustomElementRegistry* registry,
+                                    RegistryAssignment fallback) {
+    return registry ? RegistryAssignment::kExplicit : fallback;
+  }
+  // The DOM Standard's "keep custom element registry null", which a
+  // declarative root that waits for a scoped registry has: adoption into
+  // another document leaves its registry null, as Blink's
+  // ShouldKeepCustomElementRegistryNull().
+  bool ShouldKeepCustomElementRegistryNull() const {
+    return keep_custom_element_registry_null_;
+  }
+  void SetKeepCustomElementRegistryNull(bool keep) {
+    keep_custom_element_registry_null_ = keep;
+  }
+
+  // What the DOM uses.
+  ShadowRootMode GetMode() const { return mode_; }
+  bool IsOpen() const { return mode_ == ShadowRootMode::kOpen; }
+  SlotAssignmentMode GetSlotAssignmentMode() const { return slotting_; }
+  void SetDelegatesFocus(bool delegates_focus) {
+    delegates_focus_ = delegates_focus;
+  }
+  void SetSerializable(bool serializable) { serializable_ = serializable; }
+  void SetClonable(bool clonable) { clonable_ = clonable; }
+  // Whether the parser attached it, which lets one attachShadow() of the
+  // same mode take it over, emptied, as Blink's IsDeclarativeShadowRoot().
+  bool IsDeclarativeShadowRoot() const { return is_declarative_; }
+  // Whether ElementInternals.shadowRoot gives it: a root that attachShadow()
+  // attached to an element that was undefined or failed then is not, as
+  // Blink's IsAvailableToElementInternals() says.
+  bool IsAvailableToElementInternals() const {
+    return available_to_element_internals_;
+  }
+  void SetAvailableToElementInternals(bool available) {
+    available_to_element_internals_ = available;
+  }
+  void SetIsDeclarativeShadowRoot(bool is_declarative) {
+    is_declarative_ = is_declarative;
+  }
+
+  // The map of slots by name of a root of manual slot assignment, once a
+  // slot is renamed (slot_assignment.h).
+  SlotNameMap* GetSlotNameMap() const { return slot_name_map_.Get(); }
+  SlotNameMap& EnsureSlotNameMap();
+  // The first slot of each name that its tree's lookups found, which the
+  // slots' insertion, removing and renaming clear (slot_assignment.h).
+  FirstSlotCache& EnsureFirstSlotCache();
+  void ClearFirstSlotCache();
+
+  // Keeps `attr`, which has no element and this root's tree scope (attr.h),
+  // so that it moves with this root to another document, as a node of Blink
+  // takes its document from its tree scope, until RemoveDetachedAttr() or
+  // its death, since the root holds it weakly.
+  void AddDetachedAttr(Attr& attr);
+  // `attr` has left this root's tree scope.
+  void RemoveDetachedAttr(Attr& attr);
+
+  // Node's.
+  bool IsShadowRoot() const override;
+
+ protected:
+  Node* CloneWithoutChildren(Document& document) const override;
+  // Node's: the attributes kept go to the document too.
+  void DidMoveToNewDocument(Document& old_document) override;
+
+ private:
+  // Blink's ShadowRoot::SetInnerHTMLInternal() of setHTML() (`safe`) and
+  // setHTMLUnsafe().
+  void SetHTMLInternal(const std::u16string& html,
+                       bool safe,
+                       const HtmlSettingOptions& options,
+                       bindings::ExceptionState& exception_state);
+  // The collector's weak callback: drops the kept attributes that it found
+  // dead.
+  void ProcessDetachedAttrs(const cppgc::LivenessBroker& broker);
+
+  const ShadowRootMode mode_;
+  const SlotAssignmentMode slotting_;
+  bool delegates_focus_ = false;
+  bool serializable_ = false;
+  bool clonable_ = false;
+  bool available_to_element_internals_ = false;
+  bool is_declarative_ = false;
+  bool keep_custom_element_registry_null_ = false;
+  std::optional<std::u16string> reference_target_;
+  cppgc::Member<IdTargetObserver> reference_target_id_observer_;
+  cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
+  RegistryAssignment assignment_ = RegistryAssignment::kInherit;
+  cppgc::Member<mitto::CustomElementRegistry> registry_;
+  cppgc::Member<SlotNameMap> slot_name_map_;
+  cppgc::Member<FirstSlotCache> first_slot_cache_;
+  // Those of AddDetachedAttr(), untraced, so held weakly.
+  absl::flat_hash_set<Attr*> detached_attrs_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_SHADOW_ROOT_H_

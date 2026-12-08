@@ -167,6 +167,21 @@ PARTS = (
     Part("#289", "Dedicated workers", ("workers/",)),
     # streams/ and compression/ are no directories of #260's: the owner added them for streams.
     Part("#379", "Streams", ("streams/", "compression/", "encoding/streams/")),
+    # domxpath/ is no directory of #260's either: it joined with XPath.
+    Part("#382", "XPath", ("domxpath/",)),
+    # Nor is sanitizer-api/, which joined with the HTML-setting methods and the Sanitizer.
+    Part("#380", "HTML-setting methods and the Sanitizer", ("sanitizer-api/",)),
+    # Nor is xml/xslt/, which joined with XSLT.
+    Part("#400", "XSLT", ("xml/xslt/",)),
+    # Nor is eventsource/, which joined with EventSource.
+    Part("#504", "Hyperlink auditing and EventSource", ("eventsource/",)),
+    # Nor are content-security-policy/, mixed-content/ and trusted-types/, which joined with the policies that hold a
+    # Page's requests and scripts back, and upgrade-insecure-requests/, which the owner added for that policy's upgrades.
+    Part(
+        "#503",
+        "Content-Security-Policy, mixed content and Opaque Response Blocking",
+        ("content-security-policy/", "mixed-content/", "trusted-types/", "upgrade-insecure-requests/"),
+    ),
 )
 """The parts of M8 that web-platform-tests cover. A test belongs to at most one."""
 

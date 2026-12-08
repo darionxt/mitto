@@ -11,16 +11,11 @@
 #include <optional>
 #include <string>
 
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/subresource_integrity.h"
 
 namespace mitto {
-
-// The HTML Standard's parser metadata.
-enum class ParserDisposition {
-  kParserInserted,
-  kNotParserInserted,
-};
 
 // Whether a request blocks rendering.
 enum class RenderBlockingBehavior {

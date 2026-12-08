@@ -21,12 +21,15 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/memory/stack_allocated.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-traced-handle.h"
@@ -34,9 +37,29 @@
 namespace mitto {
 
 class Attr;
+class CustomElementDefinition;
+class CustomElementReactionQueue;
 class DOMStringMap;
 class Element;
+class CustomElementRegistry;
 class NamedNodeMap;
+class ShadowRoot;
+enum class RegistryAssignment;
+enum class ShadowRootMode;
+enum class SlotAssignmentMode;
+
+// The HTML Standard's custom element state, as Blink's CustomElementState: an
+// element starts uncustomized, or undefined when it is of the HTML namespace
+// and has a valid custom element name or an is value; an upgrade fails, or
+// makes it precustomized while its constructor runs and custom once it
+// returns.
+enum class CustomElementState : uint8_t {
+  kUncustomized,
+  kUndefined,
+  kFailed,
+  kPreCustomized,
+  kCustom,
+};
 
 // An element that a page set for an attribute that reflects elements, as an
 // entry of Blink's ExplicitlySetAttrElementsMap. Blink holds them weakly; a
@@ -65,6 +88,10 @@ class CachedAttrAssociatedElements final
   HeapVector<Element> elements;
   v8::TracedReference<v8::Array> array;
 };
+
+struct HtmlSettingOptions;
+class TrustedHTMLParserOptions;
+class WritableStream;
 
 class Element : public Node {
  public:
@@ -104,11 +131,11 @@ class Element : public Node {
       const std::u16string& local_name) const;
   std::vector<std::u16string> GetAttributeNamesForBindings() const;
   void SetAttribute(const std::u16string& name,
-                    const std::u16string& value,
+                    const bindings::TrustedString& value,
                     bindings::ExceptionState& exception_state);
   void SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
                       const std::u16string& qualified_name,
-                      const std::u16string& value,
+                      const bindings::TrustedString& value,
                       bindings::ExceptionState& exception_state);
   void RemoveAttribute(const std::u16string& name);
   void RemoveAttributeNS(const std::optional<std::u16string>& namespace_uri,
@@ -135,6 +162,10 @@ class Element : public Node {
   // setter leaves the attribute alone.
   std::u16string Nonce() const { return nonce_.value_or(u""); }
   void SetNonce(const std::u16string& nonce) { nonce_ = nonce; }
+  // Whether the parser's tag for the element had an attribute twice, which
+  // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
+  bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
+  void SetHasDuplicateAttribute() { has_duplicate_attribute_ = true; }
   Attr* GetAttributeNode(const std::u16string& name);
   Attr* GetAttributeNodeNS(const std::optional<std::u16string>& namespace_uri,
                            const std::u16string& local_name);
@@ -145,14 +176,110 @@ class Element : public Node {
                             bindings::ExceptionState& exception_state);
   bool HasAttributes() const { return !attributes_.empty(); }
   std::u16string InnerHTML() const;
-  void SetInnerHTML(const std::u16string& html,
+  void SetInnerHTML(const bindings::TrustedString& html,
                     bindings::ExceptionState& exception_state);
   std::u16string OuterHTML() const;
-  // The markup of its children, as innerHTML gives it. The options name
-  // shadow roots to serialize, which the Runtime has none of yet.
+  // The markup of its children, as innerHTML gives it, with the shadow roots
+  // of it and of the elements inside it that the options name, each as a
+  // declarative shadow root's template, as Blink's getHTML() writes them.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
                          bindings::ExceptionState& exception_state) const;
-  void SetOuterHTML(const std::u16string& html,
+  // Blink's attachShadow(): a shadow root of the mode and options that `init`
+  // gives, with Blink's checks and messages, or the declarative shadow root
+  // that the parser attached, emptied, for the same mode.
+  ShadowRoot* AttachShadow(const bindings::ShadowRootInit& init,
+                           bindings::ExceptionState& exception_state);
+  // The shadow root that a page may read: an open one.
+  ShadowRoot* OpenShadowRoot() const;
+  // The HTML Standard's setHTMLUnsafe() and setHTML(), as Blink's
+  // SetInnerHTMLInternal() runs them: the markup replaces the children, as a
+  // fragment of this element in HTML whatever the document, which attaches
+  // declarative shadow roots, sanitized as the options say
+  // (fragment_parser.h): setHTML() always, by the "default" preset unless they
+  // name a Sanitizer, with removeUnsafe(), and setHTMLUnsafe() only by a
+  // Sanitizer that they name. Empty markup clears the children, as innerHTML's
+  // does, before any Sanitizer.
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
+                     const bindings::SetHTMLUnsafeOptions& options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTMLUnsafe(const bindings::TrustedString& html,
+                     TrustedHTMLParserOptions* options,
+                     bindings::ExceptionState& exception_state);
+  void SetHTML(const std::u16string& html,
+               const bindings::SetHTMLOptions& options,
+               bindings::ExceptionState& exception_state);
+  // The positional HTML-setting methods, in it and around it
+  // (fragment_parser.h).
+  void AppendHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void AppendHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void PrependHTML(const std::u16string& html,
+                   const bindings::SetHTMLOptions& options,
+                   bindings::ExceptionState& exception_state);
+  void PrependHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void BeforeHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void BeforeHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void AfterHTML(const std::u16string& html,
+                 const bindings::SetHTMLOptions& options,
+                 bindings::ExceptionState& exception_state);
+  void AfterHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void ReplaceWithHTML(const std::u16string& html,
+                       const bindings::SetHTMLOptions& options,
+                       bindings::ExceptionState& exception_state);
+  void ReplaceWithHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The stream methods, in it and around it (html_stream.h).
+  WritableStream* StreamHTML(const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state);
+  WritableStream* StreamHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamAppendHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTML(const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state);
+  WritableStream* StreamPrependHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamBeforeHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamBeforeHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTML(const bindings::SetHTMLOptions& options,
+                                  bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTML(
+      const bindings::SetHTMLOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void SetOuterHTML(const bindings::TrustedString& html,
                     bindings::ExceptionState& exception_state);
   Element* Closest(const std::u16string& selectors,
                    bindings::ExceptionState& exception_state);
@@ -165,7 +292,7 @@ class Element : public Node {
                           const std::u16string& data,
                           bindings::ExceptionState& exception_state);
   void InsertAdjacentHTML(const std::u16string& position,
-                          const std::u16string& text,
+                          const bindings::TrustedString& text,
                           bindings::ExceptionState& exception_state);
   // HTMLOrForeignElement's tabIndex: the attribute's integer, or else the
   // element's default, as Blink's Element::tabIndex() reads it.
@@ -230,7 +357,54 @@ class Element : public Node {
   // the parser's is attribute, which later changes to that attribute leave
   // alone, as Blink's IsValue().
   const std::optional<std::u16string>& IsValue() const { return is_value_; }
-  void SetIsValue(const std::u16string& is_value) { is_value_ = is_value; }
+  // Sets it, which makes an uncustomized element of the HTML namespace
+  // undefined, as Blink makes an element created with an is value.
+  void SetIsValue(const std::u16string& is_value);
+
+  // Custom elements (custom_element.h).
+  CustomElementState GetCustomElementState() const {
+    return custom_element_state_;
+  }
+  void SetCustomElementState(CustomElementState state) {
+    custom_element_state_ = state;
+  }
+  // Whether :defined matches it: uncustomized or custom.
+  bool IsDefined() const {
+    return custom_element_state_ == CustomElementState::kUncustomized ||
+           custom_element_state_ == CustomElementState::kCustom;
+  }
+  // The definition that made it custom, which makes it custom, as Blink's
+  // SetCustomElementDefinition() does.
+  CustomElementDefinition* GetCustomElementDefinition() const;
+  void SetCustomElementDefinition(CustomElementDefinition* definition);
+  // The custom element reactions that wait for it, which the reaction stack
+  // takes once it has run them.
+  CustomElementReactionQueue* GetReactionQueue() const;
+  CustomElementReactionQueue& EnsureReactionQueue();
+  void ClearReactionQueue();
+  // The registry whose upgrade candidates hold it, which it joins once.
+  mitto::CustomElementRegistry* UpgradeCandidateOf() const;
+  void SetUpgradeCandidateOf(mitto::CustomElementRegistry* registry);
+  // Its custom element registry, as Blink's Element::customElementRegistry()
+  // gives it: one that it keeps, which may be none, or else its tree's
+  // (custom_element::RegistryOfTree()). It keeps none before a scoped
+  // registry is used with its document. The type is named in full, as the
+  // method takes its name.
+  mitto::CustomElementRegistry* CustomElementRegistry() const;
+  // Blink's SetCustomElementRegistry(): keeps kExplicit's `registry`, or
+  // none for kWait, unless that is its tree's, which it then needs not keep,
+  // but for `always_retain`, which keeps it across a move; kInherit keeps
+  // nothing.
+  void SetCustomElementRegistry(RegistryAssignment assignment,
+                                mitto::CustomElementRegistry* registry,
+                                bool always_retain = false);
+  // Whether it keeps a registry, and forgets the one it keeps, as Blink's
+  // rare data's HasCustomElementRegistrySet() and
+  // ClearCustomElementRegistry().
+  bool KeepsCustomElementRegistry() const {
+    return keeps_custom_element_registry_;
+  }
+  void ForgetCustomElementRegistry();
   const std::vector<Attribute>& attributes() const { return attributes_; }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
@@ -246,6 +420,16 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
+  // Blink's SetInlineStyleProperty() calls, whose style attribute synchronizes
+  // later and passes no check of the policies: the style attribute set to
+  // `style`, as a document of a kind builds its elements' style.
+  void SetInlineStyleProperties(const std::u16string& style);
+  // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
+  // node of this element's, to what Trusted Types give for `value`, unless
+  // the check, which may run script, took the node away.
+  void SetAttributeWithValidation(Attr& attribute,
+                                  const std::u16string& value,
+                                  bindings::ExceptionState& exception_state);
   // Removes the attribute of `name`'s local name and namespace, if any.
   void RemoveAttribute(const QualifiedName& name);
   // The node of the attribute of `name`'s local name and namespace, the same
@@ -278,6 +462,94 @@ class Element : public Node {
   // The same for a value that is null, such as an empty SVG list's, which
   // removes the attribute.
   void RemoveSynchronizedLazyAttribute(const QualifiedName& name);
+  // Its shadow root, open or closed, or null.
+  ShadowRoot* GetShadowRoot() const { return shadow_root_.Get(); }
+  // With ShadowRootReferenceTarget, the element of its shadow root that the
+  // root's reference target names by ID, or that element's own target in
+  // turn, which stands for it where an attribute such as for or form names
+  // it, as Blink's GetShadowReferenceTarget() gives it, or null; and as
+  // GetShadowReferenceTargetOrSelf() gives it, the element itself without a
+  // reference target, or null for one that names no element.
+  Element* GetShadowReferenceTarget() const;
+  Element* GetShadowReferenceTargetOrSelf();
+  // Whether attachShadow() may attach a shadow root to it: an element of a
+  // valid custom element name or of one of the HTML Standard's names, of the
+  // HTML namespace only while the Page has ShadowRootNamespaceCheck, as
+  // Blink's CanAttachShadowRoot().
+  bool CanAttachShadowRoot() const;
+  // Whether its custom element definition's disabledFeatures holds "shadow",
+  // which attaching a shadow root refuses.
+  bool ShadowDisabledByDefinition() const;
+  // Blink's AttachShadowRootInternal(): attaches a new shadow root, or
+  // empties the declarative one that it has and returns it.
+  ShadowRoot& AttachShadowRootInternal(
+      ShadowRootMode mode,
+      bool delegates_focus,
+      SlotAssignmentMode slotting,
+      RegistryAssignment registry_assignment,
+      mitto::CustomElementRegistry* registry,
+      bool serializable,
+      bool clonable,
+      const std::optional<std::u16string>& reference_target);
+  // Parses `html` as a fragment for `context` and returns its nodes, with no
+  // parent. Throws for a document that is not HTML.
+  NodeVector ParseFragment(const std::u16string& html,
+                           Element& context,
+                           bindings::ExceptionState& exception_state);
+  // The same with the custom element registry that the fragment's elements
+  // take, where the context's is not the one: a shadow root's for its
+  // markup, as Blink's FragmentParserConfig gives it.
+  NodeVector ParseFragment(const std::u16string& html,
+                           Element& context,
+                           mitto::CustomElementRegistry* registry,
+                           bindings::ExceptionState& exception_state);
+  // The same with the options that a default policy's createParserOptions()
+  // vetted for innerHTML, outerHTML or insertAdjacentHTML(), which Blink's
+  // SetInnerHTMLInternal() parses with: their Sanitizer, unsafe, and their
+  // runScripts.
+  NodeVector ParseFragment(const std::u16string& html,
+                           Element& context,
+                           mitto::CustomElementRegistry* registry,
+                           const HtmlSettingOptions& settings,
+                           bindings::ExceptionState& exception_state);
+  // Blink's AttachDeclarativeShadowRoot(): attaches the shadow root that the
+  // parser's template with a shadowrootmode of `mode` declares, and returns
+  // whether it did. One that cannot attach, such as a second, logs Blink's
+  // error in the console and attaches nothing, and the parser keeps the
+  // template as an ordinary one.
+  bool AttachDeclarativeShadowRoot(
+      std::u16string_view mode,
+      bool delegates_focus,
+      SlotAssignmentMode slotting,
+      bool serializable,
+      bool clonable,
+      const std::optional<std::u16string>& reference_target,
+      bool waiting_for_scoped_registry);
+  // Gives `copy`, a copy of this element, a copy of its shadow root and of
+  // the shadow root's tree if the shadow root is clonable, as Blink's
+  // Element::Clone() does.
+  void CloneShadowRootInto(Element& copy) const;
+  // The registry of an element of no registry that Node::CloneInto() copies,
+  // which importNode()'s options give, as Blink passes Clone()'s
+  // fallback_registry: CloneWithoutChildren() reads the innermost scope's,
+  // whose copy it makes, and else none.
+  class CloneFallbackRegistryScope {
+    STACK_ALLOCATED();
+
+   public:
+    explicit CloneFallbackRegistryScope(mitto::CustomElementRegistry* fallback);
+    CloneFallbackRegistryScope(const CloneFallbackRegistryScope&) = delete;
+    CloneFallbackRegistryScope& operator=(const CloneFallbackRegistryScope&) =
+        delete;
+    ~CloneFallbackRegistryScope();
+
+    static mitto::CustomElementRegistry* Current();
+
+   private:
+    const cppgc::Persistent<mitto::CustomElementRegistry> fallback_;
+    CloneFallbackRegistryScope* const outer_;
+  };
+
   // Called once the attribute `name` has changed from `old_value` to
   // `new_value`, null for none, through the DOM and the parser alike, as
   // Blink's Element::AttributeChanged() is.
@@ -374,6 +646,9 @@ class Element : public Node {
   void RemovedFrom(Node& insertion_point) override;
 
  protected:
+  // Node's: a copy of the registry that Blink's Element::Clone() gives it,
+  // its own or the clone's fallback (CloneFallbackRegistryScope), a
+  // window's becoming the effective global registry of `document`.
   Node* CloneWithoutChildren(Document& document) const override;
   // Called on a copy once CloneWithoutChildren() has copied the attributes,
   // which Blink's CloneAttributesFrom() passes through AttributeChanged().
@@ -401,6 +676,12 @@ class Element : public Node {
       std::u16string_view name,
       std::u16string_view lowered) const;
   std::optional<size_t> FindAttributeIndex(const QualifiedName& name) const;
+  // `index` if it still finds the attribute of `name`'s local name and
+  // namespace, or else that attribute's index found again, as Blink's
+  // ValidateAttributeIndex() does after a check of Trusted Types, whose
+  // default policy may have changed the attributes.
+  std::optional<size_t> ValidateAttributeIndex(std::optional<size_t> index,
+                                               const QualifiedName& name) const;
   // Every change to the attributes goes through these, as through Blink's
   // AppendAttributeInternal(), SetAttributeInternal() and
   // RemoveAttributeInternal().
@@ -440,11 +721,15 @@ class Element : public Node {
   Node* InsertAdjacent(const std::u16string& where,
                        Node* node,
                        bindings::ExceptionState& exception_state);
-  // Parses `html` as a fragment for `context` and returns its nodes, with no
-  // parent. Throws for a document that is not HTML.
-  NodeVector ParseFragment(const std::u16string& html,
-                           Element& context,
-                           bindings::ExceptionState& exception_state);
+
+  // Replaces the children, or a template's contents, with `nodes`, which have
+  // no parent, in one record, as Blink's ReplaceChildrenWithFragment().
+  void ReplaceChildrenWithNodes(const NodeVector& nodes);
+  // Blink's SetInnerHTMLInternal() of setHTML() (`safe`) and setHTMLUnsafe().
+  void SetHTMLInternal(const std::u16string& html,
+                       bool safe,
+                       const HtmlSettingOptions& options,
+                       bindings::ExceptionState& exception_state);
 
   // HTMLElement::OnNonceAttrChanged(), for an element of any namespace that
   // has the mixin.
@@ -452,12 +737,30 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
+  // Blink's StyleAttributeChanged() for a style attribute of no namespace that
+  // the parser or a script changes from `old_value`, null for none, to
+  // `value`, past which a copy's attributes go: the policies of the element's
+  // execution context check it, as IsStyleAttributeChangeAllowed() does, for
+  // an element of HTML, SVG or MathML. A Page applies no inline style before
+  // M9, so a refusal only reports its violation.
+  void StyleAttributeChanged(const QualifiedName& name,
+                             const std::u16string* old_value,
+                             const std::u16string& value);
+
   void ForgetElementsSetFor(std::u16string_view name);
 
   QualifiedName tag_name_;
   std::vector<Attribute> attributes_;
   std::optional<std::u16string> is_value_;
+  CustomElementState custom_element_state_ = CustomElementState::kUncustomized;
+  cppgc::Member<CustomElementDefinition> custom_element_definition_;
+  cppgc::Member<CustomElementReactionQueue> reaction_queue_;
+  cppgc::WeakMember<mitto::CustomElementRegistry> upgrade_candidate_of_;
+  // The registry that it keeps, and whether it keeps one, null being none.
+  cppgc::Member<mitto::CustomElementRegistry> custom_element_registry_;
+  bool keeps_custom_element_registry_ = false;
   std::optional<std::u16string> nonce_;
+  bool has_duplicate_attribute_ = false;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
   HeapVector<Attr> attr_nodes_;
@@ -470,6 +773,7 @@ class Element : public Node {
   cppgc::Member<DOMTokenList> class_list_;
   cppgc::Member<DOMTokenList> part_;
   cppgc::Member<DOMStringMap> dataset_;
+  cppgc::Member<ShadowRoot> shadow_root_;
 };
 
 }  // namespace mitto

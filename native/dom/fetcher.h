@@ -13,10 +13,16 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
-class GURL;
+#include "base/time/time.h"
+#include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/subresource_integrity.h"
+#include "url/gurl.h"
 
 namespace mitto {
+
+class ExecutionContext;
 
 // The Fetch Standard's request destination: none for fetch(), image for an
 // img, and json, style and text for module scripts of those types.
@@ -36,6 +42,19 @@ enum class FetchDestination {
   // Not the Fetch Standard's: what a link with rel prefetch asks for, whose
   // destination is empty, of the Request Kind prefetch.
   kPrefetch,
+  // Not the Fetch Standard's: an XMLHttpRequest's, whose destination is empty,
+  // of the Request Kind xhr.
+  kXhr,
+  // A style sheet of XSLT, of the Request Kind xslt.
+  kXslt,
+  // Not the Fetch Standard's: an EventSource's, whose destination is empty,
+  // of the Request Kind event_source.
+  kEventSource,
+  // The image of an object or an embed element, as Blink's ImageLoader gives
+  // the element's destination, of the Request Kinds object_image and
+  // embed_image.
+  kObject,
+  kEmbed,
 };
 
 // The Fetch Standard's request mode, of those that a page's requests have.
@@ -75,6 +94,23 @@ enum class FetchPriority {
   kVeryHigh,
 };
 
+// The Fetch Standard's cache mode.
+enum class FetchCacheMode {
+  kDefault,
+  kNoStore,
+  kReload,
+  kNoCache,
+  kForceCache,
+  kOnlyIfCached,
+};
+
+// The Fetch Standard's redirect mode.
+enum class FetchRedirectMode {
+  kFollow,
+  kError,
+  kManual,
+};
+
 // A fetch priority hint, as fetch()'s priority or an element's fetchpriority
 // gives it.
 enum class FetchPriorityHint {
@@ -112,7 +148,7 @@ bool IsContentTypeOptionsNosniff(std::string_view headers);
 
 // The referrer policy that a Referrer-Policy header names: the last of its
 // comma-separated tokens that names one, without white space around it, and
-// kDefault where none does.
+// kDefault where none does, or where one is not letters and hyphens.
 // Upstream: third_party/blink/renderer/platform/weborigin/security_policy.cc
 FetchReferrerPolicy FetchReferrerPolicyFromHeaderValue(std::string_view value);
 
@@ -143,6 +179,11 @@ CrossOriginAttribute CrossOriginAttributeFromValue(
 
 // The referrer of a request that is the document's, as Blink's referrer string
 // says it, and of one that has none.
+// How many bytes of the bodies of a document's keepalive requests may be in
+// flight at once. One more fails before it goes.
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_fetcher.h
+inline constexpr size_t kKeepaliveInflightBytesQuota = 64 * 1024;
+
 inline constexpr char kClientReferrer[] = "about:client";
 inline constexpr char kNoReferrer[] = "";
 
@@ -162,6 +203,13 @@ struct FetchRequestData {
   // Whether its body streams, as the FetchClient sends it through its
   // FetchController, from when the Session starts reading it.
   bool streams_body = false;
+  // Whether a request to another origin needs a CORS preflight, whatever its
+  // method and lines: mode cors-with-forced-preflight, for an XMLHttpRequest
+  // whose upload has listeners.
+  bool force_preflight = false;
+  // Whether the client hears how the body goes, as an asynchronous
+  // XMLHttpRequest's does whose upload a script has asked for.
+  bool report_upload_progress = false;
   // The request's mode and credentials mode, if not those of its destination.
   std::optional<FetchMode> mode;
   std::optional<FetchCredentialsMode> credentials;
@@ -172,10 +220,26 @@ struct FetchRequestData {
   std::optional<FetchPriority> priority;
   // Whether it outlives its document.
   bool keepalive = false;
+  // A fetch()'s cache and redirect modes.
+  FetchCacheMode cache_mode = FetchCacheMode::kDefault;
+  FetchRedirectMode redirect_mode = FetchRedirectMode::kFollow;
+  // The public keys of its integrity metadata (ExpectedPublicKeysOf()).
+  std::vector<std::vector<uint8_t>> expected_public_keys;
   FetchDestination destination = FetchDestination::kEmpty;
   // Whether it fetches a module script, or what one imports, which the
   // Session sends as a module.
   bool is_module = false;
+  // Whether it is navigator.sendBeacon()'s, which the Session sends as a
+  // beacon, as Blink's request context BEACON says.
+  bool is_beacon = false;
+  // Whether it is a hyperlink's ping, which the Session sends as a ping, as
+  // Blink's request context PING says, and whether it sends Ping-From.
+  bool is_ping = false;
+  bool ping_from = false;
+  // Whether it is fetchLater()'s, keepalive too, which the Session holds
+  // until FetchController::SendDeferred(), its document goes or its Page
+  // ends, and whose client hears nothing of its response.
+  bool deferred = false;
   // Whether it blocks rendering, which its entry of the Performance Timeline
   // says.
   bool render_blocking = false;
@@ -184,7 +248,74 @@ struct FetchRequestData {
   // what asks: an element's local name, "link", "css" or "other". Empty for
   // the kind's own, "script" for a script and "fetch" for anything else.
   std::u16string initiator_type;
+  // Whether it gets no entry, as what a style sheet that the document may not
+  // read asks for.
+  bool no_resource_timing = false;
+  // Whether the context's policies refused it before it went, as Blink's
+  // ResourceFetcher makes a resource that has failed of such a request: its
+  // client hears that it started and ended, and nothing goes.
+  bool blocked = false;
+  // What its redirects are held to beside its request context, as Blink's
+  // ResourceLoader::WillFollowRedirect() takes them from the request's
+  // options: its nonce, its integrity metadata and whether a parser inserted
+  // it.
+  std::u16string csp_nonce;
+  IntegrityMetadataSet csp_integrity;
+  ParserDisposition csp_parser_disposition = ParserDisposition::kParserInserted;
+  // Whether a module worker's outside settings fetch it, whose policies are
+  // its creator's: a module of the worker's top-level graph, whatever its
+  // module type makes its destination.
+  bool csp_outside_settings = false;
+  // Whether a srcset or a picture element chose an image's URL, whose
+  // request context is IMAGE_SET, which mixed content blocks.
+  bool image_set = false;
+  // Whether the Session upgrades its redirects to http: URLs, as
+  // MixedContentChecker::UpgradeInsecureRequest() said.
+  bool upgrade_if_insecure = false;
 };
+
+// What a redirect of a request is held to, which its fetcher keeps from its
+// start (FetchRequestData's).
+struct FetchRedirectChecks {
+  FetchRedirectChecks();
+  FetchRedirectChecks(FetchRedirectChecks&&);
+  FetchRedirectChecks& operator=(FetchRedirectChecks&&);
+  ~FetchRedirectChecks();
+
+  ContentSecurityPolicy::RequestContext request_context =
+      ContentSecurityPolicy::RequestContext::kSubresource;
+  // The URL that the request started at.
+  GURL url_before_redirects;
+  std::u16string nonce;
+  IntegrityMetadataSet integrity;
+  ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
+  // Whether its fetch client settings are a module worker's outside
+  // settings, whose policies are its creator's: the request of a module of
+  // the worker's top-level graph.
+  bool outside_settings = false;
+};
+FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
+
+// ResourceLoader::WillFollowRedirect(): whether the policies of `context`, or
+// of its outside settings, let a request of `checks` follow its redirect to
+// `new_url`: the report-only ones first, which report nothing for an unused
+// preload, and which see the URL with http: back if
+// `insecure_scheme_was_upgraded` says that the Session upgraded it, then the
+// enforced ones, as CanRequest() asks them with the redirect's info, and then
+// mixed content, as CanRequest() does after them.
+bool AllowsRedirect(ExecutionContext& context,
+                    const FetchRedirectChecks& checks,
+                    const GURL& new_url,
+                    bool insecure_scheme_was_upgraded,
+                    bool unused_preload);
+
+// The request context of `data`, as Blink's ResourceRequest has it, which
+// names the fetch directive that holds it, and that of a request of
+// `destination` that is neither a beacon nor a ping.
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    const FetchRequestData& data);
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    FetchDestination destination);
 
 // A response, after any redirects.
 struct FetchResponseHead {
@@ -206,6 +337,14 @@ struct FetchResponseHead {
   bool opaque = false;
   // Each "name: value" and a line feed, without Set-Cookie.
   std::string headers;
+  // An opaque response's padding, which the Cache API counts beside its size.
+  int64_t padding = 0;
+  // How long the body is, if that is known of it without a Content-Length, as
+  // of a data: URL's.
+  std::optional<uint64_t> expected_length;
+  // The digests that its Unencoded-Digest line asserts of the decoded body,
+  // SHA-256 or SHA-512, as the network service parses them.
+  std::vector<IntegrityMetadata> unencoded_digests;
 };
 
 // What a request can be told while it runs.
@@ -218,6 +357,9 @@ class FetchController {
   // call to the client, once that call has returned. So the client must touch
   // nothing of itself after calling it, and hears nothing more.
   virtual void Cancel() = 0;
+  // For a deferred request: has the Session send it now, and destroys the
+  // client before it returns, as Cancel() does.
+  virtual void SendDeferred() {}
 
   // For a body that streams: how many more bytes of it the Session takes now,
   // none until it starts reading the body. A request whose body does not
@@ -249,12 +391,34 @@ class FetchClient {
   virtual void OnResponseEnded(int net_error) = 0;
   // For a request whose body streams: the Session takes more of it.
   virtual void OnBodyRoom() {}
+  // For a deferred request: its document has gone, and the Session sends it
+  // then, as FetchLaterManager::ContextDestroyed() processes each loader
+  // before any script runs again.
+  virtual void OnDocumentGone() {}
+  // Whether the client ends with ERR_ABORTED once its document's frame goes
+  // and stops its loading while the context still runs, as fetch() does when
+  // Blink's Frame::Detach() stops the document's fetcher. Any other client
+  // waits for the context to go.
+  virtual bool EndsAsFrameGoes() const;
+  // For an XMLHttpRequest with a body: `position` of its `size` bytes have
+  // gone.
+  virtual void OnUploadProgress(uint64_t position, uint64_t size) {}
+  // Whether it is a preload that nothing has used yet, as Blink's
+  // Resource::IsUnusedPreload() says, whose redirects report no violation.
+  virtual bool IsUnusedPreload() const;
 };
 
 class Fetcher {
  public:
   virtual void Fetch(FetchRequestData request,
                      std::unique_ptr<FetchClient> client) = 0;
+  // The same for an XMLHttpRequest that is synchronous: this thread waits, and
+  // runs nothing else, until the request has ended, or `timeout` has passed,
+  // if it is not zero, which ends it with ERR_TIMED_OUT, or the thread's
+  // worker ends, of which `client` does not hear.
+  virtual void FetchSynchronously(FetchRequestData request,
+                                  base::TimeDelta timeout,
+                                  FetchClient& client) = 0;
   // Whether a response at `url`, after its redirects, has come whole, which a
   // later request may name as its referrer, as the Session allows it.
   virtual bool HasFinishedResponse(std::string_view url) const = 0;

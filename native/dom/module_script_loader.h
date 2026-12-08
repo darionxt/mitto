@@ -19,6 +19,7 @@
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/script_fetch_options.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -87,13 +88,37 @@ class ModuleScriptLoader final
   std::string ReferrerOf(const ModuleScriptFetchRequest& request,
                          const ExecutionContext& context,
                          const Fetcher& fetcher) const;
-  // DocumentModuleScriptFetcher::NotifyFinished(), then the loader's.
+  // DocumentModuleScriptFetcher::NotifyFinished(), then the loader's, with
+  // whether the body matched the digests that the response's Unencoded-Digest
+  // line asserts, and the URL that was asked for, without a user or a
+  // password, which the console names if it did not.
+  // What a fetch's integrity check came to,
+  // Resource::CheckResourceIntegrity()'s result and report, which a module
+  // honours whatever its own metadata, as WasModuleLoadSuccessful() does.
+  struct IntegrityResult {
+    IntegrityResult();
+    IntegrityResult(IntegrityResult&&);
+    IntegrityResult& operator=(IntegrityResult&&);
+    ~IntegrityResult();
+
+    bool passed = true;
+    std::vector<std::string> report;
+  };
+  // The check of a fetch that no Resource holds, as its Resource would make it:
+  // the digests that its response asserts, then the options' metadata, with
+  // errors that name `requested_url`.
+  IntegrityResult CheckIntegrity(const std::vector<IntegrityMetadata>& digests,
+                                 const std::string& body,
+                                 const GURL& requested_url,
+                                 bool opaque,
+                                 const std::string& headers) const;
   void NotifyFetchFinished(int net_error,
                            int status,
                            const GURL& response_url,
                            const std::string& headers,
                            bool opaque,
-                           std::string body);
+                           std::string body,
+                           IntegrityResult integrity);
   void Finish(ModuleScript* module_script);
 
   cppgc::Member<Modulator> modulator_;

@@ -5,8 +5,12 @@ for each type, and the messages of ExceptionMessages when a value does not conve
 the interfaces it writes use, and refuses the others, naming them.
 
 No value can be an object of an interface that has no class in the Runtime, so a union loses such members before it
-converts: (DOMString or TrustedScript) converts as DOMString does, and an overload that needs such an object can never
-be chosen.
+converts, and an overload that needs such an object can never be chosen. A union also loses the trusted types beside a
+string with other members, such as (Node or DOMString or TrustedScript), which converts as DOMString does after an object
+of a trusted type gives its data, as Blink's union takes the trusted type's member. A sink of Trusted Types, a union of
+trusted types beside a string alone, such as (TrustedHTML or DOMString), converts to a bindings::TrustedString: the
+string or the trusted type's data, and which trusted type it was, as Blink's sinks hold Trusted Types to a string but
+not to an object of the type they take.
 """
 
 # Upstream: third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.h
@@ -21,7 +25,7 @@ from bindings_generator.errors import UnhandledError
 from bindings_generator.model import IdlType, TypeKind
 from bindings_generator.type_tables import idl_type_kind
 
-__all__ = ["Site", "TypeMapper", "header_of", "union_name"]
+__all__ = ["TRUSTED_STRING_TYPES", "Site", "TypeMapper", "flat_members", "header_of", "union_name"]
 
 _INTEGERS = {
     "byte": "int8_t",
@@ -85,12 +89,24 @@ def _is_byte_span(idl_type: IdlType) -> bool:
 
 
 def _is_enforce_range(idl_type: IdlType) -> bool:
-    """Whether the type is an [EnforceRange] integer, which converts with Web IDL's range checks."""
-    return (
-        idl_type.kind is TypeKind.INTEGER
-        and not idl_type.nullable
-        and [key for key, _ in idl_type.extended_attributes.entries] == ["EnforceRange"]
-    )
+    """Whether the type is an [EnforceRange] integer, nullable or not, which converts with Web IDL's range checks."""
+    return idl_type.kind is TypeKind.INTEGER and [key for key, _ in idl_type.extended_attributes.entries] == [
+        "EnforceRange"
+    ]
+
+
+# The trusted types of Trusted Types that a union beside a string loses, each giving its data (reduce()).
+TRUSTED_STRING_TYPES = frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"})
+# The member of bindings::TrustedString::Type for each.
+_TRUSTED_STRING_TYPE = {"TrustedHTML": "kHTML", "TrustedScript": "kScript", "TrustedScriptURL": "kScriptURL"}
+
+
+def flat_members(idl_type: IdlType) -> list[IdlType]:
+    """The members of a union, with those of the unions in it."""
+    members: list[IdlType] = []
+    for member in idl_type.members:
+        members += flat_members(member) if member.kind is TypeKind.UNION else [member]
+    return members
 
 
 def _union_member_name(member: IdlType) -> str:
@@ -141,7 +157,8 @@ class Site:
 
     def interface_not_of_type(self, type_name: str) -> str:
         """The message for a value that is no object of an interface, as Blink's NativeValueTraitsInterfaceNotOfType()
-        gives it: an attribute's setter gives NativeValue()'s, as a member does."""
+        gives it, or no object at all, as NativeValueTraits<IDLObject> gives it: an attribute's setter gives
+        NativeValue()'s, as a member does, and an argument ArgumentValue()'s."""
         if self.argument_index is None and self.argument_index_expression is None:
             return f"ExceptionMessages::FailedToConvertJSValue({_quote(type_name)})"
         return self.not_of_type(type_name)
@@ -193,13 +210,23 @@ class TypeMapper:
         """
         if idl_type.kind is not TypeKind.UNION:
             return idl_type
-        members: list[IdlType] = []
+        beside_a_string = any(member.kind is TypeKind.STRING for member in flat_members(idl_type))
+        flattened: list[IdlType] = []
         for member in idl_type.members:
             flat = self.reduce(member)
-            if flat.kind is TypeKind.UNION:
-                members += flat.members
-            elif not (flat.kind is TypeKind.INTERFACE and flat.name not in self._implemented):
-                members.append(flat)
+            flattened += flat.members if flat.kind is TypeKind.UNION else [flat]
+        members = [
+            member
+            for member in flattened
+            if not (
+                member.kind is TypeKind.INTERFACE
+                and (
+                    member.name not in self._implemented
+                    # Converts to its data first (trusted_members_beside_a_string()), in a union nested in this one too.
+                    or (beside_a_string and member.name in TRUSTED_STRING_TYPES)
+                )
+            )
+        ]
         if len(members) == 1:
             only = members[0]
             return dataclasses.replace(only, nullable=only.nullable or idl_type.nullable)
@@ -232,8 +259,41 @@ class TypeMapper:
         if name not in self.used_dictionaries:
             self.used_dictionaries.append(name)
 
+    def trusted_string(self, idl_type: IdlType) -> tuple[IdlType, list[str]] | None:
+        """The string and the trusted types of a sink of Trusted Types, a union of trusted types beside a string alone,
+        such as (TrustedHTML or [LegacyNullToEmptyString] DOMString), (TrustedScriptURL or USVString) or the union that
+        setAttribute()'s overloads fold into, which converts to a bindings::TrustedString, or a nullable one, such as
+        Node's textContent, (DOMString or TrustedScript)?, to a std::optional of it; None for any other type, and for a
+        union with a trusted type that has no class, which converts as its string does."""
+        if idl_type.kind is not TypeKind.UNION:
+            return None
+        members = flat_members(idl_type)
+        strings = [member for member in members if member.kind is TypeKind.STRING]
+        others = [member for member in members if member.kind is not TypeKind.STRING]
+        if (
+            len(strings) != 1
+            or strings[0].nullable
+            or strings[0].name not in ("DOMString", "USVString")
+            or not others
+            or any(
+                member.kind is not TypeKind.INTERFACE
+                or member.nullable
+                or member.name not in TRUSTED_STRING_TYPES
+                or member.name not in self._implemented
+                for member in others
+            )
+        ):
+            return None
+        return strings[0], [member.name for member in others]
+
     def argument_type(self, idl_type: IdlType, where: str) -> str:
         """The C++ type that a class's method takes for a value of the type."""
+        trusted_string = self.trusted_string(idl_type)
+        if trusted_string is not None:
+            self.used_interfaces.update(trusted_string[1])
+            if idl_type.nullable:
+                return "const std::optional<bindings::TrustedString>&"
+            return "const bindings::TrustedString&"
         idl_type = self.reduce(idl_type)
         self._check_annotations(idl_type, where)
         kind = idl_type.kind
@@ -264,7 +324,8 @@ class TypeMapper:
         if kind is TypeKind.INTERFACE and idl_type.name in self._implemented:
             self.used_interfaces.add(idl_type.name)
             return f"mitto::{idl_type.name}*"
-        if kind is TypeKind.CALLBACK_INTERFACE or (kind is TypeKind.OBJECT and not idl_type.nullable):
+        if kind is TypeKind.CALLBACK_INTERFACE or kind is TypeKind.OBJECT:
+            # Empty for null, when the type is nullable.
             return "v8::Local<v8::Object>"
         if kind is TypeKind.PROMISE and not idl_type.nullable:
             # The promise itself, or one resolved with the value, as Blink's NativeValueTraits<IDLPromise<T>> give.
@@ -487,6 +548,11 @@ class TypeMapper:
             return f"ToV8Array(isolate, {expression})"
         raise AssertionError(idl_type.syntax)
 
+    def is_union_of_classes(self, idl_type: IdlType) -> bool:
+        """Whether the type is a union whose members are all interfaces with a class, which the class gives as one of
+        their objects or null."""
+        return self._is_union_of_classes(idl_type)
+
     def _is_union_of_classes(self, idl_type: IdlType) -> bool:
         """Whether the type is a union whose members are all interfaces with a class."""
         return idl_type.kind is TypeKind.UNION and all(
@@ -529,10 +595,14 @@ class TypeMapper:
             TypeKind.SEQUENCE,
             TypeKind.RECORD,
             TypeKind.BUFFER_SOURCE,
+            TypeKind.ENUMERATION,
         )
         for member in idl_type.members:
             if member.kind not in handled or member.nullable or member.extended_attributes.entries:
                 raise self._refuse(idl_type, where, "a union")
+            if member.kind is TypeKind.ENUMERATION:
+                # Checks that the database has its strings.
+                self.enumeration_values(member, where)
             if member.kind is TypeKind.BUFFER_SOURCE and member.name not in _SPAN_MEMBERS:
                 # Of the buffer sources, those of BufferSource.
                 raise self._refuse(idl_type, where, "a union")
@@ -542,12 +612,15 @@ class TypeMapper:
                 # Checks that its elements convert.
                 self.value_type(member, where)
         # Interfaces with a class can be any number. Of the others, Web IDL's conversion takes the first that fits, so
-        # the writer allows one of each, and one numeric type, an integer or a floating point one.
+        # the writer allows one of each, one numeric type, an integer or a floating point one, and one string type, a
+        # string or an enumeration, which Web IDL counts among its string types.
         kinds = [
             (member.kind, member.name)
             if member.kind is TypeKind.BUFFER_SOURCE
             else TypeKind.FLOATING_POINT
             if member.kind is TypeKind.INTEGER
+            else TypeKind.STRING
+            if member.kind is TypeKind.ENUMERATION
             else member.kind
             for member in idl_type.members
             if member.kind is not TypeKind.INTERFACE
@@ -571,7 +644,8 @@ class TypeMapper:
             return _INTEGERS[member.name]
         if member.kind is TypeKind.STRING and member.name == "ByteString":
             return "std::string"
-        if member.kind is TypeKind.STRING:
+        if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION):
+            # An enumeration's value is one of its strings, as a page wrote it.
             return "std::u16string"
         if member.kind is TypeKind.INTERFACE:
             return f"mitto::{member.name}*"
@@ -606,8 +680,78 @@ class TypeMapper:
             "}",
         ]
 
+    def trusted_members_beside_a_string(self, idl_type: IdlType) -> list[str]:
+        """The trusted types with a class that a union loses beside a string (reduce()), whose objects give their data
+        to the string's conversion."""
+        if idl_type.kind is not TypeKind.UNION:
+            return []
+        members = flat_members(idl_type)
+        if not any(member.kind is TypeKind.STRING for member in members):
+            return []
+        return [
+            member.name
+            for member in members
+            if member.kind is TypeKind.INTERFACE
+            and member.name in TRUSTED_STRING_TYPES
+            and member.name in self._implemented
+        ]
+
     def from_v8(self, idl_type: IdlType, value: str, target: str, site: Site, where: str) -> list[str]:
         """The statements that convert `value` to a new variable `target`, and leave with site.fail if that throws."""
+        trusted_string = self.trusted_string(idl_type)
+        if trusted_string is not None and idl_type.nullable:
+            # A nullable union is null for null and undefined, as Blink's is.
+            converted = self._name("trusted_string")
+            return [
+                f"std::optional<bindings::TrustedString> {target};",
+                f"if (!{value}->IsNullOrUndefined()) {{",
+                *[
+                    "  " + line
+                    for line in self.from_v8(
+                        dataclasses.replace(idl_type, nullable=False), value, converted, site, where
+                    )
+                ],
+                f"  {target} = std::move({converted});",
+                "}",
+            ]
+        if trusted_string is not None:
+            # Blink's union takes an object of a trusted type as that member, whose data its sink takes as it is, and
+            # converts anything else to the string, with the string's extended attributes.
+            string_member, names = trusted_string
+            string = self._name("trusted_string")
+            lines = [f"bindings::TrustedString {target};"]
+            for index, name in enumerate(names):
+                self.used_interfaces.add(name)
+                keyword = "if" if index == 0 else "} else if"
+                # Each condition's variable lives through the whole chain, so each has a name of its own.
+                trusted = "trusted" if len(names) == 1 else self._name("trusted")
+                lines += [
+                    f"{keyword} (mitto::{name}* const {trusted} = V8{name}::ToWrappable(isolate, {value})) {{",
+                    f"  {target}.value = {trusted}->Data();",
+                    f"  {target}.is_trusted = true;",
+                    f"  {target}.type = bindings::TrustedString::Type::{_TRUSTED_STRING_TYPE[name]};",
+                ]
+            return [
+                *lines,
+                "} else {",
+                *["  " + line for line in self.from_v8(string_member, value, string, site, where)],
+                f"  {target}.value = std::move({string});",
+                "}",
+            ]
+        trusted = self.trusted_members_beside_a_string(idl_type)
+        if trusted:
+            # Blink's union takes an object of a trusted type as that member, which gives its data, whatever its
+            # toString() says, and converts anything else to the string, with that member's extended attributes.
+            unwrapped = self._name("trusted_or_value")
+            lines = [f"v8::Local<v8::Value> {unwrapped} = {value};"]
+            for name in trusted:
+                self.used_interfaces.add(name)
+                lines += [
+                    f"if (mitto::{name}* const trusted = V8{name}::ToWrappable(isolate, {value})) {{",
+                    f"  {unwrapped} = ToV8String(isolate, trusted->Data());",
+                    "}",
+                ]
+            return lines + self.from_v8(self.reduce(idl_type), unwrapped, target, site, where)
         idl_type = self.reduce(idl_type)
         kind = idl_type.kind
         if not self.can_hold_a_value(idl_type):
@@ -621,6 +765,21 @@ class TypeMapper:
         cpp_type = self.value_type(idl_type, where)
         if kind is TypeKind.BOOLEAN:
             return [f"const bool {target} = {value}->BooleanValue(isolate);"]
+        if _is_enforce_range(idl_type) and idl_type.nullable:
+            # Web IDL: null and undefined convert to null, and anything else as the type does, with its range checks,
+            # as WebTransportOptions' anticipatedConcurrentIncomingUnidirectionalStreams does.
+            element = cpp_type.removeprefix("std::optional<").removesuffix(">")
+            return [
+                f"{cpp_type} {target};",
+                f"if (!{value}->IsNullOrUndefined()) {{",
+                f"  {element} {target}_value;",
+                f'  if (!FromV8IntegerEnforceRange(isolate, {value}, "{idl_type.name}", exception_state, '
+                f"&{target}_value)) {{",
+                f"    {site.fail}",
+                "  }",
+                f"  {target} = {target}_value;",
+                "}",
+            ]
         if _is_enforce_range(idl_type):
             # Web IDL's ConvertToInt() with [EnforceRange], as Blink's EnforceRange conversions do.
             return [
@@ -747,14 +906,19 @@ class TypeMapper:
             key_value = self._name("key_value")
             item = self._name("item")
             item_value = self._name("item_value")
+            get_item = self._name("get_item")
             item_site = Site(fail="return false;", element=True)
             converted_key = self.from_v8(idl_type.members[0], key_value, key, item_site, where)
             converted_item = self.from_v8(idl_type.members[1], item_value, item, item_site, where)
             return [
                 f"{cpp_type} {target};",
                 f"if (!IterateRecord(isolate, {value}, exception_state, {_quote(idl_type.syntax)},",
-                f"                   [&](v8::Local<v8::Value> {key_value}, v8::Local<v8::Value> {item_value}) {{",
+                f"                   [&](v8::Local<v8::Value> {key_value}, RecordValueGetter {get_item}) {{",
                 *["      " + line for line in converted_key],
+                f"      v8::Local<v8::Value> {item_value};",
+                f"      if (!{get_item}(&{item_value})) {{",
+                "        return false;",
+                "      }",
                 *["      " + line for line in converted_item],
                 f"      {target}.emplace_back(std::move({key}), std::move({item}));",
                 "      return true;",
@@ -830,11 +994,23 @@ class TypeMapper:
                 f"  {site.fail}",
                 "}",
             ]
+        if kind is TypeKind.OBJECT and idl_type.nullable:
+            # NativeValueTraits<IDLNullable<IDLObject>>: empty for null or undefined, an object, or a TypeError, as
+            # XPathEvaluator's evaluate() takes its inResult.
+            return [
+                f"v8::Local<v8::Object> {target};",
+                f"if ({value}->IsObject()) {{",
+                f"  {target} = {value}.As<v8::Object>();",
+                f"}} else if (!{value}->IsNullOrUndefined()) {{",
+                f"  exception_state.ThrowTypeError({site.interface_not_of_type('object')});",
+                f"  {site.fail}",
+                "}",
+            ]
         if kind is TypeKind.OBJECT:
             # NativeValueTraits<IDLObject>: an object, or a TypeError.
             return [
                 f"if (!{value}->IsObject()) {{",
-                f"  exception_state.ThrowTypeError({site.not_of_type('object')});",
+                f"  exception_state.ThrowTypeError({site.interface_not_of_type('object')});",
                 f"  {site.fail}",
                 "}",
                 f"const v8::Local<v8::Object> {target} = {value}.As<v8::Object>();",
@@ -928,10 +1104,15 @@ class TypeMapper:
             # A boolean default of a union with a boolean member, such as importNode()'s options = false.
             self._register_union(idl_type, where)
             return f"{union_name(idl_type)}({literal})"
-        string = next((member for member in idl_type.members if member.kind is TypeKind.STRING), None)
+        string = next(
+            (member for member in idl_type.members if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION)), None
+        )
         if kind is TypeKind.UNION and literal.startswith('"') and string is not None:
-            # A string default of a union with a string member, such as URLSearchParams' init = "".
+            # A string default of a union with a string member, such as URLSearchParams' init = "", or with an
+            # enumeration, which must have it, such as SetHTMLOptions' sanitizer = "default".
             self._register_union(idl_type, where)
+            if string.kind is TypeKind.ENUMERATION and literal.strip('"') not in self.enumeration_values(string, where):
+                raise self._refuse(idl_type, where, f"the default {literal}")
             if string.name == "ByteString":
                 return f"{union_name(idl_type)}(std::string({literal}))"
             return f"{union_name(idl_type)}(std::u16string(u{literal}))"
@@ -949,8 +1130,8 @@ class TypeMapper:
         if kind is TypeKind.CALLBACK_FUNCTION and idl_type.nullable and literal == "null":
             # Empty for null, as a nullable callback that a page gave as null converts.
             return "v8::Local<v8::Function>()"
-        if kind is TypeKind.CALLBACK_INTERFACE and idl_type.nullable and literal == "null":
-            # The same for a callback interface's object.
+        if kind in (TypeKind.CALLBACK_INTERFACE, TypeKind.OBJECT) and idl_type.nullable and literal == "null":
+            # The same for a callback interface's object, or an object.
             return "v8::Local<v8::Object>()"
         raise UnhandledError(
             f"{where}: the C++ writer does not handle the default value {literal} of {idl_type.syntax}"

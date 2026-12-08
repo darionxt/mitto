@@ -1,0 +1,1 @@
+2following-sibling::* | preceding-sibling::* | descendant::node() | descendant-or-self::node() | parent::* | self::* | namespace::* | attribute::* | child::* | following::comment() | preceding::processing-instruction()

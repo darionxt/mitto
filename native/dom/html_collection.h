@@ -7,8 +7,8 @@
 // elements it found until a tree changes (dom_tree_version.h), as Blink's
 // collections keep their caches until they are invalidated.
 //
-// HTMLFormControlsCollection and HTMLOptionsCollection, which have no class,
-// inherit from it, so it is not final.
+// HTMLFormControlsCollection and HTMLOptionsCollection inherit from it, so it
+// is not final.
 //
 // Upstream: third_party/blink/renderer/core/html/html_collection.cc
 // Upstream: third_party/blink/renderer/core/dom/tag_collection.cc
@@ -51,7 +51,8 @@ class HTMLCollection : public bindings::ScriptWrappable {
     kDocForms,
     kDocScripts,
     kDocAnchors,
-    // Always empty, as Chrome's has been since it dropped applets.
+    // The objects that contain a Java applet, as Chrome's has kept them since
+    // it dropped applets, where the HTML Standard's is always empty.
     kDocApplets,
     kChildren,
     // A table's rows, as Blink's HTMLTableRowsCollection orders them, its
@@ -73,6 +74,17 @@ class HTMLCollection : public bindings::ScriptWrappable {
     // object finds, and those that document[name] finds.
     kWindowNamedItems,
     kDocumentNamedItems,
+    // A form's listed elements that its elements collection lists, as Blink's
+    // HTMLFormControlsCollection has them (html_form_controls_collection.h),
+    // or a fieldset's listed descendants.
+    kFormControls,
+    // A select's options (html_options_collection.h), and those of them that
+    // are selected.
+    kSelectOptions,
+    kSelectedOptions,
+    // A datalist's options, its option descendants, as Blink's
+    // HTMLDataListOptionsCollection has them.
+    kDataListOptions,
   };
 
   static HTMLCollection* Create(Node* root, Type type);
@@ -121,6 +133,13 @@ class HTMLCollection : public bindings::ScriptWrappable {
   const std::optional<std::u16string>& namespace_uri() const {
     return namespace_uri_;
   }
+
+  // Lets go of the elements it found, which it finds again when read, as
+  // Blink's InvalidateCache() does.
+  void InvalidateCache() const;
+
+ protected:
+  Node* root() const { return root_.Get(); }
 
  private:
   bool Matches(const Element& element) const;

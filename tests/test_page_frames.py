@@ -6,17 +6,27 @@ contentDocument, realms, writing into a frame's document, named and indexed acce
 tests/data/frames_cases.json holds what Chrome 157 gave for the same script on the same kind of page, headless Chrome for
 Testing on macOS (157.0.8103.79), with the page's origin as ORIGIN. tests/frames_srcdoc_cases.js and
 tests/frames_navigation_cases.js do the same for srcdoc and later about:blank documents, and for frames that navigate
-through the Session. The other tests check what a frame reports, what the Session hears of a frame's document, and what
-frames do as they go or move, where the expected values are what the same Chrome gave for the same scripts.
+through the Session, tests/frames_place_cases.js for a frame's viewport, its ancestors' origins and its Navigation
+API entries, tests/frames_inactive_cases.js for listeners and callbacks of documents that are not fully active,
+tests/frames_inactive_async_cases.js for the later callbacks and the streams of a removed frame,
+tests/frames_downloads_cases.js, on a DownloadsServer, for frames whose sandbox withholds downloads, and
+tests/frames_failed_downloads_cases.js for downloads whose status is not a success, tests/frames_blob_cases.js for
+frames that navigate to blob: URLs, with their UUIDs taken out, tests/frames_history_cases.js for frames in the session
+history, and tests/frames_gone_cases.js for the realms of frames that go and for cloned frames. The other tests check
+what a frame reports, what the Session hears of a frame's document, and what frames do as they go or move, where the
+expected values are what the same Chrome gave for the same scripts.
 """
 
 import dataclasses
 import html
 import http.server
 import json
+import select
+import socket
+import ssl
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +34,8 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._native import PrivateSettings
+from mitto._persona import WINDOWS_PERSONAS, load_persona
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
@@ -44,6 +56,37 @@ _SRCDOC_CASES = (_TESTS / "frames_srcdoc_cases.js").read_text()
 _SRCDOC_AS_CHROME = json.loads((_TESTS / "data" / "frames_srcdoc_cases.json").read_text())
 _NAVIGATION_CASES = (_TESTS / "frames_navigation_cases.js").read_text()
 _NAVIGATION_AS_CHROME = json.loads((_TESTS / "data" / "frames_navigation_cases.json").read_text())
+_PLACE_CASES = (_TESTS / "frames_place_cases.js").read_text()
+_PLACE_AS_CHROME = json.loads((_TESTS / "data" / "frames_place_cases.json").read_text())
+_INACTIVE_CASES = (_TESTS / "frames_inactive_cases.js").read_text()
+_INACTIVE_AS_CHROME = json.loads((_TESTS / "data" / "frames_inactive_cases.json").read_text())
+_INACTIVE_ASYNC_CASES = (_TESTS / "frames_inactive_async_cases.js").read_text()
+_INACTIVE_ASYNC_AS_CHROME = json.loads((_TESTS / "data" / "frames_inactive_async_cases.json").read_text())
+_DOWNLOADS_CASES = (_TESTS / "frames_downloads_cases.js").read_text()
+_DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_downloads_cases.json").read_text())
+_FAILED_DOWNLOADS_CASES = (_TESTS / "frames_failed_downloads_cases.js").read_text()
+_FAILED_DOWNLOADS_AS_CHROME = json.loads((_TESTS / "data" / "frames_failed_downloads_cases.json").read_text())
+_GONE_CASES = (_TESTS / "frames_gone_cases.js").read_text()
+_GONE_AS_CHROME = json.loads((_TESTS / "data" / "frames_gone_cases.json").read_text())
+_BLOB_CASES = (_TESTS / "frames_blob_cases.js").read_text()
+_BLOB_AS_CHROME = json.loads((_TESTS / "data" / "frames_blob_cases.json").read_text())
+_JAVASCRIPT_URL_CASES = (_TESTS / "frames_javascript_url_cases.js").read_text()
+_JAVASCRIPT_URL_AS_CHROME = json.loads((_TESTS / "data" / "frames_javascript_url_cases.json").read_text())
+_DOCUMENT_OPEN_CASES = (_TESTS / "frames_document_open_cases.js").read_text()
+_DOCUMENT_OPEN_AS_CHROME = json.loads((_TESTS / "data" / "frames_document_open_cases.json").read_text())
+_STOP_CASES = (_TESTS / "frames_stop_cases.js").read_text()
+_STOP_AS_CHROME = json.loads((_TESTS / "data" / "frames_stop_cases.json").read_text())
+_REALM_CASES = (_TESTS / "frames_realm_cases.js").read_text()
+_REALM_AS_CHROME = json.loads((_TESTS / "data" / "frames_realm_cases.json").read_text())
+_HISTORY_CASES = (_TESTS / "frames_history_cases.js").read_text()
+_HISTORY_AS_CHROME = json.loads((_TESTS / "data" / "frames_history_cases.json").read_text())
+_LOADING_CASES = (_TESTS / "frames_loading_cases.js").read_text()
+_LOADING_AS_CHROME = json.loads((_TESTS / "data" / "frames_loading_cases.json").read_text())
+_OBJECT_CASES = (_TESTS / "frames_object_cases.js").read_text()
+# The tests' private certificate, which a Session takes for one of any name.
+_PRIVATE_CERTIFICATE = _TESTS / "data" / "private_certificate.pem"
+_PRIVATE_CERTIFICATE_SPKI_HASH = "nVtNMMWlVAx2QAb+AXEK53cS8Fm8sDeKSomcP5jydFk="
+_OBJECT_AS_CHROME = json.loads((_TESTS / "data" / "frames_object_cases.json").read_text())
 # A frame's document whose script reads performance.timing while it parses.
 # Its script runs once the response has ended, after a script that comes late: a body's end is a message of its own, in
 # Chrome too, which a script that runs as soon as the body has come may precede.
@@ -84,6 +127,21 @@ _ECHOED = (
 )
 
 
+# The paths of /once... that the frames' server has answered.
+_ANSWERED_ONCE: set[str] = set()
+# The paths of /unparseable... that the frames' server has redirected.
+_REDIRECTED_ONCE: set[str] = set()
+# The responses of /held?... that /release?... with the same query let go, one each, and how many requests of each came.
+_HELD: dict[str, threading.Semaphore] = {}
+_HELD_ASKED: dict[str, int] = {}
+_HELD_LOCK = threading.Lock()
+
+
+def _held(query: str) -> threading.Semaphore:
+    with _HELD_LOCK:
+        return _HELD.setdefault(query, threading.Semaphore(0))
+
+
 def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], bytes]:
     """The status, headers and body with which the frames' server answers a GET of `path`.
 
@@ -92,8 +150,15 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     whose script puts what it reads of performance.timing into parent.timingAtParse, after /hold.js, an empty script
     that comes after 300 ms; /framed a page whose markup holds an iframe of /framed-child; /opened a page whose script
     opens a frame's document and removes the frame a second later; /slow, after 300 ms, and /child... and /dir/... a
-    document whose paragraph of id c holds its path; /nested a document with a frame of /slow?inner, whose load and its
-    own go into top.order; /xml an XML document with a document type; anything else the top-level page.
+    document whose paragraph of id c holds its path, not to be stored with no-store in its query; /held?... that
+    document, not to be stored, once /release?... with the same query lets it go, one for each, and /held-asked?... how
+    many requests of /held?... with that query came; /nested a document with a frame of /slow?inner, whose load and its
+    own go into top.order; /xml an XML document with a document type; /once... the document of /child..., which is
+    not to be stored, for its first request and no response for each later one, after 500 ms for one with -slow; /events an
+    event stream of one message, after 300 ms; /unparseable... a redirect to a URL of the request's host that does not
+    parse for its first request and the document of /child... for each later one; /star a text body whose type is */*;
+    /mhtml and /rfc822 a body of the types that Chrome downloads as MHTML;
+    /embed/... a document that posts its URL to its parent; /doc.svg an SVG document of 4 by 5; /missing a 404 with an HTML body, an attachment for a query that says download; anything else the top-level page.
     """
     html_type = {"Content-Type": "text/html"}
     if path.startswith("/from-"):
@@ -115,6 +180,23 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
     if path == "/hold.js":
         time.sleep(0.3)
         return 200, {"Content-Type": "text/javascript"}, b""
+    if path.startswith("/events"):
+        time.sleep(0.3)
+        return 200, {"Content-Type": "text/event-stream"}, b"data: message\n\n"
+    if path.startswith("/held?"):
+        query = path.removeprefix("/held?")
+        with _HELD_LOCK:
+            _HELD_ASKED[query] = _HELD_ASKED.get(query, 0) + 1
+        _held(query).acquire(timeout=10)
+        body = f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
+    if path.startswith("/release?"):
+        _held(path.removeprefix("/release?")).release()
+        return 200, {"Content-Type": "text/plain", "Cache-Control": "no-store"}, b"released"
+    if path.startswith("/held-asked?"):
+        with _HELD_LOCK:
+            asked = _HELD_ASKED.get(path.removeprefix("/held-asked?"), 0)
+        return 200, {"Content-Type": "text/plain", "Cache-Control": "no-store"}, str(asked).encode()
     if path == "/xml":
         return 200, {"Content-Type": "text/xml"}, b"<!DOCTYPE root [ <!ELEMENT root (#PCDATA)> ]><root>x</root>"
     if path == "/redirect":
@@ -125,11 +207,255 @@ def answer(path: str, headers: Mapping[str, str]) -> tuple[int, dict[str, str], 
             "<iframe src=/slow?inner onload=\"top.order.push('inner ' + this.contentDocument.readyState)\"></iframe>"
         )
         return 200, html_type, body.encode()
+    if path.startswith("/unparseable"):
+        if path not in _REDIRECTED_ONCE:
+            _REDIRECTED_ONCE.add(path)
+            return (
+                302,
+                {"Location": f"http://{headers.get('host', '')}:notaport/child", "Cache-Control": "no-store"},
+                b"",
+            )
+        body = f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
+    if path == "/star":
+        return 200, {"Content-Type": "*/*"}, b"Hello World!"
+    if path.startswith("/embed/"):
+        body = b"<!doctype html><script>parent.postMessage(location.href, '*')</script>"
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
+    if path.startswith("/doc.svg"):
+        body = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="5"><title>svg</title></svg>'
+        return 200, {"Content-Type": "image/svg+xml", "Cache-Control": "no-store"}, body
+    if path.startswith("/missing"):
+        missing_headers = {**html_type, "Cache-Control": "no-store"}
+        if "download" in path:
+            missing_headers["Content-Disposition"] = "attachment"
+        return 404, missing_headers, b"<!doctype html><p id=c>missing</p>"
+    if path in {"/mhtml", "/rfc822"}:
+        content_type = "multipart/related" if path == "/mhtml" else "message/rfc822"
+        return 200, {"Content-Type": content_type}, b"<!doctype html><p>archived"
+    if path.startswith("/once"):
+        if "-slow" in path:
+            time.sleep(0.5)
+        if path in _ANSWERED_ONCE:
+            return 0, {}, b""
+        _ANSWERED_ONCE.add(path)
+        # No store, so that a traversal to its entry asks again.
+        body = f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        return 200, {**html_type, "Cache-Control": "no-store"}, body
     if path.startswith(("/slow", "/child", "/dir/")):
         if path.startswith("/slow"):
             time.sleep(0.3)
-        return 200, html_type, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
+        # Not to be stored with no-store in its query, so that a traversal to its entry asks again.
+        headers = {**html_type, "Cache-Control": "no-store"} if "no-store" in path else html_type
+        return 200, headers, f"<!doctype html><title>child</title><p id=c>{html.escape(path)}</p>".encode()
     return 200, html_type, _PAGE
+
+
+# Half of the body of each download of the downloads server: more than a client reads with its response's start.
+_DOWNLOAD_HALF = 64 * 1024
+# A document whose link with download, to a URL of its server, it follows once it has loaded.
+_DOWNLOAD_LINK_PAGE = (
+    b"<!doctype html><a id=a download href=/child?opaque-origin>a</a>"
+    b"<script>onload = () => setTimeout(() => document.getElementById('a').click());</script>"
+)
+# A document that follows a link with download to a blob: URL that it made, once it has loaded, and asks the server for
+# /report?beforeunload if a navigation starts, and for /report?after half a second after the click.
+_BLOB_DOWNLOAD_LINK_PAGE = (
+    b"<!doctype html><script>"
+    b"addEventListener('beforeunload', () => fetch('/report?beforeunload', {mode: 'no-cors', keepalive: true}));"
+    b"onload = () => {"
+    b" const a = document.createElement('a'); a.download = ''; a.href = URL.createObjectURL(new Blob(['x']));"
+    b" document.body.append(a); setTimeout(() => a.click());"
+    b" setTimeout(() => fetch('/report?after', {mode: 'no-cors'}), 500); };</script>"
+)
+# Documents that navigate themselves, or the top-level frame through a link, to /attachment?NAME 300 ms after they load.
+_NAVIGATE_SELF_PAGE = (
+    "<!doctype html><script>onload = () => setTimeout(() => {{ location.href = '/attachment?{name}'; }}, 300);</script>"
+)
+_NAVIGATE_TOP_PAGE = (
+    "<!doctype html><a id=a target=_top href=/attachment?{name}>a</a>"
+    "<script>onload = () => setTimeout(() => document.getElementById('a').click(), 300);</script>"
+)
+
+
+# The header lines and a byte of the body that it repeats of each kind of 404 at /failed-KIND?NAME of a
+# DownloadsServer: one that would be a download, as an attachment, a text whose binary byte the network service sniffs
+# as one, and MHTML, and the same as an HTML document for an object, whose fallback content takes the place of a 404.
+_FAILED_DOWNLOADS: dict[str, tuple[dict[str, str], bytes]] = {
+    "attachment": (
+        {"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=failed.bin"},
+        b"d",
+    ),
+    "sniffed": ({"Content-Type": "text/plain"}, b"\0"),
+    "mhtml": ({"Content-Type": "multipart/related"}, b"m"),
+    "html-attachment": ({"Content-Type": "text/html", "Content-Disposition": "attachment"}, b"h"),
+}
+
+
+class DownloadsServer:
+    """The server of tests/frames_downloads_cases.js and tests/frames_failed_downloads_cases.js, which answers as
+    answer() does but for /download-link, a document whose link with download it follows once it has loaded,
+    /blob-download-link, one whose link with download goes to a blob: URL that it made, /navigate-self?NAME and
+    /navigate-top?NAME, documents that navigate themselves or the top-level frame to /attachment?NAME, and downloads:
+    /attachment?NAME and /sniffed, which it sends in two halves, an attachment and a text whose binary byte makes a
+    download of it, waiting a second between them for the client to close its connection, /failed-KIND?NAME, the same
+    as a 404 of each kind of _FAILED_DOWNLOADS, /small-attachment?NAME, 16 bytes, after which it waits a second for
+    the same, /not-modified?html and /not-modified?attachment, a 304, and /held-failed?NAME, a 404 text/plain
+    attachment whose body waits until /release?NAME. It records the path of each request, but the favicon's, and of each download whether the client read it
+    or closed its connection before its end, or for a small one, whether it kept the connection or closed it."""
+
+    def __init__(self) -> None:
+        self.paths: list[str] = []
+        self.downloads: dict[str, str] = {}
+        self._observed = threading.Condition()
+        self._released: dict[str, threading.Event] = {}
+        downloads_server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self) -> None:
+                path = self.path
+                if path != "/favicon.ico":
+                    with downloads_server._observed:
+                        downloads_server.paths.append(path)
+                if path.startswith("/attachment?"):
+                    name = path.partition("?")[2]
+                    headers = {
+                        "Content-Type": "application/octet-stream",
+                        "Content-Disposition": f"attachment; filename={name}.bin",
+                    }
+                    self._send_in_halves(name, headers, b"d" * _DOWNLOAD_HALF)
+                    return
+                if path == "/sniffed":
+                    self._send_in_halves("sniffed", {"Content-Type": "text/plain"}, b"\0" * _DOWNLOAD_HALF)
+                    return
+                if path.startswith("/not-modified?"):
+                    # A 304 with no body, an attachment's for ?attachment.
+                    self.send_response(304)
+                    if path.endswith("?attachment"):
+                        self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    return
+                if path.startswith("/release?"):
+                    downloads_server.released(path.partition("?")[2]).set()
+                    self.send_response(204)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if path.startswith("/held-failed?"):
+                    # A 404 text/plain attachment, whose body waits until /release?NAME.
+                    name = path.partition("?")[2]
+                    self.send_response(404)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Content-Length", "4")
+                    self.end_headers()
+                    self.wfile.flush()
+                    downloads_server.released(name).wait(_TIMEOUT_SECONDS)
+                    try:
+                        self.wfile.write(b"held")
+                    except OSError:
+                        self.close_connection = True
+                    return
+                if path.startswith("/failed-"):
+                    kind, _, name = path.removeprefix("/failed-").partition("?")
+                    failed = _FAILED_DOWNLOADS.get(kind)
+                    if failed is not None:
+                        self._send_in_halves(name, failed[0], failed[1] * _DOWNLOAD_HALF, status=404)
+                        return
+                if path.startswith("/small-attachment?"):
+                    self._send_whole(path.partition("?")[2])
+                    return
+                if path == "/download-link":
+                    status, headers, body = 200, {"Content-Type": "text/html"}, _DOWNLOAD_LINK_PAGE
+                elif path == "/blob-download-link":
+                    status, headers, body = 200, {"Content-Type": "text/html"}, _BLOB_DOWNLOAD_LINK_PAGE
+                elif path.startswith(("/navigate-self?", "/navigate-top?")):
+                    page = _NAVIGATE_SELF_PAGE if path.startswith("/navigate-self?") else _NAVIGATE_TOP_PAGE
+                    name = html.escape(path.partition("?")[2])
+                    status, headers, body = 200, {"Content-Type": "text/html"}, page.format(name=name).encode()
+                else:
+                    status, headers, body = answer(path, {name.lower(): value for name, value in self.headers.items()})
+                self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _send_in_halves(self, name: str, headers: dict[str, str], half: bytes, status: int = 200) -> None:
+                self.send_response(status)
+                for header, value in headers.items():
+                    self.send_header(header, value)
+                self.send_header("Content-Length", str(2 * len(half)))
+                # A client may close the connection as soon as the header lines come, so that the first half fails
+                # to go. One that sends nothing more on the connection while the response comes has closed it if
+                # the connection is readable and gives no byte.
+                try:
+                    self.end_headers()
+                    self.wfile.write(half)
+                    self.wfile.flush()
+                    closed = bool(select.select([self.connection], [], [], 1.0)[0]) and not self.connection.recv(
+                        1, socket.MSG_PEEK
+                    )
+                except OSError:
+                    closed = True
+                with downloads_server._observed:
+                    downloads_server.downloads[name] = "closed" if closed else "read"
+                    downloads_server._observed.notify_all()
+                if closed:
+                    self.close_connection = True
+                    return
+                self.wfile.write(half)
+
+            def _send_whole(self, name: str) -> None:
+                # The header lines and the body in one write, so that the body comes with them. A client that has
+                # all of the body keeps the connection for its next request, unless it closes it within a second.
+                response = (
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                    f"Content-Disposition: attachment; filename={name}.bin\r\nContent-Length: 16\r\n\r\n"
+                ).encode() + b"d" * 16
+                try:
+                    self.wfile.write(response)
+                    closed = bool(select.select([self.connection], [], [], 1.0)[0]) and not self.connection.recv(
+                        1, socket.MSG_PEEK
+                    )
+                except OSError:
+                    closed = True
+                with downloads_server._observed:
+                    downloads_server.downloads[name] = "closed" if closed else "kept"
+                    downloads_server._observed.notify_all()
+                if closed:
+                    self.close_connection = True
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        self._server = QuietServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.port = self._server.server_port
+
+    def released(self, name: str) -> threading.Event:
+        """The event that /release?NAME sets, which the body of /held-failed?NAME waits for."""
+        with self._observed:
+            return self._released.setdefault(name, threading.Event())
+
+    def wait_for(self, names: Iterable[str]) -> None:
+        """Wait, up to the timeout, until the server has seen how each download of `names` went."""
+        expected = set(names)
+        with self._observed:
+            self._observed.wait_for(lambda: expected <= set(self.downloads), _TIMEOUT_SECONDS)
+
+    def seen(self) -> dict[str, Any]:
+        """What the server saw: the sorted paths that it got, and how each download went."""
+        with self._observed:
+            return {"paths": sorted(self.paths), "downloads": dict(sorted(self.downloads.items()))}
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
 
 
 @pytest.fixture
@@ -197,6 +523,100 @@ def test_srcdoc_and_about_blank_frames_are_chrome_s(page_url: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
+def test_a_frame_s_viewport_and_place_are_chrome_s(page_url: str) -> None:
+    # tests/frames_place_cases.js against tests/data/frames_place_cases.json, as Chrome for Testing 157 gave it.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_PLACE_CASES)
+    origin = page_url.rstrip("/")
+    as_chrome = json.loads(json.dumps(_PLACE_AS_CHROME["record"]).replace("ORIGIN", origin))
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_listeners_and_callbacks_of_documents_not_fully_active_are_chrome_s(page_url: str) -> None:
+    # tests/frames_inactive_cases.js against tests/data/frames_inactive_cases.json, as Chrome for Testing 157 gave it.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_INACTIVE_CASES)
+    origin = page_url.rstrip("/")
+    as_chrome = json.loads(json.dumps(_INACTIVE_AS_CHROME["record"]).replace("ORIGIN", origin))
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+def _downloads_cases(path: str, downloads: Iterable[str], cases: str = _DOWNLOADS_CASES) -> dict[str, Any]:
+    """What `cases`, tests/frames_downloads_cases.js unless it names another, gives on a page at `path` of a
+    DownloadsServer of its own, with what the server saw once it has seen how each download of `downloads` went, before
+    the Session's end closes its connections and runs its documents' listeners, and the server's origin as ORIGIN."""
+    server = DownloadsServer()
+    origin = f"http://127.0.0.1:{server.port}"
+    try:
+        with mitto.Session() as session, session._open_page(origin + path, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            record = page.evaluate(cases, timeout=_TIMEOUT_SECONDS)
+            server.wait_for(downloads)
+            record["server"] = server.seen()
+    finally:
+        server.close()
+    return json.loads(json.dumps(record).replace(origin, "ORIGIN"))
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_downloads_are_chrome_s() -> None:
+    # tests/frames_downloads_cases.js against tests/data/frames_downloads_cases.json, as Chrome for Testing 157 gave it.
+    as_chrome = _DOWNLOADS_AS_CHROME["record"]
+    record = _downloads_cases("/", as_chrome["server"]["downloads"])
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+    removed_later = _DOWNLOADS_AS_CHROME["removedLater"]
+    assert _downloads_cases("/?removed-later", removed_later["server"]["downloads"]) == removed_later
+
+
+@pytest.mark.usefixtures("page_program")
+def test_failed_downloads_of_frames_are_chrome_s() -> None:
+    # tests/frames_failed_downloads_cases.js against tests/data/frames_failed_downloads_cases.json, as Chrome for
+    # Testing 157 gave it: each frame commits Chrome's error page, and the browser cancels each request, an object's
+    # too, whose fallback content shows with no body read.
+    as_chrome = _FAILED_DOWNLOADS_AS_CHROME["record"]
+    record = _downloads_cases("/", as_chrome["server"]["downloads"], _FAILED_DOWNLOADS_CASES)
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_the_realms_of_frames_that_go_and_cloned_frames_are_chrome_s(page_url: str) -> None:
+    # tests/frames_gone_cases.js against tests/data/frames_gone_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_GONE_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _GONE_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_later_callbacks_of_a_removed_frame_are_chrome_s(page_url: str) -> None:
+    # tests/frames_inactive_async_cases.js against tests/data/frames_inactive_async_cases.json, as Chrome for Testing
+    # 157 gave it.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_INACTIVE_ASYNC_CASES, timeout=_TIMEOUT_SECONDS)
+    origin = page_url.rstrip("/")
+    as_chrome = json.loads(json.dumps(_INACTIVE_ASYNC_AS_CHROME["record"]).replace("ORIGIN", origin))
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
 def test_frames_that_navigate_through_the_session_are_chrome_s(page_url: str) -> None:
     # tests/frames_navigation_cases.js against tests/data/frames_navigation_cases.json, as Chrome for Testing 157 gave
     # it on a server that answers as answer() does.
@@ -204,6 +624,257 @@ def test_frames_that_navigate_through_the_session_are_chrome_s(page_url: str) ->
         record = page.evaluate(_NAVIGATION_CASES, timeout=_TIMEOUT_SECONDS)
     origin = page_url.rstrip("/")
     as_chrome = json.loads(json.dumps(_NAVIGATION_AS_CHROME["record"]).replace("ORIGIN", origin))
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_in_the_session_history_are_chrome_s(page_url: str) -> None:
+    # tests/frames_history_cases.js against tests/data/frames_history_cases.json, as Chrome for Testing 157 gave it on
+    # a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        # Each case waits for a traversal that does not come for up to 2 seconds.
+        record = page.evaluate(_HISTORY_CASES, timeout=2 * _TIMEOUT_SECONDS)
+    as_chrome = _HISTORY_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_traversal_to_a_record_past_the_bound_goes_nowhere(page_url: str) -> None:
+    # More frames' documents than the Session keeps the records of, 100, all in one entry, and more than it used to
+    # keep the marks of their eviction: the top-level document's record went first, while its entry holds it still, and
+    # history.back() to that entry goes nowhere, where the Page used to end.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert (
+            page.evaluate(
+                """(async () => {
+              const loads = [];
+              for (let i = 0; i < 205; i++) {
+                const element = document.createElement('iframe');
+                loads.push(new Promise(resolve => element.addEventListener('load', resolve, {once: true})));
+                element.src = '/child?bound-' + i;
+                document.body.append(element);
+              }
+              await Promise.all(loads);
+              return history.length;
+            })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+            == 1
+        )
+        page.evaluate("location.href = '/child?away'")
+        page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        assert page.evaluate(
+            """(async () => {
+              history.back();
+              await new Promise(resolve => setTimeout(resolve, 500));
+              return [location.search, history.length, navigation.currentEntry.index];
+            })()"""
+        ) == ["?away", 2, 1]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_that_navigate_to_javascript_urls_are_chrome_s(page_url: str) -> None:
+    # tests/frames_javascript_url_cases.js against tests/data/frames_javascript_url_cases.json, as Chrome for Testing
+    # 157 gave it on a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_JAVASCRIPT_URL_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _JAVASCRIPT_URL_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_whose_documents_are_opened_are_chrome_s(page_url: str) -> None:
+    # tests/frames_document_open_cases.js against tests/data/frames_document_open_cases.json, as Chrome for Testing 157
+    # gave it on a server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_DOCUMENT_OPEN_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _DOCUMENT_OPEN_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_the_realms_of_a_frames_objects_and_callbacks_are_chrome_s(page_url: str) -> None:
+    # tests/frames_realm_cases.js against tests/data/frames_realm_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_REALM_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _REALM_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_load_as_chrome_s_where_a_reload_or_an_svg_link_decides(page_url: str) -> None:
+    # tests/frames_loading_cases.js against tests/data/frames_loading_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does, which redirects /unparseable?1 once for each run.
+    _REDIRECTED_ONCE.clear()
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_LOADING_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _LOADING_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+def test_object_and_embed_frames_load_as_chrome_s(page_url: str) -> None:
+    # tests/frames_object_cases.js against tests/data/frames_object_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_OBJECT_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _OBJECT_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("persona", sorted(WINDOWS_PERSONAS.values()))
+def test_an_embed_in_a_drawable_canvas_loads_where_the_persona_draws_elements(page_url: str, persona: str) -> None:
+    # LayoutHTMLCanvas lays out the children of a canvas whose content is drawable only with CanvasDrawElement, which
+    # the Personas of Chrome 155 and 156 turn off and that of Chrome 157 leaves on.
+    frames = 0 if "CanvasDrawElement" in load_persona(persona).page_features.disable_blink_features else 1
+    script = """new Promise((resolve) => {
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('content', 'drawable');
+      const embed = document.createElement('embed');
+      embed.setAttribute('src', '/child?drawable-canvas');
+      embed.setAttribute('type', 'text/html');
+      canvas.appendChild(embed);
+      document.body.appendChild(canvas);
+      setTimeout(() => resolve(window.length), 1500);
+    })"""
+    with (
+        mitto.Session(persona=persona) as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == frames
+
+
+@dataclasses.dataclass
+class _PlayerServer:
+    """A server over TLS, with the tests' private certificate, which answers as answer() does and keeps the paths that
+    it got."""
+
+    origin: str
+    paths: list[str]
+
+
+@pytest.fixture
+def player_server() -> Iterator[_PlayerServer]:
+    paths: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            paths.append(self.path)
+            status, headers, body = answer(self.path, {name.lower(): value for name, value in self.headers.items()})
+            self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(_PRIVATE_CERTIFICATE)
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield _PlayerServer(f"https://www.youtube.com:{server.server_port}", paths)
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("tag", ["embed", "object"])
+def test_a_flash_video_embed_loads_its_html_player(page_url: str, player_server: _PlayerServer, tag: str) -> None:
+    # ChromeContentRendererClient::OverrideFlashEmbedWithHTML(): a YouTube Flash embed loads its player's /embed/ as
+    # HTML, with its parameters put right, whatever type it says. YouTube's names are preloaded for HSTS, so the player
+    # answers over TLS.
+    attribute = "src" if tag == "embed" else "data"
+    script = f"""new Promise((resolve) => {{
+      const element = document.createElement('{tag}');
+      element.setAttribute('type', 'application/x-shockwave-flash');
+      element.setAttribute('{attribute}', '{player_server.origin}/v/video&t=5&u=6');
+      element.addEventListener('load', () => resolve(window.length));
+      document.body.appendChild(element);
+    }})"""
+    settings = PrivateSettings(
+        host_resolver_rules="MAP www.youtube.com 127.0.0.1",
+        ignore_certificate_errors_spki_list=[_PRIVATE_CERTIFICATE_SPKI_HASH],
+    )
+    with (
+        mitto.Session(_settings=settings) as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == 1
+
+    assert player_server.paths == ["/embed/video?t=5&u=6"]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_whose_window_stops_are_chrome_s(page_url: str) -> None:
+    # tests/frames_stop_cases.js against tests/data/frames_stop_cases.json, as Chrome for Testing 157 gave it on a server
+    # that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_STOP_CASES, timeout=_TIMEOUT_SECONDS)
+    as_chrome = _STOP_AS_CHROME["record"]
+
+    assert set(record) == set(as_chrome)
+    for section, expected in as_chrome.items():
+        assert record[section] == expected, section
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(("past_the_limit", "body"), [(0, "<p>result</p>"), (1, '<p id="c">/child?long</p>')])
+def test_a_javascript_url_at_a_url_too_long_for_a_message_takes_no_document_s_place(
+    page_url: str, past_the_limit: int, body: str
+) -> None:
+    # A navigation within the document may leave it at a URL too long for a message to the Session, which no Chrome
+    # would have: a javascript: URL's string then takes nothing's place, where the Page would end, while one at the
+    # longest URL that message 70 holds, 27 bytes short of a payload's limit, commits.
+    with mitto.Session() as session, session._open_page(page_url + "child?long", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        page.evaluate(
+            f"const size = 16 * 1024 * 1024 - 27 + {past_the_limit}; const base = location.origin + '/child?';"
+            " history.pushState(null, '', '/child?' + 'a'.repeat(size - base.length));"
+            " location.href = 'javascript:\"<p>result</p>\"'; 0"
+        )
+        seen = page.evaluate(
+            "new Promise((resolve) => setTimeout(() => resolve(document.body.innerHTML), 1000))",
+            timeout=_TIMEOUT_SECONDS,
+        )
+    assert seen == body
+
+
+@pytest.mark.usefixtures("page_program")
+def test_frames_that_navigate_to_blob_urls_are_chrome_s(page_url: str) -> None:
+    # tests/frames_blob_cases.js against tests/data/frames_blob_cases.json, as Chrome for Testing 157 gave it on a
+    # server that answers as answer() does.
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        record = page.evaluate(_BLOB_CASES, timeout=_TIMEOUT_SECONDS)
+    origin = page_url.rstrip("/")
+    as_chrome = json.loads(json.dumps(_BLOB_AS_CHROME["record"]).replace("ORIGIN", origin))
 
     assert set(record) == set(as_chrome)
     for section, expected in as_chrome.items():
@@ -555,9 +1226,8 @@ def test_a_frame_s_cookie_store_and_its_parent_s_each_hear_of_changes(page_url: 
 @pytest.mark.usefixtures("page_program")
 def test_a_page_s_own_members_do_not_reach_a_frame_of_another_origin(page_url: str) -> None:
     # A getter, a setter or a method of the page's window, called on the window of a frame of another origin, throws, as
-    # in Chrome 157 but for the members that another origin may reach. Chrome lets it have the Location, whose members
-    # it then refuses, and send a message: Known Gaps, where the Location would refuse nothing and the message would name
-    # its target as its source.
+    # in Chrome 157 but for the members that another origin may reach, such as `location`, which gives the frame's
+    # Location, whose own members other than `href`'s setter and replace() refuse the page in turn.
     script = """
       (async () => {
         const threw = (f) => { try { f(); return false; } catch (e) { return true; } };
@@ -569,7 +1239,7 @@ def test_a_page_s_own_members_do_not_reach_a_frame_of_another_origin(page_url: s
         const get = (name) => Object.getOwnPropertyDescriptor(window, name).get.call(w);
         const set = (name, value) => Object.getOwnPropertyDescriptor(window, name).set.call(w, value);
         const refused = {
-          document: () => get('document'), reflect: () => Reflect.get(window, 'document', w), location: () => get('location'),
+          document: () => get('document'), reflect: () => Reflect.get(window, 'document', w), href: () => get('location').href,
           localStorage: () => get('localStorage'), name: () => get('name'), origin: () => get('origin'), navigator: () => get('navigator'),
           frameElement: () => get('frameElement'), onload: () => get('onload'), setName: () => set('name', 'x'),
           setOnload: () => set('onload', () => 1), setSelf: () => set('self', 1), setOpener: () => set('opener', 1),
@@ -577,12 +1247,13 @@ def test_a_page_s_own_members_do_not_reach_a_frame_of_another_origin(page_url: s
           structuredClone: () => structuredClone.call(w, 1), stop: () => stop.call(w), open: () => open.call(w, 'about:blank', '_self'),
           addEventListener: () => addEventListener.call(w, 'x', () => 1), dispatchEvent: () => dispatchEvent.call(w, new Event('x')),
           getComputedStyle: () => getComputedStyle.call(w, document.body), property: () => w.document,
-          postMessage: () => postMessage.call(w, 1, '*'),
         };
         const reached = {
           window: () => get('window') === w, self: () => get('self') === w, frames: () => get('frames') === w,
+          location: () => get('location') === w.location,
           parent: () => get('parent') === window, top: () => get('top') === window, opener: () => get('opener') === null,
-          length: () => get('length') === 0, closed: () => get('closed') === false, blur: () => blur.call(w) === undefined,
+          length: () => get('length') === 0, closed: () => get('closed') === false,
+          postMessage: () => postMessage.call(w, 1, '*') === undefined, blur: () => blur.call(w) === undefined,
         };
         const notRefused = Object.keys(refused).filter((name) => !threw(refused[name]));
         const notReached = Object.keys(reached).filter((name) => threw(reached[name]) || !reached[name]());

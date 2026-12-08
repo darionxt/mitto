@@ -6,8 +6,13 @@
 #ifndef MITTO_HEADER_RULES_H_
 #define MITTO_HEADER_RULES_H_
 
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
+
+#include "base/containers/span.h"
 
 namespace mitto {
 
@@ -55,6 +60,25 @@ bool IsPrivilegedNoCorsHeaderName(std::string_view name);
 // Upstream: services/network/public/cpp/cors/cors.cc
 bool IsNoCorsSafelistedHeader(std::string_view name, std::string_view value);
 
+// Whether `media_type` is a CORS-safelisted type, whatever its length:
+// application/x-www-form-urlencoded, multipart/form-data or text/plain, with
+// no byte that a CORS-safelisted line may not hold, as a beacon's Blob type is
+// checked.
+// Upstream: services/network/public/cpp/cors/cors.cc
+bool IsCorsSafelistedContentType(std::string_view media_type);
+
+// Whether the line `name`: `value` needs no CORS preflight, which counts the
+// client hints that Chrome adds as safelisted beside the Fetch Standard's
+// names.
+// Upstream: services/network/public/cpp/cors/cors.cc
+bool IsCorsSafelistedHeader(std::string_view name, std::string_view value);
+
+// Whether `headers`, each a name and its value, need no CORS preflight. Past
+// 1,024 bytes of safelisted values, they do.
+// Upstream: third_party/blink/renderer/platform/loader/cors/cors.cc
+bool ContainsOnlyCorsSafelistedHeaders(
+    base::span<const std::pair<std::string, std::string>> headers);
+
 // The response header names that a script reads of a cross-origin response
 // beside those that Access-Control-Expose-Headers names.
 // Upstream: services/network/public/cpp/cors/cors.cc
@@ -65,14 +89,34 @@ bool IsCorsSafelistedResponseHeaderName(std::string_view name);
 // once. `headers` holds a line feed after each "name: value".
 std::string HeaderField(std::string_view headers, std::string_view name);
 
-// Blink's ResourceResponse::HttpContentType(): the MIME type of the last
-// media type in Content-Type that has one, in lower case, without parameters.
-std::string HttpContentType(std::string_view headers);
-
 // Whether a response's Cache-Control value, `raw_value`, has the directive
 // no-store, as Blink's ParseCacheControlDirectives() finds it.
 // Upstream: third_party/blink/renderer/platform/network/http_parsers.cc
 bool CacheControlContainsNoStore(std::string_view raw_value);
+
+// Whether one of the lines of `headers` has a Location to go to, which
+// net::HttpResponseHeaders::IsRedirect() wants of a redirect.
+bool HasLocation(std::string_view headers);
+
+// Whether a request's line of `name` makes Blink's ResourceRequest
+// conditional, as If-Match, If-Modified-Since, If-None-Match, If-Range and
+// If-Unmodified-Since do.
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request.cc
+bool IsConditionalHeader(std::string_view name);
+
+// The names that Access-Control-Expose-Headers, whose value is `field`, lets a
+// script read of a response to a request of another origin, in lower case, "*"
+// among them, which stands for every name of a response without credentials,
+// as Blink's ExtractCorsExposedHeaderNamesList() has it.
+// Upstream: third_party/blink/renderer/platform/loader/cors/cors.cc
+std::set<std::string> CorsExposedHeaderNames(std::string_view field);
+
+// "type/subtype" of `media_type`, up to its first ";", or "," too if
+// `accept_comma_separated`, as written, if both are tokens.
+// Upstream: net/base/mime_util.cc
+std::optional<std::string> ExtractMimeTypeFromMediaType(
+    std::string_view media_type,
+    bool accept_comma_separated);
 
 }  // namespace mitto
 

@@ -1,7 +1,6 @@
 // The File API's File, as Blink's: a Blob with a name and a time of last
 // modification. A page makes one with its constructor; a file of the user's,
-// which an input or a drop gives, waits for the forms and input that give
-// them (#281, M9).
+// which an input or a drop gives, waits for the input that gives it (M9).
 //
 // Upstream: third_party/blink/renderer/core/fileapi/file.h
 // Upstream: third_party/blink/renderer/core/fileapi/file.cc

@@ -69,6 +69,20 @@ class RequestKind(StrEnum):
         BEACON: A page's navigator.sendBeacon().
         IFRAME: The navigation of a frame that an iframe element holds, whose parent is the Initiator.
         FAVICON: The icon of a page, which the browser asks for.
+        XSLT: An XSLT style sheet, which an xml-stylesheet processing instruction, an xsl:import or an xsl:include asks
+            for, in mode same-origin.
+        PING: A hyperlink's ping, which a followed link with a ping attribute sends to each of its URLs, with no Referer:
+            Chrome's is a POST of "PING" as text/ping with a Ping-To line, which says where the link goes, and says where
+            it was followed from, from an http: page or to the page's origin.
+        EVENT_SOURCE: An EventSource's GET of its event stream, in mode cors, of cache mode no-store and with no CORS
+            preflight, which says the last event's ID in a Last-Event-ID line when it connects again.
+        OBJECT: The navigation of a frame that an object element holds, of an HTML document or another type that a
+            frame shows, whose parent is the Initiator.
+        EMBED: The navigation of a frame that an embed element holds, whose parent is the Initiator.
+        OBJECT_IMAGE: The image of an object element whose type is an image's, which the browser loads as an image
+            element's, with no frame, from the destination object.
+        EMBED_IMAGE: The image of an embed element whose type is an image's, which the browser loads as an image
+            element's, with no frame, from the destination embed.
     """
 
     NAVIGATION = "navigation"
@@ -85,10 +99,23 @@ class RequestKind(StrEnum):
     FAVICON = "favicon"
     MODULE_JSON = "module_json"
     PREFETCH = "prefetch"
+    XSLT = "xslt"
+    PING = "ping"
+    EVENT_SOURCE = "event_source"
+    OBJECT = "object"
+    EMBED = "embed"
+    OBJECT_IMAGE = "object_image"
+    EMBED_IMAGE = "embed_image"
 
 
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.
-_SCRIPTED = frozenset({RequestKind.FETCH, RequestKind.XHR})
+_HEADER_ORDERS = {RequestKind.FETCH: "fetch", RequestKind.XHR: "xhr"}
+# The kinds that have rules of their own beside their lines, by Blink's request context.
+_REQUEST_CONTEXTS = {
+    RequestKind.PING: "ping",
+    RequestKind.EVENT_SOURCE: "event-source",
+    RequestKind.PREFETCH: "prefetch",
+}
 
 
 class RequestDefaults(TypedDict):
@@ -199,7 +226,8 @@ class Persona:
                 destination=values[_SEC_FETCH_DEST],
                 credentials_mode=data["credentials_mode"],
                 has_user_activation=_SEC_FETCH_USER in values,
-                header_order=kind.value if kind in _SCRIPTED else None,
+                header_order=_HEADER_ORDERS.get(kind),
+                request_context=_REQUEST_CONTEXTS.get(kind),
             ),
         )
 

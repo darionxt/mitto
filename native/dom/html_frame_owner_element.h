@@ -3,28 +3,63 @@
 // document that has a frame, it makes a child frame of that frame, named by
 // its name, and navigates it to its src, or to about:blank; a change of its src
 // navigates the frame again; and once it leaves the document, the frame goes.
-// Its load event fires once its frame's window's has.
+// Its load event fires once its frame's window's has. An iframe keeps its csp
+// attribute as HTMLIFrameElement checks it.
 //
 // Upstream: third_party/blink/renderer/core/html/html_frame_owner_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element_base.cc
+// Upstream: third_party/blink/renderer/core/html/html_iframe_element.cc
+// Upstream: third_party/blink/renderer/platform/network/content_security_policy_parsers.cc
 
 #ifndef MITTO_DOM_HTML_FRAME_OWNER_ELEMENT_H_
 #define MITTO_DOM_HTML_FRAME_OWNER_ELEMENT_H_
 
+#include <memory>
+#include <optional>
 #include <string>
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/permissions_policy_state.h"
+#include "mitto/dom/sandbox_flags.h"
+#include "url/gurl.h"
+#include "url/origin.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class Document;
+enum class FetchReferrerPolicy;
 class Frame;
+class PermissionsPolicy;
 class Window;
+
+// Blink's mojom::DeferredFetchPolicy: the quota of fetchLater() that a frame's
+// element reserves for its documents, none, the normal 64 KiB or the minimal
+// 8 KiB.
+enum class DeferredFetchPolicy {
+  kDisabled,
+  kDeferredFetch,
+  kDeferredFetchMinimal
+};
+
+// Blink's FrameOwnerElementType: the element that holds a frame, which
+// decides the destination of the frame's navigations.
+enum class FrameOwnerElementType { kIframe, kFrame, kObject, kEmbed };
 
 class HTMLFrameOwnerElement : public HTMLElement {
  public:
   ~HTMLFrameOwnerElement() override;
+
+  // Which element it is.
+  FrameOwnerElementType OwnerType() const;
+
+  // HTMLFrameOwnerElement::RenderFallbackContent(), which Chrome's browser
+  // asks of the element whose frame `frame` is, for an object's navigation
+  // that failed or whose response's status is not a success: an object shows
+  // its fallback content; another element does nothing.
+  virtual void RenderFallbackContent(Frame& frame);
 
   // contentWindow: the window of the element's frame, or null without one.
   Window* ContentWindow() const;
@@ -32,16 +67,55 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // the current window's, as the HTML Standard's getter and Blink's
   // [CheckSecurity=ReturnValue] check it, and otherwise null.
   mitto::Document* ContentDocument() const;
+  // getSVGDocument() of an embed, an iframe or an object: contentDocument,
+  // if it is an SVG document, as Blink's IsSVGDocument() says of one that an
+  // image/svg+xml response made.
+  mitto::Document* GetSVGDocument() const;
 
   // What the Page uses.
   //
   // The element's frame, or null.
   Frame* ContentFrame() const { return content_frame_; }
+  // What its sandbox attribute withholds from the documents that its frame
+  // navigates to, which is an iframe's alone.
+  SandboxFlags GetSandboxFlags() const { return sandbox_flags_; }
+  // Whether it is an iframe whose credentialless attribute makes the documents
+  // that its frame navigates to credentialless.
+  bool IsCredentialless() const { return credentialless_; }
+  // An iframe's csp attribute, the policy that it requires the documents that
+  // its frame navigates to to enforce, or nullopt for none or for a value that
+  // Blink refuses.
+  const std::optional<std::u16string>& RequiredCsp() const {
+    return required_csp_;
+  }
+  // What it lets a document that its frame navigates to inherit of its own
+  // document's permissions policy, which an iframe's allow says.
+  const ParsedPolicy& GetContainerPolicy() const { return container_policy_; }
+  // iframe.featurePolicy.
+  PermissionsPolicy* FeaturePolicy();
   // The frame goes, as its documents have unloaded: the element holds none.
   void ClearContentFrame() { content_frame_ = nullptr; }
+  // The quota of fetchLater() that the element reserves, as its FramePolicy's
+  // deferred_fetch_policy holds it, which a navigation that its frame's
+  // parent starts sets and a document of the parent's origin clears.
+  DeferredFetchPolicy GetDeferredFetchPolicy() const {
+    return deferred_fetch_policy_;
+  }
+  void SetDeferredFetchPolicy(DeferredFetchPolicy policy) {
+    deferred_fetch_policy_ = policy;
+  }
   // HTMLFrameOwnerElement::DispatchLoad(): load at the element, once its
   // frame's window's load event has been dispatched.
   void DispatchLoad();
+  // HTMLFrameOwnerElement::CancelPendingLazyLoad(): the navigation that a lazy
+  // frame waits with goes, as any navigation of its frame takes its place.
+  void CancelPendingLazyLoad();
+  // HTMLFrameOwnerElement::ShouldLazyLoadChildren(): whether a frame under the
+  // element's frame's documents may wait without loading=lazy, which no frame
+  // does yet but where Blink's automatic lazy loading would let it.
+  bool ShouldLazyLoadChildren() const { return should_lazy_load_children_; }
+
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -52,12 +126,39 @@ class HTMLFrameOwnerElement : public HTMLElement {
   HTMLFrameOwnerElement(mitto::Document& document,
                         const std::u16string& local_name);
 
+  // HTMLFrameOwnerElement::LoadOrRedirectSubframe(), as a plugin element
+  // loads what it names: makes the element's frame, named `name`, if it has
+  // none, and navigates it to `url`, in place of its entry for
+  // `replace_current_item`. Returns whether the navigation started.
+  bool LoadOrRedirectSubframe(const GURL& url,
+                              std::u16string name,
+                              bool replace_current_item);
+  // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
+  // goes, with its documents.
+  void DisconnectContentFrame();
+  // HTMLFrameOwnerElement::ParseAttribute() of loading, which any frame's
+  // element has: a frame that waits loads now, unless it is still lazy.
+  void LoadingAttributeChanged(const std::u16string* new_value);
+
   // Element:
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
+  void DidCloneAttributes() override;
 
  private:
+  // HTMLFrameElementBase::ParseAttribute() and HTMLIFrameElement's: src,
+  // srcdoc, name, id and sandbox.
+  void ParseFrameAttribute(const QualifiedName& name,
+                           const std::u16string* old_value,
+                           const std::u16string* new_value);
+  // Works out the container policy again, as Blink's UpdateContainerPolicy()
+  // does when an attribute that it comes from changes and before each load.
+  void UpdateContainerPolicy();
+  // The origin of the document that its frame is to show.
+  url::Origin OriginForPermissionsPolicy() const;
+  // What that document's permissions policy would allow.
+  std::unique_ptr<PermissionsPolicyState> FrameState(Window& window) const;
   // HTMLFrameElementBase::SetLocation(): the URL the frame is to show, which
   // it navigates to now if the element is connected.
   void SetLocation(std::u16string location);
@@ -65,9 +166,19 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // HTMLFrameOwnerElement::LoadOrRedirectSubframe(): makes the element's frame
   // if it has none, and navigates it to its URL, about:blank for none.
   void OpenURL();
-  // HTMLFrameOwnerElement::DisconnectContentFrame(): the element's frame
-  // goes, with its documents.
-  void DisconnectContentFrame();
+  // HTMLFrameOwnerElement::LazyLoadIfPossible(): whether the frame's
+  // navigation to `url` waits until the frame comes near the viewport, as a
+  // frame with loading=lazy does, for an HTTP or HTTPS URL of a document that
+  // runs scripts. The navigation that waits takes the place of the frame's
+  // entry for `replace_current_item`.
+  bool LazyLoadIfPossible(const GURL& url, bool replace_current_item = false);
+  // LazyLoadFrameObserver::LoadImmediately(): the navigation that waits goes.
+  void LoadLazyFrameImmediately();
+  // HTMLFrameOwnerElement::ReferrerPolicyAttribute(): the referrer policy that
+  // an iframe's referrerpolicy gives the navigation that it starts, which no
+  // other element has.
+  FetchReferrerPolicy ReferrerPolicyAttribute() const;
+  bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
 
   raw_ptr<Frame> content_frame_ = nullptr;
   // The URL the frame is to show, as src or srcdoc gives it, before it is
@@ -75,6 +186,26 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::u16string url_;
   // The name the frame gets when the element makes it: its name, or its ID.
   std::u16string frame_name_;
+  SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
+  bool credentialless_ = false;
+  std::optional<std::u16string> required_csp_;
+  ParsedPolicy container_policy_;
+  // An iframe's featurePolicy.
+  cppgc::Member<PermissionsPolicy> feature_policy_;
+  DeferredFetchPolicy deferred_fetch_policy_ = DeferredFetchPolicy::kDisabled;
+  // DoesParentAllowLazyLoadingChildren(), then false once the element has
+  // lazy loaded its frame or said loading=eager.
+  bool should_lazy_load_children_;
+  // Whether the element has had a LazyLoadFrameObserver, which a frame that it
+  // makes later does not wait for, as Blink keeps the observer.
+  bool has_lazy_load_observer_ = false;
+  // The URL that the frame's navigation waits with, and the number of the
+  // wait, which a later one or a cancel takes the place of.
+  std::optional<GURL> lazy_load_url_;
+  // Value-initialized, FetchReferrerPolicy::kDefault.
+  FetchReferrerPolicy lazy_load_referrer_policy_{};
+  bool lazy_load_replace_current_item_ = false;
+  uint64_t lazy_load_number_ = 0;
 };
 
 }  // namespace mitto

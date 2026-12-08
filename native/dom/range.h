@@ -14,6 +14,7 @@
 
 #include <string>
 
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_range.h"
 #include "v8/include/cppgc/member.h"
@@ -91,7 +92,7 @@ class Range final : public NodeRange {
                       bindings::ExceptionState& exception_state) const;
   std::u16string ToString() const;
   DocumentFragment* CreateContextualFragment(
-      const std::u16string& fragment,
+      const bindings::TrustedString& fragment,
       bindings::ExceptionState& exception_state);
 
   // What the document tells it, as the DOM standard's live range steps.

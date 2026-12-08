@@ -62,7 +62,9 @@ class ScriptLoader final : public cppgc::GarbageCollected<ScriptLoader> {
   void SetCreatedByParser(Document& document);
   // One that the fragment parser makes has already started, so it never
   // runs, and so has a copy of a script that has already started.
-  void SetAlreadyStarted() { already_started_ = true; }
+  // Lets the element's copy of [[ScriptText]] go too, which nothing reads
+  // once the script has started.
+  void SetAlreadyStarted();
 
   bool IsParserInserted() const { return parser_inserted_; }
   bool AlreadyStarted() const { return already_started_; }
@@ -95,6 +97,10 @@ class ScriptLoader final : public cppgc::GarbageCollected<ScriptLoader> {
 
   // The script element, which ScriptElement() gives as a ScriptElementBase.
   ScriptElementBase& ScriptElement() const;
+  // Blink's GetScriptText(): the element's child text content, or, once that
+  // is no longer its [[ScriptText]] slot's, what Trusted Types give for it;
+  // nothing once that failed, and an inline script then does not run.
+  std::optional<std::u16string> GetScriptText() const;
 
   cppgc::Member<Element> element_;
   // The HTML Standard's parser document, which Blink keeps as a flag beside

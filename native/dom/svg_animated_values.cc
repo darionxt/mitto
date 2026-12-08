@@ -19,6 +19,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_geometry.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -562,9 +563,26 @@ std::u16string SVGAnimatedString::BaseVal() const {
   return value ? *value : std::u16string();
 }
 
-void SVGAnimatedString::SetBaseVal(const std::u16string& value,
+void SVGAnimatedString::SetBaseVal(const bindings::TrustedString& trusted_value,
                                    bindings::ExceptionState& exception_state) {
-  ContextElement().SynchronizeAnimatedAttribute(BackingName(), value);
+  // A script's href, of either namespace, is a sink of script URLs, as
+  // Blink's setBaseVal() has it; any other string and a TrustedScriptURL's
+  // data go as they are.
+  const bool is_script_url =
+      ContextElement().LocalName() == u"script" && AttributeName() == u"href";
+  // The attribute that the value goes to is chosen first, as Blink's
+  // SVGAnimatedHref picks its backing string, whatever the policy then does.
+  const QualifiedName backing_name = BackingName();
+  std::u16string compliant;
+  const std::u16string& value = TrustedTypesCheckFor(
+      is_script_url ? bindings::TrustedString::Type::kScriptURL
+                    : bindings::TrustedString::Type::kNone,
+      trusted_value, TrustedTypesContextOf(ContextElement().GetDocument()),
+      "SVGScriptElement", "href", compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  ContextElement().SynchronizeAnimatedAttribute(backing_name, value);
 }
 
 // static

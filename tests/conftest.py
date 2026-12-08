@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 import mitto
-from mitto import _api, _native
+from mitto import _native
 from tests.session_on_asyncio import SessionOnAsyncio
 
 # The copy of web-platform-tests holds no tests of pytest's, and 11,000 files to walk.
@@ -61,12 +61,10 @@ def _report_stuck(nodeid: str, capture: Any) -> None:
 
 @pytest.fixture(autouse=True)
 def fresh_load_library() -> Iterator[None]:
-    """Make each test load the library and create the default Session for itself."""
+    """Make each test load the library for itself."""
     _native.load_library.cache_clear()
-    _api.default_session.cache_clear()
     yield
     _native.load_library.cache_clear()
-    _api.default_session.cache_clear()
 
 
 @pytest.fixture

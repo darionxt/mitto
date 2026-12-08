@@ -19,6 +19,8 @@
 
 namespace mitto {
 
+class ShadowRoot;
+
 class Attr final : public Node {
  public:
   // The node of `element`'s attribute of `name`.
@@ -57,7 +59,7 @@ class Attr final : public Node {
                     bindings::ExceptionState& exception_state) override;
   std::optional<std::u16string> TextContentForBinding() const override;
   void SetTextContentForBinding(
-      const std::optional<std::u16string>& value,
+      const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state) override;
 
   // What the element uses. The name that the element's attribute is found
@@ -68,6 +70,19 @@ class Attr final : public Node {
   // Leaves its element, keeping `value`, as removing the attribute does.
   void DetachFromElementWithValue(const std::u16string& value);
 
+  // The shadow root of its tree scope while it has no element, null for its
+  // document's. Blink's Attr keeps the tree scope that its element gave it,
+  // so this is the shadow root that its element was in when it left, until
+  // it joins another element or MoveToDocumentScope(), and its document is
+  // that root's, which moves with it (ShadowRoot::AddDetachedAttr()).
+  ShadowRoot* DetachedScope() const { return detached_scope_.Get(); }
+  // Puts it in its document's tree scope, as adoptNode() does.
+  void MoveToDocumentScope();
+  // Takes `document`, to which its DetachedScope() moved.
+  void FollowScopeToDocument(Document& document) {
+    SetDocumentWithoutAdopting(document);
+  }
+
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
 
@@ -76,6 +91,7 @@ class Attr final : public Node {
   const QualifiedName name_;
   // The value while it has no element.
   std::u16string standalone_value_;
+  cppgc::Member<ShadowRoot> detached_scope_;
 };
 
 }  // namespace mitto

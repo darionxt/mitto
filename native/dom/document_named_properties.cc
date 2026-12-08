@@ -9,6 +9,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -23,7 +24,7 @@ namespace mitto {
 namespace {
 
 // Blink's GetNamedProperty(): the one element of the name, or the collection
-// of them. An iframe gives its window, which comes with frames.
+// of them, where a lone iframe that holds a frame gives that frame's window.
 v8::Local<v8::Value> GetNamedProperty(v8::Isolate* isolate,
                                       Document& document,
                                       const std::u16string& name) {
@@ -36,7 +37,14 @@ v8::Local<v8::Value> GetNamedProperty(v8::Isolate* isolate,
     return v8::Local<v8::Value>();
   }
   if (length == 1) {
-    return items->Item(0)->ToV8(isolate);
+    Element* const element = items->Item(0);
+    if (element->HasHTMLTagName(u"iframe")) {
+      if (Window* const window =
+              static_cast<HTMLFrameOwnerElement*>(element)->ContentWindow()) {
+        return window->ToV8(isolate);
+      }
+    }
+    return element->ToV8(isolate);
   }
   return items->ToV8(isolate);
 }
@@ -90,13 +98,9 @@ class WindowDocumentScope {
     }
     // A window's wrapper is its context's global proxy from the start, until
     // its frame's next window takes it, whose context is not this window's.
-    v8::Local<v8::Context> context;
-    if (!window->ToV8(isolate())->GetCreationContext(isolate()).ToLocal(
-            &context) ||
-        Window::From(isolate(), context) != window) {
+    if (!window->ContextOfGlobalProxy(isolate()).ToLocal(&context_)) {
       return;
     }
-    context_ = context;
     context_->Enter();
     wrapper_ = document.ToV8(isolate());
   }

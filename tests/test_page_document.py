@@ -147,6 +147,20 @@ def test_the_doctype_decides_the_documents_mode(program: Path, doctype: str, mod
     assert _evaluate(program, "document.compatMode", doctype + "<p>x") == mode
 
 
+def test_a_base_element_of_the_markup_and_of_a_script_gives_the_base_url(program: Path) -> None:
+    # The program's window has no frame, and is still a live execution context while its markup parses.
+    script = """
+      const parsed = [document.baseURI, document.links[0].href];
+      document.querySelector('base').href = 'https://example.org/other/';
+      [...parsed, document.baseURI, document.links[0].href].join(' ')
+    """
+    html = '<base href="https://example.org/path/"><a href=x>l</a>'
+
+    assert _evaluate(program, script, html) == (
+        "https://example.org/path/ https://example.org/path/x https://example.org/other/ https://example.org/other/x"
+    )
+
+
 def test_quirks_mode_matches_classes_and_ids_in_any_case(program: Path) -> None:
     script = "[!!document.querySelector('.ABC'), !!document.querySelector('#X'), !!document.getElementById('X')]"
 

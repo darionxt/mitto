@@ -14,15 +14,21 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/pending_script.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/worker_global_scope.h"
+#include "mitto/encoding/content_type.h"
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/header_rules.h"
+#include "mitto/url_user_info.h"
 #include "url/origin.h"
+#include "url/scheme_host_port.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
@@ -143,14 +149,24 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     response_url_ = GURL(head.url);
     headers_ = head.headers;
     opaque_ = head.opaque;
+    unencoded_digests_ = head.unencoded_digests;
   }
   void OnResponseBody(std::string bytes) override {
     body_ += bytes;
     controller_->TookBody(bytes.size());
   }
   void OnResponseEnded(int net_error) override {
+    // A fetch that failed, or whose status fails a script resource, is not
+    // checked.
+    IntegrityResult integrity;
+    if (net_error == 0 && status_ < 400) {
+      integrity = loader_->CheckIntegrity(unencoded_digests_, body_,
+                                          WithoutUserInfo(loader_->url_),
+                                          opaque_, headers_);
+    }
     loader_->NotifyFetchFinished(net_error, status_, response_url_, headers_,
-                                 opaque_, std::move(body_));
+                                 opaque_, std::move(body_),
+                                 std::move(integrity));
   }
 
  private:
@@ -160,6 +176,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
   GURL response_url_;
   std::string headers_;
   bool opaque_ = false;
+  std::vector<IntegrityMetadata> unencoded_digests_;
   std::string body_;
 };
 
@@ -196,9 +213,11 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   // took, as WorkerModuleScriptFetcher hands it over.
   if (request.main_script) {
     const ModuleWorkerMainScript& main_script = *request.main_script;
-    NotifyFetchFinished(/*net_error=*/0, main_script.status, main_script.url,
-                        main_script.headers, /*opaque=*/false,
-                        main_script.body);
+    NotifyFetchFinished(
+        /*net_error=*/0, main_script.status, main_script.url,
+        main_script.headers, /*opaque=*/false, main_script.body,
+        CheckIntegrity(/*digests=*/{}, main_script.body, main_script.url,
+                       /*opaque=*/false, main_script.headers));
     return;
   }
   ExecutionContext* const context = modulator_->GetExecutionContext();
@@ -206,28 +225,87 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
     FetchThroughDocument(request, *static_cast<Window*>(context));
     return;
   }
+  // The worker's ResourceFetcher holds it to the policies of its fetch client
+  // settings first, a data: or blob: URL too: for a module worker's top-level
+  // graph, the outside settings', its creator's, and otherwise the worker's
+  // own. One that they refuse fails as the fetcher fails it.
+  ContentSecurityPolicy* const csp =
+      !context ? nullptr
+      : request.destination == FetchDestination::kWorker
+          ? static_cast<WorkerGlobalScope*>(context)
+                ->OutsideContentSecurityPolicy()
+          : context->GetContentSecurityPolicy();
+  // The report-only ones first, then upgrade-insecure-requests of the same
+  // settings upgrades it, and the enforced ones hold it after CanRequest()
+  // has refused a URL that the fetch client settings may not show, before it
+  // blocks mixed content, and last a URL that may be dangling markup.
+  // Without policies, it copies no URL.
+  const bool outside_settings =
+      request.destination == FetchDestination::kWorker;
+  const ContentSecurityPolicy::RequestContext request_context =
+      RequestContextOf(
+          DestinationOf(request.expected_module_type, request.destination));
+  const RequestCSPOptions csp_options{
+      .nonce = options_.nonce,
+      .integrity_metadata = &options_.integrity_metadata,
+      .parser_disposition = options_.parser_state};
+  const bool checks_csp = csp && !csp->GetParsedPolicies().empty();
+  GURL url = WithoutUserInfo(request.url);
+  if (checks_csp) {
+    ExecutionContext::CheckCSPForRequest(csp, request_context, url,
+                                         csp_options);
+  }
+  const bool upgrade_if_insecure =
+      context && MixedContentChecker::UpgradeInsecureRequest(
+                     *context, request_context, url, outside_settings);
+  // Neither the enforced policies nor mixed content hold a URL that the
+  // settings may not show, which CanRequest() refuses first.
+  const bool displayable =
+      context &&
+      CanDisplaySubresource(
+          outside_settings
+              ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
+              : context->GetSecurityOrigin(),
+          url);
+  bool blocked = false;
+  if (checks_csp) {
+    blocked = displayable && !ExecutionContext::AllowedByEnforcedCSP(
+                                 csp, request_context, url, csp_options);
+  }
+  if (!blocked && displayable) {
+    blocked = MixedContentChecker::ShouldBlockFetch(
+                  *context, request_context, url, url,
+                  ContentSecurityPolicy::ReportingDisposition::kReport,
+                  outside_settings) ||
+              ExecutionContext::BlocksDanglingMarkup(url);
+  }
   // A worker's data: URL is answered in the Page, with no request, as
   // Blink's ResourceFetcher answers one from its static data, and one that
   // does not parse fails as its loader would.
-  if (request.url.SchemeIs(url::kDataScheme)) {
+  if (!blocked && request.url.SchemeIs(url::kDataScheme)) {
     std::optional<DataUrlResponse> response = ParseDataUrl(request.url);
     if (!response) {
       Finish(nullptr);
       return;
     }
-    NotifyFetchFinished(
-        /*net_error=*/0, /*status=*/200, request.url,
-        base::StrCat({"Content-Type: ", response->content_type, "\n"}),
-        /*opaque=*/false, std::move(response->body));
+    const std::string headers =
+        base::StrCat({"Content-Type: ", response->content_type, "\n"});
+    IntegrityResult integrity =
+        CheckIntegrity(/*digests=*/{}, response->body, request.url,
+                       /*opaque=*/false, headers);
+    NotifyFetchFinished(/*net_error=*/0, /*status=*/200, request.url, headers,
+                        /*opaque=*/false, std::move(response->body),
+                        std::move(integrity));
     return;
   }
   // A worker's blob: URL is answered from the blob it names, of the origin of
   // the fetch's settings, as the browser's BlobURLLoader answers it, from
   // later tasks: the worker's, or for its top-level graph, which has the
   // destination worker, its creator's, whose outside settings fetch it.
-  if (request.url.SchemeIsBlob() && context && context->HasContext()) {
+  if (!blocked && request.url.SchemeIsBlob() && context &&
+      context->HasContext()) {
     std::optional<BlobUrlRegistry::Entry> entry =
-        BlobUrlRegistry::Get().ResolveEntry(request.url);
+        PublicUrlManager::Resolve(*context, request.url);
     const url::Origin& settings_origin =
         request.destination == FetchDestination::kWorker
             ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
@@ -251,23 +329,25 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   // the caller gives, of the destination of its module type.
   FetchRequestData data;
   data.method = "GET";
-  data.url = request.url.spec();
+  // FetchParameters::SetCrossOriginAccessControl().
+  data.url = url.spec();
+  data.upgrade_if_insecure = upgrade_if_insecure;
   data.destination =
       DestinationOf(request.expected_module_type, request.destination);
   data.is_module = true;
   data.mode = FetchMode::kCors;
   data.credentials = options_.credentials_mode;
+  data.expected_public_keys = ExpectedPublicKeysOf(options_.integrity_metadata);
   // A request whose policy is the empty string goes with that of its fetch
   // client settings: for a module worker's top-level graph, which only has
   // the destination worker, its creator's, as Blink fetches it through the
-  // outside settings. An import() graph in a worker would go with the policy
-  // of the worker's script's response, which a worker does not have: a Known
-  // Gap.
+  // outside settings, and otherwise its context's.
   data.referrer_policy = request.options.referrer_policy;
-  if (data.referrer_policy == FetchReferrerPolicy::kDefault &&
-      request.destination == FetchDestination::kWorker) {
+  if (data.referrer_policy == FetchReferrerPolicy::kDefault) {
     data.referrer_policy =
-        static_cast<WorkerGlobalScope*>(context)->OutsideReferrerPolicy();
+        request.destination == FetchDestination::kWorker
+            ? static_cast<WorkerGlobalScope*>(context)->OutsideReferrerPolicy()
+            : context->GetReferrerPolicy();
   }
   data.referrer = ReferrerOf(request, *context, *fetcher);
   // A module script's priority is its destination's whatever its scheduling,
@@ -278,6 +358,12 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
       options_.render_blocking == RenderBlockingBehavior::kBlocking);
   data.render_blocking =
       options_.render_blocking == RenderBlockingBehavior::kBlocking;
+  data.blocked = blocked;
+  // What its redirects are held to, as its first URL was.
+  data.csp_nonce = options_.nonce;
+  data.csp_integrity = options_.integrity_metadata;
+  data.csp_parser_disposition = options_.parser_state;
+  data.csp_outside_settings = outside_settings;
   fetcher->Fetch(std::move(data), std::make_unique<FetchClient>(*this));
 }
 
@@ -303,6 +389,8 @@ void ModuleScriptLoader::FetchThroughDocument(
   params.credentials = options_.credentials_mode;
   params.referrer_policy = request.options.referrer_policy;
   params.integrity = options_.integrity_metadata;
+  params.nonce = options_.nonce;
+  params.parser_disposition = options_.parser_state;
   params.priority_hint = options_.fetch_priority_hint;
   params.render_blocking =
       options_.render_blocking == RenderBlockingBehavior::kBlocking;
@@ -342,9 +430,15 @@ std::string ModuleScriptLoader::ReferrerOf(
     if (referrer.is_valid() && !referrer.SchemeIsHTTPOrHTTPS()) {
       return std::string(kNoReferrer);
     }
+    // A document's opaque origin, which a sandbox or a data: URL gives it, is
+    // made for one whose URLs may be its scripts' base URLs.
+    const url::Origin origin = context.GetSecurityOrigin();
+    const bool own = origin.IsSameOriginWith(referrer) ||
+                     (context.IsWindow() && origin.opaque() &&
+                      origin.GetTupleOrPrecursorTupleIfOpaque() ==
+                          url::SchemeHostPort(referrer));
     if (referrer.is_valid() &&
-        (context.GetSecurityOrigin().IsSameOriginWith(referrer) ||
-         fetcher.HasFinishedResponse(referrer.spec()))) {
+        (own || fetcher.HasFinishedResponse(referrer.spec()))) {
       return referrer.spec();
     }
   }
@@ -356,8 +450,38 @@ void ModuleScriptLoader::NotifyFinished(Resource& resource) {
     return;
   }
   const FetchResponseHead& head = resource.Response();
+  IntegrityResult integrity;
+  integrity.passed = resource.PassedIntegrityChecks();
+  integrity.report = resource.IntegrityReport();
   NotifyFetchFinished(resource.NetError(), head.status, GURL(head.url),
-                      head.headers, head.opaque, resource.Body());
+                      head.headers, head.opaque, resource.Body(),
+                      std::move(integrity));
+}
+
+ModuleScriptLoader::IntegrityResult::IntegrityResult() = default;
+ModuleScriptLoader::IntegrityResult::IntegrityResult(IntegrityResult&&) =
+    default;
+ModuleScriptLoader::IntegrityResult&
+ModuleScriptLoader::IntegrityResult::operator=(IntegrityResult&&) = default;
+ModuleScriptLoader::IntegrityResult::~IntegrityResult() = default;
+
+ModuleScriptLoader::IntegrityResult ModuleScriptLoader::CheckIntegrity(
+    const std::vector<IntegrityMetadata>& digests,
+    const std::string& body,
+    const GURL& requested_url,
+    bool opaque,
+    const std::string& headers) const {
+  IntegrityResult result;
+  if (!CheckUnencodedDigests(digests, body)) {
+    result.passed = false;
+    result.report.push_back(
+        UnencodedDigestMismatchMessage(ElidedUrl(requested_url)));
+  } else if (!options_.integrity_metadata.empty()) {
+    result.passed = CheckSubresourceIntegrity(options_.integrity_metadata, body,
+                                              ElidedUrl(requested_url), !opaque,
+                                              headers, result.report);
+  }
+  return result;
 }
 
 void ModuleScriptLoader::NotifyFetchFinished(int net_error,
@@ -365,27 +489,21 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
                                              const GURL& response_url,
                                              const std::string& headers,
                                              bool opaque,
-                                             std::string body) {
+                                             std::string body,
+                                             IntegrityResult integrity) {
   // Abort the steps if the browsing context is discarded.
   ExecutionContext* const context = modulator_->GetExecutionContext();
   if (!modulator_->HasValidContext() || !context) {
     Finish(nullptr);
     return;
   }
-  // Step 13.1, WasModuleLoadSuccessful(): the integrity check's errors
-  // first, then a body that failed or did not pass integrity, and a status
-  // that is not ok.
-  std::vector<std::string> messages;
-  bool integrity_failed = false;
-  if (net_error == 0 && !options_.integrity_metadata.empty()) {
-    integrity_failed = !CheckSubresourceIntegrity(options_.integrity_metadata,
-                                                  body, ElidedUrl(response_url),
-                                                  !opaque, headers, messages);
+  // Step 13.1, WasModuleLoadSuccessful(): the integrity report's errors
+  // first, then a body that failed or did not pass integrity, whatever the
+  // module's own metadata, and a status that is not ok.
+  for (const std::string& message : integrity.report) {
+    context->AddConsoleMessage(ConsoleLevel::kError, message);
   }
-  for (std::string& message : messages) {
-    context->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
-  }
-  if (net_error != 0 || integrity_failed || status < 200 || status > 299) {
+  if (net_error != 0 || !integrity.passed || status < 200 || status > 299) {
     Finish(nullptr);
     return;
   }

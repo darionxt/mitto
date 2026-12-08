@@ -22,6 +22,10 @@ uint64_t RequestOf(const FrameFromSession& frame) {
       return frame.ended.number;
     case PageMessage::kRequestBodyCredit:
       return frame.request_body_credit.number;
+    case PageMessage::kUploadProgress:
+      return frame.upload_progress.number;
+    case PageMessage::kRedirect:
+      return frame.redirect.number;
     default:
       return kNavigationRequest;
   }
@@ -36,6 +40,11 @@ SessionSender::~SessionSender() = default;
 
 void SessionSender::Send(std::string frame) {
   send_.Run(std::move(frame));
+}
+
+bool SessionSender::Named(uint64_t context) {
+  const base::AutoLock lock(lock_);
+  return context != kNoDocument && context <= last_context_;
 }
 
 void SessionSender::SendFromContext(uint64_t context, std::string frame) {

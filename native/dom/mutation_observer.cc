@@ -8,7 +8,10 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_mutation_observer.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/execution_context.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/window.h"
@@ -18,6 +21,7 @@
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
+#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -32,10 +36,18 @@ uint32_t g_observer_priority = 0;
 size_t g_registrations = 0;
 
 // Blink's MutationObserverAgentData: the observers that have records or
-// transient registrations, which the next delivery hands them, and whether
-// that delivery is queued, which it is while any wait.
+// transient registrations, which the next delivery hands them, and the slots
+// whose slotchange it fires; that delivery is queued while any wait.
 struct Delivery {
   std::vector<cppgc::Persistent<MutationObserver>> active_observers;
+  std::vector<cppgc::Persistent<HTMLSlotElement>> slot_changes;
+  // The documents that have shut down, whose slots fire no slotchange, as
+  // Blink's event path is empty at a stopped document. They are held
+  // weakly, and go once collected.
+  std::vector<cppgc::WeakPersistent<const Document>> stopped;
+
+  // Blink's EnsureEnqueueMicrotask().
+  void EnsureQueued();
 };
 
 Delivery& GetDelivery() {
@@ -47,6 +59,15 @@ Delivery& GetDelivery() {
 void DeliverMutations(void* data) {
   std::vector<cppgc::Persistent<MutationObserver>> observers;
   observers.swap(GetDelivery().active_observers);
+  for (const cppgc::Persistent<MutationObserver>& observer : observers) {
+    observer->SetActive(false);
+  }
+  std::vector<cppgc::Persistent<HTMLSlotElement>> slots;
+  slots.swap(GetDelivery().slot_changes);
+  for (const cppgc::Persistent<HTMLSlotElement>& slot : slots) {
+    slot->ClearSlotChangeEventEnqueued();
+  }
+  Delivery& delivery = GetDelivery();
   std::sort(observers.begin(), observers.end(),
             [](const cppgc::Persistent<MutationObserver>& a,
                const cppgc::Persistent<MutationObserver>& b) {
@@ -55,22 +76,36 @@ void DeliverMutations(void* data) {
   for (const cppgc::Persistent<MutationObserver>& observer : observers) {
     observer->Deliver();
   }
+  for (const cppgc::Persistent<HTMLSlotElement>& slot : slots) {
+    if (std::none_of(
+            delivery.stopped.begin(), delivery.stopped.end(),
+            [&slot](const cppgc::WeakPersistent<const Document>& stopped) {
+              return stopped.Get() == &slot->GetDocument();
+            })) {
+      slot->DispatchSlotChangeEvent();
+    }
+  }
+}
+
+void Delivery::EnsureQueued() {
+  if (active_observers.empty() && slot_changes.empty()) {
+    v8::Isolate::GetCurrent()->EnqueueMicrotask(&DeliverMutations, nullptr);
+  }
 }
 
 // Blink's ActivateObserver(): the observer gets what it has in the next
-// delivery, which the first observer to wait queues, as a microtask.
+// delivery, which the first observer to wait queues, as a microtask. One
+// whose execution context has gone waits for none.
 void ActivateObserver(MutationObserver* observer) {
-  std::vector<cppgc::Persistent<MutationObserver>>& active =
-      GetDelivery().active_observers;
-  if (active.empty()) {
-    v8::Isolate::GetCurrent()->EnqueueMicrotask(&DeliverMutations, nullptr);
+  if (!observer->GetExecutionContext()) {
+    return;
   }
-  for (const cppgc::Persistent<MutationObserver>& waiting : active) {
-    if (waiting.Get() == observer) {
-      return;
-    }
+  GetDelivery().EnsureQueued();
+  if (observer->IsActive()) {
+    return;
   }
-  active.emplace_back(observer);
+  observer->SetActive(true);
+  GetDelivery().active_observers.emplace_back(observer);
 }
 
 // Adds the registrations of `registry` that observe a change of `type` at
@@ -103,16 +138,138 @@ void CollectMatchingObservers(
 
 }  // namespace
 
-// static
-MutationObserver* MutationObserver::Create(v8::Local<v8::Function> callback) {
-  return bindings::MakeGarbageCollected<MutationObserver>(callback);
+// A page's callback, with the realms that it runs in, as Blink's
+// V8DelegateImpl and its V8MutationCallback keep them.
+class MutationObserver::V8DelegateImpl final
+    : public MutationObserver::Delegate {
+ public:
+  V8DelegateImpl(v8::Local<v8::Function> callback,
+                 ExecutionContext* execution_context)
+      : callback_(v8::Isolate::GetCurrent(), callback),
+        incumbent_(ExecutionContext::Incumbent(v8::Isolate::GetCurrent())),
+        context_(execution_context) {}
+
+  ExecutionContext* GetExecutionContext() const override {
+    return context_.Get();
+  }
+
+  bool CanDeliver(v8::Isolate* isolate) const override {
+    // The callback's realm, whose window must still run its scripts, as
+    // Blink's observer needs its execution context.
+    const v8::HandleScope handle_scope(isolate);
+    v8::Local<v8::Context> context;
+    if (!callback_.Get(isolate)->GetCreationContext(isolate).ToLocal(
+            &context)) {
+      return false;
+    }
+    const v8::Context::Scope context_scope(context);
+    return Window::From(isolate, context) != nullptr;
+  }
+
+  void Deliver(const std::vector<cppgc::Persistent<MutationRecord>>& records,
+               MutationObserver& observer) override {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    const v8::HandleScope handle_scope(isolate);
+    const v8::Local<v8::Function> callback = callback_.Get(isolate);
+    v8::Local<v8::Context> context;
+    if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
+      return;
+    }
+    const v8::Context::Scope context_scope(context);
+    // InvokeAndReportException(): a callback of a realm, or given by one,
+    // whose context has gone runs nothing, and its records are lost, as
+    // Chrome swaps them out before it.
+    if (!ExecutionContext::IsCallbackRunnable(isolate, context,
+                                              incumbent_.Get())) {
+      return;
+    }
+    // The DOM Standard: the callback with the records and the observer, and
+    // the observer as `this`; what it throws is reported.
+    std::vector<v8::Local<v8::Value>> wrappers;
+    wrappers.reserve(records.size());
+    for (const cppgc::Persistent<MutationRecord>& record : records) {
+      wrappers.push_back(record->ToV8(isolate));
+    }
+    const v8::Local<v8::Value> receiver = observer.ToV8(isolate);
+    v8::Local<v8::Value> arguments[] = {
+        v8::Array::New(isolate, wrappers.data(), wrappers.size()), receiver};
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    const v8::TryCatch try_catch(isolate);
+    if (callback->Call(context, receiver, 2, arguments).IsEmpty() &&
+        try_catch.HasCaught() && try_catch.CanContinue()) {
+      bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
+    }
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(callback_);
+    visitor->Trace(incumbent_);
+    visitor->Trace(context_);
+    MutationObserver::Delegate::Trace(visitor);
+  }
+
+ private:
+  v8::TracedReference<v8::Function> callback_;
+  // The execution context of the incumbent realm that gave the callback,
+  // which it runs only while that has its context.
+  const cppgc::Member<ExecutionContext> incumbent_;
+  // Weak, as Blink's ExecutionContextClient holds it.
+  const cppgc::WeakMember<ExecutionContext> context_;
+};
+
+bool MutationObserver::Delegate::CanDeliver(v8::Isolate* isolate) const {
+  return true;
 }
 
-MutationObserver::MutationObserver(v8::Local<v8::Function> callback)
-    : callback_(v8::Isolate::GetCurrent(), callback),
+// static
+MutationObserver* MutationObserver::Create(Delegate* delegate) {
+  return bindings::MakeGarbageCollected<MutationObserver>(
+      delegate->GetExecutionContext(), delegate);
+}
+
+// static
+MutationObserver* MutationObserver::Create(v8::Local<v8::Function> callback) {
+  ExecutionContext* const execution_context = &ExecutionContext::Current();
+  return bindings::MakeGarbageCollected<MutationObserver>(
+      execution_context, bindings::MakeGarbageCollected<V8DelegateImpl>(
+                             callback, execution_context));
+}
+
+// static
+void MutationObserver::EnqueueSlotChange(HTMLSlotElement& slot) {
+  Delivery& delivery = GetDelivery();
+  delivery.EnsureQueued();
+  delivery.slot_changes.emplace_back(&slot);
+}
+
+// static
+void MutationObserver::CleanSlotChangeList(const Document& document) {
+  // The slots keep their flags, as Blink's do: their document is gone.
+  Delivery& delivery = GetDelivery();
+  std::erase_if(delivery.stopped,
+                [](const cppgc::WeakPersistent<const Document>& stopped) {
+                  return !stopped;
+                });
+  delivery.stopped.emplace_back(&document);
+  std::erase_if(delivery.slot_changes,
+                [&document](const cppgc::Persistent<HTMLSlotElement>& slot) {
+                  return &slot->GetDocument() == &document;
+                });
+}
+
+MutationObserver::MutationObserver(ExecutionContext* execution_context,
+                                   Delegate* delegate)
+    : delegate_(delegate),
+      context_(execution_context),
       priority_(g_observer_priority++) {}
 
 MutationObserver::~MutationObserver() = default;
+
+ExecutionContext* MutationObserver::GetExecutionContext() const {
+  ExecutionContext* const context = context_.Get();
+  return context && context->HasContext() ? context : nullptr;
+}
 
 const bindings::WrapperTypeInfo* MutationObserver::GetWrapperTypeInfo() const {
   return &bindings::V8MutationObserver::kWrapperTypeInfo;
@@ -120,7 +277,8 @@ const bindings::WrapperTypeInfo* MutationObserver::GetWrapperTypeInfo() const {
 
 void MutationObserver::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  visitor->Trace(callback_);
+  visitor->Trace(delegate_);
+  visitor->Trace(context_);
   records_.Trace(visitor);
   taken_records_.Trace(visitor);
   registrations_.Trace(visitor);
@@ -186,7 +344,9 @@ void MutationObserver::Observe(Node* target,
     return;
   }
   // Blink's Node::RegisterMutationObserver(): the observer's registration on
-  // the node observes anew, or a new one comes.
+  // the node observes anew, or a new one comes, and either way the node's
+  // document has had an observer.
+  target->GetDocument().AddMutationObserver();
   NodeMutationObserverData& data = target->EnsureMutationObserverData();
   HeapVector<MutationObserverRegistration>& registry = data.registry();
   for (size_t i = 0; i < registry.size(); ++i) {
@@ -259,18 +419,13 @@ void MutationObserver::SetHasTransientRegistration() {
 }
 
 void MutationObserver::Deliver() {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::HandleScope handle_scope(isolate);
-  // The callback's realm, whose window must still run its scripts, as
-  // Blink's observer needs its execution context.
-  const v8::Local<v8::Function> callback = callback_.Get(isolate);
-  v8::Local<v8::Context> context;
-  if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
+  // MutationObserver::Deliver(): an observer whose own execution context has
+  // gone, or that has none, delivers nothing, and keeps its records for
+  // takeRecords().
+  if (!GetExecutionContext()) {
     return;
   }
-  const v8::Context::Scope context_scope(context);
-  Window* const window = Window::From(isolate, context);
-  if (!window || !window->HasContext()) {
+  if (!delegate_->CanDeliver(v8::Isolate::GetCurrent())) {
     return;
   }
   // Clearing a transient registration can change the registrations, so the
@@ -296,23 +451,7 @@ void MutationObserver::Deliver() {
     records.emplace_back(record);
   }
   records_.clear();
-  // The DOM Standard: the callback with the records and the observer, and
-  // the observer as `this`; what it throws is reported.
-  std::vector<v8::Local<v8::Value>> wrappers;
-  wrappers.reserve(records.size());
-  for (const cppgc::Persistent<MutationRecord>& record : records) {
-    wrappers.push_back(record->ToV8(isolate));
-  }
-  const v8::Local<v8::Value> observer = ToV8(isolate);
-  v8::Local<v8::Value> arguments[] = {
-      v8::Array::New(isolate, wrappers.data(), wrappers.size()), observer};
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate);
-  if (callback->Call(context, observer, 2, arguments).IsEmpty() &&
-      try_catch.HasCaught() && try_catch.CanContinue()) {
-    bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
-  }
+  delegate_->Deliver(records, *this);
 }
 
 MutationObserverRegistration::MutationObserverRegistration(
@@ -454,7 +593,10 @@ MutationObserverInterestGroup* MutationObserverInterestGroup::CreateIfNeeded(
     MutationObserverOptions type,
     MutationRecordDeliveryOptions old_value_flag,
     const QualifiedName* attribute_name) {
-  if (!MayHaveMutationObservers()) {
+  // Blink asks the target's document whether it has had an observer, so a
+  // document of none walks no ancestors, whatever other documents have.
+  if (!MayHaveMutationObservers() ||
+      !target.GetDocument().MayHaveMutationObservers()) {
     return nullptr;
   }
   // Blink's Node::GetRegisteredMutationObserversOfType(): the node's own
@@ -524,7 +666,8 @@ void EnqueueAttributeMutation(Element& element,
 }
 
 void NotifyMutationObserversNodeWillDetach(Node& node) {
-  if (!MayHaveMutationObservers()) {
+  if (!MayHaveMutationObservers() ||
+      !node.GetDocument().MayHaveMutationObservers()) {
     return;
   }
   for (Node* ancestor = node.ParentNode(); ancestor;

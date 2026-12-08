@@ -12,18 +12,29 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
+#include "mitto/dom/command_event.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/toggle_event.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -45,7 +56,91 @@ HTMLElement::HTMLElement(Document& document, const std::u16string& local_name)
 HTMLElement::~HTMLElement() = default;
 
 Element* HTMLElement::FormOwner() const {
+  // A form-associated custom element that has no ElementInternals yet has
+  // never been inserted, and has no form owner.
+  return IsFormAssociatedCustomElement() && internals_ ? internals_->Form()
+                                                       : nullptr;
+}
+
+ListedElement* HTMLElement::ToListedElementOrNull() {
+  return IsFormAssociatedCustomElement() ? &EnsureElementInternals() : nullptr;
+}
+
+bool HTMLElement::HasFormAssociatedDefinition() const {
+  const CustomElementDefinition* const definition =
+      GetCustomElementDefinition();
+  return definition && definition->IsFormAssociated();
+}
+
+bool HTMLElement::IsDisabledFormControl() const {
+  return IsFormAssociatedCustomElement() && const_cast<HTMLElement*>(this)
+                                                ->EnsureElementInternals()
+                                                .IsActuallyDisabled();
+}
+
+ElementInternals& HTMLElement::EnsureElementInternals() {
+  if (!internals_) {
+    internals_ = bindings::MakeGarbageCollected<ElementInternals>(*this);
+  }
+  return *internals_;
+}
+
+bool HTMLElement::IsFormControlElement() const {
+  return false;
+}
+
+HTMLFormElement* HTMLElement::FindFormAncestor() const {
+  // Traversal<HTMLFormElement>::FirstAncestor(): the parents, up to the root
+  // of its tree.
+  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->HasHTMLTagName(u"form")) {
+      return static_cast<HTMLFormElement*>(node);
+    }
+  }
   return nullptr;
+}
+
+bool HTMLElement::IsLabelable() const {
+  if (const Element* const target = GetShadowReferenceTarget();
+      target && target->IsHTMLElement()) {
+    return static_cast<const HTMLElement*>(target)->IsLabelable();
+  }
+  return IsFormAssociatedCustomElement();
+}
+
+NodeList* HTMLElement::Labels() {
+  if (!IsLabelable()) {
+    return nullptr;
+  }
+  return EnsureNodeLists().Labels(*this);
+}
+
+bool HTMLElement::Autocorrect() const {
+  // 1. An input of the URL, Email or Password state: off.
+  if (HasHTMLTagName(u"input")) {
+    const std::u16string type =
+        static_cast<const HTMLInputElement*>(this)->Type();
+    if (type == u"url" || type == u"email" || type == u"password") {
+      return false;
+    }
+  }
+  // 2. The autocorrect attribute's state, on for any value but "off".
+  if (const std::u16string* const value = FindAttribute(u"autocorrect")) {
+    return !base::EqualsCaseInsensitiveASCII(*value, u"off");
+  }
+  // 3. A form control's form owner's.
+  if (IsFormControlElement()) {
+    if (const Element* const form = FormOwner()) {
+      return static_cast<const HTMLElement*>(form)->Autocorrect();
+    }
+  }
+  // 4. On.
+  return true;
+}
+
+void HTMLElement::SetAutocorrect(bool enable) {
+  SetAttributeWithoutValidation(u"autocorrect", enable ? u"on" : u"off");
 }
 
 std::u16string_view HTMLElement::WindowEventNameForAttributeName(
@@ -60,6 +155,27 @@ void HTMLElement::AttributeChanged(const QualifiedName& name,
   ParseEventHandlerAttribute(name, new_value);
   if (!name.namespace_uri && name.local_name == u"popover") {
     UpdatePopoverAttribute(new_value);
+  }
+  if (IsFormAssociatedCustomElement()) {
+    FormAssociatedAttributeChanged(name, old_value, new_value);
+  }
+}
+
+void HTMLElement::FormAssociatedAttributeChanged(
+    const QualifiedName& name,
+    const std::u16string* old_value,
+    const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"disabled" && !old_value != !new_value) {
+    EnsureElementInternals().DisabledAttributeChanged();
+  } else if (name.local_name == u"form" && !IsFormControlElement() &&
+             !HasHTMLTagName(u"object")) {
+    // A form control or an object, customized, takes its form attribute
+    // itself, as Blink's ParseAttribute() does, and its internals never hear
+    // of it.
+    EnsureElementInternals().FormAttributeChanged();
   }
 }
 
@@ -76,6 +192,50 @@ void HTMLElement::DidCloneAttributes() {
 void HTMLElement::Trace(cppgc::Visitor* visitor) const {
   Element::Trace(visitor);
   visitor->Trace(popover_data_);
+  visitor->Trace(internals_);
+}
+
+ElementInternals* HTMLElement::AttachInternals(
+    const std::optional<bindings::AttachInternalsOptions>& options,
+    bindings::ExceptionState& exception_state) {
+  if (IsValue()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "Unable to attach ElementInternals to a customized built-in element.");
+    return nullptr;
+  }
+  mitto::CustomElementRegistry* const registry =
+      custom_element::RegistryOf(*this);
+  CustomElementDefinition* const definition =
+      registry ? registry->DefinitionForName(LocalName()) : nullptr;
+  if (!definition) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "Unable to attach ElementInternals to non-custom elements.");
+    return nullptr;
+  }
+  if (definition->DisableInternals()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "ElementInternals is disabled by disabledFeature static field.");
+    return nullptr;
+  }
+  if (did_attach_internals_) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "ElementInternals for the specified element was already attached.");
+    return nullptr;
+  }
+  if (GetCustomElementState() != CustomElementState::kCustom &&
+      GetCustomElementState() != CustomElementState::kPreCustomized) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "The attachInternals() function cannot be called prior to the "
+        "execution of the custom element constructor.");
+    return nullptr;
+  }
+  did_attach_internals_ = true;
+  return &EnsureElementInternals();
 }
 
 void HTMLElement::ParseEventHandlerAttribute(const QualifiedName& name,
@@ -327,9 +487,10 @@ void HTMLElement::SetDraggable(bool value) {
 }
 
 bool HTMLElement::Spellcheck() const {
-  // Blink's IsSpellCheckingEnabled(), with Chrome's setting on by default.
+  // Blink's IsSpellCheckingEnabled(), with Chrome's setting on by default,
+  // through the hosts of shadow roots.
   for (const Element* element = this; element;
-       element = element->ParentElement()) {
+       element = element->ParentOrShadowHostElement()) {
     const std::u16string* value = element->FindAttribute(u"spellcheck");
     if (value &&
         (value->empty() || base::EqualsCaseInsensitiveASCII(*value, u"true"))) {
@@ -352,8 +513,9 @@ void HTMLElement::SetSpellcheck(bool value) {
 }
 
 std::u16string HTMLElement::WritingSuggestions() const {
+  // Through the hosts of shadow roots, as Blink's.
   for (const Element* element = this; element;
-       element = element->ParentElement()) {
+       element = element->ParentOrShadowHostElement()) {
     const std::u16string* const value =
         element->FindAttribute(u"writingsuggestions");
     if (!value) {
@@ -525,10 +687,10 @@ class ScopedPopoverHiding {
   const bool was_hiding_;
 };
 
-// NearestOpenPopover(): `node` or its nearest ancestor that is an open
-// popover of the auto or hint type.
+// NearestOpenPopover(): `node` or its nearest ancestor in the flat tree that
+// is an open popover of the auto or hint type.
 const HTMLElement* NearestOpenPopover(const Node* node) {
-  for (; node; node = node->ParentNode()) {
+  for (; node; node = node->FlatTreeParent()) {
     if (!node->IsElementNode() ||
         !static_cast<const Element*>(node)->IsHTMLElement()) {
       continue;
@@ -585,7 +747,7 @@ HTMLElement* FindTopmostPopoverAncestor(
       topmost = candidate;
     }
   };
-  check_ancestor(new_popover_or_top_layer_element.ParentElement());
+  check_ancestor(new_popover_or_top_layer_element.FlatTreeParentElement());
   check_ancestor(new_popovers_invoker);
   return const_cast<HTMLElement*>(topmost);
 }
@@ -664,7 +826,11 @@ bool HTMLElement::IsPopoverReady(PopoverTriggerAction action,
                 "Not supported on elements that are not popovers.");
     return false;
   }
-  if (!GetDocument().DefaultView()) {
+  // Document::IsActive(): a document of a window whose context the Page still
+  // runs, as the back/forward cache and a Page that runs a script keep it;
+  // a document that its frame left is not, nor is one of no window.
+  const Window* const window = GetDocument().DefaultView();
+  if (!window || !window->HasContext()) {
     maybe_throw(
         "InvalidStateError",
         "Invalid for popovers within documents that are not fully active.");
@@ -774,7 +940,7 @@ void HTMLElement::ShowPopoverInternal(
       ToggleEvent::CreateTrusted(u"beforetoggle", u"closed", u"open",
                                  /*cancelable=*/true, invoker);
   // ShadowRootReferenceTarget makes an invoker's events composed.
-  event->SetComposed(invoker != nullptr);
+  event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
   if (!DispatchEvent(event)) {
     return;
   }
@@ -858,7 +1024,7 @@ void HTMLElement::ShowPopoverInternal(
   }
   ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
       u"toggle", old_state, u"open", /*cancelable=*/false, invoker);
-  after_event->SetComposed(invoker != nullptr);
+  after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
   QueueToggleEvent(*this, popover_data_, after_event, /*cancelable=*/true);
 }
 
@@ -905,7 +1071,7 @@ void HTMLElement::HidePopoverInternal(
     ToggleEvent* const event =
         ToggleEvent::CreateTrusted(u"beforetoggle", u"open", u"closed",
                                    /*cancelable=*/false, invoker);
-    event->SetComposed(invoker != nullptr);
+    event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
     DispatchEvent(event);
     if (!IsPopoverReady(PopoverTriggerAction::kHide, exception_state,
                         /*include_event_handler_text=*/true, &document)) {
@@ -936,7 +1102,7 @@ void HTMLElement::HidePopoverInternal(
     }
     ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
         u"toggle", old_state, u"closed", /*cancelable=*/false, invoker);
-    after_event->SetComposed(invoker != nullptr);
+    after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
     QueueToggleEvent(*this, popover_data_, after_event, /*cancelable=*/true);
   }
 
@@ -1029,11 +1195,203 @@ const HTMLElement* HTMLElement::TopLayerElementPopoverAncestor(
                                     /*is_popover=*/false);
 }
 
+void HTMLElement::InvokePopover(Element& invoker) {
+  CHECK(IsPopover());
+  if (!PopoverOpen()) {
+    ShowPopoverInternal(&invoker, /*exception_state=*/nullptr);
+  } else {
+    popover_data_->set_invoker(&invoker);
+  }
+}
+
+// Commands.
+
+// static
+CommandEventType HTMLElement::GetCommandEventType(
+    const std::u16string& action) {
+  if (action.empty()) {
+    return CommandEventType::kNone;
+  }
+  if (action.starts_with(u"--")) {
+    return CommandEventType::kCustom;
+  }
+  static constexpr struct {
+    std::u16string_view keyword;
+    CommandEventType type;
+  } kCommands[] = {
+      {u"toggle-popover", CommandEventType::kTogglePopover},
+      {u"show-popover", CommandEventType::kShowPopover},
+      {u"hide-popover", CommandEventType::kHidePopover},
+      {u"close", CommandEventType::kClose},
+      {u"show-modal", CommandEventType::kShowModal},
+      {u"request-close", CommandEventType::kRequestClose},
+  };
+  for (const auto& command : kCommands) {
+    if (base::EqualsCaseInsensitiveASCII(action, command.keyword)) {
+      return command.type;
+    }
+  }
+  return CommandEventType::kNone;
+}
+
+bool HTMLElement::CanBeCommandInvoker() const {
+  return false;
+}
+
+std::u16string HTMLElement::Command() const {
+  if (!CanBeCommandInvoker()) {
+    return std::u16string();
+  }
+  const std::u16string* const action = FindAttribute(u"command");
+  if (!action) {
+    return std::u16string();
+  }
+  switch (GetCommandEventType(*action)) {
+    case CommandEventType::kNone:
+      return std::u16string();
+    case CommandEventType::kCustom:
+      return *action;
+    default:
+      return base::ToLowerASCII(*action);
+  }
+}
+
+Element* HTMLElement::ResolvedCommandForElement() const {
+  // IsInTreeScope(): in a document or a shadow tree.
+  if ((!IsConnected() && !IsInShadowTree()) || IsDisabledFormControl() ||
+      !CanBeCommandInvoker()) {
+    return nullptr;
+  }
+  // GetElementAttributeResolvingReferenceTarget().
+  Element* const element = GetElementAttribute(u"commandfor");
+  return element ? element->GetShadowReferenceTargetOrSelf() : nullptr;
+}
+
+bool HTMLElement::HandleCommandForActivation() {
+  if (!CanBeCommandInvoker()) {
+    return false;
+  }
+  // Buttons with a commandfor dispatch a CommandEvent at the target of the
+  // invoker, and run its HandleCommandInternal() to perform default logic.
+  const cppgc::Persistent<Element> command_target(ResolvedCommandForElement());
+  if (!command_target) {
+    return false;
+  }
+  const std::u16string action = Command();
+  if (action.empty()) {
+    return false;
+  }
+  const CommandEventType command_event_type = GetCommandEventType(action);
+  // Element's IsValidBuiltinCommand() takes none of the commands that Chrome
+  // 157 enables.
+  HTMLElement* const html_target =
+      command_target->IsHTMLElement()
+          ? static_cast<HTMLElement*>(command_target.Get())
+          : nullptr;
+  const bool is_valid_builtin =
+      html_target &&
+      html_target->IsValidBuiltinCommand(*this, command_event_type);
+  if (!is_valid_builtin && command_event_type != CommandEventType::kCustom) {
+    return false;
+  }
+  // commandfor and popovertarget shouldn't be combined, so warn. This comes
+  // after the early returns above, which are the cases where no command runs
+  // and popovertarget is therefore honored, not ignored.
+  if (FindAttribute(u"popovertarget")) {
+    if (Window* const window = GetDocument().DefaultView()) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "popovertarget is ignored on elements with commandfor.");
+    }
+  }
+  bindings::CommandEventInit init;
+  init.cancelable = true;
+  init.composed = ShadowRootReferenceTargetEnabled();
+  init.command = action;
+  init.source = this;
+  CommandEvent* const command_event = CommandEvent::Create(u"command", init);
+  command_event->SetTrusted(true);
+  command_target->DispatchEvent(command_event);
+  if (!command_event->DefaultPrevented() &&
+      command_event_type != CommandEventType::kCustom) {
+    // The target was an HTML element when the command was valid, and an
+    // element stays of its namespace.
+    html_target->HandleCommandInternal(*this, command_event_type);
+  }
+  return true;
+}
+
+bool HTMLElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                        CommandEventType command) {
+  // IsValidBuiltinPopoverCommand().
+  return command == CommandEventType::kTogglePopover ||
+         command == CommandEventType::kHidePopover ||
+         command == CommandEventType::kShowPopover;
+}
+
+bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
+                                        CommandEventType command) {
+  if (!IsValidBuiltinCommand(invoker, command)) {
+    return false;
+  }
+  if (PopoverType() == PopoverValueType::kNone) {
+    return false;
+  }
+  const cppgc::Persistent<HTMLElement> self(this);
+  Document& document = GetDocument();
+  // Blink's light dismiss, focus and the top layer, which come first or go
+  // with it in Chrome, are not a Page's yet (roadmap, M9).
+  const bool can_show =
+      IsPopoverReady(PopoverTriggerAction::kShow, /*exception_state=*/nullptr,
+                     /*include_event_handler_text=*/true, &document) &&
+      (command == CommandEventType::kTogglePopover ||
+       command == CommandEventType::kShowPopover);
+  const bool can_hide =
+      IsPopoverReady(PopoverTriggerAction::kHide, /*exception_state=*/nullptr,
+                     /*include_event_handler_text=*/true, &document) &&
+      (command == CommandEventType::kTogglePopover ||
+       command == CommandEventType::kHidePopover);
+  if (can_hide) {
+    HidePopoverInternal(
+        &invoker,
+        HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
+        /*exception_state=*/nullptr);
+    return true;
+  }
+  if (can_show) {
+    InvokePopover(invoker);
+    return true;
+  }
+  if (command == CommandEventType::kShowPopover && PopoverOpen()) {
+    // A show-popover command invoker "upgrades" to a command invoker.
+    popover_data_->set_invoker(&invoker);
+    return true;
+  }
+  // The fullscreen commands that follow in Blink are behind
+  // HTMLCommandActionsV2.
+  return false;
+}
+
+// static
+bool HTMLElement::ShadowRootReferenceTargetEnabled() {
+  return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->features()
+      .IsEnabled(bindings::RuntimeFeature::kShadowRootReferenceTarget);
+}
+
+bool HTMLElement::IsInteractiveContent() const {
+  // HTMLEmbedElement's and HTMLIFrameElement's.
+  return HasHTMLTagName(u"embed") || HasHTMLTagName(u"iframe");
+}
+
 Node::InsertionNotificationRequest HTMLElement::InsertedInto(
     Node& insertion_point) {
   const InsertionNotificationRequest request =
       Element::InsertedInto(insertion_point);
   HideNonce();
+  if (IsFormAssociatedCustomElement()) {
+    EnsureElementInternals().InsertedInto(insertion_point);
+  }
   return request;
 }
 
@@ -1051,6 +1409,16 @@ void HTMLElement::RemovedFrom(Node& insertion_point) {
     document.SetPopoverRemovalRoot(previous_root);
   }
   Element::RemovedFrom(insertion_point);
+  if (IsFormAssociatedCustomElement()) {
+    EnsureElementInternals().RemovedFrom(insertion_point);
+  }
+}
+
+void HTMLElement::DidMoveToNewDocument(Document& old_document) {
+  if (IsFormAssociatedCustomElement()) {
+    EnsureElementInternals().DidMoveToNewDocument(old_document);
+  }
+  Element::DidMoveToNewDocument(old_document);
 }
 
 }  // namespace mitto

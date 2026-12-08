@@ -194,11 +194,24 @@ void PageReporter::ReportUnhandledRejections(
       to_session = DispatchUnhandledRejection(isolate_, promise, reason);
     }
     if (to_session) {
-      // Writing it out runs its String(), which may reject more, for next
-      // time.
-      send_.Run(EncodeUncaughtError(DescribeUncaught(isolate_, context, reason,
-                                                     "Uncaught (in promise) ",
-                                                     kMaxPayloadSize)));
+      // For a DOMException with a message, what Chrome's console says of it,
+      // as Blink's PromiseRejectHandler() takes ExtractMessageForConsole().
+      // Else writing it out runs its String(), which may reject more, for
+      // next time.
+      const std::u16string for_console =
+          ExtractMessageForConsole(isolate_, reason);
+      std::string description;
+      if (for_console.empty()) {
+        description =
+            DescribeUncaught(isolate_, context, reason,
+                             "Uncaught (in promise) ", kMaxPayloadSize);
+      } else {
+        base::TruncateUTF8ToByteSize(
+            base::StrCat(
+                {"Uncaught (in promise) ", base::UTF16ToUTF8(for_console)}),
+            kMaxPayloadSize, &description);
+      }
+      send_.Run(EncodeUncaughtError(description));
     }
     rejection.reported_to_session = to_session;
     rejection.promise.SetWeak();
