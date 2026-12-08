@@ -185,9 +185,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // navigation in the top-level frame's tree at `url` asks for `requested`
   // and Chrome's browser has yet to decide what comes of it: the first time
   // that the response's origin, where it may ask, asks for either agent
-  // cluster, each browsing instance where a document of the origin committed
-  // keeps the default isolation for it. Of the top-level frame, which hears
-  // it whether or not the navigating frame is there still.
+  // cluster, each browsing instance where a document of the origin committed,
+  // or where another navigation's response of it waits to commit, keeps the
+  // default isolation for it. Of the top-level frame, which hears it whether
+  // or not the navigating frame is there still.
   void RecordOriginAgentClusterRequest(const GURL& url,
                                        OriginAgentClusterValue requested);
   // AddOriginAgentClusterStateIfNecessary(), as Chrome's browser picks the
@@ -203,6 +204,13 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // What a loader of the frame calls.
   //
+  // RenderFrameHostManager's pick of the frame host for the response of
+  // `loader`'s navigation at `url`, which has started: its browsing instance,
+  // as CommitNavigation() picks it, a traversal's entry's, a new one, which
+  // this gives as none, where the browser swaps proactively, and otherwise
+  // the current one, the top-level frame's for a frame.
+  std::optional<uint64_t> PickBrowsingInstance(const DocumentLoader& loader,
+                                               const GURL& url);
   // The response of `loader`'s navigation has come: the frame's document
   // stops loading and unloads, and a new context's document at `url` takes
   // its place, which this returns: an XMLDocument of `xml_content_type`
@@ -410,6 +418,23 @@ class PageFrame final : public NavigationClient, public Frame {
   // entry of its puts the new document in, as Chrome's entry keeps its
   // SiteInstance.
   uint64_t BrowsingInstanceOf(uint64_t document);
+  // RenderFrameHostImpl::HasCommittingNavigationRequestForOrigin() and
+  // NavigationRequest::HasCommittingOrigin(), as the walk of
+  // RecordOriginAgentClusterRequest() asks them of the frame: where the
+  // frame's navigation that the Session makes as the Page opens, or that a
+  // document started, has reached its response at a URL of `origin`, which
+  // has yet to commit, or failed there and its error page has yet to commit,
+  // its browsing instance keeps the default isolation for the origin in
+  // `clusters`. That is the frame's, `frame_browsing_instance`, until Chrome's
+  // browser picks the frame host as the response starts, and the one that
+  // the response commits in from then on, but for a new one, where the
+  // commit gives what the walk would, as the origin has asked by then.
+  void RegisterCommittingNavigations(const url::Origin& origin,
+                                     uint64_t frame_browsing_instance,
+                                     OriginAgentClusters& clusters) const;
+  // How a navigation that is not a traversal goes in the session history:
+  // the opening one, if `opening`, in place of the initial entry.
+  FrameLoadType LoadTypeOf(bool opening) const;
   // What Chrome's NavigationRequest decides of the agent cluster of a
   // document of `origin`, the one that it commits with, which a sandbox or a
   // data: URL may have made opaque, that commits in this frame in browsing

@@ -3327,9 +3327,6 @@ Document* PageFrame::CommitNavigation(
   // and not one of a data: URL, which the Page answered itself.
   const bool opening = !committing->answered_by_page() &&
                        committing->number() == kNavigationRequest;
-  // How the navigation goes in the session history, the opening one in
-  // place of the initial entry, and the entry it comes from.
-  FrameLoadType type = FrameLoadType::kReplaceCurrentItem;
   // The entry that a traversal goes to, which the commit takes before any
   // listener runs.
   std::optional<HistoryItem> traversal_target;
@@ -3338,13 +3335,10 @@ Document* PageFrame::CommitNavigation(
     traversal_entry_.reset();
   }
   const bool traversal = traversal_target.has_value();
-  if (traversal) {
-    type = FrameLoadType::kBackForward;
-  } else if (!opening) {
-    type = provisional_request_.reload    ? FrameLoadType::kReload
-           : provisional_request_.replace ? FrameLoadType::kReplaceCurrentItem
-                                          : FrameLoadType::kStandard;
-  }
+  // How the navigation goes in the session history, and the entry it comes
+  // from.
+  const FrameLoadType type =
+      traversal ? FrameLoadType::kBackForward : LoadTypeOf(opening);
   pending_traversal_index_.reset();
   const HistoryItem* const old_item = Window::Current().CurrentHistoryItem();
   const std::optional<HistoryItem> old_history_item =
@@ -3816,6 +3810,59 @@ uint64_t PageFrame::BrowsingInstanceOf(uint64_t document) {
                                             : ++last_browsing_instance_;
 }
 
+void PageFrame::RegisterCommittingNavigations(
+    const url::Origin& origin,
+    uint64_t frame_browsing_instance,
+    OriginAgentClusters& clusters) const {
+  for (const DocumentLoader* const loader :
+       {opening_.get(), provisional_.get()}) {
+    if (!loader || !loader->HasCommittingOrigin(origin)) {
+      continue;
+    }
+    // That of the frame host that Chrome's browser picked for a response
+    // that has started.
+    const std::optional<uint64_t> instance =
+        loader->response_waits()
+            ? loader->picked_browsing_instance()
+            : std::optional<uint64_t>(frame_browsing_instance);
+    if (instance) {
+      clusters.RegisterDefault(*instance, origin);
+    }
+  }
+  // A navigation that failed, whose error page waits to commit, as Chrome's
+  // counts from WILL_FAIL_REQUEST on, at the URL that it failed at, which the
+  // error page's opaque origin comes of.
+  const LocalNavigation* const pending = pending_local_navigation_.get();
+  if (pending && pending->committed.source == PageDocumentSource::kErrorPage &&
+      pending->origin.GetTupleOrPrecursorTupleIfOpaque() ==
+          origin.GetTupleOrPrecursorTupleIfOpaque()) {
+    clusters.RegisterDefault(frame_browsing_instance, origin);
+  }
+}
+
+std::optional<uint64_t> PageFrame::PickBrowsingInstance(
+    const DocumentLoader& loader,
+    const GURL& url) {
+  if (parent_) {
+    return Top().browsing_instance_;
+  }
+  const bool opening = &loader == opening_.get();
+  if (!opening && traversal_item_) {
+    return traversal_browsing_instance_;
+  }
+  if (SwapsBrowsingInstance(window_->GetDocument(), LoadTypeOf(opening), url)) {
+    return std::nullopt;
+  }
+  return browsing_instance_;
+}
+
+FrameLoadType PageFrame::LoadTypeOf(bool opening) const {
+  return opening                        ? FrameLoadType::kReplaceCurrentItem
+         : provisional_request_.reload  ? FrameLoadType::kReload
+         : provisional_request_.replace ? FrameLoadType::kReplaceCurrentItem
+                                        : FrameLoadType::kStandard;
+}
+
 void PageFrame::RecordOriginAgentClusterRequest(
     const GURL& url,
     OriginAgentClusterValue requested) {
@@ -3839,6 +3886,12 @@ void PageFrame::RecordOriginAgentClusterRequest(
                                 origin.GetTupleOrPrecursorTupleIfOpaque()) {
         clusters.RegisterDefault(top.browsing_instance_, origin);
       }
+      // So does a navigation of the frame other than the one that asks, which
+      // has reached its response at a URL of the origin, from its own agent
+      // cluster request on, and has yet to commit, as the walk asks each
+      // frame's navigation whether it HasCommittingOrigin().
+      frame->RegisterCommittingNavigations(origin, top.browsing_instance_,
+                                           clusters);
       for (const std::unique_ptr<PageFrame>& child : frame->children_) {
         frames.push_back(child.get());
       }

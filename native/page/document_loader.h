@@ -32,6 +32,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -127,6 +128,20 @@ class DocumentLoader final : public PageRequests::Client,
   // the Session names in its agent cluster request, or an empty one before
   // that, as for a navigation that fails before a response.
   const GURL& final_response_url() const { return url_; }
+  // NavigationRequest::HasCommittingOrigin(): whether the navigation has
+  // reached its response, which has yet to commit, at a URL of `origin`, as
+  // Chrome's browser counts one from WILL_PROCESS_RESPONSE on: from the
+  // Session's agent cluster request of it until its document commits, or the
+  // navigation ends without one, which lets this go.
+  bool HasCommittingOrigin(const url::Origin& origin) const;
+  // Whether the response has started and waits for the first piece of its
+  // body to commit with, as Chrome's browser has picked its frame host.
+  bool response_waits() const { return waiting_start_.has_value(); }
+  // The browsing instance of that frame host, which the frame picked as the
+  // response started, none for a new one.
+  std::optional<uint64_t> picked_browsing_instance() const {
+    return picked_browsing_instance_;
+  }
   base::WeakPtr<DocumentLoader> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
   }
@@ -182,8 +197,11 @@ class DocumentLoader final : public PageRequests::Client,
   std::vector<network::ContentSecurityPolicy> content_security_policies_;
   std::optional<network::ContentSecurityPolicy> required_csp_;
   bool response_started_ = false;
+  // Whether the Session's agent cluster request of the navigation has come.
+  bool agent_cluster_said_ = false;
   // The start of a response whose document commits with what follows it.
   std::optional<PageResponseStarted> waiting_start_;
+  std::optional<uint64_t> picked_browsing_instance_;
   // Whether the response came after a redirect.
   bool redirected_ = false;
   int32_t status_ = 0;
