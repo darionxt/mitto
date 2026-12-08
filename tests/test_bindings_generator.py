@@ -622,6 +622,32 @@ def test_a_union_takes_an_array_by_its_indices_before_any_iterator() -> None:
     assert text.count("items.push_back(std::move(element));") == 2
 
 
+def test_a_union_takes_a_callable_object_as_its_callback_function() -> None:
+    # Observable's subscribe(): (ObserverCallback or Observer), where bind_gen's union.py takes a function as the
+    # callback, and undefined, null and any other object as the dictionary.
+    types = TypeMapper(frozenset(), frozenset({"Observer"}))
+    callback = IdlType(TypeKind.CALLBACK_FUNCTION, "ObserverCallback")
+    dictionary = IdlType(TypeKind.DICTIONARY, "Observer")
+    union = IdlType(TypeKind.UNION, "(ObserverCallback or Observer)", members=(callback, dictionary))
+
+    assert types.argument_type(union, "a") == "const ObserverCallbackOrObserver&"
+    assert types.union_alternative(callback) == "v8::Local<v8::Function>"
+    assert types.default_value(union, "{}", "a") == "ObserverCallbackOrObserver(Observer())"
+    header, source = cpp_writer._write_union("ObserverCallbackOrObserver", union, types)  # pyright: ignore[reportPrivateUsage]
+    text = "\n".join(source)
+
+    assert "using ObserverCallbackOrObserver = std::variant<v8::Local<v8::Function>, Observer>;" in header
+    assert (
+        text.index("if (value->IsNullOrUndefined()) {")
+        < text.index("if (value->IsFunction()) {")
+        < text.index("if (value->IsObject()) {")
+    )
+    assert "*result = value.As<v8::Function>();" in text
+    # Two callback functions are not distinguishable, so a union has one at most.
+    with pytest.raises(UnhandledError, match="a union"):
+        types.value_type(dataclasses.replace(union, members=(callback, callback)), "b")
+
+
 def test_a_sequence_names_the_kind_of_its_items_for_blinks_capacity() -> None:
     # CreateIDLSequenceFromV8ArraySlow() refuses an array longer than its Vector of items holds, whose size the
     # Page works out from the item's IdlTypeKind and whether it is nullable.
