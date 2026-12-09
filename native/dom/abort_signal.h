@@ -10,6 +10,13 @@
 // has `abort` listeners while it can still abort; here its sources keep it
 // then, which keeps it as long as one of them can abort it.
 //
+// Blink holds every abort algorithm weakly, through the handle that
+// AddAlgorithm() gives the feature, so that an algorithm lives only as long as
+// what keeps its handle. Here a feature's algorithm is held strongly until the
+// feature removes it, but for an Observable's, which AddWeakAlgorithm() holds
+// as Blink does: a subscription that nothing else reaches goes, though a
+// signal that could abort it stays.
+//
 // Upstream: third_party/blink/renderer/core/dom/abort_signal.h
 // Upstream: third_party/blink/renderer/core/dom/abort_signal.cc
 // Upstream: third_party/blink/renderer/core/dom/abort_signal_composition_manager.cc
@@ -70,8 +77,29 @@ class AbortSignal : public EventTarget {
 
    private:
     friend class AbortSignal;
+    // The algorithm to run, or null for none: itself, or for an entry of a
+    // weakly held one, what its handle holds while the handle lives.
+    virtual Algorithm* Target();
+
     // The next algorithm of the signal, in the order they were added.
     cppgc::Member<Algorithm> next_;
+  };
+
+  // Blink's AlgorithmHandle: what keeps an algorithm that AddWeakAlgorithm()
+  // added, which the signal runs only while the handle lives.
+  class AlgorithmHandle final
+      : public cppgc::GarbageCollected<AlgorithmHandle> {
+   public:
+    explicit AlgorithmHandle(Algorithm* algorithm);
+    ~AlgorithmHandle();
+    Algorithm* algorithm() const { return algorithm_.Get(); }
+    void Trace(cppgc::Visitor* visitor) const;
+
+   private:
+    friend class AbortSignal;
+    const cppgc::Member<Algorithm> algorithm_;
+    // Its entry in the signal's list, which RemoveWeakAlgorithm() takes out.
+    cppgc::Member<Algorithm> entry_;
   };
 
   // A composite signal that follows nothing, and so never aborts, as a Known
@@ -103,6 +131,14 @@ class AbortSignal : public EventTarget {
   // completes, so that the signal lets go of it. It does nothing once the
   // signal has aborted or can no longer abort.
   void RemoveAlgorithm(Algorithm* algorithm);
+  // Blink's AddAlgorithm(): adds `algorithm` in its place among the others,
+  // held only as long as the handle that it returns, which the feature keeps.
+  // Returns null, adding nothing, once the signal has aborted or can no longer
+  // abort.
+  [[nodiscard]] AlgorithmHandle* AddWeakAlgorithm(Algorithm* algorithm);
+  // Blink's RemoveAlgorithm() of such a handle's algorithm, which does nothing
+  // once the signal has aborted or can no longer abort.
+  void RemoveWeakAlgorithm(AlgorithmHandle* handle);
   // "Signal abort", for a signal that is not composite: with no reason given,
   // an AbortError, as AbortController.abort() gives.
   void SignalAbort(std::optional<v8::Local<v8::Value>> reason);
@@ -116,6 +152,8 @@ class AbortSignal : public EventTarget {
   void FollowSignals(const std::vector<AbortSignal*>& signals);
 
  private:
+  // A weakly held algorithm's entry in the list of algorithms.
+  class WeakAlgorithmEntry;
   // A dependent in its source's list, held weakly, and strongly while the
   // dependent has `abort` listeners.
   struct DependentLink;
@@ -124,6 +162,11 @@ class AbortSignal : public EventTarget {
 
   bool IsComposite() const { return type_ == SignalType::kComposite; }
   void AddSource(AbortSignal* source);
+  // Appends `algorithm` to the list of algorithms.
+  void AppendAlgorithm(Algorithm* algorithm);
+  // Drops the entries of weakly held algorithms whose handles have gone, as
+  // Blink's weak set of handles loses them.
+  void DropGoneWeakAlgorithms();
   // Sets the reason, an AbortError for undefined.
   void SetAbortReason(v8::Local<v8::Value> reason);
   // Runs the abort algorithms in order, then fires `abort`.
