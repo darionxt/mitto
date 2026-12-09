@@ -167,7 +167,11 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
 }
 
 void Resource::AppendData(const std::string& bytes) {
-  body_ += bytes;
+  // PreloadHelper::StartPreload() fetches a text track with
+  // kDoNotBufferData, and nothing in a Page reads one, so its body goes.
+  if (type_ != ResourceType::kTextTrack) {
+    body_ += bytes;
+  }
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->DataReceived(*this);
