@@ -95,6 +95,15 @@ Each Chrome Release is recorded at its newest pinnable build, because that is th
    ```
 
    Review the diff of each upstream file. A change that a port must follow goes into the run's pull request. One that it need not follow is written down there, with why. If the script stops because a file is missing at the new build, find where its code went, and move the `Upstream:` line with the port.
+
+   Then [record the notices of the upstream files](building.md#the-files-mitto-ports) at the new build, and write those that changed into the ports, in the same pull request:
+
+   ```bash
+   uv run python -m tools.upstream_notices record chromium-BUILD/src
+   uv run python -m tools.upstream_notices write
+   ```
+
+   The diff of `tools/upstream_notices.json` shows each notice that the new build changed.
 6. Once the new release works, delete the old release's `chromium-<tag>` directory on each machine.
 
 Each release has its own checkout because a shallow checkout cannot move to a new release in place: gclient would fetch every branch with full history. Until the last step, the old checkout and its build output stay usable.
@@ -301,7 +310,7 @@ Measured on 2026-11-10 with the command, against the export of 157.0.8103.39, fo
 It takes the newest pinnable build of the Engine Release that the command names, and goes through fewer steps than a run:
 
 1. Write the build into `tools/workspace/chromium_tag`, as in [step 2](#2-check-out-the-new-engine-release), and make the source export of it, with the third-party notices and, if the build rolled ICU, a new check of ICU's data. First [update the pinned export on one machine](building.md#update-the-export-to-a-patch-build), from the diff between the two tags, which needs no checkout of the new build. If the script says that the diff can add a file to the build, [make the source export](#3-make-the-source-export) as in a run instead, from a new checkout and a slice on each of the workspace's three machines. Either way, build from the new archive with no checkout on each machine that made a part of it, publish it with the owner's OK, pin it, and let CI build it on every **Host**. When the export is made as in a run, a build file changed, and that can move what V8 compiles with, so also check [V8's settings](#2-check-out-the-new-engine-release) in the new checkout on each machine, as step 2.3 of a run does. The updated export cannot move them: the script stops at any change to a build file.
-2. [Compare the files that mitto ports](building.md#the-files-mitto-ports) from the engine's old build to the new one, as step 2.5 of a run does, and review them the same way: `uv run python -m tools.workspace.upstream OLD_BUILD BUILD` on the macOS or the Linux machine. A change that a port has to follow goes into the patch run's pull request.
+2. [Compare the files that mitto ports](building.md#the-files-mitto-ports) from the engine's old build to the new one, as step 2.5 of a run does, and review them the same way: `uv run python -m tools.workspace.upstream OLD_BUILD BUILD` on the macOS or the Linux machine. A change that a port has to follow goes into the patch run's pull request. The record of the upstream files' notices stays as it was read, at an earlier build of the branch, which its test allows. If a diff changes a notice, record the notices again from a checkout of the new build, as step 2.5 of a run does.
 3. Record no Baselines of the Script Fingerprint, as a patch run records none of the wire's: the owner chose this on 2026-11-13, in [#213](https://github.com/darionxt/mitto/issues/213). Until the next run, the Engine Release's Persona keeps the build of its Baselines, and the Script Fingerprint names that build too, in the `fullVersionList` and `uaFullVersion` of `getHighEntropyValues()`, so a recording of the new build alone would name a build that the Persona does not. A patch build can still change what a page sees, as 157.0.8103.39 changed Blink's runtime-enabled features ([above](#what-the-patch-builds-of-155-to-157-changed)), and that shows in two places. CI's [Parity Checks of the Script Fingerprint](parity.md#the-script-fingerprint) compare a Page of the new build with the run's Baselines, so a gap there is what the patch build changed in a page, and a decision for the owner, as on the wire.
 
    The same holds for [web-platform-tests](wpt.md): a patch run copies no tests and records none of Chrome's results, and CI's `wpt` job compares a Page of the new build with the run's, so a difference there is what the patch build changed in a page.
