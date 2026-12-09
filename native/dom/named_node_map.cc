@@ -5,6 +5,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
 // reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

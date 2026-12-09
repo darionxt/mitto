@@ -4,6 +4,7 @@
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2011 Motorola Mobility. All rights reserved.
+// Copyright (C) 2004-2007, 2009, 2014 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

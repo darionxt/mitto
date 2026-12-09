@@ -3,6 +3,7 @@
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

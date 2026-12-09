@@ -1,5 +1,8 @@
 // Copyright (C) 2006, 2007, 2011 Apple Inc. All rights reserved.
 // Copyright (C) 2007-2009 Torch Mobile, Inc.
+// Copyright (C) 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov <ap@nypop.com>
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions

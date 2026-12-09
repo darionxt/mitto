@@ -1,5 +1,12 @@
 // Copyright (C) 2000 Peter Kelly (pmk@post.com)
 // Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2008, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Holger Hans Peter Freyther
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
