@@ -1,3 +1,8 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Fetching one module script, as Blink's ModuleScriptLoader and
 // DocumentModuleScriptFetcher do: a window's as a script resource of its
 // document's ResourceFetcher, and a worker's through its Fetcher, which the

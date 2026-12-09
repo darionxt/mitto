@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Battery Status API's BatteryManager, which navigator.getBattery() gives:
 // what Chrome's device service reads of a computer with no battery, which
 // Windows reports as on AC power with no charge to give. The Machine claims a

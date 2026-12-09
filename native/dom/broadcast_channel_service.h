@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The BroadcastChannels of the Page, as the browser's BroadcastChannelService
 // keeps a connection for each: by storage key and name, in the order they
 // connected. A message goes to every other connection of its key and name that

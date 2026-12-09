@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A stream of CSS tokens with Blink's CSSParserTokenStream's rules: a block
 // is entered only through a guard, which consumes the whole block when it
 // goes, the end of the current block reads as the end of the stream, and the

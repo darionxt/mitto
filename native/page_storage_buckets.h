@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The library's side of a Page's Storage Buckets API, on the network thread:
 // it serves what the Page's StorageBucketManager and StorageBuckets ask, as
 // Chrome's BucketManagerHost and BucketHost serve a renderer, from the

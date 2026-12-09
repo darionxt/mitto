@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A module request of a module script or of import(): the specifier and the
 // import attributes, as Blink's ModuleRequest has them.
 //

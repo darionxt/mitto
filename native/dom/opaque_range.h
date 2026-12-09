@@ -1,6 +1,6 @@
 // Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // The DOM's OpaqueRange, as Blink's: two offsets in the value of a textarea or
 // a text field, which createValueRange() makes, and which follow the edits of

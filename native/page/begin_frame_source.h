@@ -1,3 +1,11 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2011 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The frames that the Page begins, as Chrome on Windows begins them for a
 // visible page that asks for one: at the vsyncs of the display, each a period
 // apart that Chrome works out from the display's refresh rate.

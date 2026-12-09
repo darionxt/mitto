@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Permissions' PermissionStatus: the state of a permission that
 // navigator.permissions.query() gives, and its name as Blink writes it. A
 // query gives its state to what earlier ones of the kind made, as they share

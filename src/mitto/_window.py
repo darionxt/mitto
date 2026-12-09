@@ -1,3 +1,7 @@
+# Copyright 2012 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Where Chrome's window sits on a Windows desktop: the work area that the taskbar leaves, and Chrome's own bars.
 
 Every size here is in device-independent pixels, which are a display's pixels over its scale, as a page reads them.

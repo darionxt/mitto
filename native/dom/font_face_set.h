@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // CSS Font Loading's FontFaceSet, document.fonts: a document that loads no
 // web font, as a Page's does until it has fonts (roadmap, M9), has loaded
 // its fonts. Its other members, the set's among them, are Known Gaps, and it

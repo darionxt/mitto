@@ -1,3 +1,7 @@
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // An ordered store of bytes, which IndexedDB's backing store of one storage
 // key keeps all of its databases in, as Chrome's on-disk store keeps them in
 // one LevelDB: keys sort as memcmp() sorts them, and a batch of writes goes

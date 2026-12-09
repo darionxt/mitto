@@ -1,3 +1,8 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's CacheStorage and Caches share: the request that the
 // Session gets of a page's Request, the page's objects of what the Session
 // answers, and the exceptions of its errors, as Blink's cache_storage module

@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Fetching a module graph and linking it, as Blink's ModuleTreeLinker does:
 // the root, then the descendants of each module script that it fetches, in
 // parallel, each URL and module type once, then the first parse error of the

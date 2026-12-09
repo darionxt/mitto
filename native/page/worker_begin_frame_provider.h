@@ -1,3 +1,8 @@
+// Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The frames of a dedicated worker's requestAnimationFrame(), as Blink's
 // BeginFrameProvider has Viz send BeginFrames to a compositor frame sink of the
 // worker's own: at the display's vsyncs, those of the Page's frames, each as a

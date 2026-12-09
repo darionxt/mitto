@@ -1,6 +1,6 @@
 // Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // A select's options, as Blink's OptionList walks them: its option
 // descendants in tree order, but those inside a datalist, a select, an

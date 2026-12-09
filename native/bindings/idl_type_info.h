@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Web IDL types, dictionaries and operations as data, for the members whose
 // behaviour the Runtime lacks: a Known Gap converts its arguments as Chrome's
 // binding does, and gives its type's default, by these tables, which the

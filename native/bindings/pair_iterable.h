@@ -1,3 +1,8 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The iterator of an interface with a pair iterable declaration whose class
 // has its behaviour, such as Headers' and URLSearchParams': an object of the
 // iterator's interface, which the bindings make, with an iteration source of
@@ -8,7 +13,7 @@
 //
 // Upstream: third_party/blink/renderer/bindings/core/v8/iterable.h
 // Upstream: third_party/blink/renderer/bindings/core/v8/iterable.cc
-// Upstream: third_party/blink/renderer/bindings/core/v8/sync_iterator_base.h
+// Upstream: third_party/blink/renderer/platform/bindings/sync_iterator_base.h
 
 #ifndef MITTO_BINDINGS_PAIR_ITERABLE_H_
 #define MITTO_BINDINGS_PAIR_ITERABLE_H_

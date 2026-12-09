@@ -1,3 +1,8 @@
+# Copyright 2019 The Chromium Authors
+# Copyright 2020 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Writes the C++ of the bindings for the interfaces that have a C++ class.
 
 For each such interface it writes v8_<name>.h and .cc: a callback for each attribute, operation and constructor, which
