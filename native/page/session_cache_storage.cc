@@ -242,16 +242,14 @@ void SessionCacheStorage::OnAnswer(uint64_t host,
     // An answer to a document before, which has gone.
     return;
   }
-  // A batch's answer ends it, done or failed, so its put bodies' bytes go at
-  // once, though its promise, which drops them, may wait for a kept document
-  // to come back.
+  // A batch's put bodies go as its answer comes, as Cache::PutAll() drops
+  // them then, though its promise may wait for a kept document to come back:
+  // a put that still runs as an error ends the batch then asks in vain, as it
+  // does for an active document.
   if (answer.op == CacheStorageAnswerOp::kBatchDone) {
     if (auto batch = batch_bodies_.extract(answer.question)) {
       for (const uint64_t body : batch.mapped()) {
-        if (const auto found = put_bodies_.find(body);
-            found != put_bodies_.end()) {
-          std::string().swap(found->second);
-        }
+        DropPutBody(body);
       }
     }
   }
