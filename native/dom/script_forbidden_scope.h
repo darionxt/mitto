@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Blink's ScriptForbiddenScope, as far as the Runtime asks it: no script may
 // run on its thread while one is on the stack, as while an execution context
 // that ends tells what it held, so that a load that stops then leaves the

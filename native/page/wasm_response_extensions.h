@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // WebAssembly.compileStreaming() and instantiateStreaming(), which V8 puts on
 // WebAssembly only when its embedder tells it how to read a Response, as Blink
 // does: the checks of a Response, with Blink's messages, and then its body,

@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Coarsens the times that performance.now() and the like give a page, as
 // Chrome coarsens them against timing attacks: to 100 microseconds, or 5 for a
 // cross-origin isolated context, which a Page never is. Each interval has a

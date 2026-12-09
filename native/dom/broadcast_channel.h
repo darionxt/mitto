@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's BroadcastChannel: what one channel posts reaches the
 // others of its name and storage key, in this Page, its documents and its
 // dedicated workers, and in the Session's other Pages, through the Page's

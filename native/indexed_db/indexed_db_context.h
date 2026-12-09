@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A Session's IndexedDB: the databases of each bucket of each storage key,
 // which every Page of the Session shares, as Chrome's IndexedDBContextImpl
 // keeps a profile's. Each bucket goes by the key that BucketKey() gives it,

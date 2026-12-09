@@ -1,3 +1,8 @@
+// Copyright 2024 The Chromium Authors
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What keys an agent cluster in a Page, as Blink's agent cluster IDs and
 // Chrome's AgentClusterKey do.
 //

@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Cookie Store API's CookieChangeEvent: the cookies that a change set and
 // those that went, each a CookieListItem, as frozen arrays that are the same
 // object each time. The CookieStore fires one for each change it hears of from

@@ -1,3 +1,7 @@
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's NavigationActivation, navigation.activation: how the
 // document was reached, which for a tab's first document is a navigation that
 // replaced the tab's initial about:blank and came from no entry, as Chrome

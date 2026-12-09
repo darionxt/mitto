@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A window's module map, as Blink's ModuleMap keeps it: an entry for each URL
 // and module type, "fetching" while its loader runs, and then its module
 // script. Each client of an entry hears of its module script from a task of

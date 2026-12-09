@@ -1,9 +1,7 @@
 // Copyright 2023 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
-//
-// Copyright 2024 The Chromium Authors Use of this source code is governed by a
-// BSD-style license that can be found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // The color functions rgb(), rgba(), hsl(), hsla(), hwb(), lab(), lch(),
 // oklab(), oklch() and color(), as Blink's ColorFunctionParser parses them,

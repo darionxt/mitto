@@ -1,3 +1,8 @@
+// Copyright 2018 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Keyboard Map API's Keyboard, navigator.keyboard: getLayoutMap(), as
 // Chrome's browser answers it for a page and its frames. Locking the keyboard
 // is a Known Gap.

@@ -1,6 +1,7 @@
 // Copyright 2014 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // CSSParser's entry points that read a CSS value from a string alone: for
 // now ParseColor() and ParseSystemColor(), as a color input sanitizes its

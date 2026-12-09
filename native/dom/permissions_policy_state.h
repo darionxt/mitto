@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's permissions policy gives it, network::PermissionsPolicy:
 // the features that it inherits from its parent's document, as its frame's
 // element's container policy passes them on, for origins that each feature's

@@ -1,3 +1,7 @@
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Streams Standard's read request and read-into request: what a read of a
 // default reader, and of a BYOB reader, does with a chunk, the close and an
 // error, as Blink's classes.

@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's Storage Buckets API asks of the Session that loaded it, as
 // Blink's StorageBucketManager and StorageBucket ask Chrome's browser over
 // blink.mojom.BucketManagerHost and BucketHost. The Page program gives a

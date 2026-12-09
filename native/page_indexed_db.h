@@ -1,3 +1,8 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The library's side of a Page's IndexedDB, on the network thread: it serves
 // what the Page's IDBFactory, IDBDatabase, IDBTransaction and IDBCursor ask,
 // as the browser serves a renderer over blink.mojom's interfaces, from the

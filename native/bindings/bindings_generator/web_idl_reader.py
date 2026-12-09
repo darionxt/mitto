@@ -1,3 +1,7 @@
+# Copyright 2019 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Reads Blink's Web IDL database into the generator's model, and refuses what the generator does not handle.
 
 It visits every definition and member of the database, every type and every extended attribute, whether or not the

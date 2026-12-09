@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Web Locks of the Page's documents and workers, as the browser's
 // LockManager keeps them for each lock group, a storage key's: for each name, a
 // queue of requests whose granted ones come first, shared ones granted together

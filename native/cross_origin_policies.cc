@@ -1,3 +1,10 @@
+// Copyright 2020 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/cross_origin_policies.h"
 
 #include <algorithm>

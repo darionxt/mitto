@@ -1,3 +1,10 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What Chrome's browser does with the network hints of a page's documents,
 // which Blink sends for a link of rel dns-prefetch or preconnect: its
 // PreconnectManager, as NetworkHintsHandlerImpl uses it, with the default

@@ -1,3 +1,7 @@
+// Copyright 2010 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // document.cookie through the Session. A read asks over the channel and waits
 // on the main thread for the answer, which the I/O thread hands over, as
 // Blink's CookieJar waits for the browser in a synchronous call. A write goes

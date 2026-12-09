@@ -1,3 +1,7 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The transformer of a TextDecoderStream, as Blink's: it decodes each chunk
 // with one of the Encoding Standard's decoders, which keeps what a chunk
 // leaves of a sequence for the next.

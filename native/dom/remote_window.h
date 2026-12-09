@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The frames of other sites, and the sandboxed ones, which Chrome's site
 // isolation keeps in processes of their own. A document has such a frame as a
 // RemoteFrame, whose RemoteDOMWindow stays the frame's while its documents come

@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the Runtime's own transformer gives a TransformStream, such as
 // TextDecoderStream's decoder, after the Streams Standard's transformer, as
 // Blink's TransformStreamTransformer. It signals an error by throwing or by

@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a Page's localStorage and sessionStorage ask of the Session that keeps
 // them: Blink's StorageArea interface and its binding by the browser, without
 // Mojo. The Page program gives one for a Page that a Session opened. Without

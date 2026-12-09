@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a ReadableStream asks of its controller, a default controller's or a
 // byte stream controller's, as Blink's ReadableStreamController.
 //

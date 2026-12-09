@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The algorithms that the Streams Standard keeps in a stream's or a
 // controller's internal slots, such as [[pullAlgorithm]], as Blink's classes.
 // An algorithm may hold a page's functions, so it lives on V8's C++ heap,
