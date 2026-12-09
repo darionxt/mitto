@@ -6,8 +6,8 @@
 // RenderBlockingElementLinkMap keeps them: for each ID that such a link's URL
 // names, the links that wait for an element of it to be parsed. Blink keeps
 // them for each blocking level, of which Chrome 157 has one, render, so this
-// keeps that one alone. The IDs keep the order they came in, where the order
-// of Blink's map is its hash table's.
+// keeps that one alone. The order of the IDs is the map's own, as that of
+// Blink's is its hash table's.
 //
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_element_link_map.h
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_element_link_map.cc
@@ -15,6 +15,9 @@
 #ifndef MITTO_DOM_RENDER_BLOCKING_ELEMENT_LINK_MAP_H_
 #define MITTO_DOM_RENDER_BLOCKING_ELEMENT_LINK_MAP_H_
 
+#include <stddef.h>
+
+#include <map>
 #include <string>
 #include <vector>
 
@@ -79,9 +82,13 @@ class RenderBlockingElementLinkMap final {
   };
 
   Entry* Find(const std::u16string& id) const;
+  // Takes the entry of `id` out, if there is one, and puts the last entry in
+  // its place.
   void EraseId(const std::u16string& id);
 
+  // The entries, and where each is by its ID.
   HeapVector<Entry> entries_;
+  std::map<std::u16string, size_t> index_;
 };
 
 }  // namespace mitto

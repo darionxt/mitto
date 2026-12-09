@@ -50,16 +50,24 @@ void RenderBlockingElementLinkMap::Trace(cppgc::Visitor* visitor) const {
 
 RenderBlockingElementLinkMap::Entry* RenderBlockingElementLinkMap::Find(
     const std::u16string& id) const {
-  for (size_t i = 0; i < entries_.size(); ++i) {
-    if (entries_[i]->id() == id) {
-      return entries_[i];
-    }
-  }
-  return nullptr;
+  const auto found = index_.find(id);
+  return found == index_.end() ? nullptr : entries_[found->second];
 }
 
 void RenderBlockingElementLinkMap::EraseId(const std::u16string& id) {
-  entries_.EraseIf([&id](const Entry* entry) { return entry->id() == id; });
+  const auto found = index_.find(id);
+  if (found == index_.end()) {
+    return;
+  }
+  const size_t index = found->second;
+  const size_t last = entries_.size() - 1;
+  if (index != last) {
+    Entry* const moved = entries_[last];
+    entries_.set(index, moved);
+    index_[moved->id()] = index;
+  }
+  entries_.pop_back();
+  index_.erase(found);
 }
 
 void RenderBlockingElementLinkMap::AddLinkWithTargetElement(
@@ -72,6 +80,7 @@ void RenderBlockingElementLinkMap::AddLinkWithTargetElement(
   Entry* entry = Find(id);
   if (!entry) {
     entry = bindings::MakeGarbageCollected<Entry>(id);
+    index_.emplace(id, entries_.size());
     entries_.push_back(entry);
   }
   WeakHeapVector<HTMLLinkElement>& links = entry->links();
@@ -128,6 +137,7 @@ std::vector<HTMLLinkElement*> RenderBlockingElementLinkMap::Links() const {
 
 void RenderBlockingElementLinkMap::Clear() {
   entries_.clear();
+  index_.clear();
 }
 
 }  // namespace mitto
