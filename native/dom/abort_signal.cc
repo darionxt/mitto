@@ -475,7 +475,8 @@ void AbortSignal::Settle() {
   settled_ = true;
   first_algorithm_ = nullptr;
   last_algorithm_ = nullptr;
-  weak_entries_.clear();
+  // Its buffer too, since a settled signal takes no algorithm.
+  std::vector<WeakAlgorithmEntry*>().swap(weak_entries_);
   gone_weak_entries_ = 0;
   // A composite signal's sources no longer keep it.
   for (SourceLink* link = first_source_.Get(); link; link = link->next) {
