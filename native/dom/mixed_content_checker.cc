@@ -72,6 +72,8 @@ std::string_view RequestContextName(RequestContext request_context) {
       return "stylesheet";
     case RequestContext::kPrefetch:
       return "prefetch resource";
+    case RequestContext::kTrack:
+      return "Text Track";
   }
   NOTREACHED();
 }

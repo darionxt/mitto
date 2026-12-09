@@ -329,7 +329,7 @@ namespace {
 // send a JavaScript module's lines, Known Gaps; a classic script; an image;
 // a style sheet; a font; a favicon; a prefetch; an XMLHttpRequest; a style
 // sheet of XSLT; a beacon; a hyperlink's ping; an EventSource's; an object's
-// or an embed's image; or a fetch.
+// or an embed's image; a text track; or a fetch.
 PageRequestKind KindOf(const FetchRequestData& data) {
   if (data.is_beacon) {
     return PageRequestKind::kBeacon;
@@ -374,6 +374,8 @@ PageRequestKind KindOf(const FetchRequestData& data) {
       return PageRequestKind::kObjectImage;
     case FetchDestination::kEmbed:
       return PageRequestKind::kEmbedImage;
+    case FetchDestination::kTrack:
+      return PageRequestKind::kTrack;
     case FetchDestination::kJson:
     case FetchDestination::kText:
     case FetchDestination::kWorker:

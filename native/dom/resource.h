@@ -80,6 +80,9 @@ enum class ResourceType {
   // The other document that an SVG use element names, an image's request in
   // mode same-origin.
   kSVGDocument,
+  // A text track, which a link with rel preload and as track asks for, as
+  // Blink's RawResource::FetchTextTrack() does, of the Request Kind track.
+  kTextTrack,
 };
 
 // Blink's ResourceStatus.

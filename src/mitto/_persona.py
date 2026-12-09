@@ -83,6 +83,7 @@ class RequestKind(StrEnum):
             element's, with no frame, from the destination object.
         EMBED_IMAGE: The image of an embed element whose type is an image's, which the browser loads as an image
             element's, with no frame, from the destination embed.
+        TRACK: A text track that a link with rel="preload" and as="track" asks for, from the destination track.
     """
 
     NAVIGATION = "navigation"
@@ -106,6 +107,7 @@ class RequestKind(StrEnum):
     EMBED = "embed"
     OBJECT_IMAGE = "object_image"
     EMBED_IMAGE = "embed_image"
+    TRACK = "track"
 
 
 # The kinds whose headers a page's script sets some of, which Blink then sends in the order of its HTTPHeaderMap.

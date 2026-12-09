@@ -94,6 +94,10 @@ def _style(name: str, url: str) -> str:
     return f'<link rel=stylesheet href="{url}" onload="log(\'{name} load\')" onerror="log(\'{name} error\')">'
 
 
+def _preload_track(name: str, url: str) -> str:
+    return f'<link rel=preload as=track href="{url}" onload="log(\'{name} load\')" onerror="log(\'{name} error\')">'
+
+
 def _worker(name: str) -> str:
     """A script that starts the dedicated worker `name`, whose messages it logs."""
     return f"<script>new Worker('/worker.js?n={name}').onmessage = ({{data}}) => log('worker ' + data);</script>"
@@ -236,6 +240,9 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     "xhr": (_xhr("xhr", "{INS}/x?n=xhr"), [], 600),
     "script": (_script("script", "{INS}/s.js?n=script"), [], 600),
     "style": (_style("style", "{INS}/s.css?n=style"), [], 600),
+    # A text track's preload is mixed content that is blocked, and upgrade-insecure-requests upgrades it.
+    "track": (_preload_track("track", "{INS}/t.vtt?n=track"), [], 600),
+    "track-upgrades": (_preload_track("track", "{UPG}/t.vtt?n=track-upgrades"), _UIR, 600),
     "beacon": ("<script>log('beacon ' + navigator.sendBeacon('{INS}/b?n=beacon', 'x'));</script>", [], 600),
     "event-source": (_event_source("es", "{INS}/es?n=es"), [], 600),
     "websocket": (_WEBSOCKET.format(url="{WS}/ws"), [], 600),

@@ -51,8 +51,10 @@ constexpr int kHttpResponseCodeFailure = -379;
 
 // Resource::ShouldIgnoreHTTPStatusCodeErrors(): an image takes any status.
 bool IgnoresHttpStatusErrors(ResourceType type) {
-  // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors().
-  return type == ResourceType::kImage || type == ResourceType::kRaw;
+  // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors(), a
+  // text track's too.
+  return type == ResourceType::kImage || type == ResourceType::kRaw ||
+         type == ResourceType::kTextTrack;
 }
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
@@ -184,12 +186,13 @@ void Resource::Finish(int net_error) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch
-  // preload leaves empty, as PreloadHelper streams it, and a prefetch, which
-  // Chrome's PrefetchURLLoader drains in the browser.
+  // or a track preload leaves empty, as PreloadHelper streams it, and a
+  // prefetch, which Chrome's PrefetchURLLoader drains in the browser.
   if (!net_error) {
     passed_unencoded_digests_ = CheckUnencodedDigests(
         response_.unencoded_digests,
-        type_ == ResourceType::kRaw || type_ == ResourceType::kLinkPrefetch
+        type_ == ResourceType::kRaw || type_ == ResourceType::kTextTrack ||
+                type_ == ResourceType::kLinkPrefetch
             ? std::string_view()
             : std::string_view(body_));
     // Then the metadata that the request captured, which a preload takes

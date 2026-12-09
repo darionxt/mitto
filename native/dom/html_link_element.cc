@@ -102,7 +102,7 @@ Window* ActiveWindowOf(const Document& document) {
   return window;
 }
 
-// IsValidButUnsupportedAsAttribute(), and track, which Blink supports.
+// IsValidButUnsupportedAsAttribute().
 bool IsValidButUnsupportedAs(std::u16string_view as) {
   return as == u"audio" || as == u"audioworklet" || as == u"document" ||
          as == u"embed" || as == u"manifest" || as == u"object" ||
@@ -125,6 +125,9 @@ bool IsSupportedType(ResourceType type, std::u16string_view mime_type) {
       return base::EqualsCaseInsensitiveASCII(ascii, "text/css");
     case ResourceType::kFont:
       return IsSupportedFontMimeType(ascii);
+    // MIMETypeRegistry::IsSupportedTextTrackMIMEType().
+    case ResourceType::kTextTrack:
+      return base::EqualsCaseInsensitiveASCII(ascii, "text/vtt");
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
     case ResourceType::kXSLStyleSheet:
@@ -738,13 +741,11 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
     return nullptr;
   }
   if (!type) {
-    if (as != u"track") {
-      window->AddConsoleMessage(
-          ConsoleLevel::kWarning,
-          IsValidButUnsupportedAs(as)
-              ? "<link rel=preload> uses an unsupported `as` value"
-              : "<link rel=preload> must have a valid `as` value");
-    }
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        IsValidButUnsupportedAs(as)
+            ? "<link rel=preload> uses an unsupported `as` value"
+            : "<link rel=preload> must have a valid `as` value");
     return nullptr;
   }
   if (!IsSupportedType(*type, AttributeOrEmpty(*this, u"type"))) {

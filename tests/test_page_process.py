@@ -651,6 +651,20 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="embed-image-in-mode-cors-without-credentials",
         ),
         pytest.param(
+            "track-in-mode-same-origin",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=24, fixed=(2, 0, 0, 0, 0))})",
+            "the library refused a message from the Page: a text track in a mode or credentials mode that its kind "
+            "never has",
+            id="track-in-mode-same-origin",
+        ),
+        pytest.param(
+            "track-in-mode-cors-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=24, fixed=(4, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: a text track in a mode or credentials mode that its kind "
+            "never has",
+            id="track-in-mode-cors-without-credentials",
+        ),
+        pytest.param(
             "deferred-without-keepalive",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', flags=128)})",
             "the library refused a message from the Page: a deferred request that is not a keepalive fetch of a known "

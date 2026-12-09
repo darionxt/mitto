@@ -302,6 +302,8 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
       return RequestContext::kObject;
     case FetchDestination::kEmbed:
       return RequestContext::kEmbed;
+    case FetchDestination::kTrack:
+      return RequestContext::kTrack;
   }
   NOTREACHED();
 }
