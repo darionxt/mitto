@@ -665,7 +665,7 @@ mitto_bindings_interfaces = [
     name = "EventTarget"
     file = "event_target"
 
-    # It returns an Observable, which has no class yet.
+    # Its Observable adds a native event listener, which EventTarget lacks.
     missing = [ "when" ]
   },
   {
@@ -1959,6 +1959,17 @@ mitto_bindings_interfaces = [
       "maxActions",
       "permission",
       "requestPermission",
+    ]
+  },
+  {
+    name = "Observable"
+    file = "observable"
+
+    # Its operators, still Known Gaps, give one that never emits.
+    made_by_known_gaps = true
+    implemented = [
+      "constructor",
+      "subscribe",
     ]
   },
   {
@@ -3302,6 +3313,10 @@ mitto_bindings_interfaces = [
       "submitter",
       "isTrusted",
     ]
+  },
+  {
+    name = "Subscriber"
+    file = "subscriber"
   },
   {
     name = "TaskController"
