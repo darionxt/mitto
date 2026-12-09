@@ -6,7 +6,6 @@
 
 #include <stddef.h>
 
-#include "base/check.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 
@@ -74,9 +73,11 @@ bool RenderBlockingResourceManager::AddPendingStylesheet(Element& owner) {
   if (document_->Body()) {
     return false;
   }
-  // The owner's pending sheet type lets it add its sheet once.
-  DCHECK(!HoldsElement(pending_stylesheet_owner_nodes_, owner));
-  pending_stylesheet_owner_nodes_.push_back(&owner);
+  // One already taken stays taken, as when a link's sheet that a script
+  // inserted comes to block scripts too.
+  if (!HoldsElement(pending_stylesheet_owner_nodes_, owner)) {
+    pending_stylesheet_owner_nodes_.push_back(&owner);
+  }
   return true;
 }
 
@@ -90,11 +91,11 @@ bool RenderBlockingResourceManager::RemovePendingStylesheet(
 }
 
 void RenderBlockingResourceManager::AddPendingScript(Element& script) {
-  if (document_->Body()) {
+  // A script that a default policy's src change prepares again while it is
+  // prepared is taken once, as Blink's set takes it.
+  if (document_->Body() || HoldsElement(pending_scripts_, script)) {
     return;
   }
-  // A script is prepared once, which adds it at most once.
-  DCHECK(!HoldsElement(pending_scripts_, script));
   pending_scripts_.push_back(&script);
 }
 
