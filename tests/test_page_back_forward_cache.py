@@ -1584,6 +1584,40 @@ def test_a_page_that_used_its_storage_is_kept_and_uses_it_again(
         assert page.evaluate("bucket.estimate().then(estimate => typeof estimate.usage)") == "number"
 
 
+def test_a_kept_page_holds_what_its_cache_gives_to_its_own_embedder_policy(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A match that waits behind the page's put of a large body is answered while the page is kept, under the page's
+    # own require-corp, as Chrome's pipe of the page's context keeps its policy (Chrome for Testing 157): an opaque
+    # response without a Cross-Origin-Resource-Policy fails it.
+    first = server.page("/a", "<title>A</title>" + _LOGGING, [("Cross-Origin-Embedder-Policy", "require-corp")])
+    second = server.page("/b", "<title>B</title>")
+    plain = server.page("/plain", "<title>P</title>")
+
+    with RecordingServer() as other:
+        none = other.route("/none", b"none", "text/plain")
+        # One Session keeps the caches of its Pages, as a profile keeps its tabs'.
+        with _open_page(session, plain) as page:
+            stored = f"caches.open('c').then(async c => c.put('/none', await fetch('{none}', {{mode: 'no-cors'}})))"
+            page.evaluate(stored + ".then(() => 0)", timeout=TIMEOUT_SECONDS)
+        with _open_page(session, first) as page:
+            page.evaluate(
+                "caches.open('c').then(c => { c.put('/big', new Response(new Uint8Array(32 << 20)));"
+                " window.matched = c.match('/none').then(r => r.type, e => [e.name, e.message]);"
+                " window.marker = 1; location.href = '/b'; return 0; })"
+            )
+            assert _next_document(page).url == second
+            page.evaluate(
+                "(async () => { while ((await (await caches.open('c')).keys()).length < 2) {"
+                " await new Promise(r => setTimeout(r, 10)); } return 0; })()",
+                timeout=TIMEOUT_SECONDS,
+            )
+            page.evaluate("history.back()")
+            assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+            assert page.evaluate("window.matched") == ["TypeError", "Failed to execute 'match' on 'Cache'"]
+            assert page.evaluate("window.marker") == 1
+
+
 _HOLDS = "navigator.locks.request('x', () => new Promise(() => {}))"
 _SHARES = "navigator.locks.request('x', {mode: 'shared'}, () => new Promise(() => {}))"
 
