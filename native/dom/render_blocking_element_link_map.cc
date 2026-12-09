@@ -3,6 +3,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_element_link_map.cc
+// Upstream: third_party/blink/renderer/platform/weborigin/kurl.cc
 
 #include "mitto/dom/render_blocking_element_link_map.h"
 
