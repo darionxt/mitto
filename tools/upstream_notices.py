@@ -72,6 +72,10 @@ _SLASH_COMMENTS = {
 # they took from elsewhere above those strings. No port is one.
 _XML_COMMENTS = {".grd"}
 
+# Kinds of file whose notices may be anywhere in their text, as a document's are, with a paragraph on a line. No port
+# is one.
+_PLAIN_TEXT = {".md"}
+
 # The width of a line of a notice in a port, with its comment marker: the column limit of Chromium's C++ style.
 _COLUMNS = 80
 
@@ -214,10 +218,16 @@ def _marker(suffix: str) -> str | None:
 
 
 def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
-    """Returns the lines of the comments that a file starts with, up to its first line of code, or of all its XML
-    comments for a kind of file that keeps notices in any of them."""
+    """Returns the lines of the comments that a file starts with, up to its first line of code, which may follow the end
+    of a block comment on its line, or of all its XML comments or its lines for a kind of file that keeps notices
+    anywhere. Each line of plain text is a comment of its own."""
     if suffix in _XML_COMMENTS:
         return _xml_comment_lines(text)
+    if suffix in _PLAIN_TEXT:
+        return [
+            _CommentLine(number, raw.rstrip(), number if raw.strip() else -1, enclosed=False)
+            for number, raw in enumerate(text.splitlines())
+        ]
     marker = _marker(suffix)
     if marker is None:
         return []
@@ -233,6 +243,8 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
                 body = body.lstrip()[1:]
                 body = body.removeprefix(" ")
             lines.append(_CommentLine(number, _unstarred(body), block, enclosed=True))
+            if _code_after(line):
+                break
         elif not line or (number == 0 and line.startswith(("#!", "%{"))):
             lines.append(_CommentLine(number, "", -1, enclosed=False))
         elif line.startswith(marker):
@@ -245,9 +257,16 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             body = re.sub(r"^\*+ ?", "", line.removeprefix("/*"))
             in_block = "*/" not in body
             lines.append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
+            if _code_after(body):
+                break
         else:
             break
     return lines
+
+
+def _code_after(line: str) -> bool:
+    """Says whether code follows the end of a block comment on a line."""
+    return "*/" in line and bool(line.split("*/", 1)[1].strip())
 
 
 def _xml_comment_lines(text: str) -> list[_CommentLine]:
@@ -295,8 +314,8 @@ def _found_in(lines: Sequence[_CommentLine], *, anywhere: bool = False) -> list[
     A notice takes up the comment of its first copyright line, from the start of that comment or the end of the notice
     before it. The lines up to the start of a licence's text are its copyright lines. Its text ends at a line that ends
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
-    line to its last. Another notice may follow. What comes after them, such as a description of the file, is not a
-    notice, unless `anywhere` says to look on.
+    line to its last. Another notice may follow, from a copyright line or a title above one. What comes after them,
+    such as a description of the file, is not a notice, unless `anywhere` says to look on.
 
     Raises:
         NoticeError: If copyright lines are not followed by the text of a licence that ends as known licences end.
@@ -333,7 +352,7 @@ def _found_in(lines: Sequence[_CommentLine], *, anywhere: bool = False) -> list[
             index = next((at for at in range(end + 1, len(lines)) if _starts_notice(lines[at].content)), None)
         else:
             following = _next_paragraph(lines, end)
-            index = following[0] if following is not None and _starts_notice(lines[following[0]].content) else None
+            index = _notice_start(lines, following) if following is not None else None
     return found
 
 
@@ -341,12 +360,29 @@ def _starts_notice(line: str) -> bool:
     return bool(_COPYRIGHT.match(line) or _BLOCK_BEGIN.match(line))
 
 
+def _notice_start(lines: Sequence[_CommentLine], paragraph: tuple[int, int]) -> int | None:
+    """Returns the index of the copyright line of the notice that a paragraph starts, if it starts one.
+
+    That is its first line, or after a title, such as the name of a project, its second line or the first of the next
+    paragraph of the same comment.
+    """
+    first, last = paragraph
+    if _starts_notice(lines[first].content):
+        return first
+    if first < last and lines[first + 1].block == lines[first].block and _COPYRIGHT.match(lines[first + 1].content):
+        return first + 1
+    after = _next_paragraph(lines, last)
+    if after is not None and lines[after[0]].block == lines[first].block and _COPYRIGHT.match(lines[after[0]].content):
+        return after[0]
+    return None
+
+
 def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
     """Returns the index of the last line of a licence's text, which lies before `stop`.
 
     The text goes on to another licence that follows, as in a choice of licences, or to a clause after it, such as a
-    special exception, and to a paragraph of the same comment that says what code it is based on, with its copyright. A text that does not end as a known one
-    does ends with its block comment.
+    special exception, and to a paragraph of the same comment that says what code it is based on, with its copyright.
+    A text that does not end as a known one does ends with its block comment.
 
     Raises:
         NoticeError: If a text in line comments does not end as a known one does.
@@ -419,7 +455,7 @@ def notices_in(text: str, suffix: str) -> tuple[Notice, ...]:
         NoticeError: If the file's copyright lines are not followed by the text of a known licence.
     """
     lines = _comment_lines(text, suffix)
-    return tuple(found.notice for found in _found_in(lines, anywhere=suffix in _XML_COMMENTS))
+    return tuple(found.notice for found in _found_in(lines, anywhere=suffix in _XML_COMMENTS | _PLAIN_TEXT))
 
 
 # Recording the notices of upstream files.
@@ -449,7 +485,7 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
 
     Raises:
         NoticeError: If the checkout is at another version, a path is not a file in it, or a notice is not one of a
-            known licence.
+            known licence, or cannot go into a port, as one that would not read back from its line comments.
     """
     tag = CHROMIUM_TAG.read_text(encoding="utf-8").strip()
     version_file = src / "chrome" / "VERSION"
@@ -472,6 +508,11 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
             errors.append(f"{path}:{error}")
             continue
         notices[path] = tuple(_name_licence_file(src, path, notice) for notice in found)
+        for notice in notices[path]:
+            try:
+                with_notices("", ".cc", [notice])
+            except NoticeError as error:
+                errors.append(f"{path}: its notice cannot go into a port: {error}")
     if errors:
         raise NoticeError("\n".join(errors))
     return Record(tag, notices)
@@ -553,30 +594,38 @@ def sources(files: Sequence[upstream.PortFile]) -> dict[PurePosixPath, tuple[str
 
 
 def _missing(text: str, suffix: str, notices: Iterable[Notice]) -> list[str]:
-    """Returns each item above a licence and each licence text of `notices` that a file's leading comments lack.
+    """Returns each licence text of `notices` that a file's notices lack, and each item above one, a copyright line
+    with the lines that go on from it, that no notice of the file with that licence has.
 
-    An item, a copyright line with the lines that go on from it, may wrap otherwise than in the upstream file, as long
-    as it takes up whole lines.
+    An item may wrap otherwise than in the upstream file, as long as it takes up whole lines. A file whose notices
+    cannot be read lacks them all.
     """
-    comment = leading_comment(text, suffix)
-    joined = _normal(" ".join(comment))
-    runs: dict[int, set[str]] = {}
-
-    def has(item: tuple[str, ...]) -> bool:
-        normal = _normal(" ".join(item))
-        for length in range(1, len(item) + 2):
-            if length not in runs:
-                runs[length] = {_normal(" ".join(comment[i : i + length])) for i in range(len(comment) - length + 1)}
-            if normal in runs[length]:
-                return True
-        return False
-
+    try:
+        own = notices_in(text, suffix)
+    except NoticeError:
+        own = ()
     missing: list[str] = []
     for notice in notices:
-        missing.extend(" / ".join(item) for item in _items(notice.lines) if item and not has(item))
-        if _normal(" ".join(notice.text)) not in joined:
+        licence = _normal(" ".join(notice.text))
+        holders = [found.lines for found in own if licence in _normal(" ".join(found.text))]
+        if not holders:
             missing.append(f"the licence that starts '{notice.text[0]}'")
+        missing.extend(
+            " / ".join(item)
+            for item in _items(notice.lines)
+            if item and holders and not any(_has_item(lines, item) for lines in holders)
+        )
     return missing
+
+
+def _has_item(lines: Sequence[str], item: Sequence[str]) -> bool:
+    """Says whether whole lines of `lines` hold an item, wrapped in any way."""
+    normal = _normal(" ".join(item))
+    return any(
+        _normal(" ".join(lines[start:stop])) == normal
+        for start in range(len(lines))
+        for stop in range(start + 1, len(lines) + 1)
+    )
 
 
 def problems(record: Record, files: Sequence[upstream.PortFile], root: Path = upstream.REPO) -> list[str]:
@@ -688,8 +737,8 @@ def with_notices(text: str, suffix: str, notices: Sequence[Notice]) -> str:
     from the notices by an empty comment line, and code by a blank line.
 
     Raises:
-        NoticeError: If the file's notices do not start it, or a line of the notices would carry the comment onto the
-            next.
+        NoticeError: If the file's notices do not start it, code follows their comment on its last line, a line of the
+            notices would carry the comment onto the next, or the notices would not read back from line comments.
     """
     marker = _marker(suffix)
     if marker is None:
@@ -706,7 +755,8 @@ def with_notices(text: str, suffix: str, notices: Sequence[Notice]) -> str:
         end = found[-1].last + 1
         if "*/" in lines[end - 1] and lines[end - 1].rsplit("*/", 1)[1].strip():
             raise NoticeError(f"line {end}: code follows the comment of the notices on its last line")
-    block = compose(_merged([item.notice for item in found], notices))
+    merged = _merged([item.notice for item in found], notices)
+    block = compose(merged)
     if any(line.endswith("\\") for line in block):
         raise NoticeError("a line of the notice ends in a backslash, which would make the next line a comment too")
     rendered = [f"{marker} {line}".rstrip() + "\n" for line in _wrapped(block, _COLUMNS - len(marker) - 1)]
@@ -717,7 +767,10 @@ def with_notices(text: str, suffix: str, notices: Sequence[Notice]) -> str:
             rendered.append(f"{marker}\n")
     elif following:
         rendered.append("\n")
-    return "".join([*lines[:first], *rendered, *rest])
+    result = "".join([*lines[:first], *rendered, *rest])
+    if missing := _missing(result, suffix, merged):
+        raise NoticeError(f"the notices would not read back from line comments: {missing[0]}")
+    return result
 
 
 def _wrapped(lines: Iterable[str], width: int) -> list[str]:

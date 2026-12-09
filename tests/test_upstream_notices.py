@@ -98,6 +98,23 @@ def port(path: str, *names: str) -> upstream.PortFile:
     return upstream.PortFile(path=PurePosixPath(path), says_ported=False, upstream=names, malformed=())
 
 
+def line_comments(*lines: str) -> str:
+    return "".join(f"// {line}".rstrip() + "\n" for line in lines)
+
+
+# A licence that ends as no known one does, as a block comment may hold it.
+UNENDED_FILE = (
+    "/*\n"
+    " * Copyright (c) 2004 Someone\n"
+    " *\n"
+    " * Permission to use, copy, modify, and distribute this software for any\n"
+    " * purpose with or without fee is hereby granted.\n"
+    " */\n"
+    "\n"
+    "#include <a>\n"
+)
+
+
 # The repository.
 
 
@@ -335,6 +352,63 @@ def test_a_licence_block_reads_back_from_a_port() -> None:
     assert upstream_notices.notices_in(written, ".cc") == (block,)
 
 
+MARKDOWN_FILE = """# Extended attributes
+
+Derived from: a page. Licensed under BSD:
+
+*** aside
+BSD License
+Copyright (C) 2009 Apple Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the \
+following conditions are met:
+
+THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES ARE \
+DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS BE LIABLE FOR ANY DAMAGES, EVEN IF ADVISED OF THE \
+POSSIBILITY OF SUCH DAMAGE.
+***
+"""
+
+
+def test_notice_of_a_markdown_file_is_anywhere_in_it() -> None:
+    (notice,) = upstream_notices.notices_in(MARKDOWN_FILE, ".md")
+
+    assert notice.lines == ("Copyright (C) 2009 Apple Inc. All rights reserved.",)
+    assert len(notice.text) == 3
+    assert notice.text[-1].endswith("EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.")
+
+
+def test_a_notice_of_a_markdown_file_wraps_in_a_port_and_reads_back() -> None:
+    (notice,) = upstream_notices.notices_in(MARKDOWN_FILE, ".md")
+
+    written = upstream_notices.with_notices('"""What this module does."""\n', ".py", [notice])
+
+    assert max(len(line) for line in written.splitlines()) <= 80
+    (back,) = upstream_notices.notices_in(written, ".py")
+    assert back.lines == notice.lines
+    assert " ".join(back.text).split() == " ".join(notice.text).split()
+
+
+TITLED = Notice(("rapidhash - Very fast hashing.", "Copyright (C) 2024 Nicolas De Carli"), BSD.text)
+THEMED = Notice(
+    ("This file is part of the theme implementation.", "", "Copyright (C) 2005 Apple Computer, Inc."), BSD.text
+)
+
+
+@pytest.mark.parametrize("titled", [TITLED, THEMED], ids=["title line", "title paragraph"])
+def test_a_notice_after_another_may_start_with_a_title(titled: Notice) -> None:
+    text = line_comments(*chromium(2014).lines, *CHROMIUM_LICENCE, "", *titled.lines, "", *titled.text, "", "What.")
+    text += "\n#include <a>\n"
+
+    assert upstream_notices.notices_in(text, ".cc") == (chromium(2014), titled)
+
+    written = upstream_notices.with_notices(text, ".cc", [chromium(2015)])
+
+    assert written.count(titled.lines[0]) == 1
+    both = Notice((*chromium(2014).lines, *chromium(2015).lines), CHROMIUM_LICENCE)
+    assert upstream_notices.notices_in(written, ".cc") == (both, titled)
+
+
 def test_notice_of_a_python_file_after_its_shebang() -> None:
     text = (
         "#!/usr/bin/env python3\n"
@@ -398,6 +472,16 @@ def test_record_holds_no_notice_for_a_file_without_one(tmp_path: Path) -> None:
     add(src, "a/b.json5", "{}\n")
 
     assert upstream_notices.read_upstream(src, ["a/b.json5"]).notices == {"a/b.json5": ()}
+
+
+def test_record_refuses_a_notice_that_a_port_could_not_hold(tmp_path: Path) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, "a/b.cc", UNENDED_FILE)
+
+    with pytest.raises(
+        NoticeError, match=r"a/b\.cc: its notice cannot go into a port: the notices would not read back"
+    ):
+        upstream_notices.read_upstream(src, ["a/b.cc"])
 
 
 def test_record_refuses_a_checkout_at_another_version(tmp_path: Path) -> None:
@@ -493,6 +577,25 @@ def test_a_copyright_line_may_wrap_otherwise_than_upstream(tmp_path: Path) -> No
     )
 
     assert check(tmp_path, text, notice) == []
+
+
+def test_a_copyright_line_may_wrap_onto_three_lines(tmp_path: Path) -> None:
+    notice = Notice(("Copyright (C) 2010 Julien Chaffraix <jchaffraix@webkit.org>  All right reserved.",), BSD.text)
+    text = BSD_FILE.replace(
+        " * Copyright (C) 2011 Apple Inc.\n",
+        " * Copyright (C) 2010 Julien Chaffraix\n * <jchaffraix@webkit.org>\n * All right reserved.\n",
+    )
+
+    assert check(tmp_path, text, notice) == []
+
+
+def test_a_copyright_line_under_another_licence_does_not_count(tmp_path: Path) -> None:
+    text = BSD_FILE.replace('\n#include "a.h"\n', LGPL_FILE)
+    notice = Notice(("Copyright (C) 2010 Google Inc. All rights reserved.",), LGPL.text)
+
+    assert check(tmp_path, text, notice) == [
+        "a.cc lacks the notice of net/a.cc: Copyright (C) 2010 Google Inc. All rights reserved."
+    ]
 
 
 def test_a_copyright_line_counts_only_as_a_whole_line(tmp_path: Path) -> None:
@@ -617,6 +720,19 @@ def test_code_after_the_comment_of_the_notices_is_not_dropped() -> None:
 
     with pytest.raises(NoticeError, match="code follows the comment"):
         upstream_notices.with_notices(text, ".h", [chromium(2014)])
+
+
+def test_code_after_the_comment_of_an_earlier_notice_ends_the_notices() -> None:
+    text = BSD_FILE.replace(' */\n\n#include "a.h"\n', " */ int a;\n" + LGPL_FILE)
+
+    assert upstream_notices.notices_in(text, ".h") == (BSD,)
+    with pytest.raises(NoticeError, match="code follows the comment"):
+        upstream_notices.with_notices(text, ".h", [LGPL])
+
+
+def test_an_own_notice_that_would_not_read_back_is_refused() -> None:
+    with pytest.raises(NoticeError, match="would not read back from line comments"):
+        upstream_notices.with_notices(UNENDED_FILE, ".cc", [chromium(2014)])
 
 
 def test_a_long_line_of_a_notice_wraps() -> None:

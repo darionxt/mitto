@@ -99,7 +99,7 @@ Each Chrome Release is recorded at its newest pinnable build, because that is th
    Then [record the notices of the upstream files](building.md#the-files-mitto-ports) at the new build, and write those that changed into the ports, in the same pull request:
 
    ```bash
-   uv run python -m tools.upstream_notices record chromium-BUILD/src
+   uv run python -m tools.upstream_notices record $MITTO_WORKSPACE/chromium-BUILD/src
    uv run python -m tools.upstream_notices write
    ```
 
