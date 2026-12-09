@@ -497,6 +497,8 @@ source_set("dom") {
     "input_type.h",
     "interest_event.cc",
     "interest_event.h",
+    "json_values.cc",
+    "json_values.h",
     "keyboard.cc",
     "keyboard.h",
     "keyboard_layout_map.cc",

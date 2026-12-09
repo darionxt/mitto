@@ -1,5 +1,7 @@
 #include "mitto/dom/html_input_element.h"
 
+#include <stdint.h>
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -10,6 +12,7 @@
 
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -33,6 +36,7 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/window.h"
+#include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -46,6 +50,14 @@
 namespace mitto {
 
 namespace {
+
+// Element::FilterForString(): the two bits that a string sets in an element's
+// 32-bit bloom filter of its attributes' names and its class names, from
+// non-overlapping parts of its hash.
+uint32_t FilterForString(std::u16string_view string) {
+  const uint32_t hash = HashWideString24(string);
+  return (1u << (hash & 31)) | (1u << ((hash >> 5) & 31));
+}
 
 // What a click's legacy-pre-activation behaviour hands to the rest of it, as
 // Blink's ClickHandlingState: the checkedness and the indeterminate flag
@@ -119,10 +131,13 @@ void HTMLInputElement::ParserDidSetAttributes() {
   DCHECK(!input_type_);
   input_type_ = InputType::Create(
       *this, InputType::NormalizeTypeName(FindAttribute(u"type")));
+  const std::u16string* const default_value = FindAttribute(u"value");
   if (input_type_->GetValueMode() == InputType::ValueMode::kValue) {
-    const std::u16string* const default_value = FindAttribute(u"value");
     non_attribute_value_ = ConvertSanitizedValueToStateValue(
         SanitizeValue(default_value ? *default_value : std::u16string()));
+  }
+  if (default_value) {
+    input_type_->WarnIfValueIsInvalid(*default_value);
   }
   // Element::ParserSetAttributes() then tells the element of each attribute,
   // after the type is made, which the parser here did as it set each one;
@@ -297,6 +312,7 @@ void HTMLInputElement::StepDown(int32_t n,
 
 void HTMLInputElement::SetValue(const std::u16string& value,
                                 TextControlSetValueSelection selection) {
+  GetInputType().WarnIfValueIsInvalidAndElementIsVisible(value);
   if (!GetInputType().CanSetValue(value)) {
     return;
   }
@@ -491,14 +507,16 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
     return;
   }
   if (name.local_name == u"value") {
+    const std::u16string* const value = FindAttribute(u"value");
     // We only need to setChanged if the form is looking at the default value
     // right now.
     if (!HasDirtyValue() &&
         GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
-      const std::u16string* const value = FindAttribute(u"value");
       non_attribute_value_ = ConvertSanitizedValueToStateValue(
           SanitizeValue(value ? *value : std::u16string()));
     }
+    GetInputType().WarnIfValueIsInvalidAndElementIsVisible(
+        value ? *value : std::u16string());
   } else if (name.local_name == u"min" || name.local_name == u"max") {
     GetInputType().SanitizeValueInResponseToMinOrMaxAttributeChange();
   } else if (name.local_name == u"multiple") {
@@ -555,6 +573,9 @@ void HTMLInputElement::UpdateType() {
   else if (old_value_mode != InputType::ValueMode::kValue &&
            new_value_mode == InputType::ValueMode::kValue) {
     const std::u16string* const value_string = FindAttribute(u"value");
+    // For none too: a color's warns of "".
+    GetInputType().WarnIfValueIsInvalid(value_string ? *value_string
+                                                     : std::u16string());
     non_attribute_value_ = ConvertSanitizedValueToStateValue(
         SanitizeValue(value_string ? *value_string : std::u16string()));
     has_dirty_value_ = false;
@@ -569,6 +590,11 @@ void HTMLInputElement::UpdateType() {
     has_dirty_value_ = false;
   } else {
     // ValueMode wasn't changed, or kDefault <-> kDefaultOn.
+    if (!HasDirtyValue()) {
+      if (const std::u16string* const default_value = FindAttribute(u"value")) {
+        GetInputType().WarnIfValueIsInvalid(*default_value);
+      }
+    }
     if (new_value_mode == InputType::ValueMode::kValue) {
       std::u16string new_value = SanitizeValue(non_attribute_value_);
       if (!HasDirtyValue()) {
@@ -887,19 +913,52 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   input->input_type_ = InputType::Create(
       *input, InputType::NormalizeTypeName(input->FindAttribute(u"type")));
   // The copy's src changes as it is copied, which loads an image only when
-  // the type attribute came before it and made the copy an image button.
+  // the type attribute came before it and made the copy an image button. The
+  // type attribute changes the copy's type from text as UpdateType() does,
+  // which warns of the value content attribute that FastGetAttribute() finds.
+  // That asks the copy's bloom filter first, to which the loop adds the bits
+  // of each attribute's name, and then of a class attribute's class names, in
+  // turn, so it finds a value attribute that came before the type attribute,
+  // and one that came after only when the bits so far cover its name's. The
+  // bits count only up to the type attribute of a copy that may warn, which
+  // UpdateType()'s last branch gives one with a value attribute, as the copy's
+  // value is not dirty yet, and a value mode of value other than text's.
+  const std::u16string* const value = input->FindAttribute(u"value");
+  const bool may_warn =
+      value && input->GetInputType().FormControlTypeAsString() != u"text" &&
+      input->GetInputType().GetValueMode() == InputType::ValueMode::kValue;
+  uint32_t bloom = 0;
   bool type_seen = false;
   for (const Attribute& attribute : input->attributes()) {
+    const bool counts = may_warn && !type_seen;
+    if (counts) {
+      bloom |= FilterForString(base::ToUpperASCII(attribute.name.local_name));
+    }
     if (attribute.name.namespace_uri) {
       continue;
     }
     if (attribute.name.local_name == u"type") {
       type_seen = true;
-    } else if (attribute.name.local_name == u"src") {
-      if (type_seen) {
-        input->GetInputType().SrcAttributeChanged();
+      const uint32_t value_filter = FilterForString(u"VALUE");
+      if (counts && (bloom & value_filter) == value_filter) {
+        input->GetInputType().WarnIfValueIsInvalid(*value);
       }
-      break;
+    } else if (attribute.name.local_name == u"class") {
+      if (!counts) {
+        continue;
+      }
+      // Element::ClassAttributeChanged(), whose class names a document in
+      // quirks mode folds to lower case.
+      const std::u16string folded = input->GetDocument().InQuirksMode()
+                                        ? base::ToLowerASCII(attribute.value)
+                                        : attribute.value;
+      for (std::u16string_view class_name :
+           base::SplitStringPiece(folded, u"\t\n\f\r ", base::KEEP_WHITESPACE,
+                                  base::SPLIT_WANT_NONEMPTY)) {
+        bloom |= FilterForString(class_name);
+      }
+    } else if (attribute.name.local_name == u"src" && type_seen) {
+      input->GetInputType().SrcAttributeChanged();
     }
   }
   input->non_attribute_value_ = non_attribute_value_;

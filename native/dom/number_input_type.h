@@ -49,6 +49,7 @@ class NumberInputType final : public TextFieldInputType {
 
   // InputType:
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  void WarnIfValueIsInvalid(std::u16string_view value) const override;
   bool SupportsPlaceholder() const override;
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;
   Decimal ParseToNumber(std::u16string_view value,

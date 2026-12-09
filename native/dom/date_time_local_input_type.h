@@ -53,6 +53,7 @@ class DateTimeLocalInputType final : public BaseTemporalInputType {
 
   // InputType:
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;
+  void WarnIfValueIsInvalid(std::u16string_view value) const override;
   double ValueAsDate() const override;
   void SetValueAsDate(const std::optional<base::Time>& value,
                       bindings::ExceptionState& exception_state) const override;

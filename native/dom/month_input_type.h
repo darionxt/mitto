@@ -51,6 +51,7 @@ class MonthInputType final : public BaseTemporalInputType {
 
   // InputType:
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;
+  void WarnIfValueIsInvalid(std::u16string_view value) const override;
   double ValueAsDate() const override;
   Decimal ParseToNumber(std::u16string_view source,
                         const Decimal& default_value) const override;

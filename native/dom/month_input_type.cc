@@ -91,6 +91,16 @@ StepRange MonthInputType::CreateStepRange(
       Decimal::FromDouble(DateComponents::MaximumMonth()), step_description);
 }
 
+void MonthInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
+  if (value != GetElement().SanitizeValue(value)) {
+    AddWarningToConsole(
+        "The specified value {} does not conform to the required format.  The "
+        "format is \"yyyy-MM\" where yyyy is year in four or more digits, and "
+        "MM is 01-12.",
+        value);
+  }
+}
+
 bool MonthInputType::ParseToDateComponentsInternal(std::u16string_view string,
                                                    DateComponents* out) const {
   DCHECK(out);
