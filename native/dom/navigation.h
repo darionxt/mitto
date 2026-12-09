@@ -207,6 +207,10 @@ class Navigation final : public EventTarget {
   // loading, which aborts the ongoing navigation, if the entries and events
   // are on.
   void InformAboutCanceledNavigation();
+  // InformAboutCanceledNavigation() for a navigation that the frame started
+  // and that the browser dropped: the ongoing navigation stays ongoing, but no
+  // longer holds the frame's progress.
+  void DidDropNavigation() { has_dropped_navigation_ = true; }
   NavigateEvent* OngoingNavigateEvent() const {
     return ongoing_navigate_event_.Get();
   }

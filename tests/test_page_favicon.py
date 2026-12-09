@@ -491,8 +491,16 @@ def test_an_intercepted_navigation_that_the_load_event_starts_holds_the_icons_un
     assert _icons(server) == icons
 
 
+@pytest.mark.parametrize(
+    "then",
+    [
+        pytest.param("", id="alone"),
+        # The drop lets the progress go though another intercepted navigation is ongoing, as Blink's has it.
+        pytest.param("navigation.navigate('/third')", id="precommit-handler-pending"),
+    ],
+)
 def test_an_intercepted_navigation_that_the_load_event_starts_tells_of_the_icons_once_the_next_one_is_dropped(
-    session: mitto.Session, server: RecordingServer
+    session: mitto.Session, server: RecordingServer, then: str
 ) -> None:
     server.image("/icons/a.png", png(16, 16))
     no_content = threading.Event()
@@ -501,8 +509,9 @@ def test_an_intercepted_navigation_that_the_load_event_starts_tells_of_the_icons
     url = server.page(
         "/",
         "<head><link rel=icon href=/icons/a.png></head><p>icon</p><script>onload = () => {"
-        " navigation.addEventListener('navigate', event => { if (event.destination.url.endsWith('/other'))"
-        " event.intercept({handler: () => new Promise(resolve => { window.finish = resolve; })}); });"
+        " navigation.addEventListener('navigate', event => { const url = event.destination.url;"
+        " if (url.endsWith('/other')) event.intercept({handler: () => new Promise(resolve => { window.finish = resolve; })});"
+        " else if (url.endsWith('/third')) event.intercept({precommitHandler: () => new Promise(() => {})}); });"
         " navigation.addEventListener('navigatesuccess', () => { location.href = '/no-content'; }, {once: true});"
         " navigation.navigate('/other'); };</script>",
     )
@@ -510,6 +519,8 @@ def test_an_intercepted_navigation_that_the_load_event_starts_tells_of_the_icons
     with _open_page(session, url) as page:
         _run(page, "finish()")
         assert server.wait_for_path("/no-content", _ICON_SECONDS)
+        if then:
+            _run(page, then)
         _settle(page, 0.5)
         assert _icons(server) == []
         no_content.set()

@@ -2193,9 +2193,14 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
                                     : PageLocalNavigationKind::kEnded);
     forget_request();
     // A traversal that ends so goes nowhere, as a response's that is no
-    // document does.
+    // document does. The browser drops the navigation, as it drops one whose
+    // response is no document.
+    const bool traverses = traversal_item_.has_value();
     traversal_item_.reset();
     traversal_record_.reset();
+    if (!traverses) {
+      window_->Navigation()->DidDropNavigation();
+    }
     CompleteNavigationProgress();
     LetParentCheckCompleted();
     return;
@@ -2360,6 +2365,16 @@ void PageFrame::DidOpenDocument(const Window& opener) {
 }
 
 void PageFrame::DidDropNavigation() {
+  // FrameLoader::CancelClientNavigation(): the Navigation API hears that the
+  // frame's own navigation was dropped, which a traversal, which Chrome's
+  // browser drives, or the Session's navigation, is not.
+  if (window_) {
+    window_->Navigation()->DidDropNavigation();
+  }
+  EndDroppedNavigation();
+}
+
+void PageFrame::EndDroppedNavigation() {
   // FrameLoader::DidDropNavigation() and DidFinishNavigation(): the top-level
   // document that a navigation's start aborted before its load event, as
   // CancelProvisionalLoaderForNewNavigation() does, or whose parse a form's
@@ -4158,6 +4173,8 @@ void PageFrame::EndRestore() {
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
   const bool opening = opening_.get() == &loader;
+  // A navigation that the frame started, rather than a traversal.
+  const bool started = provisional_.get() == &loader && !traversal_item_;
   // The entry of the traversal that failed, which its error page takes.
   scoped_refptr<FrameNavigationEntry> traversed_entry;
   std::optional<size_t> traversed_index;
@@ -4202,7 +4219,11 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
     if (opening && window_->GetDocument().IsInitialEmptyDocument()) {
       window_->GetDocument().SetUrlIsNull();
     }
-    DidDropNavigation();
+    if (started) {
+      DidDropNavigation();
+    } else {
+      EndDroppedNavigation();
+    }
   }
   LetParentCheckCompleted();
 }
