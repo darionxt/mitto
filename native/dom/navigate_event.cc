@@ -196,6 +196,13 @@ NavigateEvent* NavigateEvent::Create(Window* window,
 }
 
 // static
+NavigateEvent* NavigateEvent::Create(const std::u16string& type,
+                                     const bindings::NavigateEventInit& init) {
+  return bindings::MakeGarbageCollected<NavigateEvent>(&Window::Current(), type,
+                                                       init);
+}
+
+// static
 bindings::ScriptWrappable* NavigateEvent::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   Fields fields;
@@ -220,7 +227,9 @@ NavigateEvent::NavigateEvent(Window* window,
       navigation_type_(fields.navigation_type),
       destination_(fields.destination),
       can_intercept_(fields.can_intercept),
+      user_initiated_(false),
       hash_change_(fields.hash_change),
+      has_ua_visual_transition_(false),
       download_request_(fields.download_request),
       source_element_(fields.source_element),
       form_data_(fields.form_data),
@@ -229,9 +238,36 @@ NavigateEvent::NavigateEvent(Window* window,
       load_type_(fields.load_type),
       state_object_(fields.state_object),
       destination_item_(fields.destination_item),
-      controller_(controller) {
+      controller_(controller),
+      signal_(controller->Signal()) {
   if (!info.IsEmpty()) {
     info_.Reset(v8::Isolate::GetCurrent(), info);
+  }
+}
+
+NavigateEvent::NavigateEvent(Window* window,
+                             const std::u16string& type,
+                             const bindings::NavigateEventInit& init)
+    : Event(type, init),
+      window_(window),
+      navigation_type_(init.navigation_type),
+      // Required, so the bindings have checked that each is there.
+      destination_(*init.destination),
+      can_intercept_(init.can_intercept),
+      user_initiated_(init.user_initiated),
+      hash_change_(init.hash_change),
+      has_ua_visual_transition_(init.has_ua_visual_transition),
+      download_request_(init.download_request),
+      source_element_(init.source_element),
+      form_data_(init.form_data),
+      url_(),
+      fragment_(false),
+      load_type_(FrameLoadType::kStandard),
+      state_object_(),
+      destination_item_(),
+      signal_(*init.signal) {
+  if (init.info) {
+    info_.Reset(v8::Isolate::GetCurrent(), *init.info);
   }
 }
 
@@ -249,6 +285,7 @@ void NavigateEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(form_data_);
   visitor->Trace(info_);
   visitor->Trace(controller_);
+  visitor->Trace(signal_);
   for (const v8::TracedReference<v8::Function>& handler : handlers_) {
     visitor->Trace(handler);
   }
@@ -258,10 +295,6 @@ void NavigateEvent::Trace(cppgc::Visitor* visitor) const {
   for (const v8::TracedReference<v8::Value>& result : handler_results_) {
     visitor->Trace(result);
   }
-}
-
-AbortSignal* NavigateEvent::Signal() const {
-  return controller_->Signal();
 }
 
 v8::Local<v8::Value> NavigateEvent::Info() const {
